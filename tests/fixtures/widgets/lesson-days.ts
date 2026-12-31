@@ -8,7 +8,7 @@ import {
   InputReading,
   RecordAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 type Lessons = readonly { readonly key: string; readonly day: string }[];
 

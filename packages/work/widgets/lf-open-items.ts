@@ -38,11 +38,14 @@ import {
   sourceText,
   UndoAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
+  OpenThread,
+  Threads,
+  nameOf,
+  sourceById,
+  Work,
+} from "/runtime/leaf.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { OpenThread, Threads } from "/runtime/threads.js";
-import { nameOf, sourceById, Work } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {

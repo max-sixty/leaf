@@ -43,20 +43,20 @@ import {
   Focus,
   type WidgetKeys,
   withKeys,
-} from "/runtime/effect-widget.js";
-import {
   OpenThread,
   PrimaryThreadView,
   readThreads,
   ThreadAction,
   ThreadPart,
-} from "/runtime/threads.js";
+  nameOf,
+  rowWalk,
+  WidgetField,
+} from "/runtime/leaf.js";
 import { actionPress, buttonAttributes } from "/runtime/lib/controls.js";
 import { keepsFocus, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { nameOf, rowWalk, WidgetField } from "/runtime/widget-api.js";
 import { otherThreads } from "./marks.js";
 import type { Unread } from "./model.js";
 

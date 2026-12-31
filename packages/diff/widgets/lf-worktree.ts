@@ -1,5 +1,5 @@
 /* One native disclosure from delivery through live updates, drawn by an Effect UI
- * component (runtime/effect-widget.js) from the snapshot's attributes and any child
+ * component (`/runtime/leaf.js`) from the snapshot's attributes and any child
  * `<lf-diff>` summary collected via `DiffSummaryShare`, through which it reports its own
  * counts to the collection around it (`WorktreeCounts`). The disclosure owns its open
  * state: the view writes `open` from the markup and never again while the markup says
@@ -20,7 +20,7 @@ import {
   renderSource,
   type SourceNode,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { counted, signedCount } from "/runtime/lib/text-format.js";

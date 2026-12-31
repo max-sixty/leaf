@@ -6,8 +6,10 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, readThreads, ThreadCards } from "/runtime/threads.js";
+  ComposeThread,
+  readThreads,
+  ThreadCards,
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 
 const CardCommentable = UiAtom.family(

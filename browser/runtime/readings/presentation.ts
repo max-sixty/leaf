@@ -43,7 +43,7 @@
 
    A widget reaches this through two routes, and each declares what it defers, so no
    widget keeps work off the presentation path without the page counting it. (Work a
-   widget's view places a busy `Tell` for, `effect-widget.js`, holds presentation itself.)
+   widget's view places a busy `Tell` for, `/runtime/leaf.js`, holds presentation itself.)
    `afterPresentation` is the wait and the declaration together,
    for work the widget earns the right to start only once the user has the page, or work
    already running that presentation need not wait for, which its `work` callback returns:

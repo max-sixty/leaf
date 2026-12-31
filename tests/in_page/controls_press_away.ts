@@ -1,6 +1,5 @@
 /* What tests/e2e/browser/controls/press-away.spec.ts does inside a page. */
-import { Focus } from "/runtime/effect-widget.js";
-import { onPressAway, onUserInput } from "/runtime/widget-api.js";
+import { Focus, onPressAway, onUserInput } from "/runtime/leaf.js";
 
 let completed = 0;
 const inputBlurs: boolean[] = [];

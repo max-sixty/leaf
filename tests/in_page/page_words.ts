@@ -2,7 +2,7 @@
    names as its author's words, and the text the page's reading walks. */
 import { pageText as readPageText, textNodesUnder } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { named as namedWith, readAtom, says as saysWith } from "/runtime/widget-api.js";
+import { named as namedWith, readAtom, says as saysWith } from "/runtime/leaf.js";
 
 /** The words `root` says (`says`). */
 export function says(root: Element): string {

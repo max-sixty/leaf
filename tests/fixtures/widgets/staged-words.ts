@@ -5,8 +5,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+  mountShadowRoot,
+} from "/runtime/leaf.js";
 
 const StageWords = Mount.make("test/StagedWords", { args: {} }, (node: HTMLElement) =>
   Effect.sync(() => {

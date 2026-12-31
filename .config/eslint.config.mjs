@@ -233,12 +233,12 @@ const entryBoundary = {
       paths: [
         {
           name: "/leaf.js",
-          message: "Import Leaf capabilities from /runtime/widget-api.js.",
+          message: "Import Leaf capabilities from /runtime/leaf.js.",
         },
       ],
       patterns: [
         {
-          regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
+          regex: "^\\.{1,2}/(?:.*/)?leaf\\.js$",
           message: "Do not create a relative edge to the entry or public facade.",
         },
       ],
@@ -248,11 +248,10 @@ const entryBoundary = {
     "error",
     {
       selector: 'ImportExpression[source.value="/leaf.js"]',
-      message: "Import Leaf capabilities statically from /runtime/widget-api.js.",
+      message: "Import Leaf capabilities statically from /runtime/leaf.js.",
     },
     {
-      selector:
-        "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?(?:leaf|widget-api)\\.js$/]",
+      selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?leaf\\.js$/]",
       message: "Do not create a relative edge to the entry or public facade.",
     },
   ],
@@ -265,7 +264,7 @@ const publicRuntimeImports = {
   paths: [
     {
       name: "/leaf.js",
-      message: "Import Leaf capabilities from /runtime/widget-api.js.",
+      message: "Import Leaf capabilities from /runtime/leaf.js.",
     },
   ],
   patterns: [
@@ -275,10 +274,10 @@ const publicRuntimeImports = {
     },
     {
       regex: "^\\.{1,2}/(?:.*/)?runtime/",
-      message: "Behavior and probe modules use /runtime/widget-api.js.",
+      message: "Behavior and probe modules use /runtime/leaf.js.",
     },
     {
-      regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
+      regex: "^\\.{1,2}/(?:.*/)?leaf\\.js$",
       message: "Do not create a relative edge to the entry or public facade.",
     },
   ],
@@ -287,7 +286,7 @@ const publicRuntimeImports = {
 const publicRuntimeSyntax = [
   {
     selector: 'ImportExpression[source.value="/leaf.js"]',
-    message: "Import Leaf capabilities statically from /runtime/widget-api.js.",
+    message: "Import Leaf capabilities statically from /runtime/leaf.js.",
   },
   {
     selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimeEntries.map((entry) => `[source.value="/${entry}"]`).join(", ")})`,
@@ -295,11 +294,10 @@ const publicRuntimeSyntax = [
   },
   {
     selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?runtime\\//]",
-    message: "Behavior and probe modules use /runtime/widget-api.js.",
+    message: "Behavior and probe modules use /runtime/leaf.js.",
   },
   {
-    selector:
-      "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?(?:leaf|widget-api)\\.js$/]",
+    selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?leaf\\.js$/]",
     message: "Do not create a relative edge to the entry or public facade.",
   },
   {
@@ -312,7 +310,7 @@ const publicRuntimeSyntax = [
 /** A pattern refusing every runtime import but `entries` and the shared library, for
  * page-side diagnostics: render probes, and a test's page code, which also reads the
  * effect services and the overlay's adapter. */
-const diagnosticEntries = ["widget-api.js", "threads.js", "check-api.js"];
+const diagnosticEntries = ["leaf.js", "check-api.js"];
 const runtimeImportsBesides = (entries) =>
   `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
 // What a test's page code imports of the runtime, statically or by a literal
@@ -320,7 +318,6 @@ const runtimeImportsBesides = (entries) =>
 // client that speaks to the page's server; every other owner stays private.
 const inPageEntries = [
   ...diagnosticEntries,
-  "effect-widget.js",
   "annotations/annotation-overlay/check-api.js",
   "transport/server-client.js",
 ];
@@ -330,7 +327,7 @@ const inPageImports = (runtime) => ({
   paths: [
     {
       name: "/leaf.js",
-      message: "Import Leaf capabilities from /runtime/widget-api.js.",
+      message: "Import Leaf capabilities from /runtime/leaf.js.",
     },
   ],
   patterns: [
@@ -370,13 +367,11 @@ const ownerRuntimeSyntax = [
       "Runtime dependencies must be literal imports; computed paths belong to content loaders.",
   },
   {
-    selector:
-      "ImportExpression[source.value=/^\\/(?:leaf|runtime\\/widget-api)\\.js$/]",
+    selector: "ImportExpression[source.value=/^\\/(?:leaf|runtime\\/leaf)\\.js$/]",
     message: "Private runtime owners never import the entry or public facade.",
   },
   {
-    selector:
-      "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?(?:leaf|widget-api)\\.js$/]",
+    selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?leaf\\.js$/]",
     message: "Private runtime owners never import the entry or public facade.",
   },
   {
@@ -397,14 +392,14 @@ const ownerBoundary = {
           message: "Private runtime owners never import the boot entry.",
         },
         {
-          name: "/runtime/widget-api.js",
+          name: "/runtime/leaf.js",
           message:
             "Private runtime owners import one another directly, not the facade.",
         },
       ],
       patterns: [
         {
-          regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
+          regex: "^\\.{1,2}/(?:.*/)?leaf\\.js$",
           message: "Private runtime owners never import the entry or public facade.",
         },
       ],
@@ -450,9 +445,7 @@ const runtimeLayers = [
       "prepaint.js",
       "check-api.js",
       "validation.js",
-      "widget-api.js",
-      "effect-widget.js",
-      "threads.js",
+      "leaf.js",
       "shadow-root.js",
       "age.js",
       "document-root.js",
@@ -1586,7 +1579,7 @@ export default [
           paths: [
             {
               name: "/leaf.js",
-              message: "Import Leaf capabilities from /runtime/widget-api.js.",
+              message: "Import Leaf capabilities from /runtime/leaf.js.",
             },
           ],
           patterns: [
@@ -1600,7 +1593,7 @@ export default [
               message: "Render probes use absolute runtime boundaries.",
             },
             {
-              regex: "^\\.{1,2}/(?:.*/)?(?:leaf|widget-api)\\.js$",
+              regex: "^\\.{1,2}/(?:.*/)?leaf\\.js$",
               message: "Do not create a relative edge to the entry or public facade.",
             },
           ],
@@ -1639,7 +1632,7 @@ export default [
         },
         {
           selector: 'ImportExpression[source.object.arguments.0.value="/leaf.js"]',
-          message: "Import Leaf capabilities from /runtime/widget-api.js.",
+          message: "Import Leaf capabilities from /runtime/leaf.js.",
         },
       ],
       // A test's page code reads the page through Leaf's public entries, as a probe
@@ -1719,8 +1712,6 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // Dynamic custom-element member installs (`declare`).
-            "browser/runtime/effect-widget.js",
             // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
             "packages/default/widgets/chart-points.js",
           ],

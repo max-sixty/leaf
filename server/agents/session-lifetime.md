@@ -1,4 +1,4 @@
-# Session lifetime, pickup, and work in hand
+# Session lifetime, delivery, and work in hand
 
 How Leaf decides which session holds a page, whether that session is at work on it, and
 how the user's input reaches the session's next turn. The modules named here say how
@@ -80,7 +80,7 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   or deliver from the page. On Codex, the adapter holds the session's `.wait` lease with
   JSON install provenance and protocol metadata, distinguishing it from a standalone
   watch (which writes only the protocol number).
-- **Pickups** prove how far a delivery got, and never that work began.
+- **Delivery receipts** prove how far a delivery got, and never that work began.
 
 The page reads one of four states, the first that holds:
 
@@ -137,10 +137,11 @@ became of that session.
 still owed an answer (even one the agent has in hand), or an open task of the agent's
 own, because closing settles none of them.
 
-An update with no pickup is `undelivered` at once while the session is away, and after
-2 minutes otherwise. One whose turn was seen to end without an answer is `stopped`, and
-one Leaf merely lost sight of is `quiet`. These are the agent's to recover from. Only a
-harness's failure answer (`failAnswer`) hands an update back to the user.
+An update with no delivery receipt is `undelivered` at once while the session is away,
+and after 2 minutes otherwise. One whose turn was seen to end without an answer is
+`stopped`, and one Leaf merely lost sight of is `quiet`. These are the agent's to
+recover from. Only a harness's failure answer (`failAnswer`) hands an update back to the
+user.
 
 ## Watchers
 
@@ -228,19 +229,19 @@ the turn's last message, which is all that Claude Code's focus view shows.
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or
 a start on it where none stood (`reminded`). The watch or hook that names the item
-records a pickup, which Stop, the watch and a nudge all read, so they can't wake the
-session one after another for the same thing. An unanswered update is the one item that
-Stop raises again: where no watch follows, the first Stop of every turn names it until
-the agent starts on it or answers.
+records a delivery receipt, which Stop, the watch and a nudge all read, so they can't
+wake the session one after another for the same thing. An unanswered update is the one
+item that Stop raises again: where no watch follows, the first Stop of every turn names
+it until the agent starts on it or answers.
 
-**Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
-An `ack` says the agent's side has it, and only then does the page's acknowledgement
-cursor move past it. Pi and Antigravity have the context once the hook returns, so the
-hook records both. Claude Code and Codex can still drop a hook's output when the user
-interrupts, so their ack waits until the session's transcript shows the input, and input
-that never appears there becomes deliverable again. A hook that can't show the model a
-whole delivery hands over a pointer, and reading it with `leaf delivery read`
-acknowledges it.
+**Delivery receipt and acknowledgement are separate.** A receipt says a turn was handed
+the input. An `ack` says the agent's side has it, and only then does the page's
+acknowledgement cursor move past it. Pi and Antigravity have the context once the hook
+returns, so the hook records both. Claude Code and Codex can still drop a hook's output
+when the user interrupts, so their ack waits until the session's transcript shows the
+input, and input that never appears there becomes deliverable again. A hook that can't
+show the model a whole delivery hands over a pointer, and reading it with
+`leaf delivery read` acknowledges it.
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
 command noted, waits in the session's queue for its next prompt or tool boundary, or on

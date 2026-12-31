@@ -21,11 +21,11 @@ import {
   RecordAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { rankAt } from "/runtime/lib/rank.js";
 
-/** @typedef {import("/runtime/effect-widget.js").SourceElement} SourceElement */
-/** @typedef {import("/runtime/effect-widget.js").SourceNode} SourceNode */
+/** @typedef {import("/runtime/leaf.js").SourceElement} SourceElement */
+/** @typedef {import("/runtime/leaf.js").SourceNode} SourceNode */
 
 const ENTRY = "lf-test-entry";
 

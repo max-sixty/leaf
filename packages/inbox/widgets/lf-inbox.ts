@@ -32,7 +32,7 @@ import {
   RecordAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {

@@ -82,8 +82,6 @@ import {
   onPress,
   onPressAway,
   sourceById,
-} from "/runtime/widget-api.js";
-import {
   Announce,
   type WidgetComponent,
   Draft as LeafDraft,
@@ -99,7 +97,7 @@ import {
   type SourceNode,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { listenEvents, objectRef, registered } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";

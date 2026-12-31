@@ -30,8 +30,6 @@ import {
   nameOf,
   sourceById,
   type readAtom,
-} from "/runtime/widget-api.js";
-import {
   asReadingRegion,
   type WidgetComponent,
   renderHost,
@@ -40,8 +38,9 @@ import {
   PageHistory,
   type SourceElement,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
+  OpenThread,
+  readThreads,
+} from "/runtime/leaf.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   renderInline,

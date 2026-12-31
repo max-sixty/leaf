@@ -42,7 +42,7 @@
  * (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
  * (`announce`), is missing: the watch stands down, and the page's server messages the idle
- * session, naming the command that hands the input over (`wake.input_line`).
+ * session, naming the command that hands the input over (`Wake.inputLine`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.
@@ -118,7 +118,7 @@
  * one, until a listing the follower takes after it shows none; a value the user set
  * stays. Every process the session starts meanwhile inherits the variable, so a
  * nested Claude Code session limits its own commands the same way; Leaf's eval and
- * journey runners give their sessions no Claude Code variable (`arms.environment`).
+ * journey runners give their sessions no Claude Code variable (`armEnvironment`).
  *
  * Starting an idle turn always draws a row, and no hook or exit code wakes the
  * session without one (read in 2.1.307's source). The watch's wake is a task
@@ -136,7 +136,7 @@
  * The band has a line for each live page the session works on with the user, which
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
- * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
+ * (`Hooks.cmdPages`). A line holds the word Leaf in the tone the page's floating panel
  * gives the icon, a link to the page, how much waits on the user with the name of
  * the first of it, the agent's status, and how many threads hold words the user hasn't
  * read. These are the marks the panel makes, the icon's count and its dot
@@ -160,7 +160,7 @@
  * and no `$` call reaches the user's browser, so each line ends with a button for
  * the keyboard, the first focused once ctrl+x tab takes the band, for Enter to
  * press. Where the user sits at this machine, which Leaf's server judges by
- * SSH_CONNECTION (`page_access`), it opens the page in the browser; over SSH a
+ * SSH_CONNECTION (`pageAccess`), it opens the page in the browser; over SSH a
  * browser started here would open on the wrong machine, so it copies the link to
  * the user's own clipboard, which OSC 52 reaches. Other surfaces draw the link as
  * an anchor their keyboard reaches.
@@ -169,7 +169,7 @@
  * also carries how much waits on the user, so `claude agents`, which lists every
  * session by its name and nothing a plugin draws, shows which sessions wait on
  * them. Leaf decides the name, from the name Claude Code or the user gave the
- * session (`claude_code.questions_title`), and the follower lists it where the name
+ * session (`questionsTitle`), and the follower lists it where the name
  * must change. The module renames the session to it through `/rename`, which
  * Claude Code runs at once while the session waits and holds to the end of a
  * running turn, starting no turn either way, so a session that asked the user
@@ -239,7 +239,7 @@ let remote: boolean | undefined;
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 
-// A live page the session holds, as the follower prints it (`hooks.cmd_pages`), and
+// A live page the session holds, as the follower prints it (`Hooks.cmdPages`), and
 // whether it is a developer preview.
 type Leaf = {
   page_key: string;
@@ -267,9 +267,9 @@ type SpawnForkRequest = { prompt: string };
 // Code's debug log.
 type Answer = { do?: Instruction[]; log?: string } | undefined;
 
-// What the follower prints each time it changes (`hooks.cmd_pages`): the live pages,
+// What the follower prints each time it changes (`Hooks.cmdPages`): the live pages,
 // the instructions Leaf has for the module, whether anything waits for the turn's next
-// step (`hook_transport.step_waits`), and the name the session takes to show how much
+// step (`HookTransport.stepWaits`), and the name the session takes to show how much
 // waits on the user, where its name must change.
 type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
@@ -321,9 +321,9 @@ let waiting = false;
 let ranLeaf = false;
 
 // The file a `leaf` command on a page adds a byte to as it ends (`LEAF_RAN`,
-// `server/main.ts`), and its size as last read. A shell line can't tell the module that
-// `leaf` ran: `$L server start`, an alias or a script names none. A sandboxed command
-// ends outside the sandbox, which can't write here itself.
+// `server/commands/leaf.ts`), and its size as last read. A shell line can't tell the
+// module that `leaf` ran: `$L server start`, an alias or a script names none. A
+// sandboxed command ends outside the sandbox, which can't write here itself.
 let ranFile = "";
 let ranSize = 0;
 
@@ -512,13 +512,13 @@ const HOOK_TIMEOUT_MS = 20_000;
 const SESSION_END_TIMEOUT_MS = 3_000;
 
 /** Run `leaf` with `args` on the hook payload `payload`, as Claude Code runs a command
- * hook, and the contexts its output hands the turn (`Harness.hook_context`). A launch
- * that can't start, exits with an error or prints what isn't a hook's output pauses
- * the module's launches, and a prompt's that succeeds resumes them. One that runs out
- * of `timeoutMs`, as on a loaded machine, or that the event's hooks were cancelled
- * under (`signal`), as Escape cancels a prompt's, misses its event alone, and the next
- * event's hook tries again; Leaf's ack finds that its context never entered
- * (`delivery.confirm_entered`). */
+ * hook, and the contexts its output hands the turn (`Harnesses.formatHookContext`). A
+ * launch that can't start, exits with an error or prints what isn't a hook's output
+ * pauses the module's launches, and a prompt's that succeeds resumes them. One that
+ * runs out of `timeoutMs`, as on a loaded machine, or that the event's hooks were
+ * cancelled under (`signal`), as Escape cancels a prompt's, misses its event alone, and
+ * the next event's hook tries again; Leaf's ack finds that its context never entered
+ * (`Delivery.confirmEntered`). */
 async function hook(
   $: EngineInterface,
   args: string[],
@@ -742,7 +742,7 @@ function follow($: EngineInterface, session: string) {
     let line = "";
     let stderr = "";
     // Whether it ended to be started again from its tree as that tree now stands,
-    // which it says by EX_TEMPFAIL, 75 in sysexits.h (`hooks.cmd_pages`).
+    // which it says by EX_TEMPFAIL, 75 in sysexits.h (`Hooks.cmdPages`).
     let renewed = false;
     try {
       for await (const chunk of stream) {
@@ -790,7 +790,7 @@ function follow($: EngineInterface, session: string) {
   })();
 }
 
-/** Report to Leaf (`leaf hook --fork`, `hooks.cmd_fork`) with `payload` and the tool
+/** Report to Leaf (`leaf hook --fork`, `Hooks.cmdFork`) with `payload` and the tool
  * calls the main thread is running, which no fork can see, and what Leaf answers: the
  * instructions to run next (`do`) and a line for the debug log (`log`), or undefined
  * where it printed nothing. */
@@ -1003,7 +1003,7 @@ const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
 
 /** Start a spawn fork, a fork of the conversation that runs in the background with
  * the session's tools and permissions, on Leaf's `request`, as Leaf wrote it
- * (`instructions.spawn_fork`), and what Leaf notes of it once it ends, at its own
+ * (`spawnFork`), and what Leaf notes of it once it ends, at its own
  * `turn.complete`: its `answer`, or why there is none (`failed`), with its usage. In
  * a permission mode outside `UNASKED_MODES` it starts none and says so. */
 async function spawnFork(
@@ -1126,7 +1126,7 @@ export const register: Register = (on, options) => {
     // The Stop hook takes its place before anything is awaited, since Claude Code goes
     // on at once to a prompt queued behind the turn. What a turn the user interrupted
     // left waits for their next prompt, so Leaf takes that ending from Claude Code's
-    // session record (`Harness.live_turn`) instead.
+    // session record (`Harnesses.liveTurn`) instead.
     const stopped =
       e.reason === "aborted" ? undefined : deliver($, "Stop", undefined, [], during);
     const completed = await next(e);

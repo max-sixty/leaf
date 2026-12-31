@@ -29,9 +29,10 @@ import {
   UndoAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+  ComposeThread,
+  readThreads,
+} from "/runtime/leaf.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { ComposeThread, readThreads } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";

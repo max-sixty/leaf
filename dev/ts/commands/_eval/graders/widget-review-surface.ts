@@ -7,7 +7,7 @@
  * 2. the item quoted inside `[data-lf-readonly]` draws no control that looks pressable,
  *    and clicking one it draws records nothing;
  * 3. the package's modules use `ThreadCards` and `ComposeThread` from
- *    `/runtime/threads.js`, and a live item's comment control opens Leaf's comment box,
+ *    `/runtime/leaf.js`, and a live item's comment control opens Leaf's comment box,
  *    which wasn't open before;
  * 4. the page throws nothing.
  */
@@ -48,7 +48,6 @@ const missingThreadsApi = async (page: string): Promise<Array<string>> => {
     )
     .join("\n");
   return [
-    ["/runtime/threads.js", "import `/runtime/threads.js`"],
     ["ThreadCards", "draw `ThreadCards`"],
     ["ComposeThread", "issue `ComposeThread`"],
   ].flatMap(([name, use]) =>

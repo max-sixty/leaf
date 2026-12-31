@@ -6,7 +6,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const OwnedScroll = Html.component({
   name: "OwnedScroll",

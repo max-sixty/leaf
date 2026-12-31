@@ -9,7 +9,7 @@ import {
   renderSource,
   Tell,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Draw = Mount.make("test/DrawFold", { args: {} }, () =>
   Effect.promise(

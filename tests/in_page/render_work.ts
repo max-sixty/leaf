@@ -2,8 +2,7 @@
    item's generated status says, and the passages comments on it capture and resolve
    to (readings/anchor-resolution.ts). */
 import { anchorForRange, readAtom, resolveAnchor } from "/runtime/check-api.js";
-import { readThreads } from "/runtime/threads.js";
-import { says } from "/runtime/widget-api.js";
+import { readThreads, says } from "/runtime/leaf.js";
 
 /** The words `status` says, the passage a comment on all of its words captures, by the
  *  element it stands in, its words and the words around them, and what that passage

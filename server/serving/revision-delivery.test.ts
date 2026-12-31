@@ -456,7 +456,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
             "lf-local": decl(),
           }),
           "widgets/lf-container.js":
-            'import * as eui from "/vendor/effect-ui.js";\nimport { offer } from "/runtime/widget-api.js";\nexport const Share = { eui, offer };\n',
+            'import * as eui from "/vendor/effect-ui.js";\nimport { offer } from "/runtime/leaf.js";\nexport const Share = { eui, offer };\n',
           "widgets/lf-local.js": same,
         });
 
@@ -484,7 +484,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
         expect(map["leaf:/page/a.js"]).not.toBe(map["leaf:/widgets/lf-local.js"]);
         for (const k of [
           "leaf:/widgets/lf-container.js",
-          "leaf:/runtime/widget-api.js",
+          "leaf:/runtime/leaf.js",
           "leaf:/runtime/lib/text-width.js",
         ]) {
           expect(map[k], k).toBeDefined();
@@ -1010,16 +1010,13 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
     runTemp((temp, fs, path) =>
       Effect.gen(function* () {
         const widgetSrc =
-          'import { local } from "../helper.js";\nimport { offer } from "/runtime/widget-api.js";\nexport { value } from "./value.js";\nconst plain = "../helper.js";\n';
+          'import { local } from "../helper.js";\nimport { offer } from "/runtime/leaf.js";\nexport { value } from "./value.js";\nconst plain = "../helper.js";\n';
         expect(
           deliverText(widgetSrc, "application/javascript", "/page/widgets/lf-local.js"),
         ).toBe(
           widgetSrc
             .replace('from "../helper.js"', `from "${ROOT}/page/helper.js"`)
-            .replace(
-              'from "/runtime/widget-api.js"',
-              `from "${ROOT}/runtime/widget-api.js"`,
-            )
+            .replace('from "/runtime/leaf.js"', `from "${ROOT}/runtime/leaf.js"`)
             .replace('from "./value.js"', `from "${ROOT}/page/widgets/value.js"`),
         );
         const png: ServingResource = {

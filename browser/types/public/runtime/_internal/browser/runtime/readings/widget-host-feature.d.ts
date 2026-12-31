@@ -9,7 +9,7 @@ export declare const SourceElementRef: Schema.declare<Readonly<{
     key: string;
     attrs: Readonly<Record<string, string>>;
     marks?: Readonly<Record<string, string>> | undefined;
-    children: readonly import("../../../../effect-widget.js").SourceNode[];
+    children: readonly import("../../../../leaf.js").SourceNode[];
     markup?: string | undefined;
     shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
     opaque?: boolean | undefined;
@@ -23,7 +23,7 @@ export declare const SourceElementRef: Schema.declare<Readonly<{
     key: string;
     attrs: Readonly<Record<string, string>>;
     marks?: Readonly<Record<string, string>> | undefined;
-    children: readonly import("../../../../effect-widget.js").SourceNode[];
+    children: readonly import("../../../../leaf.js").SourceNode[];
     markup?: string | undefined;
     shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
     opaque?: boolean | undefined;
@@ -39,7 +39,7 @@ declare const WidgetHostFeature_base: import("../../../../../deps/effect/dist/Co
         key: string;
         attrs: Readonly<Record<string, string>>;
         marks?: Readonly<Record<string, string>> | undefined;
-        children: readonly import("../../../../effect-widget.js").SourceNode[];
+        children: readonly import("../../../../leaf.js").SourceNode[];
         markup?: string | undefined;
         shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
         opaque?: boolean | undefined;
@@ -59,7 +59,7 @@ declare const WidgetHostFeature_base: import("../../../../../deps/effect/dist/Co
         key: string;
         attrs: Readonly<Record<string, string>>;
         marks?: Readonly<Record<string, string>> | undefined;
-        children: readonly import("../../../../effect-widget.js").SourceNode[];
+        children: readonly import("../../../../leaf.js").SourceNode[];
         markup?: string | undefined;
         shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
         opaque?: boolean | undefined;
@@ -80,7 +80,7 @@ declare const WidgetHostFeature_base: import("../../../../../deps/effect/dist/Co
             key: string;
             attrs: Readonly<Record<string, string>>;
             marks?: Readonly<Record<string, string>> | undefined;
-            children: readonly import("../../../../effect-widget.js").SourceNode[];
+            children: readonly import("../../../../leaf.js").SourceNode[];
             markup?: string | undefined;
             shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
             opaque?: boolean | undefined;
@@ -94,7 +94,7 @@ declare const WidgetHostFeature_base: import("../../../../../deps/effect/dist/Co
             key: string;
             attrs: Readonly<Record<string, string>>;
             marks?: Readonly<Record<string, string>> | undefined;
-            children: readonly import("../../../../effect-widget.js").SourceNode[];
+            children: readonly import("../../../../leaf.js").SourceNode[];
             markup?: string | undefined;
             shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
             opaque?: boolean | undefined;
@@ -122,7 +122,7 @@ declare const IconFeature_base: import("../../../../../deps/effect/dist/Context.
         key: string;
         attrs: Readonly<Record<string, string>>;
         marks?: Readonly<Record<string, string>> | undefined;
-        children: readonly import("../../../../effect-widget.js").SourceNode[];
+        children: readonly import("../../../../leaf.js").SourceNode[];
         markup?: string | undefined;
         shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
         opaque?: boolean | undefined;
@@ -142,7 +142,7 @@ declare const IconFeature_base: import("../../../../../deps/effect/dist/Context.
         key: string;
         attrs: Readonly<Record<string, string>>;
         marks?: Readonly<Record<string, string>> | undefined;
-        children: readonly import("../../../../effect-widget.js").SourceNode[];
+        children: readonly import("../../../../leaf.js").SourceNode[];
         markup?: string | undefined;
         shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
         opaque?: boolean | undefined;
@@ -163,7 +163,7 @@ declare const IconFeature_base: import("../../../../../deps/effect/dist/Context.
             key: string;
             attrs: Readonly<Record<string, string>>;
             marks?: Readonly<Record<string, string>> | undefined;
-            children: readonly import("../../../../effect-widget.js").SourceNode[];
+            children: readonly import("../../../../leaf.js").SourceNode[];
             markup?: string | undefined;
             shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
             opaque?: boolean | undefined;
@@ -177,7 +177,7 @@ declare const IconFeature_base: import("../../../../../deps/effect/dist/Context.
             key: string;
             attrs: Readonly<Record<string, string>>;
             marks?: Readonly<Record<string, string>> | undefined;
-            children: readonly import("../../../../effect-widget.js").SourceNode[];
+            children: readonly import("../../../../leaf.js").SourceNode[];
             markup?: string | undefined;
             shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
             opaque?: boolean | undefined;

@@ -28,9 +28,10 @@ import {
   scrollIntoView,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+  frameFor,
+  shownWindow,
+} from "/runtime/leaf.js";
 
-import { frameFor, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { contents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";

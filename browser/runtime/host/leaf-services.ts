@@ -1,6 +1,6 @@
 /* Leaf's widget Command services (`Command.Service`) and their internal host layer
    (`leafServicesLayer`). Package authors import the service classes from the public
-   entry point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`),
+   entry point `/runtime/leaf.js` and issue Commands (`$.run(X.make(args))`),
    while `WidgetHost` (`host/widget-host.ts`) provides `leafServicesLayer` to each mounted
    widget, from the widget's identity: a service that acts on what the widget drew finds
    it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
@@ -78,7 +78,7 @@ const silentByDefault = <Self, S, Args extends ReadonlyArray<any>, A, R>(
 };
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the verb's
- *  draft (`Draft` in `effect-widget.js`, or `WidgetField`'s `RequestedSend`) whose words
+ *  draft (`Draft` in `/runtime/leaf.js`, or `WidgetField`'s `RequestedSend`) whose words
  *  the action records: Leaf sends it as that generation while the draft still holds it,
  *  and otherwise sends nothing, so words written since stay unsent. The box reads empty
  *  while it is on its way, a refusal gives the words back, the log taking it settles the
@@ -135,6 +135,8 @@ export class Announce extends Command.Service<Announce>()("leaf/Announce", {
   },
 }) {}
 
+/** Command service opening a thread, optionally at `"reply"` or at a specific
+ *  `message` turn. */
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
   args: {
     thread: Schema.String,
@@ -143,15 +145,17 @@ export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread",
   },
 }) {}
 
+/** Element-bound Command service opening Leaf's comment box on this widget, or on the
+ *  row or the part of its picture that `item` names. */
 export class ComposeThread extends Command.Service<ComposeThread>()(
   "leaf/ComposeThread",
   { args: { item: Schema.optional(Schema.String) } },
 ) {}
 
-/** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
- *  resumes the put-away draft the mark owns, and where neither stands, opens the
- *  comment box on the widget, as `ComposeThread` does. Leaf's own mark issues it, so
- *  packages never name it. */
+/** A press of the widget's `ThreadMark` (annotations/thread-widgets.js): it toggles the
+ *  thread card or resumes the put-away draft the mark owns, and where neither stands,
+ *  opens the comment box on the widget, as `ComposeThread` does. Leaf's own mark issues
+ *  it, so packages never name it. */
 export class PressMark extends Command.Service<PressMark>()("leaf/PressMark", {}) {}
 
 const ThreadActionPayload = Schema.Union([

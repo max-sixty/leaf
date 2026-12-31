@@ -3,7 +3,7 @@
    and grows with its content. */
 import { at as locate } from "/probes/locate.js";
 import { openRoots } from "/probes/open-roots.js";
-import { readWork } from "/runtime/widget-api.js";
+import { readWork } from "/runtime/leaf.js";
 import {
   scopesNamed,
   inPage,

@@ -10,7 +10,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/leaf.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 

@@ -117,7 +117,7 @@ starting one where none does.
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - Where the product already answers a question, use its answer (`rootOverflow`,
   `bin/leaf page events`); read the page through its public entries
-  (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
+  (`/runtime/leaf.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Code that names the
   runtime inside the page goes in a typed module of `tests/in_page/`, called through
   `inPage` (`dev/in_page/AGENTS.md` says how to write one).

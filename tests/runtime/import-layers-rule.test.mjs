@@ -50,7 +50,7 @@ test("a module names its own layer, the layers below it and what stands outside 
   ])
     assert.equal(reports(code), 0, code);
   // An entry point names any layer, and the bottom layer only itself.
-  assert.equal(reports('import "./panel/panel.js";', "widget-api.js"), 0);
+  assert.equal(reports('import "./panel/panel.js";', "leaf.js"), 0);
   assert.equal(
     reports('import { inChrome } from "./ui-marks.js";', "base/voice.js"),
     0,
@@ -88,7 +88,7 @@ test("a module names its own layer, the layers below it and what stands outside 
 test("a module that stands in no layer is refused", () => {
   assert.equal(reports("export const x = 1;", "stray.js"), 1);
   assert.equal(reports('export * from "./annotations/previews.js";', "stray.mjs"), 1);
-  assert.equal(reports("export const x = 1;", "widget-api.js"), 0);
+  assert.equal(reports("export const x = 1;", "leaf.js"), 0);
 });
 
 // ESLint itself, as the hook runs it over the repository's config.
@@ -102,7 +102,7 @@ test("ESLint lints every runtime module for its layer, .ts and .mjs among them",
     "browser/runtime/records/current-target.ts",
     "browser/runtime/stray.js",
     "browser/runtime/stray.mjs",
-    "browser/runtime/widget-api.ts",
+    "browser/runtime/leaf.ts",
   ]) {
     assert.equal(await eslint.isPathIgnored(file), false, file);
     const { rules } = await eslint.calculateConfigForFile(file);

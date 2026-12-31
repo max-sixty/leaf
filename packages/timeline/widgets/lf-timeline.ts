@@ -1,5 +1,5 @@
 /* Step through an authored sequence of events, drawn by an Effect UI component
- * (runtime/effect-widget.js) from the authored lanes, which WidgetHost renders inert until
+ * (runtime/leaf.js) from the authored lanes, which WidgetHost renders inert until
  * the module loads and replaces with the drawing.
  *
  * It opens whole: every mark is filled and no playhead stands. Previous and Next, the
@@ -52,7 +52,7 @@ import {
   type WidgetKeys,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import {
   actionPress,
   offerAttributes,

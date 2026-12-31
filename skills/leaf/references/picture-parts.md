@@ -99,6 +99,6 @@ A part's record holds:
 - **`label`** names the part to the user.
 
 A widget's view states `lfParts` (`read`, `label`, `find`, `at`, `focus`) with
-`declare(node, { lfParts })` from `effect-widget.js`, and reveals parts drawn over time
+`declare(node, { lfParts })` from `/runtime/leaf.js`, and reveals parts drawn over time
 by answering `Leaf` `Show` requests instead of `lfParts.reveal` (`extending-verbs.md`,
 "Places drawn on demand").

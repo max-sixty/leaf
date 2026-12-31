@@ -7,7 +7,7 @@ import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { RecordAction } from "/runtime/effect-widget.js";
+import { RecordAction } from "/runtime/leaf.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { Table } from "../../packages/table/widgets/lf-table.js";
 import { playTest, sceneTest, storyTest } from "./effect-test.mjs";

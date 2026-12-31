@@ -244,7 +244,7 @@ const collectBindings = (
       case "ImportDeclaration": {
         const source = stringValue(node["source"]);
         const isVendor = source !== undefined && VENDOR_IMPORT_RE.test(source);
-        const isEffectWidget = source === "/runtime/effect-widget.js";
+        const isLeafRuntime = source === "/runtime/leaf.js";
         const specifiers = node["specifiers"];
         if (Array.isArray(specifiers)) {
           for (const spec of specifiers) {
@@ -253,7 +253,7 @@ const collectBindings = (
             if (isAstNode(local) && local.type === "Identifier") {
               const localName = String(local["name"]);
               declaredLocals.add(localName);
-              if (spec.type === "ImportSpecifier" && (isVendor || isEffectWidget)) {
+              if (spec.type === "ImportSpecifier" && (isVendor || isLeafRuntime)) {
                 const imported = spec["imported"];
                 const importedName =
                   isAstNode(imported) && imported.type === "Identifier"
@@ -266,7 +266,7 @@ const collectBindings = (
                 ) {
                   vendorRevealNames.add(localName);
                 }
-                if (isEffectWidget && importedName === "Focus") {
+                if (isLeafRuntime && importedName === "Focus") {
                   effectFocusNames.add(localName);
                 }
               }
@@ -390,7 +390,7 @@ const formatJsLintText = (
       const kind = String(v["kind"]);
       if (kind === "scroll-into-view") {
         return isPackage
-          ? `${file}:${line}: reveal with \`scrollIntoView\` from \`/runtime/effect-widget.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`
+          ? `${file}:${line}: reveal with \`scrollIntoView\` from \`/runtime/leaf.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`
           : `${file}:${line}: reveal with \`scrollIntoView\` from \`readings/landing-scroll.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`;
       }
       if (kind === "focus-destination-ref") {
@@ -404,7 +404,7 @@ const formatJsLintText = (
           : `${file}:${line}: \`focusDestination\` must name its cause: \`"return"\` where focus goes back, such as to an opener, or \`"move"\``;
       }
       return isPackage
-        ? `${file}:${line}: place focus with \`Focus\` from \`/runtime/effect-widget.js\` or \`HtmlCommand.focus\`: a plain \`.focus()\` publishes as the user's own move`
+        ? `${file}:${line}: place focus with \`Focus\` from \`/runtime/leaf.js\` or \`HtmlCommand.focus\`: a plain \`.focus()\` publishes as the user's own move`
         : `${file}:${line}: place focus with \`focusDestination\` from \`dom/focus.js\` or \`HtmlCommand.focus\`: a plain \`.focus()\` publishes as the user's own move`;
     }
     case "js-scroll-write": {
@@ -412,7 +412,7 @@ const formatJsLintText = (
       const name = String(v["name"]);
       if (kind === "assign") {
         return isPackage
-          ? `${file}:${line}: reveal with \`scrollIntoView\` (\`/runtime/effect-widget.js\`) or \`HtmlCommand.scrollIntoView\`, or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`
+          ? `${file}:${line}: reveal with \`scrollIntoView\` (\`/runtime/leaf.js\`) or \`HtmlCommand.scrollIntoView\`, or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`
           : `${file}:${line}: reveal with \`scrollIntoView\` (\`readings/landing-scroll.js\`) or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`;
       }
       if (kind === "missing-behavior") {
@@ -429,7 +429,7 @@ const formatJsLintText = (
     case "js-children-spread":
       return `${file}:${line}: pass the array directly to \`.children(rows)\` rather than spreading \`...rows\`; Effect UI flattens one level of arrays`;
     case "js-focus-listener":
-      return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onLocationChange\` (\`/runtime/widget-api.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
+      return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onLocationChange\` (\`/runtime/leaf.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
     case "js-widget-component":
       return v["kind"] === "lit-class"
         ? `${file}:${line}: write drawing widgets as default-exported Effect UI components rather than \`${String(v["name"])}\``

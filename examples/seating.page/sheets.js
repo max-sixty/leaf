@@ -1,7 +1,6 @@
 /* The papers, each as it would be on paper: what is on the sheet is what is sent, and
  * what is only for the two of them stands beside it. */
-import { itemMarks } from "/runtime/effect-widget.js";
-import { ThreadCards } from "/runtime/threads.js";
+import { itemMarks, ThreadCards } from "/runtime/leaf.js";
 import { PLATES, capital, count, list, longDay, shortDay, tableName } from "./plan.js";
 import {
   askLetter,

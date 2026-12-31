@@ -1,5 +1,5 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/leaf.js";
 
 const TestPlan = Html.component({
   name: "TestPlan",

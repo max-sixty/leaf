@@ -1,5 +1,5 @@
 /* lf-motion: one transport for page-authored illustrations and compared video
- * recordings, drawn by an Effect UI component (runtime/effect-widget.js) in the page's
+ * recordings, drawn by an Effect UI component (`/runtime/leaf.js`) in the page's
  * own tree: `<lf-motion>`, which the view draws itself (`renderHost`), holding a transport
  * above the authored previews it draws via `renderSource`.
  *
@@ -61,7 +61,7 @@ import {
   SourceNodes,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { failureView, reportFailure } from "/runtime/lib/failure.js";

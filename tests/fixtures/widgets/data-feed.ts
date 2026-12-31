@@ -18,7 +18,7 @@ import {
   InputReading,
   Tell,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 

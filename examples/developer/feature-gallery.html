@@ -283,7 +283,7 @@
               <button id="bg-read-question" type="button">Read current question</button>
               <pre id="bg-question-reading" hidden></pre>
               <script type="module">
-                import { readAtom, readWork } from "/runtime/widget-api.js";
+                import { readAtom, readWork } from "/runtime/leaf.js";
 
                 document.body.addEventListener("click", (event) => {
                   if (!event.target.closest("#bg-read-question")) return;
@@ -1253,7 +1253,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </lf-sample>
               <p id="bg-thread-inbox-guide">
                 A widget can also render and act on threads headlessly through
-                <code>/runtime/threads.js</code> (<code>readThreads</code>,
+                <code>/runtime/leaf.js</code> (<code>readThreads</code>,
                 <code>OpenThread</code>, and all five <code>ThreadAction</code> verbs)
                 without claiming Leaf's primary thread view or seating Leaf's cards.
               </p>
@@ -3220,7 +3220,7 @@ gallery/
                 ></iframe>
               </section>
               <script type="module">
-                import { afterPresentation } from "/runtime/widget-api.js";
+                import { afterPresentation } from "/runtime/leaf.js";
 
                 const pageRoot = document.querySelector(
                   'link[rel="canonical"][data-lf-runtime]',
@@ -3906,7 +3906,7 @@ flag or command it touches, such as `--config`.
         <p id="bg-generated-sample-status" role="status"></p>
         <div id="bg-generated-sample-preview"></div>
         <script type="module">
-          import { mountSample } from "/runtime/widget-api.js";
+          import { mountSample } from "/runtime/leaf.js";
 
           const SOURCE = `<!doctype html><html lang="en"><head><title>Generated delivery choice</title></head>
 <body><main><h1>Delivery</h1>

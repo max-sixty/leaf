@@ -9,7 +9,7 @@ import {
   HoldReading,
   InputReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 /** The worktrees' snapshot, by worktree id (the `atlas-worktrees` contract).
  * @typedef {Record<string, {
@@ -19,7 +19,7 @@ import {
  * }>} Snapshot */
 // A reading of the snapshot, compared as itself.
 const Reading = InputReading();
-/** @type {import("/runtime/effect-widget.js").InputReading<Snapshot>} */
+/** @type {import("/runtime/leaf.js").InputReading<Snapshot>} */
 const NO_READING = Object.freeze({ value: null, origin: null });
 /** @param {Snapshot | null} value @param {string} id */
 const worktree = (value, id) =>

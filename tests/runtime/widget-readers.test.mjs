@@ -3,15 +3,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  renderHost,
+  widgetProps,
+  PageHistory,
+  boundFile,
+  nameOf,
+  readWork,
+  says,
+  readThreads,
+} from "/runtime/leaf.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { PageHistory } from "/runtime/effect-widget.js";
-import { boundFile, nameOf, readWork, says } from "/runtime/widget-api.js";
-import { readThreads } from "/runtime/threads.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 import { settled } from "./timing.mjs";

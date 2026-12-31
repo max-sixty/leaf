@@ -1,12 +1,7 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns item comments. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  itemMarks,
-  renderHost,
-  InputReading,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { itemMarks, renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 
 // A worktree's snapshot; the source's value maps each element's id to one.
 /**

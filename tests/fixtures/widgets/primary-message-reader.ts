@@ -7,8 +7,10 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { type PrimaryEvent, PrimaryThreadView, ThreadPart } from "/runtime/threads.js";
+  type PrimaryEvent,
+  PrimaryThreadView,
+  ThreadPart,
+} from "/runtime/leaf.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
 const Threads = Schema.declare((value): value is Threads => Array.isArray(value));

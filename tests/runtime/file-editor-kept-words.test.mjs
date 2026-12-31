@@ -13,8 +13,7 @@ globalThis.fetch = async () => new Response(null, { status: 204 });
 const { Story } = await import("effect/ui/testing");
 const { AtomRegistry, Component, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { Announce, Draft, ReadFile, SaveFile } =
-  await import("/runtime/effect-widget.js");
+const { Announce, Draft, ReadFile, SaveFile } = await import("/runtime/leaf.js");
 const { FileEditor, KeepWords, KeepWordsLayer } =
   await import("../../packages/file-editor/widgets/lf-file-editor.js");
 

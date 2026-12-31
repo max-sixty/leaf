@@ -42,7 +42,7 @@ import {
   renderHost,
   InputReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { clamp } from "/runtime/lib/rect.js";
 
 type Tone = "warn" | "danger" | undefined;

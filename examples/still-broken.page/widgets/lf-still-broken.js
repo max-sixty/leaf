@@ -37,8 +37,10 @@ import {
   UndoAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
+  ComposeThread,
+  OpenThread,
+  readThreads,
+} from "/runtime/leaf.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import {

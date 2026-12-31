@@ -26,7 +26,7 @@ export default {
   entry: [
     // Boot, the public package API, and what pages, samples and exports load by URL.
     "browser/leaf.ts",
-    "browser/runtime/{widget-api,effect-widget,threads}.ts",
+    "browser/runtime/leaf.ts",
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery,shared/copied-controls}.ts",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*}/widgets/lf-*.ts",

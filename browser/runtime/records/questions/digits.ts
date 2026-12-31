@@ -1,6 +1,6 @@
 /* The digits that answer a widget's question.
 
-   A widget's answers are the rows of its keys it marks `answer` (effect-widget.ts,
+   A widget's answers are the rows of its keys it marks `answer` (`/runtime/leaf.js`,
    `withKeys`). Each has a digit, 1–9 in the widget's order, which gives it wherever the
    user is in the question: in the widget, or at anything that stands for the question
    (state/work/source.ts, `questionScope`), as the group round it does while they read its

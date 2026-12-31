@@ -1,5 +1,5 @@
 /* What tests/e2e/browser/shot-and-commands/ does inside the page. */
-import { readAtom, says } from "/runtime/widget-api.js";
+import { readAtom, says } from "/runtime/leaf.js";
 
 /** What `shot` says whole (`says`), and for each source label it shows, its words and
  *  what it says. */

@@ -1,7 +1,7 @@
 // Draws the authored markup as it stands. page/jpeg-page.js paints the pictures and
 // states each block as a visual part (`lfParts`).
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/leaf.js";
 
 const Blocks = Html.component({
   name: "Blocks",

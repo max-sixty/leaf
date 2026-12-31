@@ -64,7 +64,7 @@ components, state, data, and keyboard commands.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
-- **Motion** is a CSS transition or `motion()` from `widget-api.js`, which stops for a
+- **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`, which stops for a
   user who asked for less.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.

@@ -2,8 +2,7 @@
  * reading. Its authored content stands as written; at its end a lane offers Ask, which
  * opens Leaf's comment box on this element. Leaf marks and opens its conversations. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
-import { ComposeThread } from "/runtime/threads.js";
+import { renderHost, renderSource, widgetProps, ComposeThread } from "/runtime/leaf.js";
 import { lane } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({ Asked: {} });

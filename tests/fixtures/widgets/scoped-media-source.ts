@@ -1,7 +1,7 @@
 /* A page's own script that points the `#from-api` video at a recording through the
  * widget API's address for page media (`scopedMediaUrl`), as an author's code sets a
  * player's source. */
-import { scopedMediaUrl } from "/runtime/widget-api.js";
+import { scopedMediaUrl } from "/runtime/leaf.js";
 
 const video = document.querySelector("#from-api");
 if (!(video instanceof HTMLVideoElement))

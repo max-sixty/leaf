@@ -20,7 +20,7 @@ interface CheckReport {
 }
 
 const UNLINKED_MODULE = `
-import { notExported } from '/runtime/widget-api.js';
+import { notExported } from '/runtime/leaf.js';
 export default notExported;
 `;
 
@@ -135,7 +135,7 @@ test("render checks name the import a package module fails to link", async ({
   const error = String(unreadable[0]!.values?.["error"] ?? "");
   expect(error).toContain("<lf-unlinked");
   expect(error).not.toContain("no progress in");
-  expect(error).toContain("/runtime/widget-api.js");
+  expect(error).toContain("/runtime/leaf.js");
   expect(error).toContain("notExported");
 
   // On a page, the widget fails in its seat, and a second finding says where the import is.
@@ -160,7 +160,7 @@ test("render checks name the import a package module fails to link", async ({
     errors.filter((text) => /\/widgets\/lf-unlinked\S*\.js:2:\d+/.test(text)),
   ).toHaveLength(1);
   for (const text of errors) {
-    expect(text).toContain("/runtime/widget-api.js");
+    expect(text).toContain("/runtime/leaf.js");
     expect(text).toContain("notExported");
   }
 });

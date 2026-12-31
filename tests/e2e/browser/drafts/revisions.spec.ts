@@ -732,7 +732,7 @@ test("fresh revision caret failure does not strand deferred arrivals", async ({
   await setBackward(ed, 4, 9);
   const revised = editingSource("after").replace(
     "window.__rendererLifetime=",
-    "import {afterPresentation} from '/runtime/widget-api.js';afterPresentation(()=>window.__deferredArrivalRan=true);\n" +
+    "import {afterPresentation} from '/runtime/leaf.js';afterPresentation(()=>window.__deferredArrivalRan=true);\n" +
       "const f=customElements.get('leaf-text').prototype,s=f.setSelectionRange;\n" +
       "f.setSelectionRange=function(a,b,d){if(a===4&&b===9)throw new Error('fresh mechanical caret fixture failed');return s.call(this,a,b,d)};\n" +
       "window.__rendererLifetime=",

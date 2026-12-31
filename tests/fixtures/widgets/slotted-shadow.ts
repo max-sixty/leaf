@@ -6,7 +6,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const AttachSlot = Mount.make("test/ShadowedSlot", { args: {} }, (host: HTMLElement) =>
   Effect.sync(() => {

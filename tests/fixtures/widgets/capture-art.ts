@@ -4,8 +4,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+  mountShadowRoot,
+} from "/runtime/leaf.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 

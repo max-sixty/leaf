@@ -2,11 +2,7 @@
  * has drawing under way (`PendingTaskEvent`), and a moment later draws a link that
  * leaves the page. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const MountSettled = Mount.make("test/SettledLink", { args: {} }, (node: HTMLElement) =>

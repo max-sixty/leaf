@@ -67,7 +67,7 @@ Each capability a package leans on Leaf for takes one form:
 | What Leaf must know before any module runs     | A key of the tag's declaration                                         | "Declaring a widget"                                         |
 | What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration                 | "Where a widget keeps its state"                             |
 | What a widget and a page's author both need    | An element Leaf defines on every page                                  | "Where a widget keeps its state"                             |
-| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`                    | Its opening list of files, such as `widget-api.ts`           |
+| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`                    | Its opening list of files, such as `leaf.ts`                 |
 | A theme's choice                               | A custom property the sheet reads                                      | `extending-styling.md`, "Cascade layers, sheets, and tokens" |
 | A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                                | `extending-styling.md`, "Scrolling, sizing, and motion"      |
 | What the widget's box tells Leaf               | A custom property the sheet sets                                       | `extending-styling.md`, "Cascade layers, sheets, and tokens" |

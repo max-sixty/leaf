@@ -42,8 +42,10 @@ import {
   Tell,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { alreadyShown, onUserInput, scopedMediaUrl } from "/runtime/widget-api.js";
+  alreadyShown,
+  onUserInput,
+  scopedMediaUrl,
+} from "/runtime/leaf.js";
 import {
   actionPress,
   offerAttributes,

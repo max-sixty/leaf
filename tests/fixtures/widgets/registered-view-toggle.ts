@@ -2,11 +2,7 @@
  * authored control bars, not a widget's view, so it leaves this toggle alone; a click
  * on it sets `window.__widgetToggleClicked`, which says whether the advice pressed it. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const ToggleWidget = Html.component({
   name: "ToggleWidget",

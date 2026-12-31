@@ -36,7 +36,7 @@ const { StateFeed, documentRead, readState } =
   await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
-const { LivePages } = await import("/runtime/effect-widget.js");
+const { LivePages } = await import("/runtime/leaf.js");
 const { readLivePages } = await import("/runtime/host/live-pages.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { DocumentConfig, runtimeAtoms } = await import("/runtime/state/context.js");

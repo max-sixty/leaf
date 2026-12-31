@@ -1,4 +1,4 @@
-/* The Thread widget API (`/runtime/threads.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), the
+/* The Thread widget API (`/runtime/leaf.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), the
    `ThreadCards` outlet, and declarative `PrimaryThreadView` + `ThreadPart` outlets. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -15,7 +15,19 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  renderHost,
+  widgetProps,
+  ComposeThread,
+  OpenThread,
+  PrimaryThreadView,
+  readThreads,
+  ThreadAction,
+  ThreadCards,
+  ThreadMark,
+  ThreadPart,
+  Threads,
+} from "/runtime/leaf.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -37,17 +49,6 @@ import {
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { prepareAuthoredMessage } from "/runtime/records/thread/messages.js";
-import {
-  ComposeThread,
-  OpenThread,
-  PrimaryThreadView,
-  readThreads,
-  ThreadAction,
-  ThreadCards,
-  ThreadMark,
-  ThreadPart,
-  Threads,
-} from "/runtime/threads.js";
 import { answering } from "./acts.mjs";
 import { settled } from "./timing.mjs";
 import { said, serveThreads } from "./seated-threads.mjs";

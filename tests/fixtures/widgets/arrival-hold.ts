@@ -6,8 +6,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { afterPresentation } from "/runtime/widget-api.js";
+  afterPresentation,
+} from "/runtime/leaf.js";
 
 const HoldArrival = Mount.make("test/HoldArrival", { args: {} }, () =>
   Effect.sync(() => {

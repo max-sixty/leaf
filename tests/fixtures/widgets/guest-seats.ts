@@ -6,7 +6,7 @@ import {
   renderHost,
   RecordAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({ Moved: { guest: Schema.String } });
 

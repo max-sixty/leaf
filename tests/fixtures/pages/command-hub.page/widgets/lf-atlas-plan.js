@@ -17,8 +17,13 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
-import { elementById, readAtom } from "/runtime/widget-api.js";
+import {
+  renderHost,
+  renderSource,
+  widgetProps,
+  elementById,
+  readAtom,
+} from "/runtime/leaf.js";
 
 const Props = Schema.Struct(widgetProps);
 

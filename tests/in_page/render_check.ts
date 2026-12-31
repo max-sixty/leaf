@@ -17,7 +17,7 @@ import {
   closestAcross,
   drawnElements,
 } from "/runtime/check-api.js";
-import { afterPresentation, frameFor } from "/runtime/widget-api.js";
+import { afterPresentation, frameFor } from "/runtime/leaf.js";
 import { layoutChanged, nextPass } from "../../dev/in_page/layout_passes.js";
 import { availableCommands } from "./keyboard.js";
 

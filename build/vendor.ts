@@ -212,9 +212,15 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
   // in one. A fixed box whose containing block is an ancestor, as a transform or
   // paint containment makes one, has that ancestor for its `offsetParent` and
   // moves with that ancestor's scrollers, so the walk passes it. Walking on, it would
-  // give these editors the window, which a drag at the window's foot would scroll, and
-  // which the measure would scroll by the height a draft gives up at the page's end.
-  // CodeMirror 6.44.2.
+  // give these editors the window, which the measure would scroll by the height a draft
+  // gives up at the page's end.
+  //
+  // CodeMirror drag scroll: a drag selection scrolls a box only while the editor's text
+  // runs past that box's edge on the side the pointer is at, since scrolling reveals no
+  // text otherwise. An editor standing in the document, as an open comment box does
+  // where only the page's scroll moves its words, takes the window as its scroller, and
+  // a drag to the window's foot moved the page under it though the whole editor was in
+  // view. CodeMirror 6.44.2.
   {
     file: /@codemirror\/view\/dist\/index\.js$/,
     edits: [
@@ -231,6 +237,23 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
                 break;
             }
             cur = cur.assignedSlot || cur.parentNode;`,
+      ],
+      [
+        `        let scrollRect = clipMargins({ left, right, top, bottom }, getCoveredMargins(this.view));`,
+        `        let scrollRect = clipMargins({ left, right, top, bottom }, getCoveredMargins(this.view));
+        let content = this.view.contentDOM.getBoundingClientRect();`,
+      ],
+      [
+        `        this.setScrollSpeed(sx, sy);
+    }
+    up(event) {`,
+        `        if (sx < 0 ? content.left >= scrollRect.left : content.right <= scrollRect.right)
+            sx = 0;
+        if (sy < 0 ? content.top >= scrollRect.top : content.bottom <= scrollRect.bottom)
+            sy = 0;
+        this.setScrollSpeed(sx, sy);
+    }
+    up(event) {`,
       ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn
@@ -322,7 +345,7 @@ const bundles = {
   }),
 
   // Effect and Effect UI, the component model widgets and chrome draw with
-  // (runtime/effect-widget.js; browser/AGENTS.md, "Renderers"). One module, so a page
+  // (runtime/leaf.js; browser/AGENTS.md, "Renderers"). One module, so a page
   // runs one Effect runtime.
   // The `production` condition picks Effect UI's builds without its development
   // checks and hot reload, which read session storage and scan every root at each

@@ -5,8 +5,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { PrimaryThreadView } from "/runtime/threads.js";
+  PrimaryThreadView,
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Ack: { token: Schema.Number },

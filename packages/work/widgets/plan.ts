@@ -3,7 +3,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { inlineText, joinInline, type Inline } from "/runtime/lib/inline.js";
 import { stepStatus, type StatusMark } from "/runtime/lib/status-mark.js";
-import { nameOf, sourceById, Work } from "/runtime/widget-api.js";
+import { nameOf, sourceById, Work } from "/runtime/leaf.js";
 
 type PageWorkReading = Atom.Type<typeof Work.atom>;
 type WorkLists = PageWorkReading["work"];

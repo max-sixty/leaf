@@ -1,9 +1,9 @@
 /* lf-file-tree: a navigator over a declared file list, supplied by a source or by
  * another widget's `files` output. Its only cross-widget operation is Leaf's declared
- * datum reveal (`Navigate`, effect-widget.js); nothing the reader does in the
+ * datum reveal (`Navigate`, `/runtime/leaf.js`); nothing the reader does in the
  * tree enters Leaf's event log.
  *
- * An Effect UI component (runtime/effect-widget.js) draws the empty state and one
+ * An Effect UI component (`/runtime/leaf.js`) draws the empty state and one
  * container. Pierre Trees draws there, virtualized, and owns paths, sorting, search,
  * folder expansion, focus and selection. One stream mount (`DrawTrees`) owns the Trees
  * instance: it applies each new file list, `current` file and label from its args
@@ -62,12 +62,9 @@ import {
 import type { FileTreeDirectoryHandle } from "@pierre/trees";
 // WidgetHost loads this module only where a page holds the widget, so Trees comes with it.
 import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
-import { onLocationChange, mountShadowRoot } from "/runtime/widget-api.js";
-import { registered } from "/runtime/lib/effect-helpers.js";
-import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
-import { setAttrIfChanged, syncAttrsIfChanged } from "/runtime/lib/dom-diff.js";
-import { signedCount } from "/runtime/lib/text-format.js";
 import {
+  onLocationChange,
+  mountShadowRoot,
   type WidgetComponent,
   type RenderedKeys,
   renderHost,
@@ -78,7 +75,11 @@ import {
   scrollIntoView,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
+import { registered } from "/runtime/lib/effect-helpers.js";
+import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
+import { setAttrIfChanged, syncAttrsIfChanged } from "/runtime/lib/dom-diff.js";
+import { signedCount } from "/runtime/lib/text-format.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
 const Files = Schema.Array(

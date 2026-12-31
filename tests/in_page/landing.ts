@@ -2,7 +2,7 @@
    (readings/landing-scroll.ts), the band it lands targets in, and the moment a trip's
    landing starts. */
 import { landingBand } from "/runtime/check-api.js";
-import { scrollIntoView } from "/runtime/effect-widget.js";
+import { scrollIntoView } from "/runtime/leaf.js";
 
 /** Bring `target` clear of the panel as a Tab's arrival does, moving nothing where the
  *  user already sees it. */

@@ -48,7 +48,7 @@ const {
   Draft: LeafDraft,
   Focus,
   RecordAction,
-} = await import("/runtime/effect-widget.js");
+} = await import("/runtime/leaf.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");

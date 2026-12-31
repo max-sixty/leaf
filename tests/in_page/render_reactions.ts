@@ -3,7 +3,7 @@
    (`layoutChanged`). */
 import { visualActionAnchor, visualParts } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { shownWindow } from "/runtime/widget-api.js";
+import { shownWindow } from "/runtime/leaf.js";
 
 /** The band a float may stand in, in viewport terms: the window the page shows over the
  *  columns `float` stands across, from its head to any chrome over those columns, such

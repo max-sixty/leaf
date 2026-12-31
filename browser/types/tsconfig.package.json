@@ -13,9 +13,7 @@
     "paths": {
       "/vendor/effect-ui.js": ["./public/vendor/effect-ui.d.ts"],
       "/vendor/floating-ui.esm.js": ["./public/vendor/floating-ui.esm.d.ts"],
-      "/runtime/effect-widget.js": ["./public/runtime/effect-widget.d.ts"],
-      "/runtime/widget-api.js": ["./public/runtime/widget-api.d.ts"],
-      "/runtime/threads.js": ["./public/runtime/threads.d.ts"],
+      "/runtime/leaf.js": ["./public/runtime/leaf.d.ts"],
       "/runtime/lib/*.js": ["./public/runtime/lib/*.d.ts"]
     }
   }

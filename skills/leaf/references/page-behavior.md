@@ -8,7 +8,7 @@ defined (attach listeners from script instead). Once it has started them all, Le
 `DOMContentLoaded` again, and `load` if that has already fired, so code that starts on
 either one works. A script that also starts at once starts twice.
 
-A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
+A module script (`type="module"`) imports Leaf helpers from `/runtime/leaf.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
 relative files inside `page/`. Each revision captures the non-hidden files under `page/`.
 In `page/widgets/`, Leaf stores erasable TypeScript modules as `.js` and skips `.d.ts`
@@ -44,7 +44,7 @@ Give what a script draws an element of its own that your markup leaves empty, su
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
 can show a mix of the two after a revision. Leaf typesets formulas and, under a theme such
 as `ui`, colors code; for a `<pre><code class="language-…">` or formula your script
-writes, call `highlightCode(element)` from `/runtime/widget-api.js` once it's in the page.
+writes, call `highlightCode(element)` from `/runtime/leaf.js` once it's in the page.
 
 Two other forms suit a larger part:
 

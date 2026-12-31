@@ -3,12 +3,7 @@
  * inside the disclosure in `[data-lf-authored]`, so a reader who opens it reads and comments
  * on the page's own cells. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  renderSource,
-  sourceText,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, sourceText, widgetProps } from "/runtime/leaf.js";
 
 const WIDTH = 640;
 const HEIGHT = 240;

@@ -1,5 +1,5 @@
 /* A headless conversation inbox: renders threads and turns itself using only
- * `/runtime/threads.js` (`readThreads`, `OpenThread`, and all five `ThreadAction`
+ * `/runtime/leaf.js` (`readThreads`, `OpenThread`, and all five `ThreadAction`
  * verbs: `start`, `reply`, `edit`, `resolve`, `react`), without registering a
  * `PrimaryThreadView` or `ThreadCards`.
  *
@@ -28,10 +28,16 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { renderHost, HoldReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  renderHost,
+  HoldReading,
+  widgetProps,
+  OpenThread,
+  ThreadAction,
+  readThreads,
+} from "/runtime/leaf.js";
 import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 
 const ReactionChoice = Schema.Struct({
   emoji: Schema.String,

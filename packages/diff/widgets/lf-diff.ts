@@ -1,6 +1,6 @@
 /* lf-diff: a unified patch, or the change between two texts of a file, drawn file by
  * file with Pierre's static renderer (pierre.js) by an Effect UI component
- * (runtime/effect-widget.js) in the element's own tree, so the rendered lines take
+ * (`/runtime/leaf.js`) in the element's own tree, so the rendered lines take
  * selection anchors and the authored notes read between them.
  *
  * Sources. Every source form, an inline or bound patch text, a file manifest or a
@@ -76,7 +76,7 @@
  *
  * Thread outlets. Each line or file with a non-outdated thread or active exact comment
  * anchored comment box renders a section holding `ThreadCards(h, { key, props: { datum } })` from
- * `/runtime/threads.js`. Unmounting a seat rescues any active anchored comment box or live reply
+ * `/runtime/leaf.js`. Unmounting a seat rescues any active anchored comment box or live reply
  * editor synchronously before DOM removal so focus, caret, and unsent words survive
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
@@ -124,9 +124,9 @@ import {
   onPress,
   retainUserIntent,
   scrollerFor,
-} from "/runtime/widget-api.js";
-import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
-import {
+  ComposeThread,
+  ThreadCards,
+  readThreads,
   Announce,
   asReadingRegion,
   itemMarks,
@@ -147,7 +147,7 @@ import {
   type WidgetKeys,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import {
   actionPress,
   offerAttributes,
@@ -2193,7 +2193,7 @@ function lineRow(
 }
 
 // An outlet seating a datum's inline threads and comment box via `ThreadCards`
-// (`/runtime/threads.js`), rescuing any active anchored comment box or live reply synchronously
+// (`/runtime/leaf.js`), rescuing any active anchored comment box or live reply synchronously
 // before DOM removal.
 function threadOutlet(h: H, key: string, about: DiffCoordinate) {
   return h.section

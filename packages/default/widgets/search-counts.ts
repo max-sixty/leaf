@@ -5,7 +5,7 @@
  * once per set of matches. A widget with no match in it reads `EMPTY_SEARCH_COUNTS`
  * throughout, and isn't drawn again as the search changes. */
 import { Atom, Equal, Schema, UiAtom } from "/vendor/effect-ui.js";
-import { PageSearch } from "/runtime/effect-widget.js";
+import { PageSearch } from "/runtime/leaf.js";
 
 export const SearchCountsSchema = Schema.Struct({
   counts: Schema.Array(Schema.Number),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Generate } from "/runtime/effect-widget.js";
+import { Generate } from "/runtime/leaf.js";
 import {
   BuilderDraft,
   WidgetBuilder,

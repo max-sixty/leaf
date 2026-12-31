@@ -5,7 +5,7 @@ import {
   readingRegionFor,
   ThreadActions,
 } from "/runtime/check-api.js";
-import { readWork, scrollerFor } from "/runtime/widget-api.js";
+import { readWork, scrollerFor } from "/runtime/leaf.js";
 import { beforeLandingFrame } from "./landing.js";
 import { threadRow } from "./thread_reading.js";
 

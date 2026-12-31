@@ -1102,7 +1102,10 @@ test("a link's preview shows only what the page draws", async ({ page, serve }) 
     const words = document.createElement("span");
     words.className = "lf-ui";
     words.textContent = "COPY CONTROL";
-    document.querySelector('#code span[style="display: none"]')!.after(words);
+    const hidden = [...document.querySelectorAll("#code span")].find(
+      (span) => span.textContent === "HIDDEN",
+    );
+    hidden!.after(words);
   });
 
   const preview = page.locator(PREVIEW);

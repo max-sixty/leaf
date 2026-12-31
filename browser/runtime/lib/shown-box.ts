@@ -107,7 +107,7 @@ export const draws = (element: Element) =>
 // whatever measured it travelled there.
 //
 // Every light widget `WidgetHost` draws stands in a box that displays as contents
-// (runtime/effect-widget.js), and the wrong answer is the platform's rather than any
+// (`/runtime/leaf.js`), and the wrong answer is the platform's rather than any
 // widget's: a page or a project layer styles any wrapper this way in a line. So the
 // answer is a fact about elements, kept here rather than in one reader, and every
 // reader asks this one function, or dom/geometry.js's `shownBox` built on it, where an

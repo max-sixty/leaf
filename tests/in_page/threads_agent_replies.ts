@@ -1,5 +1,5 @@
 /* What tests/e2e/browser/threads/agent-replies.spec.ts reads inside the page. */
-import { scrollerFor } from "/runtime/widget-api.js";
+import { scrollerFor } from "/runtime/leaf.js";
 
 /** Whether `log` is the box that scrolls the words it holds (`scrollerFor`), and whether
  *  it runs on past its height and stands scrolled to its end, to two pixels. */

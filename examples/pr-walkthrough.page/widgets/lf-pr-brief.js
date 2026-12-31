@@ -9,7 +9,7 @@ import {
   renderSource,
   InputReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const TONES = new Map([
   ["passed", "ok"],

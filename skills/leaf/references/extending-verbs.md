@@ -43,8 +43,7 @@ Leaf's. `framed: false` leaves the last two to a box round it. The widget needs 
 
 ```js
 import { Schema, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction } from "/runtime/effect-widget.js";
-import { WidgetField } from "/runtime/widget-api.js";
+import { RecordAction, WidgetField } from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
@@ -72,7 +71,7 @@ const view = (h) =>
   });
 ```
 
-To read a verb's draft reactively in a component, add `Draft` from `effect-widget.js`
+To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
 under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
 clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. A

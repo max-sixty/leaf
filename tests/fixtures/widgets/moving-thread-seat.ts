@@ -15,8 +15,9 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadCards } from "/runtime/threads.js";
+  ComposeThread,
+  ThreadCards,
+} from "/runtime/leaf.js";
 
 const Side = Schema.NullOr(Schema.Literals(["a", "b"]));
 

@@ -33,9 +33,10 @@ import {
   scrollIntoView,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
-import { readAtom } from "/runtime/widget-api.js";
+  OpenThread,
+  readThreads,
+  readAtom,
+} from "/runtime/leaf.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { hold } from "/runtime/lib/widget-events.js";

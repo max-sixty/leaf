@@ -30,8 +30,8 @@ import {
   Leaf,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { ComposeThread } from "/runtime/threads.js";
+  ComposeThread,
+} from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";

@@ -11,7 +11,7 @@ import { settled } from "./timing.mjs";
 
 test("viewsOf leaves generated holders untouched on reads, commits on show, keeps the member last shown, and emits accepted reveals", async () => {
   const { Effect, Exit, Scope, Stream } = await import("/vendor/effect-ui.js");
-  const { viewsOf } = await import("/runtime/effect-widget.js");
+  const { viewsOf } = await import("/runtime/leaf.js");
   adoptRegistry({
     "lf-package-views": {
       views: { members: ".view" },

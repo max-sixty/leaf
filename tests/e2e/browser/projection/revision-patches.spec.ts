@@ -1413,8 +1413,8 @@ test("revision redraws rewritten widgets, keeps untouched widgets and children, 
   <img src="/page/held.svg" alt="Leaf" data-evidence="/${MEDIA_PATH}">
   <svg width="16" height="16"><image width="16" height="16" xlink:href="/page/held.svg"></image></svg>
   <style>#wd-keep { --held-image: url("/page/held.svg"); }</style>
-  <script type="module">if (false) import("/runtime/widget-api.js");</script>
-  <script>if (false) import("/runtime/widget-api.js");</script>
+  <script type="module">if (false) import("/runtime/leaf.js");</script>
+  <script>if (false) import("/runtime/leaf.js");</script>
 </lf-option>
   <lf-option id="wd-drop">Drop the store</lf-option>
 </lf-options></lf-group>

@@ -1,7 +1,7 @@
 /* The gallery's generation: Generate asks the host's model once for a five-word
    headline, and the status line shows it with the model's name, or why none came. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { renderHost, Generate, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, Generate, widgetProps } from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {},

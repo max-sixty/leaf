@@ -23,8 +23,9 @@ import {
   Leaf,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { afterPresentation, frameFor } from "/runtime/widget-api.js";
+  afterPresentation,
+  frameFor,
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";

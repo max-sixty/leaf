@@ -9,7 +9,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Badge = Html.component({
   name: "lf-badge",

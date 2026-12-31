@@ -38,7 +38,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
-import { letGo } from "../../readings/let-go.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
@@ -54,7 +54,7 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { upFrom } from "../../lib/composed-tree.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import {
   addressedFocus,
   anchorForRange,
@@ -67,7 +67,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { elementById } from "../../readings/passages.js";
-import { commitPoint, livePoint } from "../../readings/pointed-place.js";
+import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import {
   targetElement,
   targetPlace,
@@ -111,7 +111,7 @@ import type { SendFrame } from "../../records/thread/destination.js";
 import { landSent } from "../../records/thread/landing.js";
 import {
   anchoredCommentBoxOutlet,
-  type SeatOffer,
+  type CardsOffer,
 } from "../../records/thread/outlets.js";
 import { THREAD } from "../../records/thread/selectors.js";
 import { annotationMode, runtimeAtoms } from "../../state/context.js";
@@ -141,7 +141,7 @@ type Passage = Readonly<{
   over: string | null;
   /** What a draft started while no box shows it keeps beside its words. */
   blank: AnchoredCommentBoxDraft;
-  /** The row inside the target the gesture pointed at (readings/pointed-place.js). */
+  /** The row inside the target the gesture pointed at (readings/anchor-line.js). */
   point: Element | null;
   /** Whether a capture opened it, whose picture of the page is drawn as it stands. */
   captured: boolean;
@@ -249,10 +249,10 @@ const admits = (element: Element | null, writing: boolean) => {
   if (!seat || !room) return true;
   return !covered(room, seat) && !(writing && outOfWindow(room));
 };
-type Offered = { draft: string; offer: SeatOffer; takes: boolean } | null;
+type Offered = { draft: string; offer: CardsOffer; takes: boolean } | null;
 // Each outlet is judged once, as it is first offered to the box on this draft, since it
 // grows as it takes the box.
-const offeredSeat = Atom.make((get): Offered => {
+const offeredOutlet = Atom.make((get): Offered => {
   const at = get(box.atom);
   const draft = boxDraftOnPage(get);
   const offer =
@@ -271,8 +271,8 @@ const offeredSeat = Atom.make((get): Offered => {
 /** The outlet the open box stands in, read through `get`: the one a widget offers for its
  *  target, where placement finds that target exactly (records/thread/outlets.js,
  *  `anchoredCommentBoxOutlet`) and the user could see the box there; else null. */
-export const commentSeatAtom = Atom.make((get) => {
-  const offered = get(offeredSeat);
+export const commentOfferAtom = Atom.make((get) => {
+  const offered = get(offeredOutlet);
   return offered?.takes ? offered.offer : null;
 }).pipe(Atom.withEquality(alike));
 /** Whether the open comment box writes on `widget` itself, read through `get`. */
@@ -283,10 +283,10 @@ export const HOME = annotationMode === "overlay" ? "floating" : "panel";
 /** Where the box stands: in the outlet whose element wears this id, else at its home,
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
  *  An export draws no box. */
-export const commentSeat = Atom.make((get) =>
-  get(runtimeAtoms.hostAvailable) ? (get(commentSeatAtom)?.outlet ?? HOME) : null,
+export const commentOutlet = Atom.make((get) =>
+  get(runtimeAtoms.hostAvailable) ? (get(commentOfferAtom)?.outlet ?? HOME) : null,
 );
-export const CommentSeat = UiAtom.share(commentSeat, { name: "CommentSeat" });
+export const CommentOutlet = UiAtom.share(commentOutlet, { name: "CommentOutlet" });
 
 /** The open box's field, from when it registers as its draft's editor until it goes. */
 export const boxField = Atom.make((get): InputField | null => {
@@ -326,7 +326,7 @@ export const isBoxOpen = Atom.make((get) => {
   const { on } = get(box.atom);
   const field = get(boxField);
   if (!on || !field) return false;
-  const outlet = get(commentSeatAtom)?.outlet ?? null;
+  const outlet = get(commentOfferAtom)?.outlet ?? null;
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
   const placedFor = placed && get(placed.atom)?.by;
@@ -354,7 +354,7 @@ export const takingFocus = Atom.make((get) => get(arriving) || get(inField));
 /** Whether the box is taking the user into the floating panel's row, read through `get`,
  *  which the panel clears for it (panel/panel.js). */
 export const entersPanel = Atom.make(
-  (get) => HOME === "panel" && get(takingFocus) && get(commentSeatAtom) === null,
+  (get) => HOME === "panel" && get(takingFocus) && get(commentOfferAtom) === null,
 );
 
 // ---------------------------------------------------------------------------
@@ -407,7 +407,7 @@ const returnPlaces = (get: AtomRead, anchor: Anchor | null) => {
   return [part, targetAt(get, anchor), visualActionAnchor(anchor)];
 };
 // The words of the element a comment was pointed at, as the passage that finds them
-// again once a re-render has replaced the element (readings/pointed-place.js).
+// again once a re-render has replaced the element (readings/anchor-line.js).
 function wordsOf(element: Element) {
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -532,7 +532,7 @@ const make = Effect.gen(function* () {
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
-          if (landed && (HOME === "panel" || get(commentSeatAtom)))
+          if (landed && (HOME === "panel" || get(commentOfferAtom)))
             scrollIntoView(field, { block: "nearest" });
         });
       // A user left elsewhere is done writing, so a later box takes no focus from there.
@@ -833,7 +833,9 @@ const make = Effect.gen(function* () {
     const holds = alternate ? anchor?.element : null;
     const ctx = anchoredCommentBoxCtx(anchor);
     // The new card stands where the field did.
-    const origin = get(commentSeatAtom) ? null : (get(placement.atom)?.frame() ?? null);
+    const origin = get(commentOfferAtom)
+      ? null
+      : (get(placement.atom)?.frame() ?? null);
     const point = pointIn(get, targetAt(get, anchor));
     const from = heldAt();
     const intent = retainUserIntent();
@@ -892,7 +894,8 @@ const make = Effect.gen(function* () {
     // A send that lands the user nowhere, its conversation unshown or a later gesture
     // taking over, lets them go from the box it took down.
     const at = focused(get);
-    if (!get(box.atom).on && from && (at === from || at === document.body)) letGo(from);
+    if (!get(box.atom).on && from && (at === from || at === document.body))
+      blurToReading(from);
   };
 
   return {

@@ -17,7 +17,7 @@ import {
   formatQuoted,
   formatSamplePrefix,
 } from "../platform/refusals";
-import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
+import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
 import {
   GUARANTEES as REGISTRY_GUARANTEES,
   admittedParts,
@@ -143,7 +143,7 @@ const fixturePrefix = (v: FixtureValues): string => {
   return v.event !== undefined ? `${where}, event ${v.event}: ` : where;
 };
 
-const formatSeat = (seat: DataBindingConflictSeat): string => {
+const formatSite = (seat: DataBindingConflictSite): string => {
   const doc = seat.document !== undefined ? `${seat.document} ` : "";
   const el = elementAt(seat.tag, seat.widget ?? "");
   return `${doc}${el} input \`${seat.input}\` (line ${seat.line})`;
@@ -790,7 +790,7 @@ const CHECK_TEMPLATES = {
   ),
   "contract-conflict": defineTemplate(
     (_at, v: DataBindingConflict) =>
-      `source ${formatQuoted(v.source)} is bound to both contract ${formatQuoted(v.first.contract)} at ${formatSeat(v.first)} and contract ${formatQuoted(v.then.contract)} at ${formatSeat(v.then)}; use a new source id for the new meaning`,
+      `source ${formatQuoted(v.source)} is bound to both contract ${formatQuoted(v.first.contract)} at ${formatSite(v.first)} and contract ${formatQuoted(v.then.contract)} at ${formatSite(v.then)}; use a new source id for the new meaning`,
     GUARANTEES.data,
   ),
   "message-style": defineTemplate(

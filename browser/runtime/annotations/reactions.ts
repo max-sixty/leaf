@@ -66,7 +66,7 @@ import {
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused, onLocationChange, pressLed } from "../dom/focus.js";
-import { handBack } from "../readings/let-go.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { stepFocus } from "../dom/keyboard/bindings.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
@@ -268,7 +268,7 @@ const Leave = Command.make(
       if (raised?.key !== key) return Component.noop;
       if (raised.closing?.back)
         yield* handOn(readAtom, null, () =>
-          handBack(raised.from && drawn(raised.from) ? raised.from : null),
+          returnFocus(raised.from && drawn(raised.from) ? raised.from : null),
         );
       endReactions();
       return Component.noop;

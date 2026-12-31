@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import {
   boxesOnScreen,
   mountSeat,

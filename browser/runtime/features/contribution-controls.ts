@@ -44,7 +44,7 @@ import { renderedUnder } from "../shared/shadow-tree.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
-import { keeps, inlineStyle } from "../lib/keeps.js";
+import { setAttrIfChanged, inlineStyle } from "../lib/dom-diff.js";
 import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
@@ -162,7 +162,7 @@ export function syncAgentArrival(
   controlArrivals.set(control, claim);
   if (elapsed >= motionTime("--lf-motion-agent-arrival") || !motionPlays()) return;
   inlineStyle(control).setProperty("--lf-agent-arrival-delay", `${-elapsed}ms`);
-  keeps(control, "data-lf-agent-arrival", "1");
+  setAttrIfChanged(control, "data-lf-agent-arrival", "1");
   control.addEventListener(
     "animationend",
     () => control.removeAttribute("data-lf-agent-arrival"),

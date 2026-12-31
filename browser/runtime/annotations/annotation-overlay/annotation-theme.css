@@ -68,7 +68,7 @@
 .lf-margin-cluster:not([data-lf-place]) {
   visibility: hidden;
 }
-/* A pin folded for want of room (`seatRow`, margin-placement.js) opens over whatever
+/* A pin folded for want of room (`placeRow`, margin-placement.js) opens over whatever
  * stands beside it, which keeps its place. */
 .lf-margin-cluster[data-lf-place="pin"][data-lf-folded][data-lf-options-open] {
   z-index: 3;
@@ -117,7 +117,7 @@
 /* Seating measures the whole tap target. A pin's marker draws a smaller paper
    face within it; its margin reserves the reach in the row, including among pins. */
 .lf-margin-cluster[data-lf-place="pin"] {
-  --lf-margin-entry: max(26px, var(--lf-aim-floor));
+  --lf-margin-entry: max(26px, var(--lf-target-min));
 }
 @media (pointer: coarse) {
   /* Under a finger each pin's reach margin already reserves 44px around its 26px face,
@@ -129,7 +129,7 @@
   .lf-margin-cluster[data-lf-place="pin"] .lf-margin-entry {
     --lf-margin-entry: 26px;
     position: relative;
-    --lf-pin-reach-room: calc((var(--lf-aim-floor) - var(--lf-margin-entry)) / 2);
+    --lf-pin-reach-room: calc((var(--lf-target-min) - var(--lf-margin-entry)) / 2);
     margin: var(--lf-pin-reach-room);
     min-width: var(--lf-margin-entry);
     min-height: var(--lf-margin-entry);

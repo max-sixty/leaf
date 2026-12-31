@@ -227,7 +227,6 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   names: ReadonlyArray<string>,
   dirs: ReadonlyArray<string>,
   options?: {
-    readonly shipped?: boolean;
     readonly skip?: ReadonlySet<string> | undefined;
   },
 ): Effect.fn.Return<
@@ -239,7 +238,7 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   const info = yield* statIfExists(root);
   if (info?.type !== "Directory") return new Map();
 
-  const relFiles = yield* readPackageFiles(root, names, dirs, options);
+  const relFiles = yield* readPackageFiles(root, names, dirs);
   const included = relFiles.filter((rel) => !options?.skip?.has(`/${rel}`));
   const pairs = yield* Effect.forEach(
     included,
@@ -379,9 +378,9 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
 );
 
 /** What a page's browser receives of the package at `root`: every file but its instructions. */
-const readBrowserFiles = (root: string, options?: { readonly shipped?: boolean }) =>
+const readBrowserFiles = (root: string) =>
   Effect.map(
-    readPackageBytes(root, options),
+    readPackageBytes(root),
     ({ bytes }) =>
       new Map([...bytes].filter(([rel]) => !rel.startsWith(`${INSTRUCTIONS_DIR}/`))),
   );
@@ -471,15 +470,11 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
   // copies skip reading and stripping replaced kernel `.ts` modules.
   const { kernel, replaces } = yield* readKernelIfCurrent(rootDir, assetsDir);
   const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS, {
-    shipped: true,
     skip: kernel !== undefined ? replaces : undefined,
   });
-  const kernelFileList = yield* readPackageFiles(
-    assetsDir,
-    KERNEL_BROWSER_FILES,
-    ["widgets"],
-    { shipped: true },
-  );
+  const kernelFileList = yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
+    "widgets",
+  ]);
   const kernelBrowserFiles = new Map<string, Uint8Array>(
     yield* Effect.forEach(
       kernelFileList,
@@ -517,9 +512,7 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     pkgNames,
     (pkgName) =>
       // A misshapen package stops only the pages that select it.
-      readBrowserFiles(pathService.join(bundledPackagesDir, pkgName), {
-        shipped: true,
-      }).pipe(
+      readBrowserFiles(pathService.join(bundledPackagesDir, pkgName)).pipe(
         Effect.catchTag("RefusedError", () =>
           Effect.succeed(new Map<string, Uint8Array>()),
         ),

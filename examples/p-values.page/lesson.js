@@ -1,4 +1,4 @@
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 
 const TOSSES = 20;
 const COINS = Array.from({ length: TOSSES + 1 }, (_, heads) => heads);
@@ -53,19 +53,19 @@ function drawLab() {
   const coins = sum(tally);
   const tallest = Math.max(5, ...tally);
 
-  keepsText($("k"), yours);
-  keepsText($("yours").firstElementChild, `your coin: ${yours}`);
+  setTextIfChanged($("k"), yours);
+  setTextIfChanged($("yours").firstElementChild, `your coin: ${yours}`);
   $("yours").style.setProperty("--heads", yours);
   document.querySelectorAll("#chart li").forEach((column, heads) => {
     column.classList.toggle("extreme", isExtreme(heads));
-    keeps(
+    setAttrIfChanged(
       column,
       "title",
       `${heads} heads: ${count(tally[heads])} of ${count(coins)} coins`,
     );
     column.querySelector("i").style.height = `${(tally[heads] / tallest) * 100}%`;
   });
-  keeps(
+  setAttrIfChanged(
     $("chart"),
     "aria-label",
     `How many fair coins landed on each number of heads, from 0 to 20, out of ${count(coins)} tossed: ${tally.join(", ")}.`,
@@ -79,7 +79,7 @@ function drawLab() {
 
   /* The p-value comes with enough coins to see it in, and then follows the slider. */
   if (coins < 100) {
-    keepsText($("pval"), "p = ?");
+    setTextIfChanged($("pval"), "p = ?");
     keepsHtml($("say"), opening);
     return;
   }
@@ -94,7 +94,7 @@ function drawLab() {
         ? `${atMost(10 - away)} heads, or ${atLeast(10 + away)}`
         : `${atLeast(yours)} heads`;
   const share = p < 0.001 ? "less than 0.1%" : `${Number((p * 100).toFixed(1))}%`;
-  keepsText($("pval"), p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
+  setTextIfChanged($("pval"), p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
   keepsHtml(
     $("say"),
     `<strong>${count(landed)} of ${count(coins)} fair coins</strong> came out at least as extreme as yours: ${range}. ` +
@@ -114,8 +114,8 @@ function markQuiz() {
     const { truth } = claim.dataset;
     const why = claim.querySelector(".why");
     why.toggleAttribute("hidden", answer !== "true" && answer !== "false");
-    keeps(why, "data-right", answer === truth);
-    keepsText(
+    setAttrIfChanged(why, "data-right", answer === truth);
+    setTextIfChanged(
       why.querySelector("strong"),
       answer === truth ? "Right." : `Not quite: this is ${truth}.`,
     );

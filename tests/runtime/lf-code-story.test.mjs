@@ -4,7 +4,7 @@ import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { renderingState } from "/runtime/base/rendering.js";
 import { authoredHolder } from "/runtime/base/widget-roots.js";
-import { Busy, Kept } from "/runtime/effect-widget.js";
+import { Tell } from "/runtime/effect-widget.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
@@ -13,6 +13,7 @@ import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Code,
+  CodeKept,
   ColorCode,
   ReadCodeWrap,
   RefreshCodeLayout,
@@ -27,23 +28,19 @@ const props = {
   attrs: {},
   children: [],
   value: "def f():\n    return 1",
-  kept: { notesShown: false },
 };
 
-// The tab keeps `wrap` and `notesShown` via `Kept.set`.
+// The tab keeps `wrap` and `notesShown` via `CodeKept`.
 test("the reading controls start from what the tab kept, hold the reader's choices and restore the sideways position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Code, props);
-    assert.equal(story.model.notesShown, false);
+    story.shared(CodeKept, { wrap: null, notesShown: false });
     story.send({ _tag: "PressedNotes" });
-    const keepNotes = Kept.set(
-      { id: "snippet", name: "notesShown", scope: undefined },
-      true,
-    );
-    story.expectExact(RefreshCodeLayout.make({}), keepNotes);
-    story.resolve(RefreshCodeLayout, Component.noop);
+    const keepNotes = CodeKept.set(props, { wrap: null, notesShown: true });
+    story.expectExact(keepNotes, RefreshCodeLayout.make({}));
     story.resolve(keepNotes, Component.noop);
-    assert.equal(story.model.notesShown, true);
+    story.resolve(RefreshCodeLayout, Component.noop);
+    story.shared(CodeKept, { wrap: null, notesShown: true });
 
     // The page's CSS initially set the block to scroll. The first press reads its
     // actual presentation and remembers where the reader panned.
@@ -53,14 +50,11 @@ test("the reading controls start from what the tab kept, hold the reader's choic
       wrapped: false,
       horizontal: 48,
     });
-    const keepWrapOn = Kept.set(
-      { id: "snippet", name: "wrap", scope: undefined },
-      true,
-    );
-    story.expectExact(RefreshCodeLayout.make({ horizontal: undefined }), keepWrapOn);
-    story.resolve(RefreshCodeLayout, Component.noop);
+    const keepWrapOn = CodeKept.set(props, { wrap: true, notesShown: true });
+    story.expectExact(keepWrapOn, RefreshCodeLayout.make({ horizontal: undefined }));
     story.resolve(keepWrapOn, Component.noop);
-    assert.equal(story.model.wrap, true);
+    story.resolve(RefreshCodeLayout, Component.noop);
+    story.shared(CodeKept, { wrap: true, notesShown: true });
 
     story.send({ _tag: "PressedWrap" });
     story.resolve(ReadCodeWrap, {
@@ -68,14 +62,10 @@ test("the reading controls start from what the tab kept, hold the reader's choic
       wrapped: true,
       horizontal: 0,
     });
-    const keepWrapOff = Kept.set(
-      { id: "snippet", name: "wrap", scope: undefined },
-      false,
-    );
-    story.expectExact(RefreshCodeLayout.make({ horizontal: 48 }), keepWrapOff);
-    story.resolve(RefreshCodeLayout, Component.noop);
+    const keepWrapOff = CodeKept.set(props, { wrap: false, notesShown: true });
+    story.expectExact(keepWrapOff, RefreshCodeLayout.make({ horizontal: 48 }));
     story.resolve(keepWrapOff, Component.noop);
-    assert.equal(story.model.wrap, false);
+    story.resolve(RefreshCodeLayout, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("an excerpt docks notes at their source numbers, in gaps, and at the foot", () => {
@@ -109,12 +99,15 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
   );
 });
 
-test("a block naming a language holds the page via Busy until its colored lines load", () => {
+test("a block naming a language holds the page via Tell until its colored lines load", () => {
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const pythonProps = { ...props, attrs: { class: "language-python" } };
   const s = Scene.start(Code, pythonProps);
+  s.shared(CodeKept, { wrap: null, notesShown: true });
   s.shared(ScopeBindings, {});
   s.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(s.view, Busy).length, 1);
+  assert.equal(busyTells(s.view).length, 1);
   s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
@@ -126,12 +119,12 @@ test("a block naming a language holds the page via Busy until its colored lines 
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("def");
   s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
-  assert.deepEqual(Scene.children(s.view, Busy), []);
+  assert.deepEqual(busyTells(s.view), []);
 
   // A new source draws plain in the same block, holding the page, until its own
   // coloring loads.
   s.props({ ...pythonProps, value: "x = 2" });
-  assert.equal(Scene.children(s.view, Busy).length, 1);
+  assert.equal(busyTells(s.view).length, 1);
   s.expect(Locator.attr("data-lf-line", "1")).toHaveText("x = 2");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
@@ -141,7 +134,7 @@ test("a block naming a language holds the page via Busy until its colored lines 
     ],
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("x");
-  assert.deepEqual(Scene.children(s.view, Busy), []);
+  assert.deepEqual(busyTells(s.view), []);
 });
 
 test("a block holds the page's wait from mount until its coloring lands, and a failed coloring lets go and fails the block", async () => {

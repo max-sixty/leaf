@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 import {
   createHintSession,
@@ -25,7 +25,7 @@ import {
   hintState,
   hintWalkRows,
 } from "/runtime/readings/key-badges/hints.js";
-import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
+import { keyWords, leafText, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
@@ -40,7 +40,6 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
@@ -163,7 +162,7 @@ function chipsLayer(t, state, measure) {
 
 const hintMap = (t, names) =>
   Effect.gen(function* () {
-    yield* provideDocumentTestLayer(Notifications.layer(() => false));
+    const say = yield* Notifications;
     const state = hintState({
       id: "fixture.hint",
       choose: { title: "go there", description: "Go to the heard target" },
@@ -243,7 +242,6 @@ const hintMap = (t, names) =>
     });
     // The notices a vocabulary's Command hands each step, and the session as a press
     // reaches it through one.
-    const say = getService(Notifications);
     const session = {
       ...hints,
       type: (key) => hints.type(key, say),
@@ -283,7 +281,7 @@ const hintMap = (t, names) =>
           .join(" ") || null,
       // A measurement, as the layer asks for one once the tree has drawn, run in the
       // frame's pass, and the draws it starts, which a chip whose seat stood takes in
-      // Effect UI's flush (chip-seats.js), and the seating after them.
+      // Effect UI's flush (badge-slots.js), and the seating after them.
       paint: () =>
         Effect.gen(function* () {
           hints.measure.drawn();
@@ -321,7 +319,7 @@ const hintMap = (t, names) =>
           new DOMRect(box.x, box.y + by, box.width, box.height);
       },
       seat: (code) =>
-        layer.querySelector(`[data-lf-hint-code="${code}"]`).closest(".lf-chip-seat"),
+        layer.querySelector(`[data-lf-hint-code="${code}"]`).closest(".lf-badge-slot"),
       tab: () => session.pressWalk("fixture.hint.next"),
       shiftTab: () => session.pressWalk("fixture.hint.previous"),
       enter: () => session.pressWalk("fixture.hint.choose"),
@@ -344,11 +342,14 @@ const hintMap = (t, names) =>
   });
 
 const hintTest = (name, names, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      const map = yield* hintMap(t, names);
-      yield* body(map, t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        const map = yield* hintMap(t, names);
+        yield* body(map, t);
+      }),
+    { layer: Notifications.layer(() => false) },
   );
 
 // Whether `chip` shows: it is seated in a home, and neither its seat, which its placement
@@ -358,7 +359,7 @@ const shows = (chip) =>
   !chip.closest(".lf-paint-unplaced") &&
   chip.style.visibility !== "hidden" &&
   (chip.classList.contains("lf-current") ||
-    chip.closest(".lf-chip-seat").style.visibility !== "hidden");
+    chip.closest(".lf-badge-slot").style.visibility !== "hidden");
 
 // A scroll lasts from its `scroll` event to its `scrollend`, which the case sends or
 // its end does. The page also ends a scroll that no `scrollend` closes once its clock
@@ -484,9 +485,9 @@ hintTest(
       );
       assert.equal(readAtom(noticeReadingAtom).visible, true);
       assert.deepEqual(readAtom(noticeReadingAtom).message, [
-        leafSays("No "),
+        leafText("No "),
         keyWords(["d", "f"]),
-        leafSays(" shortcut here"),
+        leafText(" shortcut here"),
       ]);
       assert.equal(
         wordsText(readAtom(noticeReadingAtom).message),
@@ -771,7 +772,7 @@ hintTest(
       t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
       yield* Effect.promise(() => map.session.arm());
       yield* map.paint();
-      const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];
+      const seats = [...map.layer.querySelectorAll(".lf-badge-slot")];
       assert.equal(seats.length, 3);
       const showing = () =>
         seats.filter((seat) => seat.isConnected && shows(seat.firstElementChild));
@@ -782,11 +783,11 @@ hintTest(
         // The one chip that names Enter is the one the walk stands on.
         const named = [...map.layer.querySelectorAll("[data-lf-hint-native]")];
         assert.deepEqual(
-          named.map((chip) => chip.closest(".lf-chip-seat")),
+          named.map((chip) => chip.closest(".lf-badge-slot")),
           [seats[shown]],
         );
       }
-      assert.deepEqual([...map.layer.querySelectorAll(".lf-chip-seat")], seats);
+      assert.deepEqual([...map.layer.querySelectorAll(".lf-badge-slot")], seats);
     }),
 );
 
@@ -802,7 +803,7 @@ hintTest(
       map.session.disarm();
       yield* map.paint();
       assert.deepEqual(map.shown(), []);
-      assert.equal(map.layer.querySelectorAll(".lf-chip-seat").length, 0);
+      assert.equal(map.layer.querySelectorAll(".lf-badge-slot").length, 0);
     }),
 );
 
@@ -1159,7 +1160,7 @@ hintTest(
           if (withheld)
             map.layer
               .querySelector(`[data-lf-hint-code="${code}"]`)
-              ?.closest(".lf-chip-seat")
+              ?.closest(".lf-badge-slot")
               ?.style.setProperty("visibility", "hidden");
           map.session.confirm(code);
           map.session.disarm();

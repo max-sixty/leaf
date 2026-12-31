@@ -47,14 +47,14 @@ import { threadCollectionAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
 import {
-  drawInline,
+  renderInline,
   InlineSchema,
   joinInline,
   normalizeInline,
   type Inline,
 } from "../../lib/inline.js";
 import { heldRepliesAtom, repliesTo } from "./replies.js";
-import { seatedThreadsAtom } from "./outlets.js";
+import { outletThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 
@@ -79,7 +79,7 @@ const NO_SEATS: ReadonlyMap<string, SeatReading> = new Map();
 // What each outlet draws, by the datum it is offered for ("" for a widget's own) and
 // its id.
 const seatsAtom = Atom.make((get) => {
-  const seated = get(seatedThreadsAtom);
+  const seated = get(outletThreadsAtom);
   const replies = get(heldRepliesAtom);
   const byDatum = new Map<
     string,
@@ -107,7 +107,7 @@ const seatAtom = Atom.family((datum: string) =>
 );
 /** What each outlet offered for a datum draws, by the outlet's id: a member for each
  *  datum, "" for a widget's own threads. */
-export const OutletSeat = UiAtom.family(seatAtom, { name: "OutletSeat" });
+export const ThreadOutlet = UiAtom.family(seatAtom, { name: "ThreadOutlet" });
 
 const SeatMessage = UiSchema.TaggedEnum({
   // A card says whether the thread it shows stands resolved, and whether the user saw
@@ -119,14 +119,14 @@ const SeatMessage = UiSchema.TaggedEnum({
   Placed: {},
 });
 
-const SummaryRef = Html.ref("SeatThreads.summary", "summary");
+const SummaryRef = Html.ref("OutletThreads.summary", "summary");
 
-type SeatModel = {
+type OutletModel = {
   readonly shown: Readonly<Record<string, boolean>>;
   readonly folded: readonly string[];
   readonly open: boolean;
 };
-type SeatProps = {
+type OutletProps = {
   readonly outlet: string;
   readonly threads: readonly SeatedThread[];
   readonly editing: readonly string[];
@@ -134,20 +134,20 @@ type SeatProps = {
 
 // Whether the seat draws `thread` in its Resolved disclosure: as its card shows it
 // resolved, unless the user is in its reply outside the disclosure.
-const folds = (model: SeatModel, props: SeatProps, thread: SeatedThread) =>
+const folds = (model: OutletModel, props: OutletProps, thread: SeatedThread) =>
   (model.shown[thread.key] ?? thread.resolved) &&
   (!props.editing.includes(thread.key) || model.folded.includes(thread.key));
-const foldedIn = (model: SeatModel, props: SeatProps) =>
+const foldedIn = (model: OutletModel, props: OutletProps) =>
   props.threads.filter((thread) => folds(model, props, thread)).map(({ key }) => key);
 // The ids of the threads `keys` names.
-const idsOf = (props: SeatProps, keys: readonly string[]) =>
+const idsOf = (props: OutletProps, keys: readonly string[]) =>
   props.threads.filter(({ key }) => keys.includes(key)).map(({ id }) => id);
 // `model` with what the disclosure holds read again, and the handoff a change from
 // what it held in `was` asks for (`HandOn`), else null.
 const placing = (
-  was: SeatModel,
-  model: SeatModel,
-  props: SeatProps,
+  was: OutletModel,
+  model: OutletModel,
+  props: OutletProps,
   reveal: boolean,
 ) => {
   const folded = foldedIn(model, props);
@@ -181,7 +181,7 @@ const placing = (
 // came with the seat's props; a summary the draw took away names the outlet it stood
 // in, so only this seat's own hands the user on.
 const HandOn = Command.make(
-  "SeatThreads.handOn",
+  "OutletThreads.handOn",
   {
     args: {
       folded: Schema.Array(Schema.String),
@@ -228,14 +228,14 @@ const HandOn = Command.make(
     }),
 );
 
-/** A widget's outlet as it draws its threads: `SeatThreads(h, { key, props: { outlet,
+/** A widget's outlet as it draws its threads: `OutletThreads(h, { key, props: { outlet,
  *  class, threads, editing }, slots: { anchoredCommentBox } })`, `outlet` the id its element
  *  wears, `threads` the threads it draws in order and `editing` the keys of those the
  *  user is in the reply of. It draws the threads, then the row the comment box stands in,
  *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; threads.ts,
  *  `ThreadCards`). */
-export const SeatThreads = Html.component({
-  name: "leaf/SeatThreads",
+export const OutletThreads = Html.component({
+  name: "leaf/OutletThreads",
   props: Schema.Struct({
     outlet: Schema.String,
     class: Schema.optional(Schema.String),
@@ -329,7 +329,7 @@ export const SeatThreads = Html.component({
                   .children(
                     "Resolved · ",
                     settled.length > 1 ? `${settled.length} · ` : "",
-                    drawInline(h, names),
+                    renderInline(h, names),
                   ),
                 settled.map(({ key }) => h.children.cards(key)),
               )

@@ -5,7 +5,7 @@
    draws moves that content. A row stands in one of two postures (`margin-placement.js`):
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
-   drawings, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
+   drawings, and where none does, over the target itself (`pin-placement.js`, `placePins`).
    The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
@@ -132,7 +132,7 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { layoutPx, inlineStyle } from "../../lib/keeps.js";
+import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { registry } from "../../state/registry.js";
@@ -140,7 +140,7 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { marginLaidOut, standMount } from "../../readings/target-paint-geometry.js";
-import { SURFACES, passFolds, pinSeating, seatEntry } from "./pin-seating.js";
+import { SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.js";
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
@@ -149,7 +149,7 @@ import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { CompleteUnion } from "../../../types/contract.js";
 import type { Pin } from "./margin-placement.js";
-import type { Band, Fold, Folds } from "./pin-seating.js";
+import type { Band, Fold, Folds } from "./pin-placement.js";
 import type {
   CarriedHiddenRead,
   CarriedTargetRead,
@@ -344,7 +344,7 @@ const railStandsBeside = (target: Node) =>
 // of a box ending short of it stands over the column, not in the rail's margin.
 const railEdge = () => proseRect(marginColumn()).right;
 // Prospective placement measures the same primitive a first contribution will draw.
-// The native cascade resolves the entry's aim floor and the row's focus clearance,
+// The native cascade resolves the entry's target minimum and the row's focus clearance,
 // including package or author overrides. No existing entry, cached size, or parsed
 // token expression can supply that allocation on a page's first comment.
 function restingRail(
@@ -410,7 +410,7 @@ const wordsStart = (options: RowOptions) =>
 // them leaves, counting the one holding them, which can scroll them out of view while
 // their target shows, as a reveal.js `pre code` scrolls its lines inside the `pre`. The
 // row shows while one of them does, and a pin level with its passage's line stands by
-// the first (`pin-seating.js`, `pinSeating`).
+// the first (`pin-placement.js`, `placePins`).
 function wordsShown(
   boxes: DOMRect[],
   start: Node,
@@ -422,7 +422,7 @@ function wordsShown(
   return boxes.flatMap((box) => clippedContents(box, holder, bands, stop) ?? []);
 }
 // The block a passage's pin tries seats by once none by its words is clear
-// (`pin-seating.js`, `pinSeating`): the outermost box from the words out to the target
+// (`pin-placement.js`, `placePins`): the outermost box from the words out to the target
 // that every scroll moving them moves too. A box that scrolls them past its own edges,
 // or a sticky, fixed or absolute one, moves them as nothing outside it does, so the walk
 // takes no box past it: it stops short of the first, and at the second. Words standing
@@ -441,7 +441,7 @@ function passageBlock(words: Node, target: Element) {
   return block;
 }
 // What shows of a block of preformatted lines, a code block for one, whose pins stand
-// at its right edge (`pin-seating.js`, `pinSeating`): a passage's level with its line,
+// at its right edge (`pin-placement.js`, `placePins`): a passage's level with its line,
 // the block's own above its top-right corner. `at` is the box holding a passage's words,
 // or the target of a row about the block itself: preformatted where it keeps its spaces
 // and either doesn't wrap its lines or stands in a <pre>, whose lines the reading face
@@ -526,7 +526,7 @@ function reach(
 const aside = (node: Node) => Boolean(closedOver(node) || nativeLayerHolding(node));
 
 // A style property written, or removed for null. The platform makes no write of a
-// value the property already holds (lib/keeps.js).
+// value the property already holds (lib/dom-diff.js).
 function setStyle(row: Element, property: string, value: string | null) {
   if (value === null) inlineStyle(row).removeProperty(property);
   else inlineStyle(row).setProperty(property, value);
@@ -583,7 +583,7 @@ export const supplyMarginLayout = (
     );
   });
 /** Where across the page the margin row for a comment on `target` stands, at `point`
- *  inside it if a pointing gesture named one (readings/pointed-place.js), or by the
+ *  inside it if a pointing gesture named one (readings/anchor-line.js), or by the
  *  `passage` it quotes (a range), each of which stands a row of its own: the row standing
  *  there now where one is shown, else where a rail row would stand at rest,
  *  `--lf-rail-hang` off `main`'s edge and one entry wide, and nothing where the rail does
@@ -851,7 +851,7 @@ function standLayout(
       return box !== null && getComputedStyle(box).contentVisibility !== "auto";
     };
     // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
-    // it (pin-seating.js), so a change inside one moves only a row whose own subject
+    // it (pin-placement.js), so a change inside one moves only a row whose own subject
     // stands there. A page's CSS can reach out of a drawing too, unheard.
     const standsIn = (drawing: Element, options: RowOptions) => {
       const anchor = options.anchor();
@@ -1038,7 +1038,7 @@ function standLayout(
   }
 
   // Each row states its target (`anchor`), the row inside it it stands level with, if
-  // any (`point`, readings/pointed-place.js), and its place among the others in the layer
+  // any (`point`, readings/anchor-line.js), and its place among the others in the layer
   // (`order`), which orders its lane's children and settles which of two rows asking for
   // one seat takes it. The rail registers a row again each time what it registers may
   // have changed (margin-projection.js, `registration`), so a pass is asked for only
@@ -1348,7 +1348,7 @@ function standLayout(
       const anchor = targetBox(target);
       anchors.set(row, anchor);
       // Level with the row a gesture pointed into, where the row's comment has one
-      // (readings/pointed-place.js), or with the first line of the passage its comments
+      // (readings/anchor-line.js), or with the first line of the passage its comments
       // quote; otherwise level with the target's top.
       const point = options.point();
       const words = quotedBoxes(options);
@@ -1517,7 +1517,7 @@ function standLayout(
         read,
       };
     });
-    pinSeating(placed, { bands, shell, pinInset, ringRoom, documentScrolls, folds });
+    placePins(placed, { bands, shell, pinInset, ringRoom, documentScrolls, folds });
     // A record no row of this pass seats is dropped with its row's seat.
     const taken = new Set(placed.map(({ key }) => key));
     for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
@@ -1539,7 +1539,7 @@ function standLayout(
         entry.fold = seating.fold;
       }
       entry.home = entry.rect;
-      occupied.add(seatEntry(entry, occupied, shell, folds));
+      occupied.add(placePinEntry(entry, occupied, shell, folds));
     }
     return { placed, taken };
   }

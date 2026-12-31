@@ -6,7 +6,7 @@
   font-weight: 500;
 }
 /* A seat's resolved threads stand under one disclosure (records/thread/inline.js), whose
-   threads are page threads like any other. Its summary is one line at the aim floor,
+   threads are page threads like any other. Its summary is one line at the target minimum,
    so a notice of what its threads hold back says so without growing it. */
 .lf-resolved-threads {
   position: relative;
@@ -26,7 +26,7 @@
 }
 .lf-resolved-summary {
   border-radius: var(--lf-r);
-  padding: max(var(--lf-sp-1), (var(--lf-aim-floor) - 1lh) / 2) var(--lf-sp-1);
+  padding: max(var(--lf-sp-1), (var(--lf-target-min) - 1lh) / 2) var(--lf-sp-1);
   color: var(--lf-muted);
   font: var(--lf-font-small);
   white-space: nowrap;
@@ -81,7 +81,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: max(26px, var(--lf-aim-floor));
+  min-width: max(26px, var(--lf-target-min));
 }
 /* A reaction's states, wherever one shows them: a strip's emoji, and a reaction among
    the comment box's choices, whose role keeps only its own resting ground (the
@@ -187,7 +187,7 @@
     translate: 0 -50%;
     background:
       linear-gradient(to right, transparent, var(--lf-msg-ground) 6px),
-      linear-gradient(to right, transparent, var(--lf-ground) 6px);
+      linear-gradient(to right, transparent, var(--lf-surface) 6px);
     opacity: var(--lf-msg-offered, 0);
     transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
@@ -290,7 +290,7 @@ svg.lf-picked {
   padding: 0.16em;
   border-radius: 50%;
   background: var(--lf-ok);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
   stroke-width: 2.25;
   &[data-lf-symbol="delivered"] {
     padding: 0.075em;
@@ -384,10 +384,10 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    popover's own rules win. */
 :where(.lf-popover:popover-open),
 :where(:popover-open .lf-popover) {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
 }
@@ -935,7 +935,7 @@ input[data-lf-voice="leaf"]::placeholder {
   text-align: start;
 }
 /* A native radio or checkbox and its label form one compact target. The mark
- * carries selection; the label supplies the aim floor and focus ring without
+ * carries selection; the label supplies the target minimum and focus ring without
  * a second frame or selected fill. The target owns its ring room inside its box,
  * padded by it, so a choice at a clipped toolbar edge keeps all four sides, and so
  * does every mark on it. A list that sets its marks on a heading's edge hangs each
@@ -960,8 +960,8 @@ input[data-lf-voice="leaf"]::placeholder {
   display: inline-block;
   align-content: center;
   padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-aim-floor);
-  min-inline-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
+  min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;
   font: var(--lf-font-ui);
@@ -1168,10 +1168,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-symbol-action:has(> .lf-badges) {
   background: none;
 }
-/* A symbol seated inside a page-owned box (`data-lf-seated`), as the icon is
+/* A symbol seated inside a page-owned box (`data-lf-anchored`), as the icon is
    inside `<lf-icon>`, inherits its seat's corner radius so its focus ring
    follows the seat's shape. */
-.lf-symbol-action[data-lf-seated] {
+.lf-symbol-action[data-lf-anchored] {
   border-radius: inherit;
 }
 /* #region Face: Toggle */
@@ -1329,7 +1329,7 @@ input[data-lf-voice="leaf"]::placeholder {
    answer beside it. Its words wrap rather than running past their surface's edge. */
 :where(.lf-answer) {
   box-sizing: border-box;
-  min-width: var(--lf-aim-floor);
+  min-width: var(--lf-target-min);
   padding: max(0px, (var(--lf-control-height) - 1lh) / 2 - 1px) 11px;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
@@ -1385,11 +1385,11 @@ input[data-lf-voice="leaf"]::placeholder {
 @media screen {
   [data-lf-more-before] .lf-gutter {
     background:
-      linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
+      linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-surface);
   }
   [data-lf-scroll-direction="rtl"][data-lf-more-before] .lf-gutter {
     background:
-      linear-gradient(to right, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
+      linear-gradient(to right, var(--lf-rule) 1px, transparent 1px), var(--lf-surface);
   }
 }
 .lf-gutter::before {
@@ -1475,7 +1475,7 @@ input[data-lf-voice="leaf"]::placeholder {
   grid-auto-flow: column;
   align-items: baseline;
   align-content: center;
-  min-height: var(--lf-aim-floor);
+  min-height: var(--lf-target-min);
   gap: var(--lf-sp-2);
   padding: 7px 0;
   font-weight: 600;
@@ -1848,7 +1848,7 @@ input[data-lf-voice="leaf"]::placeholder {
    others, Comment and Suggest, take the frame's accent edge under the pointer and
    decline the wash every generated press takes there. */
 .lf-response-face {
-  min-width: max(30px, var(--lf-aim-floor));
+  min-width: max(30px, var(--lf-target-min));
   padding-inline: 9px;
   display: inline-flex;
   align-items: center;
@@ -1882,7 +1882,7 @@ input[data-lf-voice="leaf"]::placeholder {
    marks the toolbar. The symbol says the meaning (symbols.js): `subtract` folds, `cross`
    removes. The focus ring lies on the mark's edge, which on a corner is where its
    ground's ring stands and in a toolbar is the toolbar's own edge, so it stays off the
-   words beside it either way. The reach is the aim floor on both axes (surfaces.css). */
+   words beside it either way. The reach is the target minimum on both axes (surfaces.css). */
 :where(button).lf-mark-action {
   position: relative;
   display: grid;
@@ -1956,12 +1956,12 @@ input[data-lf-voice="leaf"]::placeholder {
    by that ground's ring and a lift. Rejected: a dark disc with a light cross for an
    attachment's marks, which read as a second kind of control for the same gesture. A
    surface
-   whose ground is not the paper sets `--lf-ground` and `--lf-ring` for what it raises;
+   whose ground is not the paper sets `--lf-surface` and `--lf-ring` for what it raises;
    each surface places its marks and says when they show. */
 .lf-mark-action[data-lf-corner] {
   position: absolute;
   z-index: 1;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   box-shadow:
     0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
@@ -2119,10 +2119,10 @@ input[data-lf-voice="leaf"]::placeholder {
     display: none;
   }
   &::picker(select) {
-    --lf-ground: var(--lf-card);
+    --lf-surface: var(--lf-card);
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     color: var(--lf-ink);
     box-shadow: var(--lf-raise-2);
     padding: var(--lf-sp-1) 0;
@@ -2226,7 +2226,7 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* A choice among a few views, such as a recording's scope, an image pair's view or a
    dial's depth, is a radio group of buttons that a widget offers in the word role:
-   words in a recessed, borderless track derived from the local `--lf-ground` so tinted
+   words in a recessed, borderless track derived from the local `--lf-surface` so tinted
    surfaces keep their own hue, with the chosen one seated on a raised neutral thumb
    (`--lf-radio-thumb`) and accent ink. The track is opaque, so
    a group the page scrolls under stays legible. The transparent hairline preserves the
@@ -2245,8 +2245,8 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(.lf-radio-group),
 :where(fieldset) {
   --lf-radio-track: light-dark(
-    color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-    oklab(from var(--lf-ground) calc(l - 0.032) a b)
+    color-mix(in oklab, var(--lf-surface), var(--lf-ink) 6%),
+    oklab(from var(--lf-surface) calc(l - 0.032) a b)
   );
   --lf-radio-hover: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-radio-track));
 }
@@ -2323,7 +2323,7 @@ input[data-lf-voice="leaf"]::placeholder {
     align-items: center;
     justify-content: center;
     gap: var(--lf-sp-1);
-    min-inline-size: var(--lf-aim-floor);
+    min-inline-size: var(--lf-target-min);
     min-block-size: var(--lf-control-height);
     padding: 4px var(--lf-control-pad);
     border: 1px solid transparent;
@@ -2341,7 +2341,7 @@ input[data-lf-voice="leaf"]::placeholder {
   :where(fieldset > label:has(> input[type="radio"]))::after {
     content: "";
     position: absolute;
-    inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
+    inset: min(0px, (100% - var(--lf-target-min)) / 2);
     z-index: -1;
   }
   /* At the track's corner of the label, where a key letter for the radio stands clear of
@@ -2660,8 +2660,8 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-row[data-lf-pill][aria-current]:not([aria-current="false"]) {
   background-color: light-dark(
-    color-mix(in srgb, var(--lf-ink) 11%, var(--lf-ground)),
-    color-mix(in srgb, var(--lf-ink) 14%, var(--lf-ground))
+    color-mix(in srgb, var(--lf-ink) 11%, var(--lf-surface)),
+    color-mix(in srgb, var(--lf-ink) 14%, var(--lf-surface))
   );
   /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
      qualifiers such as subtitles and timestamps step up. */
@@ -2669,8 +2669,8 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-offer-hover: transparent;
   &[data-lf-soft] {
     background-color: light-dark(
-      color-mix(in srgb, var(--lf-ink) 6%, var(--lf-ground)),
-      color-mix(in srgb, var(--lf-ink) 8%, var(--lf-ground))
+      color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface)),
+      color-mix(in srgb, var(--lf-ink) 8%, var(--lf-surface))
     );
   }
   @media (forced-colors: active) {
@@ -2699,7 +2699,7 @@ input[data-lf-voice="leaf"]::placeholder {
    end (`.lf-row-end`: a status, a time, a key, an arrow). The lead is muted and centred
    on the name's first line, its numbers ending together; the end is muted, in the small font
    as every qualifier in the chrome is, on the first line's baseline. Every row has the same padding, at least 30px
-   tall, and reaches the aim floor under a finger. A row takes this layout by naming its
+   tall, and reaches the target minimum under a finger. A row takes this layout by naming its
    main part, so a way back or a command in the reference keeps its own; one that offers
    nothing, such as a Page Map status, lays out as a row with `.lf-row-plain`.
 
@@ -2713,7 +2713,7 @@ input[data-lf-voice="leaf"]::placeholder {
   align-items: baseline;
   box-sizing: border-box;
   width: 100%;
-  min-height: max(30px, var(--lf-aim-floor));
+  min-height: max(30px, var(--lf-target-min));
   padding: 5px 8px;
   line-height: var(--lf-ui-lh);
 }
@@ -2801,7 +2801,7 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A group's heading is its band (`.lf-rows-head` in a `.lf-rows-group`): across the
    surface the list stands on (`--lf-rows-bleed`, the padding its scroller keeps inside
    that surface), `--lf-rows-band` tall (tokens.css), on a ground a shade off the
-   surface's (`--lf-ground`), so every row down to the next band reads as the band's. Its
+   surface's (`--lf-surface`), so every row down to the next band reads as the band's. Its
    name takes one line, cut where the count begins, so a stuck band always covers the
    height a landing clears. A row the pointer or the keys stand on wears a wash a shade
    off the surface too, so the band keeps a gap of the surface below it: the first row's
@@ -2894,7 +2894,7 @@ input[data-lf-voice="leaf"]::placeholder {
   margin-inline-start: calc(-1 * var(--lf-rows-bleed, 0px));
   margin-inline-end: calc(-1 * var(--lf-rows-bleed, 0px));
   padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
-  background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-ground));
+  background: color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface));
 }
 .lf-rows-group > .lf-rows-head:not(:last-child) {
   margin-block-end: 4px;

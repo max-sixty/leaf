@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Atom, Component, UiAtom } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -145,15 +146,11 @@ test("the menu's search offers its keys as its matches are drawn", async () => {
   }
 });
 
-test("the panel's walk is live on a list's view once the view draws a row", async () => {
+test("the panel's walk answers on an empty list's view, so its keys never scroll the page", async () => {
   const view = await panel(menu([], "", false));
   try {
-    const walks = () => view.keysOf(null).includes("ArrowDown");
     await view.focus(".lf-fp-view");
-    assert.equal(walks(), false, "an empty list has no row to walk to");
-    await view.draw(menu(["versions"], "", false));
-    assert.equal(document.activeElement, view.host.querySelector(".lf-fp-view"));
-    assert.equal(walks(), true);
+    assert.ok(view.keysOf(null).includes("ArrowDown"));
   } finally {
     view.close();
   }
@@ -194,7 +191,7 @@ test("Versions offers its digits, `l` and `v`, `v` where the row the user is on 
   }
 });
 
-test("a focused thread row lists each of the floating panel's keys once", async () => {
+test("a focused thread row or tab lists each of the floating panel's keys once", async () => {
   const view = await panel(
     baseProps({
       controls: {
@@ -246,23 +243,70 @@ test("a focused thread row lists each of the floating panel's keys once", async 
     }),
   );
   try {
-    await view.focus(".lf-fp-thread");
-    const listed = keyReading(readAtom)
-      .reading.commands.filter(({ section }) => section === "In the floating panel")
-      .map(({ at: { command }, title, keys, label }) => [
-        command,
-        title[0].toUpperCase() + title.slice(1),
-        label ?? keys.map(spell).join(" "),
+    for (const at of [".lf-fp-tab", ".lf-fp-thread"]) {
+      await view.focus(at);
+      const listed = keyReading(readAtom)
+        .reading.commands.filter(({ section }) => section === "In the floating panel")
+        .map(({ at: { command }, title, keys, label }) => [
+          command,
+          title[0].toUpperCase() + title.slice(1),
+          label ?? keys.map(spell).join(" "),
+        ]);
+      assert.deepEqual(listed, [
+        ["panel.floating.threads.find", "Find a thread", "/"],
+        ["panel.floating.rows.previous", "Previous row", "↑"],
+        ["panel.floating.rows.next", "Next row", "↓"],
+        ["panel.floating.rows.first", "First row", "home"],
+        ["panel.floating.rows.last", "Last row", "end"],
+        ["panel.floating.tabs", "Move through the tabs", "← →"],
       ]);
-    assert.deepEqual(listed, [
-      ["panel.floating.threads.find", "Find a thread", "/"],
-      ["panel.floating.rows.previous", "Previous row", "↑"],
-      ["panel.floating.rows.next", "Next row", "↓"],
-      ["panel.floating.rows.first", "First row", "home"],
-      ["panel.floating.rows.last", "Last row", "end"],
-      ["panel.floating.tabs", "Move through the tabs", "← →"],
-    ]);
+    }
   } finally {
     view.close();
   }
+});
+
+test("a view reached from another view closes both on pop, and real DrawKeys stands at page beneath open panel", async (t) => {
+  const { Effect, Layer } = await import("/vendor/effect-ui.js");
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { PageModes } = await import("/runtime/dom/page-modes.js");
+  const { DrawKeys } = await import("/runtime/annotations/composing/drawing.js");
+  const { PanelStore } = await import("/runtime/panel/panel-state.js");
+  const { hostKeyboard } = await import("./keyboard-host.mjs");
+  const { settled } = await import("./timing.mjs");
+
+  // 1. Opening Questions (`work-list`) then jumping to Threads (`threads`) replaces the
+  //    route root (`g T`), so one pop closes the whole panel cleanly.
+  const store = await Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* PanelStore;
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(PanelStore.layer.pipe(Layer.provide(documentRuntime.layer))),
+    ),
+  );
+  store.pushRoute({ view: "work-list" });
+  assert.equal(readAtom(store.atom).trail.at(-1)?.view, "work-list");
+  store.pushRoute({ view: "threads" });
+  assert.deepEqual(
+    readAtom(store.atom).trail.map((r) => r.view),
+    ["threads"],
+  );
+  store.popRoute();
+  assert.deepEqual(readAtom(store.atom).trail, []);
+
+  // 2. Real `DrawKeys` enters `"draw-mode"` at `stands: "page"` (beneath `panel`'s
+  //    `stands: "open"`, whose precedence `key-reading.test.mjs` verifies).
+  const scope = openLayer(PageModes.layer);
+  t.after(() => scope.close());
+  const modes = scope.get(PageModes);
+  await hostKeyboard(t, DrawKeys, Layer.succeed(PageModes, modes));
+  modes.enter({ id: "draw", leave: () => {} });
+  t.after(() => modes.leaveAll());
+  await settled();
+  const drawScope = keyReading(readAtom).input.scopes.find(
+    (s) => s.scope === "draw-mode",
+  );
+  assert.equal(drawScope?.stands, "page");
+  assert.equal(drawScope?.mode?.exit, "draw.mode.exit");
 });

@@ -3,11 +3,11 @@
 // collapse clause and moment marked as a Leaf visual part.
 //
 // The source-line range of the step the view draws is the element's `playhead` member,
-// an output, so each lf-code excerpt follows the slice.rs lines it holds. Following
-// a moment thread restores its input and shuffle, then holds that step. A moment
-// already on screen can be held as Leaf reads it; Leaf's trip to a moment in another
-// frame (`WidgetReveal`) draws that frame and answers once it stands.
+// an output, so each lf-code excerpt follows the slice.rs lines it holds. Leaf's trip
+// to any moment (`Leaf`) restores its input and shuffle, holds that step, and answers
+// once it stands.
 import {
+  Component,
   Effect,
   Html,
   HtmlSubscription,
@@ -20,16 +20,16 @@ import {
 import {
   declare,
   defineWidget,
-  drawRoot,
-  WidgetOutput,
+  renderHost,
+  Leaf,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   INPUTS,
   LINES,
@@ -63,11 +63,6 @@ const MAX_FRAME_DELTA = 100;
 
 const inputNames = Object.keys(INPUTS);
 const InputName = Schema.Literals(inputNames);
-const Moment = Schema.Struct({
-  input: InputName,
-  seed: Schema.Int,
-  index: Schema.Int,
-});
 
 export const SortMessage = UiSchema.TaggedEnum({
   ToggledPlay: {},
@@ -83,7 +78,6 @@ export const SortMessage = UiSchema.TaggedEnum({
   Ticked: { delta: Schema.Number },
   AutoplayDue: { shown: Schema.Boolean },
   ReducedMotion: {},
-  RevealedMoment: Moment.fields,
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
@@ -227,8 +221,8 @@ const SeekStrip = Mount.makeStream("SeekStrip", {}, (strip) =>
   ),
 );
 
-const PublishFrame = Mount.makeStream(
-  "PublishSortFrame",
+const DeclareMoment = Mount.make(
+  "DeclareSortMoment",
   {
     args: {
       moment: Schema.String,
@@ -236,33 +230,21 @@ const PublishFrame = Mount.makeStream(
     },
   },
   (/** @type {SVGSVGElement} */ drawing, _initial, changes) =>
-    Stream.callback(
-      (
-        /** @type {Queue.Queue<typeof SortMessage.Type, import("effect/Cause").Done>} */ queue,
-      ) =>
-        Effect.gen(function* () {
-          const reveal = (id) => {
+    Effect.gen(function* () {
+      const undeclare = declare(drawing, {
+        lfParts: {
+          label: (id) => {
             const target = moment(id);
-            if (target) Queue.offerUnsafe(queue, SortMessage.RevealedMoment(target));
-          };
-          yield* Stream.runForEach(changes, ({ moment: shown }) =>
-            Effect.sync(() => {
-              // Declaring the committed part also announces its layout to Leaf.
-              declare(drawing, {
-                lfParts: {
-                  label: (id) => {
-                    const target = moment(id);
-                    return target ? momentLabel(target) : null;
-                  },
-                  reveal: (id) => {
-                    if (id === shown) reveal(id);
-                  },
-                },
-              });
-            }),
-          );
-        }),
-    ),
+            return target ? momentLabel(target) : null;
+          },
+        },
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(undeclare));
+      yield* Stream.runForEach(Stream.drop(changes, 1), () =>
+        Effect.sync(() => layoutChanged(drawing)),
+      );
+      return Component.noop;
+    }),
 );
 
 const playhead = ({ film, time }) => LINES[film.steps[stepAt(film, time)].line] ?? null;
@@ -273,16 +255,17 @@ export const SortFilm = Html.component({
   model: SortModel,
   message: SortMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ playhead: playhead(model) }),
-    },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? SortMessage.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? SortMessage.Travelled({ id: ask.id, key: ask.key })
+          : undefined,
+      report: (model) => ({
+        outputs: { playhead: playhead(model) },
+        shown: model.shown,
+      }),
     },
   },
 }).make({
@@ -347,8 +330,6 @@ export const SortFilm = Html.component({
         const shown = { id: message.id, at: target ? message.key : null };
         return { ...(target ? reveal(model, target) : model), shown };
       }
-      case "RevealedMoment":
-        return reveal(model, message);
     }
   },
   subscriptions: ({ model }) => [
@@ -397,7 +378,7 @@ export const SortFilm = Html.component({
         },
       ],
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         withKeys(h, keys, () =>
           contents(h, [
@@ -406,7 +387,7 @@ export const SortFilm = Html.component({
               .onMount(WatchStage({ autoplay: model.autoplay }))
               .children(
                 drawSort(h, fr, film.n, model.width, SortMessage.Paused()).onMount(
-                  PublishFrame({ moment: id, width: model.width }),
+                  DeclareMoment({ moment: id, width: model.width }),
                 ),
               ),
             h.div.class("sort-controls").children(

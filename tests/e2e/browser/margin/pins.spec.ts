@@ -1422,7 +1422,7 @@ test.describe("pin seating, folding, and controls", () => {
       const reads: string[] = [];
       (window as Window & { hiddenCoverReads?: string[] }).hiddenCoverReads = reads;
       const inMargin = () =>
-        /(margin-layout|pin-seating)/.test(new Error().stack ?? "");
+        /(margin-layout|pin-placement)/.test(new Error().stack ?? "");
       const ranges = Range.prototype.getClientRects;
       Range.prototype.getClientRects = function (...args) {
         if (

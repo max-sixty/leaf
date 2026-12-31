@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Busy,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Kept,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
@@ -29,7 +29,6 @@ import { mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { indexSource, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
   outputProducer,
   readWidgetOutput,
@@ -60,9 +59,9 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     },
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
-          h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+          h.div.class("nest-inner").children(renderSource(h, h.props.children ?? [])),
         ),
       ),
   });
@@ -100,11 +99,11 @@ test("a widget holding bare words is named by them as drawn and in its Source", 
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div
             .attr("data-lf-authored", "")
-            .children(drawSource(h, h.props.children ?? [])),
+            .children(renderSource(h, h.props.children ?? [])),
         ),
       ),
   });
@@ -140,7 +139,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
       throw new Error("widget exploded");
     },
     update: {},
-    view: (h) => drawRoot(h, (root) => root.children(h.div)),
+    view: (h) => renderHost(h, (root) => root.children(h.div)),
   });
   adoptRegistry({
     "lf-boom": {},
@@ -180,14 +179,14 @@ test("data-lf-authored marks authored content and distinguishes it from widget-d
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.pre.class("drawn").children(h.code.children("drawn")),
             h.span
               .attr("data-lf-authored", "")
               .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
+              .children(renderSource(h, h.props.children ?? [])),
           ),
         ),
       ),
@@ -478,16 +477,15 @@ test("reviseSource tracks inReadonly, shadow changes, literal percent values, mu
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", async () => {
   const msgScope = { kind: "message", thread: "t1", message: "m1" };
-  documentRuntime.registry.set(
-    Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "page" }),
-    true,
-  );
-  documentRuntime.registry.set(
-    Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "msg:t1:m1" }),
-    false,
-  );
-  assert.equal(readKeptMembers(readAtom, "same", ["open"], "page").open, true);
-  assert.equal(readKeptMembers(readAtom, "same", ["open"], "msg:t1:m1").open, false);
+  const Open = Kept.atom({
+    key: "open",
+    schema: Schema.Boolean,
+    defaultValue: () => false,
+  });
+  documentRuntime.registry.set(Open.family({ id: "same", scope: "page" }), true);
+  documentRuntime.registry.set(Open.family({ id: "same", scope: "msg:t1:m1" }), false);
+  assert.equal(readAtom(Open.family({ id: "same", scope: "page" })), true);
+  assert.equal(readAtom(Open.family({ id: "same", scope: "msg:t1:m1" })), false);
 
   // Page producer published under #ed; message also authors #ed which has not published yet.
   const standing = Scope.makeUnsafe();
@@ -530,10 +528,10 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       Settle: ($) => $.evolve({ waiting: false }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
-            model.waiting ? Busy(h, { key: "anon-hold" }) : null,
+            model.waiting ? Tell(h, { key: "anon-hold", props: { busy: true } }) : null,
             h.button
               .class("bump")
               .on("click", Msg.Bump())
@@ -559,7 +557,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     const [first, second] = [...body.querySelectorAll("lf-anon-pair")];
     assert.ok(first && second);
-    // Second instance settled immediately; first holds presentation via Busy.
+    // Second instance settled immediately; first holds presentation via Tell.
     assert.equal(second.hasAttribute("data-lf-rendered"), true);
     assert.equal(first.hasAttribute("data-lf-rendered"), false);
     assert.ok(
@@ -572,7 +570,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     assert.equal(first.querySelector(".bump").textContent, "1");
     assert.equal(second.querySelector(".bump").textContent, "0");
-    // Releasing first's Busy settles its Seat and clears pending presentation.
+    // Releasing first's Tell settles its Seat and clears pending presentation.
     first.querySelector(".settle").click();
     await whenApplicationPresented();
     await settled();
@@ -822,8 +820,8 @@ test("code a widget draws holds that widget's drawing until it is dressed", asyn
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
-          root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+        renderHost(h, (root) =>
+          root.children(h.div.children(renderSource(h, h.props.children ?? []))),
         ),
     }),
   );

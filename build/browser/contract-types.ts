@@ -1,13 +1,13 @@
 /** Derive structural TypeScript records from the kernel's admission schema for each
  * event record (`$events.kinds` in browser/runtime/kernel-registry.json), which the page
  * protocol holds, and the state the server serves the runtime
- * (`server/serving/served-state.ts`), which it doesn't; and the values of
- * each page-wide declaration an author writes (`$authored`), and package data
- * contracts (each package's `registry.json`, `$data.contracts`). The
- * kernel's types go in `browser/types/kernel.ts`, which `server/` reads, and the rest
- * in `contract.ts`. Value constraints (patterns, ranges, and conditional clauses) stay
- * with the schemas' readers. Widget detail stays open: the page's registry, rather than
- * the kernel, owns it.
+ * (`server/serving/served-state.ts`), which it doesn't; the values of each page-wide
+ * declaration an author writes (`$authored`); and the data contracts (`$data.contracts`)
+ * and widget verbs (`verbs`) that `browser/registry.json` and each package's
+ * `registry.json` declare. The kernel's types go
+ * in `browser/types/kernel.ts`, which `server/` reads, and the rest in `contract.ts`.
+ * Value constraints (patterns, ranges, and conditional clauses) stay with the schemas'
+ * readers. Kernel event detail stays open: each widget's registry owns its verb detail.
  *
  * The served state refers to its own definitions as `#/$defs/<Name>`, each of which
  * becomes `Served<Name>`, to itself as `#`, and to the schemas
@@ -23,6 +23,13 @@
  */
 import { glob, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import {
+  completeDeclarations,
+  detailSchema,
+  elementDeclaration,
+  type ElementDeclaration,
+  type VerbSpec,
+} from "../../server/source/registry.ts";
 import { readServerSchemas, type ServerSchemas } from "./server-schemas.ts";
 
 export const ANNOTATIONS = new Set([
@@ -96,6 +103,7 @@ interface PackageRegistryFile {
       Record<string, { readonly schema: JsonSchemaObject }>
     >;
   };
+  readonly [key: string]: unknown;
 }
 
 function reference(ref: string): string {
@@ -327,23 +335,68 @@ export async function protocolSchemas(): Promise<ProtocolSchemas> {
   };
 }
 
-// Package data schemas are the contract for both their producers and widgets.
-// Local definitions retain their contract's namespace, so two packages can call a
-// definition "node" without creating a second browser vocabulary for either.
-async function packageDataTypes(): Promise<string> {
+// The detail a verb's state holds: a verb with no record holds none until the user acts,
+// a recorded verb holds only `{ value }` before an action (without `text` when declared),
+// and a value record or question verb may hold `{ value: null }` when absent or cleared.
+function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): string {
+  const schema = detailSchema(entry, spec) as JsonSchemaObject;
+  const detail = typeOf(schema);
+  if (spec.record?.kind === "position")
+    return `{ kind: "position"; detail: ${detail}; }`;
+  if (spec.unit !== "widget") return `{ kind: "unit"; detail: ${detail}; }`;
+  const isQuestion = entry.question === verb;
+  if (!spec.record) {
+    const held = isQuestion
+      ? `CompleteUnion<Partial<${detail}> | { "value": null; }>`
+      : `Partial<${detail}>`;
+    return `{ kind: "widget"; detail: ${held}; }`;
+  }
+  const extras: string[] = [];
+  if (spec.text)
+    extras.push(`{ "value": ${typeOf(schema.properties?.["value"] ?? {})}; }`);
+  if (isQuestion || spec.record.kind === "value") extras.push('{ "value": null; }');
+  const held = extras.length
+    ? `CompleteUnion<${[detail, ...extras].join(" | ")}>`
+    : detail;
+  return `{ kind: "widget"; detail: ${held}; }`;
+}
+
+/** `WidgetVerbs` property lines for every element declaring verbs in `registry`. */
+export function widgetVerbEntries(registry: Record<string, unknown>): string[] {
+  const completed = completeDeclarations(registry);
+  const entries: string[] = [];
+  for (const tag of Object.keys(completed)) {
+    const entry = elementDeclaration(completed, tag);
+    const verbEntries = Object.entries(entry?.verbs ?? {});
+    if (entry && verbEntries.length > 0) {
+      const verbs = verbEntries.map(
+        ([verb, spec]) => `${JSON.stringify(verb)}: ${verbType(entry, verb, spec)};`,
+      );
+      entries.push(`${JSON.stringify(tag)}: { ${verbs.join(" ")} };`);
+    }
+  }
+  return entries;
+}
+
+// Package data contracts and widget verbs. Local `$defs` on a
+// data contract retain that contract's namespace, so two packages can call a definition
+// "node" without creating a second browser vocabulary for either.
+async function registryContractTypes(): Promise<string> {
   const typeName = (name: string) =>
     name
       .split(/[^a-zA-Z0-9]+/)
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join("");
-  const files: string[] = [];
+  const packageFiles: string[] = [];
   for await (const file of glob("packages/*/registry.json", {
     cwd: fileURLToPath(rootURL),
   }))
-    files.push(file);
+    packageFiles.push(file);
+  const files = ["browser/registry.json", ...packageFiles.sort()];
   const declarations: string[] = [];
   const contracts: string[] = [];
-  for (const file of files.sort()) {
+  const widgetVerbs: string[] = [];
+  for (const file of files) {
     const registry = JSON.parse(
       await readFile(new URL(file, rootURL), "utf8"),
     ) as PackageRegistryFile;
@@ -363,8 +416,9 @@ async function packageDataTypes(): Promise<string> {
       declarations.push(`export type ${name} = ${typeOf(value, named)};`);
       contracts.push(`${JSON.stringify(contract)}: ${name};`);
     }
+    widgetVerbs.push(...widgetVerbEntries(registry));
   }
-  return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\n`;
+  return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\nexport interface WidgetVerbs { ${widgetVerbs.join(" ")} }\n`;
 }
 
 /** The event records, browser commands and authored declarations, which the kernel
@@ -377,11 +431,11 @@ export function kernelTypes({
 }
 
 /** The types the browser reads: the kernel's, and those of the served state, HTTP API
- * contracts, a widget declaration and package data. */
+ * contracts, a widget declaration, package data and shipped widgets' verbs. */
 export async function contractTypes({
   served,
   api,
   widget,
 }: Pick<ProtocolSchemas, "served" | "api" | "widget">): Promise<string> {
-  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes()}`;
+  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, CompleteUnion, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await registryContractTypes()}`;
 }

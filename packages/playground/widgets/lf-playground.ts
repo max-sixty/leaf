@@ -43,10 +43,11 @@ import {
 import {
   AgentName,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
-  drawSource,
+  type RenderedRow,
+  renderHost,
+  renderSource,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
   type SourceElement,
@@ -54,9 +55,9 @@ import {
   sourceInline,
   sourceText,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {
   afterPresentation,
   authoredPage,
@@ -66,13 +67,18 @@ import {
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
-import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import {
+  contents,
+  listenEvents,
+  objectRef,
+  registered,
+} from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
-import { drawInline } from "/runtime/lib/inline.js";
+import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
   aims,
@@ -483,7 +489,7 @@ const reading = (
             !theirs &&
             control?.type === "range" &&
             !slot.parentElement!.closest("output");
-          keeps(
+          setAttrIfChanged(
             slot,
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
@@ -494,8 +500,8 @@ const reading = (
             typeof value === "boolean" ? (value ? "on" : "off") : words(value, ", ");
           said.set(slot, { text, over });
           // The control that changed it already says its value to a listener.
-          keeps(slot, "aria-live", "off");
-          keepsText(slot, text);
+          setAttrIfChanged(slot, "aria-live", "off");
+          setTextIfChanged(slot, text);
         }
       };
 
@@ -507,8 +513,12 @@ const reading = (
             if (control.type !== "radio" && control.type !== "checkbox") continue;
             const on = held !== undefined && holdsOption(held, control.value);
             for (const label of (control as HTMLInputElement).labels ?? []) {
-              keeps(label, "data-lf-playground-sent", on ? "" : null);
-              keeps(label, "data-lf-playground-delivered", on && delivered ? "" : null);
+              setAttrIfChanged(label, "data-lf-playground-sent", on ? "" : null);
+              setAttrIfChanged(
+                label,
+                "data-lf-playground-delivered",
+                on && delivered ? "" : null,
+              );
             }
           }
         }
@@ -906,15 +916,6 @@ const reading = (
             send(Message.WasReset({ form: forms().indexOf(form) }));
             tell(moved);
             report("user");
-          },
-          { signal },
-        );
-        host.addEventListener(
-          "command",
-          (event) => {
-            const { command, source } = event as CommandEvent;
-            if (command === "--set" && source instanceof HTMLButtonElement)
-              send(Message.PressedPreset({ query: source.value }));
           },
           { signal },
         );
@@ -1371,26 +1372,23 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
 
 // ---------- Leaf's state ----------
 
-function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
-  const reading = state?.[verb];
-  return reading && "action" in reading ? reading : null;
-}
-
-const tunedIn = (state: WidgetState | undefined): Settings => {
-  const tune = verbOf(state, "tune");
-  if (!tune?.action || !isRecord(tune.detail.values)) return {};
-  return settingsWith(tune.detail.values, tune.detail.scripted as string[] | undefined);
+const tunedIn = (state: WidgetStateFor<"lf-playground"> | undefined): Settings => {
+  const { values, scripted } = state?.tune?.detail ?? {};
+  return isRecord(values) ? settingsWith(values, scripted) : {};
 };
 
 /** What was last sent, or null where it was withdrawn. */
-const sentIn = (state: WidgetState | undefined): Values | null => {
-  const choice = verbOf(state, "choose");
-  return choice?.action && isRecord(choice.detail.values) ? choice.detail.values : null;
+const sentIn = (state: WidgetStateFor<"lf-playground"> | undefined): Values | null => {
+  const values = state?.choose?.detail.values;
+  return isRecord(values) ? values : null;
 };
 
 // ---------- messages & model ----------
 
-const Props = Schema.Struct(widgetProps);
+const Props = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-playground">>()),
+});
 type Props = typeof Props.Type;
 
 // The option the user aims at, and its setting, by the keys of the author's nodes, and its
@@ -1507,20 +1505,32 @@ const valuesOf = (fields: readonly Field[]): Values =>
 const holds = (values: Values, part: Values) =>
   Object.entries(part).every(([name, value]) => same(values[name], value));
 
-const HELD = ["mine", "logged"] as const;
+export const PlaygroundMine = Kept.atom({
+  key: "mine",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+export const PlaygroundLogged = Kept.atom({
+  key: "logged",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
-const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) => {
-  const { id, scope, readonly } = props;
-  return readonly || !id
+const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) =>
+  props.readonly || !props.id
     ? []
-    : HELD.map((name) => Kept.set({ id, name, scope }, held?.[name]));
-};
+    : [
+        PlaygroundMine.set(props, held?.mine),
+        PlaygroundLogged.set(props, held?.logged),
+      ];
 
-const heldIn = ({ kept }: Props) =>
-  isRecord(kept?.mine) && isRecord(kept.logged)
-    ? { mine: kept.mine as Settings, logged: kept.logged as Settings }
-    : null;
+const heldIn = (props: Props) => {
+  const mine = PlaygroundMine.read(props);
+  const logged = PlaygroundLogged.read(props);
+  return mine !== undefined && logged !== undefined ? { mine, logged } : null;
+};
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props: Props, model: Model, mine: Settings) =>
@@ -1560,7 +1570,7 @@ const record = (props: Props, settings: Settings) => {
   const scripted = scriptedIn(settings);
   return [
     Command.interrupt(Pause),
-    RecordAction.make({
+    RecordAction.withAdmission({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
       summary: `Changed ${named(props)}`,
@@ -1614,7 +1624,7 @@ const saidBeside = (button: HTMLButtonElement) =>
   button.closest("[popover]")!.querySelector("output")!.innerText;
 
 /** An author's button as drawn, which may still take events. */
-const asButton = (drawn: ReturnType<typeof drawSource<Msg>>) =>
+const asButton = (drawn: ReturnType<typeof renderSource<Msg>>) =>
   drawn as PressButton<Msg>;
 
 // Each value reaches the live samples of the preview as it reaches the tag.
@@ -1664,6 +1674,14 @@ export const Playground = Html.component({
   message: Message,
   reads: {
     agent: AgentName,
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? Message.PressedPreset({ query: ask.value })
+          : undefined,
+    },
     putAway: {
       provider: OpenTooltips,
       optional: true,
@@ -1790,6 +1808,7 @@ export const Playground = Html.component({
     },
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
+      if (props.readonly) return $;
       const sets = settingsOf(query, model.fields);
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
@@ -1837,7 +1856,7 @@ export const Playground = Html.component({
     },
     Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;
-      if (!verbOf(props.state, "choose")?.available) return $;
+      if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
       const { sender, matchesSubmitted } = submissionState(props, model);
       // Enter in a field sends the answer the user gave again.
@@ -1863,7 +1882,7 @@ export const Playground = Html.component({
           },
           summary:
             answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
@@ -1888,7 +1907,7 @@ export const Playground = Html.component({
       : new Map<SourceElement, string>();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const values = valuesOf(model.fields);
-    const choose = verbOf(props.state, "choose");
+    const choose = props.state?.choose;
     const ready = Boolean(choose?.available);
     const { sent, sender, matchesSubmitted } = interactive
       ? submissionState(props, model)
@@ -1934,13 +1953,13 @@ export const Playground = Html.component({
     });
 
     const drawControl = (node: SourceElement) =>
-      drawSource(h, node, {
+      renderSource(h, node, {
         attrs: { ...(!interactive && { disabled: true }), ...fades(node) },
       });
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return drawSource(h, node, {
+      return renderSource(h, node, {
         attrs: {
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
@@ -1960,7 +1979,7 @@ export const Playground = Html.component({
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
       const button = asButton(
-        drawSource(h, node, {
+        renderSource(h, node, {
           attrs: {
             class: buttonFace("symbol", node.attrs.class),
             "aria-label": name,
@@ -2015,7 +2034,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(h, node, { attrs: { "data-lf-authored": "" } }),
+              renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")
@@ -2042,7 +2061,7 @@ export const Playground = Html.component({
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
       const button = asButton(
-        drawSource(h, node, {
+        renderSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
@@ -2098,7 +2117,7 @@ export const Playground = Html.component({
               .children(
                 h.div.class("lf-playground-picture"),
                 h.b.children(
-                  drawInline(
+                  renderInline(
                     h,
                     sourceInline({
                       ...node,
@@ -2106,7 +2125,7 @@ export const Playground = Html.component({
                     }),
                   ),
                 ),
-                small && drawInline(h, sourceInline(small)),
+                small && renderInline(h, sourceInline(small)),
               ),
           ),
           selectedAt < 0 &&
@@ -2128,8 +2147,8 @@ export const Playground = Html.component({
           : previews.length === 1 && node === previews[0]
             ? "preview"
             : undefined;
-    const draw = (node: SourceNode): ReturnType<typeof drawSource<Msg>> => {
-      if (typeof node === "string") return drawSource(h, node);
+    const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
+      if (typeof node === "string") return renderSource(h, node);
       const radio = picks.get(node)?.attrs;
       const attrs = {
         ...(radio && {
@@ -2140,17 +2159,17 @@ export const Playground = Html.component({
         ...fades(node),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
-      if (!drawn.has(node)) return drawSource(h, node, { attrs });
+      if (!drawn.has(node)) return renderSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
       if (laidOut && node.tag === "button" && attrOf(node, "type") === "reset")
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
-        return laidOut ? drawSaid(node) : drawSource(h, node, { attrs });
+        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
-        return drawSource(h, node, { attrs: interactive ? {} : { disabled: true } });
-      return drawSource(h, node, {
+        return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
+      return renderSource(h, node, {
         attrs,
         children: node.children.map((each) =>
           typeof each === "string" ? each : draw(each),
@@ -2169,7 +2188,7 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const rows: DrawnRow<Msg>[] = submits.map((node, button): DrawnRow<Msg> => {
+    const rows: RenderedRow<Msg>[] = submits.map((node, button): RenderedRow<Msg> => {
       const { says = sourceText(node).trim(), shut = false } =
         model.buttons[button] ?? {};
       return {
@@ -2210,7 +2229,7 @@ export const Playground = Html.component({
       pointed,
       selectedAt,
     };
-    return drawRoot(h, (root) => {
+    return renderHost(h, (root) => {
       const box = root
         .ref(Root)
         .attrs({
@@ -2247,7 +2266,7 @@ export const Playground = Html.component({
                     })`,
                     side: "bottom",
                     hoverable: true,
-                    detail: [drawInline(h, sourceInline(small))],
+                    detail: [renderInline(h, sourceInline(small))],
                     dismissed: Message.PutAway({ below: Infinity }),
                   }),
               ]),
@@ -2280,6 +2299,4 @@ const leaving = Subscription.make(
   ),
 );
 
-export default defineWidget("lf-playground", Playground, {
-  kept: [...HELD],
-});
+export default defineWidget("lf-playground", Playground);

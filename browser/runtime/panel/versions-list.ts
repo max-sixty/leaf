@@ -20,7 +20,7 @@ import { actionPress } from "../lib/controls.js";
 import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
 import { namesMoment } from "../state/clock.js";
-import { SaidTime } from "../state/clock-words.js";
+import { SaidTime } from "../state/clock-tooltip.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import type { VersionsReading } from "../features/version-picker.js";
 import { menuRow } from "./menu-row.js";

@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
-import { drawRoot } from "/runtime/effect-widget.js";
+import { renderHost } from "/runtime/effect-widget.js";
 import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { AtomRegistry, Context, Effect, Equal, Exit, Layer, Scope } =
   await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const {
   threadName,
@@ -21,7 +22,8 @@ const {
 const { pageClaimedAtom, reachAtom } = await import("/runtime/state/semantic-state.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const { documentContextFor, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 const { AnchorTravel, ThreadDestinations } =
@@ -124,6 +126,22 @@ test("a name is on its way once the server has a thread's opening words", () => 
   assert.equal(naming("opening"), false);
   assert.equal(naming(), true);
   assert.equal(naming("a-reply"), true);
+
+  // A stalled undelivered thread is no longer naming its thread.
+  const stalled = threadHeadingWords((atom) => inputs.get(atom), {
+    id: "stalled-opening",
+    title: null,
+    root: { text: "Why oak?" },
+    leading: {
+      next_actor: "agent",
+      state: "stalled",
+      reason: "undelivered",
+      source: { kind: "update" },
+    },
+    workflows: [],
+  });
+  assert.equal(stalled.pending, false);
+  assert.equal(inlineText(stalled.name), "Why oak?");
 });
 
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {
@@ -254,7 +272,7 @@ test("a published reply to a thread changes its own message and the reactions it
 });
 
 test("a resolved thread keeps reactions on agent messages and stays resolved when one changes", async () => {
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const reacting = {
     ...NO_DOCUMENT,
     registry: { $reactions: { emoji: ["👍", "👎"] } },
@@ -588,7 +606,8 @@ async function placingRouter({
     control: () => null,
     stands: (get) => get(stands.atom),
   });
-  const stop = provideDocumentLayer(document, router.layer);
+  const routerScope = openLayer(router.layer, documentContextFor(document));
+  const stop = () => routerScope.close();
   // The host service's stream starts in a task after the layer is provided.
   await afterTask();
   const drawn = () => router.drawn(readAtom);
@@ -1021,7 +1040,7 @@ const flushMicrotasks = async () => {
 };
 
 test("HoldReading release admits a held update and same-turn ThreadAction from parent or child, and expires before any queued macrotask", async () => {
-  const { Command, Html, Mount, Schema, UiAtom, UiSchema } =
+  const { Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
@@ -1032,8 +1051,6 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
   const { ThreadActions } = await import("/runtime/records/thread/actions.js");
-  const { documentContextFor, provideDocumentLayer } =
-    await import("/runtime/base/document-context.js");
   const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
 
   const previousThreads = Option.getOrUndefined(
@@ -1045,20 +1062,17 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
     name: "TestHoldReadingValue",
     schema: Schema.String,
   });
-  const restoreThreads = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      ThreadActions,
-      /** @type {any} */ ({
-        ...previousThreads,
-        threadActions: {
-          reply: (_thread, text) => {
-            value.set(text);
-            return Promise.resolve({ id: "ok" });
-          },
+  const threadActionsLayer = Layer.succeed(
+    ThreadActions,
+    /** @type {any} */ ({
+      ...previousThreads,
+      threadActions: {
+        reply: (_thread, text) => {
+          value.set(text);
+          return Promise.resolve({ id: "ok" });
         },
-      }),
-    ),
+      },
+    }),
   );
 
   const Tag = "lf-test-hold-reading-release";
@@ -1092,7 +1106,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
         $.emit(ChildEvent.Acted()).run(
           ThreadAction.make({
             action: { kind: "reply", thread: "t1", text },
-          }).pipe(Command.asNoop),
+          }),
         ),
     },
     view: (h) =>
@@ -1126,11 +1140,11 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
           $.evolve({ release: $.model.release + 1 }).run(
             ThreadAction.make({
               action: { kind: "reply", thread: "t1", text },
-            }).pipe(Command.asNoop),
+            }),
           ),
       },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div
               .attr("data-shown", model.shown)
@@ -1156,7 +1170,9 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const container = document.body.appendChild(document.createElement("div"));
   const template = document.createElement("template");
   template.innerHTML = `<${Tag} id="hold-host"></${Tag}>`;
-  const tree = mountTree(container, walkSource(template.content));
+  const tree = mountTree(container, walkSource(template.content), {
+    layer: threadActionsLayer,
+  });
   try {
     await afterTask();
     const host = container.querySelector(Tag);
@@ -1218,7 +1234,6 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   } finally {
     tree.close();
     container.remove();
-    restoreThreads();
   }
 });
 
@@ -1276,12 +1291,13 @@ test("HoldReading holds what replaces an empty reading it drew, and draws at onc
   }
 });
 
-// The places drawing one thread (held-news.js, `decide`): a reading of the thread with
+// The places drawing one thread (deferred-updates.js, `decide`): a reading of the thread with
 // an opening and the agent's answer saying `answer`, and what each place measured of it.
 const placesOf = async () => {
-  const { decide, shownIn } = await import("/runtime/records/thread/held-news.js");
+  const { decide, shownIn } =
+    await import("/runtime/records/thread/deferred-updates.js");
   const { threadReading } = await import("/runtime/records/thread/thread-card.js");
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const reading = (answer, extra = [], changes = {}, tasks = []) =>
     threadReading(
       readThreadRecords(
@@ -1474,7 +1490,7 @@ test("a card leaving before its successor hands on the summaries it kept open", 
   assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
 });
 
-// What holds where (held-news.js, `holds`): nothing before the page has read the log,
+// What holds where (deferred-updates.js, `holds`): nothing before the page has read the log,
 // while the reading is broken or a gesture of the user's stands in the thread, nor in a
 // closed disclosure; the panel's view shows an answer the agent owes; the
 // margin's card shows a resolution; a seat shows a reader in it all but a resolution.
@@ -1527,10 +1543,10 @@ test("each surface's rule for what it holds", async () => {
   );
 });
 
-// A thread a card holds news of reads as it drew it (held-news.js, `withheld`), so a
+// A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a
 // reaction taken back in another tab while a reply stands on it stays the mark drawn.
 test("held news keeps a reaction taken back elsewhere as it was drawn", async () => {
-  const { withheld } = await import("/runtime/records/thread/held-news.js");
+  const { withheld } = await import("/runtime/records/thread/deferred-updates.js");
   /** @param {boolean} taken */
   const record = (taken) => {
     const said = (id, seq, author, parent, text) => ({
@@ -1577,7 +1593,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
 });
 
 test("news answers what the agent owes the thread or the user's last words", async () => {
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const root = {
     id: "question",
     key: "question",
@@ -1627,7 +1643,7 @@ test("news answers what the agent owes the thread or the user's last words", asy
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const root = {
     id: "question",
     key: "question",
@@ -1757,4 +1773,59 @@ test("a pending edit does not reuse the stale captured body.text, nor a pending 
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
   assert.equal(undone.root.body.text, "Original words");
   assert.equal(undone.root.edited, undefined);
+});
+
+test("standingReader prefers an already-open primary view and seat withdrawal opens nothing once focus left", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const { widgetOutletsAtom } = await import("/runtime/records/thread/outlets.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, view, requests, opened, stands, drawn, end } = await placingRouter();
+  const ownerId = thread.anchor?.element ?? "seat-routing-owner";
+  const seatEl = document.createElement("div");
+  seatEl.id = "seat-routing-outlet";
+  seatEl.toggleAttribute("data-lf-thread-surface", true);
+  const outside = document.createElement("button");
+  document.body.append(seatEl, outside);
+  try {
+    // 1. When primary view is hidden and card is drawn, standingReader returns "card".
+    view.style.display = "none";
+    assert.equal(router.standingReader(thread.id), "card");
+
+    // 2. When the primary is open on the thread, standingReader prefers "primary"
+    //    even while a widget seat also offers the same thread.
+    view.style.display = "";
+    await router.openPageThread(thread.id, { focus: false, reader: "primary" });
+    assert.equal(drawn()?.at, "primary");
+    documentRuntime.registry.set(widgetOutletsAtom(ownerId), {
+      seat: "seat-routing",
+      offers: [{ outlet: seatEl.id, item: thread.anchor?.item ?? null, hold: null }],
+    });
+    assert.equal(router.standingReader(thread.id), "primary");
+
+    // 3. After closing the primary view and focusing outside, withdrawing the seat
+    //    opens neither the primary nor a margin card.
+    router.leave(thread.key);
+    view.style.display = "none";
+    assert.equal(drawn(), null);
+    requests.length = 0;
+    opened.length = 0;
+    stands.set(true);
+    outside.focus();
+    documentRuntime.registry.set(widgetOutletsAtom(ownerId), {
+      seat: "seat-routing",
+      offers: [],
+    });
+    await afterTask();
+    assert.equal(drawn(), null);
+    assert.deepEqual(requests, []);
+    assert.deepEqual(opened, []);
+  } finally {
+    documentRuntime.registry.set(widgetOutletsAtom(ownerId), {
+      seat: "seat-routing",
+      offers: [],
+    });
+    seatEl.remove();
+    outside.remove();
+    end();
+  }
 });

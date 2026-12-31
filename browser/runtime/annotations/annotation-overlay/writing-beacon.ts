@@ -20,7 +20,7 @@
    the surface holding it draws it (readings/off-flow.js, `floatingBox`), at the edge toward it,
    in the box's column, inside what the page shows of the window
    there: below a sticky strip at the head, and above the panel where it covers the
-   column at the foot. It wears a thread entry's face at the aim floor, with an
+   column at the foot. It wears a thread entry's face at the target minimum, with an
    arrowhead toward the box, and says its word to a resting pointer. A press stands for a press in the
    box (dom/press.js, `standsFor`), so it puts nothing away and leaves the caret where it
    was, and brings the box back as typing would, so the user goes on typing there. It
@@ -70,7 +70,7 @@ import {
   floatingLanding,
 } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { layoutPx, inlineStyle } from "../../lib/keeps.js";
+import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
 import { offerAttributes } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { clamp } from "../../lib/rect.js";

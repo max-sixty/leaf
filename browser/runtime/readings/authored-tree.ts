@@ -12,8 +12,8 @@
    draws it as a view member (`data-lf-view`).
 
    Element dispatch:
-   - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
-     `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
+   - Declared tag with a widget module (`upgrades(tag)`): delegated to `WidgetHost` via
+     `WidgetHostFeature` (`Feature.Service`), provided by the document's `widgetHostLayer`.
    - Declared tag with no module: ordinary element with declared marks.
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
      key scope of the question it stands for, read from the questions' state
@@ -50,7 +50,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
-import type { DrawnOccurrence } from "../base/ui-marks.js";
+import type { RenderedOccurrence } from "../base/ui-marks.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
@@ -85,7 +85,11 @@ import {
 import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import {
+  IconFeature,
+  WidgetHostFeature,
+  type RenderOverrides,
+} from "./widget-host-feature.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -590,7 +594,7 @@ const OpaqueMount = Mount.make(
 
 export const mergeSourceAttrs = (
   node: SourceElement,
-  overrideAttrs?: DrawOverrides["attrs"],
+  overrideAttrs?: RenderOverrides["attrs"],
 ): Record<string, string> => {
   const merged: Record<string, string> = {
     ...(node.marks ?? EMPTY_MARKS),
@@ -641,11 +645,11 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`WidgetHostFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
-  | SeatFeature
+  | WidgetHostFeature
   | IconFeature
   | Component.Headless.Requirements<
       typeof AskingGroup | typeof FirstMarkup | typeof ReadingRegions
@@ -662,24 +666,24 @@ export type AuthoredRequirements =
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
  *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
  *  coalesces with adjacent generated strings. */
-export function drawSource<Msg>(
+export function renderSource<Msg>(
   h: Html.H<Msg>,
   target: readonly SourceNode[],
 ): View.Children<Msg, AuthoredRequirements>;
-export function drawSource<Msg, const C = never>(
+export function renderSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceElement,
-  overrides?: DrawOverrides & { readonly children?: C },
+  overrides?: RenderOverrides & { readonly children?: C },
 ): View.Content<Msg, AuthoredRequirements | View.Requirements<C>>;
-export function drawSource<Msg, const C = never>(
+export function renderSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceNode,
-  overrides?: DrawOverrides & { readonly children?: C },
+  overrides?: RenderOverrides & { readonly children?: C },
 ): View.Content<Msg, AuthoredRequirements | View.Requirements<C>> | string;
-export function drawSource<Msg>(
+export function renderSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode | readonly SourceNode[],
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown {
   const at = h as Html.H<never>;
   if (typeof target === "string") return drawText(at, target);
@@ -701,7 +705,7 @@ export const drawNodes = <Msg>(
 
 /** The element a view draws for `node`, associated with it in the commit that draws it:
  *  the one association of each drawn occurrence with its Source, which `drawnFrom`,
- *  `isWidgetHost` and `standInsFor` read (base/ui-marks.js). Each element
+ *  `isWidgetTag` and `standInsFor` read (base/ui-marks.js). Each element
  *  `drawPlainElement` draws takes it, and a widget's `<tag>` takes it from its seat,
  *  with the data the widget draws from and its module's `standIn` (`widget`). The
  *  renderer writes it with the element and again on every patch, so the element a
@@ -709,16 +713,16 @@ export const drawNodes = <Msg>(
 export const withSource = <E extends View.ElementBuilder<any, any, any, any, any>>(
   element: E,
   source: SourceElement,
-  widget?: DrawnOccurrence["widget"],
-): E => element.prop("lfDrawn", { source, widget } satisfies DrawnOccurrence);
+  widget?: RenderedOccurrence["widget"],
+): E => element.prop("lfDrawn", { source, widget } satisfies RenderedOccurrence);
 
 const drawResolved = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown => {
   if (!node.opaque && upgrades(node.tag))
-    return SeatFeature.render(h, {
+    return WidgetHostFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
@@ -735,7 +739,7 @@ const drawResolved = (
 const drawElement = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown => {
   const attrs = mergeSourceAttrs(node, overrides?.attrs);
   const group =
@@ -793,7 +797,7 @@ const AskingGroup = Html.component({
 const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ) =>
   drawAttributed(
     h,
@@ -829,7 +833,7 @@ const drawAttributed = (
   h: Html.H<never>,
   node: SourceElement,
   attrs: Readonly<Record<string, string>>,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain

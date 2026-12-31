@@ -57,12 +57,12 @@ lf-code {
   font-variant-ligatures: none;
   text-indent: 0;
   --lf-block-frame: 1;
-  --lf-ground: var(--lf-paper);
+  --lf-surface: var(--lf-paper);
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
   background-image: linear-gradient(
     to right,
-    var(--lf-ground) var(--lf-code-gutter),
+    var(--lf-surface) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
@@ -108,7 +108,7 @@ lf-code[inert][aria-busy] > pre {
   margin-inline-end: var(--lf-code-gap);
   padding-inline-end: 10px;
   box-sizing: border-box;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   text-align: end;
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;

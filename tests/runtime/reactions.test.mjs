@@ -4,13 +4,12 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import "./first-answer.mjs";
 import { settled } from "./timing.mjs";
 
 const { putAwayReactions, ReactionKeys, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
-const { CommentBox } = await import("/runtime/annotations/composing/box.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { Margin } = await import("/runtime/annotations/overlay.js");
 const {
   closeReactions,
@@ -25,13 +24,7 @@ const { pageScriptsRan } = await import("/runtime/state/page-source.js");
 const { registry } = await import("/runtime/state/registry.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
 const { hostKeyboard } = await import("./keyboard-host.mjs");
-const { getService } = await import("/runtime/base/document-context.js");
-const { Errors } = await import("/runtime/transport/errors.js");
-const { Notifications } = await import("/runtime/transport/notifications.js");
 const { Layer } = await import("/vendor/effect-ui.js");
-const services = [CommentBox, Errors, Notifications].map((service) =>
-  Layer.succeed(service, getService(service)),
-);
 
 test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", async (t) => {
   let shown = false;
@@ -56,7 +49,10 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
   await hostKeyboard(
     t,
     ReactionKeys,
-    reactionsLayer.pipe(Layer.provide([margin, ...services, documentRuntime.layer])),
+    reactionsLayer.pipe(
+      Layer.provide(Layer.merge(margin, coreServicesLayer)),
+      Layer.provide(documentRuntime.layer),
+    ),
   );
   const raise = async () => {
     handKey(new window.KeyboardEvent("keydown", { key: "e", cancelable: true }));

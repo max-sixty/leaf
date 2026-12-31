@@ -1,7 +1,7 @@
 /* The page's state feed: state reads, the freshness stream that says when to ask, the clock
    whose tick moves what the page says by the time, and how the server answered the
    latest read. The stream also names the store and version of the user's drafts, which
-   the feed hands to records/drafts.js (`hearDrafts`) and never compares with the page's
+   the feed hands to records/drafts.js (`syncDrafts`) and never compares with the page's
    own reading.
 
    The page's first answer is the one its document carries (`documentRead`), which the
@@ -58,7 +58,7 @@ import {
 import type { CompletedState, StateResponse } from "../transport/server-client.js";
 import { StateApplication, type ViewMissing } from "./state-application.js";
 import { Versions } from "../features/version.js";
-import { hearPages, pagesFollowedAtom } from "./live-pages.js";
+import { receiveLivePages, pagesFollowedAtom } from "./live-pages.js";
 import type { ServedFreshnessEvent, ServedPagesEvent } from "../../types/contract.js";
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
@@ -273,10 +273,12 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       const applying = Atom.make(0);
       // The latest news of the stream that stands: the reading it named, and the one the
       // page had in hand as it came.
-      const heard = Atom.make<{ named: string; held: string | null } | null>(null);
+      const lastFreshness = Atom.make<{ named: string; held: string | null } | null>(
+        null,
+      );
       yield* Atom.mount(reading);
       yield* Atom.mount(applying);
-      yield* Atom.mount(heard);
+      yield* Atom.mount(lastFreshness);
       const during = <A, E, R>(
         count: Atom.Writable<number>,
         work: Effect.Effect<A, E, R>,
@@ -400,21 +402,21 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       });
       // What the page does with the freshness events its stream brings: the page's own reading
       // and the user's drafts, or the machine's other live pages.
-      const hear = (event: Sse.Event) =>
+      const onStreamEvent = (event: Sse.Event) =>
         Effect.try({
           try: () => {
             if (event.event === "pages") {
               const pages: ServedPagesEvent = JSON.parse(event.data);
-              hearPages(pages);
+              receiveLivePages(pages);
               return;
             }
             const { reading: named, drafts: draftsFreshness }: ServedFreshnessEvent =
               JSON.parse(event.data);
             // The user's drafts, followed on their own.
-            drafts.hearDrafts(draftsFreshness);
+            drafts.syncDrafts(draftsFreshness);
             const held = readingInHand();
-            const isNew = named !== registry.get(heard)?.named;
-            registry.set(heard, { named, held });
+            const isNew = named !== registry.get(lastFreshness)?.named;
+            registry.set(lastFreshness, { named, held });
             if (isNew && named !== held) ask(named);
             // There is no newer state to ask for: what this tab held before the
             // absence is the page's latest, and its new baseline is protected again.
@@ -450,7 +452,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             }),
             Stream.decodeText(),
             Stream.pipeThroughChannel(Sse.decode()),
-            Stream.runForEach(hear),
+            Stream.runForEach(onStreamEvent),
           ),
         ).pipe(
           Effect.scoped,
@@ -466,7 +468,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         );
       const followStream = Atom.toStream(streamPath).pipe(
         Stream.switchMap((path) => {
-          registry.set(heard, null);
+          registry.set(lastFreshness, null);
           return path === null ? Stream.empty : Stream.fromEffectDrain(follow(path));
         }),
         Stream.runDrain,
@@ -484,21 +486,27 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         // answer handed in since that news, settles it instead, and if it fails
         // the next tick asks.
         const answered = registry.get(reachAtom).reach === "reached";
-        const news = registry.get(heard);
+        const freshness = registry.get(lastFreshness);
         const lacks =
           !answered ||
           (serverClient.sessionIsActive() &&
             (serverClock.activityTransitionDue(stateApplication.stateInHand()) ||
-              (news && news.named !== news.held && news.held === readingInHand())));
+              (freshness &&
+                freshness.named !== freshness.held &&
+                freshness.held === readingInHand())));
         if (lacks && readsNothing()) ask(null);
         else if (answered) tick();
         // Draft words a write didn't land go again, and drafts a read didn't bring
-        // are read again, since the news may say nothing more.
+        // are read again, since the freshness stream may say nothing more.
         drafts.catchUp();
-        // A return the news found current while a read was still out, which
-        // dropped the read the news asked for, closes here, since no later news
+        // A return the freshness stream found current while a read was still out, which
+        // dropped the read the stream asked for, closes here, since no later event
         // may come to close it.
-        if (news && news.named === registry.get(runtimeAtoms.reading) && feedQuiet())
+        if (
+          freshness &&
+          freshness.named === registry.get(runtimeAtoms.reading) &&
+          feedQuiet()
+        )
           completeReadingReturn(readingReturn());
       }).pipe(
         Effect.catchCause((cause) =>

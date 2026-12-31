@@ -11,7 +11,7 @@ import { openingTitle } from "../lib/element-title.js";
 import { titleWords } from "../shared/element-title.js";
 import { layoutNames } from "../shared/layout-names.js";
 import { isViewElement } from "../lib/source-nodes.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 

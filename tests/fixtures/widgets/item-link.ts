@@ -1,9 +1,9 @@
 /* A button that travels (`Navigate`) to the part, named by its `key` attribute, of the
  * element its `for` attribute refers to. */
-import { Command, Component, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -27,11 +27,11 @@ const ItemLink = Html.component({
             missing: "",
             focus: true,
           },
-        }).pipe(Command.map(() => Component.noop)),
+        }),
       ),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .on("click", Message.Clicked())

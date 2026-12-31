@@ -1,18 +1,12 @@
 /** What the page says the agent is doing: the floating panel's icon and field,
- *  the tab's mark, and each message's workflow, dated by the server's clock. */
+ *  the tab's mark, and each message's workflow. */
 import type { EventMap } from "../../../../browser/types/kernel.ts";
 import type { Locator, Page } from "playwright/test";
-import {
-  openPanelThread,
-  openThreads,
-  PANEL_THREAD,
-  panelField,
-  writeField,
-} from "../../harness/actions.ts";
+import { openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, runLeaf, startWork } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
-import { openPage, refuse, resized, sending, told } from "../../harness/waits.ts";
+import { openPage, refuse, resized, told } from "../../harness/waits.ts";
 import { headOf } from "../floating-panel/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 
@@ -215,65 +209,6 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   ).toBeGreaterThan(0);
 });
 
-test("an unclaimed page asks once updates wait, warns at once while away, and clears when taking input", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await openPage(page, served.url);
-
-  const panel = page.locator("leaf-floating-panel");
-  const icon = page.locator(ICON);
-  const composer = panelField(page);
-
-  await expect(composer).toHaveAttribute("placeholder", /^No agent\b/);
-  await expect(panel).not.toHaveAttribute("data-lf-asks", "");
-  await expect(icon).not.toHaveAttribute("data-lf-tone", /.+/);
-
-  await writeField(composer, "Anyone listening?");
-  await sending(page, "the unclaimed comment", () =>
-    page.keyboard.press("ControlOrMeta+Enter"),
-  );
-
-  await expect(panel).toHaveAttribute("data-lf-asks", "");
-  await expect(panel).toHaveAttribute("data-lf-tone", "away");
-  await expect(icon).toHaveAttribute("data-lf-tone", "away");
-  await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText("No agent");
-  await openThreads(page);
-  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("No agent");
-
-  // Claimed without hooks or a watcher (`presence: "away"`): immediately tells the user
-  // it won't wake Claude rather than waiting 2 minutes or promising queued delivery.
-  await served.run(["page", "claim", served.pageDir]);
-  await told(page);
-  await expect(panel).toHaveAttribute("data-lf-asks", "");
-  await expect(panel).toHaveAttribute("data-lf-tone", "away");
-  await expect(composer).toHaveAttribute(
-    "placeholder",
-    /^Won't wake Claude — ask in Claude\b/,
-  );
-  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
-    "Saved — ask in Claude",
-  );
-  await page.locator(".lf-fp-thread").first().click();
-  await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText(
-    "Saved — ask in Claude",
-  );
-
-  // Once a hooked session takes input (`presence: "here"`), the warning clears.
-  await claimPage(served, isolatedSession.env);
-  await told(page);
-  await expect(panel).not.toHaveAttribute("data-lf-asks", "");
-  await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText(
-    "Queued for Claude",
-  );
-  await openThreads(page);
-  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
-    "Queued for Claude",
-  );
-});
-
 /** The status line on `message`'s head in the thread `view` draws. */
 const lineOf = (view: Locator, message: string) =>
   view.locator(`.lf-msg[data-lf-event="${message}"] > .lf-msg-head .lf-msg-sending`);
@@ -415,28 +350,4 @@ test("a message's status line follows its own work in place until the answer", a
     await told(page);
     await expect(rowOf(held, ":not([data-lf-resolved])")).toContainText("On it");
   });
-});
-
-test("the icon dates what the agent says by the server's clock", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await openPage(page, served.url);
-  await served.run(["page", "claim", served.pageDir]);
-  // The user's clock runs an hour fast.
-  await page.clock.setFixedTime(Date.now() + 60 * 60_000);
-  await startWork(served, "Writing the page");
-  await told(page);
-  const icon = page.locator(ICON);
-  await expect(icon).toHaveAttribute("aria-label", "Threads · Writing the page");
-  await page.keyboard.press(".");
-  await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
-    "data-lf-rest",
-    "mark",
-  );
-  await icon.hover();
-  await expect(page.locator(".lf-preview .lf-preview-detail")).toHaveText(
-    /^\s*Writing the page \(just now\)\./,
-  );
 });

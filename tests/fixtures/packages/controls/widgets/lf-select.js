@@ -1,8 +1,7 @@
 // <lf-select>: one choice from a dropdown drawn from authored `<demo-select>` /
 // `<demo-option>` children, recording `choose` via `RecordAction` and publishing its
-// selected value as its `value` output through `WidgetOutput`.
+// selected value as its `value` output through `Leaf`.
 import {
-  Command,
   Effect,
   Html,
   Mount,
@@ -13,10 +12,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
+  Leaf,
   RecordAction,
   sourceText,
-  WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -135,10 +134,12 @@ const Select = Html.component({
   model: SelectModel,
   message: Message,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model, props) => ({ value: currentValueOf(props, model) }),
+      report: (model, props) => ({
+        outputs: { value: currentValueOf(props, model) },
+      }),
     },
   },
 }).make({
@@ -164,9 +165,7 @@ const Select = Html.component({
       if ($.props.readonly) return closed;
       if ($.props.state) {
         if (!$.props.state.choose?.available) return closed;
-        return closed.run(
-          RecordAction.make({ verb: "choose", detail: { value } }).pipe(Command.asNoop),
-        );
+        return closed.run(RecordAction.make({ verb: "choose", detail: { value } }));
       }
       return closed.evolve({ localValue: value });
     },
@@ -177,7 +176,7 @@ const Select = Html.component({
     const value = currentValueOf(h.props, model);
     const match = options.find((option) => option.value === value);
     const label = match ? (model.labelOverrides[match.value] ?? match.label) : "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h
           .el("demo-select")

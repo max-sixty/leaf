@@ -6,11 +6,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { errorsListView } from "/runtime/panel/errors-list.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
+import { Notifications } from "/runtime/transport/notifications.js";
+import { mountChrome } from "./chrome-root.mjs";
+import { settled } from "./timing.mjs";
 
 const ErrorsList = Html.component({
   name: "ErrorsListTestHost",
@@ -68,3 +71,46 @@ test("each error says what failed and when, with its presses named by it", () =>
     s.click(HtmlLocator.role("button", { name: "Dismiss all" }));
     s.emitted({ _tag: "DismissedError", id: null });
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("each error's Copy control produces 5-line page details for that error alone", async (t) => {
+  /** @type {string[]} */
+  const copied = [];
+  const origClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text) => {
+        copied.push(text);
+      },
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const view = mountChrome(
+    ErrorsList,
+    host,
+    Atom.make({
+      rows: [row(3, { press: { action: "retry" }, stands: true }), row(2)],
+      copies: true,
+    }),
+    { layer: Notifications.layer(() => false) },
+  );
+  t.after(() => {
+    view.close();
+    host.remove();
+    if (origClipboard) Object.defineProperty(navigator, "clipboard", origClipboard);
+    else delete navigator.clipboard;
+  });
+  await settled();
+  const copy3 = host.querySelector(
+    `button[aria-label="Copy with page details: Error 3, ${said}"]`,
+  );
+  assert.ok(copy3, "Error 3 Copy button is rendered");
+  copy3.click();
+  await settled();
+  assert.equal(copied.length, 1);
+  assert.match(copied[0], /^Leaf:/m);
+  assert.match(copied[0], /^Browser:/m);
+  assert.match(copied[0], /^Error at .*Error 3$/m);
+  assert.doesNotMatch(copied[0], /Error 2/);
+});

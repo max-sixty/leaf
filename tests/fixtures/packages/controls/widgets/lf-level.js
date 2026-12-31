@@ -1,8 +1,8 @@
 // <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -36,9 +36,7 @@ const Level = Html.component({
       if ($.props.readonly) return $.model;
       if ($.props.state) {
         if (!$.props.state.set?.available) return $.model;
-        return $.run(
-          RecordAction.make({ verb: "set", detail: { value } }).pipe(Command.asNoop),
-        );
+        return $.run(RecordAction.make({ verb: "set", detail: { value } }));
       }
       return $.evolve({ localValue: value });
     },
@@ -49,7 +47,7 @@ const Level = Html.component({
       ? String(h.props.state.set?.value ?? attrs.value ?? "")
       : (model.localValue ?? attrs.value ?? "");
     const value = clampValue(raw, attrs.min, attrs.max);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.input
           .attr("type", "range")

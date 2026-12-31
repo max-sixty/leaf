@@ -116,7 +116,7 @@ press there is no last step, so back leaves the page.
   and a layer opened from the floating panel's menu to the panel. Send leaves a box for
   its thread as Escape does (`records/thread/landing.ts`).
 - A selected destination, such as a thread, a question or a heading, steps back to the
-  document through `letGo` (`readings/let-go.ts`), landing beside it while it is in
+  document through `blurToReading` (`readings/focus-return.ts`), landing beside it while it is in
   view, else on the visible block, not on the control that opened it, so Tab carries on
   from there. A thread's card about something that takes focus and carries its widget's
   keys, such as a table's row or a chart, steps back onto it while it is in view, so those

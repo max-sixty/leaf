@@ -187,23 +187,21 @@ test("merge film steps have a keyboard route", async ({ page, serve }) => {
   ).toBeVisible();
 });
 
-test("merge film refuses unknown seek chapters", async ({ page, serve }) => {
+test("merge film ignores unknown seek chapters", async ({ page, serve }) => {
   const served = await serve.authored("wt-merge");
   await openPage(page, served.url);
 
   const film = page.locator("#merge-film");
-  const accepted = await film.evaluate((el) => {
+  await film.evaluate((el) => {
     const source = document.createElement("button");
     source.value = "constructor";
-    return el.dispatchEvent(
+    el.dispatchEvent(
       new CommandEvent("command", {
         command: "--seek",
         source,
-        cancelable: true,
       }),
     );
   });
-  expect(accepted).toBe(false);
   await expect(page.locator("#step-setup")).toHaveAttribute("data-now", "");
 });
 

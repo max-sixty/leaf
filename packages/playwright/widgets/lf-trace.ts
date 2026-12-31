@@ -28,19 +28,19 @@ import {
 import {
   Announce,
   asReadingRegion,
-  Busy,
   type DataOrigin,
   itemMarks,
   declare,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
+  type RenderedRow,
+  renderHost,
   InputReading,
   Kept,
+  Leaf,
   ScrollIntoView,
   type SourceNode,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { alreadyShown, onUserInput, scopedMediaUrl } from "/runtime/widget-api.js";
@@ -137,7 +137,12 @@ const KeptView = Schema.Struct({
   pace: Pace,
 });
 type KeptView = typeof KeptView.Type;
-const readKept = Schema.decodeUnknownOption(KeptView);
+
+export const TraceView = Kept.atom({
+  key: "view",
+  schema: Schema.UndefinedOr(KeptView),
+  defaultValue: () => undefined,
+});
 
 const Model = Schema.Struct({
   ...KeptView.fields,
@@ -194,7 +199,7 @@ const Message = UiSchema.TaggedEnum({
   MovedImage: { factor: Schema.Number, from: Spot, to: Spot },
   PannedImage: Spot.fields,
   ZoomedImage: { factor: Schema.NullOr(Schema.Number) },
-  Revealed: { id: Schema.String, trip: Schema.optional(Schema.Number) },
+  Revealed: { id: Schema.String, trip: Schema.Number },
   SyncedComparison: { shared: TraceCompareState },
 });
 type Msg = typeof Message.Type;
@@ -455,7 +460,7 @@ function commit(
     id &&
     !next.playing &&
     ($.model.playing || KEPT.some((field) => next[field] !== $.model[field]))
-      ? [Kept.set({ id, name: "view", scope: $.props.scope }, keptOf(next))]
+      ? [TraceView.set({ id, scope: $.props.scope, root: $.props.root }, keptOf(next))]
       : [];
   const open = row !== null || (next.treeOpen && !$.model.treeOpen);
   const shows = open || travel ? [ShowEvidence.make({ open, row, travel })] : [];
@@ -602,7 +607,6 @@ const ConnectTrace = Mount.makeStream(
             ),
           label: (id: string) =>
             (args.reading as Reading | null)?.targets.get(id)?.label ?? null,
-          reveal: (id: string) => send(Message.Revealed({ id })),
         },
       });
     });
@@ -658,7 +662,7 @@ const keyed = (
   title: string,
   message: Msg | null,
   travels = false,
-): DrawnRow<Msg> => ({
+): RenderedRow<Msg> => ({
   id: `trace.${id}`,
   keys: [keys],
   title,
@@ -1197,12 +1201,14 @@ export const Trace = Html.component({
       report: (model, props) => ({ id: idOf(props), view: model.image }),
       onChange: (shared) => (shared ? Message.SyncedComparison({ shared }) : undefined),
     },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) =>
-        trip ? Message.Revealed({ id: trip.key, trip: trip.id }) : undefined,
-      report: (model) => model.answered,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? Message.Revealed({ id: ask.key, trip: ask.id })
+          : undefined,
+      report: (model) => ({ shown: model.answered }),
     },
   },
 }).make({
@@ -1214,7 +1220,7 @@ export const Trace = Html.component({
       places: {},
       image: null,
       pace: "recorded",
-      ...Option.getOrNull(readKept(props.kept?.view)),
+      ...TraceView.read(props),
       playing: false,
       treeOpen: false,
       width: null,
@@ -1355,14 +1361,13 @@ export const Trace = Html.component({
       if (!reading || !target)
         return commit($, {
           ...paused($.model),
-          ...(trip !== undefined && { trip: null, answered: { id: trip, at: null } }),
+          trip: null,
+          answered: { id: trip, at: null },
         });
       const model = goToTarget(reading, $.model, id);
       return commit(
         $,
-        trip === undefined
-          ? model
-          : { ...model, trip: { id: trip, key: id, selected: target.point.id } },
+        { ...model, trip: { id: trip, key: id, selected: target.point.id } },
         { row: target.node ? id : null },
       );
     },
@@ -1404,7 +1409,7 @@ export const Trace = Html.component({
       model.canvas,
     ]);
     const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attrs(
           label
@@ -1423,11 +1428,16 @@ export const Trace = Html.component({
               rows: readonly ? [] : steps,
               at: "host",
             },
-            () => [stand?.pending && model.width !== 0 && Busy(h, {}), body],
+            () => [
+              stand?.pending &&
+                model.width !== 0 &&
+                Tell(h, { key: "busy", props: { busy: true } }),
+              body,
+            ],
           ),
         ),
     );
   },
 });
 
-export default defineWidget("lf-trace", Trace, { kept: ["view"] });
+export default defineWidget("lf-trace", Trace);

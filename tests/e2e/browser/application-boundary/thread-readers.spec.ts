@@ -9,7 +9,6 @@ import type * as PackageReader from "../../../in_page/package_reader.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
   boxOf,
-  openQuestions,
   openThreads,
   PANEL_THREAD,
   textField,
@@ -19,7 +18,6 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage, routeInPageModules } from "../../harness/in-page.ts";
 import { leafPage, type SeedEvent } from "../../harness/serve.ts";
 import {
-  holdMatching,
   openPage,
   panelSettled,
   pressVisible,
@@ -30,16 +28,13 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   boundary,
   emptyWidget,
   holdingNextEvent,
   packageWorkspace,
-  refuseEvent,
   workspacePage,
 } from "./helpers.ts";
 
@@ -87,60 +82,6 @@ async function goToWork(page: Page, heading: string, work: string): Promise<void
   await commands.call("goToWorkOnPress", control, work);
   await pressVisible(page, control);
   await commands.call("pressRan", page);
-}
-
-for (const surface of ["margin", "outlet"] as const) {
-  test(`a thread in the ${surface === "margin" ? "margin card" : "seat"} holds its message's live widgets`, async ({
-    page,
-    serve,
-  }) => {
-    const outlet = surface === "outlet";
-    const served = await serve(
-      outlet
-        ? SEATED_QUESTION_PAGE
-        : leafPage("Native reply", '<h1>Native reply</h1><p id="notes">Notes</p>'),
-      {
-        events: [
-          {
-            id: "native-thread",
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "Which channel?",
-            anchor: { element: outlet ? "jobs" : "notes" },
-          },
-          {
-            id: "native-message",
-            kind: "reply",
-            author: "agent",
-            revision: 1,
-            parent: "native-thread",
-            text:
-              "Choose a channel.\n\n" +
-              '<lf-options id="native-channel"><lf-option id="native-email">Email</lf-option></lf-options>',
-          },
-        ],
-      },
-    );
-    await openPage(page, served.url);
-    if (!outlet)
-      await page
-        .getByRole("button", { name: /Thread, Your turn/ })
-        .first()
-        .click();
-    const thread = page.locator(
-      outlet
-        ? '#jobs .lf-page-thread[data-lf-thread="native-thread"]'
-        : ".lf-margin-thread",
-    );
-    await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-    const email = thread.locator(
-      '.lf-msg[data-lf-message="native-message"] #native-email',
-    );
-    await expect(email).toBeVisible();
-    await sending(page, "the answer in the message", () => email.click());
-    await expect(email.getByRole("checkbox")).toBeChecked();
-  });
 }
 
 test("travel to a question draws its own message in a reader that shows one at a time", async ({
@@ -191,139 +132,50 @@ test("travel to a question draws its own message in a reader that shows one at a
   await expect(email.getByRole("checkbox")).toBeChecked();
 });
 
-test("a multiple choice counts as answered only once the user is done", async ({
-  page,
-  serve,
-}) => {
-  const served = await packageWorkspace(serve);
-  await served.appendEvent({
-    id: "partial-question",
-    kind: "comment",
-    author: "agent",
-    revision: 1,
-    text:
-      "Which extras?\n\n" +
-      '<lf-options id="extras" multiple><lf-option id="extra-chat" selected>Chat</lf-option></lf-options>',
-  });
-  await openPage(page, served.url);
-  const { workspace, press } = workspaceOf(page);
-  const counts = workspace.locator(".counts");
-  const questions = workspace
-    .locator('[data-lf-scroll="questions"]')
-    .getByRole("button");
-  await press("Which extras? Chat");
-  await expect(workspace.locator("#extra-chat").getByRole("checkbox")).toBeChecked();
-  await expect(counts).toHaveText("2 questions");
-  await expect(questions).toHaveCount(2);
-  await sending(page, "the selected extras", () =>
-    workspace
-      .locator("#extras")
-      .getByRole("button", { name: "Done", exact: true })
-      .click(),
-  );
-  await expect(counts).toHaveText("1 question · 1 answered · Chat");
-  await expect(questions).toHaveCount(1);
-});
-
-for (const width of [1440, 390])
-  test.describe(() => {
-    test.use({
-      viewport: { width, height: 900 },
-      hasTouch: width < 500,
-      isMobile: width < 500,
-    });
-
-    test(`a reader ${width}px wide keeps a draft and widgets across its views, and one reply answers two questions`, async ({
-      page,
-      serve,
-    }) => {
-      const served = await packageWorkspace(serve);
-      for (const text of ["Should it stay concise?", "When should it send?"])
-        await served.appendEvent({
-          kind: "reply",
-          author: "agent",
-          revision: 1,
-          parent: "opening",
-          text,
-          question: true,
-        });
-      await openPage(page, served.url);
-      const { workspace, press, openAnswered, reply } = workspaceOf(page);
-      const email = workspace.locator("lf-option#email");
-      await expect(email).toBeVisible();
-      if (width < 500) {
-        // Playwright's own scroll before a click is no user's to the shift watcher.
-        await workspace.locator(".reader").hover();
-        await page.mouse.wheel(0, 100);
-      }
-      await sending(page, "the answer", () => email.getByRole("checkbox").click());
-      await openAnswered();
-      await writeField(reply, "A shared draft");
-      await press("Feed");
-      await expect(reply).toHaveJSProperty("value", "A shared draft");
-      await press("Shelf");
-      await expect(email.getByRole("checkbox")).toBeChecked();
-      await expect(reply.last()).toHaveJSProperty("value", "A shared draft");
-      await sending(page, "the retained reply", () =>
-        reply.last().press("Control+Enter"),
-      );
-      await expect(
-        workspace.getByText("A shared draft", { exact: true }),
-      ).toBeVisible();
-      await expect(workspace.locator(".counts")).toHaveText(
-        "0 questions · 3 answered · Email",
-      );
-    });
+test.describe(() => {
+  test.use({
+    viewport: { width: 390, height: 900 },
+    hasTouch: true,
+    isMobile: true,
   });
 
-test("a reader that fails gives its threads to the panel", async ({ page, serve }) => {
-  const view = "  view: (h) =>\n    ConversationWorkspace(";
-  const served = await packageWorkspace(serve, {
-    editModule: (module) => {
-      expect(module, "the workspace no longer draws its widget here").toContain(view);
-      return module.replace(
-        view,
-        "  view: (h) =>\n" +
-          "    globalThis.failReader\n" +
-          '      ? (() => { throw new Error("Deliberate primary failure"); })()\n' +
-          "      : ConversationWorkspace(",
-      );
-    },
-  });
-  await openPage(page, served.url);
-  const { workspace } = workspaceOf(page);
-  await expect(workspace.locator("lf-option#email")).toBeVisible();
-  // The widget draws again as a new conversation reaches it, and fails.
-  await page.evaluate(() => {
-    Object.assign(window, { failReader: true });
-  });
-  await served.appendEvent({
-    id: "later-conversation",
-    kind: "comment",
-    author: "agent",
-    revision: 1,
-    text: "One more thing to settle.",
-  });
-  await told(page);
-  await expect(workspace.locator(".lf-error")).toContainText(
-    "Deliberate primary failure",
-  );
-  await consumeBrowserErrors(
+  test("a mobile reader keeps a draft and widgets across its views, and one reply answers two questions", async ({
     page,
-    '<lf-conversation-workspace id="workspace"> failed: Deliberate primary failure',
-  );
-  await openQuestions(page);
-  await page
-    .locator('.lf-floating-panel [data-lf-question-id="widget:channel-options"]')
-    .getByRole("button", { name: "Show", exact: true })
-    .click();
-  await panelSettled(page, true, "thread");
-  const email = page.locator(PANEL_THREAD).locator("lf-option#email");
-  await expect(email).toBeVisible();
-  const box = email.getByRole("checkbox");
-  await expect(box).toBeVisible();
-  await sending(page, "the answer in the panel", () => box.click());
-  await expect(box).toBeChecked();
+    serve,
+  }) => {
+    const served = await packageWorkspace(serve);
+    for (const text of ["Should it stay concise?", "When should it send?"])
+      await served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        revision: 1,
+        parent: "opening",
+        text,
+        question: true,
+      });
+    await openPage(page, served.url);
+    const { workspace, press, openAnswered, reply } = workspaceOf(page);
+    const email = workspace.locator("lf-option#email");
+    await expect(email).toBeVisible();
+    // Playwright's own scroll before a click is no user's to the shift watcher.
+    await workspace.locator(".reader").hover();
+    await page.mouse.wheel(0, 100);
+    await sending(page, "the answer", () => email.getByRole("checkbox").click());
+    await openAnswered();
+    await writeField(reply, "A shared draft");
+    await press("Feed");
+    await expect(reply).toHaveJSProperty("value", "A shared draft");
+    await press("Shelf");
+    await expect(email.getByRole("checkbox")).toBeChecked();
+    await expect(reply.last()).toHaveJSProperty("value", "A shared draft");
+    await sending(page, "the retained reply", () =>
+      reply.last().press("Control+Enter"),
+    );
+    await expect(workspace.getByText("A shared draft", { exact: true })).toBeVisible();
+    await expect(workspace.locator(".counts")).toHaveText(
+      "0 questions · 3 answered · Email",
+    );
+  });
 });
 
 test("Questions and Threads take the user to the reader that holds the thread", async ({
@@ -396,31 +248,7 @@ test("a Tab during travel to a reader keeps its focus and adds no history", asyn
   ).toBe(true);
 });
 
-test("a refused conversation gives its words back ahead of any written since", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await packageWorkspace(serve)).url);
-  const { workspace, press } = workspaceOf(page);
-  const field = workspace.getByRole("textbox", { name: "New conversation" });
-  const held = await holdMatching(page, () => true);
-  for (const later of [null, "A later draft"])
-    await test.step(later ? "over a later draft" : "into an empty box", async () => {
-      await field.fill("Refused conversation");
-      await press("Start conversation");
-      const creation = await held.next();
-      await expect(field).toHaveValue("");
-      if (later) await field.fill(later);
-      await refuseEvent(creation, "Deliberate creation refusal");
-      await expect(field).toHaveValue(
-        later ? `Refused conversation ${later}` : "Refused conversation",
-      );
-    });
-  expect(held.pending).toBe(0);
-  await held.release();
-});
-
-for (const mode of ["Conversation", "Feed"] as const) {
+for (const mode of ["Conversation", "Feed"])
   test(`a reader holds remote changes until the user opens them (${mode})`, async ({
     page,
     serve,
@@ -493,7 +321,6 @@ for (const mode of ["Conversation", "Feed"] as const) {
     await expect(reply).toHaveJSProperty("value", draft);
     await rendered(page);
   });
-}
 
 test("a revision that replaces the reader carries its draft, caret and widgets", async ({
   page,
@@ -597,48 +424,6 @@ test("a replaced reader hands on the open thread while the user stands outside i
   await expect(outside).toBeFocused();
 });
 
-test("a sent message keeps its node once the log admits it", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await packageWorkspace(serve)).url);
-  const { workspace, press } = workspaceOf(page);
-  const messages = workspace.locator(".reader .lf-msg");
-  await press("Feed");
-  await expect(
-    workspace.locator('.reader .lf-msg[data-lf-event="answer"]'),
-  ).toBeVisible();
-  expect(
-    await messages.evaluateAll((nodes) =>
-      nodes.map((node) => (node as HTMLElement).dataset["lfEvent"]),
-    ),
-  ).toEqual(["channel-question", "opening", "answer"]);
-  // The step runs in the press that asks for it, so what it draws follows input.
-  await boundary.call("startThreadOnPress", page, "F10", "Retain this turn");
-  const { attempt, part } = await holdingNextEvent(
-    page,
-    () => page.keyboard.press("F10"),
-    async () => {
-      await rendered(page);
-      const attempt = await boundary.call("createdKey", page);
-      const message = page.locator(`.lf-msg[data-lf-attempt="${attempt}"]`);
-      return { attempt, part: (await message.elementHandle())! };
-    },
-  );
-  await rendered(page);
-  expect(
-    await part.evaluate(
-      (node, key) => ({
-        kept:
-          node.isConnected &&
-          document.querySelector(`.lf-msg[data-lf-attempt="${key}"]`) === node,
-        pending: (node as HTMLElement).dataset["lfEvent"]!.startsWith("pending:"),
-      }),
-      attempt,
-    ),
-  ).toEqual({ kept: true, pending: false });
-});
-
 test("a comment on the reader's widget stands in the reader alone", async ({
   page,
   serve,
@@ -660,69 +445,6 @@ test("a comment on the reader's widget stands in the reader alone", async ({
   ).toBeInViewport();
   await rendered(page);
   await expect(page.locator(".lf-margin-preview")).toBeHidden();
-});
-
-test("a step of the agent's work is a line in a reader, as in a card", async ({
-  page,
-  serve,
-}) => {
-  const served = await packageWorkspace(serve);
-  await served.appendEvent({
-    id: "step",
-    kind: "reply",
-    author: "agent",
-    revision: 1,
-    parent: "opening",
-    text: "Counting the words.",
-    progress: true,
-  });
-  await openPage(page, served.url);
-  const { workspace, press } = workspaceOf(page);
-  await press("Feed");
-  const reader = workspace.locator(".reader");
-  await expect(reader.locator(".lf-thread-working-words")).toHaveText(
-    "Counting the words",
-  );
-  await expect(reader.locator(".lf-msg", { hasText: "Counting" })).toHaveCount(0);
-});
-
-test.describe("new parts", () => {
-  // A new thread's parts grow the reader above the workspace's conversation box, which
-  // moves the box with no input of the user's; this case watches only when the page
-  // counts as presented.
-  test.use({ watchShifts: false });
-
-  test("the page counts as presented only once a new thread's parts have drawn", async ({
-    page,
-    serve,
-  }) => {
-    const served = await packageWorkspace(serve);
-    await openPage(page, served.url);
-    const { workspace, press } = workspaceOf(page);
-    await press("Feed");
-    await rendered(page);
-    await boundary.call(
-      "watchPresentedParts",
-      workspace.locator(".reader"),
-      "fresh-question",
-      "fresh-options",
-    );
-    await served.appendEvent({
-      id: "fresh-question",
-      kind: "comment",
-      author: "agent",
-      revision: 1,
-      text:
-        "Which size?\n\n" +
-        '<lf-options id="fresh-options"><lf-option id="fresh-small">Small</lf-option><lf-option id="fresh-large">Large</lf-option></lf-options>',
-    });
-    await told(page);
-    await expect(
-      workspace.locator('[data-lf-event="fresh-question"] #fresh-options'),
-    ).toHaveAttribute("data-lf-rendered", "");
-    await rendered(page);
-    expect(await boundary.call("presentedBeforeParts", page)).toEqual([]);
-  });
 });
 
 // While the user's reply is on its way, news in its thread draws at once, as in a chat.

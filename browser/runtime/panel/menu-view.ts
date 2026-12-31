@@ -13,7 +13,7 @@ import {
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
 import { buttonAttributes } from "../lib/controls.js";
-import { drawInline, inlineText, type Inline } from "../lib/inline.js";
+import { renderInline, inlineText, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
@@ -158,7 +158,7 @@ const itemView = <Msg>(
       ? menuRow(
           h,
           [
-            drawInline(h, label),
+            renderInline(h, label),
             ...(note ? [" ", h.span.class("lf-fp-note").children(note)] : []),
             item.dot === undefined
               ? null

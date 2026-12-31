@@ -836,7 +836,7 @@ describe.concurrent("integration/codex-adapter", () => {
       const offline = task.at("offline-page");
       yield* task.leaf(["page", "init", offline]);
       yield* fs.writeFileString(pathService.join(offline, "index.html"), PAGE_HTML);
-      yield* task.inCodex(["server", "start", "--alongside", offline]);
+      yield* task.inCodex(["server", "start", offline]);
       yield* task.inCodex(["server", "stop", offline]);
 
       // Stopping offline's server leaves the adapter live and keeps offline disabled.
@@ -1046,7 +1046,7 @@ describe.concurrent("integration/codex-adapter", () => {
   );
 
   it.live(
-    "shares one adapter across server start, page claim, --alongside, and foreground server run",
+    "shares one adapter across server start, page claim, a second page, and foreground server run",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1070,7 +1070,7 @@ describe.concurrent("integration/codex-adapter", () => {
         const commands: ReadonlyArray<ReadonlyArray<string>> = [
           ["server", "start", task.page],
           ["page", "claim", task.page],
-          ["server", "start", "--alongside", second],
+          ["server", "start", second],
           ["server", "run", task.page],
         ];
         for (const args of commands) {

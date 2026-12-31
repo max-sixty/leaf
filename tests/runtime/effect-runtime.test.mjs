@@ -53,6 +53,8 @@ import {
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
+import { ServerClient } from "/runtime/transport/server-client.js";
+import { Versions } from "/runtime/features/version.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
@@ -571,17 +573,29 @@ effectTest(
       });
 
       const seenMarks = [];
-      yield* provideDocumentTestLayer(
+      yield* Layer.build(
         sinceSeenLayer({
           markSeen: (rev) => seenMarks.push(rev),
           versionsShown: () => false,
-          sayLeftDraft: Effect.void,
+          announceSavedDraft: Effect.void,
         }).pipe(
           Layer.provide(
-            Layer.succeed(DocumentConfig, {
-              ...readDocumentConfig(document),
-              liveRoot: true,
-            }),
+            Layer.mergeAll(
+              Layer.succeed(DocumentConfig, {
+                ...readDocumentConfig(document),
+                liveRoot: true,
+              }),
+              Layer.succeed(
+                ServerClient,
+                /** @type {any} */ ({
+                  leafReloads: () => false,
+                  sessionIsActive: () => true,
+                  onSessionActive: () => () => {},
+                }),
+              ),
+              Notifications.layer(() => false),
+              Layer.succeed(Versions, /** @type {any} */ ({})),
+            ),
           ),
         ),
       );

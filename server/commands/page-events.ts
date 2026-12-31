@@ -140,7 +140,7 @@ const pageLintPackagesCommand = resultCommand(
 ).pipe(
   Command.unlisted,
   Command.withDescription(
-    "Lint a page's local package copies and page/widgets/*.js modules.",
+    "Lint a page's local package copies and page/widgets/ modules.",
   ),
 );
 
@@ -162,22 +162,18 @@ const pageClaimCommand = resultCommand(
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    alongside: Flag.Boolean("alongside").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription("Hold PAGE beside the pages this session already holds."),
-    ),
   },
   PageClaimResultSchema,
-  ({ alongside, page }) =>
+  ({ page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      return yield* cmdClaim(pageDir, { alongside });
+      return yield* cmdClaim(pageDir);
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription("Hold a page, so its updates come to this session."),
   Command.withDescription(
     "Claim PAGE for this session, without starting or stopping its server. The user's updates there then come to this session.\n\n" +
-      "A session that held PAGE loses it without being asked, so first see in `leaf page list` whether that session is alive (`session_alive`). Activates the saved source, and prints how many items wait on the user (`questions`) and on you (`tasks`), and why the saved source can't go live (`source_error`). Refuses while this session holds another page, unless --alongside.",
+      "A session that held PAGE loses it without being asked, so first see in `leaf page list` whether that session is alive (`session_alive`). Activates the saved source, and prints how many items wait on the user (`questions`) and on you (`tasks`), and why the saved source can't go live (`source_error`).",
   ),
 );
 

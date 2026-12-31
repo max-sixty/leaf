@@ -1,7 +1,7 @@
 /* A widget that renders one of Leaf's idioms, a list of facts (`dl.lf-facts`), into
  * its declared shadow tree. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageIdioms = Mount.make(
@@ -31,7 +31,7 @@ const IdiomTree = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageIdioms({})))),
+  view: (h) => renderHost(h, (root) => root.children(h.div.onMount(StageIdioms({})))),
 });
 
 export default defineWidget("lf-idiom-tree", IdiomTree);

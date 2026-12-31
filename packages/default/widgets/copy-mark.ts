@@ -4,7 +4,7 @@
  * `withKeys` and names on the block with `keys.control` (`copyRow`); and the Command its
  * message runs, which presses the mark as a click would (`pressCopy`). */
 import { Html } from "/vendor/effect-ui.js";
-import type { DrawnRow } from "/runtime/effect-widget.js";
+import type { RenderedRow } from "/runtime/effect-widget.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { PresentCopy } from "/runtime/widget-api.js";
 import { Press } from "/runtime/lib/effect-helpers.js";
@@ -35,7 +35,7 @@ export const COPY_KEY = "code.copy";
 /** Enter, which copies the block the user is on as its Copy does, named for `noun`. A
  *  code block, link or button inside the block keeps its own Enter (`itself`). The
  *  widget's `update` answers `message` with `pressCopy()`. */
-export const copyRow = <Msg>(noun: string, message: Msg): DrawnRow<Msg> => ({
+export const copyRow = <Msg>(noun: string, message: Msg): RenderedRow<Msg> => ({
   id: COPY_KEY,
   keys: ["Enter"],
   title: `copy ${noun}`,

@@ -5,12 +5,12 @@
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
  * so a string or comment that spans lines keeps its color.
  *
- * Single-tree Effect UI: `Code` reads `widgetProps` (`id`, `attrs`, `children`, `kept`,
+ * Single-tree Effect UI: `Code` reads `widgetProps` (`id`, `attrs`, `children`,
  * `scope`), `value` (from `content: data`), and `playhead` (from `inputs.playhead`).
- * Authored `<lf-note>` children are drawn inline between lines via `drawSource` inside
+ * Authored `<lf-note>` children are drawn inline between lines via `renderSource` inside
  * `[data-lf-authored]` spans (zero `Outlet`), `wrap` and `notesShown` persist via
- * `Kept.set`, and the view draws `<lf-code>` itself (`drawRoot`), with the keys and
- * the toolbar on it. */
+ * `CodeKept` (`Kept.atom`), and the view draws `<lf-code>` itself (`renderHost`), with
+ * the keys and the toolbar on it. */
 import {
   AsyncResult,
   Command,
@@ -26,18 +26,18 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
-  drawSource,
+  type RenderedRow,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
-  quietWord,
+  Leaf,
+  srOnly,
   type SourceElement,
   type SourceNode,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
@@ -60,7 +60,7 @@ import {
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import {
   CODE_BLOCK_KEYS,
   COPY_KEY,
@@ -215,13 +215,19 @@ const Props = Schema.Struct({
   playhead: Schema.optional(InputReading<string>()),
 });
 type Props = typeof Props.Type;
+export const CodeKept = Kept.atom({
+  key: "code",
+  schema: Schema.Struct({
+    wrap: Schema.NullOr(Schema.Boolean),
+    notesShown: Schema.Boolean,
+  }),
+  defaultValue: () => ({ wrap: null, notesShown: true }),
+});
 const Model = Schema.Struct({
-  wrap: Schema.NullOr(Schema.Boolean),
   horizontal: Schema.Number,
-  notesShown: Schema.Boolean,
   // Whether a playhead has stood in the source, so a later move follows it.
   arrived: Schema.Boolean,
-  // The answer to the last trip to a line here (`WidgetReveal`).
+  // The answer to the last trip to a line here (`Leaf`).
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
@@ -345,7 +351,7 @@ function drawRow(
       "data-lf-at": mark ? "" : undefined,
       "data-lf-has-notes": !elided && noteIndices.length > 0 ? "" : undefined,
     });
-  const quiet = quietWord(h, highlighted ? "highlighted" : null);
+  const quiet = srOnly(h, highlighted ? "highlighted" : null);
   if (elided) {
     const count = row.to - from + 1;
     return [
@@ -382,7 +388,7 @@ function drawRow(
 }
 
 // An authored `<lf-note>` drawn inside its `[data-lf-authored]` docked wrapper via
-// `drawSource`. Keeping the wrapper keeps `data-lf-authored` on a generated container
+// `renderSource`. Keeping the wrapper keeps `data-lf-authored` on a generated container
 // rather than on `<lf-note>` itself so `authoredHolder` and `passages.ts` never treat
 // the first note's words as `<lf-code>`'s own label.
 function drawNote(
@@ -397,7 +403,7 @@ function drawNote(
     .class(`lf-code-${kind}`)
     .attr("data-lf-authored", "")
     .attr("style", inset)
-    .children(note ? drawSource(h, note) : null);
+    .children(note ? renderSource(h, note) : null);
 }
 
 export const Code = Html.component({
@@ -415,18 +421,21 @@ export const Code = Html.component({
     },
   },
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    kept: {
+      provider: CodeKept,
+      select: (_model, props) => props,
+    },
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Message.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Message.Asked({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
   init: ({ props }) => ({
-    wrap: typeof props.kept?.wrap === "boolean" ? props.kept.wrap : null,
     horizontal: 0,
-    notesShown: props.kept?.notesShown !== false,
     arrived: (props.playhead?.value ?? null) !== null,
     shown: null,
   }),
@@ -453,26 +462,22 @@ export const Code = Html.component({
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const nextWrap = !wrapped;
       const offset = wrapped ? $.model.horizontal : horizontal;
-      return $.evolve({ wrap: nextWrap, horizontal: offset }).run(
+      return $.evolve({ horizontal: offset }).run(
+        CodeKept.set($.props, { ...$.reads.kept, wrap: nextWrap }),
         RefreshCodeLayout.make({ horizontal: wrapped ? offset : undefined }),
-        Kept.set(
-          { id: $.props.id ?? "", name: "wrap", scope: $.props.scope },
-          nextWrap,
-        ),
       );
     },
-    PressedNotes: ($) => {
-      const notesShown = !$.model.notesShown;
-      return $.evolve({ notesShown }).run(
+    PressedNotes: ($) =>
+      $.run(
+        CodeKept.set($.props, {
+          ...$.reads.kept,
+          notesShown: !$.reads.kept.notesShown,
+        }),
         RefreshCodeLayout.make({}),
-        Kept.set(
-          { id: $.props.id ?? "", name: "notesShown", scope: $.props.scope },
-          notesShown,
-        ),
-      );
-    },
+      ),
   },
-  view: (h, { wrap, notesShown }) => {
+  view: (h) => {
+    const { wrap, notesShown } = h.reads.kept;
     const props = h.props;
     const source = bodyText(props.value);
     const lines = props.attrs?.lines ?? null;
@@ -480,7 +485,7 @@ export const Code = Html.component({
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
-    const hold = colored.waiting && Busy(h, {});
+    const hold = colored.waiting && Tell(h, { key: "busy", props: { busy: true } });
     // A source draws plain, in the same nodes, while its coloring loads.
     const { rows, last, foot } = rowsOf(
       AsyncResult.isSuccess(colored) && !colored.waiting
@@ -497,7 +502,7 @@ export const Code = Html.component({
       ? "Hide notes"
       : `Show ${counted(notes.length, "note")}`;
 
-    const rowsOfKeys: DrawnRow<Msg>[] = [
+    const rowsOfKeys: RenderedRow<Msg>[] = [
       {
         id: "code.wrap",
         keys: ["w"],
@@ -521,7 +526,7 @@ export const Code = Html.component({
       copyRow("code", Message.PressedCopy()),
     ];
     // The keys stand on the block's own element, so they work wherever in it the user is.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.class("lf-code-frame").children(
         withKeys(
           h,
@@ -585,6 +590,4 @@ export const Code = Html.component({
   },
 });
 
-export default defineWidget("lf-code", Component.provide(Code, colorCode), {
-  kept: ["wrap", "notesShown"],
-});
+export default defineWidget("lf-code", Component.provide(Code, colorCode));

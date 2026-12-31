@@ -3,11 +3,11 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keepsText } from "/runtime/lib/keeps.js";
+import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 
 const AttachProof = Mount.make(
   "test/ProgressiveProof",
@@ -22,9 +22,9 @@ const AttachProof = Mount.make(
         button.className = "proof-control";
         root.append(button, document.createElement("slot"));
       }
-      keepsText(button, initial.label);
+      setTextIfChanged(button, initial.label);
       return Stream.runForEach(Stream.drop(changes, 1), ({ label }) =>
-        Effect.sync(() => keepsText(button, label)),
+        Effect.sync(() => setTextIfChanged(button, label)),
       ).pipe(Effect.as(Component.noop));
     }),
 );
@@ -38,12 +38,12 @@ const ProgressiveProof = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(AttachProof({ label: h.props.attrs?.label ?? "" }))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

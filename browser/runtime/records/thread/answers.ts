@@ -6,7 +6,7 @@
      (`look`). Read tracking says what is unread (host/read-tracking.js), so New reply
      also goes once the user reads the reply on another surface or in another tab. A
      press brings the start of the first such reply into sight (`showAnswer`). New reply
-     never stands for work under way, since progress is no news (held-news.ts); for a
+     never stands for work under way, since progress is no news (deferred-updates.ts); for a
      reply whose first line is in sight, however far it runs on, since the jump to the
      thread's end stands there (thread-view.ts, `jump`); or for a reply that was there
      as the box opened, which Next unread leads to (thread-card.ts). It gives way to a
@@ -33,7 +33,7 @@
 import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused, onLocationChange } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
-import { keeps } from "../../lib/keeps.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
 import { scrollLimit } from "../../lib/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
@@ -50,7 +50,7 @@ import { PRESS_FACE } from "../../dom/focus-box.js";
 import { wholeThread } from "./selectors.js";
 import { inRewrite } from "./message-edit.js";
 import { endThreadLanding } from "./reply-landing.js";
-import { transcriptMessage, type ChangeReading } from "./held-news.js";
+import { transcriptMessage, type ChangeReading } from "./deferred-updates.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
 
 type Extent = { extent: number; limit: number };
@@ -192,7 +192,7 @@ export function threadAnswers({
     const foot = end - awaited.getBoundingClientRect().height + SCROLL_SLACK;
     const on = rewritten()?.getBoundingClientRect();
     const covers = on && on.top < end && on.bottom > foot;
-    keeps(awaited, "data-lf-gives-way", covers ? "" : null);
+    setAttrIfChanged(awaited, "data-lf-gives-way", covers ? "" : null);
   }
 
   // The message the user is rewriting, whose words the box keeps where they are, whatever
@@ -324,10 +324,12 @@ export function threadAnswers({
     );
     if (!played) return;
     unfold = played;
-    if (pending.kind === "message") keeps(arrived, "data-lf-append-tail", "");
+    if (pending.kind === "message")
+      setAttrIfChanged(arrived, "data-lf-append-tail", "");
     const release = () => {
       if (unfold === played) unfold = null;
-      if (pending.kind === "message") keeps(arrived, "data-lf-append-tail", null);
+      if (pending.kind === "message")
+        setAttrIfChanged(arrived, "data-lf-append-tail", null);
     };
     played.finished.then(release, release);
   }

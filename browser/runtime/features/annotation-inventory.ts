@@ -34,11 +34,11 @@ import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
-import { livePoint } from "../readings/pointed-place.js";
+import { livePoint } from "../readings/anchor-line.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
   DATUM,
@@ -70,7 +70,7 @@ import { Notifications } from "../transport/notifications.js";
 import {
   markedDraftsAtom,
   markedThreadsAtom,
-  seatedThreadsAtom,
+  outletThreadsAtom,
 } from "../records/thread/outlets.js";
 import { threadName } from "../records/thread/messages.js";
 import { outlineContexts } from "../records/thread/placement.js";
@@ -82,7 +82,7 @@ import {
   ownTaskWord,
   workflowWord,
 } from "../records/thread/workflow.js";
-import { agentSays, inlineWords, leafSays } from "../base/voice.js";
+import { agentText, inlineWords, leafText } from "../base/voice.js";
 import { under } from "../lib/composed-tree.js";
 import { shadowHost } from "../shared/shadow-host.js";
 import {
@@ -136,7 +136,7 @@ export type { AnnotationItem };
 // The words of every question's row, one reading for all of them, so a collection
 // finds each row's words unchanged by identity rather than by reading them
 // (`captureItem`).
-const WAITING_ON_ME = leafSays("Waiting on me");
+const WAITING_ON_ME = leafText("Waiting on me");
 // Where each published workflow still in progress stands in the published order, by
 // its id.
 const inProgressAtom = selectPart(
@@ -227,7 +227,7 @@ export const inventoryReading = (get: AtomRead) => {
   return {
     threads,
     replies: get(standingRepliesAtom),
-    seated: get(seatedThreadsAtom),
+    seated: get(outletThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
     drafts: get(draftsAtom),
@@ -377,7 +377,7 @@ export function createAnnotationInventory({
       items,
     );
   // One group per target, one more for each row inside it that pointing gestures stood
-  // threads at (readings/pointed-place.js), one more for each passage threads quote, and one more
+  // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
   // other threads, a question's marker, a widget's actions) keeps the target's own
@@ -487,7 +487,7 @@ export function createAnnotationInventory({
     if (!receipt) return null;
     const word = workflowWord(receipt, agent);
     if (!word) return null;
-    const said = receipt.detail ? [agentSays(receipt.detail)] : [];
+    const said = receipt.detail ? [agentText(receipt.detail)] : [];
     return {
       kind:
         // A stalled receipt, a terminal dialog, or a handed-back failure waits.
@@ -658,7 +658,7 @@ export function createAnnotationInventory({
       // What the draft is, not its words, which a view reads where it draws them: the
       // drafts list publishes no keystroke, so words copied here would go stale.
       text: `${draftSends(draft)} draft`,
-      context: leafSays(draftSends(draft)),
+      context: leafText(draftSends(draft)),
       act: { kind: "draft" },
     });
     const drafted = draftedThreads(reading.drafts, reading.threads);
@@ -908,7 +908,7 @@ export function createAnnotationInventory({
         id: `change:${targetPath(target)}:${index}`,
         text: labelWords([mapAccount, labelOf(target)].filter(Boolean).join(" · ")),
         words: [
-          leafSays(mapAccount),
+          leafText(mapAccount),
           ...(labelOf(target) ? [" · ", inlineWords(labelInlineOf(target))] : []),
         ],
         // A disclosure has to say what it holds, or its one word reports a fact and
@@ -965,14 +965,14 @@ export function createAnnotationInventory({
         subject: labelWords(account),
         words: [
           ...(task.agent ? [`${task.agent} · `] : []),
-          agentSays(labelWords(lineText ?? title)),
+          agentText(labelWords(lineText ?? title)),
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
           label: word.text,
           voice: word.voice,
         }),
-        context: lineText ? agentSays(title) : null,
+        context: lineText ? agentText(title) : null,
         act: { kind: "reveal", account },
       });
     }

@@ -1,7 +1,6 @@
 /* What `defineWidget` refuses, since nothing else in an author's path would say it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";

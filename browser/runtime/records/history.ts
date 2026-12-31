@@ -42,16 +42,16 @@
  * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
- * carries it by, with the caret (carry.js, `focusKey`); and the list
+ * carries it by, with the caret (form-preservation.js, `focusKey`); and the list
  * the floating panel showed, with the row the user was on, which the URL's claim shows
  * again (thread/address.js). Leaving the document, it also holds the values typed into
- * the page's authored controls and their disclosures (records/carry.js, `pageState`),
+ * the page's authored controls and their disclosures (records/form-preservation.js, `pageState`),
  * with the words typed into a field no id names, which the arrival moves to the page's
  * draft. It holds no copy of the thread the URL names: a part of
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
- * place beside the page's landmark (readings/let-go.js, `landAtReading`); a draft's box opens
+ * place beside the page's landmark (readings/focus-return.js, `landAtReading`); a draft's box opens
  * again by its owner's Resume writing route, its words coming from the drafts store,
  * which history never copies.
  *
@@ -175,7 +175,8 @@ import {
   visibleFocus,
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
-import { landAtReading } from "../readings/let-go.js";
+import { landAtReading } from "../readings/focus-return.js";
+import { releaseFocus } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
@@ -203,8 +204,9 @@ import {
   revealFragment,
 } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
+import { fragmentId } from "../base/anchor-coordinate.js";
 import { pageWords } from "../readings/passages.js";
-import { focusByKey, focusKey } from "./carry.js";
+import { focusByKey, focusKey } from "./form-preservation.js";
 import { draftFocus } from "./draft-editors.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -212,16 +214,16 @@ import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-readiness.js";
 import { aborted } from "../base/abort.js";
 import { ServerClient } from "../transport/server-client.js";
-import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
+import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
 import type { OpenThread } from "./thread/address.js";
-import type { CarryRecord, FocusKey, TypedWords } from "./carry.js";
+import type { CarryRecord, FocusKey, TypedWords } from "./form-preservation.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
 import type { LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
 
-type HeldSelectionEnd = NonNullable<WorkingPlace["ends"]>[number];
-type ThreadPlace = NonNullable<WorkingPlace["thread"]>;
+type HeldSelectionEnd = NonNullable<SavedPosition["ends"]>[number];
+type ThreadPlace = NonNullable<SavedPosition["thread"]>;
 type ViewReading = ThreadReading & { reader: "primary" | "card" };
 type RecordFocus =
   | (Omit<FocusKey, "thread"> & { thread?: string | null })
@@ -268,7 +270,7 @@ export type ThreadClaim = (
 // user selected them, inside an open shadow tree too, and with the same working end
 // wherever the platform reports which end that is. `shown` is whether focus shows now,
 // which panel/page-place.ts reads afresh for a place focus has since left.
-export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
+export function readPlace(focus: Element | null = deepFocus()): SavedPosition {
   const place = placeOf(readAtom, focus);
   const selection = getSelection();
   return {
@@ -291,7 +293,7 @@ function threadPlaceOf(focus: Element | null): ThreadPlace | null {
   return id ? { id, reading: readingIn(whole) } : null;
 }
 
-function heldEnds(selection: Selection): WorkingPlace["ends"] {
+function heldEnds(selection: Selection): SavedPosition["ends"] {
   const ends = drawnEnds(selection);
   return (
     ends && [
@@ -401,7 +403,7 @@ type HistoryHost = Readonly<{
 }>;
 
 export type HistoryService = Readonly<{
-  returnPlace: (checkpoint: WorkingPlace) => void;
+  returnPlace: (checkpoint: SavedPosition) => void;
   keepSelectionAcross: () => () => void;
   pushEntry: (url: string | URL | null | undefined, state?: unknown) => void;
   replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
@@ -457,7 +459,7 @@ export class History extends Context.Service<History, HistoryService>()(
       // They are there once it returns, so a command acting on the returned place runs after
       // it, in the same gesture. Focus that showed there shows again, so a command that
       // follows visible focus acts on the place.
-      function returnPlace(checkpoint: WorkingPlace) {
+      function returnPlace(checkpoint: SavedPosition) {
         const focus = checkpoint.focus?.deref();
         const thread = checkpoint.thread;
         const drawing = thread && host?.thread.focusTarget(thread.id, "thread");
@@ -547,7 +549,7 @@ export class History extends Context.Service<History, HistoryService>()(
 
       // Put the user back where a record says they were, once the views the entry names
       // stand open and the page stands where the record places it: at the reading
-      // they had in the open thread's view, then on what focus was on (carry.js,
+      // they had in the open thread's view, then on what focus was on (form-preservation.js,
       // `focusByKey`), or, where the page no longer draws it, at the reading place beside the
       // page's landmark, unless focus was in the floating panel's list, which the address's
       // claim has shown standing on its row (thread/address.js). The return settles once they
@@ -778,6 +780,7 @@ export class History extends Context.Service<History, HistoryService>()(
       function beginRestoration(
         record: EntryRecord | null,
         since: number,
+        fallback: () => Element | null = () => null,
       ): Restoration {
         restoring?.abort();
         let ended = false;
@@ -786,7 +789,7 @@ export class History extends Context.Service<History, HistoryService>()(
         // what the restoration owes both read.
         let idle = 0;
         const count = () => entryInputCount() - idle;
-        const intent = retainUserIntent({ count, since });
+        const intent = retainUserIntent({ count, since, fallback });
         const moved = () => count() !== since;
         const stands = () => !ended && !moved();
         const settled: PromiseWithResolvers<void> = Promise.withResolvers();
@@ -845,7 +848,56 @@ export class History extends Context.Service<History, HistoryService>()(
           isRestoredNavigation(navigation) && kept
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
-        return beginRestoration(record, 0);
+        // Firefox focuses a focusable element the address's fragment names just after the
+        // document's `load`, which boot doesn't wait for (browser/browser-support.md,
+        // "Firefox focuses a loaded document's fragment target"). Before the arrival lands,
+        // focus on whichever element bears the id, which a render may have drawn anew, is
+        // the arrival's own, so it leaves the arrival's intent standing. After it lands,
+        // that focus takes the user from where the arrival put them, so while they have done
+        // nothing since, they go back there. No browser detection: Chromium focuses no
+        // fragment target as the document loads, so the listener never hears that move.
+        const { hash } = location;
+        const fragment = () =>
+          hash ? document.getElementById(fragmentId(hash)) : null;
+        const restoration = beginRestoration(record, 0, fragment);
+        if (hash && document.readyState !== "complete") {
+          const { intent } = restoration;
+          // Where the arrival left the user and the page, read once it has landed and the
+          // document has loaded, whichever comes later, since Firefox scrolls to the element
+          // as it focuses it. A user the arrival left on nothing goes back to nothing.
+          let landed = false;
+          let loaded = false;
+          let landing: { at: Element | null; holdPlace: () => void } | null = null;
+          const readLanding = () => {
+            if (!landed || !loaded) return;
+            const at = deepFocus();
+            landing = {
+              at: at === document.body ? null : at,
+              holdPlace: holdReadingBlock(intent),
+            };
+          };
+          void restoration.settled.then(() => {
+            landed = true;
+            readLanding();
+          });
+          const keepLanding = ({ relatedTarget: from }: FocusEvent) => {
+            if (!landing) return;
+            const { at, holdPlace } = landing;
+            if (at ? !at.isConnected || !under(at, from as Node | null) : from) return;
+            const back = () => (at ? focusDestination(at, "return") : releaseFocus());
+            if (intent.handoff(back)) nextRender(holdPlace);
+          };
+          addEventListener(
+            "load",
+            () => {
+              loaded = true;
+              readLanding();
+              fragment()?.addEventListener("focus", keepLanding, { once: true });
+            },
+            { once: true },
+          );
+        }
+        return restoration;
       }
 
       // The thread view `url` names opened or put away by its claim (thread/address.js), then
@@ -975,19 +1027,7 @@ export class History extends Context.Service<History, HistoryService>()(
                   // Firefox and WebKit apply the traversal after this placement and move the page
                   // as they do (above). Once they have, the first block on screen goes back to where
                   // the placement stood it.
-                  const mark = readingBlock() ?? document.documentElement;
-                  const stood = mark.getBoundingClientRect().top;
-                  const holdPlace = () => {
-                    const moved = mark.isConnected
-                      ? mark.getBoundingClientRect().top - stood
-                      : 0;
-                    if (moved)
-                      mayReturn.handoff(() =>
-                        setScroll(pageScroller, {
-                          top: pageScroller.scrollTop + moved,
-                        }),
-                      );
-                  };
+                  const holdPlace = holdReadingBlock(mayReturn);
                   await applied;
                   if (!mayReturn()) return;
                   holdPlace();
@@ -1083,6 +1123,21 @@ export class History extends Context.Service<History, HistoryService>()(
       });
     }),
   );
+}
+
+// Once the browser has moved the page, as it applies a traversal or focuses a loaded
+// document's fragment target, the first block on screen goes back to where it stood as
+// this was called.
+function holdReadingBlock(intent: UserIntent) {
+  const mark = readingBlock() ?? document.documentElement;
+  const stood = mark.getBoundingClientRect().top;
+  return () => {
+    const moved = mark.isConnected ? mark.getBoundingClientRect().top - stood : 0;
+    if (moved)
+      intent.handoff(() =>
+        setScroll(pageScroller, { top: pageScroller.scrollTop + moved }),
+      );
+  };
 }
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every

@@ -13,14 +13,20 @@ import { hostKeyboard } from "./keyboard-host.mjs";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   clearDraft,
+  currentWritingPlace,
   loadDraft,
   rewriteContext,
   saveDraft,
+  savedWritingSelection,
 } from "/runtime/records/drafts.js";
+import {
+  registerDraftEditor,
+  rememberWriting,
+} from "/runtime/records/draft-editors.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { Notifications, noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { UndoKeys, makeUndo, undoLayer } from "/runtime/records/undo.js";
-import { acts, answering } from "./acts.mjs";
+import { acts } from "./acts.mjs";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
@@ -28,7 +34,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 import "./first-answer.mjs";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
@@ -85,7 +91,6 @@ const answers = {
     visits.push(ctx);
   },
 };
-const undo = answering(makeUndo, answers);
 const takes = () => readAtom(noticeReadingAtom);
 
 // How a rewrite of the message `id`, which says `said`, opened on it, ends: its view's
@@ -160,14 +165,22 @@ const rewriteBox = (id) =>
   });
 
 const editTest = (name, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      yield* provideDocumentTestLayer(Notifications.layer(() => false));
-      yield* body(t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        const notifications = yield* Notifications;
+        const undoEnv = Layer.merge(
+          acts(answers),
+          Layer.succeed(Notifications, notifications),
+        );
+        const undo = yield* makeUndo.pipe(Effect.provide(undoEnv));
+        yield* body(t, { undo, undoEnv });
+      }),
+    { layer: Notifications.layer(() => false) },
   );
 
-editTest("⌘Z takes a discard back while it is the newest gesture", () =>
+editTest("⌘Z takes a discard back while it is the newest gesture", (_t, { undo }) =>
   Effect.gen(function* () {
     applicationState.adopt(reading(["older"]));
     discard("unchanged", "Original words");
@@ -218,7 +231,7 @@ editTest("⌘Z takes a discard back while it is the newest gesture", () =>
 
 editTest(
   "a discard made while no undo list is held is ordered once the list arrives",
-  () =>
+  (_t, { undo }) =>
     Effect.gen(function* () {
       applicationState.identify(1);
       applicationState.adopt(reading(["older"]));
@@ -245,10 +258,10 @@ const pressUndo = Effect.gen(function* () {
 
 editTest(
   "discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's",
-  (t) =>
+  (t, { undoEnv }) =>
     Effect.gen(function* () {
       yield* Effect.promise(() =>
-        hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(acts(answers)))),
+        hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(undoEnv))),
       );
       t.after(() => standingBoxes.set([]));
       applicationState.identify(1);
@@ -361,3 +374,240 @@ editTest(
       }
     }),
 );
+
+test("dual-surface RewriteOwner closes unchanged edits across surfaces and hands dirty edits over on release", () => {
+  const ownerOf = (id) => readAtom(editing.RewriteOwner.family(id));
+  try {
+    // Same message: opening on surface-b takes over from unchanged surface-a.
+    editing.openRewrite("m-same", "surface-a", "thread-1");
+    assert.equal(ownerOf("m-same")?.owner, "surface-a");
+    editing.openRewrite("m-same", "surface-b", "thread-1");
+    assert.equal(ownerOf("m-same")?.owner, "surface-b");
+
+    // Another message in the same thread: closes unchanged edit on surface-b.
+    editing.openRewrite("m-other", "surface-a", "thread-1");
+    assert.equal(ownerOf("m-same"), null);
+    assert.equal(ownerOf("m-other")?.owner, "surface-a");
+
+    // Dirty edit released by surface-a can be claimed by surface-b even without focus.
+    editing.saveRewrite("m-other", "Changed text", "Original text", "v1");
+    editing.releaseRewrite("m-other", "surface-a");
+    assert.equal(editing.claimReleasedRewrite("m-other", "surface-b"), true);
+    assert.equal(ownerOf("m-other")?.owner, "surface-b");
+
+    // Saving over base "v1" retains `over` so a newer server version is detected.
+    assert.equal(loadDraft(rewriteContext("m-other"))?.payload?.over, "v1");
+    // Trailing whitespace is treated as an exact change (not trimmed away).
+    editing.saveRewrite("m-other", "Thanks. ", "Thanks.", "v1");
+    assert.equal(loadDraft(rewriteContext("m-other"))?.text, "Thanks. ");
+    // Attached media round-trip: unchanged pictured message clears draft; removing 1 of 2 saves 1.
+    const twoPics = "Look\n\n![](/media/a.png)\n\n![](/media/b.png)";
+    editing.saveRewrite("m-other", twoPics, twoPics, "v1");
+    assert.equal(loadDraft(rewriteContext("m-other")), null);
+    editing.saveRewrite("m-other", "Look\n\n![](/media/a.png)", twoPics, "v1");
+    assert.equal(
+      loadDraft(rewriteContext("m-other"))?.text,
+      "Look\n\n![](/media/a.png)",
+    );
+    // Mod+s is declared among the rewrite field's send keys, and blank keeps `over: base`
+    // so an upload landing after Escape preserves the original message words and base version.
+    const field = editing.rewriteField("m-other", "Thanks.", "v1", "Thanks.", false);
+    assert.ok(field.extraSendKeys?.includes("Mod+s"));
+    assert.deepEqual(field.blank, { text: "Thanks.", payload: { over: "v1" } });
+    assert.equal(
+      editing.rewriteField("m-other", "Thanks.", "v1", "", false).sends,
+      "delete",
+    );
+    // Emptying a rewrite without saving drops its draft when Escape (`keepRewrite`) closes it.
+    editing.saveRewrite("m-other", "", "Original text", "v1");
+    editing.keepRewrite(
+      {
+        id: "m-other",
+        said: "Original text",
+        walked: false,
+        land: () => {},
+        saved: () => {},
+        back: () => {},
+        closed: ({ discard }) => editing.closeRewrite("m-other", { discard }),
+      },
+      { notice: () => {}, announce: () => {} },
+    );
+    assert.equal(loadDraft(rewriteContext("m-other")), null);
+
+    // Releasing from a non-owning surface leaves the panel's edit untouched.
+    editing.openRewrite("m-panel", "panel", "thread-3");
+    editing.saveRewrite("m-panel", "Edited in panel", "Original", "v1");
+    editing.releaseRewrite("m-panel", "diff-seat");
+    assert.equal(ownerOf("m-panel")?.owner, "panel");
+  } finally {
+    for (const id of ["m-same", "m-other", "m-panel"]) {
+      editing.closeRewrite(id, { discard: true });
+      clearDraft(rewriteContext(id));
+    }
+  }
+});
+
+test("openedRewrite detects stale bases, holdShown preserves editor text, and Discard clears caret and falls back", () => {
+  const id = "m-conflict";
+  const ctx = rewriteContext(id);
+  const priorReply = "reply:prior-writing";
+  const editor = document.createElement("textarea");
+  const holder = document.createElement("div");
+  const box = document.createElement("div");
+  box.className = "lf-msg-editor";
+  const leafText = document.createElement("leaf-text");
+  Object.defineProperty(leafText, "value", { value: "Saved in B.", writable: true });
+  box.append(leafText);
+  holder.append(box);
+  document.body.append(editor, holder);
+  const unregister = registerDraftEditor(ctx, { input: editor });
+  /** @type {string[]} */
+  const raised = [];
+  const errors = /** @type {any} */ ({
+    raiseError: (msg) => raised.push(msg),
+  });
+
+  try {
+    // 1. Stale `over` base raises conflict error and rebases draft onto the latest base.
+    saveDraft(ctx, "My kept rewrite", { over: "e1" });
+    editing.openedRewrite(id, "Saved in A.", "e2", errors);
+    assert.deepEqual(raised, [
+      "This message changed since this edit began. It now says: “Saved in A.”",
+    ]);
+    assert.equal(loadDraft(ctx)?.payload?.over, "e2");
+
+    // 2. Pending `over` base rebases silently without raising a conflict error.
+    raised.length = 0;
+    saveDraft(ctx, "My pending rewrite", { over: "pending:a1" });
+    editing.openedRewrite(id, "Admitted text.", "e3", errors);
+    assert.deepEqual(raised, []);
+    assert.equal(loadDraft(ctx)?.payload?.over, "e3");
+
+    // 3. Empty draft is cleared on open so the box opens on the message's own words.
+    saveDraft(ctx, "", { over: "e3" });
+    editing.openedRewrite(id, "Current words.", "e3", errors);
+    assert.equal(loadDraft(ctx), null);
+
+    // 4. holdShown keeps the words displayed in the editor if another tab cleared the draft.
+    editing.holdShown(id, "Saved in A.", "e2", holder);
+    assert.equal(loadDraft(ctx)?.text, "Saved in B.");
+    assert.equal(loadDraft(ctx)?.payload?.over, "e2");
+
+    // 5. Discarding a rewrite clears its saved caret and promotes the earlier writing place.
+    saveDraft(priorReply, "A reply in progress");
+    rememberWriting(null, priorReply);
+    saveDraft(ctx, "Draft with caret", { over: "e2" });
+    editor.value = "Draft with caret";
+    editor.setSelectionRange(5, 5);
+    editor.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    assert.deepEqual(savedWritingSelection(ctx), [5, 5, "none"]);
+    assert.equal(currentWritingPlace()?.context, ctx);
+
+    editing.openRewrite(id, "panel", "t-conflict");
+    editing.closeRewrite(id, { discard: true });
+    assert.equal(loadDraft(ctx), null);
+    assert.equal(savedWritingSelection(ctx), null);
+    assert.equal(currentWritingPlace()?.context, priorReply);
+  } finally {
+    unregister();
+    editor.remove();
+    holder.remove();
+    editing.closeRewrite(id, { discard: true });
+    clearDraft(ctx);
+    clearDraft(priorReply);
+  }
+});
+
+test("sendRewrite posts empty deletion, keeps original base over concurrent edits, and enterRewrite restores kept caret", async () => {
+  const id = "m-send";
+  const ctx = rewriteContext(id);
+  /** @type {Array<{ text: string, options: any }>} */
+  const sent = [];
+  /** @type {string[]} */
+  const announced = [];
+  const notifications = /** @type {any} */ ({
+    notice: () => {},
+    announce: (msg) => announced.push(msg),
+  });
+  const send = (text, options) => {
+    sent.push({ text, options });
+    return Promise.resolve({ id: `ed-${sent.length}`, kind: "edit", text });
+  };
+  const ending = (said) => ({
+    id,
+    said,
+    walked: false,
+    land: () => {},
+    saved: () => {},
+    back: () => {},
+    closed: ({ discard }) => editing.closeRewrite(id, { discard }),
+  });
+
+  // Mount a minimal rewrite editor DOM for enterRewrite caret assertions.
+  const host = document.createElement("div");
+  const input = document.createElement("leaf-text");
+  let selection = [0, 0];
+  let value = "Kept rewrite words";
+  Object.defineProperty(input, "value", {
+    get: () => value,
+    set: (next) => {
+      value = next;
+    },
+  });
+  input.setSelectionRange = (start, end) => {
+    selection = [start, end];
+  };
+  input.focus = () => {};
+  const foot = document.createElement("div");
+  foot.className = "lf-msg-edit-foot";
+  host.append(input, foot);
+  document.body.append(host);
+  const unregister = registerDraftEditor(ctx, { input });
+
+  try {
+    // 1. Emptying a message (whitespace-only or empty) posts "" to delete it and announces deletion.
+    editing.openRewrite(id, "panel", "t-send");
+    editing.saveRewrite(id, "   ", "Original words.", "v1");
+    await editing.sendRewrite(ending("Original words."), "v1", send, notifications);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "");
+    assert.equal(sent[0].options.base, "v1");
+    assert.equal(announced.at(-1), "Message deleted");
+
+    // 2. A rewrite drafted against "v1" still sends base "v1" when the message has since moved to "v2",
+    //    so the server detects the concurrent edit instead of silently overwriting it.
+    sent.length = 0;
+    editing.openRewrite(id, "panel", "t-send");
+    editing.saveRewrite(id, "Second tab edit.", "Original words.", "v1");
+    await editing.sendRewrite(ending("Original words."), "v2", send, notifications);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "Second tab edit.");
+    assert.equal(sent[0].options.base, "v1");
+
+    // 3. Reopening a kept edit restores the saved caret via enterRewrite; without one it lands at the end.
+    saveDraft(ctx, "Kept rewrite words", { over: "v2" });
+    value = "Kept rewrite words";
+    Object.defineProperty(input, "selectionStart", { value: 2, configurable: true });
+    Object.defineProperty(input, "selectionEnd", { value: 5, configurable: true });
+    Object.defineProperty(input, "selectionDirection", {
+      value: "forward",
+      configurable: true,
+    });
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    editing.openRewrite(id, "panel", "t-send");
+    const stopKept = editing.enterRewrite(id, host, () => {});
+    stopKept();
+    assert.deepEqual(selection, [2, 5]);
+
+    editing.closeRewrite(id, { discard: true });
+    editing.openRewrite(id, "panel", "t-send");
+    const stopFresh = editing.enterRewrite(id, host, () => {});
+    stopFresh();
+    assert.deepEqual(selection, [value.length, value.length]);
+  } finally {
+    unregister();
+    host.remove();
+    editing.closeRewrite(id, { discard: true });
+    clearDraft(ctx);
+  }
+});

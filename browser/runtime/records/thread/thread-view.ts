@@ -11,7 +11,7 @@
    `ReplyBox`), which says the surface's words, where it says more than the thread's
    own.
 
-   The resolution (`Resolution`), the notice (`newsNoticeView`, held-news.js) and Next
+   The resolution (`Resolution`), the notice (`heldNoticeView`, deferred-updates.js) and Next
    unread (`nextUnreadView`) are drawn inline wherever the thread keeps them, and the
    thread's keys (thread-keys.ts, `ThreadKeys`) come from the same props that draw them.
 
@@ -30,7 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
 import { objectSchema } from "../../lib/effect-helpers.js";
-import { drawInline, inlineText, type Inline } from "../../lib/inline.js";
+import { renderInline, inlineText, type Inline } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
@@ -40,13 +40,13 @@ import { ThreadMessages, type TranscriptProps } from "./transcript.js";
 import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import {
   headControls,
-  headNewsView,
+  headNoticeView,
   Resolution,
   nextUnreadView,
   threadNavView,
 } from "./thread-head.js";
 import { ThreadKeys, threadRows } from "./thread-keys.js";
-import { newsNoticeView } from "./held-news.js";
+import { heldNoticeView } from "./deferred-updates.js";
 import type { Said } from "../../base/voice.js";
 
 // ---------------------------------------------------------------------------
@@ -224,14 +224,15 @@ function quoteView(
                 .children(voicedNodes(h, quote.status))
             : null,
           where && quote.status ? " · " : null,
-          where ? drawInline(h, where) : null,
+          where ? renderInline(h, where) : null,
         ]
       : null;
   const saidText = [quote.status && wordsText(quote.status), inlineText(where)]
     .filter(Boolean)
     .join(" · ");
   const act = expanded ? "Collapse quote" : "Show full quote";
-  const detail = quote?.place && quote.trail ? [drawInline(h, quote.trail)] : undefined;
+  const detail =
+    quote?.place && quote.trail ? [renderInline(h, quote.trail)] : undefined;
   const line =
     quote.words && quote.localReading && opens
       ? [
@@ -275,7 +276,7 @@ function quoteView(
           .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
-          .children(drawInline(h, quote.quoteInline))
+          .children(renderInline(h, quote.quoteInline))
       : null,
   );
 }
@@ -400,7 +401,7 @@ export const ThreadCardView = Html.component({
       // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
       // controls.
       !line && news
-        ? newsNoticeView(h, {
+        ? heldNoticeView(h, {
             news,
             pressed: ThreadCardMessage.ClickedNews(),
             primary: false,
@@ -434,7 +435,9 @@ export const ThreadCardView = Html.component({
                   .class("lf-margin-thread-title")
                   .children(viewHeadingNodes(h, line.title)),
                 h.span.class("lf-thread-meta-actions").children(
-                  news ? headNewsView(h, news, ThreadCardMessage.ClickedNews()) : null,
+                  news
+                    ? headNoticeView(h, news, ThreadCardMessage.ClickedNews())
+                    : null,
                   nextUnreadView(
                     h,
                     props.unread,

@@ -10,10 +10,25 @@ import {
   servedThreadAbout,
   serveThreads,
 } from "./seated-threads.mjs";
+import { defineTestWidget } from "./test-widgets.mjs";
+import { CommandDispatch } from "/runtime/records/app-services.js";
+import { Options } from "../../packages/default/widgets/lf-options.js";
+import {
+  authoredChange,
+  prepareAuthoredMessage,
+} from "/runtime/records/thread/messages.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
+import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import { servedGestureCases } from "../served.mjs";
 import { effectTest } from "./effect-test.mjs";
 import { turns } from "./timing.mjs";
 
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Html, Layer, Schema } from "/vendor/effect-ui.js";
+import { ThreadCard } from "/runtime/records/thread/card.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
+import { mountChrome } from "./chrome-root.mjs";
+import { getService } from "/runtime/base/document-context.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { composeThread } from "/runtime/records/thread/surfaces.js";
@@ -21,13 +36,13 @@ import { reveal } from "/runtime/dom/widget-elements.js";
 import {
   anchoredCommentBoxOutlet,
   widgetOutletsAtom,
-  seatedIn,
+  outletForThread,
 } from "/runtime/records/thread/outlets.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
-import { showHeld } from "/runtime/records/thread/held-news.js";
+import { showHeld } from "/runtime/records/thread/deferred-updates.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -92,7 +107,11 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
   const mine = offeredOutlet(owner, { hold: "Send & pause" });
   try {
     placeOnPage([own]);
-    assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
+    assert.equal(
+      outletForThread(readAtom, own),
+      mine.offer,
+      "the widget's outlet seats it",
+    );
     const box = { anchor: { element: owner.id }, about: null };
     placeOnPage([own], box.anchor);
     assert.equal(anchoredCommentBoxOutlet(readAtom, box)?.hold, "Send & pause");
@@ -102,18 +121,22 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
       "a box about a thread stands in no outlet",
     );
     mine.withdraw();
-    assert.equal(seatedIn(readAtom, own), null, "an outlet withdrawn seats nothing");
+    assert.equal(
+      outletForThread(readAtom, own),
+      null,
+      "an outlet withdrawn seats nothing",
+    );
     // An outlet offering a datum seats no thread on the widget itself.
     const row = offeredOutlet(owner, { item: "row" });
-    assert.equal(seatedIn(readAtom, own), null);
+    assert.equal(outletForThread(readAtom, own), null);
     row.withdraw();
     // A revision's seat for the same widget takes over before the old one goes.
     const was = offeredOutlet(owner);
     const now = offeredOutlet(owner);
     was.withdraw();
-    assert.equal(seatedIn(readAtom, own), now.offer);
+    assert.equal(outletForThread(readAtom, own), now.offer);
     now.withdraw();
-    assert.equal(seatedIn(readAtom, own), null);
+    assert.equal(outletForThread(readAtom, own), null);
   } finally {
     owner.remove();
   }
@@ -410,6 +433,345 @@ test("a held reply shown after its words changed shows them as they now stand", 
     await turns();
     assert.equal(words(), "New text");
     assert.equal(notice(), null, "nothing stays held");
+  } finally {
+    seat.end();
+  }
+});
+
+test("a thread in a margin card and in a widget seat draws live message widgets and dispatches message-scoped actions", async () => {
+  const { registry } = servedGestureCases();
+  const optionsRegistry = {
+    ...registry,
+    $modules: { "lf-options": "widgets/lf-options.js" },
+  };
+  adoptRegistry(optionsRegistry);
+  defineTestWidget("lf-options", Options, { kept: ["settledOpen"] });
+  /** @type {Array<{ identity: any, detail: any }>} */
+  const actions = [];
+  const dispatchLayer = Layer.succeed(
+    CommandDispatch,
+    /** @type {any} */ ({
+      recordWidgetAction: (identity, detail) => {
+        actions.push({ identity, detail });
+        return Promise.resolve({ id: "msg-act-1" });
+      },
+    }),
+  );
+  const replyText =
+    "Choose a channel.\n\n" +
+    '<lf-options id="native-channel"><lf-option id="native-email">Email</lf-option></lf-options>';
+
+  // 1. Margin card
+  const marginRoot = said("margin-t", "margin-notes", { text: "Which channel?" });
+  const marginReply = {
+    ...said("margin-m", "margin-notes", {
+      author: "agent",
+      seq: 2,
+      text: replyText,
+    }),
+    html: true,
+  };
+  const preparedMargin = prepareAuthoredMessage(marginReply, "margin-t");
+  authoredChange([{ message: marginReply, prepared: preparedMargin }]).commit();
+  applicationState.identify(1);
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        browser: {
+          views: {
+            1: {
+              thread: {
+                threads: [servedThreadAbout("margin-notes", [marginRoot, marginReply])],
+              },
+            },
+          },
+        },
+      }),
+      {
+        ...applicationState.peek().document,
+        registry: optionsRegistry,
+        authored: stageAuthoredStates(preparedMargin.sourceBox),
+        descriptors: stageWidgetDescriptors(preparedMargin.sourceBox, {
+          kind: "thread",
+          thread: "margin-t",
+          message: "margin-m",
+          revision: 1,
+        }),
+        messageBodies: new Map([
+          ["margin-t", new Map([[marginReply.id, preparedMargin.body]])],
+        ]),
+      },
+    ),
+  );
+  const SeatedCard = Component.provide(
+    Html.component({
+      name: "SeatedCardHost",
+      props: Schema.Struct({ thread: Schema.String }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div.children(
+          ThreadCard(h, {
+            key: h.props.thread,
+            props: { thread: h.props.thread, surface: "margin", folded: false },
+          }),
+        ),
+    }),
+    widgetHostLayer,
+  );
+  const cardCommandsLayer = Layer.succeed(ThreadActions, {
+    ...getService(ThreadActions),
+    commands: surfaceCommands(),
+  });
+  const cardHost = document.createElement("div");
+  document.body.append(cardHost);
+  const cardView = mountChrome(
+    SeatedCard,
+    cardHost,
+    Atom.make({ thread: "margin-t" }),
+    {
+      layer: Layer.merge(dispatchLayer, cardCommandsLayer),
+    },
+  );
+  try {
+    await turns();
+    const email = /** @type {HTMLElement | null} */ (
+      cardHost.querySelector(
+        '.lf-msg[data-lf-message="margin-m"] #native-email .lf-pick',
+      )
+    );
+    assert.ok(email, "margin card renders embedded lf-options pick");
+    email.click();
+    await turns();
+    assert.equal(actions.length, 1);
+    assert.deepEqual(actions[0].identity.scope, {
+      kind: "message",
+      thread: "margin-t",
+      message: "margin-m",
+      drawing: actions[0].identity.scope.drawing,
+    });
+    assert.equal(actions[0].detail.verb, "choose");
+    assert.deepEqual(actions[0].detail.detail.value, ["native-email"]);
+  } finally {
+    cardView.close();
+    cardHost.remove();
+    authoredChange([{ message: marginReply, prepared: null }]).commit();
+  }
+
+  // 2. Seated outlet
+  actions.length = 0;
+  const seat = await mountSeat("seated-native-jobs", surfaceCommands(), {
+    layer: dispatchLayer,
+  });
+  try {
+    const seatTag = seat.owner.localName;
+    const mergedRegistry = {
+      ...optionsRegistry,
+      [seatTag]: {},
+      $modules: {
+        ...optionsRegistry.$modules,
+        [seatTag]: `widgets/${seatTag}.js`,
+      },
+    };
+    adoptRegistry(mergedRegistry);
+    const seatRoot = said("seat-t", seat.owner.id, { text: "Which channel?" });
+    const seatReply = {
+      ...said("seat-m", seat.owner.id, {
+        author: "agent",
+        seq: 2,
+        text: replyText,
+      }),
+      html: true,
+    };
+    const preparedSeat = prepareAuthoredMessage(seatReply, "seat-t");
+    authoredChange([{ message: seatReply, prepared: preparedSeat }]).commit();
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          browser: {
+            views: {
+              1: {
+                thread: {
+                  threads: [servedThreadAbout(seat.owner.id, [seatRoot, seatReply])],
+                },
+              },
+            },
+          },
+        }),
+        {
+          ...applicationState.peek().document,
+          registry: mergedRegistry,
+          authored: stageAuthoredStates(preparedSeat.sourceBox),
+          descriptors: stageWidgetDescriptors(preparedSeat.sourceBox, {
+            kind: "thread",
+            thread: "seat-t",
+            message: "seat-m",
+            revision: 1,
+          }),
+          messageBodies: new Map([
+            ["seat-t", new Map([[seatReply.id, preparedSeat.body]])],
+          ]),
+        },
+      ),
+    );
+    pageScriptsRan.set(true);
+    placeThreads({
+      threads: readThreadRecords(
+        [servedThreadAbout(seat.owner.id, [seatRoot, seatReply])],
+        {
+          registry: mergedRegistry,
+          descriptors: new Map(),
+          messageBodies: new Map([
+            ["seat-t", new Map([[seatReply.id, preparedSeat.body]])],
+          ]),
+        },
+        new Map(),
+        [],
+      ),
+      pending: null,
+      saved: [],
+    });
+    await turns();
+    const email = /** @type {HTMLElement | null} */ (
+      seat.owner.querySelector(
+        '.lf-msg[data-lf-message="seat-m"] #native-email .lf-pick',
+      )
+    );
+    assert.ok(email, "widget seat renders embedded lf-options pick");
+    email.click();
+    await turns();
+    assert.equal(actions.length, 1);
+    assert.equal(actions[0].identity.scope.kind, "message");
+    assert.equal(actions[0].identity.scope.thread, "seat-t");
+    assert.equal(actions[0].identity.scope.message, "seat-m");
+    assert.equal(actions[0].detail.verb, "choose");
+  } finally {
+    seat.end();
+    authoredChange([{ message: { id: "seat-m" }, prepared: null }]).commit();
+  }
+});
+
+test("held progress on a seated thread stays silent until focus arrives", async (t) => {
+  boxesOnScreen(t);
+  const seat = await mountSeat("held-progress-owner", surfaceCommands());
+  const owner = seat.owner;
+  const first = said("hp1", owner.id);
+  const elsewhere = document.createElement("button");
+  document.body.append(elsewhere);
+  try {
+    serveThreads(owner.id, [{ messages: [first] }]);
+    await turns();
+    focusDestination(elsewhere, "move");
+    const step = {
+      ...said("hp2", owner.id, { author: "agent", seq: 2, text: "Checking details." }),
+      progress: true,
+    };
+    serveThreads(owner.id, [{ messages: [first, step] }]);
+    await turns();
+    // Held progress stays silent (no working face and no "1 new" button).
+    assert.equal(owner.querySelector(".lf-thread-working"), null);
+    assert.equal(owner.querySelector(".lf-thread-news"), null);
+
+    const threadEl = owner.querySelector(".lf-page-thread");
+    assert.ok(threadEl);
+    focusDestination(threadEl, "move");
+    await turns();
+    assert.ok(owner.querySelector(".lf-thread-working"));
+  } finally {
+    elsewhere.remove();
+    seat.end();
+  }
+});
+
+test("a widget's element outlet excludes passage quotes and sibling item outlets exclude undrawn items, while resolved seats prompt to reopen and unfold", async () => {
+  const owner = document.createElement("section");
+  owner.id = "seat-filter-owner";
+  owner.innerHTML = "<p>Intro note</p>";
+  document.body.append(owner);
+  const elementThread = threadAbout("on-el", owner.id);
+  const passageThread = readThreadRecords(
+    [
+      servedThreadAbout(
+        owner.id,
+        [
+          {
+            ...said("on-passage", owner.id),
+            anchor: { element: owner.id, quote: "Intro" },
+          },
+        ],
+        { anchor: { element: owner.id, quote: "Intro" } },
+      ),
+    ],
+    { registry: {}, descriptors: new Map(), messageBodies: new Map() },
+    new Map(),
+    [],
+  )[0];
+  const elDiv = document.createElement("div");
+  elDiv.id = `outlet-${++outlets}`;
+  elDiv.toggleAttribute("data-lf-thread-surface", true);
+  owner.append(elDiv);
+  const elOffer = { outlet: elDiv.id, item: null, hold: null };
+  documentRuntime.registry.set(widgetOutletsAtom(owner.id), {
+    seat: `seat-${elDiv.id}`,
+    offers: [elOffer],
+  });
+  try {
+    placeOnPage([elementThread, passageThread]);
+    assert.equal(outletForThread(readAtom, elementThread), elOffer);
+    assert.equal(
+      outletForThread(readAtom, passageThread),
+      null,
+      "quoted passage inside widget is not seated in its element outlet",
+    );
+  } finally {
+    documentRuntime.registry.set(widgetOutletsAtom(owner.id), {
+      seat: `seat-${elDiv.id}`,
+      offers: [],
+    });
+    owner.remove();
+  }
+
+  // Resolved thread in a seat shows "Reply to reopen" placeholder and moves out of
+  // .lf-resolved-threads when reopened.
+  const seat = await mountSeat("resolved-placeholder-owner", surfaceCommands());
+  const seatOwner = seat.owner;
+  try {
+    serveThreads(seatOwner.id, [
+      { messages: [said("rp1", seatOwner.id)], resolved: true },
+      { messages: [said("rp2", seatOwner.id, { seq: 2 })], resolved: true },
+    ]);
+    await turns();
+    const summary = seatOwner.querySelector(".lf-resolved-summary");
+    assert.match(summary?.textContent ?? "", /Resolved\s*·\s*2/);
+    const fold = seatOwner.querySelector("details.lf-resolved-threads");
+    assert.ok(fold);
+    fold.open = true;
+    await turns();
+    const firstInput = fold.querySelector('[data-lf-thread="rp1"] leaf-text');
+    assert.match(firstInput?.getAttribute("placeholder") ?? "", /^Reply to reopen/);
+    // Reopening rp1 moves it out of details.lf-resolved-threads while rp2 stays folded.
+    serveThreads(seatOwner.id, [
+      {
+        messages: [
+          said("rp1", seatOwner.id),
+          said("rp1-reply", seatOwner.id, { seq: 3, text: "Still needed" }),
+        ],
+        resolved: false,
+      },
+      { messages: [said("rp2", seatOwner.id, { seq: 2 })], resolved: true },
+    ]);
+    await turns();
+    assert.equal(
+      Boolean(seatOwner.querySelector('[data-lf-thread="rp1"]')?.closest("details")),
+      false,
+    );
+    assert.equal(
+      Boolean(seatOwner.querySelector('[data-lf-thread="rp2"]')?.closest("details")),
+      true,
+    );
   } finally {
     seat.end();
   }

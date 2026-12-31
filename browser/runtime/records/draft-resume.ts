@@ -14,7 +14,7 @@ import { runtimeAtoms } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
-import { agentHas, namedIn, type TypedWords } from "./carry.js";
+import { agentHas, namedIn, type TypedWords } from "./form-preservation.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { PageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
@@ -55,7 +55,7 @@ import { pagePresented } from "../base/page-readiness.js";
 import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { AtomRegistry, Command, Effect, Layer } from "/vendor/effect-ui.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import type { SemanticRoot } from "../state/semantic-application.js";
 import type { DraftEditor, DraftRoute } from "./draft-editors.js";
 import { AnchorTravel, WritingResume } from "./app-services.js";
@@ -89,7 +89,7 @@ function moveToPage(ctx: string) {
 // Words a reload or a revision carried that nothing on the page holds where the user
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
-// they were kept (records/carry.js, `captureTyped`). Words the agent has stay with it.
+// they were kept (records/form-preservation.js, `captureTyped`). Words the agent has stay with it.
 export function keepOnPage(
   root: SemanticRoot,
   records: readonly TypedWords[],

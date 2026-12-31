@@ -25,19 +25,23 @@ test("Feed stays selected for a reveal of a message or reply", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ConversationWorkspace, props());
     story.send({ _tag: "ClickedLayout", mode: "Feed" });
-    story.send({ _tag: "RequestedThread", key: "another", part: "reply" });
-    story.send({ _tag: "ShownThreads", threads });
+    story.send({ _tag: "RequestedThread", token: 1, key: "another", part: "reply" });
+    story.send({ _tag: "ShownThreads", token: 2, threads });
+    assert.equal(story.model.mode, "Feed");
+    story.send({ _tag: "RequestedThread", token: 3, key: "opening", part: "message" });
+    assert.equal(story.model.mode, "Feed");
     assert.deepEqual(
       readerOutlets(story.model.mode, story.model.shown, story.model.selected),
       [
         { part: "message", key: "opening", turn: "opening" },
         { part: "message", key: "opening", turn: "answer" },
         { part: "message", key: "another", turn: "another" },
-        { part: "reply", key: "another", turn: null },
+        { part: "reply", key: "opening", turn: null },
       ],
     );
 
-    story.send({ _tag: "RequestedThread", key: "opening", part: "thread" });
+    story.send({ _tag: "RequestedThread", token: 4, key: "opening", part: "thread" });
+    assert.equal(story.model.mode, "Conversation");
     assert.deepEqual(
       readerOutlets(story.model.mode, story.model.shown, story.model.selected),
       [{ part: "thread", key: "opening", turn: null }],
@@ -79,4 +83,47 @@ test("a refused conversation comes back ahead of any draft written since", () =>
     send();
     story.resolve(ThreadAction, "admitted").expectNone();
     assert.equal(story.model.draft, "");
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("switching Conversation, Feed, and Shelf keeps the selected thread and advances layout release", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ConversationWorkspace, props());
+    story.send({ _tag: "ShownThreads", token: 1, threads });
+    assert.equal(story.model.selected, "opening");
+    assert.deepEqual(
+      readerOutlets(story.model.mode, story.model.shown, story.model.selected),
+      [{ part: "thread", key: "opening", turn: null }],
+    );
+
+    story.send({ _tag: "RequestedThread", token: 2, key: "another", part: "thread" });
+    assert.equal(story.model.selected, "another");
+
+    story.send({ _tag: "ClickedLayout", mode: "Feed" });
+    assert.equal(story.model.mode, "Feed");
+    assert.equal(story.model.layout, 1);
+    assert.deepEqual(
+      readerOutlets(story.model.mode, story.model.shown, story.model.selected),
+      [
+        { part: "message", key: "opening", turn: "opening" },
+        { part: "message", key: "opening", turn: "answer" },
+        { part: "message", key: "another", turn: "another" },
+        { part: "reply", key: "another", turn: null },
+      ],
+    );
+
+    story.send({ _tag: "ClickedLayout", mode: "Shelf" });
+    assert.equal(story.model.mode, "Shelf");
+    assert.equal(story.model.layout, 2);
+    assert.equal(story.model.selected, "another");
+    assert.deepEqual(
+      readerOutlets(story.model.mode, story.model.shown, story.model.selected),
+      [
+        { part: "thread", key: "opening", turn: null },
+        { part: "thread", key: "another", turn: null },
+      ],
+    );
+
+    // Clicking the already-selected layout still advances `layout` to release held news.
+    story.send({ _tag: "ClickedLayout", mode: "Shelf" });
+    assert.equal(story.model.layout, 3);
   }).pipe(Effect.scoped, Effect.runSync));

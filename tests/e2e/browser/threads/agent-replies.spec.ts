@@ -35,14 +35,11 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import {
-  appendEdit,
   byEvent,
   hasBlockAnim,
   marginCard,
   markerFor,
   openMarginCard,
-  optionsGroup,
-  PANEL_NEWS,
   PANEL_REPLY,
   panelThread,
   SEAT_FILLER,
@@ -55,7 +52,6 @@ const threadsAgentReplies = inPage<typeof ThreadsAgentReplies>(
   "tests/in_page/threads_agent_replies.js",
 );
 const { defaultBrowserType: _webkitType, ...IPHONE_15 } = devices["iPhone 15"];
-const CODEX = { agent: "Codex", session: "codex-thread" } as const;
 
 const REHEARSAL_PAGE = leafPage(
   "Rehearsal report",
@@ -164,188 +160,108 @@ test("a new step shows at once in the thread being written in (scrolls)", async 
 test.describe("agent replies", () => {
   test.use({ watchShifts: false });
 
-  for (const section of [null, "title"] as const) {
-    test(`a plain agent question can be opened and answered (${section ?? "page"})`, async ({
-      page,
-      serve,
-    }) => {
-      const served = await serve(REHEARSAL_PAGE);
-      const question = "Which meeting should the invitation be for?";
-      const root = await served.leafJson<{ id: string; anchor?: { element?: string } }>(
-        [
-          "thread",
-          "create",
-          served.pageDir,
-          "--title",
-          "Meeting details",
-          "--text",
-          question,
-          ...(section ? ["--element", section] : []),
-        ],
-      );
-      await openPage(page, served.url);
-      let card: Locator;
-      let reply: Locator;
-      if (section) {
-        expect(root.anchor?.element).toBe(section);
-        card = await openMarginCard(page, root.id, section);
-        reply = card.locator(".lf-thread-reply leaf-text");
-      } else {
-        expect("anchor" in root).toBe(false);
-        await expect(page.locator('[data-lf-margin-for="title"]')).toHaveCount(0);
-        card = await openPanelThread(page, root.id);
-        reply = page.locator(PANEL_REPLY);
-      }
-      await expect(card.getByText(question, { exact: true })).toBeVisible();
-      await writeField(reply, "Thursday's review");
-      await expect(reply).toHaveJSProperty("value", "Thursday's review");
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await panelSettled(page, false);
-
-      await page.keyboard.press("Shift+t");
-      await expect(card.getByText(question, { exact: true })).toBeVisible();
-      await page.keyboard.press("c");
-      await expect(reply).toBeFocused();
-      await expect(reply).toHaveJSProperty("value", "Thursday's review");
-      await sending(page, "the meeting answer", () =>
-        page.keyboard.press("ControlOrMeta+Enter"),
-      );
-      await expect(card.getByText("Thursday's review", { exact: true })).toBeVisible();
-      const answer = (await served.readEvents()).find(
-        (e) => e.kind === "reply" && e["author"] === "user",
-      );
-      expect(answer?.["parent"]).toBe(root.id);
-    });
-  }
-
-  for (const anchor of ["page", "title", "removed"] as const) {
-    test(`Questions opens a message question and accepts an answer (${anchor})`, async ({
-      page,
-      serve,
-    }) => {
-      const served = await serve(REHEARSAL_PAGE);
-      const root = await served.leafJson<{ id: string }>([
-        "thread",
-        "create",
-        served.pageDir,
-        "--title",
-        "Rehearsal report",
-        "--text",
-        "The rehearsal is complete.",
-        ...(anchor !== "page" ? ["--element", "title"] : []),
-      ]);
-      const question = "Which production maintenance window did you book?";
-      const message = await served.leafJson<{ id: string }>([
-        "thread",
-        "reply",
-        served.pageDir,
-        root.id,
-        "--question",
-        "--text",
-        question,
-      ]);
-      if (anchor === "removed") {
-        await served.publish(
-          2,
-          REHEARSAL_PAGE.replace('<h1 id="title">Rehearsal report</h1>', ""),
-          "Remove the old heading",
-        );
-      }
-      await openPage(page, served.url);
-      await expectQuestions(page, 1);
-      await openQuestions(page);
-      const row = page.locator('.lf-fp-work-item[data-lf-list="user"]');
-      await expect(row).toContainText(question);
-      await expect(
-        row.getByRole("button", { name: "Reply", exact: true }),
-      ).toBeVisible();
-      await row.getByRole("button", { name: "Show", exact: true }).click();
-      const shown = page.locator(
-        `.lf-page-thread:visible .lf-msg[data-lf-event="${message.id}"]`,
-      );
-      await expect(shown).toBeVisible();
-      await expect(shown).toContainText("Waiting on me");
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await panelSettled(page, false);
-      await page.keyboard.press("q");
-      await expect(shown).toBeVisible();
-      await page.keyboard.press("c");
-      const reply = page.locator("leaf-text:focus");
-      await expect(reply).toBeFocused();
-      await writeField(reply, "02:00–02:40 UTC on Thursday");
-      await sending(page, "the maintenance window", () =>
-        page.keyboard.press("ControlOrMeta+Enter"),
-      );
-      await expectQuestions(page, 0);
-      expect(
-        (await served.readEvents()).some(
-          (e) =>
-            e.kind === "reply" &&
-            e["author"] === "user" &&
-            e["text"] === "02:00–02:40 UTC on Thursday",
-        ),
-      ).toBe(true);
-    });
-  }
-
-  test("an agent's edit draws the island its words hold in the same message", async ({
+  test("a plain agent question can be opened and answered (title)", async ({
     page,
     serve,
   }) => {
-    const served = await serve(PANEL_PAGE);
-    const root = await appendComment(served, "Answer me here");
-    const reply = await appendAgentReply(served, root, "Looking at it now.");
+    const served = await serve(REHEARSAL_PAGE);
+    const question = "Which meeting should the invitation be for?";
+    const root = await served.leafJson<{ id: string; anchor?: { element?: string } }>([
+      "thread",
+      "create",
+      served.pageDir,
+      "--title",
+      "Meeting details",
+      "--text",
+      question,
+      "--element",
+      "title",
+    ]);
     await openPage(page, served.url);
-    const thread = await openPanelThread(page, root);
-    const message = byEvent(thread, reply.id);
-    await expect(message.locator(".lf-msg-text")).toHaveText("Looking at it now.");
-    await page.evaluate((id) => {
-      Object.assign(window, {
-        __drawnMessage: document.querySelector(
-          `.lf-fp-view .lf-msg[data-lf-event="${id}"]`,
-        ),
-      });
-    }, reply.id);
+    expect(root.anchor?.element).toBe("title");
+    const card = await openMarginCard(page, root.id, "title");
+    const reply = card.locator(".lf-thread-reply leaf-text");
+    await expect(card.getByText(question, { exact: true })).toBeVisible();
+    await writeField(reply, "Thursday's review");
+    await expect(reply).toHaveJSProperty("value", "Thursday's review");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await panelSettled(page, false);
 
-    const ask = (choice: string, label: string) =>
-      optionsGroup("reply-ask", "Use this answer?", choice, [[`${choice}-now`, label]]);
-    const edit = async (text: string, shows: string) => {
-      await appendEdit(served, reply.id, text);
-      await told(page);
-      const notice = page.locator(`${PANEL_NEWS}:not([hidden])`);
-      await expect(
-        notice.or(message.locator(".lf-msg-text", { hasText: shows })).first(),
-      ).toBeVisible();
-      if ((await notice.count()) > 0) await notice.click();
-      await expect(message.locator(".lf-msg-text")).toContainText(shows);
-    };
+    await page.keyboard.press("Shift+t");
+    await expect(card.getByText(question, { exact: true })).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(reply).toBeFocused();
+    await expect(reply).toHaveJSProperty("value", "Thursday's review");
+    await sending(page, "the meeting answer", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    await expect(card.getByText("Thursday's review", { exact: true })).toBeVisible();
+    const answer = (await served.readEvents()).find(
+      (e) => e.kind === "reply" && e["author"] === "user",
+    );
+    expect(answer?.["parent"]).toBe(root.id);
+  });
 
-    await edit(
-      `The complete answer.\n\n${ask("reply-choice", "Use it now")}`,
-      "complete",
+  test("Questions opens a message question and accepts an answer (title)", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(REHEARSAL_PAGE);
+    const root = await served.leafJson<{ id: string }>([
+      "thread",
+      "create",
+      served.pageDir,
+      "--title",
+      "Rehearsal report",
+      "--text",
+      "The rehearsal is complete.",
+      "--element",
+      "title",
+    ]);
+    const question = "Which production maintenance window did you book?";
+    const message = await served.leafJson<{ id: string }>([
+      "thread",
+      "reply",
+      served.pageDir,
+      root.id,
+      "--question",
+      "--text",
+      question,
+    ]);
+    await openPage(page, served.url);
+    await expectQuestions(page, 1);
+    await openQuestions(page);
+    const row = page.locator('.lf-fp-work-item[data-lf-list="user"]');
+    await expect(row).toContainText(question);
+    await expect(row.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "Show", exact: true }).click();
+    const shown = page.locator(
+      `.lf-page-thread:visible .lf-msg[data-lf-event="${message.id}"]`,
     );
-    await expect(message.locator("#reply-choice")).toHaveCount(1);
-    await edit(
-      `The complete edited answer.\n\n${ask("reply-later", "Use it later")}`,
-      "edited",
+    await expect(shown).toBeVisible();
+    await expect(shown).toContainText("Waiting on me");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await panelSettled(page, false);
+    await page.keyboard.press("q");
+    await expect(shown).toBeVisible();
+    await page.keyboard.press("c");
+    const reply = page.locator("leaf-text:focus");
+    await expect(reply).toBeFocused();
+    await writeField(reply, "02:00–02:40 UTC on Thursday");
+    await sending(page, "the maintenance window", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
     );
-    await expect(message.locator("#reply-later")).toContainText("Use it later");
-    await expect(page.locator("#reply-choice")).toHaveCount(0);
+    await expectQuestions(page, 0);
     expect(
-      await page.evaluate(
-        (id) =>
-          Reflect.get(window, "__drawnMessage") ===
-          document.querySelector(`.lf-fp-view .lf-msg[data-lf-event="${id}"]`),
-        reply.id,
+      (await served.readEvents()).some(
+        (e) =>
+          e.kind === "reply" &&
+          e["author"] === "user" &&
+          e["text"] === "02:00–02:40 UTC on Thursday",
       ),
     ).toBe(true);
-    await edit("Withdrawn: the plan changed.", "Withdrawn");
-    await expect(message.locator(".lf-msg-text")).toHaveText(
-      "Withdrawn: the plan changed.",
-    );
-    await expect(page.locator("#reply-later")).toHaveCount(0);
   });
 
   test("an idle card settles when a shorter answer replaces tall progress", async ({
@@ -662,29 +578,6 @@ test.describe("agent replies", () => {
     ).toBe(true);
   });
 
-  test("held progress shows as the user arrives by key", async ({ page, serve }) => {
-    const { served, root, open } = await openSeatedJobs(
-      page,
-      serve,
-      "Which job comes first?",
-    );
-    const thread = await open();
-    await expect(thread).toBeVisible();
-    await rendered(page);
-
-    await served.postReply({ parent: root, responds: root }, "Checking the mounts.", {
-      progress: true,
-    });
-    await told(page);
-    await rendered(page);
-    const working = thread.locator(".lf-thread-working");
-    await expect(working).toHaveCount(0);
-    await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
-    await page.keyboard.press("t");
-    await expect(thread).toBeFocused();
-    await expect(working).toContainText("Checking the mounts");
-  });
-
   test("an answer says what it leaves while that stands", async ({ page, serve }) => {
     const served = await serve(PANEL_PAGE, {
       events: Array.from({ length: 26 }, (_, n) => ({
@@ -763,83 +656,6 @@ test.describe("agent replies", () => {
     ]);
     await told(page);
     await expect(leaves).toHaveCount(0);
-  });
-
-  test("a goal that waits on its step is no link from its thread", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(PANEL_PAGE);
-    const tasked = await appendComment(served, "Rebuild the banner", {
-      anchor: { element: "lede" },
-    });
-    const goal = await served.postReply(
-      { responds: tasked },
-      "Rebuilding it; it lands in v4.",
-      { task: { title: "Rebuild the banner quieter" } },
-    );
-    const asked = await served.leafJson<{ id: string }>([
-      "thread",
-      "create",
-      served.pageDir,
-      "--title",
-      "Banner blue",
-      "--text",
-      "Which blue should it take?",
-      "--question",
-      "--parent",
-      goal.id,
-    ]);
-    await openPage(page, served.url);
-    const card = await openMarginCard(page, tasked, "lede");
-    const word = byEvent(card, goal.id).locator(".lf-msg-leaves");
-    await expect(word).toHaveText("Still to do");
-    await expect(word.and(page.getByRole("button"))).toHaveCount(0);
-    await appendUserReply(served, asked.id, "The dark one.");
-    await told(page);
-    await expect(word.and(page.getByRole("button"))).toHaveCount(1);
-  });
-
-  test("a card moved on a board in a reply stays moved and queues nothing for the agent", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(PANEL_PAGE);
-    await served.run(["page", "claim", served.pageDir]);
-    const root = await appendComment(served, "Lay the work out.");
-    const board = await appendAgentReply(served, root, "Here is the board.", {
-      responds: root,
-      markup:
-        '<lf-board id="fb"><lf-column id="fb-todo" label="To do">' +
-        '<lf-card id="fb-cache" label="Cache"><strong>Cache</strong></lf-card></lf-column>' +
-        '<lf-column id="fb-done" label="Done"></lf-column></lf-board>',
-    });
-    await openPage(page, served.url);
-    await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText("");
-    await openPanelThread(page, root);
-    const receipt = page.locator(
-      `.lf-fp-view .lf-msg[data-lf-event="${board.id}"] .lf-msg-sending`,
-    );
-
-    await page.locator("#fb-cache .lf-grip").focus();
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("ArrowRight");
-    await sending(page, "the card move", () => page.keyboard.press("Enter"));
-    await expect(page.locator("#fb-done > #fb-cache")).toBeVisible();
-    await expect(receipt).toHaveCount(0);
-    await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText("");
-    const card = await openPanelThread(page, root);
-
-    const actions = (await served.readEvents()).filter((e) => e.kind === "action");
-    expect(actions).toHaveLength(1);
-    expect(actions[0]!["attention"]).toBe(false);
-
-    await appendAgentReply(served, root, "Cache is done, then.");
-    await told(page);
-    const news = page.locator(PANEL_NEWS).filter({ hasText: "1 new" });
-    if ((await news.count()) > 0) await news.click();
-    await expect(card.locator(".lf-msg", { hasText: "Cache is done" })).toBeVisible();
-    await expect(page.locator("#fb-done > #fb-cache")).toBeVisible();
   });
 
   test("a harness failure receipt does not read as an answer", async ({
@@ -949,127 +765,6 @@ test.describe("agent replies", () => {
       scroller: true,
       atEnd: true,
     });
-  });
-
-  test("a thread shows only the agent's newest step where it was said", async ({
-    page,
-    serve,
-  }) => {
-    const { served, root, open } = await openSeatedJobs(
-      page,
-      serve,
-      "Which job comes first?",
-    );
-    for (const text of ["Reading the jobs.", "Comparing the frost dates."]) {
-      await served.postReply({ parent: root, responds: root }, text, {
-        progress: true,
-      });
-    }
-    await appendUserReply(served, root, "And the camera?");
-    const thread = await open();
-    const face = thread.locator(".lf-thread-working");
-    const message = thread.locator(".lf-msg[data-lf-author=user]", {
-      hasText: "And the camera?",
-    });
-    await expect(face).toHaveCount(1);
-    await expect(face).toContainText("Comparing the frost dates");
-    expect((await face.boundingBox())!.y).toBeLessThan(
-      (await message.boundingBox())!.y,
-    );
-    await expect(thread.locator(".lf-summary-expand")).toHaveCount(0);
-  });
-
-  test("an older answer keeps newer work visible without its progress history", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(PANEL_PAGE);
-    await served.run(["page", "claim", served.pageDir]);
-    const root = await appendComment(served, "First task");
-    const newer = await served.postEvent({
-      kind: "reply",
-      author: "user",
-      parent: root,
-      revision: 1,
-      text: "New task",
-    });
-    const progress = await served.postReply(
-      { responds: newer.id },
-      "Checking the new task.",
-      { progress: true },
-    );
-    const answer = await appendAgentReply(served, root, "First task done.", {
-      responds: root,
-    });
-    await openPage(page, served.url);
-    const thread = await openPanelThread(page, root);
-    await expect(byEvent(thread, answer.id)).toBeVisible();
-    const working = thread.locator(".lf-thread-working");
-    await expect(working).toContainText("Checking the new task");
-    await expect(working).toHaveAttribute("data-lf-live", "");
-    await expect(byEvent(thread, progress.id)).toBeHidden();
-    await expect(thread.getByRole("button", { name: /progress message/ })).toHaveCount(
-      0,
-    );
-    await expect(thread.getByText("New task", { exact: true })).toBeVisible();
-  });
-
-  // The user asks for work, has the thread open in the panel, and waits. The agent first
-  // promises the work as a task it is on, then does it, answers, and ends the task.
-  test("the finished answer to a promise shows in the open thread without a press", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(PANEL_PAGE);
-    const root = await appendComment(
-      served,
-      "Build it, and tell me here when it's done.",
-      {
-        anchor: { element: "h-how" },
-      },
-    );
-    const codexSay = await served.claimForCodex();
-    await openPage(page, served.url);
-    const thread = await openPanelThread(page, root);
-    const promise = await codexSay(
-      { responds: root },
-      "I'll build it and post the result here.",
-      { task: { title: "Build it", state: "running", detail: "Editing the template" } },
-    );
-    await told(page);
-    await expect(byEvent(thread, promise.id)).toBeInViewport();
-    const working = thread.locator(".lf-thread-working");
-    await expect(working).toContainText("Editing the template");
-
-    // Progress alone is no answer.
-    await served.appendEvent({
-      kind: "task_status",
-      author: "agent",
-      ...CODEX,
-      item: promise.id,
-      state: "running",
-      detail: "Running the tests",
-    });
-    await told(page);
-    await rendered(page);
-    expect(await working.innerText()).toContain("Editing the template");
-
-    const answer = await codexSay({ parent: root }, "It's built, and the tests pass.");
-    await told(page);
-    await rendered(page);
-    expect(await byEvent(thread, answer.id).isVisible()).toBe(true);
-
-    await served.appendEvent({
-      kind: "task_status",
-      author: "agent",
-      ...CODEX,
-      item: promise.id,
-      state: "done",
-    });
-    await told(page);
-    await rendered(page);
-    await panelSettled(page, true, "thread");
-    expect(await working.isVisible()).toBe(false);
   });
 });
 

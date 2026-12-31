@@ -646,7 +646,7 @@ export const pressRoleRule = {
             textOf(args[0]) === "role" &&
             textOf(args[1]) === "button"
               ? unwrap(node.callee.object)
-              : ["keeps", "keepsAttribute"].includes(name) &&
+              : name === "setAttrIfChanged" &&
                   textOf(args[1]) === "role" &&
                   textOf(args[2]) === "button"
                 ? unwrap(args[0])
@@ -1563,7 +1563,10 @@ export const noLiteralTimeoutsRule = {
 // entries) or written in untyped JS (`tests/*.js`, `dev/scripts/*.js`) names nothing of
 // the runtime, since nothing type-checks a name there (`dev/in_page/AGENTS.md`).
 
-const RUNTIME_GLOBALS = "browser/types/runtime-globals.ts";
+const RUNTIME_GLOBALS = [
+  "browser/types/runtime-globals.ts",
+  "browser/types/public-globals.ts",
+];
 // Playwright's calls that run a script, given as text or as a function, in the page.
 const PAGE_SCRIPT_CALLS = new Set([
   "evaluate",
@@ -1577,13 +1580,14 @@ const MODULE_FILE_RE = /\.m?js$/;
 
 /**
  * What page code written as text names of the runtime: an import of a runtime module or
- * a render probe by its served path, or a name `runtime-globals.ts` declares, which is a
- * property Leaf hangs on a page's globals or elements (`lf…`) or an event it dispatches.
+ * a render probe by its served path, or a name `runtime-globals.ts` or `public-globals.ts`
+ * declares, which is a property Leaf hangs on a page's globals or elements (`lf…`) or an
+ * event it dispatches.
  */
-function runtimeReach(declarations) {
+function runtimeReach(files) {
   const properties = new Set();
   const events = new Set();
-  new Visitor({
+  const visitor = new Visitor({
     TSInterfaceDeclaration({ id, body }) {
       const isEventMap = /^(?:Window|Document)EventMap$/.test(id.name);
       for (const member of body.body) {
@@ -1596,9 +1600,14 @@ function runtimeReach(declarations) {
         }
       }
     },
-  }).visit(parseSync(RUNTIME_GLOBALS, declarations).program);
+  });
+  for (const [name, declarations] of files) {
+    visitor.visit(parseSync(name, declarations).program);
+  }
   if (properties.size === 0 || events.size === 0) {
-    throw new Error(`${RUNTIME_GLOBALS} declares no lf property or no event`);
+    throw new Error(
+      `${RUNTIME_GLOBALS.join(", ")} declares no lf property or no event`,
+    );
   }
   const regex = new RegExp(
     `(?:import\\s*\\(\\s*(?:new URL\\(\\s*)?["'\`]|(?:from|import)\\s*["'])/(?:runtime|probes)/` +
@@ -1612,7 +1621,10 @@ function runtimeReach(declarations) {
 let cachedReach = null;
 const getRuntimeReach = () =>
   (cachedReach ??= runtimeReach(
-    fs.readFileSync(path.join(REPO_ROOT, RUNTIME_GLOBALS), "utf8"),
+    RUNTIME_GLOBALS.map((name) => [
+      name,
+      fs.readFileSync(path.join(REPO_ROOT, name), "utf8"),
+    ]),
   ));
 
 const runtimeReachMessage = (name) =>

@@ -29,18 +29,18 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Busy,
   itemMarks,
   defineWidget,
   Draft,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
+  Tell,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
@@ -48,7 +48,7 @@ import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
   barWords,
@@ -409,7 +409,7 @@ const outgoing = (all) =>
 // ---- What is recorded ----------------------------------------------------------------
 
 const record = (verb, detail, brief, attempt) =>
-  RecordAction.make({ verb, detail, summary: brief, attempt }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: brief, attempt });
 
 const bare = ({ start: _, end: __, why: ___, ...item }) => item;
 function planned($, items) {
@@ -986,8 +986,25 @@ const WriteButton = Html.ref("lf-rehearsal/WriteButton", "button");
 const HandButton = Html.ref("lf-rehearsal/HandButton", "button");
 const BlockRef = Html.ref("lf-rehearsal/Block", "button");
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const REHEARSAL_KEPT = {
+  chosen: Kept.atom({
+    key: "chosen",
+    schema: Schema.UndefinedOr(Stretch),
+    defaultValue: () => undefined,
+  }),
+  notes: Kept.atom({
+    key: "notes",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({
+        notes: Schema.Record(Schema.String, Schema.String),
+        writing: Schema.Boolean,
+      }),
+    ),
+    defaultValue: () => undefined,
+  }),
+};
+
+const keep = ($, name, value) => REHEARSAL_KEPT[name].set($.props, value);
 
 const barsSing = ({ singing }) => Boolean(singing) && singing !== "notes";
 const noted = ({ notes }, key, text) => {
@@ -1051,20 +1068,26 @@ const placeForNew = (items) =>
 
 const Rehearsal = Html.component({
   name: "lf-rehearsal",
-  props: Schema.Struct({ ...widgetProps, evening: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    evening: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    chosen: { provider: REHEARSAL_KEPT.chosen, select: (_model, props) => props },
+    notes: { provider: REHEARSAL_KEPT.notes, select: (_model, props) => props },
     spoken: { provider: Spoken, select: () => "page" },
     markDraft: {
       provider: Draft,
       select: (_model, props) => ({ id: props.id ?? "", verb: "mark" }),
     },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1077,8 +1100,8 @@ const Rehearsal = Html.component({
       take: 0,
       turns: [],
       narrow: false,
-      chosen: $.props.kept?.chosen ?? { piece: "lift", from: 23, to: 24 },
-      anchor: $.props.kept?.chosen?.from ?? 23,
+      chosen: { piece: "lift", from: 23, to: 24 },
+      anchor: 23,
       item: null,
       minutes: null,
       mark: null,
@@ -1103,19 +1126,21 @@ const Rehearsal = Html.component({
     }).run(ReadBook.make()),
   update: {
     Read: ($, { book }) => {
-      const kept = $.model.chosen;
+      const kept = $.reads.chosen ?? $.model.chosen;
       // Words she hadn't finished are still with the bars she was writing on, and the box is
       // open if she had it open.
-      const { notes: held = {}, writing = false } = $.props.kept?.notes ?? {};
+      const { notes: held = {}, writing = false } = $.reads.notes ?? {};
       const drafted = $.reads.markDraft;
       const notes =
         drafted?.text && drafted.payload?.at
           ? { [drafted.payload.at]: drafted.text, ...held }
           : held;
       const known = book[kept.piece] && kept.to <= lastBar(book[kept.piece]);
+      const chosen = known ? kept : { piece: Object.keys(book)[0], from: 1, to: 1 };
       const next = $.evolve({
         book: () => book,
-        chosen: known ? kept : { piece: Object.keys(book)[0], from: 1, to: 1 },
+        chosen,
+        anchor: chosen.from,
         item: known
           ? (matching(readingOf($.props, $.model).items, kept)?.id ?? null)
           : null,
@@ -1130,7 +1155,7 @@ const Rehearsal = Html.component({
     Drew: ($, { layout, drawings }) => {
       const next = $.evolve({ drawings: { ...$.model.drawings, [layout]: drawings } });
       const { narrow, chosen } = $.model;
-      const opening = !Object.keys($.model.drawings).length && !$.props.kept?.chosen;
+      const opening = !Object.keys($.model.drawings).length && !$.reads.chosen;
       // A phone shows a few bars at a time, so it opens on the ones that went wrong.
       return narrow && opening
         ? next.run(Show.make({ id: barId(chosen.piece, chosen.from), opening }))
@@ -1261,8 +1286,7 @@ const Rehearsal = Html.component({
         Show.make({ id: barId(mark.piece, from) }),
       );
     },
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Rubbed: ($, { id, rubbed }) =>
       $.run(
         markRecord(
@@ -1644,7 +1668,7 @@ const Rehearsal = Html.component({
       const last = $.model.turns.at(-1);
       if (!last) return $;
       return $.evolve({ turns: $.model.turns.slice(0, -1) }).run(
-        UndoAction.make(last).pipe(Command.asNoop),
+        UndoAction.make(last),
         ShowLetter.make({ to: last.unit ?? "" }),
       );
     },
@@ -1712,15 +1736,20 @@ const Rehearsal = Html.component({
   view: (h, model) => {
     const data = dataOf(h.props);
     if (!data || !model.book)
-      return drawRoot(h, (root) =>
-        root.children(h.div.key("scores").class("scores").children(Busy(h, {}))),
+      return renderHost(h, (root) =>
+        root.children(
+          h.div
+            .key("scores")
+            .class("scores")
+            .children(Tell(h, { props: { busy: true } })),
+        ),
       );
     const reading = readingOf(h.props, model);
     return withKeys(
       h,
       { title: "While they sing", at: "host", rows: stopKeys(model) },
       () =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .class(
               `${model.tapped ? "tapped " : ""}${model.sheet ? `raised raised-${model.sheet}` : ""}${model.week === null ? "" : " past"}`,
@@ -1733,7 +1762,9 @@ const Rehearsal = Html.component({
                 .class("scores")
                 .onMount(Measure())
                 .children(
-                  model.drawings[layoutOf(model)] ? null : Busy(h, {}),
+                  model.drawings[layoutOf(model)]
+                    ? null
+                    : Tell(h, { props: { busy: true } }),
                   data.pieces.map((piece) => sheet(h, model, reading, piece)),
                 ),
               side(h, model, reading),
@@ -1796,7 +1827,7 @@ const leaf = (h, seat) =>
     .children(
       (h.props.children ?? [])
         .filter((child) => child.attrs?.class === seat)
-        .map((child) => drawSource(h, child)),
+        .map((child) => renderSource(h, child)),
     );
 const press = (h, words, message) =>
   h.button.attr("type", "button").on("click", message).children(words);
@@ -3751,6 +3782,4 @@ function post(h, model, reading) {
     );
 }
 
-export default defineWidget("lf-rehearsal", Rehearsal, {
-  kept: ["chosen", "notes"],
-});
+export default defineWidget("lf-rehearsal", Rehearsal);

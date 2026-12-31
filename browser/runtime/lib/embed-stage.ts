@@ -15,7 +15,7 @@
  *   each frame keeping its latest (`focus`) and hearing it as it loads, and
  *   Firefox-safe `focusActive` (deferring into a macrotask when a `keydown` task blocks
  *   cross-origin `iframe.focus()`). */
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 
 // The pages a host keeps loaded, the shown one included, so returning to one shows it at
 // once rather than loading it again. A hidden page holds its freshness stream, which asks
@@ -165,9 +165,9 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
     activeKey = nextActiveKey;
     for (const [entryKey, item] of entries) {
       const isActive = entryKey === nextActiveKey;
-      keeps(item.iframe, "data-lf-active", isActive ? "1" : null);
-      keeps(item.iframe, "inert", isActive ? null : "");
-      keeps(item.iframe, "aria-hidden", isActive ? null : "true");
+      setAttrIfChanged(item.iframe, "data-lf-active", isActive ? "1" : null);
+      setAttrIfChanged(item.iframe, "inert", isActive ? null : "");
+      setAttrIfChanged(item.iframe, "aria-hidden", isActive ? null : "true");
       if (isActive !== (entryKey === lastActiveKey)) sendShown(item);
     }
 

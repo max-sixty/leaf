@@ -41,8 +41,8 @@ import { StateApplication } from "./host/state-application.js";
 import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
-import { sayLeftDraft } from "./panel/left-drafts.js";
-import { refuseData, seatLayer } from "./host/widget-seat.js";
+import { announceSavedDraft } from "./panel/saved-drafts.js";
+import { refuseData, widgetHostLayer } from "./host/widget-host.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
 import { ThreadWalk } from "./panel/thread-walk.js";
@@ -91,7 +91,7 @@ import {
   boxField,
   boxOnWidget,
   CommentBox,
-  commentSeatAtom,
+  commentOfferAtom,
 } from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionCommand } from "./annotations/composing/capture.js";
@@ -128,7 +128,7 @@ import {
 import { type MarginChrome, noMarginChrome } from "./annotations/margin-chrome.js";
 import { Margin } from "./annotations/overlay.js";
 import { hiddenIconLayer } from "./readings/authored-tree.js";
-import type { IconFeature } from "./readings/seat.js";
+import type { IconFeature } from "./readings/widget-host-feature.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { PanelBox } from "./panel/box-motion.js";
@@ -190,7 +190,7 @@ const readActiveComposition = (
 ): ActiveComposition | null => {
   const anchor = boxDraftOnPage(get)?.anchor;
   if (!anchor) return null;
-  const seat = get(commentSeatAtom);
+  const seat = get(commentOfferAtom);
   const pending = pendingPlacement(get);
   if (
     region !== undefined &&
@@ -309,7 +309,7 @@ const trafficWatchLayer = Layer.effectDiscard(
 );
 // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
 // until the page has drawn the answer, so no place of the thread takes the gesture's
-// own logged words for news to hold back (records/thread/held-news.js). Every surface
+// own logged words for news to hold back (records/thread/deferred-updates.js). Every surface
 // draws a reading before the frame that shows it, a card measuring what it drew a
 // flush after drawing it (records/thread/card.js, `Measured`) and a package's reader
 // painting its parts after the document's root has drawn, so the gesture leaves with
@@ -438,7 +438,7 @@ export function applicationLayer({
         },
       });
       // The outlet the open box stands in, by the id its element wears.
-      declareOutletSide((get) => get(commentSeatAtom)?.outlet ?? null);
+      declareOutletSide((get) => get(commentOfferAtom)?.outlet ?? null);
       const floatingPanel = yield* createPanel.pipe(
         Effect.provideService(ThreadActions, threadActions),
       );
@@ -498,7 +498,11 @@ export function applicationLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }),
           versionsShown: (get) => panel.shows("versions", get),
-          sayLeftDraft: sayLeftDraft(panel, modes, writingResume.resumeDraft),
+          announceSavedDraft: announceSavedDraft(
+            panel,
+            modes,
+            writingResume.resumeDraft,
+          ),
         }),
         openThreadLayer,
         pressMapItemLayer,
@@ -567,11 +571,11 @@ export function applicationLayer({
       // Commands run on the Scheduler of the context its Layer is built in, rather than
       // of the root that draws it, so the views are built on Effect UI's sync Scheduler,
       // as the root draws: a seat holds its region from the flush that first draws it
-      // (host/widget-seat.js, `makeSeatLayer`), and what the user types in a field
+      // (host/widget-host.js, `makeWidgetHostLayer`), and what the user types in a field
       // reaches its draft in the task they type in. The owners keep the document's async
       // Scheduler (base/effect-runtime.js).
       return Layer.mergeAll(marginChrome, floatingPanel.features.panel, icon).pipe(
-        Layer.provideMerge(seatLayer),
+        Layer.provideMerge(widgetHostLayer),
         Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
         Layer.provideMerge(heard),
       );

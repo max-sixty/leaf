@@ -40,13 +40,13 @@ import { isPageModeActive } from "../../dom/page-modes.js";
 import { pressHeld, pressing } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { keepsOnOne } from "../../lib/keeps.js";
+import { trackSingleAttr } from "../../lib/dom-diff.js";
 import { watchModifier } from "../../lib/keys.js";
 import { under } from "../../lib/composed-tree.js";
 import { closestAcross, innermostAt } from "../../shared/shadow-tree.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
-import { pointInto } from "../../readings/pointed-place.js";
+import { pointInto } from "../../readings/anchor-line.js";
 import {
   type AimPlacement,
   aimPlacement,
@@ -194,8 +194,8 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         };
       }).pipe(Atom.withEquality(Equal.equals));
 
-      const paintHand = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.overItem);
-      const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
+      const paintHand = trackSingleAttr(RUNTIME_PAINT_ATTRIBUTE.overItem);
+      const paintCrosshair = trackSingleAttr(RUNTIME_PAINT_ATTRIBUTE.crosshair);
       yield* registered(() =>
         registry.subscribe(
           pointed,

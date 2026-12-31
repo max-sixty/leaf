@@ -1,13 +1,13 @@
 // The merge film's frame decorates an authored list whose step descriptions can take
 // comments. The step buttons invoke the film's --seek command. Pressing another part
 // of the row activates the same button. The view renders the authored list declaratively
-// via `drawSource`, stamping step state, active marker, and caption slot directly.
+// via `renderSource`, stamping step state, active marker, and caption slot directly.
 
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -56,7 +56,7 @@ const hasClass = (cls, name) => cls.split(/\s+/).includes(name);
 
 function drawStepRow(h, row, frame) {
   const key = stepKeyOf(row);
-  if (key === null) return drawSource(h, row);
+  if (key === null) return renderSource(h, row);
   const now = key === frame?.chapter;
   const state = frame?.status[key] ?? "run";
   // The row already names the step. Show the rest of the caption only where it says
@@ -64,7 +64,7 @@ function drawStepRow(h, row, frame) {
   const telling = key === "setup" || key === "end" || state !== "run";
   const caption =
     frame && now && telling ? frame.caption.replace(/^\d · [^—]+— /, "") : "";
-  return drawSource(h, row, {
+  return renderSource(h, row, {
     attrs: {
       "data-state": state,
       "data-now": now ? "" : null,
@@ -72,18 +72,18 @@ function drawStepRow(h, row, frame) {
     children: row.children.map((child) => {
       if (typeof child === "string") return child;
       if (child.tag === "h3") {
-        return drawSource(h, child, {
+        return renderSource(h, child, {
           children: child.children.map((inner) =>
             typeof inner !== "string" && inner.tag === "button"
-              ? drawSource(h, inner, {
+              ? renderSource(h, inner, {
                   attrs: { disabled: state === "unreached" ? "" : null },
                 })
-              : drawSource(h, inner),
+              : renderSource(h, inner),
           ),
         });
       }
       if (child.tag === "p" && hasClass(child.attrs.class ?? "", "this-run")) {
-        return drawSource(h, child, {
+        return renderSource(h, child, {
           attrs: {
             "data-lf-gen": "1",
             "data-lf-said": "",
@@ -92,7 +92,7 @@ function drawStepRow(h, row, frame) {
           children: caption,
         });
       }
-      return drawSource(h, child);
+      return renderSource(h, child);
     }),
   });
 }
@@ -110,19 +110,19 @@ const MergeSteps = Html.component({
   update: {},
   view: (h) => {
     const frame = h.props.frame?.value ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(ClickStepRow()).children(
         (h.props.children ?? []).map((child) => {
           if (typeof child !== "string" && child.tag === "ol") {
-            return drawSource(h, child, {
+            return renderSource(h, child, {
               children: child.children.map((item) =>
                 typeof item !== "string" && item.tag === "li"
                   ? drawStepRow(h, item, frame)
-                  : drawSource(h, item),
+                  : renderSource(h, item),
               ),
             });
           }
-          return drawSource(h, child);
+          return renderSource(h, child);
         }),
       ),
     );

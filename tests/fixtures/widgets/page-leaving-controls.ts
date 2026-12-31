@@ -2,7 +2,7 @@
  * submit handler, which its Enter and Go submit, and a Back button that goes back in
  * history, which asks the server for nothing. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const Leaving = Html.component({
   name: "Leaving",
@@ -13,7 +13,7 @@ const Leaving = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.form.children(

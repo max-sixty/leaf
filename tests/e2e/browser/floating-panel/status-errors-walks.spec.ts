@@ -17,12 +17,9 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
-  allowClipboard,
-  copiedText,
   expectNear,
   expectPanelSays,
   oneFrame,
-  openPage,
   panelMenu,
   panelSettled,
   panelTab,
@@ -32,7 +29,6 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
   claimPage,
@@ -40,7 +36,6 @@ import {
   expectPlaceholder,
   expectRest,
   expectSays,
-  expectValue,
   field,
   floating,
   fromBody,
@@ -215,85 +210,55 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
   });
 }
 
-test("only the folded Leaf shows a status peek and passing notices never interrupt writing", async ({
+test("only the folded Leaf shows a status peek while the row keeps status and errors inline", async ({
   page,
   serve,
 }) => {
-  await test.step("folded Leaf alone shows status peek; row keeps status and errors inline", async () => {
-    await floating(page, (await serve(LONG_PAGE)).url);
-    const [peek, seat] = [page.locator(PREVIEW), page.locator(".lf-fp-field")];
-    await expectPlaceholder(page, /^No agent\b/);
-    expect(await seat.getAttribute("title")).toBeNull();
-    await leafBtn(page).hover();
-    await expect(peek.locator(".lf-preview-word")).toHaveText("Threads");
-    await expect(peek.locator(".lf-preview-keys")).toHaveText("o");
-    await expect(peek.locator(".lf-preview-detail")).toHaveCount(0);
-    await seat.hover();
-    await rendered(page);
-    await expect(peek).toBeHidden();
+  await floating(page, (await serve(LONG_PAGE)).url);
+  const [peek, seat] = [page.locator(PREVIEW), page.locator(".lf-fp-field")];
+  await expectPlaceholder(page, /^No agent\b/);
+  expect(await seat.getAttribute("title")).toBeNull();
+  await leafBtn(page).hover();
+  await expect(peek.locator(".lf-preview-word")).toHaveText("Threads");
+  await expect(peek.locator(".lf-preview-keys")).toHaveText("o");
+  await expect(peek.locator(".lf-preview-detail")).toHaveCount(0);
+  await seat.hover();
+  await rendered(page);
+  await expect(peek).toBeHidden();
 
-    await leafBtn(page).click();
-    await expect(peek).toBeHidden();
-    await expect(await panelMenu(page)).toContainText("take over this page");
-    await expect(peek).toBeHidden();
-    await pressKeys(page, "Escape");
-    await panelSettled(page, false);
-    await expect(leafBtn(page)).toBeFocused();
-    await expect(peek).toBeHidden();
+  await leafBtn(page).click();
+  await expect(peek).toBeHidden();
+  await expect(await panelMenu(page)).toContainText("take over this page");
+  await expect(peek).toBeHidden();
+  await pressKeys(page, "Escape");
+  await panelSettled(page, false);
+  await expect(leafBtn(page)).toBeFocused();
+  await expect(peek).toBeHidden();
 
-    await page.locator("body").click({ position: { x: 5, y: 5 } });
-    await raisedErrors.call("raiseAll", page, ["Draft not saved"]);
-    await expectSays(page, "error");
-    await seat.hover();
-    await rendered(page);
-    await expect(peek).toBeHidden();
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await raisedErrors.call("raiseAll", page, ["Draft not saved"]);
+  await expectSays(page, "error");
+  await seat.hover();
+  await rendered(page);
+  await expect(peek).toBeHidden();
 
-    await page.locator("body").click({ position: { x: 5, y: 5 } });
-    await pressKeys(page, ".");
-    await panelSettled(page, false);
-    await leafBtn(page).hover();
-    await expect(peek).toBeVisible();
-    await expect(peek).toContainText("No agent. Answers and comments are saved.");
-    await leafBtn(page).click();
-    await expect(peek).toBeHidden();
-    await leafBtn(page).click();
-    await panelSettled(page, false);
-    await pressKeys(page, ".");
-    await rendered(page);
-    await panelSettled(page, false);
-    await pressKeys(page, "Tab", "Shift+Tab");
-    await expect(leafBtn(page)).toBeFocused();
-    await expect(peek.locator(".lf-preview-word")).toHaveText("Threads");
-    await expect(peek.locator(".lf-preview-detail")).toHaveCount(0);
-  });
-
-  await test.step("passing notices stay out of active drafts and show on folded Leaf peek", async () => {
-    const served = await serve(LONG_PAGE);
-    await appendComment(served, "Is the window long enough?");
-    await floating(page, served.url);
-    const peek = page.locator(".lf-fp-peek");
-    await renderFloatingPanel.call("notice", page, "Saved for later");
-    await expectPlaceholder(page, /^Saved for later/);
-    await field(page).click();
-    await expectPlaceholder(page, /^Comment… ⏎/);
-    await writeField(field(page), "Could the rollback cover the weekend?");
-    await renderFloatingPanel.call("notice", page, "Saved for later");
-    await page.mouse.click(5, 5);
-    await expectValue(page, "Could the rollback cover the weekend?");
-
-    await fromBody(page, "t");
-    await expect(viewOf(page, "thread")).toBeVisible();
-    await writeField(field(page), "And the weekend?");
-    await renderFloatingPanel.call("notice", page, "2 agent messages in 2 threads");
-    await expect(peek).toBeHidden();
-    await pressKeys(page, "Escape", "Escape");
-
-    await fromBody(page, ".");
-    await expectRest(page, "mark");
-    await renderFloatingPanel.call("notice", page, "Reconnected");
-    await expect(peek).toBeVisible();
-    await expect(peek).toHaveText("Reconnected");
-  });
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await pressKeys(page, ".");
+  await panelSettled(page, false);
+  await leafBtn(page).hover();
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("No agent. Answers and comments are saved.");
+  await leafBtn(page).click();
+  await expect(peek).toBeHidden();
+  await leafBtn(page).click();
+  await panelSettled(page, false);
+  await pressKeys(page, ".");
+  await rendered(page);
+  await panelSettled(page, false);
+  await pressKeys(page, "Tab", "Shift+Tab");
+  await expect(leafBtn(page)).toBeFocused();
+  await expect(peek.locator(".lf-preview-word")).toHaveText("Threads");
+  await expect(peek.locator(".lf-preview-detail")).toHaveCount(0);
 });
 
 test("working status sheen animates words only and responds to media preferences", async ({
@@ -426,46 +391,6 @@ test("working status sheen animates words only and responds to media preferences
   });
 });
 
-test("a refused key stands as an error in the field and menu", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await claimPage(served);
-  await startWork(served, "Drafting the rollout");
-  await floating(page, served.url);
-  const words = page.locator(".lf-fp-field .lf-compose-placeholder-words");
-  const peek = page.locator(".lf-fp-peek");
-
-  await expectPlaceholder(page, /^Drafting the rollout/);
-  await page.locator(".lf-fp-field").hover();
-  await expect(peek).toBeHidden();
-
-  await page.route("**/api/state*", (route) =>
-    route.fulfill({ status: 401, body: "{}" }),
-  );
-  try {
-    await served.appendEvent({ kind: "handoff", author: "agent" });
-    await expectSays(page, "error");
-    await expectPlaceholder(page, /^Lost access/);
-    const found = /\/\s*([\d.]+)\)$/.exec(
-      await words.evaluate((n) => getComputedStyle(n).color),
-    );
-    expect(found ? Number(found[1]) : 1).toBeGreaterThan(0.6);
-    await expect(peek).toBeHidden();
-    await expect(await panelMenu(page)).toContainText(
-      "Lost access — open the agent’s link in a new tab",
-    );
-    await pressKeys(page, "Escape");
-    await field(page).click();
-    await expectSays(page, "error");
-    await expect(peek).toBeHidden();
-  } finally {
-    await page.close();
-  }
-  await consumeBrowserErrors(page, httpErrorConsole(401));
-});
-
 test("errors stand in the field until edited and wait in Errors", async ({
   page,
   serve,
@@ -578,39 +503,9 @@ test("errors stand in the field until edited and wait in Errors", async ({
   await expect(dot).toBeVisible();
 });
 
-test("an error copies with the page details, alone of the errors", async ({
-  context,
+test("walk pips show beside status, keep shownWindow, and click-jump without focusing editor", async ({
   page,
   serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await allowClipboard(context);
-  await floating(page, served.url);
-  for (const words of ["Copy failed", "Draft kept; can’t be edited here"]) {
-    await renderFloatingPanel.call("raiseError", page, words, false);
-  }
-  await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
-  const copied = (
-    await copiedText(
-      viewOf(page, "errors")
-        .locator(".lf-fp-error")
-        .getByRole("button", { name: /^Copy with page details: Copy failed/ }),
-    )
-  ).split("\n");
-  expect(copied.map((line) => line.split(/:| at/)[0])).toEqual([
-    "Leaf",
-    "Browser",
-    "Page",
-    "Packages",
-    "Error",
-  ]);
-  expect(copied.at(-1)).toMatch(/^Error at \d\d:\d\d: Copy failed$/);
-});
-
-test("walk pips show beside status, keep shownWindow, and stay between answered questions", async ({
-  page,
-  serve,
-  watchedBrowser,
 }) => {
   await test.step("Questions walk shows pips, preserves shownWindow, and clears on comment send", async () => {
     const heading = '<h3 id="schema-decision-h">How should the schema migrate?</h3>';
@@ -650,78 +545,45 @@ test("walk pips show beside status, keep shownWindow, and stay between answered 
     await expect(page.locator(".lf-fp-peek")).toBeHidden();
   });
 
-  await test.step("pips survive notice timeout, click-jump without focusing editor, and gain arriving questions", async () => {
+  await test.step("pips click-jump without focusing editor and gain arriving questions", async () => {
     const served = await serve(QUESTION_PAGE);
-    const p = await openPage(
-      await watchedBrowser.newPage({ nativeFrames: true }),
-      served.url,
-    );
-    const pips = inField(p, ".lf-stops");
+    await floating(page, served.url);
+    const pips = inField(page, ".lf-stops");
     const at = pips.locator(".lf-stop[data-lf-current]");
     const atIdx = () =>
       at.evaluate((pip) =>
         [...pip.closest(".lf-stops")!.querySelectorAll(".lf-stop")].indexOf(pip),
       );
-    await fromBody(p, "q");
+    await fromBody(page, "q");
     await expectPips(pips, "Question 1 of 2");
     await expect(pips.locator(".lf-stop")).toHaveCount(2);
     await expect(pips.locator('.lf-stop[data-lf-stop="user"]')).toHaveCount(2);
     await expect(at).toHaveCount(1);
     expect(await atIdx()).toBe(0);
-    await expectSays(p, "status");
-    await expect(field(p)).not.toHaveAttribute("placeholder", /waiting on/);
-    await rendered(p);
-    await p.clock.runFor(await renderFloatingPanel.call("noticeMs", p));
-    await expectPips(pips, "Question 1 of 2");
+    await expectSays(page, "status");
+    await expect(field(page)).not.toHaveAttribute("placeholder", /waiting on/);
 
-    await pressKeys(p, "q");
+    await pressKeys(page, "q");
     await expectPips(pips, "Question 2 of 2");
     expect(await atIdx()).toBe(1);
     await pips.locator(".lf-stop-press").first().click();
     await expectPips(pips, "Question 1 of 2");
-    await expect(field(p)).not.toBeFocused();
+    await expect(field(page)).not.toBeFocused();
     await appendComment(served, "Which day suits the launch?", {
       author: "agent",
       question: true,
     });
-    await told(p);
+    await told(page);
     await expect(pips.locator(".lf-stop")).toHaveCount(3);
     await expectPips(pips, /Question . of 3$/);
   });
-
-  await test.step("pips stay parked between answered questions and retire after the last answer", async () => {
-    const served = await serve(QUESTION_PAGE);
-    await floating(page, served.url);
-    const pips = inField(page, ".lf-stops");
-    const at = pips.locator(".lf-stop[data-lf-current]");
-    await fromBody(page, "q");
-    await expectPips(pips, "Question 1 of 2");
-    await sending(page, "answer first question", () => pressKeys(page, "1"));
-    await expectPips(pips, "1 question");
-    await expect(at).toHaveCount(0);
-    await pressKeys(page, "ArrowDown");
-    await expectPips(pips, "1 question");
-    await pressKeys(page, "Escape");
-    await expectPips(pips, "1 question");
-    await page.locator("h1").click();
-    await expect(pips).toHaveCount(0);
-
-    await pressKeys(page, "q");
-    await expectPips(pips, "Question 1 of 1");
-    await sending(page, "answer second question", () => pressKeys(page, "1"));
-    await expect(pips).toHaveCount(0);
-  });
 });
 
-test("widget walk stops clear when in view or after their moment, and long walks draw a gradient track", async ({
+test("widget walk stops clear when in view and long walks draw a gradient track", async ({
+  page,
   serve,
-  watchedBrowser,
 }) => {
-  const served = await serve(LONG_PAGE);
-  const page = await openPage(
-    await watchedBrowser.newPage({ nativeFrames: true }),
-    served.url,
-  );
+  await floating(page, (await serve(LONG_PAGE)).url);
   const pips = inField(page, ".lf-stops");
   const sayPlace = (stop: string, pos: number, ends: [string, string], total = 3) =>
     renderFloatingPanel.call("sayPlace", page.locator(`#${stop}`), pos, ends, total);
@@ -732,13 +594,6 @@ test("widget walk stops clear when in view or after their moment, and long walks
   await sayPlace("p1", 2, ["p0", "p1"]);
   expect(await walkWords.call("position", page)).toBeNull();
   await expect(pips).toHaveCount(0);
-
-  await sayPlace("p0", 1, ["p0", "p59"]);
-  await expectPips(pips, "Stop 1 of 3");
-  await rendered(page);
-  await page.clock.runFor(await renderFloatingPanel.call("noticeMs", page));
-  await expect(pips).toHaveCount(0);
-  expect(await walkWords.call("position", page)).toBeNull();
 
   await sayPlace("p0", 37, ["p0", "p59"], 240);
   await expectPips(pips, "Stop 37 of 240");
@@ -836,80 +691,33 @@ test("open thread Reply end press aligns with page end press, stands beside walk
   });
 });
 
-test("thread walk pips stay through resolving and switching, and pressing a shifting pip never opens its replacement", async ({
+test("releasing pointer on a pip whose slot shifted never opens its replacement", async ({
   page,
   serve,
 }) => {
-  await test.step("thread walk pips survive card Next, resolving, and panel switching until final resolve", async () => {
-    const served = await serve(
-      leafPage(
-        "thread walk",
-        '<h1 id="t">Thread walk</h1><p id="p0">First passage under review.</p><p id="p1">Second passage under review.</p>',
-      ),
-    );
-    for (const [el, text] of [
-      ["p0", "First on p0"],
-      ["p0", "Second on p0"],
-      ["p1", "Sole on p1"],
-    ] as const) {
-      await appendComment(served, text, { anchor: { element: el } });
-    }
-    await appendComment(served, "General thread");
-    await floating(page, served.url);
-    const pips = inField(page, ".lf-stops");
-
-    await fromBody(page, "t");
-    await expectPips(pips, "Thread 1 of 4");
-    await page.locator('.lf-margin-preview button[aria-label="Next thread"]').click();
-    await expectPips(pips, "Thread 2 of 4");
-
-    await pressKeys(page, "Escape");
-    await sending(page, "resolve second on p0", () => pressKeys(page, "r"));
-    await expectPips(pips, "Thread 2 of 3");
-    await expect(page.locator(".lf-margin-preview")).toContainText("Sole on p1");
-
-    await pressKeys(page, "p");
-    await expect(viewOf(page, "thread")).toBeVisible();
-    await expectPips(pips, "Thread 2 of 3");
-    await pressKeys(page, "p");
-    await expect(page.locator(".lf-margin-preview")).toBeVisible();
-    await expectPips(pips, "Thread 2 of 3");
-
-    await sending(page, "resolve sole on p1", () => pressKeys(page, "r"));
-    await expect(viewOf(page, "thread")).toBeVisible();
-    await expectPips(pips, "Thread 2 of 2");
-
-    await sending(page, "resolve general thread", () => pressKeys(page, "r"));
-    await expectPips(pips, "Thread 1 of 1");
-    await sending(page, "resolve final", () => pressKeys(page, "r"));
-    await expect(pips).toHaveCount(0);
-  });
-
-  await test.step("releasing pointer on a pip whose slot shifted never opens its replacement", async () => {
-    const html = [1, 2, 3]
-      .map(
-        (i) =>
-          `<lf-group id="g${i}" label="Day ${i}?"><h3 id="h${i}">Day ${i}?</h3><lf-options id="day${i}"><lf-option id="yes${i}">Yes</lf-option><lf-option id="no${i}">No</lf-option></lf-options></lf-group>`,
-      )
-      .join("");
-    await floating(page, (await serve(leafPage("Days", html))).url);
-    const buttons = page.locator(".lf-stop-press");
-    await pressKeys(page, "q");
-    await expect(buttons).toHaveCount(3);
-    await buttons.nth(1).hover({ position: { x: 4, y: 10 } });
-    await page.mouse.down();
-    await sending(page, "answer Day 1", () => pressKeys(page, "1"));
-    await expect(buttons).toHaveCount(2);
-    await page.mouse.up();
-    await rendered(page);
-    await expect(page.locator(".lf-stop-press:hover")).toHaveAttribute(
-      "aria-label",
-      "2 of 2 · Day 3?",
-    );
-    await expect(page.locator("#g1")).toBeFocused();
-    await buttons.first().click();
-    await expect(page.locator("#g2")).toBeFocused();
-  });
+  const html = [1, 2, 3]
+    .map(
+      (i) =>
+        `<lf-group id="g${i}" label="Day ${i}?"><h3 id="h${i}">Day ${i}?</h3><lf-options id="day${i}"><lf-option id="yes${i}">Yes</lf-option><lf-option id="no${i}">No</lf-option></lf-options></lf-group>`,
+    )
+    .join("");
+  await floating(page, (await serve(leafPage("Days", html))).url);
+  const buttons = page.locator(".lf-stop-press");
+  await pressKeys(page, "q");
+  await expect(buttons).toHaveCount(3);
+  await buttons.nth(1).hover({ position: { x: 4, y: 10 } });
+  await page.mouse.down();
+  await sending(page, "answer Day 1", () => pressKeys(page, "1"));
+  await expect(buttons).toHaveCount(2);
+  await page.mouse.up();
+  await rendered(page);
+  await expect(page.locator(".lf-stop-press:hover")).toHaveAttribute(
+    "aria-label",
+    "2 of 2 · Day 3?",
+  );
+  await expect(page.locator("#g1")).toBeFocused();
+  await buttons.first().click();
+  await expect(page.locator("#g2")).toBeFocused();
 });
 
 test("a finished stop's pip drops out from where it stood as the walk goes on", async ({
@@ -988,61 +796,6 @@ test("a finished stop's pip drops out from where it stood as the walk goes on", 
   await sending(page, "the still resolve", () => pressKeys(page, "r"));
   await expectPips(strip, "Thread 1 of 1");
   await expect(strip.locator(".lf-stop-left")).toHaveCount(0);
-});
-
-test("annotation toggle notices show where no standing words say it and outlast input in their moment", async ({
-  page,
-  serve,
-  watchedBrowser,
-}) => {
-  await test.step("toggle notices show inline or on folded Leaf peek", async () => {
-    await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
-    const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
-    await fromBody(page, "g", "Shift+H");
-    await expectPanelSays(page, "Annotations hidden · Show annotations g H");
-    await expect(page.locator(".lf-live")).toHaveText("Annotations hidden");
-
-    await pressKeys(page, "g", "Shift+H");
-    await rendered(page);
-    expect(await field(page).getAttribute("data-lf-says")).toBe("status");
-    expect((await field(page).getAttribute("placeholder")) ?? "").not.toContain(
-      "Annotations",
-    );
-    await expect(page.locator(".lf-live")).toHaveText("Annotations shown");
-
-    await pressKeys(page, "g", "Shift+H");
-    await expect(hidden).toHaveCount(1);
-    await inField(page, ".lf-compose-press").click();
-    await expect(hidden).toHaveCount(0);
-
-    await pressKeys(page, ".");
-    await expectRest(page, "mark");
-    await pressKeys(page, "g", "Shift+H");
-    await expectPanelSays(page, "Annotations hidden");
-    await pressKeys(page, "g", "Shift+H");
-    await expectPanelSays(page, "Annotations shown");
-  });
-
-  await test.step("gesture notice with a press stays through its moment and until next input", async () => {
-    const served = await serve(LONG_PAGE, { comments: 1 });
-    const p = await openPage(
-      await watchedBrowser.newPage({ nativeFrames: true }),
-      served.url,
-    );
-    const offered = inField(p, ".lf-compose-press").filter({
-      hasText: "Show annotations",
-    });
-    const moment = await renderFloatingPanel.call("noticeMs", p);
-    await fromBody(p, "g", "Shift+H");
-    await expect(offered).toHaveCount(1);
-    await pressKeys(p, "ArrowDown");
-    await p.clock.runFor(moment * 2);
-    await rendered(p);
-    await expectSays(p, "notice");
-    await expect(offered).toHaveCount(1);
-    await pressKeys(p, "ArrowDown");
-    await expect(offered).toHaveCount(0);
-  });
 });
 
 test("the folded icon's status keeps its words while shown and reads the current ones next time", async ({

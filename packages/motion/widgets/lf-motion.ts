@@ -1,7 +1,7 @@
 /* lf-motion: one transport for page-authored illustrations and compared video
  * recordings, drawn by an Effect UI component (runtime/effect-widget.js) in the page's
- * own tree: `<lf-motion>`, which the view draws itself (`drawRoot`), holding a transport
- * above the authored previews it draws via `drawSource`.
+ * own tree: `<lf-motion>`, which the view draws itself (`renderHost`), holding a transport
+ * above the authored previews it draws via `renderSource`.
  *
  * The Model is what the user does with the study: the clock's time, its speed and
  * whether it plays, and what it was told by the page around it (reduced motion, whether
@@ -53,9 +53,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Kept,
   type SourceNode,
   SourceNodes,
@@ -80,7 +80,11 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 // The clock at rest, as the tab keeps it.
 const KeptClock = Schema.Struct({ time: Schema.Number, rate: Schema.Number });
-const decodeClock = Schema.decodeUnknownOption(KeptClock);
+export const MotionKept = Kept.atom({
+  key: "clock",
+  schema: KeptClock,
+  defaultValue: () => ({ time: 0, rate: 1 }),
+});
 
 const MotionClockState = Schema.Struct({
   time: Schema.Number,
@@ -228,17 +232,17 @@ type MotionUpdate = Component.Update<MotionModel, MotionMessage, never, MotionPr
 // Makes `change` to the study, whose clock the tab keeps wherever it comes to rest.
 const setClock = ($: MotionUpdate, change: Partial<MotionModel>) => {
   const next = { ...$.model, ...change };
-  const { id, scope } = $.props;
+  const { id } = $.props;
   const { time, rate, playing } = next;
   return $.set(next).run(
-    ...(id && !playing ? [Kept.set({ id, name: "clock", scope }, { time, rate })] : []),
+    ...(id && !playing ? [MotionKept.set($.props, { time, rate })] : []),
   );
 };
 
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
 // Play binds no key; `?` lists it for the study, and runs it as a click does.
-const motionKeys = (word: string, canPlay: boolean): DrawnKeys<MotionMessage> => ({
+const motionKeys = (word: string, canPlay: boolean): RenderedKeys<MotionMessage> => ({
   title: "In a motion study",
   at: "host",
   rows: [
@@ -439,7 +443,7 @@ export const Motion = Html.component({
 }).make({
   init: ({ props }) => {
     const explicit = explicitDurationOf(props);
-    const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
+    const kept = MotionKept.read(props);
     return {
       time: clampTime(kept?.time ?? 0, explicit ?? 0),
       rate: kept?.rate ?? 1,
@@ -538,7 +542,7 @@ export const Motion = Html.component({
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     const canPlay = playable(model);
     const children = h.props.children ?? NO_CHILDREN;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(MotionRoot)
         .onMount(
@@ -634,7 +638,7 @@ export const Motion = Html.component({
             view: () =>
               contents(
                 h,
-                children.map((node) => drawSource(h, node)),
+                children.map((node) => renderSource(h, node)),
               ),
           }),
         ),
@@ -657,6 +661,4 @@ export const Motion = Html.component({
   ],
 });
 
-export default defineWidget("lf-motion", Motion, {
-  kept: ["clock"],
-});
+export default defineWidget("lf-motion", Motion);

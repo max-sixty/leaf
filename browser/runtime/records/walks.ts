@@ -42,7 +42,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { pressOf } from "../base/field-keys.js";
-import type { WorkingPlace } from "../base/held-place.js";
+import type { SavedPosition } from "../base/saved-position.js";
 import { eventSource } from "../base/pointer.js";
 import {
   createStateAtom,
@@ -56,7 +56,7 @@ import { inChrome } from "../base/ui-marks.js";
 import { watchScrollEnds } from "../dom/arrivals.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { focused, onLocationChange, pressedAt } from "../dom/focus.js";
+import { focused, keysStartAt, onLocationChange } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers, type Step } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
@@ -71,7 +71,7 @@ import {
   renderedOrder,
   renderedUnder,
 } from "../shared/shadow-tree.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
 import { placeOf, questionIn } from "./current-target.js";
@@ -106,7 +106,7 @@ export type WalkOrigin = Readonly<{
 /** The page place the floating panel holds while the user stands in it, with whether
  *  they do. panel/page-place.ts alone writes it. */
 export const pagePlace = createStateAtom<Readonly<{
-  held: WorkingPlace;
+  held: SavedPosition;
   stands: (get: AtomRead) => boolean;
 }> | null>(null);
 const heldPlace = (get: AtomRead) => {
@@ -137,7 +137,7 @@ export const locationAt = (
 });
 
 // Each node the user's place can be read from, nearest first. A control they pressed is
-// one whether or not the browser focused it (dom/focus.ts, `pressedAt`), so Resolve goes
+// one whether or not the browser focused it (dom/focus.ts, `keysStartAt`), so Resolve goes
 // on from its thread in Safari too. A caret in Leaf's chrome or in inert content is one
 // the user has left: a send leaves the caret in a card's reply for a moment after Escape
 // has moved focus out. The panel's hold keeps its node weakly, so the thread comes from
@@ -147,7 +147,7 @@ function* locations(get: AtomRead): Generator<
     thread: string | null;
   }
 > {
-  const at = get(pressedAt) ?? focused(get);
+  const at = get(keysStartAt);
   get(selectionAtom);
   const caret = userCaret()?.element;
   for (const node of [

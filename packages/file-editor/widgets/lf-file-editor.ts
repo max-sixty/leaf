@@ -24,7 +24,7 @@
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
  * Markdown preview, follows their typing once it rests (`heldText`). Both are
- * published through `WidgetOutput` (`filesOf`, `textOf`). A reveal of a
+ * published through `Leaf` (`filesOf`, `textOf`). A reveal of a
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the one open as the page went
@@ -107,18 +107,17 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  Busy,
   defineWidget,
   Draft as LeafDraft,
-  type DrawnKeys,
-  drawRoot,
+  type RenderedKeys,
+  renderHost,
   Focus,
   Kept as KeptInTab,
+  Leaf,
   ReadFile,
   SaveFile,
-  WidgetOutput,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { boundFile, onLocationChange } from "/runtime/widget-api.js";
@@ -126,13 +125,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import {
-  createEditor,
-  followKept,
-  mergeFileText,
-  type KeptFile,
-  type Place,
-} from "./editor.js";
+import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -193,7 +186,7 @@ const Props = Schema.Struct({
   drafts: Schema.optional(Schema.Record(Schema.String, Schema.ObjectKeyword)),
 });
 type Props = typeof Props.Type;
-// A trip to a file, and to a line of it (`WidgetReveal`), and the trip's answer.
+// A trip to a file, and to a line of it (`Leaf`), and the trip's answer.
 const Jump = Schema.Struct({ id: Schema.Number, line: Schema.NullOr(Schema.Number) });
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
@@ -413,7 +406,7 @@ const keptWords = ({ id, writable, drafts }: Props, bindings: readonly string[])
   return found;
 };
 
-const announce = (words: string) => Announce.make({ words }).pipe(Command.asNoop);
+const announce = (words: string) => Announce.make({ words });
 
 export const WaitForFile = Command.make(
   "WaitForFile",
@@ -706,19 +699,18 @@ export const FileEditor = Html.component({
   model: Model,
   message: Msg,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Asked({ id: ask.id, key: ask.key }) : undefined,
       report: (model, props) => ({
-        files: filesOf(model, props),
-        text: textOf(model, props),
+        outputs: {
+          files: filesOf(model, props),
+          text: textOf(model, props),
+        },
+        shown: model.shown,
       }),
-    },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-      report: (model) => model.shown,
     },
   },
 }).make({
@@ -964,6 +956,19 @@ export const FileEditor = Html.component({
   view: (h, model) => draw(h, model, h.props),
 });
 
+const FilePlaceSchema = Schema.Struct({
+  binding: Schema.String,
+  anchor: Schema.Number,
+  head: Schema.Number,
+  from: Schema.Number,
+  by: Schema.Number,
+});
+export const FileEditorPlace = KeptInTab.atom({
+  key: "place",
+  schema: Schema.UndefinedOr(FilePlaceSchema),
+  defaultValue: () => undefined,
+});
+
 const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
@@ -1001,10 +1006,8 @@ const BindEditor = Mount.makeStream(
         // Where the reader was in the file open as the page went away, for the next page to
         // put them back once it has read that file.
         const { id = "", scope } = args;
-        const placeAtom = KeptInTab.family({ id, name: "place", scope });
-        let place = registry.get(placeAtom) as
-          | (Place & { binding: string })
-          | undefined;
+        const placeAtom = FileEditorPlace.family({ id, scope });
+        let place = registry.get(placeAtom);
         const arrive = ({ binding, ready }: typeof args) => {
           if (!ready || place?.binding !== binding) return;
           editor.place = place;
@@ -1146,7 +1149,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   // (`data-lf-said`); the status and the menu are controls.
   // Save stands on the widget and on the editor's text, where it comes before the keys
   // the text claims (`BindEditor`).
-  const fileKeys: DrawnKeys<Msg> = {
+  const fileKeys: RenderedKeys<Msg> = {
     title: "In a file editor",
     at: "host",
     rows: [
@@ -1159,7 +1162,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       },
     ],
   };
-  const menuKeys: DrawnKeys<Msg> = {
+  const menuKeys: RenderedKeys<Msg> = {
     title: "In the file’s conflict menu",
     rows: [
       ...ChoiceKey.literals.map((key, index) => ({
@@ -1197,7 +1200,8 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-address", open.binding)
       .children(
-        model.initialRead === "waiting" && Busy(h, {}),
+        model.initialRead === "waiting" &&
+          Tell(h, { key: "busy", props: { busy: true } }),
         h.div.class("lf-file-editor-head").children(
           h.span
             .class("lf-file-editor-name")
@@ -1338,11 +1342,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   );
 }
 
-const KeptPlace = Schema.Struct({ binding: Schema.String });
-const FileEditorHostProps = Schema.Struct({
-  ...widgetProps,
-  kept: Schema.optional(Schema.Struct({ place: Schema.optional(KeptPlace) })),
-});
+const FileEditorHostProps = Schema.Struct(widgetProps);
 
 type BoundFilesReading = {
   readonly bindings: Props["bindings"];
@@ -1407,13 +1407,17 @@ const FileEditorHost = Component.provide(
           source: props.attrs?.source ?? "",
         }),
       },
+      place: {
+        provider: FileEditorPlace,
+        select: (_model, props) => props,
+      },
     },
   }).make({
     init: () => null,
     update: {},
     view: (h) => {
       const bound = h.reads.bound;
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           FileEditor(h, {
             key: "editor",
@@ -1421,7 +1425,7 @@ const FileEditorHost = Component.provide(
               ...(h.props.id !== undefined && { id: h.props.id }),
               ...(h.props.scope !== undefined && { scope: h.props.scope }),
               bindings: bound.bindings,
-              left: h.props.kept?.place?.binding,
+              left: h.reads.place?.binding,
               labels: bound.labels,
               writable: bound.writable,
               drafts: bound.drafts,
@@ -1434,4 +1438,4 @@ const FileEditorHost = Component.provide(
   [KeepWordsLayer],
 );
 
-export default defineWidget("lf-file-editor", FileEditorHost, { kept: ["place"] });
+export default defineWidget("lf-file-editor", FileEditorHost);

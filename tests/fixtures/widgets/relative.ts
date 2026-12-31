@@ -3,11 +3,11 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 
 const ApplyRelative = Mount.make(
   "test/RelativeApply",
@@ -16,7 +16,7 @@ const ApplyRelative = Mount.make(
     Stream.runForEach(changes, ({ state }) =>
       Effect.sync(() => {
         if (!state) return;
-        keeps(
+        setAttrIfChanged(
           host,
           "count",
           Number(host.getAttribute("count")) + Number(state.step.value),
@@ -35,10 +35,10 @@ const RelativeTally = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .onMount(ApplyRelative({ state: h.props.state }))
-        .children(drawSource(h, h.props.children ?? [])),
+        .children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

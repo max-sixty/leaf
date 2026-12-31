@@ -12,9 +12,10 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import {
   itemMarks,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -28,13 +29,14 @@ import {
   says,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import {
-  documentContextFor,
-  provideDocumentLayer,
-} from "/runtime/base/document-context.js";
-import { drawNodes, drawSource, walkSource } from "/runtime/readings/authored-tree.js";
+  drawNodes,
+  renderSource,
+  walkSource,
+} from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { settled } from "./timing.mjs";
 import { mountRoot } from "/runtime/readings/effect-root.js";
@@ -51,7 +53,7 @@ const { datumAimTarget, projectedDatum, resolveAnchor } =
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
-  void provideDocumentLayer(document, layer);
+  void openLayer(layer, documentContextFor(document));
 const { mountShadowRoot } = await import("/runtime/shadow-root.js");
 const { deferredArrival, markPagePresented, whenArrived } =
   await import("/runtime/readings/presentation.js");
@@ -189,7 +191,7 @@ test("a value drawn after a newer one arrived names the value it shows", async (
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.onMount(
               DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
@@ -278,7 +280,7 @@ test("a value the widget holds keeps its source and revision however many newer 
             $.model.held?.value == null ? $.set({ held: $.props.value ?? null }) : $,
         },
         view: (h, { held }) =>
-          drawRoot(h, (root) =>
+          renderHost(h, (root) =>
             root.children(
               h.div.children(
                 h.p
@@ -636,7 +638,7 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             (h.props.attrs?.["data-rows"] ?? "").split(" ").map((key, at) =>
               h.div
@@ -709,16 +711,16 @@ test("a row is its drawing widget's through an element Leaf declares, and inside
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             (h.props.children ?? []).map((child) =>
               child.tag === "lf-between"
-                ? drawSource(h, child, {
+                ? renderSource(h, child, {
                     children: [
                       h.p.key("row").attrs(itemMarks("a", null)).children("A"),
                     ],
                   })
-                : drawSource(h, child),
+                : renderSource(h, child),
             ),
           ),
         ),
@@ -980,8 +982,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
 test("a row moved into wrappers nested in one task tells the places it came from and the outermost", () => {
   /** @type {Set<Element>} */
   const places = new Set();
-  const unheard = provideDocumentLayer(
-    document,
+  const walkScope = openLayer(
     Layer.effectDiscard(
       Effect.gen(function* () {
         const walk = yield* PageWalk;
@@ -990,7 +991,9 @@ test("a row moved into wrappers nested in one task tells the places it came from
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
+    documentContextFor(document),
   );
+  const unheard = () => walkScope.close();
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -1095,7 +1098,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
 // ---------- A record a widget selects ----------
 
 const { reviseSource } = await import("/runtime/records/source-revision.js");
-const { WidgetOutput } = await import("/runtime/effect-widget.js");
+const { Leaf } = await import("/runtime/effect-widget.js");
 
 // `lf-record` reads one record of a `records` value, from a source or from `lf-records`'
 // output, at the place its module selects (`["records", key]`). It draws the record's
@@ -1134,7 +1137,7 @@ const adoptRecords = ({ delivered = true } = {}) => {
       update: {},
       view: (h) => {
         const origin = h.props.record?.origin ?? null;
-        return drawRoot(h, (root) =>
+        return renderHost(h, (root) =>
           root.children(
             h.div.children(
               h.p
@@ -1165,17 +1168,17 @@ const adoptRecords = ({ delivered = true } = {}) => {
       model: Schema.Number,
       message: RecordsMessage,
       reads: {
-        output: {
-          provider: WidgetOutput,
+        leaf: {
+          provider: Leaf,
           optional: true,
-          report: () => ({ records: published }),
+          report: () => ({ outputs: { records: published } }),
         },
       },
     }).make({
       init: () => 0,
       update: { Published: ($) => $.model + 1 },
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.button
               .class("publish")
@@ -1418,7 +1421,7 @@ const adoptRows = () => {
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               // Keyed by place, so two rows may carry one datum key.
@@ -1569,7 +1572,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
       init: () => false,
       update: { Pressed: ($) => !$.model },
       view: (h, alike) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               h.button.on("click", Pressed.Pressed()).children("Alike"),
@@ -1607,10 +1610,9 @@ test("each drawing of a message answers for the rows it draws", async () => {
   main.addEventListener("error", (event) => event.stopPropagation());
   const scope = Scope.makeUnsafe();
   Effect.runSync(
-    mountRoot(Component.provide(Copies, seatLayer), {}, main, { key: "copies" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
-      Scope.provide(scope),
-    ),
+    mountRoot(Component.provide(Copies, widgetHostLayer), {}, main, {
+      key: "copies",
+    }).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   const failed = () =>
     [...main.querySelectorAll("lf-own-rows")].map((widget) =>

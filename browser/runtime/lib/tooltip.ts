@@ -61,14 +61,14 @@ import type { View } from "effect/ui";
 import type { PreviewCardTriggerElement } from "effect/ui/kit";
 import { contents, listenEvents } from "./effect-helpers.js";
 import {
-  drawInline,
+  renderInline,
   inlineFromNodes,
   InlineSchema,
   inlineText,
   joinInline,
   type Inline,
 } from "./inline.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 
 // The presses that reach a control, each the chips of its steps, as `g` then `t`.
 const Keys = Schema.Array(Schema.Array(Schema.String));
@@ -117,7 +117,7 @@ const cutInline = (node: Element): Inline =>
 export const titleWhereCut = (node: Element, signal?: AbortSignal) =>
   node.addEventListener(
     "pointerenter",
-    () => keeps(node, "title", inlineText(cutInline(node)) || null),
+    () => setAttrIfChanged(node, "title", inlineText(cutInline(node)) || null),
     { passive: true, ...(signal && { signal }) },
   );
 /** `titleWhereCut` for a line a view draws. */
@@ -551,7 +551,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
           [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
-      const name = words.name || drawInline(h, tip.cut);
+      const name = words.name || renderInline(h, tip.cut);
       return contents(h, [
         tip.trigger(control),
         tip.open

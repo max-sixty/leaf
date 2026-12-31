@@ -1,12 +1,12 @@
 /* A list whose verb keeps one answer for each row (`by`), with a field on every row that
  * writes in that row's draft (`WidgetField`): `ask` records a detail of its own, and
  * `place` a member's place with the words beside it. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { WidgetField } from "/runtime/widget-api.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -36,15 +36,15 @@ const RowNotes = Html.component({
               ? { row, text }
               : { unit: row, value: $.props.id, rank: "i", words: [text] },
           ...(attempt && { attempt }),
-        }).pipe(Command.asNoop),
+        }),
       ),
   },
   view: (h) => {
     const { id = "", attrs } = h.props;
     const by = attrs?.["by"] ?? "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
-        drawSource(h, h.props.children ?? []),
+        renderSource(h, h.props.children ?? []),
         h.div.children(
           ["oak", "elm"].map((row) =>
             h.div

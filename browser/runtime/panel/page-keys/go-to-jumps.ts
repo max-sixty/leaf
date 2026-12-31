@@ -19,7 +19,7 @@ import { watchLayerChanges } from "../../dom/layer-stack.js";
 import { actionPress } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { actionName } from "../../lib/symbols.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import { readingStepAt, stepReading } from "../reading-steps.js";
 import { goToAtom, PressGoTo } from "./go-to-state.js";
 

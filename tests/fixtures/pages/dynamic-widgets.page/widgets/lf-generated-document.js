@@ -4,9 +4,9 @@
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
-  WidgetOutput,
+  renderHost,
+  renderSource,
+  Leaf,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { BuilderDocumentsShare } from "./lf-widget-builder.js";
@@ -33,10 +33,10 @@ const GeneratedDocument = Html.component({
       optional: true,
       onChange: () => Msg.Sync(),
     },
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ document: model.text }),
+      report: (model) => ({ outputs: { document: model.text } }),
     },
   },
 }).make({
@@ -48,7 +48,7 @@ const GeneratedDocument = Html.component({
     },
   },
   view: (h) =>
-    drawRoot(h, (root) => root.children(drawSource(h, h.props.children ?? []))),
+    renderHost(h, (root) => root.children(renderSource(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-generated-document", GeneratedDocument);

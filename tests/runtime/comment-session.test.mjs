@@ -3,7 +3,7 @@
    they can, and a handoff that leaves them elsewhere ends their writing there, so a later
    box takes no focus from wherever they went. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -13,9 +13,6 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
 const { boxField, isBoxOpen, CommentBox, placedBy, takingFocus } =
   await import("/runtime/annotations/composing/box.js");
@@ -25,6 +22,12 @@ const { EditorSessions, userInAtom } =
   await import("/runtime/records/editor-sessions.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
 const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
+
+const servicesScope = openLayer(coreServicesLayer);
+after(() => servicesScope.close());
+const commentBox = servicesScope.get(CommentBox);
+const editorSessions = servicesScope.get(EditorSessions);
 
 // The overlay's placement of the floating box, which stands it once `placed`.
 const placed = createStateAtom(null);
@@ -34,9 +37,7 @@ const DRAFT = anchoredCommentBoxCtx(PASSAGE);
 const PLACED = { by: DRAFT, at: "bottom-start" };
 // The page keeps the last box's session (annotations/composing/comment-destination.js,
 // `commentLayer`).
-Effect.runSync(
-  getService(EditorSessions).keep(DRAFT).pipe(Scope.provide(Scope.makeUnsafe())),
-);
+Effect.runSync(editorSessions.keep(DRAFT).pipe(Scope.provide(Scope.makeUnsafe())));
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
  *  comment field's Mount does (records/comment-field.js, `AttachEditor`). What it gives
@@ -49,7 +50,7 @@ const bar = () => {
   const unregister = registerDraftEditor(DRAFT, { input });
   const standing = Scope.makeUnsafe();
   Effect.runSync(
-    getService(EditorSessions)
+    editorSessions
       .attach(DRAFT, { field: input, blank: { text: "" }, land: () => {} })
       .pipe(Scope.provide(standing)),
   );
@@ -65,7 +66,7 @@ const bar = () => {
 
 test("a box whose handoff leaves the user elsewhere takes no focus from them as the next box stands", async () => {
   const writing = () => readAtom(userInAtom(DRAFT));
-  getService(CommentBox).open(PASSAGE, { focus: false });
+  commentBox.open(PASSAGE, { focus: false });
   const a = bar();
   // The user comes into the field.
   a.input.focus();
@@ -91,7 +92,7 @@ test("a box whose handoff leaves the user elsewhere takes no focus from them as 
 });
 
 test("the box can take the user by its own field, not another editor of its draft", async () => {
-  getService(CommentBox).open(PASSAGE, { focus: false });
+  commentBox.open(PASSAGE, { focus: false });
   const elsewhere = bar();
   const own = bar();
   placed.set({ ...PLACED, by: anchoredCommentBoxCtx({ element: "last" }) });
@@ -106,12 +107,12 @@ test("the box can take the user by its own field, not another editor of its draf
   assert.equal(readAtom(isBoxOpen), false);
   own.go();
   elsewhere.go();
-  getService(CommentBox).putAway();
+  commentBox.putAway();
 });
 
 test("the box stops taking the user as they act, before it stands", async () => {
   placed.set(null);
-  getService(CommentBox).open(PASSAGE);
+  commentBox.open(PASSAGE);
   const { input, go } = bar();
   assert.equal(readAtom(takingFocus), true, "the user is on their way in");
   const elsewhere = document.createElement("leaf-text");
@@ -122,5 +123,5 @@ test("the box stops taking the user as they act, before it stands", async () => 
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(document.activeElement, input);
   go();
-  getService(CommentBox).putAway();
+  commentBox.putAway();
 });

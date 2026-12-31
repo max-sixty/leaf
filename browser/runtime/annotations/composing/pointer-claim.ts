@@ -119,7 +119,7 @@ const placeOf = (event: Event) => {
 const toggles = (on: Element | string) =>
   on instanceof Element &&
   on.matches("[aria-pressed]:not([popovertarget]), [aria-checked]");
-// A control its first press drew afresh is the same one by its key (records/carry.js), so
+// A control its first press drew afresh is the same one by its key (records/form-preservation.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.
 const CARRY = "data-lf-carry";

@@ -1090,7 +1090,7 @@ export async function adoptedSheetFindings(page: Page): Promise<string[]> {
   ];
 }
 
-/** Read the layer's canonical aim-floor selector list from the live page's stylesheets. */
+/** Read the layer's canonical target-minimum selector list from the live page's stylesheets. */
 async function aimSelectors(page: Page): Promise<string> {
   const matched = await page.evaluate(() => {
     const selectors = new Set<string>();
@@ -1100,8 +1100,8 @@ async function aimSelectors(page: Page): Promise<string> {
         if (
           rule instanceof CSSStyleRule &&
           rule.style.length === 2 &&
-          norm(rule.style.minWidth) === "var(--lf-aim-floor)" &&
-          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-aim-floor))"
+          norm(rule.style.minWidth) === "var(--lf-target-min)" &&
+          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-target-min))"
         ) {
           selectors.add(rule.selectorText);
         }
@@ -1117,7 +1117,7 @@ async function aimSelectors(page: Page): Promise<string> {
     }
     return [...selectors];
   });
-  expect(matched, `${matched.length} rules state the aim floor`).toHaveLength(1);
+  expect(matched, `${matched.length} rules state the target minimum`).toHaveLength(1);
   return matched[0]!;
 }
 

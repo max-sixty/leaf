@@ -4,10 +4,10 @@
 // choice, as the source its `source` names delivers. A press records `decide` via
 // `RecordAction`, and each choice carries `data-lf-part`, making it a comment target.
 // Off a Leaf page `state` is undefined and the choices stay unavailable.
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   RecordAction,
   widgetProps,
@@ -44,14 +44,14 @@ const Verdict = Html.component({
               verb: "decide",
               detail: { value },
               summary: label,
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model,
   },
   view: (h) => {
     const decide = h.props.state?.decide;
     const notes = h.props.notes?.value ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         CHOICES.map(([value, label]) =>
           h.button

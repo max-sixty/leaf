@@ -467,7 +467,7 @@ export function holdPlace(
 // The user's place across a change that arrives from outside the tab, a reading the
 // server took with the agent's news in it, which the document's root keeps around its
 // flushes (`ReadingPlace`), or across a change a surface makes with no reading behind it,
-// as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
+// as a thread's held news releasing (records/thread/deferred-updates.js), or Page Map drawing an
 // entry a widget's own work added, around that draw (panel/page-map-dialog.js,
 // `HoldPlace`). The place is what the user last named: the control under a resting
 // pointer, which rests on nothing once it has left the window (base/pointer.js), or the

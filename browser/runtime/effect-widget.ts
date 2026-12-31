@@ -1,10 +1,9 @@
-/* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `declare`,
-   `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Draft`, `Focus`,
-   `ScrollIntoView`, `Clock`, `PageSearch`, `AgentName`, `LivePages`, `PageHistory`,
-   `ShownFocus`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
-   (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
-   draws its own `<tag>`. */
+/* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `Leaf`, `Tell`,
+   `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`, `viewsOf`,
+   `renderSource`, `Kept`, `Draft`, `Focus`, `ScrollIntoView`, `Clock`, `PageSearch`,
+   `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and Leaf Command
+   services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget component on
+   a Leaf page, and the widget draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
   AtomRegistry,
@@ -25,8 +24,7 @@ import type { LeafServices, PressMark } from "./host/leaf-services.js";
 import {
   FailureBeside,
   failWidget,
-  HostMarks,
-  WidgetPresentation,
+  Leaf,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
@@ -37,7 +35,7 @@ import type { ThreadCards } from "./threads.js";
 import { describeFailure } from "./lib/exception.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { growthMovesReading } from "./records/thread/held-news.js";
+import { growthMovesReading } from "./records/thread/deferred-updates.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
 import { runtimeAtoms } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
@@ -73,22 +71,21 @@ export {
   UndoAction,
   type LeafServices,
 } from "./host/leaf-services.js";
-export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
-export { WidgetReveal } from "./readings/widget-reveals.js";
+export { renderHost, Leaf, srOnly } from "./readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
-export { Kept } from "./state/tab-store.js";
+export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
 export { LivePages } from "./host/live-pages.js";
 export { ShownFocus } from "./dom/focus.js";
-export { drawSource, SourceNodes } from "./readings/authored-tree.js";
+export { renderSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
-export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
+export { SourceElementRef } from "./readings/widget-host-feature.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 
@@ -107,14 +104,13 @@ const isStringRecord = (value: unknown): value is Readonly<Record<string, string
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
- *  computes for the widget's own `<tag>`, which its view draws with `drawRoot`. */
+/** Base props every `defineWidget` component receives from `WidgetHost`: `root` is what Leaf
+ *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
   attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
-  kept: Schema.optional(strictRef<Readonly<Record<string, unknown>>>(isRecord)),
   readonly: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
@@ -198,7 +194,7 @@ export const ScrollIntoView = Object.assign(ScrollIntoViewCommand, {
   to: scrollIntoView,
 });
 
-// ---------- Declarations, Busy, HoldReading, viewsOf ----------
+// ---------- Declarations, HoldReading, viewsOf ----------
 
 const DECLARED = ["lfParts"] as const;
 
@@ -245,7 +241,7 @@ export function declare(node: Node, declarations: Declarations): () => void {
 }
 
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */
-export type DrawnRow<Msg> = {
+export type RenderedRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
   readonly title: Inline;
@@ -283,9 +279,9 @@ export type DrawnRow<Msg> = {
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */
-export type DrawnKeys<Msg> = {
+export type RenderedKeys<Msg> = {
   readonly title: string | null;
-  readonly rows: readonly DrawnRow<Msg>[];
+  readonly rows: readonly RenderedRow<Msg>[];
   readonly at?: "host" | undefined;
 };
 
@@ -302,18 +298,22 @@ export type WidgetKeys = ScopeKeysParts & {
 };
 
 /** Puts the name of a key scope on the widget's element, which Leaf draws with the rest
- *  of its attributes (`HostMarks`). */
+ *  of its attributes (`Leaf`). */
 const HostKeyScope = Component.define({
   name: "HostKeyScope",
   props: Schema.Struct({ keyScope: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    host: { provider: HostMarks, optional: true, report: (_, props) => props },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      report: (_, { keyScope }) => ({ keyScope }),
+    },
   },
 }).logic({ init: () => null, update: {} });
 
-const keyRow = <Msg>(row: DrawnRow<Msg>): KeyRow => {
+const keyRow = <Msg>(row: RenderedRow<Msg>): KeyRow => {
   const description = inlineText(row.description);
   return {
     command: row.id,
@@ -358,7 +358,11 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
 export function withKeys<
   Msg,
   V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>,
->(h: Html.H<Msg>, { title, rows, at }: DrawnKeys<Msg>, view: (keys: WidgetKeys) => V) {
+>(
+  h: Html.H<Msg>,
+  { title, rows, at }: RenderedKeys<Msg>,
+  view: (keys: WidgetKeys) => V,
+) {
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = {
@@ -412,48 +416,38 @@ export function withKeys<
   });
 }
 
-/** Place in a widget's `view` for as long as the widget can't draw what it was given:
- *  Leaf shows the failure's `reason` in an error box after what the view draws, with
- *  `source`, the text it failed on, beneath it, marks the widget failed, and tells the
- *  agent once for as long as the failure stands. The view decides how long that is, so
- *  work that began on an earlier value than the view now draws has no failure to show. */
-export const ShowFailure = Component.define({
-  name: "ShowFailure",
-  props: FailureBeside,
+/** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
+ *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
+ *    presentation, and waits before marking bound data. Each keyed `Tell` with
+ *    `busy: true` owns its own rendering hold (`id("busy")`), so concurrent work keeps
+ *    separate preparation holds.
+ *  - `failure`: shows the failure's `reason` in an error box after what the view draws
+ *    (with optional `source` text), marks the widget failed, and tells the agent once
+ *    for as long as the failure stands.
+ *  - `outputs`: publishes declared widget outputs from `view` (including values derived
+ *    from `h.reads`). */
+export const Tell = Component.define({
+  name: "leaf/Tell",
+  props: Schema.Struct({
+    busy: Schema.optional(Schema.Boolean),
+    failure: Schema.optional(Schema.NullOr(FailureBeside)),
+    outputs: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    host: {
-      provider: HostMarks,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (_, failure) => ({ failure }),
+      report: (_model, { busy, failure, outputs }, id) => ({
+        busy: busy ? id("busy") : undefined,
+        failure,
+        outputs,
+      }),
     },
   },
 }).logic({
   init: () => null,
-  update: {},
-});
-
-let nextBusy = 0;
-
-/** Place in a widget's `view` while work the view started is still drawing. While any
- *  `Busy` stands, Leaf draws `aria-busy="true"` on `<tag>`, the page waits for the
- *  drawing before it presents, and bound data waits for it before its version is
- *  marked. Each mounted `Busy` is a rendering hold of its own, so a widget whose work
- *  different inputs can begin places one keyed `Busy` per piece of work. */
-export const Busy = Component.define({
-  name: "Busy",
-  model: Schema.Number,
-  message: Schema.Never,
-  reads: {
-    presentation: {
-      provider: WidgetPresentation,
-      optional: true,
-      report: (model) => ({ busy: model }),
-    },
-  },
-}).logic({
-  init: () => ++nextBusy,
   update: {},
 });
 
@@ -638,7 +632,7 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
+/** Define a Leaf widget component for `tag`: registers `options` (`select`, `word`,
  *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
  *  descriptor table, checks that `tag` is declared in the composed registry, that no
  *  declared input's `property` collides with `widgetProps`, and that Leaf fills every

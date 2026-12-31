@@ -3,7 +3,7 @@
  * `Inline` is the value Leaf's display readings return for words shown away from where
  * the author wrote them: either a plain `string` (when the run contains no inline
  * elements) or a frozen, whitespace-normalized `readonly InlineNode[]` restricted to
- * safe non-interactive phrasing tags (`INLINE_TAGS`). `drawInline` renders formatted
+ * safe non-interactive phrasing tags (`INLINE_TAGS`). `renderInline` renders formatted
  * runs inside `<span class="lf-phrasing">` so `styles/components/inline-face.css`
  * (composed onto `.lf-phrasing` in server/source/layer-sheets.ts) gives them the
  * theme's inline code face wherever they are drawn. Plain-text slots (`aria-label`,
@@ -19,7 +19,7 @@ import {
   typesetFormula,
 } from "./formulas.js";
 import { PendingTaskEvent } from "./pending-task.js";
-import { capitalized, excerptEnd, excerptWords } from "./words.js";
+import { capitalized, excerptEnd, excerptWords } from "./text-format.js";
 
 /** Non-interactive HTML phrasing elements safe inside buttons, links, tooltips, and
  *  single-line chrome rows. Interactive tags (`<a>`, `<button>`, `<label>`, form fields)
@@ -465,7 +465,7 @@ const drawInlineNode = <Msg>(
 /** Render `value` inside any Effect UI view. Plain strings render directly with no
  *  wrapper element; formatted runs render inside `<span class="lf-phrasing">` so
  *  `styles/components/inline-face.css` styles them everywhere. */
-export function drawInline<Msg>(
+export function renderInline<Msg>(
   h: Html.H<Msg>,
   value: Inline | null | undefined,
 ): View.Content<Msg> | string | null {

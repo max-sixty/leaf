@@ -1,7 +1,7 @@
 /* `<lf-answer>`: a question the user answers in a word or a press, which says
  * "answered" once its Answer button is pressed. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const Msg = UiSchema.TaggedEnum({ Answered: {} });
 
@@ -14,7 +14,7 @@ const Answer = Html.component({
   init: () => false,
   update: { Answered: () => true },
   view: (h, answered) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.input.class("words").attr("aria-label", "Words"),

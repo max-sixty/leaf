@@ -1,6 +1,6 @@
 /* The mark the runtime writes on a press of its own that the library's control
  * constructors don't build (lib/controls.js): a press that is content of its own. */
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { actionClass } from "../shared/control-faces.js";
 
 // A press that is content of its own, such as a message's picture, which the page's
@@ -12,9 +12,9 @@ export const offerContentElement = <T extends Element>(
   role: LeafActionRole,
   cls?: string,
 ): T => {
-  keeps(node, "class", actionClass(role, cls));
-  if (node instanceof HTMLButtonElement) keeps(node, "type", "button");
-  keeps(
+  setAttrIfChanged(node, "class", actionClass(role, cls));
+  if (node instanceof HTMLButtonElement) setAttrIfChanged(node, "type", "button");
+  setAttrIfChanged(
     node,
     "data-lf-offer",
     node instanceof HTMLButtonElement ? node.type : node.localName,

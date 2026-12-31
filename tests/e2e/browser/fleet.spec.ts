@@ -1249,7 +1249,7 @@ test.describe("the summary", () => {
     }
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, said, talk, back } = summaryOf(page);
+    const { view, said, talk, back, head, reply } = summaryOf(page);
     const log = view.locator(".lf-fleet-log");
     const under = async (words: string) => {
       const [top, first] = [await log.boundingBox(), await said(words).boundingBox()];
@@ -1276,7 +1276,30 @@ test.describe("the summary", () => {
     await expect(
       said("Day 3.").getByText("through the night.").last(),
     ).toBeInViewport();
-    await expect(summaryOf(page).reply).toBeFocused();
+    await expect(reply).toBeFocused();
+
+    await test.step("the reply box stands whole over messages passing under it", async () => {
+      await page.setViewportSize({ width: 1200, height: 600 });
+      // Focus in the thread would show its edges whole.
+      await head.click();
+      await expect(log.locator(":focus")).toHaveCount(0);
+      /** The box and the ground beside it, as wide as the messages. */
+      const foot = async () => {
+        const { x, width } = (await said("Day 1.").boundingBox())!;
+        const { y, height } = (await reply.boundingBox())!;
+        return page.screenshot({ clip: { x, y, width, height } });
+      };
+      await log.evaluate((box) => void (box.scrollTop = box.scrollHeight));
+      await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);
+      const atEnd = await foot();
+      // The ground of the user's own message differs from the box's.
+      const below = async () =>
+        (await said("and then?").boundingBox())!.y - (await reply.boundingBox())!.y;
+      await log.evaluate((box, by) => void (box.scrollTop += by), (await below()) - 8);
+      await expect.poll(below).toBeCloseTo(8, 0);
+      await expect(log).toHaveAttribute("data-lf-more-below", "");
+      expect((await foot()).equals(atEnd)).toBe(true);
+    });
   });
 
   test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({

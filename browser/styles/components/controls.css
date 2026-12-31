@@ -611,7 +611,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * leaves part of the drawing visible (as `lf-diagram` does), and `"end"` drops the
  * start-edge fade where a sticky column stands whole at the start (as code, diff and
  * timeline do). A table with sticky row names sets `--lf-more-fade-start: 0px`
- * internally (prose-face.css).
+ * internally (prose-face.css). The rule that sticks a box at the foot drops the foot's,
+ * as a thread's reply box does (surfaces.css).
  *
  * Each axis states its gradient's stops in a property no box inherits, so a nested
  * scroller fades only where it is cut itself, and one rule intersects the two gradients,

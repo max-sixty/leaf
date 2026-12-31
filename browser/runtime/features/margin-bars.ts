@@ -202,12 +202,12 @@ function wordedLine(target: Element) {
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a
 // target among words, so the bar stands in the margin rather than on the cell or word
-// before it. The bar stays inside the box that scrolls the target, the window or a pane
-// (`scrollerFor`), so it never stands on the pane beside, over the target's own edge
-// where there is no room before it, as at a site header beside `main`. That box is the
-// one its parent scrolls in: a target that scrolls itself, a workspace's pane, moves
-// with the box around it, and its bar stands in that box's room before it rather
-// than on its own words.
+// before it. The bar stays inside the box the target moves with, the window or a pane
+// (`scrollerFor` of its parent), so a block's bar never stands on the pane beside, over
+// the block's own edge where there is no room before it, as at a site header beside
+// `main`. A target that scrolls itself, such as a workspace's pane, moves with the box
+// around it, so its bar stands in that box's room before it rather than on its own
+// words, and over the edge of a neighbor that leaves no gap, as in a grid of panes.
 export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);

@@ -429,6 +429,49 @@ export async function tasksPlan(
   await ctx.expect(page.locator(".lf-fp-work-steps").first()).toBeVisible();
 }
 
+// A question the user answered and the agent settled, and a task the agent finished, with
+// `tab`'s Done unfolded: each list keeps what ended of its own.
+const workDone =
+  (tab: "Questions" | "Tasks") =>
+  async (page: Playwright.Page, ctx: DriveContext): Promise<void> => {
+    const served = ctx.requireServed();
+    await waitUntilReady(page, await served.client.state());
+    const actions = () =>
+      fs
+        .readFileSync(path.join(served.directory, "events.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map(
+          (line) => JSON.parse(line) as { readonly kind: string; readonly id: string },
+        )
+        .filter((event) => event.kind === "action");
+    await page.locator("#ar-canary-consecutive").click();
+    await ctx.expect.poll(() => actions().length).toBeGreaterThan(0);
+    const answer = actions().at(-1)!;
+    await asAgent(ctx, "task", "status", [answer.id, "done"]);
+    const made = await ctx.leaf([
+      "task",
+      "create",
+      served.directory,
+      "page",
+      "--title",
+      "Draft the new canary rule",
+    ]);
+    const task = decodeJsonSync(EventRecord, made.trim().split("\n").at(-1)!, "task");
+    await asAgent(ctx, "task", "status", [task.id, "done", "--text", "In alerts.yaml"]);
+    await waitUntilReady(page, await served.client.state());
+    await goToQuestions(page, ctx);
+    await panelTab(page, tab).click();
+    const done = page.locator(
+      `${panelView("work-list")} [data-lf-walk-key="group:done"]`,
+    );
+    await ctx.expect(page.locator(".lf-fp-work-item").first()).toBeVisible();
+    await done.click();
+    await ctx.expect(done).toHaveAttribute("aria-expanded", "true");
+  };
+export const questionsDone = workDone("Questions");
+export const tasksDone = workDone("Tasks");
+
 export async function reactionPalette(
   page: Playwright.Page,
   ctx: DriveContext,

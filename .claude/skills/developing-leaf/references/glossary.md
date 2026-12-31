@@ -66,7 +66,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` |
 | **Quiet act** | A user's act through a widget that neither answers its question nor gives the agent work. It goes along with the next delivery | `isQuiet`, `sent: false` |
 | **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” |
-| **Done items** | Ended questions and tasks, folded at the foot of Tasks | `work_lists.done`; “Done” |
+| **Done items** | Ended questions and tasks, each folded at the foot of its own list | `work_lists.done`; “Done” |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "delivery_failed"`; “Not answered”, “Send it again” |
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` |
 | **Step** | A task or question under a goal | `steps` |

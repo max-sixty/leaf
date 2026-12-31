@@ -10,8 +10,10 @@
    Questions holds what waits on the user, a line each in page order. A question on the
    page is answered there, so its line goes to it (`goes`), and one asked in a thread
    opens to its message, which the first of them stands open on. Tasks holds the agent's
-   work: what stopped or failed, with its reason, then what runs, what is ahead, and Done,
-   for both lists. A goal there opens to its steps, whose questions go to their places. */
+   work: what stopped or failed, with its reason, then what runs and what is ahead. A goal
+   there opens to its steps, whose questions go to their places. Each list ends in Done,
+   what ended of its own, since ending is a state of a question or task rather than a list
+   of its own. */
 import { isTask } from "../shared/work-status.js";
 import { shownView } from "./panel-nodes.js";
 import { PanelStore } from "./panel-state.js";
@@ -119,8 +121,9 @@ export type WorkLine = Readonly<{
   walked: boolean;
   name: ReturnType<typeof threadHeadingWords>;
   standing: StatusMark;
-  /** What its mark says to assistive tech, or null where it wears none: every line of
-   *  Questions waits on the user. */
+  /** What its mark says to assistive tech, or null where it wears none: Questions draws
+   *  no marks, since its open lines all wait on the user and its Done lines say how each
+   *  ended in words. */
   word: string | null;
   /** How much of a goal is done. */
   count: string | null;
@@ -562,7 +565,7 @@ export const createWorkLists = Effect.gen(function* () {
     return part ? addressableLabelWith(get, part) : null;
   }
 
-  // The rows Tasks holds over Done, by what is most pressing: each goal over the rest of
+  // The rows Tasks holds over its Done, by what is most pressing: each goal over the rest of
   // the plan that is open or failed, and what is in none, an answer the agent owes work on
   // by the question it answered.
   const tasksAtom = Atom.make((get): readonly CurrentWorkListItem[] => {
@@ -648,7 +651,7 @@ export const createWorkLists = Effect.gen(function* () {
     );
     const ended =
       before && (!unfolded || before.unfolded) ? before.done : get(listsAtom).done;
-    const done = asks ? [] : ended.filter(({ id }) => !holds(id));
+    const done = ended.filter(({ id, owner }) => owner === list && !holds(id));
     const wordsOf = (row: CurrentWorkListItem) => {
       const kept = fresh.includes(row.id) ? undefined : before?.words.get(row.id);
       const item = kept === undefined && itemAt(get, row)?.item;

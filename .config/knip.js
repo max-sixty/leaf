@@ -28,6 +28,8 @@ export default {
     "browser/leaf.ts",
     "browser/runtime/{widget-api,effect-widget,threads}.ts",
     "browser/runtime/{bootstrap,host/sample,base/offline-delivery,shared/copied-controls}.ts",
+    // What the server's render of a page's first draw loads by path (server/serving/ssr-realm.ts).
+    "browser/runtime/server-render.ts",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*}/widgets/lf-*.ts",
     "{docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
@@ -49,6 +51,7 @@ export default {
     "tests/e2e/leaf-host/main.ts",
     "server/main.ts",
     "server/platform/{build,flock-worker,vitest-setup}.ts",
+    "server/serving/ssr-realm.ts",
     "server/platform/start.js",
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",

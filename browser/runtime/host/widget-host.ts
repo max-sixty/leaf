@@ -91,10 +91,10 @@ import { Errors, type ErrorsService } from "../transport/errors.js";
 import { ServerClient, type ServerClientService } from "../transport/server-client.js";
 import {
   renderSource,
+  mergeSourceAttrs,
   sourceDataBody,
   SourceNodes,
 } from "../readings/authored-tree.js";
-import { mergeSourceAttrs } from "../readings/source-walk.js";
 import { FinishDrawing } from "../readings/code-highlighting.js";
 import { WidgetHostFeature } from "../readings/widget-host-feature.js";
 import {
@@ -140,7 +140,6 @@ import {
   type InputDeclaration,
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
-import { FRAME_LOAD_ATTRS, FRAME_TAGS } from "../shared/html-elements.js";
 import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import {
   outputProducer,
@@ -781,8 +780,12 @@ const standInSource = (
 // A widget Leaf seats, which its own seat draws.
 const seated = (node: SourceElement) => !node.opaque && upgrades(node.tag);
 
+// The elements that show another document inside them, and the attributes that give
+// them one: its address, its markup, and the name a link or form loads one into it by.
+const FRAMES = new Set(["iframe", "object", "embed"]);
+const LOADS = ["src", "srcdoc", "data", "name"];
 // A frame's start tag in serialized markup, whose tags are lowercase.
-const FRAME_TAG = new RegExp(`<(?:${[...FRAME_TAGS].join("|")})[\\s/>]`);
+const FRAME_TAG = new RegExp(`<(?:${[...FRAMES].join("|")})[\\s/>]`);
 
 // Markup Leaf holds as a string, each frame in it standing without its document, in the
 // shadow roots it declares too.
@@ -791,9 +794,9 @@ const markupUnloaded = (markup: string) => {
   const scratch = document.createElement("template");
   scratch.innerHTML = markup;
   const unload = (root: DocumentFragment) => {
-    for (const element of root.querySelectorAll([...FRAME_TAGS, "template"].join(", ")))
+    for (const element of root.querySelectorAll([...FRAMES, "template"].join(", ")))
       if (element instanceof HTMLTemplateElement) unload(element.content);
-      else for (const name of FRAME_LOAD_ATTRS) element.removeAttribute(name);
+      else for (const name of LOADS) element.removeAttribute(name);
   };
   unload(scratch.content);
   return scratch.innerHTML;
@@ -812,14 +815,11 @@ const markupUnloaded = (markup: string) => {
 // draw.
 const unloaded = (node: SourceElement): SourceElement => {
   const loads =
-    FRAME_TAGS.has(node.tag) &&
-    FRAME_LOAD_ATTRS.some((name) => Object.hasOwn(node.attrs, name));
+    FRAMES.has(node.tag) && LOADS.some((name) => Object.hasOwn(node.attrs, name));
   const markup = node.markup && markupUnloaded(node.markup);
   const shadow = node.shadow && markupUnloaded(node.shadow.markup);
   if (!loads && markup === node.markup && shadow === node.shadow?.markup) return node;
-  const attrs = Object.entries(node.attrs).filter(
-    ([name]) => !(FRAME_LOAD_ATTRS as readonly string[]).includes(name),
-  );
+  const attrs = Object.entries(node.attrs).filter(([name]) => !LOADS.includes(name));
   return {
     ...node,
     attrs: loads ? Object.freeze(Object.fromEntries(attrs)) : node.attrs,
@@ -1019,41 +1019,23 @@ const viewRoot = (root: WidgetRoot): WidgetRoot =>
 // While a widget loads, its authored children show as written, their frames without
 // their documents (`unloaded`), with every view but the one it opens on (`activeView`,
 // else its first) hidden as the loaded widget will hide them, inside the inert `<tag>`.
-const loadingChildren = <Msg>(
-  h: Html.H<Msg>,
-  authoredChildren: readonly SourceNode[],
-  activeView?: string | null | undefined,
-  drawText?: boolean,
-) => {
-  let first = true;
-  return standInSource(authoredChildren, unloaded).map((child) => {
-    if (!isViewElement(child)) {
-      return drawText === false && typeof child === "string"
-        ? child
-        : renderSource(h, child);
-    }
-    const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
-    first = false;
-    return renderSource(h, child, {
-      attrs: { hidden: isOpen ? undefined : "" },
-    });
-  });
-};
-
 const drawLoadingAuthored = <Msg>(
   h: Html.H<Msg>,
   root: WidgetRoot,
   authoredChildren: readonly SourceNode[],
   activeView: string | null | undefined,
 ) => {
-  const children = loadingChildren(h, authoredChildren, activeView);
+  let first = true;
+  const children = standInSource(authoredChildren, unloaded).map((child) => {
+    if (!isViewElement(child)) return renderSource(h, child);
+    const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
+    first = false;
+    return renderSource(h, child, {
+      attrs: { hidden: isOpen ? undefined : "" },
+    });
+  });
   return WidgetHostLoading(h, { props: { root: viewRoot(root) }, slots: { children } });
 };
-
-const SsrAdoptedMsg = UiSchema.TaggedEnum({ Adopted: {} });
-const SsrAdoptedSub = Subscription.make("leaf/WidgetHostAdopted", [], () =>
-  Stream.make(SsrAdoptedMsg.Adopted()),
-);
 
 // The props a widget's component reads (`widgetProps` and its declared inputs).
 const widgetPropsOf = (ext: DerivedExternal) => ({
@@ -1460,29 +1442,13 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
   return Html.component({
     name: "leaf/WidgetHost",
     props: WidgetHostFeature.props,
-    // SSR ships `true` so hydration adopts the plain inert `<tag>` in place (keeping
-    // every node after this widget intact), then `SsrAdoptedSub` flips it to `false`
-    // so the real `WidgetPresentation` / `WidgetHostRoot` chain mounts.
-    model: Schema.Boolean,
-    message: SsrAdoptedMsg,
+    model: Schema.Null,
+    message: Schema.Never,
     reads: { drawing: { provider: DrawingScope, optional: true } },
   }).make({
-    init: () => false,
-    update: { Adopted: ($) => $.set(false) },
-    subscriptions: ({ model: adoptingSsr }) => (adoptingSsr ? [SsrAdoptedSub] : []),
-    view: (h, adoptingSsr) => {
-      if (adoptingSsr) {
-        const { node, overrides } = h.props;
-        return h
-          .el(node.tag)
-          .key(node.key)
-          .attrs({
-            ...mergeSourceAttrs(node, overrides?.attrs),
-            inert: "",
-            "aria-busy": "true",
-          })
-          .children(loadingChildren(h, node.children, null, false));
-      }
+    init: () => null,
+    update: {},
+    view: (h) => {
       const drawing = h.reads.drawing ?? null;
       const { id, tag, scope } = widgetHostIdentity(h.props.node, drawing);
       const seat = WidgetPresentation(h, {

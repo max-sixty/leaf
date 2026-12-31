@@ -1255,14 +1255,43 @@ export const effectUiAdaptations = (): readonly Adaptation[] =>
 const isThirdPartySpecifier = (specifier: string): boolean =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
 
+// The thread a page's server renders its first draw in, which loads `effect-ui-ssr.js`.
+const SSR_REALM = "server/serving/ssr-realm.ts";
+
 const SERVER_VENDOR_ENTRIES: readonly string[] = [
   "server/main.ts",
+  SSR_REALM,
   "worker/server/main.ts",
   "worker/server/answer-choice.ts",
 ];
 
+// A Node builtin a package names bare, as happy-dom does, by its `node:` name, the one
+// spelling every server bundle imports a builtin by. A name a package installs, as `ws`
+// is, which Bun counts among its builtins too, still bundles.
+const ASKED = Symbol("leaf-node-builtins");
+const nodeBuiltins: Plugin = {
+  name: "leaf-node-builtins",
+  setup(builder) {
+    builder.onResolve(
+      { filter: /^[a-z_]+(?:\/[a-z_]+)?$/ },
+      async ({ path: spec, kind, resolveDir, pluginData }) => {
+        if (kind !== "import-statement" || pluginData === ASKED) return undefined;
+        const resolved = await builder.resolve(spec, {
+          kind,
+          resolveDir,
+          pluginData: ASKED,
+        });
+        return resolved.external && isBuiltin(spec)
+          ? { path: `node:${spec}`, external: true }
+          : undefined;
+      },
+    );
+  },
+};
+
 interface ServerBundleExtra {
   readonly external?: readonly string[];
+  readonly conditions?: readonly string[];
   readonly plugins?: Plugin[];
   readonly banner?: string;
   readonly extraNotices?: readonly {
@@ -1438,10 +1467,11 @@ export async function serverVendorOutputs(
       minify: true,
       legalComments: "inline",
       external: ["bun", "bun:*", "node:*", ...(extra.external ?? [])],
+      conditions: [...(extra.conditions ?? [])],
       // Bun makes no bytecode of a script that names `import.meta`
       // (`server/platform/build.ts`). Effect takes the same from `process.env`.
       define: { "import.meta.env": "undefined" },
-      plugins: extra.plugins ?? [],
+      plugins: [nodeBuiltins, ...(extra.plugins ?? [])],
       metafile: true,
       write: false,
       logLevel: "warning",
@@ -1470,6 +1500,18 @@ export async function serverVendorOutputs(
   };
 
   if (effectLines.length > 0) await bundleOne("effect", `${effectLines.join("\n")}\n`);
+
+  // The browser's Effect UI, built as its bundle is, with `HtmlServer` beside it: what
+  // the realm a page's first draw renders in loads at `/vendor/effect-ui.js`
+  // (server/serving/ssr-realm.ts), so the runtime it draws with and the renderer share
+  // one copy.
+  if (entries.includes(SSR_REALM))
+    await bundleOne(
+      "effect-ui-ssr",
+      `export * from ${JSON.stringify(input("entries/effect-ui/entry.mjs"))};\n` +
+        `export { HtmlServer } from "effect/ui/html";\n`,
+      { conditions: ["production"], plugins: [adapt(effectUiAdaptations())] },
+    );
 
   // A module that leaf.page's Worker shares imports `effect/Schema` rather than
   // `{ Schema }` from `effect`, of which the Worker's bundle would keep every export.

@@ -307,9 +307,10 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
         expect(ssrPart).toMatch(
           /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
         );
-        expect(ssrPart).toContain(
-          "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>",
-        );
+        // The DOM the server draws in parses a `<noscript>` as a document with no
+        // scripting does; the browser reads its source anew as it boots.
+        expect(ssrPart).toContain("Authored noscript");
+        expect(ssrPart).not.toContain("<script>window.nested = true;</script>");
         expect(doc.indexOf("<script>window.ran = true;</script>")).toBeGreaterThan(
           sourceAt,
         );

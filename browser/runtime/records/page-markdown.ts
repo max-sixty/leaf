@@ -44,7 +44,7 @@ export const pageLinks = {
   },
 } satisfies MarkdownLinks;
 
-export const applyPageLinks = (fragment: DocumentFragment) => {
+const applyPageLinks = (fragment: DocumentFragment) => {
   for (const link of fragment.querySelectorAll("a[href]"))
     for (const [name, value] of Object.entries(
       pageLinks.link(link.getAttribute("href") as string) ?? {},

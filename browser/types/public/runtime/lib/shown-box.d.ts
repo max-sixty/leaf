@@ -2,6 +2,7 @@
 /// <reference path="../../globals.d.ts" />
 export declare const contentsRects: (node: Node) => DOMRect[];
 export declare function eachShownPart(el: Element, each: (part: Element | Text) => void, leave?: (child: Element) => boolean): void;
+export declare const DRAWING_TAGS: string[];
 export declare const DRAWING: string;
 export declare const draws: (element: Element) => boolean;
 export declare function elementBox(el: Element): DOMRect;

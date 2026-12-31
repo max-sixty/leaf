@@ -27,6 +27,7 @@ import {
   runtimeElement,
 } from "./delivery";
 import { jsonScript } from "./document-markers";
+import { composeRendered } from "./ssr";
 import { IMMUTABLE_CACHE_CONTROL, parseByteRange } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
@@ -277,7 +278,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       };
     }
 
-    const html = composeDocument({
+    const composing = {
       document: artifact.document,
       revision,
       version,
@@ -294,9 +295,12 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
           ...(ctx.isSample ? { "data-lf-sample": "", inert: "" } : {}),
         },
         answer: answerBlock,
-        skipSsr: isRuntimeFetch,
       },
-    });
+    };
+    // A document the runtime fetches for a revision draws in the page that asked.
+    const html = isRuntimeFetch
+      ? composeDocument(composing)
+      : yield* composeRendered(composing);
 
     return HttpServerResponse.text(html, {
       status: 200,

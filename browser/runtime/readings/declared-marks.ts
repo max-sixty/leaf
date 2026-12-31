@@ -56,8 +56,6 @@ export type MarkableElement = {
   readonly children: readonly (MarkableElement | string)[];
   // One of its parent's declared views (`SourceElement`'s `view`).
   readonly view?: true | undefined;
-  readonly opaque?: boolean | undefined;
-  readonly holdsMarkup?: boolean | undefined;
 };
 
 type MarkSpec = {
@@ -153,7 +151,7 @@ export function computeDeclaredMarks(
     const declaration = isElementName(node.tag) ? declarations[node.tag] : undefined;
     const painted = ownMarks(node, declaration, surface);
     result.set(node, painted);
-    if (node.tag === "template" || node.opaque || node.holdsMarkup) return;
+    if (node.tag === "template") return;
     const childElements: MarkableElement[] = [];
     for (const child of node.children) {
       if (typeof child === "string") continue;

@@ -29,6 +29,7 @@ import {
   tryPlaywright,
   waitUntilReady,
 } from "../render/probes";
+import { composeRendered } from "../serving/ssr";
 import {
   type Address,
   composeDocument,
@@ -494,7 +495,7 @@ const composeOffline = (options: {
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly inliner: AssetInliner;
   readonly modules: Readonly<Record<string, string>>;
-}): string => {
+}): Effect.Effect<string> => {
   const {
     executing,
     document,
@@ -533,7 +534,7 @@ const composeOffline = (options: {
     imports[`leaf:${path}`] = url;
   }
 
-  return composeDocument({
+  return composeRendered({
     document,
     revision,
     version,
@@ -583,7 +584,7 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
   const inliner = new AssetInliner(readResource);
   const mods = moduleUrls(executing, document, inliner);
   yield* noteFindings(...mods.remote);
-  const composed = composeOffline({
+  const composed = yield* composeOffline({
     executing,
     document,
     state,
@@ -738,7 +739,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
   }
 
   const addressedDoc = parseSourceDocument(addressedHtml(document));
-  const composedHtml = composeOffline({
+  const composedHtml = yield* composeOffline({
     executing,
     document: addressedDoc,
     state,

@@ -16,7 +16,6 @@ import {
   walkSource,
   type ExtractedScript,
 } from "../readings/authored-tree.js";
-import type { RawSourceElement, TransformContext } from "../readings/source-walk.js";
 import { inSample } from "../base/sample-port.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
@@ -25,6 +24,8 @@ import {
   pageScriptsRan,
   pageSourceAtom,
   pageSourceDrawn,
+  sealed,
+  type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
 import { stillAsks } from "../shared/question.js";
@@ -32,33 +33,25 @@ import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
-import { markdownBodyFragment } from "../lib/markdown.js";
 import { scriptKind } from "../shared/script-kind.js";
 import { composedParentNode } from "../shared/shadow-tree.js";
-import { applyPageLinks } from "./page-markdown.js";
+import { markdownSource } from "./page-markdown.js";
 import { reviseSource, type Roots } from "./source-revision.js";
 
 // ---------- source construction ----------
 
 // A declared Markdown body's `<pre>` drawn as the elements its words render to.
-export const markdownBody = (
-  pre: Element,
-  key: string,
-  walkFragment: TransformContext<Node, Element>["walkFragment"],
-): RawSourceElement | null => {
+export const markdownBody = (pre: Element, key: string): SourceElement | null => {
   const holder = pre.parentElement;
   if (pre.localName !== "pre" || !holder) return null;
   if (declarationFor(holder)?.content !== "markdown") return null;
   const words = dataBody(holder);
-  let at = 0;
-  const fragment = markdownBodyFragment(words);
-  applyPageLinks(fragment);
-  return {
+  return sealed({
     tag: "div",
     key,
     attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
-    children: walkFragment(fragment.childNodes, () => `${key}/${at++}`),
-  };
+    children: markdownSource(words, key),
+  });
 };
 
 /** Walk a page body container (`<template id="lf-source">.content` or detached revision

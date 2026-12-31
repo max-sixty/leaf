@@ -13,6 +13,9 @@
       "@effect/platform-bun": [
         "./effect.js"
       ],
+      "@happy-dom/global-registrator": [
+        "./happy-dom-global-registrator.js"
+      ],
       "@jmespath-community/jmespath": [
         "./effect.js"
       ],
@@ -21,9 +24,6 @@
       ],
       "amaro": [
         "./amaro.js"
-      ],
-      "css-select": [
-        "./effect.js"
       ],
       "diff": [
         "./effect.js"
@@ -53,12 +53,6 @@
         "./effect.js"
       ],
       "effect/socket": [
-        "./effect.js"
-      ],
-      "effect/ui": [
-        "./effect.js"
-      ],
-      "effect/ui/html": [
         "./effect.js"
       ],
       "js-yaml": [

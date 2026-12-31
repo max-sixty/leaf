@@ -188,7 +188,7 @@ const ChromeMessage = UiSchema.TaggedEnum({
   LeftBox: {},
 });
 
-class ChromeFeature extends Feature.Service<ChromeFeature>()("leaf/Chrome", {
+export class ChromeFeature extends Feature.Service<ChromeFeature>()("leaf/Chrome", {
   props: Schema.Struct({}),
 }) {}
 
@@ -542,7 +542,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
 });
 
 // The document's root and the state it hosts for every view it draws.
-const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);
+export const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);
 
 const coreFoundationLayer = Layer.mergeAll(
   FetchHttpClient.layer,

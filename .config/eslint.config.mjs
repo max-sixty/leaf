@@ -457,6 +457,7 @@ const runtimeLayers = [
       "age.js",
       "document-root.js",
       "page-startup.js",
+      "server-render.js",
     ],
   },
   { name: "Floating panel, page dialogs and page keys", paths: ["panel/"] },

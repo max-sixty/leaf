@@ -39,6 +39,13 @@ export function adoptRegistry(declarations: typeof registry) {
   Object.assign(registry, declarations);
 }
 
+/** Take in `declarations` in place of the vocabulary held, for the server's render,
+ *  which draws each page it serves in one realm (server-render.js). */
+export function replaceRegistry(declarations: typeof registry) {
+  for (const name of Object.keys(registry)) Reflect.deleteProperty(registry, name);
+  adoptRegistry(declarations);
+}
+
 // What a filename says it holds, by the registry's extension table (`$languages`), or
 // undefined where the table has no answer and the block stays the color of its own ink.
 // The only place a language is derived rather than declared: a unified diff spans files

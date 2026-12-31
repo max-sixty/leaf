@@ -8,11 +8,16 @@
    as any link does, where Source or the DOM reads the rendering. */
 import { RUNTIME_PAINT_ATTRIBUTE } from "./page-paint.js";
 import { DRAWING } from "../lib/shown-box.js";
-import { opensElsewhereUrl } from "../shared/html-elements.js";
 import { isElement, isText } from "../shared/shadow-tree.js";
 
-export const opensElsewhere = (href: string | null): boolean =>
-  opensElsewhereUrl(href, document.baseURI, location.origin);
+export const opensElsewhere = (href: string | null): boolean => {
+  const url = href === null ? null : URL.parse(href, document.baseURI);
+  return (
+    url !== null &&
+    ["http:", "https:"].includes(url.protocol) &&
+    url.origin !== location.origin
+  );
+};
 
 const showsWords = (element: Element): boolean =>
   [...element.childNodes].some((node) =>

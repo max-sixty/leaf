@@ -34,7 +34,6 @@ import {
   quotePath,
   safeUnquote,
 } from "../source/urls";
-import { HtmlServer } from "effect/ui/html";
 import {
   EUI_STATE_OPEN,
   INITIAL_STATE_OPEN,
@@ -42,7 +41,7 @@ import {
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "./document-markers";
-import { renderDocumentBody } from "./ssr";
+import type { ServerRenderInput, ServerRendered } from "./ssr";
 import {
   BROWSER_DIRS,
   type ExecutingArtifact,
@@ -544,17 +543,17 @@ const scanDocument = (
 
         const attrLocs = loc.attrs ?? {};
         for (const [name, value] of Object.entries(attrs)) {
-          const delivered =
-            name === "style"
-              ? rebaseCss(value, "/index.html", address, true)
-              : tag === "script" && name === "src"
-                ? rebase(value)
-                : tag === "template" && name === "shadowrootmode"
-                  ? (() => {
-                      const lower = value.toLowerCase();
-                      return lower === "open" || lower === "closed" ? "open" : value;
-                    })()
-                  : rewriteAttributeReferences(tag, name, value, rebase);
+          let delivered: string | undefined;
+          if (name === "style") {
+            delivered = rebaseCss(value, "/index.html", address, true);
+          } else if (tag === "script" && name === "src") {
+            delivered = rebase(value);
+          } else if (tag === "template" && name === "shadowrootmode") {
+            const lower = value.toLowerCase();
+            delivered = lower === "open" || lower === "closed" ? "open" : value;
+          } else {
+            delivered = rewriteAttributeReferences(tag, name, value, rebase);
+          }
           if (delivered !== value) {
             const attrSpan = attrLocs[name.toLowerCase()] ?? attrLocs[name];
             if (attrSpan !== undefined) {
@@ -736,7 +735,6 @@ export interface Delivery {
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
   readonly preloadModules?: boolean | undefined;
-  readonly skipSsr?: boolean | undefined;
 }
 
 export const pageDelivery = (
@@ -788,10 +786,25 @@ export const pageDelivery = (
   };
 };
 
+/** A delivered document, and for one the runtime draws, what its server's render draws
+ *  from (`ssr.ts`) and the document with that render's first draw in place. */
+export interface ComposedDocument {
+  readonly html: string;
+  readonly render?:
+    | {
+        readonly input: ServerRenderInput;
+        readonly place: (rendered: ServerRendered) => string;
+      }
+    | undefined;
+}
+
 /**
  * Compose a served or offline HTML document in a single parse pass over `document`.
  */
-export const composeDocument = (options: {
+export const composeDocument = (options: ComposeOptions): string =>
+  composeDelivery(options).html;
+
+type ComposeOptions = {
   readonly document: SourceDocument;
   readonly revision: number;
   readonly version: number | null;
@@ -799,7 +812,11 @@ export const composeDocument = (options: {
   readonly resources: ReadonlyMap<string, ServingResource>;
   readonly registry: RegistryObject;
   readonly delivery: Delivery;
-}): string => {
+};
+
+/** `composeDocument`, with what a render of the document's first draw needs. A live
+ *  sample's document has none, since its first draw reads the host it is framed in. */
+export const composeDelivery = (options: ComposeOptions): ComposedDocument => {
   const {
     document: doc,
     revision,
@@ -901,7 +918,7 @@ export const composeDocument = (options: {
     delivery.htmlAttributes !== undefined &&
     Object.hasOwn(delivery.htmlAttributes, "data-lf-sample");
 
-  let ssr: ReturnType<typeof renderDocumentBody> | undefined;
+  let render: ServerRenderInput | undefined;
   let sourceBody = "";
   let headEdits = finalEdits;
   if (hasRuntime && scan.bodyTag !== undefined) {
@@ -910,21 +927,19 @@ export const composeDocument = (options: {
     sourceBody =
       movedStrings.join("") +
       sliceWithEdits(doc.html, finalEdits, bodyStart, doc.html.length);
-    if (!delivery.skipSsr) {
-      ssr = renderDocumentBody({
+    if (!isSample)
+      render = {
         sourceHtml: sourceBody,
+        registry,
         authored: {
           lang: htmlAttrs["lang"] ?? null,
           dir: htmlAttrs["dir"] ?? null,
           title: doc.title,
         },
-        registry,
-        isSample,
-      });
-    }
+      };
   }
 
-  const head =
+  const head = (rendered: ServerRendered | undefined) =>
     runtimeElement("meta", { charset: "utf-8" }) +
     identityMetas +
     viewportMeta +
@@ -961,9 +976,7 @@ export const composeDocument = (options: {
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
-    (ssr !== undefined
-      ? `${EUI_STATE_OPEN}${HtmlServer.serializeState(ssr.state)}</script>`
-      : "") +
+    (rendered !== undefined ? `${EUI_STATE_OPEN}${rendered.state}</script>` : "") +
     (hasRuntime
       ? runtimeElement("script", {
           type: "module",
@@ -985,12 +998,19 @@ export const composeDocument = (options: {
       headEdits.push([scan.headTag[0], scan.headTag[0], `<html${formattedRoot}>`]);
     }
   }
-  headEdits.push([scan.headTag[1], scan.headTag[1], head]);
-  if (hasRuntime && scan.bodyTag !== undefined) {
-    return `${spliceText(doc.html.slice(0, scan.bodyTag[1]), headEdits)}${ssr?.html ?? ""}${SOURCE_TEMPLATE_OPEN}${sourceBody}${SOURCE_TEMPLATE_CLOSE}</body></html>`;
-  }
-
-  return spliceText(doc.html, headEdits);
+  const compose = (rendered: ServerRendered | undefined) => {
+    const edits: Array<TextEdit> = [
+      ...headEdits,
+      [scan.headTag![1], scan.headTag![1], head(rendered)],
+    ];
+    return hasRuntime && scan.bodyTag !== undefined
+      ? `${spliceText(doc.html.slice(0, scan.bodyTag[1]), edits)}${rendered?.html ?? ""}${SOURCE_TEMPLATE_OPEN}${sourceBody}${SOURCE_TEMPLATE_CLOSE}</body></html>`
+      : spliceText(doc.html, edits);
+  };
+  return {
+    html: compose(undefined),
+    render: render && { input: render, place: compose },
+  };
 };
 
 export const deliverResource = (

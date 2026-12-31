@@ -8,12 +8,12 @@ import { RefusedError } from "../../server/platform/refusals";
 import { readEvents } from "../../server/records/events";
 import { boundData } from "../../server/records/page-data";
 import {
-  composeDocument,
   deliveredResource,
   deliveryAddress,
   pageDelivery,
 } from "../../server/serving/delivery";
 import { SERVED_PATH_RE } from "../../server/serving/routes";
+import { composeRendered } from "../../server/serving/ssr";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { PageServices } from "../../server/serving/service-record";
 import { grantedFiles } from "../../server/source/file-bindings";
@@ -154,7 +154,7 @@ export const writeLiveShell = Effect.fn("liveShell.writeLiveShell")(
         assetRoot: revisionRoot,
         marks: exec.marks,
       });
-      const html = composeDocument({
+      const html = yield* composeRendered({
         document: exec.document,
         revision,
         version,

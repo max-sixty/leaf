@@ -13,7 +13,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -69,4 +69,4 @@ const QuoteSubject = Html.component({
     ),
 });
 
-export default defineWidget("lf-quote-subject", QuoteSubject);
+export default QuoteSubject satisfies WidgetComponent;

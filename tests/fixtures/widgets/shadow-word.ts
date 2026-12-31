@@ -2,7 +2,11 @@
  * serves it under each tag it needs, and it reads that tag from its own address, since
  * Leaf serves a widget's module at `widgets/<tag>.js`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const tag =
@@ -30,4 +34,4 @@ const ShadowWord = Html.component({
   view: (h) => renderHost(h, (root) => root.children(h.div.onMount(StageWord({})))),
 });
 
-export default defineWidget(tag, ShadowWord);
+export default ShadowWord satisfies WidgetComponent;

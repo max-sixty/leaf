@@ -734,7 +734,7 @@ test("the render check requires a defined element", async ({
       (f) =>
         f.code === "page-report" &&
         f.text.includes("lf-undefined") &&
-        f.text.includes("defineWidget"),
+        f.text.includes("export an Effect UI component as default"),
     ),
     JSON.stringify(failures),
   ).toBe(true);

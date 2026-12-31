@@ -2,7 +2,7 @@
  * command can't run, as its button is disabled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -87,4 +87,4 @@ const RouteProbe = Html.component({
     ),
 });
 
-export default defineWidget("lf-keyboard-probe", RouteProbe);
+export default RouteProbe satisfies WidgetComponent;

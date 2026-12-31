@@ -18,7 +18,7 @@ can rely on across Leaf updates, so bundled widgets use nothing else.
 Where a name's work is to keep a look, first paint or behavior exactly as it was,
 remove it and show what a user will see differently. A shift as a widget first draws on
 a loading page breaks no guarantee. Leaf keeps `SOUL.md` promises that hold on every
-widget, such as keeping focus on the control in use across redraws, in `defineWidget`
+widget, such as keeping focus on the control in use across redraws, in `WidgetHost`
 or runtime code so widget authors write nothing for them. A row a widget moves to
 another parent is the exception: only the widget knows both places hold one row, so it
 writes such a row as a bound child. A helper name kept only for such a promise stays
@@ -36,8 +36,9 @@ So a change that finds a widget needing something of Leaf asks:
 - **Whether the widget needs Leaf for this at all.** HTML, CSS and the browser's own
   APIs add nothing to the interface. Stateless web code that packages share belongs in
   the public library (`../browser/runtime/AGENTS.md`, "The public library").
-- **Whether Leaf can do it without the widget's help.** Every widget that draws moves to
-  `defineWidget` (`../browser/AGENTS.md`, "Renderers"). Work Leaf does there holds for
+- **Whether Leaf can do it without the widget's help.** Every widget that draws is an
+  Effect UI component mounted by `WidgetHost` (`../browser/AGENTS.md`, "Renderers"). Work
+  Leaf does there holds for
   every widget with no code in the widget, so prefer it to a function or service the
   widget calls, and to a rule that every widget with the need follows.
 - **Which kind of thing it is.** Each kind of thing a package leans on Leaf for takes

@@ -71,7 +71,7 @@
         <pre
           id="motion-script"
         ><code class="language-javascript">import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
 const TravelDot = Html.component({
@@ -105,7 +105,7 @@ const TravelDot = Html.component({
   },
 });
 
-export default defineWidget("lf-travel-dot", TravelDot);</code></pre>
+export default TravelDot;</code></pre>
         <p>
           Subscribing to <code>MotionClock</code> with
           <code>report: () =&gt; ({ ready: true })</code> enables Play and redraws every

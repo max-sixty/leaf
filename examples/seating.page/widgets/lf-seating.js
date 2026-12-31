@@ -19,7 +19,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -1522,4 +1521,4 @@ const Seating = Html.component({
   },
 });
 
-export default defineWidget("lf-seating", Seating);
+export default Seating;

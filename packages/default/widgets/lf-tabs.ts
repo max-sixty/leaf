@@ -39,7 +39,7 @@ import {
 } from "/runtime/widget-api.js";
 import {
   AgentName,
-  defineWidget,
+  type WidgetComponent,
   type RenderedKeys,
   renderHost,
   renderSource,
@@ -842,4 +842,4 @@ export const Tabs = Html.component({
     ),
 });
 
-export default defineWidget("lf-tabs", Tabs);
+export default Tabs satisfies WidgetComponent;

@@ -23,7 +23,6 @@
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -1256,6 +1255,6 @@ function nothing(h, filters, reading) {
     );
 }
 
-export default defineWidget("lf-planet-explorer", Explorer, {
-  standIn: () => [ALL],
-});
+export const standIn = () => [ALL];
+
+export default Explorer;

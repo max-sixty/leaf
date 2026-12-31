@@ -21,7 +21,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   Announce,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   InputReading,
@@ -251,4 +251,4 @@ export const ProseDiff = Html.component({
     ),
 });
 
-export default defineWidget("lf-prose-diff", ProseDiff);
+export default ProseDiff satisfies WidgetComponent;

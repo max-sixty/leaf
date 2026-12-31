@@ -17,7 +17,7 @@
  *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
 import { Component, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   Kept,
@@ -749,4 +749,4 @@ export const Filter = Html.component({
   },
 });
 
-export default defineWidget("lf-filter", Filter);
+export default Filter satisfies WidgetComponent;

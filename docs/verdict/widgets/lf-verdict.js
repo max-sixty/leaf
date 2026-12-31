@@ -1,10 +1,5 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  RecordAction,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
@@ -60,4 +55,4 @@ const Verdict = Html.component({
   },
 });
 
-export default defineWidget("lf-verdict", Verdict);
+export default Verdict;

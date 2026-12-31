@@ -2,6 +2,15 @@
 import { AtomRead } from "../base/state-atom.js";
 import { OutputScope, SourceElement } from "./page-source.js";
 export type StandIn = (key: string, data: Readonly<Record<string, unknown>>) => readonly string[];
+/** Optional named metadata exports read from a widget module by `widget-loader.ts`:
+ *  the place in each input's value an element reads (`select`, by input name, from the
+ *  element's authored attributes; the whole value where it names none), and the words
+ *  the widget's authored Source or its data settle, which Leaf reads wherever it names
+ *  the widget or an item of its data: the words that name it where
+ *  its author gave it no name (`says`), as a suggestion says the change it suggests,
+ *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
+ *  calls the item (`itemLabel`), or null, and what its data holds for it
+ *  (`standIn`). */
 export type WidgetMeta = Readonly<{
     says?: (source: SourceElement, get: AtomRead) => string;
     itemLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;

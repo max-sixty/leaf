@@ -2,7 +2,7 @@
  * reads the card as commentable, which opens a comment box in its outlet. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -62,4 +62,4 @@ const TestCard = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-card", TestCard);
+export default TestCard satisfies WidgetComponent;

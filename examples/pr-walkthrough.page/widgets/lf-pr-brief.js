@@ -4,7 +4,6 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   markdownSource,
   renderHost,
   renderSource,
@@ -121,4 +120,4 @@ const PrBrief = Html.component({
   },
 });
 
-export default defineWidget("lf-pr-brief", PrBrief);
+export default PrBrief;

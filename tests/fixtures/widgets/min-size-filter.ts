@@ -4,7 +4,7 @@
  * picked. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -89,4 +89,4 @@ const MinSize = Html.component({
   },
 });
 
-export default defineWidget("lf-min-size", MinSize);
+export default MinSize satisfies WidgetComponent;

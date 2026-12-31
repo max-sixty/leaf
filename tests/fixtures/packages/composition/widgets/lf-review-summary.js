@@ -1,6 +1,5 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   RecordAction,
@@ -109,4 +108,4 @@ const ReviewSummary = Html.component({
   },
 });
 
-export default defineWidget("lf-review-summary", ReviewSummary);
+export default ReviewSummary;

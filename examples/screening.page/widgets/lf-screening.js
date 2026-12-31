@@ -24,7 +24,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -2969,13 +2968,13 @@ function ledger(h, model, all, data) {
   ];
 }
 
-export default defineWidget("lf-screening", Screening, {
-  standIn: (key, data) => {
-    if (key.startsWith("criterion-")) return [key, "phone-criteria"];
-    const rule = data.search?.value?.rules?.find((r) => r.from === key);
-    if (rule) return [key, `criterion-${rule.part}`, "phone-criteria"];
-    return data.search?.value?.papers?.some((p) => p.id === key)
-      ? [key, "phone-criteria"]
-      : [];
-  },
-});
+export const standIn = (key, data) => {
+  if (key.startsWith("criterion-")) return [key, "phone-criteria"];
+  const rule = data.search?.value?.rules?.find((r) => r.from === key);
+  if (rule) return [key, `criterion-${rule.part}`, "phone-criteria"];
+  return data.search?.value?.papers?.some((p) => p.id === key)
+    ? [key, "phone-criteria"]
+    : [];
+};
+
+export default Screening;

@@ -3,7 +3,6 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   InputReading,
   widgetProps,
@@ -92,4 +91,4 @@ const TestTree = Html.component({
   },
 });
 
-export default defineWidget("lf-test-tree", TestTree);
+export default TestTree;

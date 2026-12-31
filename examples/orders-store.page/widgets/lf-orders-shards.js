@@ -19,7 +19,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   Kept,
@@ -396,4 +395,4 @@ function axis(h, lag) {
   ];
 }
 
-export default defineWidget("lf-orders-shards", Shards);
+export default Shards;

@@ -34,8 +34,10 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { pageSourceAtom } from "/runtime/state/page-source.js";
-import { sourceNodeById } from "/runtime/state/widget-output.js";
-import "../../browser/widgets/lf-suggestion.js";
+import { registerWidgetMeta, sourceNodeById } from "/runtime/state/widget-output.js";
+import { says } from "../../browser/widgets/lf-suggestion.js";
+
+registerWidgetMeta("lf-suggestion", { says });
 
 // The cases the server's `passages.element_name` answers too.
 const CASES = JSON.parse(
@@ -334,8 +336,8 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   }
 });
 
-// A suggestion's kind (`kindWord`) and the change it suggests (`says`, registered with
-// `defineWidget`) are what its Source settles, so a revision that rewords the change
+// A suggestion's kind (`kindWord`) and the change it suggests (`says`, exported by its
+// widget module) are what its Source settles, so a revision that rewords the change
 // renames the thread on it and its Questions row as the Source changes, with no reading
 // of the drawn page.
 test("a revision that rewords a suggestion renames its thread and its Questions row from the Source", async () => {

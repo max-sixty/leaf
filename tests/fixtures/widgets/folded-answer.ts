@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { WidgetField } from "/runtime/widget-api.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   Draft,
   renderHost,
   widgetProps,
@@ -89,4 +89,4 @@ const FoldedAnswer = Html.component({
     }),
 });
 
-export default defineWidget("lf-folded", FoldedAnswer);
+export default FoldedAnswer satisfies WidgetComponent;

@@ -3,7 +3,7 @@
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import {
   Clock,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -31,4 +31,4 @@ const Probe = Html.component({
     renderHost(h, (root) => root.children(h.span.children(String(h.reads.now)))),
 });
 
-export default defineWidget("lf-failing-clock-probe", Probe);
+export default Probe satisfies WidgetComponent;

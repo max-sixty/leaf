@@ -5,7 +5,7 @@
  * mistake, the gate being green. It draws a chrome row after the authored words. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -28,4 +28,4 @@ const Badge = Html.component({
     ),
 });
 
-export default defineWidget("lf-badge", Badge);
+export default Badge satisfies WidgetComponent;

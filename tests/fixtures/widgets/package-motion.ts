@@ -3,7 +3,11 @@
  * its own shadow root when marked `deep`, and in the document otherwise. The pulse
  * keeps, in `ends`, the pseudo-element of each animation that finishes on it. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const tag =
@@ -50,4 +54,4 @@ const MotionWidget = Html.component({
     ),
 });
 
-export default defineWidget(tag, MotionWidget);
+export default MotionWidget satisfies WidgetComponent;

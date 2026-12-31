@@ -36,7 +36,7 @@ import {
 import {
   Announce,
   declare,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Tell,
   WalkStop,
@@ -658,4 +658,4 @@ export const Chart = Html.component({
   },
 });
 
-export default defineWidget("lf-chart", Chart);
+export default Chart satisfies WidgetComponent;

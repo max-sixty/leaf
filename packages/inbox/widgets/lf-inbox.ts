@@ -22,7 +22,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   type RenderedKeys,
   renderHost,
   renderSource,
@@ -654,4 +654,4 @@ export const Inbox = Html.component({
   },
 });
 
-export default defineWidget("lf-inbox", Inbox);
+export default Inbox satisfies WidgetComponent;

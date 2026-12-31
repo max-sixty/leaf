@@ -22,7 +22,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
   renderHost,
   scrollIntoView,
   widgetProps,
@@ -274,4 +273,4 @@ const Chat = Html.component({
   },
 });
 
-export default defineWidget("lf-chat", Chat);
+export default Chat;

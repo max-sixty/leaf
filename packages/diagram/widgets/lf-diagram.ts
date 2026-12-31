@@ -27,7 +27,7 @@ import {
 import {
   asReadingRegion,
   declare,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Tell,
   widgetProps,
@@ -350,4 +350,4 @@ export const Diagram = Html.component({
     ),
 });
 
-export default defineWidget("lf-diagram", Diagram);
+export default Diagram satisfies WidgetComponent;

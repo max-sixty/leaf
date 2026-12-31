@@ -211,11 +211,11 @@ export const projectedDatum = (source: Element | null, key: string) => {
 
 // What an anchor's datum is called: the label its projection gave the element drawn for
 // it, found as resolution finds it, as the page stands; else, as for a line of a closed
-// file, what its widget's module calls the item its key names (`itemLabel`, a
-// `defineWidget` option), from the key and the widget's data. A passage across data is
+// file, what its widget's module calls the item its key names (`itemLabel`, a named
+// export of its widget module), from the key and the widget's data. A passage across data is
 // named by its first datum and its last. Where either has no name now, the anchor goes
 // by the label it was made with (`shown`). Read through `get`, it follows the page's
-// Source, the module's options and the widget: each draw, and each layout it tells of
+// Source, the module's exports and the widget: each draw, and each layout it tells of
 // where the module names items, as where a change to its data moves one undrawn.
 export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.item) return "";

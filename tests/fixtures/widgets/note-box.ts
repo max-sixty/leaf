@@ -10,7 +10,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   Draft,
   renderHost,
   RecordAction,
@@ -78,4 +78,4 @@ const Note = Html.component({
     ),
 });
 
-export default defineWidget("lf-note", Note);
+export default Note satisfies WidgetComponent;

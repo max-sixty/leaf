@@ -50,7 +50,7 @@
  * presentation.
  *
  * How it is drawn. An Effect UI component (runtime/effect-widget.js) draws the frame in
- * defineWidget's box, before the `<pre>` the page wrote, which the view stops
+ * `WidgetHost`'s box, before the `<pre>` the page wrote, which the view stops
  * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
  * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
  * nodes (`renderSource`), an HTML preview's frame and the text it loads, and the press
@@ -113,7 +113,7 @@ import {
   asReadingRegion,
   type DataOrigin,
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   Focus,
@@ -1742,7 +1742,4 @@ export const TextDocument = Html.component({
   },
 });
 
-export default defineWidget(
-  "lf-text-document",
-  Component.provide(TextDocument, loadGrammar),
-);
+export default Component.provide(TextDocument, loadGrammar) satisfies WidgetComponent;

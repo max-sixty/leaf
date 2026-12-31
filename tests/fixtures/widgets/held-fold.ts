@@ -4,7 +4,7 @@
  * children, until the page calls `window.__drawFold()` (effect-widget.js, `Tell`). */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   Tell,
@@ -58,4 +58,4 @@ const HeldFold = Html.component({
     ),
 });
 
-export default defineWidget("lf-held-fold", HeldFold);
+export default HeldFold satisfies WidgetComponent;

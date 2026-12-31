@@ -1,9 +1,9 @@
-/* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `Leaf`, `Tell`,
-   `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`, `viewsOf`,
-   `renderSource`, `Kept`, `Draft`, `Focus`, `scrollIntoView`, `Clock`, `PageSearch`,
-   `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and Leaf Command
-   services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget component on
-   a Leaf page, and the widget draws its own `<tag>`. */
+/* Public widget runtime API (`WidgetComponent`, `WidgetMeta`, `renderHost`, `widgetProps`,
+   `Leaf`, `Tell`, `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`,
+   `viewsOf`, `renderSource`, `Kept`, `Draft`, `Focus`, `scrollIntoView`, `Clock`,
+   `PageSearch`, `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and
+   Leaf Command services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget
+   component on a Leaf page, and the widget draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
   AtomRegistry,
@@ -21,17 +21,11 @@ import {
 import { Views } from "./base/views.js";
 import { widgetAt } from "./base/widget-roots.js";
 import type { LeafServices, PressMark } from "./host/leaf-services.js";
-import {
-  FailureBeside,
-  failWidget,
-  Leaf,
-  WidgetRootRef,
-} from "./readings/widget-primitives.js";
+import { FailureBeside, failWidget, Leaf } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import { focusDestination } from "./dom/focus.js";
 import type { ThreadCards } from "./threads.js";
-import { describeFailure } from "./lib/exception.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { growthMovesReading } from "./records/thread/deferred-updates.js";
@@ -39,12 +33,7 @@ import { growthIsSeen, whenChanges } from "./dom/geometry.js";
 import { runtimeAtoms } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
-import { ServerClient } from "./transport/server-client.js";
-import {
-  SourceNodes,
-  sourceText,
-  type AuthoredRequirements,
-} from "./readings/authored-tree.js";
+import { sourceText, type AuthoredRequirements } from "./readings/authored-tree.js";
 import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
@@ -53,8 +42,6 @@ import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { AnswerDigits } from "./records/questions/digits.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
-import { registry } from "./state/registry.js";
-import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
 import type { DataOrigin, WidgetState } from "../types/domain.js";
 import type { InputReading as Reading } from "./host/data.js";
 
@@ -69,7 +56,8 @@ export {
   SaveFile,
   UndoAction,
 } from "./host/leaf-services.js";
-export { renderHost, Leaf, srOnly } from "./readings/widget-primitives.js";
+export { renderHost, Leaf, srOnly, widgetProps } from "./readings/widget-primitives.js";
+export type { WidgetMeta } from "./state/widget-output.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
@@ -95,26 +83,6 @@ export type { WidgetState };
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === "object";
-
-const isStringRecord = (value: unknown): value is Readonly<Record<string, string>> =>
-  value !== null && typeof value === "object";
-
-const isWidgetState = (value: unknown): value is WidgetState =>
-  value !== null && typeof value === "object";
-
-/** Base props every `defineWidget` component receives from `WidgetHost`: `root` is what Leaf
- *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
-export const widgetProps = {
-  id: Schema.optional(Schema.String),
-  attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
-  children: Schema.optional(SourceNodes),
-  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
-  readonly: Schema.optional(Schema.Boolean),
-  surface: Schema.optional(Schema.Literals(["page", "message"])),
-  scope: Schema.optional(Schema.String),
-  activeView: Schema.optional(Schema.NullOr(Schema.String)),
-  root: Schema.optional(WidgetRootRef),
-};
 
 /** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
  *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
@@ -536,9 +504,9 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   );
 }
 
-// ---------- `defineWidget` ----------
+// ---------- `WidgetComponent` ----------
 
-/** All requirements a `defineWidget` component may declare: Leaf's provided services,
+/** All requirements a widget component may declare: Leaf's provided services,
  *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
  *  `AtomRegistry`, any ancestor widget's `Component.SharedKey`, and what the parts Leaf
  *  offers a widget to draw ask: its field (`WidgetField`), its threads' cards
@@ -559,68 +527,6 @@ type WidgetRequirements =
   | Component.Requirements<typeof ThreadCards>
   | AuthoredRequirements;
 
-// The options in which a widget's module names things for Leaf. One that throws says
-// nothing, so the mistake costs the name and not the comment box, thread or list that
-// asked for it, and the agent is told once the drawing that asks is done.
-const saying = (tag: string, options: WidgetMeta): WidgetMeta => {
-  const guarded: Record<string, unknown> = { ...options };
-  for (const name of ["says", "itemLabel", "standIn"] as const) {
-    const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
-    if (!says) continue;
-    guarded[name] = (...given: unknown[]) => {
-      try {
-        return says(...given);
-      } catch (error) {
-        const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
-        queueMicrotask(() => reportError(new Error(failed, { cause: error })));
-        return undefined;
-      }
-    };
-  }
-  return guarded;
-};
-
-/** Define a Leaf widget component for `tag`: registers `options` (`select`, `says`,
- *  `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
- *  descriptor table, checks that `tag` is declared in the composed registry, that no
- *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
- *  prop `component` names, and returns `component` (export the return value as
- *  `default`). */
-export function defineWidget<
-  C extends Component.Mountable.Members<any, any, WidgetRequirements>,
->(tag: string, component: C, options: WidgetMeta = {}): C {
-  registerWidgetMeta(tag, saying(tag, options));
-  const declared = registry[tag];
-  const reserved = Object.keys(widgetProps);
-  const collision = Object.entries<{ property?: string }>(declared?.inputs ?? {}).find(
-    ([, { property }]) => property !== undefined && reserved.includes(property),
-  );
-  if (collision) {
-    const [input, { property }] = collision;
-    throw new Error(
-      `leaf: <${tag}>'s input "${input}" uses reserved widgetProps key "${property}"; rename its property apart from ${reserved.join(", ")}`,
-    );
-  }
-  const filled = [
-    ...reserved,
-    ...(declared?.content === "data" ? ["value"] : []),
-    ...Object.values<{ property: string }>(declared?.inputs ?? {}).map(
-      ({ property }) => property,
-    ),
-  ];
-  const { props } = component;
-  const unfilled = Object.keys("fields" in props ? (props.fields as object) : {}).find(
-    (name) => !filled.includes(name),
-  );
-  if (declared && unfilled !== undefined)
-    throw new Error(
-      `leaf: nothing fills <${tag}>'s prop "${unfilled}"; h.props.attrs holds the attributes, by the names the tag declares, and bound data arrives under its input's property`,
-    );
-  if (Object.keys(registry).length > 0 && !declared) {
-    const error = new Error(
-      `leaf: defineWidget("${tag}") called for a tag absent from registry.json`,
-    );
-    getService(ServerClient).reportPageError(error, `undeclared widget <${tag}>`);
-  }
-  return component;
-}
+/** The default-export contract for a Leaf widget module:
+ *  `export default MyWidget satisfies WidgetComponent`. */
+export type WidgetComponent = Component.Mountable.Members<any, any, WidgetRequirements>;

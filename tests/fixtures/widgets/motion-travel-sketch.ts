@@ -3,7 +3,7 @@
  * runs from 0 to 1000. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -60,4 +60,4 @@ const TravelSketch = Html.component({
     ),
 });
 
-export default defineWidget("lf-travel-sketch", TravelSketch);
+export default TravelSketch satisfies WidgetComponent;

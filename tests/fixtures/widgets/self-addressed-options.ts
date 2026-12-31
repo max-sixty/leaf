@@ -5,7 +5,7 @@
  * written. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -28,4 +28,4 @@ const View = Html.component({
     renderHost(h, (root) => root.children(renderSource(h, h.props.children ?? []))),
 });
 
-export default defineWidget("lf-options", View);
+export default View satisfies WidgetComponent;

@@ -158,7 +158,7 @@ export type StandIn = (
   data: Readonly<Record<string, unknown>>,
 ) => readonly string[];
 
-/** Metadata registered by `defineWidget(tag, Component, options)` for Leaf:
+/** Optional named metadata exports read from a widget module by `widget-loader.ts`:
  *  the place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names

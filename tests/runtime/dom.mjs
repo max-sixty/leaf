@@ -418,9 +418,9 @@ plugin({
     );
     build.onLoad({ filter: /./, namespace: "test-widget" }, ({ path }) => {
       const tag = path.split("/")[0];
-      const { source, component } = testWidgets.get(tag);
+      const { source, component, options } = testWidgets.get(tag);
       return source === undefined
-        ? { loader: "object", exports: { default: component } }
+        ? { loader: "object", exports: { default: component, ...options } }
         : { loader: "js", contents: source };
     });
     for (const edit of effectUiAdaptations())

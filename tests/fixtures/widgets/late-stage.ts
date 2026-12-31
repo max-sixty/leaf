@@ -2,7 +2,7 @@
  * asked: its element's `stage()` stages them (`mountShadowRoot`). */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -45,4 +45,4 @@ const LateStage = Html.component({
     ),
 });
 
-export default defineWidget("lf-late-stage", LateStage);
+export default LateStage satisfies WidgetComponent;

@@ -4,7 +4,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { WidgetField } from "/runtime/widget-api.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   RecordAction,
@@ -75,4 +75,4 @@ const RowNotes = Html.component({
   },
 });
 
-export default defineWidget("lf-rows", RowNotes);
+export default RowNotes satisfies WidgetComponent;

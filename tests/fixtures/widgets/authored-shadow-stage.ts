@@ -2,7 +2,7 @@
  * mounts. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -37,4 +37,4 @@ const ShadowStage = Html.component({
     ),
 });
 
-export default defineWidget("lf-shadow-stage", ShadowStage);
+export default ShadowStage satisfies WidgetComponent;

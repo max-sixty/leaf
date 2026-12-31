@@ -11,7 +11,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   Leaf,
   RecordAction,
@@ -228,4 +227,4 @@ const Select = Html.component({
   },
 });
 
-export default defineWidget("lf-select", Select);
+export default Select;

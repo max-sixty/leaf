@@ -28,12 +28,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  HoldReading,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, HoldReading, widgetProps } from "/runtime/effect-widget.js";
 import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -665,4 +660,4 @@ const ThreadInboxWidget = Html.component({
   view: (h) => ThreadInbox(h, { props: { ...h.reads.reading, root: h.props.root } }),
 });
 
-export default defineWidget("lf-thread-inbox", ThreadInboxWidget);
+export default ThreadInboxWidget;

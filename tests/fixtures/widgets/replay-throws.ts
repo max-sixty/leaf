@@ -2,7 +2,7 @@
  * equal copy, as the render check's replay sets it (render-probes/replay.ts). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   type WidgetState,
@@ -29,4 +29,4 @@ const ReplayThrows = Html.component({
     ),
 });
 
-export default defineWidget("lf-replay-throws", ReplayThrows);
+export default ReplayThrows satisfies WidgetComponent;

@@ -2,7 +2,11 @@
  * defines, which falls back to black, and one with a property whose fallback resolves
  * to a shipped color. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Paint = Html.component({
   name: "lf-paint",
@@ -35,4 +39,4 @@ const Paint = Html.component({
     ),
 });
 
-export default defineWidget("lf-paint", Paint);
+export default Paint satisfies WidgetComponent;

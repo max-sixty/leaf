@@ -1,10 +1,5 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  renderSource,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 
 const TestPlan = Html.component({
   name: "TestPlan",
@@ -23,4 +18,4 @@ const TestPlan = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-plan", TestPlan);
+export default TestPlan;

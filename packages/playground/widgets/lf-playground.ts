@@ -42,7 +42,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  defineWidget,
+  type WidgetComponent,
   type RenderedRow,
   renderHost,
   renderSource,
@@ -2299,4 +2299,4 @@ const leaving = Subscription.make(
   ),
 );
 
-export default defineWidget("lf-playground", Playground);
+export default Playground satisfies WidgetComponent;

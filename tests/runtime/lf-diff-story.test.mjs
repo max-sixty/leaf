@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import diffRegistry from "../../packages/diff/registry.json" with { type: "json" };
 import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
@@ -488,12 +489,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
 /** @param {string} id @param {string} diffText */
 const mountDiff = (id, diffText) => {
   adoptRegistry({
-    "lf-diff": {
-      content: "data",
-      inputs: {
-        document: { contract: "unified-diff", source: "source", property: "value" },
-      },
-    },
+    "lf-diff": diffRegistry["lf-diff"],
     $modules: { "lf-diff": true },
   });
   const host = document.createElement("div");
@@ -978,12 +974,7 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
 // that holds nothing leaves none of the last one's rows. The element stays through both.
 test("a diff rebound to the same text from another source names the new source", async () => {
   adoptRegistry({
-    "lf-diff": {
-      content: "data",
-      inputs: {
-        document: { contract: "unified-diff", source: "source", property: "value" },
-      },
-    },
+    "lf-diff": diffRegistry["lf-diff"],
     $modules: { "lf-diff": true },
   });
   const text = patch("a.py");
@@ -1087,12 +1078,7 @@ let dataSequence = 100;
  *  @param {string} form @param {Record<string, unknown>} documents */
 const readDiffs = async (form, documents) => {
   adoptRegistry({
-    "lf-diff": {
-      content: "data",
-      inputs: {
-        document: { contract: "unified-diff", source: "source", property: "value" },
-      },
-    },
+    "lf-diff": diffRegistry["lf-diff"],
     $modules: { "lf-diff": true },
   });
   const ids = Object.keys(documents);

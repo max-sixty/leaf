@@ -10,7 +10,8 @@ check tells you. The rest is in the code under `leaf --root`:
   `browser/registry.json`.
 - **Widgets, Commands, and reactive atoms** (`/runtime/effect-widget.js`):
   `browser/runtime/effect-widget.ts`, `browser/runtime/host/leaf-services.ts`, and
-  `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
+  `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
+  exports (`says`, `itemLabel`, `standIn`, `select`).
 - **Page readings and DOM helpers** (`/runtime/widget-api.js`):
   `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
@@ -94,9 +95,10 @@ it refuses what the presses record. So try whatever appears only after an answer
 
 ## Widget components and lifecycle
 
-A widget is an Effect UI component that its module exports as `default` through
-`defineWidget`. Keep `update` and `view(h, model)` pure. Read an attribute as
-`h.props.attrs.NAME`.
+A widget is an Effect UI component exported as `default` from `widgets/<tag>.js` (or
+`.ts`, where `export default MyWidget satisfies WidgetComponent` checks its service
+requirements at typecheck time). Keep `update` and `view(h, model)` pure. Read an
+attribute as `h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
@@ -293,7 +295,7 @@ Have the view say so, since Leaf shows the user only why a source fails. Declare
 prop as `Schema.optional(InputReading())`, since it is `undefined` where the page binds
 nothing. Values are frozen, so copy before you sort. A widget that draws a value late,
 as after parsing it, draws it with the `origin` it came with. A widget that shows one
-part of a large value names it in `defineWidget`'s `select`, so that other parts
+part of a large value exports `select` (`WidgetMeta["select"]`), so that other parts
 changing doesn't redraw it.
 
 **Places drawn on demand.** Where a row, page, or visual part is drawn only in another
@@ -316,7 +318,7 @@ Asked: ($, { id, key }) => $.evolve({ open: key, shown: () => ({ id, at: key }) 
 
 Report `at: null` for a key that doesn't exist. A place that isn't a row of data carries
 its key as `data-lf-address`. Until a row is drawn, its threads stand on the widget, or
-on the drawn place that `standIn` in `defineWidget`'s options names for it.
+on the drawn place that a named `standIn` export (`WidgetMeta["standIn"]`) names for it.
 
 ### Coordination and server commands
 

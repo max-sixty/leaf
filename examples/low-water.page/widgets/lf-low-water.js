@@ -9,7 +9,6 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -2010,4 +2009,4 @@ function families(h, scene) {
     );
 }
 
-export default defineWidget("lf-low-water", LowWater);
+export default LowWater;

@@ -41,7 +41,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   type RenderedKeys,
   renderHost,
   renderSource,
@@ -549,4 +549,4 @@ export const Table = Html.component({
   },
 });
 
-export default defineWidget("lf-table", Table);
+export default Table satisfies WidgetComponent;

@@ -8,7 +8,6 @@
 import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   InputReading,
   widgetProps,
@@ -108,4 +107,4 @@ const TestReview = Html.component({
   },
 });
 
-export default defineWidget("lf-test-review", TestReview);
+export default TestReview;

@@ -1,7 +1,11 @@
 /* A widget that stages good words in a shadow tree on an inner element of its own,
  * `[data-stage]`, rather than on its host. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageProbe = Mount.make("StageProbe", {}, (node: HTMLElement) =>
@@ -27,4 +31,4 @@ const Probe = Html.component({
     ),
 });
 
-export default defineWidget("lf-probe", Probe);
+export default Probe satisfies WidgetComponent;

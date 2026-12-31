@@ -1,7 +1,11 @@
 /* A widget that stages a sentence into its declared shadow root, in a paragraph of its
  * own there, `#staged`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageWords = Mount.make("test/StagedWords", { args: {} }, (node: HTMLElement) =>
@@ -27,4 +31,4 @@ const StagedWords = Html.component({
   view: (h) => renderHost(h, (root) => root.children(h.span.onMount(StageWords({})))),
 });
 
-export default defineWidget("lf-staged-words", StagedWords);
+export default StagedWords satisfies WidgetComponent;

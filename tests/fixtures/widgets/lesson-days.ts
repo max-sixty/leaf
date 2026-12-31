@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   InputReading,
   RecordAction,
@@ -57,4 +57,4 @@ const LessonDays = Html.component({
   },
 });
 
-export default defineWidget("lf-lessons", LessonDays);
+export default LessonDays satisfies WidgetComponent;

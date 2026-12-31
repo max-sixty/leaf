@@ -15,7 +15,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   type SourceElement,
@@ -231,4 +231,4 @@ export const TraceComparison = Html.component({
   },
 });
 
-export default defineWidget("lf-trace-compare", TraceComparison);
+export default TraceComparison satisfies WidgetComponent;

@@ -3,7 +3,7 @@
  * what each key ran. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -56,4 +56,4 @@ const DigitProbe = Html.component({
     ),
 });
 
-export default defineWidget("lf-keyboard-probe", DigitProbe);
+export default DigitProbe satisfies WidgetComponent;

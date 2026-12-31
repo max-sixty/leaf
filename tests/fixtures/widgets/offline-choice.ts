@@ -4,7 +4,7 @@
  * shows the current choice, an `lf-age`, and why the verb is unavailable. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   RecordAction,
   UndoAction,
@@ -95,4 +95,4 @@ const OfflineTest = Html.component({
   },
 });
 
-export default defineWidget("lf-offline-test", OfflineTest);
+export default OfflineTest satisfies WidgetComponent;

@@ -1,7 +1,6 @@
 /* A local consumer exercises declaration-driven reports without shipping a task UI. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   sourceText,
@@ -106,4 +105,4 @@ const TestTask = Html.component({
   },
 });
 
-export default defineWidget("lf-test-task", TestTask);
+export default TestTask;

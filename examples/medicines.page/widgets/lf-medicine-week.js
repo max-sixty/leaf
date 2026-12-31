@@ -23,7 +23,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   Draft,
   renderHost,
   Focus,
@@ -2737,4 +2736,4 @@ function papersWhole(ui) {
   );
 }
 
-export default defineWidget("lf-medicine-week", Week);
+export default Week;

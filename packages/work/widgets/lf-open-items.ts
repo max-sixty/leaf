@@ -25,7 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   Focus,
@@ -1343,4 +1343,4 @@ const OpenItems = Html.component({
   },
 });
 
-export default defineWidget("lf-open-items", OpenItems);
+export default OpenItems satisfies WidgetComponent;

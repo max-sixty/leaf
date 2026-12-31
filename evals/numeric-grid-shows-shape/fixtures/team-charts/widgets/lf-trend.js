@@ -4,7 +4,6 @@
  * on the page's own cells. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   sourceText,
@@ -133,4 +132,4 @@ const Trend = Html.component({
   },
 });
 
-export default defineWidget("lf-trend", Trend);
+export default Trend;

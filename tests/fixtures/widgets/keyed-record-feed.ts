@@ -3,7 +3,7 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   InputReading,
   widgetProps,
@@ -48,4 +48,4 @@ const Feed = Html.component({
   },
 });
 
-export default defineWidget("lf-feed", Feed);
+export default Feed satisfies WidgetComponent;

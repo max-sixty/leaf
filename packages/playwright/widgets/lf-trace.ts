@@ -31,7 +31,7 @@ import {
   type DataOrigin,
   itemMarks,
   declare,
-  defineWidget,
+  type WidgetComponent,
   type RenderedRow,
   renderHost,
   InputReading,
@@ -1440,4 +1440,4 @@ export const Trace = Html.component({
   },
 });
 
-export default defineWidget("lf-trace", Trace);
+export default Trace satisfies WidgetComponent;

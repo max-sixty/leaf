@@ -1,7 +1,11 @@
 /* `<lf-async-panel>`: says it has asynchronous painting under way as it mounts (a
  * `PendingTaskEvent`), and that painting rejects with "The instrument paint failed". */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const AsyncPaint = Mount.make("test/AsyncPaint", { args: {} }, (node: HTMLElement) =>
@@ -33,4 +37,4 @@ const AsyncPanel = Html.component({
     ),
 });
 
-export default defineWidget("lf-async-panel", AsyncPanel);
+export default AsyncPanel satisfies WidgetComponent;

@@ -38,11 +38,11 @@ import {
 import { EMPTY_SEARCH_COUNTS } from "../../packages/default/widgets/search-counts.js";
 import { sceneTest } from "./effect-test.mjs";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
-import { registerTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget } from "./test-widgets.mjs";
 import { settled } from "./timing.mjs";
 import { servedState, servedWorkListRow } from "../served.mjs";
 
-registerTestWidget("lf-tabs", TabsWidget);
+defineTestWidget("lf-tabs", TabsWidget);
 
 const TABS_REGISTRY = {
   $layer: { identity: "lf-tabs-story" },

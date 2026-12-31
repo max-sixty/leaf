@@ -37,7 +37,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   Focus,
@@ -511,4 +511,4 @@ export const SampleComponent = Html.component({
   },
 });
 
-export default defineWidget("lf-sample", SampleComponent);
+export default SampleComponent satisfies WidgetComponent;

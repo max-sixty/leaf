@@ -52,7 +52,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   type RenderedKeys,
   renderHost,
   renderSource,
@@ -661,4 +661,4 @@ export const Motion = Html.component({
   ],
 });
 
-export default defineWidget("lf-motion", Motion);
+export default Motion satisfies WidgetComponent;

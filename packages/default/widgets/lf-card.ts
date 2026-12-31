@@ -29,7 +29,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   type RenderedRow,
   renderHost,
   renderSource,
@@ -360,4 +360,4 @@ export const Card = Html.component({
   },
 });
 
-export default defineWidget("lf-card", Card);
+export default Card satisfies WidgetComponent;

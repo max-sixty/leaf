@@ -17,12 +17,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  renderSource,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 import { elementById, readAtom } from "/runtime/widget-api.js";
 
 const Props = Schema.Struct(widgetProps);
@@ -114,4 +109,4 @@ export const AtlasPlan = Html.component({
     ),
 });
 
-export default defineWidget("lf-atlas-plan", AtlasPlan);
+export default AtlasPlan;

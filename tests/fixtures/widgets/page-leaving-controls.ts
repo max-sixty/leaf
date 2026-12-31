@@ -2,7 +2,11 @@
  * submit handler, which its Enter and Go submit, and a Back button that goes back in
  * history, which asks the server for nothing. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Leaving = Html.component({
   name: "Leaving",
@@ -30,4 +34,4 @@ const Leaving = Html.component({
     ),
 });
 
-export default defineWidget("lf-leaving", Leaving);
+export default Leaving satisfies WidgetComponent;

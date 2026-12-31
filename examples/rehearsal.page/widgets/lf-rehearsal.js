@@ -30,7 +30,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   Draft,
   renderHost,
   renderSource,
@@ -3782,4 +3781,4 @@ function post(h, model, reading) {
     );
 }
 
-export default defineWidget("lf-rehearsal", Rehearsal);
+export default Rehearsal;

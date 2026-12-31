@@ -6,7 +6,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   RecordAction,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -79,4 +79,4 @@ const CheckItem = Html.component({
   },
 });
 
-export default defineWidget("lf-check-item", CheckItem);
+export default CheckItem satisfies WidgetComponent;

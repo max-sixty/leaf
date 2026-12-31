@@ -34,7 +34,7 @@ import {
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Focus,
   Kept,
@@ -689,4 +689,4 @@ export const Toc = Html.component({
   },
 });
 
-export default defineWidget("lf-toc", Toc);
+export default Toc satisfies WidgetComponent;

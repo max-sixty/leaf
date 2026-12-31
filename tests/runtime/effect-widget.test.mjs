@@ -5603,7 +5603,6 @@ test("a press answers a single-choice question before the log admits it, while m
   const optionsDecl = registry["lf-options"];
   registerWidget("lf-options", Options, {
     decl: optionsDecl,
-    options: { kept: ["settledOpen"] },
   });
   Object.assign(registrySnapshot, {
     "lf-group": registry["lf-group"] ?? {},

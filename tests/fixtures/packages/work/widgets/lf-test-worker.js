@@ -1,12 +1,7 @@
 /* A worker fixture draws its reported state and the report's note from its own
  * `state`, independent of the Atlas example's composition. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  renderSource,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 
 const TestWorker = Html.component({
   name: "TestWorker",
@@ -36,4 +31,4 @@ const TestWorker = Html.component({
   },
 });
 
-export default defineWidget("lf-test-worker", TestWorker);
+export default TestWorker;

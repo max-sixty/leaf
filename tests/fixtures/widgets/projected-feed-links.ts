@@ -4,7 +4,7 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   InputReading,
   widgetProps,
@@ -54,4 +54,4 @@ const FeedLinks = Html.component({
   },
 });
 
-export default defineWidget("lf-feed", FeedLinks);
+export default FeedLinks satisfies WidgetComponent;

@@ -10,7 +10,7 @@ import { altClick, openCompactComment } from "../aim/helpers.ts";
 
 const MODULE = `
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { itemMarks, defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { itemMarks, renderHost, widgetProps } from "/runtime/effect-widget.js";
 const Rows = Html.component({
   name: "Rows",
   props: Schema.Struct(widgetProps),
@@ -26,11 +26,10 @@ const Rows = Html.component({
       ),
     ),
 });
-export default defineWidget("lf-rows", Rows, {
-  itemLabel: () => {
-    throw new Error("no such lesson");
-  },
-});
+export const itemLabel = () => {
+  throw new Error("no such lesson");
+};
+export default Rows;
 `;
 
 test("a widget that throws while naming an item still takes a comment on it", async ({

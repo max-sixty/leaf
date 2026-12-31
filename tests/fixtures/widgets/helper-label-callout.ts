@@ -2,7 +2,7 @@
  * project, which it imports by relative path (`helper-label.ts`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -23,4 +23,4 @@ const View = Html.component({
     ),
 });
 
-export default defineWidget("lf-callout", View);
+export default View satisfies WidgetComponent;

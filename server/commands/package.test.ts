@@ -103,7 +103,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         );
         assert.strictEqual(
           yield* fs.readFileString(pathService.join(kit, "widgets", "lf-alpha.js")),
-          starterWidgetModule("lf-alpha"),
+          starterWidgetModule,
         );
         assert.strictEqual(
           yield* fs.readFileString(pathService.join(kit, "defaults.css")),
@@ -584,7 +584,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         );
         yield* write(
           "demo-kit/widgets/lf-chip.js",
-          `${starterWidgetModule("lf-chip")}\nexport const render = (h, items) => h.div.children(...items);\n`,
+          `${starterWidgetModule}\nexport const render = (h, items) => h.div.children(...items);\n`,
         );
 
         const pageDir = pathService.join(tmp, "demo-page");

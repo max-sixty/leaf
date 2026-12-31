@@ -23,7 +23,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   declare,
-  defineWidget,
   renderHost,
   Leaf,
   scrollIntoView,
@@ -617,4 +616,4 @@ export const MergeFilm = Html.component({
   },
 });
 
-export default defineWidget("lf-merge-film", MergeFilm);
+export default MergeFilm;

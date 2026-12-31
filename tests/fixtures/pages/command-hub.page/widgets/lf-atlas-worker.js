@@ -7,7 +7,6 @@
  * the note stay still while it is read. */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   HoldReading,
@@ -153,4 +152,4 @@ export const AtlasWorker = Html.component({
   },
 });
 
-export default defineWidget("lf-atlas-worker", AtlasWorker);
+export default AtlasWorker;

@@ -14,7 +14,6 @@
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -3068,6 +3067,6 @@ function foot(h, reading, plan, face, seat) {
     );
 }
 
-export default defineWidget("lf-flat-hunt", Hunt, {
-  says: () => "Between two jobs",
-});
+export const says = () => "Between two jobs";
+
+export default Hunt;

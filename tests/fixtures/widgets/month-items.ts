@@ -5,7 +5,8 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
+  type WidgetMeta,
   renderHost,
   InputReading,
   widgetProps,
@@ -51,7 +52,11 @@ const MonthItems = Html.component({
     ),
 });
 
-export default defineWidget(tag, MonthItems, {
-  itemLabel: (key) => ITEMS.find((item) => item.key === key)?.label ?? null,
-  ...(tag.endsWith("-named") && { standIn: (key: string) => [key] }),
-});
+export const itemLabel: WidgetMeta["itemLabel"] = (key) =>
+  ITEMS.find((item) => item.key === key)?.label ?? null;
+
+export const standIn: WidgetMeta["standIn"] = tag.endsWith("-named")
+  ? (key: string) => [key]
+  : undefined;
+
+export default MonthItems satisfies WidgetComponent;

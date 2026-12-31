@@ -30,7 +30,6 @@ import {
 } from "/runtime/threads.js";
 import {
   asReadingRegion,
-  defineWidget,
   renderHost,
   HoldReading,
   Navigate,
@@ -448,4 +447,4 @@ const ConversationWorkspaceWidget = Html.component({
     ConversationWorkspace(h, { props: { ...h.reads.index, root: h.props.root } }),
 });
 
-export default defineWidget("lf-conversation-workspace", ConversationWorkspaceWidget);
+export default ConversationWorkspaceWidget;

@@ -2,7 +2,7 @@
  * `data-scroll-body` as the widget's scrolling reading region (`data-lf-scroll`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -33,4 +33,4 @@ const OwnedScroll = Html.component({
     ),
 });
 
-export default defineWidget("lf-owned-scroll", OwnedScroll);
+export default OwnedScroll satisfies WidgetComponent;

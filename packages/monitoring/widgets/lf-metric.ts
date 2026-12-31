@@ -37,7 +37,8 @@
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import {
   Clock,
-  defineWidget,
+  type WidgetComponent,
+  type WidgetMeta,
   renderHost,
   InputReading,
   widgetProps,
@@ -291,8 +292,8 @@ export const Metric = Html.component({
   },
 });
 
-export default defineWidget("lf-metric", Metric, {
-  select: {
-    metrics: (attrs) => (attrs.view === "age" ? ["at"] : ["metrics", attrs.key ?? ""]),
-  },
-});
+export const select: WidgetMeta["select"] = {
+  metrics: (attrs) => (attrs.view === "age" ? ["at"] : ["metrics", attrs.key ?? ""]),
+};
+
+export default Metric satisfies WidgetComponent;

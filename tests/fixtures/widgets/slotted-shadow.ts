@@ -2,7 +2,7 @@
  * the root's slot. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -30,4 +30,4 @@ const Shadowed = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-shadowed", Shadowed);
+export default Shadowed satisfies WidgetComponent;

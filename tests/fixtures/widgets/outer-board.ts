@@ -3,7 +3,7 @@
  * moves into the column that names it. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -54,4 +54,4 @@ const OuterBoard = Html.component({
     ),
 });
 
-export default defineWidget("lf-outer-board", OuterBoard);
+export default OuterBoard satisfies WidgetComponent;

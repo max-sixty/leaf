@@ -1,7 +1,11 @@
 /* A page's own conversation reader (`PrimaryThreadView`) that draws none of a thread's
  * parts: it only acknowledges each layout Leaf hands it. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { PrimaryThreadView } from "/runtime/threads.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -28,4 +32,4 @@ const QuietReader = Html.component({
     ),
 });
 
-export default defineWidget("lf-quiet-reader", QuietReader);
+export default QuietReader satisfies WidgetComponent;

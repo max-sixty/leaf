@@ -94,7 +94,7 @@ const {
 const { acts } = await import("./acts.mjs");
 const { playTest } = await import("./effect-test.mjs");
 const { drawSettled, mountTree } = await import("./mount-tree.mjs");
-const { registerTestWidget } = await import("./test-widgets.mjs");
+const { defineTestWidget } = await import("./test-widgets.mjs");
 const { settled } = await import("./timing.mjs");
 const { clearBrowserStorage, createPageServer, documentServicesLayer } =
   await import("./in-process-page.mjs");
@@ -104,7 +104,7 @@ document.documentElement.style.setProperty("--lf-motion-fold", "180ms");
 document.documentElement.style.setProperty("--lf-motion-flash", "200ms");
 document.documentElement.style.setProperty("--lf-motion-ease", "ease");
 
-registerTestWidget("lf-draft", DraftWidget);
+defineTestWidget("lf-draft", DraftWidget);
 adoptRegistry(servedRegistry());
 
 const props = {

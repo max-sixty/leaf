@@ -2,7 +2,7 @@
  * `value` Leaf reads from that source. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -30,4 +30,4 @@ const DrawnData = Html.component({
     ),
 });
 
-export default defineWidget("lf-drawn-data", DrawnData);
+export default DrawnData satisfies WidgetComponent;

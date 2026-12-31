@@ -32,7 +32,6 @@ import {
   Announce,
   asReadingRegion,
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -2771,4 +2770,4 @@ function yesterdays(h, post, id) {
     );
 }
 
-export default defineWidget("lf-correspondence", Correspondence);
+export default Correspondence;

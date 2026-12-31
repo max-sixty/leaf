@@ -2,7 +2,7 @@
  * element its `for` attribute refers to. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Navigate,
   widgetProps,
@@ -40,4 +40,4 @@ const ItemLink = Html.component({
     ),
 });
 
-export default defineWidget("lf-item-link", ItemLink);
+export default ItemLink satisfies WidgetComponent;

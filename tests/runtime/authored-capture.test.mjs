@@ -2,9 +2,7 @@
    nodes without changing the document coordinates those inputs established. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "../../packages/diff/widgets/lf-diff.js";
-import "../../packages/diff/widgets/lf-worktree.js";
-import "../../packages/diff/widgets/lf-worktree-diffs.js";
+import diffRegistry from "../../packages/diff/registry.json" with { type: "json" };
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -13,6 +11,7 @@ import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { warmWidgetModules } from "/runtime/records/widget-loader.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import {
@@ -204,7 +203,7 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   const initial = parse(1, 4);
   const tree = mountTree(main, initial);
   try {
-    await new Promise((resolve) => setTimeout(resolve));
+    await warmWidgetModules(main);
     await afterDraw(() => {});
     const collection = /** @type {HTMLElement} */ (
       main.querySelector("lf-worktree-diffs")
@@ -255,16 +254,7 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
       "lf-worktree": "widgets/lf-worktree.js",
       "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
     },
-    "lf-diff": {
-      content: "data",
-      inputs: {
-        document: {
-          contract: "unified-diff",
-          source: "source",
-          property: "value",
-        },
-      },
-    },
+    "lf-diff": diffRegistry["lf-diff"],
     "lf-worktree": {},
     "lf-worktree-diffs": {},
   });
@@ -306,8 +296,7 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
     </lf-worktree-diffs>`;
   const tree = mountTree(main, walkSource(tpl.content));
   try {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve));
+    await warmWidgetModules(main);
     await afterDraw(() => {});
 
     const collection = main.querySelector("#derived-trees");
@@ -381,16 +370,7 @@ test("worktree stays unavailable while a child lf-diff is pending or refused rat
       "lf-worktree": "widgets/lf-worktree.js",
       "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
     },
-    "lf-diff": {
-      content: "data",
-      inputs: {
-        document: {
-          contract: "unified-diff",
-          source: "source",
-          property: "value",
-        },
-      },
-    },
+    "lf-diff": diffRegistry["lf-diff"],
     "lf-worktree": {},
     "lf-worktree-diffs": {},
   });

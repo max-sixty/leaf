@@ -3,38 +3,35 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({ Next: {} });
 
-export default defineWidget(
-  "lf-region-subjects",
-  Html.component({
-    name: "Subjects",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Int,
-    message: Message,
-  }).make({
-    init: () => 0,
-    update: { Next: ($) => $.set($.model + 1) },
-    view: (h, shown) =>
-      renderHost(h, (root) =>
-        root.children(
-          h.section.children(
-            h.button.on("click", Message.Next()).children("Switch"),
-            h.div
-              .attr("id", "reader")
-              .pipe(
-                asReadingRegion(
-                  shown % 2 ? { name: "reader" } : { name: "reader", subject: "a" },
-                ),
-              )
-              .children(shown % 2 ? "No subject" : "Subject A"),
-          ),
+export default Html.component({
+  name: "Subjects",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Int,
+  message: Message,
+}).make({
+  init: () => 0,
+  update: { Next: ($) => $.set($.model + 1) },
+  view: (h, shown) =>
+    renderHost(h, (root) =>
+      root.children(
+        h.section.children(
+          h.button.on("click", Message.Next()).children("Switch"),
+          h.div
+            .attr("id", "reader")
+            .pipe(
+              asReadingRegion(
+                shown % 2 ? { name: "reader" } : { name: "reader", subject: "a" },
+              ),
+            )
+            .children(shown % 2 ? "No subject" : "Subject A"),
         ),
       ),
-  }),
-);
+    ),
+}) satisfies WidgetComponent;

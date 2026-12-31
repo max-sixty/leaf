@@ -29,7 +29,6 @@ import {
 import {
   Clock,
   itemMarks,
-  defineWidget,
   markdownSource,
   renderHost,
   renderSource,
@@ -940,4 +939,4 @@ function ageAt(now, at) {
   return days < 1 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days}d ago` : "";
 }
 
-export default defineWidget("lf-repo-feed", RepoFeed);
+export default RepoFeed;

@@ -846,7 +846,7 @@ test("an agent edit swapping plain text and widget islands keeps the exact .lf-m
     $modules: { "lf-options": "widgets/lf-options.js" },
   };
   adoptRegistry(optionsRegistry);
-  defineTestWidget("lf-options", Options, { kept: ["settledOpen"] });
+  defineTestWidget("lf-options", Options);
   const host = document.createElement("div");
   document.body.append(host);
   const SeatedMessage = Component.provide(ThreadMessage, widgetHostLayer);

@@ -3,7 +3,7 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   declare,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -54,4 +54,4 @@ const ShadowVisual = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-shadow-visual", ShadowVisual);
+export default ShadowVisual satisfies WidgetComponent;

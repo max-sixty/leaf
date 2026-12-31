@@ -11,7 +11,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Leaf,
   Tell,
@@ -78,4 +78,4 @@ const OutputProof = Html.component({
     ),
 });
 
-export default defineWidget("lf-output-proof", OutputProof);
+export default OutputProof satisfies WidgetComponent;

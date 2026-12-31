@@ -2,7 +2,6 @@
    once, and the status line says what came back, a missing grant included. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   FetchFromConnection,
   widgetProps,
@@ -46,4 +45,4 @@ const ConnectionRead = Html.component({
     ),
 });
 
-export default defineWidget("lf-connection-read", ConnectionRead);
+export default ConnectionRead;

@@ -1,12 +1,7 @@
 /* The gallery's generation: Generate asks the host's model once for a five-word
    headline, and the status line shows it with the model's name, or why none came. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  Generate,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, Generate, widgetProps } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {},
@@ -54,4 +49,4 @@ const HeadlineGeneration = Html.component({
     ),
 });
 
-export default defineWidget("lf-headline-generation", HeadlineGeneration);
+export default HeadlineGeneration;

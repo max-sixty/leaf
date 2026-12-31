@@ -1,16 +1,12 @@
 /* A wrapper round its authored words whose `mood` steps each time it draws, so setting
- * its complete state again changes it. It serves under any tag, which it reads from its
- * own address. */
+ * its complete state again changes it. Servable under any tag. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-
-const tag =
-  new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";
 
 let drawings = 0;
 
@@ -30,4 +26,4 @@ const MoodWidget = Html.component({
     ),
 });
 
-export default defineWidget(tag, MoodWidget);
+export default MoodWidget satisfies WidgetComponent;

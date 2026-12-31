@@ -33,7 +33,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   type SourceElement,
@@ -263,4 +263,4 @@ export const Gloss = Html.component({
   },
 });
 
-export default defineWidget("lf-gloss", Gloss);
+export default Gloss satisfies WidgetComponent;

@@ -1,7 +1,11 @@
 /* A widget whose module throws on import on a device with touch input, so it draws at a
  * desktop window and fails in its seat on a phone. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 if (matchMedia("(pointer: coarse)").matches)
   throw new Error("This module refuses touch");
@@ -18,4 +22,4 @@ const TouchOnly = Html.component({
     renderHost(h, (root) => root.children(h.span.children("Drawn without touch."))),
 });
 
-export default defineWidget("lf-touch-only", TouchOnly);
+export default TouchOnly satisfies WidgetComponent;

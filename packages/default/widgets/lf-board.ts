@@ -55,7 +55,7 @@ import { onLocationChange } from "/runtime/widget-api.js";
 import {
   Announce,
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   Focus,
@@ -900,4 +900,4 @@ const TrackCards = Mount.makeStream(
     ),
 );
 
-export default defineWidget("lf-board", Board);
+export default Board satisfies WidgetComponent;

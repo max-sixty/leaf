@@ -3,7 +3,7 @@
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
 import {
-  centre,
+  center,
   dispatchPaste,
   openThreads,
   storedDraftText,
@@ -473,7 +473,7 @@ test(
     const served = await openQ(page, serve);
     const { group, field, own } = optGroup(page, "bracket");
     await writeField(field, "Ask the neighbors");
-    const [sx, sy] = await centre(group.locator(".lf-compose-submit"));
+    const [sx, sy] = await center(group.locator(".lf-compose-submit"));
     await page.mouse.dblclick(sx, sy);
     await roundTrip(page);
     await expect(own).toHaveCount(1);

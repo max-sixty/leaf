@@ -12,7 +12,7 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsTabs from "../../../in_page/widgets_tabs.ts";
 import {
   boxOf,
-  centre,
+  center,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
@@ -55,7 +55,7 @@ const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 const capitalise = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
 async function clickCenter(page: Page, locator: Locator): Promise<void> {
-  const [x, y] = await centre(locator);
+  const [x, y] = await center(locator);
   await page.mouse.click(x, y);
 }
 

@@ -1015,6 +1015,11 @@ lf-fleet {
     font-weight: 600;
   }
 
+  /* It has no time at its end, so its name runs the row's width. */
+  .lf-fleet-thread[data-lf-lined] > .lf-row-main {
+    grid-column: main / -1;
+  }
+
   .lf-fleet-thread[data-lf-settled] > .lf-row-main {
     color: var(--lf-muted);
   }

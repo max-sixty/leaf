@@ -340,29 +340,22 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, pages);
 }
 
-/** The Summary, with Main and two threads in its chat: a long one the agent is at work
- *  on, and one that waits on the user. */
+/** The Summary, its chat on a new thread, with three others: a long one the agent is at
+ *  work on, and two that wait on the user. */
 export async function fleetSummary(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   const served = ctx.requireServed();
-  const ask = async (attempt: string, text: string, item?: string) => {
-    const anchor = item && { anchor: { element: "fleet", item } };
-    const asked = await served.client.post({
-      kind: "comment",
-      attempt,
-      text,
-      ...anchor,
-    });
+  const ask = async (attempt: string, text: string) => {
+    const asked = await served.client.post({ kind: "comment", attempt, text });
     return String(asked["id"]);
   };
   const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
     asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
-  const main = await ask(
+  const merged = await ask(
     "stills-asked-merge",
     "did anything get merged without a review? and why is the count so slow?",
-    "chat:main",
   );
   const slow = await ask("stills-asked-slow", "why is the count so slow?");
   await reply(
@@ -390,17 +383,21 @@ export async function fleetSummary(
     "timing it on last night's photos",
   );
   await reply(
-    main,
+    merged,
     "One was: the importer's new column names, last night. Its tests passed.\n\n" +
       `The count has its own thread: [Why the count is slow](#thread=${slow}).`,
   );
   await served.client.post({
     kind: "reply",
     attempt: "stills-asked-review",
-    parent: main,
+    parent: merged,
     text: "who should look at the column names?",
   });
-  await reply(main, "The schema review knows them best. Shall I ask it?", "--question");
+  await reply(
+    merged,
+    "The schema review knows them best. Shall I ask it?",
+    "--question",
+  );
   const bracket = await ask(
     "stills-asked-bracket",
     "which bracket fits the thick poles?",
@@ -408,19 +405,37 @@ export async function fleetSummary(
   await reply(bracket, "The 60 mm one. Shall I order three?", "--question");
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
-  await ctx.expect(page.locator(".lf-fleet-talk")).toHaveCount(3);
+  await ctx
+    .expect(page.locator(".lf-fleet-chat").getByLabel("2 other threads for you"))
+    .toBeVisible();
   await settle(page);
 }
 
+const openMenu = async (page: Playwright.Page, ctx: DriveContext) => {
+  await page.locator(".lf-fleet-title").click();
+  await ctx.expect(page.locator(".lf-fleet-thread")).toHaveCount(3);
+  await settle(page);
+};
+
+/** The Summary with the menu of the chat's threads open. */
+export async function fleetThreads(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await openMenu(page, ctx);
+}
+
 const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
-  await page.locator(".lf-fleet-talk", { hasText: "why is the count" }).click();
+  await openMenu(page, ctx);
+  await page.locator(".lf-fleet-thread", { hasText: "why is the count" }).last().click();
   await ctx
     .expect(page.locator(".lf-fleet-log").getByText("Opening each photo"))
     .toBeVisible();
   await settle(page);
 };
 
-/** The Summary with one of the chat's threads open in the list's place. */
+/** The Summary with one of the chat's threads open. */
 export async function fleetThread(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -429,7 +444,7 @@ export async function fleetThread(
   await openCount(page, ctx);
 }
 
-/** The Summary's chat over the whole width, with a thread open beside the list. */
+/** The Summary's chat over the whole width, with a thread open. */
 export async function fleetChat(
   page: Playwright.Page,
   ctx: DriveContext,

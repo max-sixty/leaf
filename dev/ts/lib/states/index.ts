@@ -101,6 +101,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
     region: "lf-fleet",
   }),
+  makeState("fleet-threads", "fleet", fleet.fleetThreads, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-thread", "fleet", fleet.fleetThread, {
     region: "lf-fleet",
   }),

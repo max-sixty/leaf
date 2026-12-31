@@ -428,6 +428,7 @@ export const Messages = Html.component({
           .attr("aria-current", key === shown ? "true" : undefined)
           .attr("data-lf-settled", settled ? "" : undefined)
           .attr("data-lf-unread", !settled && (waits || unread) ? "" : undefined)
+          .attr("data-lf-lined", line ? "" : undefined)
           // A press puts the caret in the thread's reply, but not a finger's, which would
           // raise the keyboard over what they opened to read.
           .on("click", ({ pointerType }) =>

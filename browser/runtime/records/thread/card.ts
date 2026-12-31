@@ -601,7 +601,10 @@ const CardWork = Mount.makeStream(
                 // user comes back for, whether or not a route brought them to it, once the
                 // box has gone to its end for the draw (dom/scrolling.ts, `followEnd`).
                 if (!drawnFrom && args.surface === READER && node.closest(END_READ))
-                  queueMicrotask(() => showReturnTurn(transcript()!, model.source));
+                  queueMicrotask(() => {
+                    if (node.checkVisibility())
+                      showReturnTurn(transcript()!, model.source);
+                  });
                 answers.drawing(
                   model,
                   !(drawnHeld && !model.held) && readingIsContinuous(),

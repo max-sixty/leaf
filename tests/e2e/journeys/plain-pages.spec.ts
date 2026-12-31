@@ -13,7 +13,7 @@
  *  where the author said nothing is Leaf's to offer and isn't compared. Beyond the
  *  properties, every box in `body` keeps its size, a positioned box stands where it did
  *  at rest and scrolled, the ground past the body's end keeps its background, the root
- *  keeps its color scheme, and Leaf neither drops nor adds an element of the page's.
+ *  keeps its colour scheme, and Leaf neither drops nor adds an element of the page's.
  *
  *  A finding is a fault of Leaf's, never of the page. */
 import fs from "node:fs";

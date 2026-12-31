@@ -3,7 +3,7 @@
  *  section's answer. */
 import type { Locator, Page, Request, Route } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import { boxOf, center, commentOn, undo } from "../../harness/actions.ts";
+import { boxOf, centre, commentOn, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE } from "../../harness/pages.ts";
@@ -125,9 +125,9 @@ async function dragGrip(
   target: string | readonly [number, number],
   steps = 5,
 ): Promise<void> {
-  const [gx, gy] = await center(page.locator(`${card} .lf-grip`));
+  const [gx, gy] = await centre(page.locator(`${card} .lf-grip`));
   const [tx, ty] =
-    typeof target === "string" ? await center(page.locator(target)) : target;
+    typeof target === "string" ? await centre(page.locator(target)) : target;
   await page.mouse.move(gx, gy);
   await page.mouse.down();
   await page.mouse.move(tx, ty, { steps });
@@ -296,7 +296,7 @@ test("a board a script moves lets go of a held card and drags again", async ({
   await expect(page.locator(".lf-lift")).toHaveCount(0);
 
   await page.locator("#card-heater .lf-grip").hover();
-  const [dx, dy] = await center(page.locator("#col-done"));
+  const [dx, dy] = await centre(page.locator("#col-done"));
   await page.mouse.down();
   await page.mouse.move(dx, dy, { steps: 15 });
   await page.mouse.up();
@@ -544,7 +544,7 @@ test("a sideways board keeps a card's words whole", async ({ page, serve }) => {
       el.scrollLeft = 0;
     });
     const box = await boxOf(board);
-    const [, gy] = await center(page.locator("#sq-card-0 .lf-grip"));
+    const [, gy] = await centre(page.locator("#sq-card-0 .lf-grip"));
     await dragGrip(page, "#sq-card-0", [box.x + box.width - 8, gy]);
     await page.waitForFunction(() => document.querySelector("#crowd")!.scrollLeft > 0);
     await page.keyboard.press("Escape");
@@ -776,7 +776,7 @@ test(
           (el as HTMLElement).style.cssText = css;
         }, style);
         const card = (await column.locator("lf-card").first().getAttribute("id"))!;
-        const [x, start] = await center(page.locator(`#${card} .lf-grip`));
+        const [x, start] = await centre(page.locator(`#${card} .lf-grip`));
         await page.mouse.move(x, start);
         await page.mouse.down();
         await page.mouse.move(x, y, { steps: 8 });
@@ -821,7 +821,7 @@ test("a drag past an edge keeps scrolling", async ({
   const board = await boxOf(page.locator("#crowd"));
   const width = page.viewportSize()!.width;
   expect(board.x + board.width).toBeLessThan(width - 1);
-  const [, y] = await center(page.locator("#sq-card-0 .lf-grip"));
+  const [, y] = await centre(page.locator("#sq-card-0 .lf-grip"));
   await test.step("beside the board", async () => {
     await hold(
       page,
@@ -892,7 +892,7 @@ test("the icon leaves a held card's place readable", async ({ browser, serve }) 
   });
   await openPage(page, served.url);
   const held = page.locator("#sq-card-0");
-  const [x] = await center(held.locator(".lf-grip"));
+  const [x] = await centre(held.locator(".lf-grip"));
   await dragGrip(page, "#sq-card-0", [x + 24, 490], 8);
   await expect(held).toHaveAttribute("data-lf-hand", /Lane 0, /);
   const words = await readHand(held);
@@ -1214,8 +1214,8 @@ test("a finger that lifts as its card crosses drops it there", async ({
   const served = await serve(BOARD_PAGE);
   await openPage(page, served.url);
   const grip = page.locator("#card-heater .lf-grip");
-  const [x, y] = await center(grip);
-  const [ox, oy] = await center(page.locator("#col-done"));
+  const [x, y] = await centre(grip);
+  const [ox, oy] = await centre(page.locator("#col-done"));
 
   const hears = (kind: string, cx: number, cy: number) =>
     grip.dispatchEvent(kind, {
@@ -1257,7 +1257,7 @@ test(
     await page.locator("#report-20 .lf-grip").click();
     for (const i of [20, 21, 22]) {
       const grip = page.locator(`#report-${i} .lf-grip`);
-      const [x, y] = await center(grip);
+      const [x, y] = await centre(grip);
       const overLater: readonly [number, number] = [later.x + later.width / 2, y + 20];
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -1331,7 +1331,7 @@ test("a drag straight after a drop leaves the user on its own card", async ({
 }) => {
   const served = await serve(BOARD_PAGE);
   await openPage(page, served.url);
-  const done = await center(page.locator("#col-done"));
+  const done = await centre(page.locator("#col-done"));
   await dragGrip(page, "#card-heater", done, 4);
   await expect(page.locator("#col-done.lf-lands-in")).toHaveCount(1);
   await sending(page, "the first drop", () =>
@@ -1360,7 +1360,7 @@ test(
         1,
       ),
     );
-    const [, y] = await center(page.locator("#report-2 .lf-grip"));
+    const [, y] = await centre(page.locator("#report-2 .lf-grip"));
     const later = await boxOf(page.locator("#later"));
     await dragGrip(page, "#report-2", [later.x + later.width / 2, y], 6);
     await sending(page, "the drop", () => page.mouse.up());
@@ -1579,14 +1579,14 @@ test("a card stays in its own board", async ({ page, serve }) => {
   await openPage(page, served.baseUrl);
   const card = page.locator("#card-a");
 
-  const [bx, by] = await center(page.locator("#b-todo"));
+  const [bx, by] = await centre(page.locator("#b-todo"));
   await dragGrip(page, "#card-a", [bx, by]);
   await expect(card).toHaveClass(/\blf-inhand\b/);
   await page.mouse.move(bx + 2, by);
   await rendered(page);
   await expect(page.locator(".lf-lands-in")).toHaveCount(0);
 
-  const [ax, ay] = await center(page.locator("#a-done"));
+  const [ax, ay] = await centre(page.locator("#a-done"));
   await page.mouse.move(ax, ay, { steps: 5 });
   await expect(page.locator("#a-done.lf-lands-in")).toHaveCount(1);
   await sending(page, "the pointer drop", () => page.mouse.up());

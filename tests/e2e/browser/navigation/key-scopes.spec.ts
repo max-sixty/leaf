@@ -97,7 +97,7 @@ interface TransitionWindow extends Window {
 
 const TWO_THREADS = [
   anchoredComment("p", "bold text", "c-bold"),
-  anchoredComment("p2", "neighboring block", "c-block"),
+  anchoredComment("p2", "neighbouring block", "c-block"),
 ];
 const TWO_THREAD_IDS = ["c-bold", "c-block"] as const;
 
@@ -148,7 +148,7 @@ test("a walked thread leaves through what holds it", async ({ page, serve }) => 
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   const asked = await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
-    anchor: { element: "p2", quote: "neighboring block" },
+    anchor: { element: "p2", quote: "neighbouring block" },
   });
   await openPage(page, served.url);
   await page.setViewportSize({ width: 1200, height: 844 });
@@ -223,7 +223,7 @@ test("the thread walk goes on from the place the panel holds", async ({
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
-    anchor: { element: "p2", quote: "neighboring block" },
+    anchor: { element: "p2", quote: "neighbouring block" },
   });
   await openPage(page, served.url);
   const threads = TWO_THREAD_IDS.map((root) =>

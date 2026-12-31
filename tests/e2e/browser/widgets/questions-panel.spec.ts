@@ -607,7 +607,7 @@ test(
         kind: "task_status",
         item,
         state: "done",
-        detail: "Every box is packed, labeled and stacked by the door. ".repeat(4),
+        detail: "Every box is packed, labelled and stacked by the door. ".repeat(4),
       });
     await task("solo");
     await task("goal");

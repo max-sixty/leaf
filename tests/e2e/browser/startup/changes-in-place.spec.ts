@@ -1691,7 +1691,7 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
 <label>Weight <input id="moved" type="range" min="0" max="9" value="3"></label><p>Seven.</p>
 <input type="hidden" value="off"><svg width="0" height="0"><symbol id="icon"><path d="M0 0H1V9z"/></symbol></svg><p>Eight.</p>
 <div style="display: flex">Source <picture id="sources"><source srcset="/page/b.svg"><img src="/page/b.svg" alt="S"></picture></div><p>Nine.</p>
-<div style="text-align: center"><svg id="labeled" width="60" height="20"><title>Battery</title><text y="15">Low</text></svg></div>`,
+<div style="text-align: center"><svg id="labelled" width="60" height="20"><title>Battery</title><text y="15">Low</text></svg></div>`,
     ),
     { files: { "page/a.svg": picture, "page/b.svg": picture } },
   );
@@ -1722,7 +1722,7 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
     "chart",
     "drawn",
     "inline",
-    "labeled",
+    "labelled",
     "picture",
     "size",
     "sources",
@@ -1731,7 +1731,7 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
     "aria-label",
     "8 changes since v1",
   );
-  for (const name of ["inline", "size", "sources", "labeled"])
+  for (const name of ["inline", "size", "sources", "labelled"])
     await expect(page.locator(`.lf-change-bar[data-lf-for="${name}"]`)).toBeVisible();
   for (const name of ["inline", "size", "sources"]) {
     expect(
@@ -1745,12 +1745,12 @@ test("drawings, charts, pictures, and authored controls mark changes from their 
     ).toBeGreaterThanOrEqual(0);
   }
   const apart = await page
-    .locator("#labeled")
+    .locator("#labelled")
     .evaluate(
       (t) =>
         t.getBoundingClientRect().left -
         document
-          .querySelector('.lf-change-bar[data-lf-for="labeled"]')!
+          .querySelector('.lf-change-bar[data-lf-for="labelled"]')!
           .getBoundingClientRect().right,
     );
   expect(apart).toBeGreaterThanOrEqual(0);

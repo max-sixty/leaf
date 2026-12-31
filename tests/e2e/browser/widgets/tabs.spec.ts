@@ -12,7 +12,7 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsTabs from "../../../in_page/widgets_tabs.ts";
 import {
   boxOf,
-  center,
+  centre,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
@@ -22,7 +22,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
-import { tokenColor } from "../../harness/rings.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -54,8 +54,8 @@ const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
 const capitalise = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
-async function clickCenter(page: Page, locator: Locator): Promise<void> {
-  const [x, y] = await center(locator);
+async function clickCentre(page: Page, locator: Locator): Promise<void> {
+  const [x, y] = await centre(locator);
   await page.mouse.click(x, y);
 }
 
@@ -374,7 +374,7 @@ test("embedded tab selection preserves the document reading position", async ({
   expect(before, "The embedded tabs must be below the document origin").toBeGreaterThan(
     0,
   );
-  await clickCenter(page, evidence);
+  await clickCentre(page, evidence);
   await expect(evidence).toHaveAttribute("aria-selected", "true");
   await scrollSettled(page);
   expectNear(await page.evaluate(() => scrollY), before, 2);
@@ -1252,11 +1252,11 @@ test("the list of parts stays in reach in every window", async ({ page, serve })
     expect(row.y).toBeGreaterThanOrEqual(0);
     expect(row.y).toBeLessThan(40);
 
-    await clickCenter(page, bar.getByRole("button", { name: "Previous tab" }));
+    await clickCentre(page, bar.getByRole("button", { name: "Previous tab" }));
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Plan");
     await expect(page.locator("#plan-part")).toBeVisible();
     await settled();
-    await clickCenter(page, bar.getByRole("button", { name: "Next tab" }));
+    await clickCentre(page, bar.getByRole("button", { name: "Next tab" }));
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Evidence");
     await expect(page.locator("#evidence-part")).toBeVisible();
     expectNear(await settled(), read, 2);
@@ -1415,7 +1415,7 @@ test("each part's row says where its question stands", async ({ page, serve }) =
     ["sent", "waiting", "--lf-accent"],
   ] as const) {
     const symbol = await status(key, icon);
-    await expect(symbol).toHaveCSS("color", await tokenColor(page, token));
+    await expect(symbol).toHaveCSS("color", await tokenColour(page, token));
   }
   await oneColumn();
 });
@@ -1755,7 +1755,7 @@ test("page search marks matching tabs without moving them", async ({ page, serve
   expect(await marks(partsTabs)).toEqual(["active", "match"]);
   expect(await marks(innerTabs)).toEqual(["active", null, "match"]);
   expect(await boxes()).toEqual(atRest);
-  const warn = await tokenColor(page, "--lf-warn");
+  const warn = await tokenColour(page, "--lf-warn");
   await expect(partsTabs.nth(1).locator(".lf-tab-name")).toHaveCSS(
     "border-left",
     `2px solid ${warn}`,
@@ -2089,21 +2089,21 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
 
   expect(
     await switchTo("#direct-tabs", "#d-two", () =>
-      clickCenter(page, direct.getByRole("tab", { name: "Contracts", exact: true })),
+      clickCentre(page, direct.getByRole("tab", { name: "Contracts", exact: true })),
     ),
   ).toBe(0);
 
   await scrollToPos("#direct-tabs", 250);
   expectNear(
     await switchTo("#direct-tabs", "#d-one", () =>
-      clickCenter(page, direct.getByRole("tab", { name: "Findings", exact: true })),
+      clickCentre(page, direct.getByRole("tab", { name: "Findings", exact: true })),
     ),
     500,
     1,
   );
 
   const timingTop = await switchTo("#direct-tabs", "#d-three", () =>
-    clickCenter(page, page.locator("#jump-three")),
+    clickCentre(page, page.locator("#jump-three")),
   );
   expect(timingTop).toBeGreaterThan(0);
   expect(timingTop).toBeLessThan(400);
@@ -2116,7 +2116,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   expect(targetGap).toBeGreaterThanOrEqual(0);
   expect(targetGap).toBeLessThanOrEqual(24);
 
-  await clickCenter(page, direct.getByRole("tab", { name: "Timing", exact: true }));
+  await clickCentre(page, direct.getByRole("tab", { name: "Timing", exact: true }));
   expect(
     await switchTo("#direct-tabs", "#d-four", () => page.keyboard.press("ArrowRight")),
   ).toBe(0);
@@ -2127,7 +2127,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await scrollToPos("#wrapped-body", 50);
   expectNear(
     await switchTo("#wrapped-body", "#w-two", () =>
-      clickCenter(page, wrapped.getByRole("tab", { name: "Two", exact: true })),
+      clickCentre(page, wrapped.getByRole("tab", { name: "Two", exact: true })),
     ),
     50,
     1,
@@ -2136,7 +2136,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await scrollToPos("#wrapped-body", 550);
   expectNear(
     await switchTo("#wrapped-body", "#w-three", () =>
-      clickCenter(page, wrapped.getByRole("tab", { name: "Three", exact: true })),
+      clickCentre(page, wrapped.getByRole("tab", { name: "Three", exact: true })),
     ),
     stripStart,
     1,
@@ -2523,7 +2523,7 @@ async function verifyViewsNavigationAndHistory(
   };
   const switchTo = async (tab: Locator) => {
     const before = config.stripHoldsStill ? await boxOf(strip) : null;
-    await clickCenter(page, tab);
+    await clickCentre(page, tab);
     await expect(tab).toHaveAttribute("aria-selected", "true");
     const at = await settled();
     if (before) {
@@ -2710,16 +2710,24 @@ test("a strip marks its open tab by the way it runs", async ({ browser, serve })
     strip.evaluate((el) => {
       const tab = el.querySelector('[aria-selected="true"]')!;
       const name = getComputedStyle(tab.querySelector(".lf-tab-name")!);
-      const edge = (row: Element) => getComputedStyle(row).borderInlineStartColor;
+      // A row's stripe is its out-of-flow `::after`, standing at the row's own start edge.
+      const lined = (row: Element) => {
+        const stripe = getComputedStyle(row, "::after");
+        return (
+          stripe.content !== "none" &&
+          stripe.position === "absolute" &&
+          getComputedStyle(row).position !== "static" &&
+          Number.parseFloat(stripe.inlineSize) > 0 &&
+          stripe.backgroundColor !== getComputedStyle(row).backgroundColor
+        );
+      };
       const other = el.querySelector('[aria-selected="false"]')!;
       return {
         flow: getComputedStyle(el).flexDirection,
         filledRow:
           getComputedStyle(tab).backgroundColor !==
           getComputedStyle(other).backgroundColor,
-        linedRow:
-          Number.parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0 &&
-          edge(tab) !== edge(other),
+        linedRow: lined(tab) && !lined(other),
         rule: Number.parseFloat(name.borderBottomWidth),
         ruleInk: name.borderBottomColor === name.color,
       };

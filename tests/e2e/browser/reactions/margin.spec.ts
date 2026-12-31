@@ -3,7 +3,7 @@
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { FOLDING_PAGE, PROPOSED_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { tokenColor } from "../../harness/rings.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
@@ -100,8 +100,8 @@ for (const scheme of ["light", "dark"] as const) {
     await reopen(true);
     const selected = {
       ...resting,
-      ring: await tokenColor(page, "--lf-ok"),
-      fill: await tokenColor(page, "--lf-ok-tint"),
+      ring: await tokenColour(page, "--lf-ok"),
+      fill: await tokenColour(page, "--lf-ok-tint"),
     };
     expect(await reaction.evaluate(face)).toEqual(selected);
     await reaction.hover();

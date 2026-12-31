@@ -172,7 +172,7 @@ test("Select mode offers a control whose label scrolls into view", async ({
     page,
     serve,
     leafPage(
-      "labeled panes",
+      "labelled panes",
       '<h1 id="t">Settings</h1>' +
         `<div id="controls">${filled}<input type="checkbox" id="updates"></div>` +
         `<div id="labels">${filled}<label for="updates">Receive updates</label></div>`,

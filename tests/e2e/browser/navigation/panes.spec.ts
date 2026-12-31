@@ -1,4 +1,4 @@
-/** Reading keys and the reader's place in workspace panes and scrollable blocks, across
+/** Reading keys and the reader's place in workspace panes and bounded blocks, across
  *  scroll behaviors, drags and revisions. */
 import fs from "node:fs";
 import path from "node:path";
@@ -184,7 +184,7 @@ async function stepped(
   await scrollSettled(page, selector === "html" ? null : selector);
 }
 
-async function centerLog(page: Page, log: Locator): Promise<number> {
+async function centreLog(page: Page, log: Locator): Promise<number> {
   await log.evaluate((el) => {
     const at = el.getBoundingClientRect();
     document.scrollingElement!.scrollBy({
@@ -1751,7 +1751,7 @@ for (const named of [true, false] as const) {
         );
       });
 
-    const before = await centerLog(page, log);
+    const before = await centreLog(page, log);
     expect(await isPlaced()).toBe(false);
     await goToPassage(page, thread);
     await scrollSettled(page, ".log");
@@ -1826,7 +1826,7 @@ test("reading keys page the bounded log the user stands in", async ({
   await openPage(page, served.url);
   await resized(page, 1280, 900);
   const log = page.locator("#log");
-  const before = await centerLog(page, log);
+  const before = await centreLog(page, log);
   await log.locator("a").first().focus();
   await page.keyboard.press("d");
   await scrolledPast(page, "#log", 100);
@@ -1860,7 +1860,7 @@ test("the question walk lands a question in a bounded log at the log top", async
   );
   await openPage(page, served.url);
   await resized(page, 1280, 900);
-  const before = await centerLog(page, page.locator("#log"));
+  const before = await centreLog(page, page.locator("#log"));
   await focusInPage.call("releaseFocus", page);
   await page.keyboard.press("q");
   await expect(page.locator("#q")).toBeFocused();

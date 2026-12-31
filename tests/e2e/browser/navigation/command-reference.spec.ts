@@ -8,7 +8,7 @@ import type * as NavigationCommandReference from "../../../in_page/navigation_co
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
 import {
   appendComment,
-  center,
+  centre,
   openPanelThread,
   PANEL_THREAD,
   panelField,
@@ -1151,7 +1151,7 @@ test.describe("under a finger", () => {
       const reference = page.locator(".lf-command-reference");
       await page.keyboard.press("?");
       await expect(reference).toBeVisible();
-      const [x, y] = await center(summary);
+      const [x, y] = await centre(summary);
       const box = (await reference.boundingBox())!;
       expect(
         y < box.y || y > box.y + box.height || x < box.x || x > box.x + box.width,

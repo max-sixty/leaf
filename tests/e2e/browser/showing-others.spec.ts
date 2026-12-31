@@ -75,7 +75,7 @@ test("annotations hidden on a page stay hidden as it opens again", async ({
   await expect(shown.locator(HIDDEN)).toHaveCount(0);
 });
 
-// Every color a PDF fills with, from the page's drawing in its compressed streams. A
+// Every colour a PDF fills with, from the page's drawing in its compressed streams. A
 // marked passage draws as text runs of its own even where the mark paints nothing, so
 // the drawings themselves differ.
 function pdfFills(pdf: Buffer): string[] {

@@ -2,7 +2,7 @@
  *  and a live sample kept as the board card holding it moves. */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { center, undo, writeField } from "../harness/actions.ts";
+import { centre, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { BOARD_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
@@ -116,7 +116,7 @@ test("a card keeps its live sample through a cancelled, a moved and an undone dr
   await keepsSample();
 
   await grip.scrollIntoViewIfNeeded();
-  const [x, y] = await center(grip);
+  const [x, y] = await centre(grip);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 20, y + 35, { steps: 8 });

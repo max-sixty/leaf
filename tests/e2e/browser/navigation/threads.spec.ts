@@ -90,7 +90,7 @@ const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_pan
 
 const TWO_THREADS: readonly (readonly [string, string])[] = [
   ["p", "bold text"],
-  ["p2", "neighboring block"],
+  ["p2", "neighbouring block"],
 ];
 const MARGIN_THREAD = ".lf-margin-preview .lf-page-thread";
 
@@ -1311,8 +1311,8 @@ test("a thread walk shows one thread at a time", async ({ page, serve }) => {
   const first = await appendComment(served, "About the bold text.", {
     anchor: { element: "p", quote: "bold text" },
   });
-  const second = await appendComment(served, "About the neighbor.", {
-    anchor: { element: "p2", quote: "neighboring block" },
+  const second = await appendComment(served, "About the neighbour.", {
+    anchor: { element: "p2", quote: "neighbouring block" },
   });
   const general = await appendComment(served, "About the whole page.");
   await openPage(page, served.url);

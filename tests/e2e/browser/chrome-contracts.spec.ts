@@ -1263,7 +1263,7 @@ for (const surface of ["anchored-comment-box", "card", "panel"] as const) {
       await page.mouse.down();
       await page.mouse.move(x + 1, y);
       // A timer the page sets after the drift runs after every interval of a shorter or
-      // equal delay that the drift's handler set (HTML, "timer initialization steps"),
+      // equal delay that the drift's handler set (HTML, "timer initialisation steps"),
       // as CodeMirror's drag scroll is.
       expect(
         await page.evaluate(
@@ -1583,7 +1583,7 @@ test("a module that awaits what comes later neither waits forever nor holds the 
   });
 });
 
-test("code a page script writes and dresses is boxed and colored", async ({
+test("code a page script writes and dresses is boxed and coloured", async ({
   page,
   serve,
 }) => {
@@ -1591,14 +1591,14 @@ test("code a page script writes and dresses is boxed and colored", async ({
   await page.waitForFunction(() =>
     ["in-element", "in-body", "in-fold"].every((id) => {
       const code = document.querySelector(`#${id} code`);
-      let colored = 0;
+      let coloured = 0;
       for (const [name, highlight] of CSS.highlights) {
         if (!name.startsWith("lf-syntax-")) continue;
         for (const range of highlight) {
-          if (code?.contains(range.startContainer)) colored += 1;
+          if (code?.contains(range.startContainer)) coloured += 1;
         }
       }
-      return code?.querySelectorAll("[data-lf-pre-line]").length === 2 && colored > 0;
+      return code?.querySelectorAll("[data-lf-pre-line]").length === 2 && coloured > 0;
     }),
   );
 });
@@ -2723,6 +2723,37 @@ test(
 );
 
 test(
+  "a page scrolled with the keyboard up stays where the user leaves it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const words = `<p>${"The roof was felted in 2009 and patched twice since. ".repeat(3)}</p>`;
+    const served = await serve(
+      leafPage(
+        "Roof",
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
+      ),
+    );
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const field = page.locator("#own");
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    await field.tap();
+    await cover(330);
+    await rendered(page);
+    await page.keyboard.type("Felt");
+    // The user scrolls until the window's top cuts the field, and Safari's height for the
+    // page wavers meanwhile, as it does on iOS 27.3.
+    await field.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top + 10));
+    const left = await page.evaluate(() => scrollY);
+    for (const height of [330 + 1 / 64, 330]) {
+      await cover(height);
+      await rendered(page);
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(left);
+  },
+);
+
+test(
   "a phone on its side shows the words being typed in a thread",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
@@ -3681,7 +3712,7 @@ test("a draft draws what its message shows for the source", async ({ page, serve
   expect(await readShownWords(box, true)).toBe(sentWords);
   expectPlacementsMatch(await readWordsAndRules(box, words, true), sent, words);
 
-  const readCenter = () =>
+  const readCentre = () =>
     box.evaluate((el) => {
       const content = (window as ChromeTestWindow)
         .__lfRoots!.get(el)!
@@ -3695,7 +3726,7 @@ test("a draft draws what its message shows for the source", async ({ page, serve
       ] as const;
     });
   let previous: readonly [number, number, boolean] | null = null;
-  let task = await readCenter();
+  let task = await readCentre();
   while (
     !previous ||
     previous[0] !== task[0] ||
@@ -3704,7 +3735,7 @@ test("a draft draws what its message shows for the source", async ({ page, serve
   ) {
     previous = task;
     await rendered(page);
-    task = await readCenter();
+    task = await readCentre();
   }
   expect(task[2]).toBe(true);
   await page.mouse.click(task[0], task[1]);

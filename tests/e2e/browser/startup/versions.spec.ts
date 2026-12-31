@@ -5,7 +5,7 @@ import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import {
-  center,
+  centre,
   expandResolvedThreads,
   openPanelThread,
   openThreads,
@@ -64,8 +64,8 @@ const SUGGEST_BLOCK =
   "<lf-new><p>It takes a minute of downtime.</p></lf-new></lf-suggestion>";
 
 async function startCardDrag(page: Page, steps: number) {
-  const [gx, gy] = await center(page.locator("#card-x .lf-grip"));
-  const [dx, dy] = await center(page.locator("#col-done"));
+  const [gx, gy] = await centre(page.locator("#card-x .lf-grip"));
+  const [dx, dy] = await centre(page.locator("#col-done"));
   await page.mouse.move(gx, gy);
   await page.mouse.down();
   await page.mouse.move(dx, dy, { steps });
@@ -214,7 +214,7 @@ test("foreign state draws beside a live drag", async ({ page, serve }) => {
     beforeHeight + 50,
   );
 
-  const [nx, ny] = await center(page.locator("#col-done"));
+  const [nx, ny] = await centre(page.locator("#col-done"));
   await page.mouse.move(nx, ny);
   await expect(page.locator("#col-done.lf-lands-in")).toHaveCount(1);
   await sending(page, "the card's move", () => page.mouse.up());

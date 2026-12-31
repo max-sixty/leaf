@@ -17,7 +17,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { tokenColor } from "../../harness/rings.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -691,8 +691,8 @@ test("focus ring tracks current location across questions, options, suggestion t
   const served = await serveQuestions(serve);
   await openPage(page, served.url);
 
-  const okColor = await tokenColor(page, "--lf-ok");
-  const traceInk = await tokenColor(page, "--lf-target-trace-ink");
+  const okColor = await tokenColour(page, "--lf-ok");
+  const traceInk = await tokenColour(page, "--lf-target-trace-ink");
   const question = page.locator("#live-question-decision");
 
   await page.keyboard.press("q");

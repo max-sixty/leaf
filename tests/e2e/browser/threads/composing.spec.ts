@@ -896,7 +896,7 @@ test("the Enter that confirms a composed word never sends", async ({ page, serve
   ).toEqual(["二重予約を防ぐ"]);
 });
 
-test("seated boxes at the window foot and in scrollable blocks stay in view on send and paste", async ({
+test("seated boxes at the window foot and in bounded blocks stay in view on send and paste", async ({
   browser,
   serve,
 }) => {
@@ -940,7 +940,7 @@ test("seated boxes at the window foot and in scrollable blocks stay in view on s
   });
 
   for (const bound of ["end", "start"] as const) {
-    await test.step(`scrollable block (${bound}) moves the block and not the page`, async () => {
+    await test.step(`bounded block (${bound}) moves the block and not the page`, async () => {
       const tasks = Array.from(
         { length: 6 },
         (_, n) =>

@@ -9,7 +9,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { readMark, tokenColor } from "../../harness/rings.ts";
+import { readMark, tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   openPage,
@@ -55,7 +55,7 @@ const strokeOf = (shape: Locator) =>
  *  round it. */
 async function expectDrawnIn(part: Locator): Promise<void> {
   await expect(part).toHaveCSS("outline-style", "none");
-  const ink = await tokenColor(part.page(), "--lf-mark-ink");
+  const ink = await tokenColour(part.page(), "--lf-mark-ink");
   const strokes = await strokesOf(part);
   expect(strokes.length).toBeGreaterThan(0);
   for (const stroke of strokes) expect(stroke).toEqual([ink, 1.5]);
@@ -136,7 +136,7 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
 `,
     ),
   );
-  const ink = await tokenColor(page, "--lf-mark-ink");
+  const ink = await tokenColour(page, "--lf-mark-ink");
   const words = "rgb(51, 51, 51)";
   const drawer = page.locator("#fig-drawer > rect");
   const handle = page.locator("#fig-handle rect");
@@ -244,7 +244,7 @@ test("a package's visual gets nested hits and can narrow a paint surface", async
   serve,
 }) => {
   await openVisual(page, serve);
-  const ink = await tokenColor(page, "--lf-mark-ink");
+  const ink = await tokenColour(page, "--lf-mark-ink");
   // The outer part names a surface, which leaves out its decorative line.
   await aimingAt(
     page.locator("#outer-surface"),

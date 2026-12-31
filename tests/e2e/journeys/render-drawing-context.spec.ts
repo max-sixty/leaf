@@ -62,7 +62,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     const preview = sample.locator(".lf-compose-drawing canvas");
     await expect(preview).toHaveAttribute("data-lf-drawing-context", "ready");
-    // The color as the browser paints it: a stepped token computes to `oklab()`.
+    // The colour as the browser paints it: a stepped token computes to `oklab()`.
     const color = await svg
       .locator("path")
       .nth(1)

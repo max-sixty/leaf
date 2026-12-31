@@ -448,7 +448,7 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
   });
 
   for (const tree of ["light", "shadow"] as const) {
-    await test.step(`neighbor grows in ${tree} tree`, async () => {
+    await test.step(`neighbour grows in ${tree} tree`, async () => {
       const seats =
         '<textarea id="field" style="height:24px"></textarea><button id="short" style="height:24px">Short</button><button id="tall" style="height:40px" hidden>Tall</button>';
       const page = await browser.newPage();

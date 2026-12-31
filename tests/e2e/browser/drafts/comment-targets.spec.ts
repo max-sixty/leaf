@@ -17,7 +17,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
-import { tokenColor } from "../../harness/rings.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
@@ -375,7 +375,7 @@ test("explicit target does not overwrite another tab's existing draft", async ({
 }) => {
   const served = await serve(
     leafPage(
-      "Neighboring comment targets",
+      "Neighbouring comment targets",
       `<h1>Independent notes</h1>${Array.from({ length: 12 }, (_, i) => `<p id="p${i}" style="margin:0;line-height:16px">Paragraph ${i}.</p>`).join("")}`,
     ),
   );
@@ -633,12 +633,12 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   await expect(threadDot).toHaveAttribute("data-lf-drafts", "");
   await expect(threadDot).toHaveCSS(
     "background-color",
-    await tokenColor(page, "--lf-faint"),
+    await tokenColour(page, "--lf-faint"),
   );
   await expect(thread).toHaveAccessibleName(/\bDraft\b/);
 
-  const ink = await tokenColor(page, "--lf-ink");
-  const faint = await tokenColor(page, "--lf-faint");
+  const ink = await tokenColour(page, "--lf-ink");
+  const faint = await tokenColour(page, "--lf-faint");
   const draftInks = await drafts.evaluateAll((ns) =>
     ns.map((n) => getComputedStyle(n.querySelector(".lf-margin-entry-symbol")!).color),
   );
@@ -730,7 +730,7 @@ test("unread news outranks a thread draft on its margin entry", async ({
   await writeField(reply, "Holding an unsent reply.");
   await pressKeys(page, "Escape", "Escape");
   const dot = marker.locator(".lf-unread-dot");
-  const faint = await tokenColor(page, "--lf-faint");
+  const faint = await tokenColour(page, "--lf-faint");
   await expect(dot).toHaveAttribute("data-lf-drafts", "");
   await expect(dot).toHaveCSS("background-color", faint);
 
@@ -746,7 +746,7 @@ test("unread news outranks a thread draft on its margin entry", async ({
   });
   await told(page);
   await expect(dot).not.toHaveAttribute("data-lf-drafts", "");
-  await expect(dot).toHaveCSS("background-color", await tokenColor(page, "--lf-ok"));
+  await expect(dot).toHaveCSS("background-color", await tokenColour(page, "--lf-ok"));
   await expect(marker).toHaveAccessibleName(/Your turn · Draft/);
 
   await marker.click();

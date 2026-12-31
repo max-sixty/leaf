@@ -445,7 +445,7 @@ test("annotations read the native prose track with authored geometry", async ({
   }
 });
 
-test("column centers its wide band with start floor and isolates nested and print", async ({
+test("column centres its wide band with start floor and isolates nested and print", async ({
   page,
   serve,
 }) => {

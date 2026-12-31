@@ -172,7 +172,7 @@ const DRIFT_PAGE = leafPage(
   "a page still settling",
   `
 <h1 id="drift-title">The feeders</h1>
-<lf-drift id="drift-note" offset="120"><strong>Two grays at the north feeder</strong> They came over the fence at a run, took the sunflower hearts from the hanging tray, and were gone again before the camera on the shed had finished waking up.</lf-drift>
+<lf-drift id="drift-note" offset="120"><strong>Two greys at the north feeder</strong> They came over the fence at a run, took the sunflower hearts from the hanging tray, and were gone again before the camera on the shed had finished waking up.</lf-drift>
 <p id="drift-four">They came back at four and stayed until dusk.</p>
 <p id="drift-week">The baffles went up the following week.</p>
 <p id="drift-seed">Nothing has been at the seed since.</p>

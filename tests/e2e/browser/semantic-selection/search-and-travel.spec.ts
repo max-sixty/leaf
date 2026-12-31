@@ -41,7 +41,7 @@ const matchBox = (page: Page) =>
     return live.getBoundingClientRect().toJSON() as DOMRect;
   });
 
-const matchCenter = async (page: Page): Promise<readonly [number, number]> => {
+const matchCentre = async (page: Page): Promise<readonly [number, number]> => {
   const box = await matchBox(page);
   return [box.x + box.width / 2, box.y + box.height / 2];
 };
@@ -304,7 +304,7 @@ test("n and N repeat the accepted search, and stay text in a comment box", async
     await search.press("Tab");
     await expect(searchStatus(page)).toHaveText("2 of 2");
     await rendered(page);
-    await page.mouse.click(...(await matchCenter(page)));
+    await page.mouse.click(...(await matchCentre(page)));
     await expect(search).toBeHidden();
     await expectPanelSays(page, "Match 2 of 2");
   });
@@ -334,7 +334,7 @@ test("a tapped search match keeps its position and offers a comment", async ({
   await page.getByRole("button", { name: "Next match", exact: true }).tap();
   await expect(searchStatus(page)).toHaveText("2 of 2");
   await rendered(page);
-  await page.touchscreen.tap(...(await matchCenter(page)));
+  await page.touchscreen.tap(...(await matchCentre(page)));
   await expect(search).toBeHidden();
   await expectPanelSays(page, "Match 2 of 2");
   await selectionField(page).tap();
@@ -591,7 +591,7 @@ test("targets beside the panel's row stay reachable by hint and by search", asyn
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("/");
-  // The search box stands centered above the panel, over the middle of the target's
+  // The search box stands centred above the panel, over the middle of the target's
   // first line. Its opening words stand left of both the box and the row whatever the
   // fonts' widths.
   await page.keyboard.type("This target");

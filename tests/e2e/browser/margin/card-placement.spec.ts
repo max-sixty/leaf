@@ -1287,7 +1287,7 @@ test.describe("margin card placement", () => {
     }
   });
 
-  test("a thread card on a scrollable block or its first row stays uncut", async ({
+  test("a thread card on a bounded block or its first row stays uncut", async ({
     page,
     serve,
   }) => {
@@ -1322,7 +1322,7 @@ test.describe("margin card placement", () => {
     ];
     const served = await serve(
       leafPage(
-        "Scrollable block card clipping",
+        "Bounded block card clipping",
         "<p>Lead paragraph one.</p>".repeat(4) +
           `<div id="log" data-scrollable="start" style="--lf-scroll-height: 10rem; padding: 0">${rows}</div>` +
           `<lf-text-document id="doc" label="notes.md" preview="markdown"><pre>### Heading\n\n${longDoc}</pre></lf-text-document>`,

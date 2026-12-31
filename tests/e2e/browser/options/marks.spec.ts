@@ -16,7 +16,7 @@ import {
   readMark,
   type Rgb,
   samplePng,
-  tokenColor,
+  tokenColour,
 } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
@@ -62,8 +62,8 @@ const borderWidth = (locator: Locator) =>
       : Number.parseFloat(style.borderTopWidth);
   });
 
-/** Any CSS color, `oklab(…)` included, as the sRGB a screenshot holds. */
-async function paintedRgb(page: Page, color: string): Promise<Rgb> {
+/** Any CSS colour, `oklab(…)` included, as the sRGB a screenshot holds. */
+async function paintedRgb(page: Page, colour: string): Promise<Rgb> {
   return page.evaluate((fill) => {
     const context = document
       .createElement("canvas")
@@ -75,7 +75,7 @@ async function paintedRgb(page: Page, color: string): Promise<Rgb> {
     context.fillRect(0, 0, 1, 1);
     const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
     return [r!, g!, b!] as const;
-  }, color);
+  }, colour);
 }
 
 /** The selected mark is ink around a check in the option's own ground. A card's mark also
@@ -109,7 +109,7 @@ async function expectSelectedMark(mark: Locator): Promise<void> {
       if (!inked[(y + dy) * width + x + dx]) bare += 1;
     }
   }
-  expect(bare, "the selected mark has no filled center").toBeLessThan(44);
+  expect(bare, "the selected mark has no filled centre").toBeLessThan(44);
   expect(bare, "the selected mark has no cut-out check").toBeGreaterThan(5);
 }
 
@@ -133,8 +133,8 @@ const NO_EDGE = {
 };
 
 async function contrast(page: Page, one: string, other: string): Promise<number> {
-  const luminance = async (color: string) =>
-    (await paintedRgb(page, color))
+  const luminance = async (colour: string) =>
+    (await paintedRgb(page, colour))
       .map((channel) => channel / 255)
       .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
       .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
@@ -277,11 +277,11 @@ test.describe("marks at rest and picked", () => {
     await page.locator("h1").click();
     expect(await greenEdges(page, "c-redis")).toEqual(THIN);
     expect(await ground(page.locator("#c-redis"))).toBe(
-      await tokenColor(page, "--lf-ok-tint"),
+      await tokenColour(page, "--lf-ok-tint"),
     );
     await expectSelectedMark(page.locator("#c-redis .lf-pick"));
 
-    const card = await tokenColor(page, "--lf-card");
+    const card = await tokenColour(page, "--lf-card");
     for (const id of ["r-drill", "r-rotate"]) {
       expect(await greenEdges(page, id)).toEqual(NO_EDGE);
       expect(await ground(page.locator(`#${id}`))).toBe(card);
@@ -297,7 +297,7 @@ test.describe("marks at rest and picked", () => {
     await rows.locator("h1").click();
     expect(await greenEdges(rows, "wh-day")).toEqual(THIN);
     expect(await ground(rows.locator("#wh-day"))).toBe(
-      await tokenColor(rows, "--lf-ok-tint"),
+      await tokenColour(rows, "--lf-ok-tint"),
     );
     await expectSelectedMark(rows.locator("#wh-day .lf-pick"));
   });

@@ -1,7 +1,7 @@
 /** The loop between user and agent across versions: comments and edits reaching the
  *  agent, decisions surviving the next version, and which edits each version shows. */
 import {
-  center,
+  centre,
   expectCommentNotes,
   openPanelThread,
   painted,
@@ -56,8 +56,8 @@ test("page round trip keeps comment anchors, card moves, and draft edits across 
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-margin-thread")).toBeHidden();
 
-  const [gx, gy] = await center(page.locator("#card-x .lf-grip"));
-  const [dx, dy] = await center(page.locator("#col-done"));
+  const [gx, gy] = await centre(page.locator("#card-x .lf-grip"));
+  const [dx, dy] = await centre(page.locator("#col-done"));
   await page.mouse.move(gx, gy);
   await page.mouse.down();
   await page.mouse.move(dx, dy, { steps: 15 });

@@ -12,7 +12,7 @@ import type * as Aims from "../../in_page/aims.ts";
 import { openDevtools, pressKeys, saveSource } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { tokenColor } from "../harness/rings.ts";
+import { tokenColour } from "../harness/rings.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   HANDOVER_DEADLINE_MS,
@@ -424,7 +424,7 @@ test("file editor uses package typography and the inherited focus ring", async (
     .locator(".cm-line", { hasText: "A real file" })
     .locator("span")
     .first();
-  await expect(heading).toHaveCSS("color", await tokenColor(page, "--lf-syn-name"));
+  await expect(heading).toHaveCSS("color", await tokenColour(page, "--lf-syn-name"));
   const fontSize = (l: Locator) =>
     l.evaluate((n) => Number.parseFloat(getComputedStyle(n).fontSize));
   expectNear(
@@ -744,7 +744,7 @@ test("a file reverted on disk after a save shows its earlier words", async ({
   });
 });
 
-test("a file reads in the colors of a code block of it", async ({
+test("a file reads in the colours of a code block of it", async ({
   isolatedSession: ses,
   page,
   serve,
@@ -753,9 +753,9 @@ test("a file reads in the colors of a code block of it", async ({
   const markdown =
     "# Runbook\n\nWhen **every** slot is busy, *only* then, [see](notes.md).\n";
   const { served } = await setupBound(serve, ses, {
-    title: "Colors",
+    title: "Colours",
     body:
-      '<h1>Colors</h1><p><a id="to-runbook" href="#config:runbook">runbook</a></p>' +
+      '<h1>Colours</h1><p><a id="to-runbook" href="#config:runbook">runbook</a></p>' +
       '<lf-file-editor id="config" source="values runbook"></lf-file-editor>' +
       `<lf-code id="code-yaml"><pre><code class="language-yaml">${yaml}</code></pre></lf-code>` +
       `<lf-code id="code-markdown"><pre><code class="language-markdown">${markdown}</code></pre></lf-code>`,
@@ -1608,7 +1608,7 @@ test("a link to a line far down a file brings it to the middle of the editor", a
       ],
     },
   });
-  const centered = async () => {
+  const centred = async () => {
     const editor = editorBox(page.locator("lf-file-editor"));
     await expect(editor.locator(".cm-activeLine")).toHaveText("Line 150.");
     await page.waitForFunction(() => {
@@ -1622,11 +1622,11 @@ test("a link to a line far down a file brings it to the middle of the editor", a
   await openPage(page, served.baseUrl);
   await page.locator("#to-line").click();
   await expect(editorBox(page)).toBeFocused();
-  await centered();
+  await centred();
   // Loaded with the line in its address, the page starts there too.
   await page.reload();
   await waitUntilReady(page);
-  await centered();
+  await centred();
 });
 
 test("a preview of a bound file follows writes from elsewhere, and an editor open before the binding reads it", async ({

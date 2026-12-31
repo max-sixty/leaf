@@ -14,7 +14,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE, PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
-import { expectDrawnIn, tokenColor } from "../../harness/rings.ts";
+import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import {
   expectNear,
@@ -197,7 +197,7 @@ test("margin entry tone stays distinct from control and agent state", async ({
 
       await marginStatus.call("setToneState", page, "idle");
       const ordinary = await readAll();
-      const accent = await tokenColor(page, "--lf-accent");
+      const accent = await tokenColour(page, "--lf-accent");
       for (const stage of ["delivered", "working"] as const) {
         await marginStatus.call("setToneReceiptStage", page, stage);
         const current = await readAll();
@@ -277,7 +277,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
           };
         });
       const initial = await readMarker();
-      const accent = await tokenColor(page, "--lf-accent");
+      const accent = await tokenColour(page, "--lf-accent");
 
       await claimPage(served, isolatedSession.env);
       await served.pickUp(rootIds);
@@ -493,11 +493,11 @@ for (const [scheme, target] of [
     };
     const resting = {
       background: (await paint()).background,
-      icon: await tokenColor(page, "--lf-accent"),
+      icon: await tokenColour(page, "--lf-accent"),
     };
     const asking = {
-      background: await tokenColor(page, "--lf-ok-tint"),
-      icon: await tokenColor(page, "--lf-ok-ink"),
+      background: await tokenColour(page, "--lf-ok-tint"),
+      icon: await tokenColour(page, "--lf-ok-ink"),
     };
     const says = (author: "user" | "agent", parent: string, text: string) =>
       served.appendEvent({
@@ -758,8 +758,8 @@ test("unread dots wear the user's green only on threads waiting on the user", as
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await check(
-        await tokenColor(page, "--lf-ok"),
-        await tokenColor(page, "--lf-accent"),
+        await tokenColour(page, "--lf-ok"),
+        await tokenColour(page, "--lf-accent"),
       );
     }
   };
@@ -1078,7 +1078,7 @@ test("status hover trace uses a registered visual surface", async ({
   await expect(surface).toHaveAttribute("data-lf-traced", "");
   await expect(page.locator("#outer")).not.toHaveAttribute("data-lf-traced", "");
 
-  const ink = await tokenColor(page, "--lf-target-trace-ink");
+  const ink = await tokenColour(page, "--lf-target-trace-ink");
   await expectDrawnIn(surface, ink, 1.5);
 
   await page.mouse.move(0, 0);

@@ -5,7 +5,7 @@ import {
   appendAgentReply,
   appendComment,
   boxOf,
-  center,
+  centre,
   dispatchTouch,
   expectOpenThreads,
   openDevtools,
@@ -359,7 +359,7 @@ test("a held reaction reads nothing its emoji does not, and a tap reacts", async
   await expect(palette).toHaveCount(1);
   const cdp = await openDevtools(page);
   const at = async (emoji: string) => {
-    const [x, y] = await center(reactionOn(strip, emoji));
+    const [x, y] = await centre(reactionOn(strip, emoji));
     return [Math.round(x), Math.round(y)] as const;
   };
   const expectNoPreview = async () => {

@@ -2520,7 +2520,7 @@ test("go to stands each hint where its target starts and takes the user there", 
   });
   await openPage(page, served.url);
   await resized(page, 1280, 800);
-  /** The hint centered on the corner where `selector`'s words, or its box, start. */
+  /** The hint centred on the corner where `selector`'s words, or its box, start. */
   const hintAt = (selector: string, words: boolean) =>
     page.evaluate(
       ([at, chips, inWords]) => {

@@ -160,7 +160,7 @@ async function openJourney(
       ),
       userComment(
         "Second note.",
-        { element: "p2", quote: "neighboring block" },
+        { element: "p2", quote: "neighbouring block" },
         { id: second },
       ),
       {

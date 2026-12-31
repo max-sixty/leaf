@@ -646,7 +646,7 @@ test("row-seated comment box on page-annotated pages keeps the row line, corners
   });
 });
 
-test("the panel follows the reading column axis and falls back to viewport center", async ({
+test("the panel follows the reading column axis and falls back to viewport centre", async ({
   page,
   serve,
 }) => {
@@ -664,7 +664,7 @@ test("the panel follows the reading column axis and falls back to viewport cente
     page.evaluate(() => {
       const box = (sel: string) => {
         const r = document.querySelector(sel)?.getBoundingClientRect();
-        return r ? { left: r.left, center: (r.left + r.right) / 2 } : null;
+        return r ? { left: r.left, centre: (r.left + r.right) / 2 } : null;
       };
       return {
         vw: innerWidth,
@@ -675,22 +675,22 @@ test("the panel follows the reading column axis and falls back to viewport cente
     });
 
   const onCol = await read();
-  expectNear(onCol.panel!.center, onCol.prose!.center, 1);
+  expectNear(onCol.panel!.centre, onCol.prose!.centre, 1);
   expectNear(onCol.restBox!.left, onCol.panel!.left, 1);
 
   await page.getByRole("tab", { name: "Workspace" }).click();
   await rendered(page);
   const onWs = await read();
-  expectNear(onWs.panel!.center, onWs.vw / 2, 1);
+  expectNear(onWs.panel!.centre, onWs.vw / 2, 1);
   expectNear(onWs.restBox!.left, onWs.panel!.left, 1);
 
   await page.getByRole("tab", { name: "Column" }).click();
   await rendered(page);
   const back = await read();
-  expectNear(back.panel!.center, back.prose!.center, 1);
+  expectNear(back.panel!.centre, back.prose!.centre, 1);
 });
 
-/** Expect each part of the panel's row centered on the field's last line of words. */
+/** Expect each part of the panel's row centred on the field's last line of words. */
 async function expectOnWordsLine(page: Page, ...parts: readonly string[]) {
   const line = await field(page).evaluate((n) => n.getBoundingClientRect().bottom - 16);
   for (const part of parts) {

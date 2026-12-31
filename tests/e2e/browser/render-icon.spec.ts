@@ -6,7 +6,7 @@ import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import {
   appendComment,
   boxOf,
-  center,
+  centre,
   pasteImage,
   setVisibility,
   writeField,
@@ -566,7 +566,7 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
   await page.keyboard.press("Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
-  const [cx, cy] = await center(iconA);
+  const [cx, cy] = await centre(iconA);
   await page.locator("#show-cover").click();
   const hit = await page.evaluate(
     ([x, y]) => document.elementFromPoint(x, y)?.id ?? null,

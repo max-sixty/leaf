@@ -57,7 +57,7 @@ test("the covered-words probe passes words set close or drawn as generated conte
   page,
   serve,
 }) => {
-  // Display type set solid overlaps its neighbor's line box with no letter near another,
+  // Display type set solid overlaps its neighbour's line box with no letter near another,
   // and a faint numeral drawn as generated content sits behind a label. The rest are words
   // drawn on words: two labels a few pixels apart, a faint word hidden from assistive
   // technology, words over capitals a stylesheet raised from lowercase or over a lowered

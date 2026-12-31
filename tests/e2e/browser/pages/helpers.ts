@@ -35,7 +35,7 @@ export const TWIN_V1 = leafPage(
 </section>
 `,
 );
-/** A copy no anchor was made on, added above the original, so only the neighbors a
+/** A copy no anchor was made on, added above the original, so only the neighbours a
  *  capture stored say which was meant. */
 export const TWIN_V2 = TWIN_V1.replace(
   '<p id="p-original">',

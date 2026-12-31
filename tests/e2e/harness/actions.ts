@@ -271,7 +271,7 @@ export async function selectWords(
 }
 
 /** Center coordinates of `locator`'s current bounding box. */
-export async function center(locator: Locator): Promise<readonly [number, number]> {
+export async function centre(locator: Locator): Promise<readonly [number, number]> {
   const box = await locator.boundingBox();
   if (!box) throw new Error("locator has no bounding box");
   return [box.x + box.width / 2, box.y + box.height / 2];

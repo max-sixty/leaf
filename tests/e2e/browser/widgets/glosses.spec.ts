@@ -412,7 +412,7 @@ test("a gloss opens at its phrase once a thread on it has been open", async ({
   const card = page.locator("#term > .lf-gloss-popover");
   await expect(card).toBeVisible();
   const [phrase, box] = [await boxOf(gloss), await boxOf(card)];
-  // Below the phrase by the gap between them, and centered on it.
+  // Below the phrase by the gap between them, and centred on it.
   expectNear(box.y, phrase.y + phrase.height, 12);
   expectNear(box.x + box.width / 2, phrase.x + phrase.width / 2, 2);
 });

@@ -30,7 +30,7 @@ import {
 } from "../browser/playwright-trace.ts";
 import {
   boxOf,
-  center,
+  centre,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -292,7 +292,7 @@ for (const touch of [false, true]) {
     await test.step("scrolling the page over it", async () => {
       await playing();
       await pixels.scrollIntoViewIfNeeded();
-      const [x, y] = await center(pixels);
+      const [x, y] = await centre(pixels);
       let from = await scrollTop(page);
       if (touch) {
         const up = Array.from({ length: 9 }, (_, i) => [x, y - 40 * (i + 1)] as const);
@@ -355,7 +355,7 @@ for (const touch of [false, true]) {
       await playing();
       await timeline.scrollIntoViewIfNeeded();
       const from = await position.innerText();
-      const [x, y] = await center(loc(widget, "playhead-handle"));
+      const [x, y] = await centre(loc(widget, "playhead-handle"));
       const { width } = await boxOf(loc(widget, "scroller"));
       const path = Array.from(
         { length: 11 },
@@ -377,8 +377,8 @@ for (const touch of [false, true]) {
       await pause.press("w");
       await expect(pause).toBeVisible();
       await pixels.scrollIntoViewIfNeeded();
-      if (touch) await finger(await center(pixels));
-      else await page.mouse.click(...(await center(pixels)));
+      if (touch) await finger(await centre(pixels));
+      else await page.mouse.click(...(await centre(pixels)));
       await expect(play).toBeVisible();
     });
     await page.clock.resume();
@@ -502,7 +502,7 @@ test("the timeline shows every mark, pans and zooms, and leaves the page its whe
   const span = (shown: number[]) => Math.max(...shown) - Math.min(...shown);
   const wheel = async (x: number, y: number) => {
     await rail.scrollIntoViewIfNeeded();
-    await page.mouse.move(...(await center(rail)));
+    await page.mouse.move(...(await centre(rail)));
     await page.mouse.wheel(x, y);
     await rendered(page);
   };
@@ -670,7 +670,7 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
     };
     const image = await boxOf(picture);
     const scale = image.width / viewport.width;
-    const [x, y] = await center(point);
+    const [x, y] = await centre(point);
     expectNear(x, image.x + sent.x * scale, 1);
     expectNear(y, image.y + sent.y * scale, 1);
   };
@@ -688,7 +688,7 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
   await picture.scrollIntoViewIfNeeded();
   await expectPoint(first);
   const before = await imageView(widget);
-  const [x, y] = await center(picture);
+  const [x, y] = await centre(picture);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 60, y + 40, { steps: 6 });

@@ -1,7 +1,7 @@
 /** Which presses, drags, taps and double presses on an option answer its question, and
  *  which are for its words or for what stands inside it. */
 import type { Locator, Page } from "playwright/test";
-import { boxOf, center } from "../../harness/actions.ts";
+import { boxOf, centre } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -211,7 +211,7 @@ test(
     await test.step("a press on the field's digit is the field's", async () => {
       const digit = page.locator("#retry .lf-options-write > .lf-key-badge");
       await expect(digit).toHaveAttribute("data-lf-key-face", /\S/);
-      await page.mouse.click(...(await center(digit)));
+      await page.mouse.click(...(await centre(digit)));
       await expect(page.locator("#retry .lf-options-write leaf-text")).toBeFocused();
     });
 
@@ -393,7 +393,7 @@ test(
     const row = await boxOf(chosen);
     const y = row.y + 16;
     for (const part of [".lf-key-badge", ".lf-pick"]) {
-      const [x] = await center(chosen.locator(part));
+      const [x] = await centre(chosen.locator(part));
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(row.x + 200, y, { steps: 5 });

@@ -15,7 +15,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
-import { tokenColor } from "../../harness/rings.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
@@ -713,9 +713,9 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   const shotMark = page.locator("#shot-compare .lf-shot-comment");
   const editor = page.locator(".lf-response-control");
   const preview = page.locator("#lf-margin-preview");
-  const faint = await tokenColor(page, "--lf-faint");
-  const ink = await tokenColor(page, "--lf-ink");
-  const accent = await tokenColor(page, "--lf-accent");
+  const faint = await tokenColour(page, "--lf-faint");
+  const ink = await tokenColour(page, "--lf-ink");
+  const accent = await tokenColour(page, "--lf-accent");
 
   await expect(notesMark).toHaveCSS("color", faint);
   await expect(shotMark).toHaveCSS("color", faint);

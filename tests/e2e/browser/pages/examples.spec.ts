@@ -419,7 +419,7 @@ test("ship-review's summary is addressable and aligned on its baseline", async (
 });
 
 // Another author's release, service or agent can be named by a path or an address,
-// which wraps in its place rather than widening the page or crossing its neighbor.
+// which wraps in its place rather than widening the page or crossing its neighbour.
 const UNBROKEN =
   "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1";
 for (const { example, names, held } of [

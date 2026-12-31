@@ -250,7 +250,7 @@ test(
   },
 );
 
-test("a table's caption reads at its cells' size and color", async ({
+test("a table's caption reads at its cells' size and colour", async ({
   page,
   serve,
 }) => {

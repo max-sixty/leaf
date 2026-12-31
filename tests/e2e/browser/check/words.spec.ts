@@ -136,12 +136,12 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals > 12 else limit
 </pre></lf-diff>`;
 
-/** Each code token painted too faint to read, as its color scheme and declared ink. */
+/** Each code token painted too faint to read, as its colour scheme and declared ink. */
 async function unreadSyntax(page: Page): Promise<string[]> {
   const found: string[] = [];
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    // The scheme's colors land through transitions; read where they end.
+    // The scheme's colours land through transitions; read where they end.
     await evaluateProbe(page, "finishMoving");
     for (const { style, ratio } of await renderedWords.call("unreadSyntax", page)) {
       expect(ratio).toBeLessThan(4.5);
@@ -196,7 +196,7 @@ test("code the user cannot tell from its block is reported, on every ground", as
       "</main>",
       `${codeBlock("snippet")}${codeBlock("snippet-faint-name")}
 <lf-code id="tinted" highlight="2"><pre><code class="language-python">
-first = "on the block's own color"
+first = "on the block's own colour"
 second = "on the band"
 </code></pre></lf-code>
 ${codeDiff("code-diff")}
@@ -245,7 +245,7 @@ ${codeDiff("code-diff")}
   ]);
 });
 
-test("Leaf's own code colors read on every ground", async ({ page, serve }) => {
+test("Leaf's own code colours read on every ground", async ({ page, serve }) => {
   const served = await serve(
     endingWith(`${codeBlock("snippet")}${codeDiff("default-diff")}`),
   );

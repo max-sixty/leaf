@@ -61,7 +61,7 @@ export const INLINE_PAGE = leafPage(
 </lf-options></lf-group>
 <p id="p">A paragraph carrying <strong>bold text</strong> and <em>emphasis</em> inside it,
 so that a selection across the middle of it lands in more than one text node.</p>
-<p id="p2">A neighboring block, so a selection reaching across the boundary between
+<p id="p2">A neighbouring block, so a selection reaching across the boundary between
 them has a break in what the user sees and none in what the document holds.</p>
 <p id="compound">The setup is in the runbook and the rollback is one flag. When the
 shadow index is ready we set up the comparison job and roll back the old one.</p>

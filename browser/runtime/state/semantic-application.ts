@@ -20,18 +20,24 @@ import { turnMessage } from "../shared/thread-readings.js";
 import { collection, ended, on, rowList } from "../shared/work-status.js";
 import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
-import { createApplicationPublisher } from "../base/snapshot.js";
+import {
+  createApplicationPublisher,
+  type Immutable,
+  type SnapshotReading,
+} from "../base/snapshot.js";
 import {
   foldProjection,
   foldWidgetStates,
   answers,
   stateCoordinate,
+  type FoldedWidget,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
 import {
   foldThreads,
   readThreadRecords,
   threadNames,
+  type ThreadRecord,
   type Undoing,
   versionKey,
 } from "./thread/model.js";
@@ -56,6 +62,7 @@ import type {
   LocalEdit,
   ThreadGesture,
   ActionSpec,
+  Projection,
   ProjectionEntry,
   ContentVersion,
   Workflow,
@@ -67,7 +74,6 @@ import type {
   ServedState,
   ServedView,
 } from "../../types/contract.js";
-import type { Immutable } from "../base/snapshot.js";
 import type { StampedRegistry } from "./registry-contract.js";
 
 type GestureState = "sending" | "sending:logged" | "accepted";
@@ -198,6 +204,12 @@ type WireWorkLists = {
   done: readonly WorkListItem[];
 };
 
+export type CapturedBody = {
+  text: string;
+  version?: string;
+  document?: { thread: string; message: string };
+};
+
 export type SemanticDocument = {
   revision: number | null;
   stamp?: number | null;
@@ -215,18 +227,134 @@ export type SemanticDocument = {
   };
   authored: AuthoredMap;
   descriptors: ReadonlyMap<string, WidgetDescriptor>;
-  messageBodies?: ReadonlyMap<
-    string,
-    ReadonlyMap<
-      string,
-      {
-        text: string;
-        version?: string;
-        document?: { thread: string; message: string };
-      }
-    >
-  >;
+  messageBodies?: ReadonlyMap<string, ReadonlyMap<string, CapturedBody>>;
 };
+
+interface SemanticEffective {
+  phase: string;
+  hostAvailable: boolean;
+  projection: Projection;
+  widgets: Map<string, FoldedWidget>;
+  work: {
+    phase: string;
+    all: readonly (Question | Task)[];
+    user: (Question | Task)[];
+    unanswered: (Question | Task)[];
+    byId: Map<string, Question | Task>;
+    placeNames: ReturnType<typeof questionPlaceNames>;
+    contexts: ReturnType<typeof questionContexts>;
+    liveWidgets: ReturnType<typeof liveWidgetQuestions>;
+  };
+  workflows: Workflow[];
+  thread: {
+    named: Map<string, number>;
+    collection: { phase: string; threads: ThreadRecord[] };
+    gestured: string[];
+  };
+  work_lists: {
+    phase: string;
+    questions: (CurrentWorkListItem & { workflow: Workflow | null })[];
+    tasks: (CurrentWorkListItem & { workflow: Workflow | null })[];
+    done: (CurrentWorkListItem & { workflow: Workflow | null })[];
+  };
+  view: PageView | null;
+  undone: Map<string, Undoing>;
+  sending: string[];
+  activity: AuthoritativeState["activity"] | null;
+}
+
+// The parts of the root `derive` folds into `effective`.
+interface FoldInputs {
+  document: SemanticDocument;
+  authoritative: AuthoritativeState | null;
+  unresolved: LedgerEntry[];
+  // Entries that left the ledger via logging or refusal. Each stays until the next
+  // folding publication after `markDrawn` records that the page drew it, so its
+  // thread stays gestured through that drawing (and any retry of a logged reading).
+  settled: LedgerEntry[];
+  // Content versions this tab has marked read and the log has not yet answered for.
+  // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
+  // `unresolved` ledger; each leaves once the answer carrying it is applied.
+  markingRead: ContentVersion[];
+  // How the server answered the page's latest read: with a reading the page adopted
+  // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
+  // where it refused this tab's key), with an error of its own (`faulted`, whose
+  // words `fault` keeps), or with one the page could not apply (`broken`). It is
+  // what the page's status says about the server.
+  reach: Reach;
+  // Whether a try at sending has come back with its gesture neither logged nor refused,
+  // or is still out after two seconds, and something has waited to be sent ever since.
+  // Sends go in order, so none behind it has got through either.
+  missed: boolean;
+  hostAvailable: boolean;
+  // The threads whose reply the user is in, by the name each reply gives its thread,
+  // and those among them the log no longer holds (`goneFrom`).
+  replying: readonly string[];
+  gone: readonly Thread[];
+}
+
+interface MutableSemanticRoot extends FoldInputs {
+  data: {
+    version: string | null;
+    sources: Record<string, SourceReading>;
+  };
+  effective: SemanticEffective;
+}
+
+export type SemanticRoot = Immutable<MutableSemanticRoot>;
+
+export interface SemanticApplication {
+  readonly atom: ReturnType<
+    typeof createApplicationPublisher<MutableSemanticRoot>
+  >["atom"];
+  readonly peek: () => SemanticRoot;
+  readonly select: ReturnType<
+    typeof createApplicationPublisher<MutableSemanticRoot>
+  >["select"];
+  readonly projectDocument: (
+    projection: ServedView["document"]["projection"],
+  ) => Projection;
+  readonly selectWidgets: () => SemanticRoot["effective"]["widgets"];
+  readonly selectWidget: (
+    descriptor: WidgetDescriptor,
+  ) => SnapshotReading<Immutable<ReturnType<typeof widgetReading>>>;
+  readonly entry: (attempt: string) => Immutable<LedgerEntry> | undefined;
+  readonly identify: (
+    revision: number | null,
+    stamp?: number | null,
+    live?: boolean,
+  ) => SemanticRoot;
+  readonly setHostAvailable: (hostAvailable: boolean) => SemanticRoot;
+  readonly markRead: (items: ContentVersion[]) => SemanticRoot;
+  readonly settleMarkRead: (items: ContentVersion[]) => SemanticRoot;
+  readonly captureDocument: (document: SemanticDocument) => SemanticRoot;
+  readonly setReplying: (replying: readonly string[]) => SemanticRoot;
+  readonly setReach: (reach: Reach) => SemanticRoot;
+  readonly acceptData: (data: MutableSemanticRoot["data"], taken: number) => boolean;
+  readonly canAdopt: (
+    state: AuthoritativeState,
+    document?: SemanticDocument | number | null,
+  ) => boolean;
+  readonly overtaken: (state: AuthoritativeState) => boolean;
+  readonly adopt: (
+    state: AuthoritativeState,
+    document?: SemanticDocument | null,
+  ) => boolean;
+  readonly enqueue: (
+    event: Command,
+    timestamp: string,
+    options?: {
+      plainText?: string | undefined;
+      launching?: boolean;
+    },
+  ) => LedgerEntry | null;
+  readonly accept: (attempt: string, accepted: Event) => void;
+  readonly miss: () => void;
+  readonly refuse: (attempt: string) => string[];
+  readonly markDrawn: (attempts: Iterable<string>) => void;
+  readonly drawnLocally: (entry: Pick<LedgerEntry, "state">) => boolean;
+  readonly nameEvents: (sent: Command) => Command | null;
+}
 
 export type WidgetDescriptor = {
   id: string;
@@ -461,9 +589,6 @@ const questionsRank = (item: WorkListItem) => (item.kind === "task" ? 1 : 0);
 // the updates' tasks.
 const isOwnTask = (item: CurrentWorkListItem) => item.record.source.kind === "task";
 
-export type SemanticRoot = ReturnType<
-  ReturnType<typeof createSemanticApplication>["peek"]
->;
 type WidgetEntries = {
   readonly actions: readonly ProjectionEntry[];
   readonly undo: readonly NonNullable<
@@ -575,36 +700,7 @@ export function createSemanticApplication({
   registry = AtomRegistry.make(),
 }: {
   registry?: AtomRegistry.AtomRegistry;
-} = {}) {
-  // The parts of the root `derive` folds into `effective`.
-  type FoldInputs = {
-    document: SemanticDocument;
-    authoritative: AuthoritativeState | null;
-    unresolved: LedgerEntry[];
-    // Entries that left the ledger via logging or refusal. Each stays until the next
-    // folding publication after `markDrawn` records that the page drew it, so its
-    // thread stays gestured through that drawing (and any retry of a logged reading).
-    settled: LedgerEntry[];
-    // Content versions this tab has marked read and the log has not yet answered for.
-    // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
-    // `unresolved` ledger; each leaves once the answer carrying it is applied.
-    markingRead: ContentVersion[];
-    // How the server answered the page's latest read: with a reading the page adopted
-    // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
-    // where it refused this tab's key), with an error of its own (`faulted`, whose
-    // words `fault` keeps), or with one the page could not apply (`broken`). It is
-    // what the page's status says about the server.
-    reach: Reach;
-    // Whether a try at sending has come back with its gesture neither logged nor refused,
-    // or is still out after two seconds, and something has waited to be sent ever since.
-    // Sends go in order, so none behind it has got through either.
-    missed: boolean;
-    hostAvailable: boolean;
-    // The threads whose reply the user is in, by the name each reply gives its thread,
-    // and those among them the log no longer holds (`goneFrom`).
-    replying: readonly string[];
-    gone: readonly Thread[];
-  };
+} = {}): SemanticApplication {
   const inputs: FoldInputs = {
     document: {
       revision: null,
@@ -622,15 +718,17 @@ export function createSemanticApplication({
     replying: [],
     gone: [],
   };
-  const initial = {
+  const initial: MutableSemanticRoot = {
     ...inputs,
     data: {
-      version: null as string | null,
-      sources: {} as Record<string, SourceReading>,
+      version: null,
+      sources: {},
     },
     effective: derive(inputs),
   };
-  const publisher = createApplicationPublisher(initial, { registry });
+  const publisher = createApplicationPublisher<MutableSemanticRoot>(initial, {
+    registry,
+  });
   // Read by every widget's selection in place of the root, so a publication that moves
   // none of these parts, such as a comment's, reads no widget again.
   const parts = publisher.select(widgetParts);
@@ -649,7 +747,7 @@ export function createSemanticApplication({
     missed,
     hostAvailable,
     gone,
-  }: FoldInputs) {
+  }: FoldInputs): SemanticEffective {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
     // What this tab's undos on their way take back, by each id it can go by here: the one
@@ -884,7 +982,7 @@ export function createSemanticApplication({
         collection: { phase, threads },
         // The threads the gestures this tab's ledger still holds concern, and those
         // settled by an adopted reading or a refusal until a pass draws that reading
-        // (held-news.js, `decide`).
+        // (deferred-updates.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
       // Questions (on the user), Tasks (on the agent), and done: the served rows and
@@ -928,16 +1026,18 @@ export function createSemanticApplication({
   };
 
   // Publish what is no fold input, without running `derive`.
-  function publishMeta(changes: Pick<Partial<typeof initial>, "data" | "replying">) {
+  function publishMeta(
+    changes: Pick<Partial<MutableSemanticRoot>, "data" | "replying">,
+  ): SemanticRoot {
     const prior = publisher.peek();
-    return publisher.publish({ ...prior, ...changes } as typeof initial);
+    return publisher.publish({ ...prior, ...changes } as MutableSemanticRoot);
   }
 
   // Publish fold-input changes, pruning drawn entries from `settled` and re-deriving
   // `effective` only when a fold input moved.
-  function publishFold(changes: Partial<FoldInputs>) {
+  function publishFold(changes: Partial<FoldInputs>): SemanticRoot {
     const prior = publisher.peek();
-    const next = { ...prior, ...changes } as typeof initial;
+    const next = { ...prior, ...changes } as MutableSemanticRoot;
     if (drawn.size) {
       const active = new Set(next.unresolved.map((item) => item.event.attempt));
       const remaining = next.settled.filter((item) => !drawn.has(item.event.attempt));
@@ -1051,7 +1151,7 @@ export function createSemanticApplication({
       return registry.get(widgetsPart.atom);
     },
     // A widget's reading, compared by `Equal.equals` on the reading it returns so a
-    // publication that moves another widget notifies neither this widget nor its Seat.
+    // publication that moves another widget notifies neither this widget nor its WidgetHost.
     selectWidget(descriptor: WidgetDescriptor) {
       return publisher.select((from) => widgetReading(from, descriptor), parts);
     },

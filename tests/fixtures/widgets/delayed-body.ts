@@ -5,11 +5,11 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keepsText } from "/runtime/lib/keeps.js";
+import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const DelayedSync = Mount.make(
@@ -34,7 +34,7 @@ const DelayedSync = Mount.make(
       Effect.andThen(
         Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
           Effect.sync(() => {
-            keepsText(node.querySelector("pre"), value);
+            setTextIfChanged(node.querySelector("pre"), value);
           }),
         ),
       ),
@@ -51,12 +51,12 @@ const DelayedBody = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(DelayedSync({ value: h.props.state?.edit?.value ?? "" }))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

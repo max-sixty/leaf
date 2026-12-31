@@ -43,7 +43,7 @@
 /* Shared vocabulary. This sheet is adopted after the theme and every package, so a
    shared face stated here would outrank each component's own rule. The vocabulary's
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
-   .lf-ui, .lf-btn and the aim floor in shadow.css, which also reaches
+   .lf-ui, .lf-btn and the target minimum in shadow.css, which also reaches
    widget trees). What stays here is paint the runtime lays over the page, which has to
    beat page and widget alike, and the `box-sizing` reset. server/source/runtime-styles.test.ts holds
    that no selector is dressed for one property both here and page-side. */
@@ -487,8 +487,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     padding: var(--lf-dialog-inset);
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r-l);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
     box-shadow: var(--lf-raise-3);
     flex-direction: column;
   }
@@ -823,7 +823,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-items: baseline;
     align-content: center;
     column-gap: 10px;
-    min-height: var(--lf-aim-floor);
+    min-height: var(--lf-target-min);
     padding-inline: 8px;
   }
   .lf-command-reference-row > * {
@@ -901,7 +901,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     gap: 8px;
     margin-block-start: max(
       (1cap - 1lh) / 2,
-      (var(--lf-aim-floor) - 1lh) / 2 - var(--lf-dialog-inset)
+      (var(--lf-target-min) - 1lh) / 2 - var(--lf-dialog-inset)
     );
     font: var(--lf-font-ui);
   }
@@ -931,7 +931,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dialog-foot > * {
     display: inline-flex;
     gap: var(--lf-sp-1);
-    min-height: var(--lf-aim-floor);
+    min-height: var(--lf-target-min);
   }
   /* A link's mark stands in its row, where the reach a pressable word gives this
      pseudo-element (styles/components/surfaces.css) would lift it out. */
@@ -955,7 +955,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & > .lf-unread-dot {
       place-self: start;
-      box-shadow: 0 0 0 2px var(--lf-ground);
+      box-shadow: 0 0 0 2px var(--lf-surface);
     }
   }
   .lf-page-map-action:is(button, [role="button"]):not([aria-disabled="true"]) {
@@ -977,7 +977,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     margin-inline: calc(-1 * var(--lf-dialog-inset));
     /* Under a finger, Close and the first row's Copy stand far enough apart that
        neither's reach covers the other. */
-    padding: max(10px, (var(--lf-aim-floor) - 1lh) / 2) var(--lf-dialog-inset) 0;
+    padding: max(10px, (var(--lf-target-min) - 1lh) / 2) var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
@@ -1087,7 +1087,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      the pointer. Dashed, because a legend is structural and a solid contour is a
      gesture's. Under the pointer the aim marks one item (`[data-lf-aimed]`) with its
      full name (.lf-inspect-tag). No pointer events, so a click lands on the item. */
-  /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
+  /* A key chip stands in a seat anchored to what it names (badge-slots.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
      names stands in one. */
@@ -1097,7 +1097,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-key-chips > .lf-paint-stand[data-lf-paint-plane="chrome"] {
     z-index: var(--lf-z-key-badges);
   }
-  .lf-chip-seat {
+  .lf-badge-slot {
     position: absolute;
     left: 0;
     top: 0;
@@ -1107,13 +1107,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* Where a paint box no placement stands in a home waits, unseen, at the window's
      corner: one its layer has just drawn, to be measured, or one whose target is far
-     (key-badges/chip-seats.js; annotations/design.js, `AimLabel`). */
+     (key-badges/badge-slots.js; annotations/design.js, `AimLabel`). */
   .lf-paint-unplaced {
     position: fixed;
     inset: 0 auto auto 0;
     visibility: hidden;
   }
-  .lf-chip-seat > .lf-key-badge {
+  .lf-badge-slot > .lf-key-badge {
     position: absolute;
     left: 0;
     top: 0;
@@ -1138,7 +1138,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      it wears the layer's band — cast as a shadow, since a chip in a layer nothing can
      focus has no outline state to hang it on. Its seat stands over the chips beside it,
      since one withheld for want of room shows while the walk is on it. */
-  .lf-chip-seat:has(> .lf-current) {
+  .lf-badge-slot:has(> .lf-current) {
     z-index: 1;
   }
   .lf-paint-stand .lf-key-hint.lf-current {
@@ -1327,7 +1327,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     /* The sheet is the rail's replacement where there is no margin to draw one in, so
        its rows are touch-sized because of what the sheet is, not because of what is
-       pointing at it: this floor does not read --lf-aim-floor, and a mouse gets it too.
+       pointing at it: this floor does not read --lf-target-min, and a mouse gets it too.
        test_the_small_screen_map_is_a_complete_accessible_sheet holds that. */
     .lf-page-map-action {
       min-height: 44px;

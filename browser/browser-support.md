@@ -741,13 +741,11 @@ ended with the error `network`. Real speech was never transcribed in a test (Oct
 
 ### NVDA's reading of a page as it opens
 
-NVDA starts reading a page aloud as soon as the browser reports it loaded. Leaf's page
-has no words yet then, since they arrive in the source template and are drawn by
-script (`server/serving/delivery.ts`, `#lf-scripts`), so NVDA reads the address and
-stops. It does the same on a plain page that shows its words a second after loading,
-and `aria-busy` on that page until its words were drawn didn't change it. Leaf leaves
-this as it is. Heard with NVDA 2026.3 in Chrome on December 26, 2026. Recheck on that
-plain page: the gap closes when NVDA reads its words without a key.
+Delivered HTML carries the rendered body words at load (`server/serving/ssr.ts`).
+Whether NVDA 2026.3+ in Chrome reads those words without a key has not been rechecked
+since SSR replaced template-only delivery (before SSR, NVDA read the address and
+stopped). Recheck with NVDA 2026.3+ in Chrome that it reads the body words on load
+without a key.
 
 ### A custom state set's own contents in WebKit
 
@@ -788,6 +786,17 @@ user's place back in both.
 `test_back_returns_past_a_place_that_takes_focus` covers it. Recheck: open a page at
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
+
+### Firefox focuses a loaded document's fragment target
+
+Firefox 162 focuses the element a document's address names by its fragment, where that
+element takes focus, as a tab's panel does, just after the document's `load`, and
+scrolls to it. Leaf's boot doesn't wait for `load`, so that focus can come before the
+arrival lands or after it. `records/history.ts` (`beginArrival`) counts focus there as
+the arrival's own when it comes first. When it comes after, and the user has done
+nothing since, it puts focus and the page back where the arrival left them, so a
+thread the address opened stays open. Recheck: load a page at `#panel`, whose element
+has `tabindex="0"`, and log `focusin`, `scroll` and `load`.
 
 ### `hashchange` and `:target` for an intercepted traversal
 

@@ -248,7 +248,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
   );
 
   it.effect(
-    'renders SSR body HTML directly and keeps executable scripts in <template id="lf-scripts">',
+    'renders SSR body HTML directly and keeps authored source and executable scripts in <template id="lf-source">',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -298,20 +298,20 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
         const doc = yield* fs.readFileString(
           pathService.join(destination, "index.html"),
         );
-        expect(doc).not.toContain('<template id="lf-source">');
+        const sourceAt = doc.lastIndexOf('<template id="lf-source">');
+        expect(sourceAt).toBeGreaterThan(-1);
+        const ssrPart = doc.slice(0, sourceAt);
         expect(doc).not.toContain("<noscript data-lf-runtime>");
-        expect(doc).toContain("Published Heading</h1>");
-        expect(doc).toContain("Body prose with literal &lt;/noscript&gt;.");
-        expect(doc).toMatch(
+        expect(ssrPart).toContain("Published Heading</h1>");
+        expect(ssrPart).toContain("Body prose with literal &lt;/noscript&gt;.");
+        expect(ssrPart).toMatch(
           /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
         );
-        expect(doc).toContain(
+        expect(ssrPart).toContain(
           "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>",
         );
-        expect(doc).toContain('<template id="lf-scripts">');
-        expect(doc).toContain("<script>window.ran = true;</script>");
-        expect(doc.indexOf("window.ran = true")).toBeGreaterThan(
-          doc.indexOf('<template id="lf-scripts">'),
+        expect(doc.indexOf("<script>window.ran = true;</script>")).toBeGreaterThan(
+          sourceAt,
         );
       }),
   );

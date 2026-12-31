@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 import {
   Atom,
   AtomRegistry,
@@ -908,13 +908,13 @@ effectTest(
         else delete (/** @type {any} */ (navigator).webdriver);
         globalThis.fetch = priorFetch;
       });
-      yield* provideDocumentTestLayer(coreServicesLayer);
+      const coreCtx = yield* Layer.build(coreServicesLayer);
 
       const build = (scope) =>
         Layer.buildWithScope(
           readerLayer.pipe(
             Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
-            Layer.provide(Layer.succeedContext(documentContextFor(document))),
+            Layer.provide(Layer.succeedContext(coreCtx)),
           ),
           scope,
         );

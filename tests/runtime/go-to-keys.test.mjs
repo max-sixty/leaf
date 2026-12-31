@@ -12,7 +12,6 @@ import { pageMapDoorLayer } from "/runtime/panel/page-map-dialog.js";
 import { History } from "/runtime/records/history.js";
 import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { Margin } from "/runtime/annotations/overlay.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -27,16 +26,6 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 import "./first-answer.mjs";
-
-after(
-  provideDocumentLayer(
-    document,
-    Layer.merge(
-      Notifications.layer(() => false),
-      documentRuntime.layer,
-    ),
-  ),
-);
 
 /** @type {{ rest: () => void }} */
 let goTo;
@@ -56,7 +45,7 @@ await hostKeyboard(
       ),
     ),
     Layer.provide(Layer.effect(Margin, Margin)),
-    Layer.provide(Notifications.layer(() => false)),
+    Layer.provideMerge(Notifications.layer(() => false)),
     Layer.provide(documentRuntime.layer),
   ),
 );

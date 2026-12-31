@@ -285,7 +285,8 @@ export const releaseAsk = (marker: string): string =>
 
 const SKIP_TAGS = new Set(["head", "script", "style", "noscript"]);
 
-/** Whether a page's text or a widget's label names the release. */
+/** Whether a page's text or a widget's label names the release, wherever the page's
+ *  source stands: in its own body, or in a served document's `lf-source` template. */
 export const boardNamesRelease = (html: string, marker: string): boolean => {
   const text: Array<string> = [];
   const labels: Array<string> = [];
@@ -295,6 +296,7 @@ export const boardNamesRelease = (html: string, marker: string): boolean => {
       if (SKIP_TAGS.has(node.tagName)) return;
       const attrs = elementAttrs(node);
       if (attrs["label"] !== undefined) labels.push(attrs["label"]);
+      if (isHtmlTemplate(node) && attrs["id"] === "lf-source") walk(node.content);
     }
     if ("childNodes" in node) node.childNodes.forEach(walk);
   };

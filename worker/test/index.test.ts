@@ -33,7 +33,12 @@ vi.mock("cloudflare:workers", () => ({
 
 import { SAMPLE_POLICY } from "../../server/serving/http-policy";
 import { HOSTED_MODEL } from "../server/constants";
-import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
+import worker, {
+  SessionOutbound,
+  VisitorSession,
+  type Env,
+  type StoreCall,
+} from "../src/index";
 import { COPY_KEPT, copyCookies, sessionReference } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
@@ -176,7 +181,7 @@ function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
   return new Response(
     "<!doctype html><html><head>" +
       `<script type="application/json" data-lf-initial-state data-lf-runtime>${json}</script>` +
-      `</head><body>${AUTHORED_ANSWER}</body></html>`,
+      `</head><body><template id="lf-source">${AUTHORED_ANSWER}</template></body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
   );
 }
@@ -1783,7 +1788,7 @@ describe("product-site delivery", () => {
       servedDocument({ status: 200, headers, body }).text();
     const html = body
       ? await carrying(named)
-      : `<!doctype html><head><title>Before</title></head><body>${AUTHORED_ANSWER}`;
+      : `<!doctype html><head><title>Before</title></head><body><template id="lf-source">${AUTHORED_ANSWER}</template>`;
     getByName.mockReturnValue({
       fetch: async () =>
         new Response(html, { headers: { "Content-Type": "text/html", ...named } }),
@@ -2427,12 +2432,10 @@ async function startedSession(storage: DurableObjectStorage, env = environment()
   return { ctx, session };
 }
 
-// A request a container on this release sends its session's page store.
-function storeRequest(path: string, init: RequestInit = {}) {
-  return new Request(`https://leaf-state.internal${path}`, {
-    ...init,
-    headers: { ...(init.headers as Record<string, string>), "Leaf-Release": RELEASE },
-  });
+// A call a container on this release makes to its session's page store.
+function storeCall(path: string, body: string | Uint8Array): StoreCall {
+  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  return { method: "PUT", path, release: RELEASE, body: bytes.slice().buffer };
 }
 
 // Commit `responses` as a page's saved responses, by their paths under its `root`, as
@@ -2454,19 +2457,12 @@ async function savePage(
   }
   const publication = { root, record: {}, responses: saved };
   const prepared = (await (
-    await session.pageStore(
-      storeRequest("/prepare", { method: "PUT", body: JSON.stringify(publication) }),
-    )
+    await session.pageStore(storeCall("/prepare", JSON.stringify(publication)))
   ).json()) as { identity: string; missing: string[] };
   for (const digest of prepared.missing)
-    await session.pageStore(
-      storeRequest(`/blobs/${digest}`, { method: "PUT", body: blobs.get(digest)! }),
-    );
+    await session.pageStore(storeCall(`/blobs/${digest}`, blobs.get(digest)!));
   await session.pageStore(
-    storeRequest("/publication", {
-      method: "PUT",
-      body: JSON.stringify({ root, identity: prepared.identity }),
-    }),
+    storeCall("/publication", JSON.stringify({ root, identity: prepared.identity })),
   );
 }
 
@@ -3339,6 +3335,7 @@ describe("website page agent", () => {
     try {
       const env = environment();
       const session = new VisitorSession(sessionContext(storage) as never, env);
+      const pageStore = vi.spyOn(session, "pageStore");
       const get = vi.fn(() => session);
       const idFromString = vi.fn((id: string) => id);
       env.PAGES = { get, idFromString } as never;
@@ -3424,6 +3421,9 @@ describe("website page agent", () => {
       expect(idFromString.mock.calls.every(([id]) => id === "trusted-owner")).toBe(
         true,
       );
+      // The runtime resends a call a dropped connection failed only when its arguments
+      // can be sent again, which a streamed body can't.
+      for (const [call] of pageStore.mock.calls) structuredClone(call);
       // A refusal reaches the container as an answer carrying its reason, which
       // a thrown handler would turn into a closed connection.
       const mismatched = await ask(`/blobs/${digest}`, {

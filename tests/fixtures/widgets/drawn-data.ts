@@ -3,8 +3,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -20,10 +20,10 @@ const DrawnData = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
           h.output.children(h.props.value ?? ""),
         ),
       ),

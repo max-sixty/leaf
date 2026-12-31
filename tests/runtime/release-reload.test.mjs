@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { servedState } from "../served.mjs";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -37,14 +37,16 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
 globalThis.fetch = async (url) =>
   new Response(null, { status: String(url) === location.href ? 200 : 404 });
 const { Effect } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { documentContextFor, getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
+let coreContext;
 let serverClient;
 test.beforeEach((t) => {
-  t.after(provideDocumentLayer(document, coreServicesLayer));
-  serverClient = getService(ServerClient);
+  const services = openLayer(coreServicesLayer);
+  coreContext = services.context;
+  serverClient = services.get(ServerClient);
+  t.after(services.close);
 });
 
 const NEW_LAYER = { "Leaf-Release": "release-1", "Leaf-Layer": "layer-2" };
@@ -67,9 +69,7 @@ test("a cached registry from the previous release doesn't reload the page", asyn
   // A document with no authored root stops preparation just past the registry.
   await assert.rejects(
     Effect.runPromise(
-      prepareDocument({ source: null }).pipe(
-        Effect.provideContext(documentContextFor(document)),
-      ),
+      prepareDocument({ source: null }).pipe(Effect.provideContext(coreContext)),
     ),
     /no authored root/,
   );
@@ -94,15 +94,14 @@ for (const [ends, end] of [
   ["its ten seconds are up", () => TestClock.adjust(1)],
   [
     "the user takes it",
-    () => Effect.sync(() => assert.equal(getService(ServerClient).takeReload(), true)),
+    (client) => Effect.sync(() => assert.equal(client.takeReload(), true)),
   ],
 ])
   effectTest(
     `a page that has just reloaded waits for another release until ${ends}`,
     (t) =>
       Effect.gen(function* () {
-        yield* provideDocumentTestLayer(coreServicesLayer);
-        const client = getService(ServerClient);
+        const client = yield* ServerClient;
         const reloaded = Promise.withResolvers();
         const reload = t.mock.method(location, "reload", () => reloaded.resolve());
         t.mock.method(performance, "getEntriesByType", () => [{ type: "reload" }]);
@@ -114,10 +113,11 @@ for (const [ends, end] of [
         assert.equal(client.admitResponse(answer), false);
         yield* TestClock.adjust(99);
         assert.equal(reload.mock.callCount(), 0);
-        yield* end();
+        yield* end(client);
         yield* Effect.promise(() => reloaded.promise);
         assert.equal(reload.mock.callCount(), 1);
       }),
+    { layer: coreServicesLayer },
   );
 
 test("a refusal that names another layer reloads the page and its state goes unread", async (t) => {

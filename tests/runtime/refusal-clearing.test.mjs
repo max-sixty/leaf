@@ -6,10 +6,11 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import * as Fiber from "effect/Fiber";
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { servedGestureCases, servedState } from "../served.mjs";
+import { servedGestureCases, servedState, servedThread } from "../served.mjs";
 import { effectTest } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
@@ -19,8 +20,6 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { Delivery, sendingLayer } = await import("/runtime/host/delivery.js");
@@ -32,7 +31,13 @@ const { stageWidgetDescriptors } =
   await import("/runtime/records/widget-descriptors.js");
 const { clearDraft, loadDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { sendMessage } = await import("/runtime/records/draft-delivery.js");
+const { prepareAuthoredMessage } = await import("/runtime/records/thread/messages.js");
+const { noticeReadingAtom, Notifications } =
+  await import("/runtime/transport/notifications.js");
 const { makeUndo } = await import("/runtime/records/undo.js");
+const { makeThreadActs } = await import("/runtime/records/thread/actions.js");
+const { changeResolution } = await import("/runtime/records/thread/folding.js");
+const { threadStateAtom } = await import("/runtime/records/thread/state.js");
 const { answering } = await import("./acts.mjs");
 
 const { offerUndo } = answering(makeUndo);
@@ -111,19 +116,17 @@ function mountFixture(t, eventFetch) {
     Layer.provideMerge(appLayer),
     Layer.provideMerge(coreServicesLayer),
   );
-  const restore = provideDocumentLayer(
-    document,
-    sendingLayer.pipe(Layer.provideMerge(deliveryLayer)),
-  );
-  const delivery = getService(Delivery);
-  const sending = getService(Sending);
-  t.after(() => {
-    restore();
+  const scope = openLayer(sendingLayer.pipe(Layer.provideMerge(deliveryLayer)));
+  const delivery = scope.get(Delivery);
+  const sending = scope.get(Sending);
+  const notifications = scope.get(Notifications);
+  t.after(async () => {
+    await scope.close();
     window.happyDOM.cancelAsync();
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
   });
-  return { delivery, sending };
+  return { delivery, sending, notifications };
 }
 
 const okResponse = (body, events = []) => {
@@ -591,5 +594,573 @@ effectTest(
       yield* delivery.drainEffect;
       assert.equal(yield* Effect.promise(() => singleRefused.answer), null);
       assert.deepEqual(boardOrder("todo"), ["buy", "paint", "third"]);
+    }),
+);
+
+effectTest(
+  "chained edits rewrite base to the admitted first edit, and refusing the first cancels queued edits",
+  (t) =>
+    Effect.gen(function* () {
+      const rootMsg = {
+        id: "e-root",
+        seq: ++seq,
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Original words.",
+        content_version: "e-root",
+        ts: "2026-12-01T00:00:00Z",
+      };
+      const seedThread = (text = "Original words.", version = "e-root", extra = []) =>
+        stateAt({
+          events: [rootMsg, ...extra],
+          browser: {
+            views: {
+              1: {
+                thread: {
+                  threads: [
+                    servedThread([{ ...rootMsg, text, content_version: version }]),
+                  ],
+                },
+              },
+            },
+          },
+        });
+
+      // 1. Queued second edit rewrites its `base` to the admitted first edit's id.
+      const posted = [];
+      const gate = Promise.withResolvers();
+      const { delivery } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        posted.push(body);
+        if (posted.length === 1) await gate.promise;
+        const ev = {
+          id: `ed-${++seq}`,
+          seq,
+          revision: 1,
+          ts: "2026-12-01T00:00:01Z",
+          ...body,
+        };
+        return Response.json({
+          ok: true,
+          event: ev,
+          needs_reply: false,
+          state: seedThread(body.text, ev.id, [ev]),
+        });
+      });
+      applicationState.adopt(seedThread());
+
+      const first = delivery.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "First rewrite.",
+        base: "e-root",
+        revision: 1,
+      });
+      const second = delivery.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "Second rewrite.",
+        base: `pending:${first.event.attempt}`,
+        revision: 1,
+      });
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(posted.length, 1);
+      gate.resolve();
+      const admittedFirst = yield* Effect.promise(() => first.answer);
+      const admittedSecond = yield* Effect.promise(() => second.answer);
+      yield* Fiber.join(fiber);
+      assert.ok(admittedFirst && admittedSecond);
+      assert.equal(posted.length, 2);
+      assert.equal(posted[1].base, admittedFirst.id);
+
+      // 2. Refusing first edit cancels queued 2nd & 3rd edits without posting them.
+      posted.length = 0;
+      const refuseGate = Promise.withResolvers();
+      const { delivery: d2 } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        posted.push(body);
+        await refuseGate.promise;
+        return refuseResponse("conflict");
+      });
+      applicationState.adopt(seedThread("Original words.", "e-root"));
+
+      const e1 = d2.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "First.",
+        base: "e-root",
+        revision: 1,
+      });
+      const e2 = d2.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "Second.",
+        base: `pending:${e1.event.attempt}`,
+        revision: 1,
+      });
+      const e3 = d2.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "Third.",
+        base: `pending:${e2.event.attempt}`,
+        revision: 1,
+      });
+      const f2 = yield* Effect.forkChild(d2.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      refuseGate.resolve();
+      assert.equal(yield* Effect.promise(() => e1.answer), null);
+      assert.equal(yield* Effect.promise(() => e2.answer), null);
+      assert.equal(yield* Effect.promise(() => e3.answer), null);
+      yield* Fiber.join(f2);
+      assert.equal(
+        posted.length,
+        1,
+        "refused first edit prevents queued 2nd and 3rd from posting",
+      );
+    }),
+);
+
+effectTest(
+  "in-flight resolve queues reopen serially, and changeResolution withdraws All threads resolved when another thread opens",
+  (t) =>
+    Effect.gen(function* () {
+      const rootMsg = {
+        id: "res-root",
+        seq: ++seq,
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Settle me.",
+        content_version: "res-root",
+        ts: "2026-12-01T00:00:00Z",
+      };
+      const threadState = (resolved = null, extra = [], moreThreads = []) =>
+        stateAt({
+          events: [rootMsg, ...extra],
+          browser: {
+            views: {
+              1: {
+                undo: extra.length ? [{ event: extra.at(-1), newest: true }] : [],
+                thread: {
+                  threads: [
+                    servedThread([rootMsg], resolved ? { resolved } : {}),
+                    ...moreThreads,
+                  ],
+                },
+              },
+            },
+          },
+        });
+
+      // 1. Enqueue resolve then immediately enqueue reopen while resolve is in flight.
+      const posted = [];
+      const gate = Promise.withResolvers();
+      const { delivery } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        posted.push(body);
+        if (posted.length === 1) await gate.promise;
+        const ev = {
+          id: `st-${++seq}`,
+          seq,
+          revision: 1,
+          author: "user",
+          ts: "2026-12-01T00:00:01Z",
+          ...body,
+        };
+        return Response.json({
+          ok: true,
+          event: ev,
+          needs_reply: false,
+          state: threadState(body.kind === "resolve" ? ev : null, [ev]),
+        });
+      });
+      applicationState.adopt(threadState());
+
+      const res = delivery.enqueue({
+        kind: "resolve",
+        thread: "res-root",
+        revision: 1,
+      });
+      assert.ok(readAtom(threadStateAtom).collection.threads[0]?.resolved);
+      const reopen = delivery.enqueue({
+        kind: "reopen",
+        thread: "res-root",
+        revision: 1,
+      });
+      assert.equal(readAtom(threadStateAtom).collection.threads[0]?.resolved, null);
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(
+        posted.map((p) => p.kind),
+        ["resolve"],
+      );
+      gate.resolve();
+      assert.ok(yield* Effect.promise(() => res.answer));
+      assert.ok(yield* Effect.promise(() => reopen.answer));
+      yield* Fiber.join(fiber);
+      assert.deepEqual(
+        posted.map((p) => p.kind),
+        ["resolve", "reopen"],
+      );
+
+      // 2. Real changeResolution on the sole open thread shows "All threads resolved"
+      //    and withdraws it as soon as another thread opens (even while Undo still stands).
+      const {
+        delivery: dFold,
+        sending,
+        notifications,
+      } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        const ev = {
+          id: `st-${++seq}`,
+          seq,
+          revision: 1,
+          author: "user",
+          ts: "2026-12-01T00:00:02Z",
+          ...body,
+        };
+        return Response.json({
+          ok: true,
+          event: ev,
+          needs_reply: false,
+          state: threadState(ev, [ev]),
+        });
+      });
+      const undo = answering(makeUndo, {
+        send: sending.send,
+        post: sending.post,
+        notice: notifications.notice,
+      });
+      const actions = answering(makeThreadActs, { post: sending.post });
+      applicationState.adopt(threadState());
+
+      const scope = yield* Scope.make();
+      t.after(() => Effect.runPromise(Scope.close(scope, undefined)));
+      yield* changeResolution({
+        parent: () => "res-root",
+        key: "res-root",
+        resolved: false,
+        actions,
+        undo,
+        notifications,
+        scope,
+        read: readAtom,
+      });
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
+      assert.equal(readAtom(noticeReadingAtom).message, "All threads resolved");
+
+      yield* dFold.drainEffect;
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
+
+      // A new open thread arrives (e.g. an agent comment) while the resolve's Undo still
+      // stands: folding.ts's `!(all && anyOpenThread(get))` withdraws the notice.
+      const loggedResolve = applicationState
+        .peek()
+        .authoritative.events.find((e) => e.kind === "resolve");
+      assert.ok(loggedResolve);
+      const freshAgent = {
+        id: `st-${++seq}`,
+        seq,
+        revision: 1,
+        kind: "comment",
+        author: "agent",
+        text: "New open thread.",
+        ts: "2026-12-01T00:00:03Z",
+      };
+      assert.equal(
+        applicationState.adopt(
+          threadState(loggedResolve, [loggedResolve], [servedThread([freshAgent])]),
+        ),
+        true,
+      );
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, false);
+    }),
+);
+
+const THREAD_MULTIPLE_MSG = {
+  id: "tq-extras",
+  kind: "comment",
+  author: "agent",
+  revision: 1,
+  seq: 1,
+  ts: "2026-12-01T00:00:00Z",
+  html: true,
+  content_version: "tq-extras",
+  text:
+    'Pick any that apply.\n\n<lf-group id="tq-set-decision" label="Which extras apply?">\n' +
+    '<h3 id="tq-set-decision-h">Which extras apply?</h3>\n' +
+    '<lf-options id="tq-set" multiple>' +
+    '<lf-option id="tq-logs">Logs</lf-option>' +
+    '<lf-option id="tq-metrics">Metrics</lf-option>' +
+    "</lf-options></lf-group>",
+};
+
+const threadDocWithMultiple = () => {
+  const prepared = prepareAuthoredMessage(THREAD_MULTIPLE_MSG, "tq-extras");
+  const prior = applicationState.peek().document;
+  return {
+    ...prior,
+    authored: new Map([...prior.authored, ...prepared.authored]),
+    descriptors: new Map([...prior.descriptors, ...prepared.descriptors]),
+    messageBodies: new Map([
+      [
+        "tq-extras",
+        new Map([
+          [
+            "tq-extras",
+            { ...prepared.body, version: THREAD_MULTIPLE_MSG.content_version },
+          ],
+        ]),
+      ],
+    ]),
+  };
+};
+
+const threadQuestion = (answered) => ({
+  id: "widget:tq-set",
+  source: { kind: "widget", id: "tq-set", tag: "lf-options" },
+  thread: "tq-extras",
+  message: "tq-extras",
+  prompt: { text: "Which extras apply?", target: "tq-set-decision" },
+  answer: answered ? "choose" : null,
+  end: null,
+  next_actor: answered ? null : "user",
+  state: answered ? "done" : "waiting",
+  reason: null,
+  outcome: null,
+  answered,
+});
+
+const threadStateAt = (events = [], entries = [], answered = false) => {
+  const question = threadQuestion(answered);
+  return stateAt({
+    events,
+    browser: {
+      views: {
+        1: {
+          thread: { threads: [servedThread([THREAD_MULTIPLE_MSG])] },
+          questions: [question],
+          work_lists: {
+            questions: answered ? [] : [{ kind: "question", id: question.id }],
+            tasks: [],
+            done: answered ? [{ kind: "question", id: question.id }] : [],
+          },
+          document: {
+            projection: {
+              entries,
+              desired: entries.filter((e) => e.in_force).map(({ event }) => event.id),
+            },
+          },
+        },
+      },
+    },
+  });
+};
+
+effectTest(
+  "thread Done press is not repainted after its undo arrives with a state read, and refused thread gestures unwind in order",
+  (t) =>
+    Effect.gen(function* () {
+      const doc = threadDocWithMultiple();
+      const setState = () =>
+        applicationState.peek().effective.widgets.get("tq-set")?.state;
+      const markedIds = () => setState()?.mark?.detail?.value ?? [];
+      const chosenIds = () => setState()?.choose?.detail?.value ?? null;
+      const isDone = () => Boolean(setState()?.choose?.action);
+      const unansweredCount = () =>
+        applicationState.peek().effective.work_lists.questions.length;
+
+      // 1. In-flight recordless Done overtaken by a server-appended undo stays withdrawn.
+      {
+        const posted = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        const { delivery } = mountFixture(t, (_url, init) => {
+          posted.resolve(JSON.parse(String(init?.body)));
+          return release.promise;
+        });
+        assert.equal(applicationState.adopt(threadStateAt(), doc), true);
+
+        const doneAct = delivery.enqueue(
+          action("tq-set", "choose", { value: [] }, "No options selected"),
+        );
+        assert.equal(isDone(), true);
+        assert.equal(unansweredCount(), 0);
+
+        const fiber = yield* Effect.forkChild(delivery.drainEffect);
+        const body = yield* Effect.promise(() => posted.promise);
+        const loggedDone = {
+          id: `ev-${++seq}`,
+          seq,
+          revision: 1,
+          ts: "2026-12-01T00:00:01Z",
+          ...body,
+        };
+        const chooseSpec = doc.descriptors.get("tq-set").declaration.verbs.choose;
+        const lateState = threadStateAt(
+          [loggedDone],
+          [
+            {
+              event: loggedDone,
+              coordinate: ["tq-set", "tq-set", "choose"],
+              spec: chooseSpec,
+              scope: "thread",
+              value: [],
+              invalidated: [],
+              rank: null,
+              in_force: true,
+            },
+          ],
+          true,
+        );
+        const undoEvent = {
+          id: `ev-${++seq}`,
+          seq,
+          revision: 1,
+          ts: "2026-12-01T00:00:02Z",
+          kind: "undo",
+          author: "user",
+          undoes: loggedDone.id,
+        };
+        const polled = threadStateAt([loggedDone, undoEvent], [], false);
+        assert.equal(applicationState.adopt(polled, doc), true);
+        assert.equal(isDone(), false);
+        assert.equal(unansweredCount(), 1);
+
+        release.resolve(
+          Response.json({
+            ok: true,
+            event: loggedDone,
+            needs_reply: false,
+            state: lateState,
+          }),
+        );
+        yield* Fiber.join(fiber);
+        assert.equal(applicationState.adopt(lateState, doc), false);
+        assert.equal(isDone(), false);
+        assert.equal(unansweredCount(), 1);
+        void doneAct;
+      }
+
+      // 2. Refused first choice unwinds to unanswered; queued mark + Done unwind one by one;
+      //    refused edit over accepted mark + Done restores accepted selection and Done.
+      {
+        const gates = [];
+        let mode = "refuse";
+        const acceptedEvents = [];
+        const { delivery } = mountFixture(t, async (_url, init) => {
+          const body = JSON.parse(String(init?.body));
+          const gate = gates.shift();
+          if (gate) await gate.promise;
+          if (mode === "refuse") return refuseResponse("refused before append");
+          const ev = {
+            id: `ev-${++seq}`,
+            seq,
+            revision: 1,
+            ts: "2026-12-01T00:00:03Z",
+            ...body,
+          };
+          acceptedEvents.push(ev);
+          const entries = acceptedEvents.map((e) => {
+            const spec = doc.descriptors.get(e.widget).declaration.verbs[e.verb];
+            return {
+              event: e,
+              coordinate: [e.widget, e.widget, e.verb],
+              spec,
+              scope: "thread",
+              value: e.detail?.value ?? [],
+              invalidated: [],
+              rank: null,
+              in_force: true,
+            };
+          });
+          const answered = acceptedEvents.some((e) => e.verb === "choose");
+          return Response.json({
+            ok: true,
+            event: ev,
+            needs_reply: false,
+            state: threadStateAt([...acceptedEvents], entries, answered),
+          });
+        });
+        assert.equal(applicationState.adopt(threadStateAt(), doc), true);
+
+        // (a) Single refused mark unwinds cleanly.
+        const g1 = Promise.withResolvers();
+        gates.push(g1);
+        const firstMark = delivery.enqueue(
+          action("tq-set", "mark", { value: ["tq-logs"] }, "Logs"),
+        );
+        assert.deepEqual(markedIds(), ["tq-logs"]);
+        const f1 = yield* Effect.forkChild(delivery.drainEffect);
+        g1.resolve();
+        assert.equal(yield* Effect.promise(() => firstMark.answer), null);
+        yield* Fiber.join(f1);
+        assert.deepEqual(markedIds(), []);
+        assert.equal(unansweredCount(), 1);
+
+        // (b) Queued mark + recordless Done unwind one attempt at a time.
+        const g2 = Promise.withResolvers();
+        const g3 = Promise.withResolvers();
+        gates.push(g2, g3);
+        const queuedMark = delivery.enqueue(
+          action("tq-set", "mark", { value: ["tq-logs"] }, "Logs"),
+        );
+        const queuedDone = delivery.enqueue(
+          action("tq-set", "choose", { value: ["tq-logs"] }, "Logs"),
+        );
+        assert.deepEqual(markedIds(), ["tq-logs"]);
+        assert.equal(isDone(), true);
+        assert.equal(unansweredCount(), 0);
+
+        const f2 = yield* Effect.forkChild(delivery.drainEffect);
+        g2.resolve();
+        assert.equal(yield* Effect.promise(() => queuedMark.answer), null);
+        // Surviving queued Done still carries the chosen selection and answered count.
+        assert.deepEqual(chosenIds(), ["tq-logs"]);
+        assert.equal(isDone(), true);
+        assert.equal(unansweredCount(), 0);
+
+        g3.resolve();
+        assert.equal(yield* Effect.promise(() => queuedDone.answer), null);
+        yield* Fiber.join(f2);
+        assert.equal(isDone(), false);
+        assert.deepEqual(markedIds(), []);
+        assert.equal(unansweredCount(), 1);
+
+        // (c) Accepted mark + Done followed by two refused attempts (take-back undo + new mark)
+        //     restores accepted `tq-logs` and `Done` pressed.
+        mode = "accept";
+        const okMark = delivery.enqueue(
+          action("tq-set", "mark", { value: ["tq-logs"] }, "Logs"),
+        );
+        const okDone = delivery.enqueue(
+          action("tq-set", "choose", { value: ["tq-logs"] }, "Logs"),
+        );
+        yield* delivery.drainEffect;
+        assert.ok(yield* Effect.promise(() => okMark.answer));
+        const loggedDone = yield* Effect.promise(() => okDone.answer);
+        assert.ok(loggedDone);
+        assert.deepEqual(markedIds(), ["tq-logs"]);
+        assert.equal(isDone(), true);
+
+        mode = "refuse";
+        const undoDone = delivery.enqueue({
+          kind: "undo",
+          undoes: loggedDone.id,
+          revision: 1,
+        });
+        const addMetrics = delivery.enqueue(
+          action("tq-set", "mark", { value: ["tq-logs", "tq-metrics"] }, "Metrics"),
+        );
+        assert.deepEqual(markedIds(), ["tq-logs", "tq-metrics"]);
+        yield* delivery.drainEffect;
+        assert.equal(yield* Effect.promise(() => undoDone.answer), null);
+        assert.equal(yield* Effect.promise(() => addMetrics.answer), null);
+        assert.deepEqual(markedIds(), ["tq-logs"]);
+        assert.equal(isDone(), true);
+      }
     }),
 );

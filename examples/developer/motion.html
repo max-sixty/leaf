@@ -71,7 +71,7 @@
         <pre
           id="motion-script"
         ><code class="language-javascript">import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
 const TravelDot = Html.component({
@@ -87,7 +87,7 @@ const TravelDot = Html.component({
   update: {},
   view: (h) =&gt; {
     const time = h.reads.clock?.time ?? 0;
-    return drawRoot(h, (root) =&gt;
+    return renderHost(h, (root) =&gt;
       root.children(
         h.svg
           .attr("viewBox", "0 0 300 60")

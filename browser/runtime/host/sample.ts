@@ -23,7 +23,7 @@
  * A block's frame takes its document's height, so the page around it scrolls the sample
  * like any other block; a window keeps its own viewport. A resize the reader did not ask
  * for waits while it would move what they see, the frame keeping its height
- * (records/thread/held-news.js, `heldGrowth`), until they look away. The reader asked for a
+ * (records/thread/deferred-updates.js, `heldGrowth`), until they look away. The reader asked for a
  * document's resizes where they saw the frame as its host mounted it, as when the page
  * arrives with it in view or a tab, a link or a jump brings it there, where they reset
  * it, and from their first click, key or typed character inside it, though not a wheel
@@ -119,14 +119,14 @@ import {
   watchRoom,
   whenNone,
 } from "../dom/geometry.js";
-import { heldGrowth } from "../records/thread/held-news.js";
+import { heldGrowth } from "../records/thread/deferred-updates.js";
 import {
   onFrameVisibility,
   pageShows,
   readSampleVisibility,
   watchFrame,
 } from "../base/frame-visibility.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { focused, inputInFrame } from "../dom/focus.js";
 import { stepAlong } from "../readings/step-chain.js";
 import { move } from "../dom/dom-move.js";
@@ -341,7 +341,7 @@ export class SampleRuntime extends Context.Service<
         ) => {
           for (const callback of listeners[type]) callback(detail);
         };
-        keeps(
+        setAttrIfChanged(
           frame,
           "sandbox",
           "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock",

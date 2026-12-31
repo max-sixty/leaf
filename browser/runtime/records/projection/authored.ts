@@ -121,11 +121,7 @@ function initialState(
   // Markup admitted before a layer change gave its tag a body can lack the <pre>.
   // Its body then reads as empty, as the server reads it (server/source/html.ts).
   else if (record?.kind === "body")
-    value = widget.querySelector(":scope > pre")
-      ? dataBody(widget)
-      : (widget
-          .querySelector(":scope > .lf-markdown-body[data-lf-source-words]")
-          ?.getAttribute("data-lf-source-words") ?? "");
+    value = widget.querySelector(":scope > pre") ? dataBody(widget) : "";
   return { action: null, value, detail: record ? { value } : {} };
 }
 

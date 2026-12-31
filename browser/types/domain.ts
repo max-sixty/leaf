@@ -13,6 +13,7 @@ import type {
   ServedVerb,
   ServedWorkflow,
   WidgetKind,
+  WidgetVerbs,
 } from "./contract.js";
 export type { Event, BrowserCommand };
 import type { Immutable } from "../runtime/base/snapshot.js";
@@ -30,8 +31,8 @@ type OptionalAttempt<T> = T extends unknown
   ? Omit<T, "attempt"> & { attempt?: string }
   : never;
 export type PendingCommand = OptionalAttempt<Command>;
-/** One piece of news a reading carries (host/semantic-news.js). */
-export type SemanticNews =
+/** One piece of news a reading carries (host/live-announcements.js). */
+export type PageAnnouncement =
   | { kind: "agent_content"; thread: string; message: Message }
   | { kind: "response_failure" }
   | { kind: "user_question"; message: string | null }
@@ -235,6 +236,19 @@ type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
  * standing action's event id (`event`), on each unit of a verb that holds a state for
  * each, and whether the agent has the answer that action gives. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
+
+type VerbStateOf<Spec> = Spec extends { kind: "position" }
+  ? PositionVerbState
+  : Spec extends { kind: "unit"; detail: infer D extends Record<string, unknown> }
+    ? UnitVerbState<D>
+    : Spec extends { detail: infer D extends Record<string, unknown> }
+      ? ActionVerbState<D extends { value: infer V } ? V : string | null, D>
+      : never;
+
+/** The `state` of a shipped widget, from the verbs its `registry.json` declares. */
+export type WidgetStateFor<Tag extends keyof WidgetVerbs> = {
+  readonly [Verb in keyof WidgetVerbs[Tag]]?: VerbStateOf<WidgetVerbs[Tag][Verb]>;
+};
 
 export interface Projection {
   desired: ReadonlyMap<string, ProjectionEntry>;

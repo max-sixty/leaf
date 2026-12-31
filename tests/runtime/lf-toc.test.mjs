@@ -20,6 +20,7 @@ import {
   FollowPage,
   readOutline,
   Toc,
+  TocKept,
   TocMessage,
   TocRows,
 } from "../../packages/default/widgets/lf-toc.js";
@@ -226,6 +227,7 @@ test("a row counts what the rows under it off the map hold, Questions first", ()
       row("c"),
     ];
     const scene = yield* HtmlScene.make(Toc, { id: "toc", attrs: { open: "" } });
+    scene.shared(TocKept, null);
     scene.shared(TocRows, rows);
     scene.expectMount(
       FollowPage({ id: "toc", maxLevel: 6, keys: rows.map(({ key }) => key) }),

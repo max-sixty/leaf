@@ -11,7 +11,7 @@
  * names the datum of a bar or cell it is inside, or else the point nearest it by Plot's
  * pointer rule, while the pointer is on what Plot drew for that point, a dot or an
  * area, filled or not, or within its reach: a circle round it and a band along its
- * line, as wide as `--lf-aim-floor` (chart.css). It is read from where the pointer is
+ * line, as wide as `--lf-target-min` (chart.css). It is read from where the pointer is
  * rather than from the ring, since the keys, or focus coming back from a comment, move
  * the ring while the pointer rests on a dot. A pointer on an axis, a legend entry or a
  * text the chart draws names that part (chart-drawing.js). Anywhere else in the chart
@@ -35,10 +35,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  Busy,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
+  Tell,
   WalkStop,
   widgetProps,
   withKeys,
@@ -46,7 +46,7 @@ import {
 import { bodyText } from "/runtime/lib/data-body.js";
 import { onLocationChange } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -630,7 +630,7 @@ export const Chart = Html.component({
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
       .onMount(ChartSurface({ source, ring, action }));
-    const hold = waiting && Busy(h, {});
+    const hold = waiting && Tell(h, { key: "busy", props: { busy: true } });
     const tip =
       said &&
       placedTip(h, {
@@ -639,7 +639,7 @@ export const Chart = Html.component({
         ...said,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.

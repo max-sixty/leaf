@@ -25,8 +25,8 @@
  * whole chart's. */
 import type { Dimensions, PlotOptions, RenderFunction } from "@observablehq/plot";
 import { inBaseLayer } from "/runtime/lib/base-layer.js";
-import { keeps } from "/runtime/lib/keeps.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 import {
   boxPoint,
   datumOf,
@@ -96,9 +96,9 @@ export const pointWords = (point: Point) => {
 };
 
 const ringRound = (mark: SVGCircleElement, point: Point) => {
-  keeps(mark, "display", null);
-  keeps(mark, "cx", String(point.x));
-  keeps(mark, "cy", String(point.y));
+  setAttrIfChanged(mark, "display", null);
+  setAttrIfChanged(mark, "cx", String(point.x));
+  setAttrIfChanged(mark, "cy", String(point.y));
 };
 
 /* The body as a function of Plot and the width, which returns the chart's options. The
@@ -390,7 +390,7 @@ export class ChartDrawing {
     ringRound(around, near);
     const run = runOf(this.reading, near);
     const line = run?.kind === "line" ? (run.path as SVGPathElement) : null;
-    keeps(along, "d", line?.getAttribute("d") ?? null);
+    setAttrIfChanged(along, "d", line?.getAttribute("d") ?? null);
     const on = [drawnOf(this.reading, near), !line && run?.path, around].some(
       (drawn) => drawn instanceof SVGGeometryElement && within(drawn, x, y),
     );
@@ -517,12 +517,12 @@ export class ChartDrawing {
   // Stand the ring, and the rule to the axis, at `at`, or at no point.
   present(at: Point | null) {
     const { ring, rule } = this.nodes;
-    keeps(ring, "display", at ? null : "none");
+    setAttrIfChanged(ring, "display", at ? null : "none");
     if (at) {
-      keeps(ring, "transform", `translate(${at.x} ${at.y})`);
+      setAttrIfChanged(ring, "transform", `translate(${at.x} ${at.y})`);
       const across = this.reading.axis === "y";
-      keeps(rule, "x2", String(across ? at.drawn.left - at.x : 0));
-      keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
+      setAttrIfChanged(rule, "x2", String(across ? at.drawn.left - at.x : 0));
+      setAttrIfChanged(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
   }
 }

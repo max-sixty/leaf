@@ -12,7 +12,9 @@ type Delivery = "admitted" | "refused" | "unrecorded";
 type ThreadRequest = Parameters<typeof ThreadAction.make>[0]["action"];
 
 const issue = (action: ThreadRequest): Promise<Delivery> =>
-  Effect.runPromise(leafServices(document.body)(ThreadAction.make({ action }).effect));
+  Effect.runPromise(
+    leafServices(document.body)(ThreadAction.withAdmission({ action }).effect),
+  );
 
 /** Take the user to the work item `work` (`Navigate`), as a widget's link to it does. */
 export async function goToWork(work: string): Promise<void> {
@@ -52,21 +54,6 @@ export function startThread(
   });
 }
 
-/** Reply `text` to `thread`, as the words of the draft generation `attempt` where
- *  given. */
-export function reply(
-  thread: string,
-  text: string,
-  attempt: string | null = null,
-): Promise<Delivery> {
-  return issue({
-    kind: "reply",
-    thread,
-    text,
-    attempt: attempt ?? undefined,
-  });
-}
-
 /** Rewrite `message` of `thread` to `text`, over the version `base` of its words
  *  (`content_version`). */
 export function editMessage(
@@ -76,19 +63,4 @@ export function editMessage(
   base: string,
 ): Promise<Delivery> {
   return issue({ kind: "edit", thread, message, text, base });
-}
-
-/** Resolve `thread`, or with `resolved` false reopen it. */
-export function resolveThread(thread: string, resolved: boolean): Promise<Delivery> {
-  return issue({ kind: "resolve", thread, resolved });
-}
-
-/** React to `message` of `thread` with `emoji`, or with `on` false take it back. */
-export function react(
-  thread: string,
-  message: string,
-  emoji: string,
-  on: boolean,
-): Promise<Delivery> {
-  return issue({ kind: "react", thread, message, emoji, on });
 }

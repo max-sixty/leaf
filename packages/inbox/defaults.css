@@ -15,8 +15,8 @@ lf-inbox {
   min-block-size: 0;
   font: var(--lf-font-ui);
   color: var(--lf-ink);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
 }
 
 @container style(--lf-full-height: 1) {
@@ -52,7 +52,7 @@ lf-inbox {
     min-inline-size: 0;
     min-block-size: 20rem;
     overflow: hidden;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-bar {
@@ -67,19 +67,19 @@ lf-inbox {
   }
 
   /* The icon stands in this corner over whichever bar is at the top. */
-  .lf-inbox-seat {
+  .lf-inbox-icon-slot {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: var(--lf-sp-1);
     display: inline-flex;
   }
 
-  .lf-inbox-seat > lf-icon {
+  .lf-inbox-icon-slot > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }
 
-  .lf-inbox-shell[data-lf-seated] .lf-inbox-bar {
+  .lf-inbox-shell[data-lf-has-icon-slot] .lf-inbox-bar {
     padding-inline-start: calc(2.75rem + var(--lf-sp-3));
   }
 
@@ -125,7 +125,7 @@ lf-inbox {
     min-block-size: 0;
     overflow-y: auto;
     padding: var(--lf-sp-3);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-queue-inner {
@@ -253,7 +253,7 @@ lf-inbox {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-provenance {
@@ -314,7 +314,7 @@ lf-inbox {
   @media (hover: hover) {
     .lf-inbox-open-link:hover {
       color: var(--lf-ink);
-      background: var(--lf-ground);
+      background: var(--lf-surface);
     }
   }
 
@@ -344,7 +344,7 @@ lf-inbox {
     visibility: hidden;
     pointer-events: none;
     z-index: 0;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-frame[data-lf-active="1"] {
@@ -395,7 +395,7 @@ lf-inbox {
       gap: var(--lf-sp-1);
     }
 
-    .lf-inbox-shell[data-lf-seated] .lf-inbox-provenance {
+    .lf-inbox-shell[data-lf-has-icon-slot] .lf-inbox-provenance {
       padding-inline-start: calc(2.75rem + var(--lf-sp-2));
     }
 

@@ -113,10 +113,13 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
   >,
   props: Component.PropsInput<Props>,
   container: Element,
-  options: { key: string; hydrateState?: Renderer.State | undefined } & Pick<
+  options: {
+    key?: string | undefined;
+    hydrateState?: Renderer.State | undefined;
+  } & Pick<
     BrowserHost.MountOptions<Html.Elements, never, Events>,
     "onEmit" | "fallback" | "head"
-  >,
+  > = {},
 ) => {
   const { hydrateState, key, ...rest } = options;
   const wrapped = Component.provide(component, leafHost);
@@ -129,7 +132,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
         wrapped,
         props,
         container,
-        { head: false, key, ...rest },
+        { head: false, ...(key === undefined ? {} : { key }), ...rest },
       );
   return mounted.pipe(Effect.provideService(Scheduler.Scheduler, syncScheduler));
 };

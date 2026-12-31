@@ -6,11 +6,11 @@
  * Has no imports so the Cloudflare Worker edge bundle can load it directly.
  */
 
-/** Opening tag of the inert `<template>` holding executable authored scripts until post-mount. */
-export const SCRIPTS_TEMPLATE_OPEN = '<template id="lf-scripts">';
+/** Opening tag of the hidden `<template>` wrapping authored page body markup. */
+export const SOURCE_TEMPLATE_OPEN = '<template id="lf-source">';
 
-/** Closing tag ending the executable-scripts `<template>`. */
-export const SCRIPTS_TEMPLATE_CLOSE = "</template>";
+/** Closing tag ending the authored-body `<template>`. */
+export const SOURCE_TEMPLATE_CLOSE = "</template>";
 
 /** Opening tag of the head `<script>` carrying a document's first state answer. */
 export const INITIAL_STATE_OPEN =

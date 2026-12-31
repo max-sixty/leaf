@@ -15,8 +15,8 @@
    from the match the search reached; the user leaving for another application while a
    slow reload arrives is the commoner case, and counting it would lose their place.
 
-   The root mounts its Layer as it draws the page, so the count starts as the page
-   shows: before it, the page shows nothing, and an input acts on nothing. Its window
+   The root mounts its Layer as it draws the page, seeded with trusted inputs heard by
+   `prepaint.js` while SSR markup was already interactive before boot. Its window
    listeners go with the root's scope. A listener that reads the count as an input goes
    down, as one retaining an intent at a press would, finds that input counted only
    where it listens after the Layer: on the document, which an input reaches after the
@@ -33,7 +33,8 @@
    secret, which the carry of typed words, the arrival, revision admission and the
    interaction log read. The document's core provides it (document-root.js,
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
-   it, so its listeners start before the root draws, when no control shows to change. */
+   it, so its listeners start before the root draws, seeded with controls changed or
+   disclosures toggled while SSR markup was already interactive (`prepaint.js`). */
 import {
   Atom,
   AtomRegistry,
@@ -101,6 +102,12 @@ export const userInputsLayer = Layer.effectDiscard(
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => registry.set(handsRestedAtom, registry.get(handsMovedAtom))),
     );
+    const prebootCount = window.lfPrebootInputs?.takeCount() ?? 0;
+    if (prebootCount)
+      registry.update(userInputsAtom, (inputs) => ({
+        count: inputs.count + prebootCount,
+        away: inputs.away,
+      }));
     const count = (away: boolean) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,
@@ -229,7 +236,7 @@ export type UserInputsService = Readonly<{
 
     The controls the user has changed (`changed`), whose state a reload's arrival leaves
     as they left it (features/version-continuity.js, `installArrival`), and whose words a
-    reload or a revision carries (records/carry.js, `captureTyped`): a field or box a
+    reload or a revision carries (records/form-preservation.js, `captureTyped`): a field or box a
     trusted `beforeinput` or `input` came from, seen as it starts, whatever the page's
     own handlers do with it, and a disclosure whose summary took a trusted `click`,
     which the browser fires for a press, a tap or a key that activates it, and for no
@@ -243,12 +250,12 @@ export type UserInputsService = Readonly<{
     needs such a control and a press during a start; and a form's native Reset is no
     change, so the arrival puts back words in the fields the user didn't touch, where
     they see them come back. A carry lets a control go once its words have gone
-    elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
-    draw of the page reads the set whole (records/typed-words.js).
+    elsewhere, and adopts one that holds them now (records/form-preservation.js, `keepTyped`). Each
+    draw of the page reads the set whole (records/typed-inputs.js).
 
     The fields that have held a secret (`secret`; lib/secret-field.js says which do) keep
     the words typed in them out of everything Leaf carries or records, though a
-    show-password control has made them text fields since (records/carry.js;
+    show-password control has made them text fields since (records/form-preservation.js;
     transport/interaction-log.js): one its author wrote as such a field, whatever the
     user pressed first, and one a script made such a field, once the user presses, types,
     scrolls or touches in it, or a reader asks of it, while it is one. */
@@ -278,6 +285,7 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
         const [scope, name] = group;
         changedGroups.set(scope, (changedGroups.get(scope) ?? new Set()).add(name));
       };
+      for (const node of window.lfPrebootInputs?.takeChanged() ?? []) noteChange(node);
       // Firefox can send an arriving sandboxed window an inaccessible foreign wheel
       // object, which is not this realm's Event.
       const hear = (event: Event) => {

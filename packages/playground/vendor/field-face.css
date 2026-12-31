@@ -60,10 +60,10 @@
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
   padding: var(--lf-sp-1) 0;

@@ -1,6 +1,6 @@
 /* What another tab's change to the draft an open comment box shows costs the page's
    threads, heard as a look hears it, by reading `/api/drafts` (records/drafts.js,
-   `hearReading`): the threads read the box's
+   `applyDraftsSnapshot`): the threads read the box's
    draft (`boxDraftAtom`) and the drafts list, and paint once where the change moves either,
    such as the box's drawing, and not for its words alone. The anchored comment box asks
    them for no paint of its own. */
@@ -20,9 +20,8 @@ globalThis.fetch = async (url) =>
     : new Response(null, { status: 204 });
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
+const { openLayer } = await import("./open-layer.mjs");
+const services = openLayer(coreServicesLayer);
 const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const { boxDraftAtom, CommentBox } =
@@ -74,14 +73,14 @@ const elsewhere = async (drafts) => {
       ]),
     ),
   };
-  getService(Drafts).hearDrafts({ store: "store", version });
+  services.get(Drafts).syncDrafts({ store: "store", version });
   // The read answers in its own microtasks and the threads paint in the pass after it.
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
 test("words another tab types in an open comment paint no thread; a stroke or the box closing paints them once", async () => {
   const anchor = { element: "remote-words" };
-  const comment = getService(CommentBox);
+  const comment = services.get(CommentBox);
   comment.open(anchor, { focus: false });
   const ctx = anchoredCommentBoxCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });

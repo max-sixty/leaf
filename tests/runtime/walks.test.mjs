@@ -8,14 +8,19 @@ import "./boot.mjs";
 import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { letGo } from "/runtime/readings/let-go.js";
-import { currentLocationLayer, focusDestination } from "/runtime/dom/focus.js";
-import { pressLayer } from "/runtime/dom/press.js";
+import { blurToReading } from "/runtime/readings/focus-return.js";
+import { focusDestination } from "/runtime/dom/focus.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
 import { onward, restingWalk, retireWalk } from "/runtime/records/walk-position.js";
-import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import {
+  pagePlace,
+  positionOf,
+  stepping,
+  Walks,
+  walkOrigin,
+} from "/runtime/records/walks.js";
 import { noticeReadingAtom, Notifications } from "/runtime/transport/notifications.js";
+import { getService } from "/runtime/base/document-context.js";
 import { byUser } from "./user-event.mjs";
 
 // jsdom lays nothing out, so no point of the window shows a block to read.
@@ -249,7 +254,7 @@ test("a thread with no place on the page is where the next press starts until th
     const { kind, thread } = walkOrigin();
     return kind === "at" ? thread : null;
   };
-  letGo();
+  blurToReading();
   assert.equal(parkedAt(), "g2");
   // An arrival that doesn't land leaves the user there.
   const missed = walks.step({ ...walk, near: ({ thread }) => thread && "b" }, 1);
@@ -259,7 +264,7 @@ test("a thread with no place on the page is where the next press starts until th
   assert.equal(parkedAt(), "g2");
   // So does a surface of Leaf's they pass through on the way.
   inSurface();
-  letGo();
+  blurToReading();
   assert.equal(parkedAt(), "g2");
   // Losing sight of what they were reading, a press on the page, or arriving anywhere on
   // it, ends it.
@@ -267,13 +272,13 @@ test("a thread with no place on the page is where the next press starts until th
   assert.equal(parkedAt(), null);
   drawAt(document.body, 100);
   focusDestination(view, "move");
-  letGo();
+  blurToReading();
   pressPage();
   assert.equal(parkedAt(), null);
   focusDestination(view, "move");
-  letGo();
+  blurToReading();
   stand("a");
-  letGo();
+  blurToReading();
   assert.notEqual(parkedAt(), "g2");
 });
 
@@ -297,11 +302,11 @@ test("a place let go of is where the next press starts while the window shows it
   const a = document.getElementById("a");
   drawAt(a, 100);
   stand("a");
-  letGo();
+  blurToReading();
   const parked = () => (walkOrigin().kind === "at" ? walkOrigin().place : null);
   assert.equal(parked(), a);
   inSurface();
-  letGo();
+  blurToReading();
   assert.equal(parked(), a);
   drawAt(a, -500);
   assert.equal(parked(), null);
@@ -313,9 +318,9 @@ test("a surface closing while a step is under way leaves the walk going on", asy
   walks.step(walk, 1);
   // The card the user stood in, then a surface of Leaf's that shows no thread.
   inSurface("g2");
-  letGo();
+  blurToReading();
   inSurface();
-  letGo();
+  blurToReading();
   const second = walks.step(walk, 1);
   assert.deepEqual(headings(arrivals), ["b", "c"]);
   arrivals[1].ends(false);
@@ -326,7 +331,7 @@ test("a surface closing while a step is under way leaves the walk going on", asy
   arrivals[2].ends(true);
   assert.equal(await third, true);
   assert.deepEqual(landed, ["c"]);
-  letGo();
+  blurToReading();
   assert.notEqual(walkOrigin().thread, "g2");
 });
 
@@ -388,9 +393,6 @@ test("an act pressed in the user's stop goes on from there though the press take
   const walked = await walking(t, ["a", "b", "c"], {
     on: (get, at) => at?.place?.closest("p")?.id ?? null,
   });
-  t.after(
-    provideDocumentLayer(document, Layer.mergeAll(pressLayer, currentLocationLayer)),
-  );
   await walkedOnto(walked, "a");
   const resolve = document.createElement("button");
   document.getElementById("b")?.append(resolve);
@@ -472,4 +474,232 @@ test("a change a new version has replaced is not arrived at", async (t) => {
   assert.equal(await arrive({ at, blocks: [at], gap: null }), true);
   const gone = document.createElement("p");
   assert.equal(await arrive({ at: gone, blocks: [gone], gap: null }), false);
+});
+
+test("a question walk parks via seats and let-go without stands, survives ArrowDown/Escape, clears on page click, and retires when empty", async (t) => {
+  const { walks, walk, arrivals, keep } = await walking(t, ["q1", "q2"], {
+    id: "question",
+    keys: ["q", "Shift+q"],
+    names: () => ({ noun: "Question", qualifier: "" }),
+  });
+  const q1 = document.getElementById("q1");
+  const q2 = document.getElementById("q2");
+  drawAt(q1, 100);
+  drawAt(q2, 200);
+  // Mirror QUESTION_WALK (panel/question-walk.ts): `seats` keeps answered questions
+  // while `stops` holds only unanswered ones, with no `stands` override.
+  const allSeats = readAtom(walk.stops);
+  const questionWalk = {
+    ...walk,
+    seats: Atom.make(allSeats).pipe(Atom.keepAlive),
+    on: (get, at) =>
+      (at?.kind === "current-location" &&
+        get(questionWalk.seats).find(({ place }) => place && place === at.place)
+          ?.key) ||
+      null,
+  };
+
+  // Step onto q1 (position 1 of 2), then answer it (q1 drops from stops, stays in seats).
+  const first = walks.step(questionWalk, 1);
+  arrivals[0].ends(true);
+  await first;
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
+
+  keep(["q2"]);
+  const parkedOnSeat = positionOf(questionWalk, readAtom);
+  assert.equal(parkedOnSeat?.position, 0);
+  assert.equal(parkedOnSeat?.total, 1);
+  assert.equal(parkedOnSeat?.target, null);
+
+  // Non-click keys (ArrowDown) leave the parked walk intact.
+  press("ArrowDown");
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 0);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+
+  // Escape blurs to reading (`onLetGo` parks `q1` in `parked`), keeping "1 question" standing.
+  press("Escape");
+  blurToReading();
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 0);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+
+  // Clicking outside on the page clears `parked` and drops the walk pips.
+  pressPage();
+  assert.equal(positionOf(questionWalk, readAtom), null);
+
+  // Stepping onto the remaining question and answering it retires the walk completely.
+  const last = walks.step(questionWalk, 1);
+  arrivals[1].ends(true);
+  await last;
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+  keep([]);
+  assert.equal(positionOf(questionWalk, readAtom), null);
+});
+
+test("closing a thread question parks the walk on it and the next step returns to that question", async (t) => {
+  const walked = await walking(t, ["q1", "q2"], {
+    names: () => ({ noun: "Question", qualifier: "" }),
+    stands: () => true,
+    near: ({ thread }) => (thread === "t2" ? "q2" : null),
+  });
+  const { walks, walk, arrivals, said } = walked;
+  const stop = walks.rest(walk);
+  t.after(stop);
+
+  // Step onto Q1, then Q2, standing inside thread `t2`'s surface.
+  let step = walks.step(walk, 1);
+  arrivals.at(-1).ends(true);
+  await step;
+  step = walks.step(walk, 1);
+  arrivals.at(-1).ends(true);
+  await step;
+  assert.equal(positionOf(walk, readAtom)?.position, 2);
+  inSurface("t2");
+
+  // Escape closes the thread surface (`blurToReading`), leaving the walk parked on `t2` with count resting.
+  press("Escape");
+  blurToReading();
+  assert.equal(walkOrigin().kind, "at");
+  assert.equal(walkOrigin().thread, "t2");
+  assert.equal(restingWalk(readAtom)?.text, "2 questions");
+
+  // Next `q` resumes directly onto Question 2 of 2 (not back to Question 1).
+  const resume = walks.step(walk, 1);
+  assert.equal(arrivals.at(-1).key, "q2");
+  arrivals.at(-1).ends(true);
+  await resume;
+  assert.equal(positionOf(walk, readAtom)?.position, 2);
+  assert.equal(restingWalk(readAtom)?.text, "Question 2 of 2");
+  assert.match(said.at(-1), /^Question 2 of 2/);
+});
+
+test("the thread walk goes on from a seated thread the panel holds", async (t) => {
+  const walked = await walking(t, ["seated", "after"]);
+  const { walks, walk, arrivals } = walked;
+  const seated = document.getElementById("seated");
+  drawAt(seated, 100);
+  // Focus moves into the panel (holding no page thread of its own) while the panel
+  // keeps the seated thread in `pagePlace`: the walk continues from `seated` to `after`.
+  inSurface();
+  pagePlace.set({
+    held: { focus: new WeakRef(seated), place: new WeakRef(seated), thread: null },
+    stands: () => true,
+  });
+  t.after(() => pagePlace.set(null));
+  const step = walks.step(walk, 1);
+  assert.equal(arrivals.at(-1).key, "after");
+  arrivals.at(-1).ends(true);
+  assert.equal(await step, true);
+});
+
+test("empty thread and question walks announce No open threads and No questions", async () => {
+  const { TestGlobalEvents, HtmlPlay } = await import("effect/ui/html/testing");
+  const { TestHost } = await import("effect/ui/testing");
+  const { Html, Schema } = await import("/vendor/effect-ui.js");
+  const { contents } = await import("/runtime/lib/effect-helpers.js");
+  const { Keys } = await import("/runtime/dom/keyboard/keyboard.js");
+  const { PageFinder, PickerKeys, pickerLayer } =
+    await import("/runtime/annotations/composing/page-search.js");
+  const { SelectMode } = await import("/runtime/annotations/composing/select-mode.js");
+  const { documentContextFor } = await import("/runtime/base/document-context.js");
+  const { QuestionKeys, ReadingKeys, walkKeysLayer } =
+    await import("/runtime/panel/page-walk-keys.js");
+  const { AnchorTravel, PageNavigation } =
+    await import("/runtime/records/app-services.js");
+  const { ThreadWalk } = await import("/runtime/panel/thread-walk.js");
+  const { Versions } = await import("/runtime/features/version.js");
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { servedState } = await import("../served.mjs");
+
+  applicationState.identify(1);
+  applicationState.adopt(servedState({ taken: 500 }));
+  const notices = [];
+  const announcements = [];
+  const emptyStops = Atom.make([]).pipe(Atom.keepAlive);
+  const emptyWalk = {
+    id: "empty",
+    keys: [],
+    press: null,
+    stops: emptyStops,
+    names: () => ({ noun: "Stop", qualifier: "" }),
+    on: () => null,
+    arrive: () => Effect.succeed(false),
+    landed: () => {},
+  };
+  const Root = Html.component({
+    name: "EmptyWalkKeys",
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        ReadingKeys(h, { key: "reading" }),
+        QuestionKeys(h, { key: "questions" }),
+        PickerKeys(h, { key: "picker" }),
+        Keys(h, { key: "keys" }),
+      ]),
+  });
+  const notificationsLayer = Layer.succeed(Notifications, {
+    notice: (msg) => notices.push(msg),
+    announce: (msg) => announcements.push(msg),
+    answerStep: () => {},
+    gesture: () => {},
+  });
+  const sharedLayers = Layer.mergeAll(
+    notificationsLayer,
+    Layer.succeed(ThreadWalk, emptyWalk),
+    Layer.succeed(PageNavigation, { questions: emptyWalk }),
+    Layer.succeed(AnchorTravel, { arrive: () => Promise.resolve(false) }),
+    Layer.succeed(Versions, { endComparison: () => {} }),
+    documentRuntime.layer,
+  );
+  const env = Layer.mergeAll(
+    walkKeysLayer.pipe(Layer.provide(Walks.layer)),
+    pickerLayer.pipe(
+      Layer.provide(PageFinder.layer.pipe(Layer.provideMerge(SelectMode.layer))),
+    ),
+  ).pipe(
+    Layer.provideMerge(sharedLayers),
+    Layer.provideMerge(TestHost.layer()),
+    Layer.provideMerge(TestGlobalEvents.layer),
+  );
+  await Effect.gen(function* () {
+    yield* HtmlPlay.make(Root, {});
+    yield* TestHost.settle;
+    // Fresh and held-repeat presses on real ReadingKeys (`t`/`Shift+t`), QuestionKeys
+    // (`q`), and PickerKeys walk (`n`) all repeat (`repeat: true`), while non-walk `s`
+    // (`select.mode.open`) ignores `repeat: true`.
+    for (const payload of [
+      { key: "t", shift: false, repeat: false },
+      { key: "t", shift: false, repeat: true },
+      { key: "T", shift: true, repeat: false },
+      { key: "T", shift: true, repeat: true },
+      { key: "q", shift: false, repeat: false },
+      { key: "q", shift: false, repeat: true },
+      { key: "n", shift: false, repeat: true },
+      { key: "n", shift: false, repeat: false },
+      { key: "s", shift: false, repeat: true },
+    ]) {
+      yield* TestGlobalEvents.fire("document", "keydown", payload);
+      yield* TestHost.settle;
+    }
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(env),
+    Effect.provideContext(documentContextFor(document)),
+    Effect.runPromise,
+  );
+  assert.deepEqual(notices, [
+    "No open threads",
+    "No open threads",
+    "No open threads",
+    "No open threads",
+    "No questions",
+    "No questions",
+    "No search to repeat",
+    "No search to repeat",
+  ]);
+  assert.deepEqual(announcements, []);
 });

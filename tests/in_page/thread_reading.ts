@@ -58,17 +58,6 @@ export function rootVersion(id: string): string {
   return thread(id).root.content_version;
 }
 
-/** The words of the first message of the thread `id`, as the page reads them. */
-export function rootWords(id: string): string {
-  return thread(id).root.body.text.trim();
-}
-
-/** Each message of the thread `id` the user has yet to read, with the version of its
- *  words they have yet to read. */
-export function unread(id: string): { message: string; version: string }[] {
-  return thread(id).unread.map(({ message, version }) => ({ message, version }));
-}
-
 /** What the comment the user is writing is about, as its anchor names it, or null while
  *  they write none or one about the whole page. */
 export function composingAbout(): AnchorReading | null {

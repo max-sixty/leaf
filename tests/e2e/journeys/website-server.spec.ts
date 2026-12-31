@@ -77,7 +77,7 @@ for (const readElsewhere of [false, true] as const) {
       CLAUDE_CODE_SESSION_ID: "hosted-thread",
       CLAUDE_PID: String(process.pid),
     };
-    await served.run(["page", "claim", "--alongside", pageDir], { env: hostedEnv });
+    await served.run(["page", "claim", pageDir], { env: hostedEnv });
 
     const thread = page.locator(`${PANEL_THREAD}[data-lf-thread="${commentId}"]`);
     await expect(thread).toBeFocused();

@@ -18,13 +18,13 @@
 // own, which the written source then puts back.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
-// (browser/runtime/lib/keeps.js).
+// (browser/runtime/lib/dom-diff.js).
 //
 // Each finding is reported once per document: a writer that fires every frame would
 // otherwise bury the report under its own repetitions.
 //
 // Fix what it reports rather than consuming it. Fix a DOM writer with
-// `runtime/lib/keeps.js`. The runtime's scroll writes go through `setScroll`
+// `runtime/lib/dom-diff.js`. The runtime's scroll writes go through `setScroll`
 // (`runtime/dom/arrivals.js`), which never writes one that moves nothing, and a stop
 // goes through `stopWhereItStands`; a package's `scrollTo` that may name the position
 // its box holds asks `scrollMoves` first (`runtime/lib/scroll-range.js`). A write that
@@ -273,7 +273,7 @@
       return (what, node) =>
         !booted && what === "children" && node === document.body && (booted = true);
     })(),
-    // On a plain host page (without Leaf's SSR state script), each portable
+    // On a plain host page (without Leaf's `#lf-source` body mount), each portable
     // `lf-*` custom element performs the same one-time Effect UI mount directly into
     // `<tag>`, replacing parsed children with Effect UI's own nodes (effect-widget.js).
     (() => {
@@ -282,9 +282,7 @@
         if (
           what !== "children" ||
           !node.localName?.startsWith("lf-") ||
-          node.ownerDocument.querySelector(
-            "script[data-lf-eui-state][data-lf-runtime]",
-          ) !== null ||
+          node.ownerDocument.getElementById("lf-source") !== null ||
           upgraded.has(node)
         )
           return false;

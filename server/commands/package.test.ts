@@ -554,7 +554,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
   );
 
   it.live(
-    "`page check` lints local package copies and `page/widgets/*.js` while skipping `page/helper.js`",
+    "`page check` lints local package copies and `page/widgets/` while skipping `page/helper.js`",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -614,8 +614,8 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           }),
         );
         yield* write(
-          "demo-page/page/widgets/lf-local.js",
-          'window.addEventListener("keydown", () => {});\n',
+          "demo-page/page/widgets/lf-local.ts",
+          'window.addEventListener("keydown", (_e: KeyboardEvent) => {});\n',
         );
         yield* write(
           "demo-page/page/helper.js",
@@ -626,7 +626,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           const res = yield* runMainCli(["page", command, pageDir], { env });
           assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
           const { findings } = JSON.parse(res.stdout) as {
-            findings: ReadonlyArray<{ code: string }>;
+            findings: ReadonlyArray<{ code: string; text: string }>;
           };
           const codes = findings.map((f) => f.code);
           assert.includeMembers(codes, [
@@ -635,7 +635,34 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
             "js-widget-keyboard",
           ]);
           assert.notInclude(codes, "js-widget-state");
+          const keyFinding = findings.find((f) => f.code === "js-widget-keyboard");
+          assert.include(keyFinding!.text, "page/widgets/lf-local.ts:");
         }
+
+        // Unstrippable TypeScript in `page/widgets/` surfaces once in both commands.
+        yield* write(
+          "demo-page/page/widgets/lf-local.ts",
+          "enum Mode { Fast = 1 }\nexport default Mode.Fast;\n",
+        );
+        const checkBad = yield* runMainCli(["page", "check", pageDir], { env });
+        assert.strictEqual(checkBad.exitCode, 1);
+        const checkSyntax = (
+          JSON.parse(checkBad.stdout) as {
+            findings: ReadonlyArray<{ code: string; text: string }>;
+          }
+        ).findings.filter((f) => f.code === "js-syntax");
+        assert.strictEqual(checkSyntax.length, 1);
+        assert.include(checkSyntax[0]!.text, "lf-local.ts:1:");
+
+        const lintBad = yield* runMainCli(["page", "_lint-packages", pageDir], { env });
+        assert.strictEqual(lintBad.exitCode, 0, lintBad.stdout + lintBad.stderr);
+        const lintSyntax = (
+          JSON.parse(lintBad.stdout) as {
+            findings: ReadonlyArray<{ code: string; text: string }>;
+          }
+        ).findings.filter((f) => f.code === "js-syntax");
+        assert.strictEqual(lintSyntax.length, 1);
+        assert.include(lintSyntax[0]!.text, "lf-local.ts:1:");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     { tags: ["integration"] },
   );

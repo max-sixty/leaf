@@ -219,7 +219,7 @@ const browserObs = (
 
 const carriedAnswer = (html: string): Record<string, unknown> | null => {
   const match =
-    /<script type="application\/json" data-lf-initial-state data-lf-runtime>([\s\S]*?)<\/script>[\s\S]*?<\/head>/.exec(
+    /<script type="application\/json" data-lf-initial-state data-lf-runtime>([\s\S]*?)<\/script>[\s\S]*?<template id="lf-source">/.exec(
       html,
     );
   return match === null

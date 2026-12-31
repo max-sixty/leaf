@@ -267,7 +267,7 @@ describe("release activation & board matching", () => {
       "</main>";
     expect(boardNamesRelease(scripted, marker)).toBe(false);
 
-    // Reads SSR body markup and ignores rebased asset URLs.
+    // Reads <template id="lf-source"> and ignores rebased asset URLs.
     const authored =
       "<!doctype html><html><head><title>Board</title></head>" +
       '<body><main><img src="/page/chart.svg" alt="Chart">Release harbor-meadow passed</main></body></html>';
@@ -285,7 +285,7 @@ describe("release activation & board matching", () => {
         runtime: "<script></script>",
       },
     });
-    expect(composed).not.toContain('<template id="lf-source">');
+    expect(composed).toContain('<template id="lf-source">');
     expect(composed).toContain(`/_leaf-release/${marker}`);
     expect(boardNamesRelease(composed, "harbor-meadow")).toBe(true);
     expect(boardNamesRelease(composed, marker)).toBe(false);
@@ -303,7 +303,7 @@ describe("release activation & board matching", () => {
     const logged =
       '<head><script type="application/json">' +
       '{"excerpt":"Nectar harbor recorded","a":"nectar","b":"harbor"}</script></head>' +
-      '<body><p data-note="nectar-harbor">Board</p></body>';
+      '<body><template id="lf-source"><p data-note="nectar-harbor">Board</p></template></body>';
     const quoted = releaseWordsIn(logged, marker);
     expect(quoted).toContain(
       "6 times, 2 in its markup and 4 in head, scripts or styles",

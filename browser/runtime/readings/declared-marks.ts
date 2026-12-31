@@ -11,7 +11,7 @@ import { openingTitle } from "../lib/element-title.js";
 import { titleWords } from "../shared/element-title.js";
 import { layoutNames } from "../shared/layout-names.js";
 import { isViewElement } from "../lib/source-nodes.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
@@ -56,6 +56,8 @@ export type MarkableElement = {
   readonly children: readonly (MarkableElement | string)[];
   // One of its parent's declared views (`SourceElement`'s `view`).
   readonly view?: true | undefined;
+  readonly opaque?: boolean | undefined;
+  readonly holdsMarkup?: boolean | undefined;
 };
 
 type MarkSpec = {
@@ -151,7 +153,7 @@ export function computeDeclaredMarks(
     const declaration = isElementName(node.tag) ? declarations[node.tag] : undefined;
     const painted = ownMarks(node, declaration, surface);
     result.set(node, painted);
-    if (node.tag === "template") return;
+    if (node.tag === "template" || node.opaque || node.holdsMarkup) return;
     const childElements: MarkableElement[] = [];
     for (const child of node.children) {
       if (typeof child === "string") continue;

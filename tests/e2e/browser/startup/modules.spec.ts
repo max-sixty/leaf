@@ -112,7 +112,7 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   await page.goto(served.url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => (window as GateWindow).lfRegistryBlocked === true);
   await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
-  await expect(page.locator("template#lf-source")).toHaveCount(0);
+  await expect(page.locator("template#lf-source")).toHaveCount(1);
   await expect(page.locator("body > main")).toBeVisible();
   await expect(page.locator(".lf-floating-panel")).toHaveCount(0);
   await expect(page.locator("#gate-code .lf-code-line")).toHaveCount(0);
@@ -120,6 +120,7 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
 
   await page.evaluate(() => (window as GateWindow).lfReleaseRegistry?.());
   await waitUntilReady(page);
+  await expect(page.locator("template#lf-source")).toHaveCount(0);
   await expect(page.locator("body > main")).toBeVisible();
 
   const rows = page.locator(`${panelView("threads")} .lf-fp-thread`);
@@ -544,4 +545,204 @@ test("the public widget api can load before boot registers page keys", async ({
     .click();
   await roundTrip(page);
   await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-state", "accept");
+});
+
+test("hydration keeps nodes, scroll, typed words, selection, open details, and iframe after a widget", async ({
+  page,
+  serve,
+}) => {
+  const spacer = Array.from(
+    { length: 40 },
+    (_, i) => `<p>Spacer paragraph ${i} keeping the page tall.</p>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "early input",
+      '<h1 id="h">Early input</h1>' +
+        '<lf-group id="early-group" label="Pick one"><lf-options id="early-choice"><lf-option id="opt-a">Option A</lf-option><lf-option id="opt-b">Option B</lf-option></lf-options></lf-group>' +
+        spacer +
+        '<details id="early-details"><summary>Details</summary><p>Opened before boot.</p></details>' +
+        '<p id="after-para">Selectable words after widget.</p>' +
+        '<textarea id="early-note" aria-label="Early note"></textarea>' +
+        '<iframe id="after-frame" title="Frame" src="./page/frame.html"></iframe>' +
+        spacer,
+    ),
+    {
+      files: { "page/frame.html": "<!doctype html><p>Frame body</p>" },
+    },
+  );
+  let frameLoads = 0;
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname.endsWith("/page/frame.html")) frameLoads++;
+  });
+  await page.addInitScript(`
+    const nativeFetch = window.fetch.bind(window);
+    window.lfRegistryGate = new Promise((r) => { window.lfReleaseRegistry = r; });
+    window.fetch = async (...args) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (new URL(url, location.href).pathname.endsWith("/registry.json")) {
+        window.lfRegistryBlocked = true;
+        return window.lfRegistryGate.then(() => nativeFetch(...args));
+      }
+      return nativeFetch(...args);
+    };
+  `);
+  await page.goto(served.url, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => (window as GateWindow).lfRegistryBlocked === true);
+  await expect(page.locator("template#lf-source")).toHaveCount(1);
+
+  await page.locator("#early-details > summary").click();
+  await expect(page.locator("#early-details")).toHaveAttribute("open", "");
+  await page.locator("#early-note").fill("Draft before boot");
+  const before = await page.evaluate(() => {
+    const para = document.getElementById("after-para")!;
+    const note = document.getElementById("early-note")!;
+    const details = document.getElementById("early-details")!;
+    const frame = document.getElementById("after-frame")!;
+    const range = document.createRange();
+    range.setStart(para.firstChild!, 0);
+    range.setEnd(para.firstChild!, "Selectable words".length);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    para.scrollIntoView({ block: "center" });
+    Object.assign(window, { __ssrNodes: { para, note, details, frame } });
+    return {
+      scrollY: window.scrollY,
+      paraTop: para.getBoundingClientRect().top,
+      selection: sel.toString(),
+    };
+  });
+  expect(before.selection).toBe("Selectable words");
+  expect(before.scrollY).toBeGreaterThan(200);
+
+  await page.evaluate(() => (window as GateWindow).lfReleaseRegistry?.());
+  await waitUntilReady(page);
+  await expect(page.locator("template#lf-source")).toHaveCount(0);
+
+  const after = await page.evaluate(() => {
+    const saved = (
+      window as unknown as {
+        __ssrNodes: {
+          para: Element;
+          note: HTMLTextAreaElement;
+          details: HTMLDetailsElement;
+          frame: Element;
+        };
+      }
+    ).__ssrNodes;
+    return {
+      samePara: document.getElementById("after-para") === saved.para,
+      sameNote: document.getElementById("early-note") === saved.note,
+      sameDetails: document.getElementById("early-details") === saved.details,
+      sameFrame: document.getElementById("after-frame") === saved.frame,
+      detailsOpen: (document.getElementById("early-details") as HTMLDetailsElement)
+        .open,
+      noteValue: (document.getElementById("early-note") as HTMLTextAreaElement).value,
+      selection: window.getSelection()?.toString() ?? "",
+      paraTop: document.getElementById("after-para")!.getBoundingClientRect().top,
+    };
+  });
+  expect(after.samePara).toBe(true);
+  expect(after.sameNote).toBe(true);
+  expect(after.sameDetails).toBe(true);
+  expect(after.sameFrame).toBe(true);
+  expect(after.detailsOpen).toBe(true);
+  expect(after.noteValue).toBe("Draft before boot");
+  expect(after.selection).toBe("Selectable words");
+  expect(Math.abs(after.paraTop - before.paraTop)).toBeLessThan(2);
+  expect(frameLoads).toBe(1);
+  // Effect UI's `HtmlHydrate.ts` strips user-toggled `open` on `<details>` during
+  // adoption before `document-root.ts` restores it synchronously.
+  await consumeBrowserErrors(page, {
+    code: "unchanged-write",
+    what: "open",
+    node: ["details#early-details"],
+  });
+});
+
+test("reload keeps pre-boot scroll, typed words, and selection on a page with no widget", async ({
+  page,
+  serve,
+}) => {
+  const spacer = Array.from(
+    { length: 60 },
+    (_, i) => `<p>Spacer paragraph ${i} keeping the page tall.</p>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "reload input",
+      '<h1 id="h">Reload input</h1>' +
+        '<p id="para">Selectable words after reload.</p>' +
+        '<textarea id="note" aria-label="Note">old words</textarea>' +
+        spacer,
+    ),
+  );
+  await openPage(page, served.url);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+
+  await page.addInitScript(`
+    const nativeFetch = window.fetch.bind(window);
+    window.lfRegistryGate = new Promise((r) => { window.lfReleaseRegistry = r; });
+    window.fetch = async (...args) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (new URL(url, location.href).pathname.endsWith("/registry.json")) {
+        window.lfRegistryBlocked = true;
+        return window.lfRegistryGate.then(() => nativeFetch(...args));
+      }
+      return nativeFetch(...args);
+    };
+  `);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => (window as GateWindow).lfRegistryBlocked === true);
+
+  await page.locator("#note").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" NEW");
+  await page.mouse.move(200, 200);
+  await page.mouse.wheel(0, 1500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1400);
+  await page.waitForFunction(
+    () =>
+      new Promise((resolve) => {
+        const y = window.scrollY;
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve(window.scrollY === y)),
+        );
+      }),
+  );
+  const before = await page.evaluate(() => {
+    const para = document.getElementById("para")!;
+    const range = document.createRange();
+    range.setStart(para.firstChild!, 0);
+    range.setEnd(para.firstChild!, "Selectable words".length);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return {
+      scrollY: window.scrollY,
+      paraTop: para.getBoundingClientRect().top,
+      noteValue: (document.getElementById("note") as HTMLTextAreaElement).value,
+      selection: sel.toString(),
+    };
+  });
+  expect(before.scrollY).toBeGreaterThan(1200);
+  expect(before.noteValue).toBe("old words NEW");
+  expect(before.selection).toBe("Selectable words");
+
+  await page.evaluate(() => (window as GateWindow).lfReleaseRegistry?.());
+  await waitUntilReady(page);
+  await expect(page.locator("template#lf-source")).toHaveCount(0);
+
+  const after = await page.evaluate(() => ({
+    scrollY: window.scrollY,
+    paraTop: document.getElementById("para")!.getBoundingClientRect().top,
+    noteValue: (document.getElementById("note") as HTMLTextAreaElement).value,
+    selection: window.getSelection()?.toString() ?? "",
+  }));
+  expect(after.noteValue).toBe("old words NEW");
+  expect(after.selection).toBe("Selectable words");
+  expect(Math.abs(after.scrollY - before.scrollY)).toBeLessThan(2);
+  expect(Math.abs(after.paraTop - before.paraTop)).toBeLessThan(2);
 });

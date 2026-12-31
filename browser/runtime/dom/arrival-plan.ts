@@ -7,7 +7,7 @@
 
 import type { UserIntent } from "./user-intent.js";
 import type { FocusDestination } from "./focus-targets.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 export type Destination = Element | Range;
 // A keyed landing keeps the widget that the URL names alongside the actual part it draws.
 type FragmentPlace = { element: Element; place: Element | null };

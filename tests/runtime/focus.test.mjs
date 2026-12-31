@@ -38,7 +38,8 @@ const {
 const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { takesLetters, typesText } = await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
-const { handBack, landAtReading } = await import("/runtime/readings/let-go.js");
+const { returnFocus, landAtReading } =
+  await import("/runtime/readings/focus-return.js");
 const { onPress, pressing, pressLayer, pressRecords } =
   await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
@@ -47,20 +48,25 @@ const { retainUserIntent, restrictUserIntent } =
 const { entryInputCount, inputCount, userInputsLayer } =
   await import("/runtime/dom/user-inputs.js");
 const { Atom, Layer } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
+const runScoped = (layer) => {
+  const scope = openLayer(layer);
+  return () => scope.close();
+};
 // The root's hearing of the user, as a page that has drawn has it.
-provideDocumentLayer(document, Layer.mergeAll(pressLayer, currentLocationLayer));
+runScoped(Layer.mergeAll(pressLayer, currentLocationLayer));
 // The page's words, which a landing reads.
 provideDocumentLayer(document, coreServicesLayer);
-let stopInputs = provideDocumentLayer(document, userInputsLayer);
+let stopInputs = runScoped(userInputsLayer);
 
 const heard = [];
 onLocationChange((node, cause) => heard.push([node, cause]));
 
 // A reading through `get`, kept mounted as a key's predicate is: it answers what a
 // one-shot read answers at every step, or it has missed a move.
-const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const following = Atom.make((get) => focused(get));
 documentRuntime.registry.subscribe(following, () => {});
 const follows = () =>
@@ -191,7 +197,7 @@ test("a hand-back waiting a frame for its place is no landing on the page", asyn
   try {
     focusDestination(first, "move");
     first.hidden = second.hidden = true;
-    handBack(second);
+    returnFocus(second);
     second.hidden = false;
     await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   } finally {
@@ -291,7 +297,7 @@ test("a placement on the control the user is on is a newer word than a waiting h
   first.focus();
   await readersHeard();
   heard.length = 0;
-  handBack(first);
+  returnFocus(first);
   const fresh = document.createElement("button");
   box.append(fresh);
   assert.equal(restore(fresh), false);
@@ -303,7 +309,7 @@ test("a placement on the control the user is on is a newer word than a waiting h
 test("a hand-back whose arrival moves the user on lands them nowhere else", async () => {
   const { first, second, other } = scene();
   first.addEventListener("focus", () => other.focus(), { once: true });
-  handBack(first, second);
+  returnFocus(first, second);
   await settled();
   assert.equal(focused(readAtom), other);
 });
@@ -645,7 +651,7 @@ test("a placement on an element that draws no box stands the user on the first i
   assert.deepEqual(heard, [[first, "move"]]);
   // A layer closing on such an element, as the comment box on it does, hands back there.
   focusDestination(other, "move");
-  handBack(box);
+  returnFocus(box);
   assert.equal(document.activeElement, first);
 });
 
@@ -663,7 +669,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   };
   const stop = (() => {
     try {
-      return provideDocumentLayer(document, userInputsLayer);
+      return runScoped(userInputsLayer);
     } finally {
       window.addEventListener = listen;
     }
@@ -697,7 +703,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   }
   window.dispatchEvent(byUser(new window.WheelEvent("wheel")));
   assert.equal(inputCount(), before + 1, "a closed scope hears nothing");
-  stopInputs = provideDocumentLayer(document, userInputsLayer);
+  stopInputs = runScoped(userInputsLayer);
 });
 
 test("an edit Leaf's own box reports is the user's, and a page script's input isn't", () => {
@@ -1255,7 +1261,7 @@ test("a hand-back waiting a frame for its place yields to a key pressed meanwhil
     focusDestination(first, "move");
     box.style.display = "none";
     other.style.display = "none";
-    handBack(other);
+    returnFocus(other);
     if (pressed) key(document.body);
     other.style.display = "";
     await new Promise(requestAnimationFrame);

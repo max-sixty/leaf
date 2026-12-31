@@ -28,7 +28,7 @@
  * symbol for directional N-line expansion, so the controls use inline word labels with
  * directional arrows). Expanded lines persist in the tab as 1-based inclusive base-file
  * line ranges, so a revision that inserts or splits a hunk keeps the same lines open.
- * An authored note, an unresolved inline thread, or a trip (`WidgetReveal`) to a line
+ * An authored note, an unresolved inline thread, or a trip (`Leaf`) to a line
  * inside a collapsed gap expands that gap with two lines of surrounding context. A
  * separator's count of hidden lines and Pierre's "No newline at end of file" are the
  * page's words, as a file's change counts are, so a comment can point at them.
@@ -52,7 +52,7 @@
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
  * words. Leaf's presentation waits on each open file while it renders, with a keyed
- * `Busy` of its own, so a file one cause opens never lands as another's. Rows
+ * `Tell` of its own, so a file one cause opens never lands as another's. Rows
  * are keyed by the names their comments keep them by (`lineNames`), so an unchanged line
  * keeps its nodes, and a selection or focus in it, across a revision or expansion. Line conversations follow
  * the visible reader width while source lines may scroll sideways. Each source row owns
@@ -82,7 +82,7 @@
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
  * Notes. The view places each authored `<lf-diff-note>` in a `.lf-code-note`
- * wrapper (`data-lf-authored`) under its line via `drawSource`, reading note addresses
+ * wrapper (`data-lf-authored`) under its line via `renderSource`, reading note addresses
  * directly from `props.children`. A closed file keeps its notes in its disclosure until
  * its source rows exist. A note whose coordinate is missing stays readable at the file's
  * foot, or the diff's foot when the file itself is absent, under the address that could
@@ -100,6 +100,7 @@
  * of its file or the files the walk crosses, which Leaf's panel says. */
 import {
   Atom,
+  Cause,
   Command,
   Component,
   Effect,
@@ -128,24 +129,22 @@ import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   asReadingRegion,
-  Busy,
   itemMarks,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   InputReading,
   Kept,
+  Leaf,
   ScrollIntoView,
-  ShowFailure,
   type SourceElement,
   SourceElementRef,
+  Tell,
   WalkStop,
   type WidgetKeys,
-  WidgetOutput,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -164,13 +163,13 @@ import {
   objectRef,
   objectSchema,
 } from "/runtime/lib/effect-helpers.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, layoutPx } from "/runtime/lib/dom-diff.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import {
   applyPatch,
   hydratePartialDiff,
@@ -1240,6 +1239,40 @@ async function renderFile(
 
 const RenderingSchema = objectRef<Rendering>();
 
+// How the user looks at the diff in this tab — the filter's words, the folds they made,
+// the hidden-line gaps they expanded and the active file in `view="file"` — is kept in
+// the tab (`Kept`, extending-leaf.md, "Where a widget keeps its state"), so a diff that
+// mounts again, on reload or in a thread view closed and opened again, comes back as
+// they left it.
+const FoldRecord = Schema.Record(Schema.String, Schema.Boolean);
+const LineRangeSchema = Schema.Struct({
+  start: Schema.Number,
+  end: Schema.Number,
+});
+const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema));
+const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
+
+export const DiffFilter = Kept.atom({
+  key: "filter",
+  schema: Schema.String,
+  defaultValue: () => "",
+});
+export const DiffFolds = Kept.atom({
+  key: "folds",
+  schema: FoldRecord,
+  defaultValue: () => ({}),
+});
+export const DiffExpanded = Kept.atom({
+  key: "expanded",
+  schema: ExpandedRecord,
+  defaultValue: () => ({}),
+});
+export const DiffActive = Kept.atom({
+  key: "active",
+  schema: Schema.NullOr(Schema.String),
+  defaultValue: () => null,
+});
+
 const DiffProps = Schema.Struct({
   ...widgetProps,
   // Why the markup can't be drawn, which the root shows in place of the files.
@@ -1248,28 +1281,13 @@ const DiffProps = Schema.Struct({
   collapsed: Schema.Boolean,
   pinned: Schema.Boolean,
   commentable: Schema.Boolean,
-  seatDatums: Schema.optional(Schema.Array(Schema.String)),
+  outletDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
   value: Schema.optional(InputReading<DataUnifiedDiff>()),
   beforeText: Schema.optional(InputReading<DataTextDocument>()),
   afterText: Schema.optional(InputReading<DataTextDocument>()),
 });
 type DiffProps = typeof DiffProps.Type;
-
-// How the user looks at the diff in this tab — the filter's words, the folds they made,
-// the hidden-line gaps they expanded and the active file in `view="file"` — is kept in
-// the tab (`Kept`, extending-leaf.md, "Where a widget keeps its state"), so a diff that
-// mounts again, on reload or in a thread view closed and opened again, comes back as
-// they left it. The first draw starts from what the tab kept of each (`kept`).
-const FoldRecord = Schema.Record(Schema.String, Schema.Boolean);
-const decodeFolds = Schema.decodeUnknownOption(FoldRecord);
-const LineRangeSchema = Schema.Struct({
-  start: Schema.Number,
-  end: Schema.Number,
-});
-const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema));
-const decodeExpanded = Schema.decodeUnknownOption(ExpandedRecord);
-const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
 
 const Unit = Schema.Literals(["hunk", "file"]);
 /** A stop of a walk, numbered so one step tells itself from the next. */
@@ -1301,7 +1319,7 @@ const Press = Schema.Struct({
 // `pending` a step awaiting its destination or a separator press awaiting the rows it
 // showed, whichever the user made last, since either ends the other's gesture, and `walk`
 // the stop the last step reached, numbered from one count (`steps`); `trip` the last trip
-// to a file or line of the diff (`WidgetReveal`); `arrived` whether the files have
+// to a file or line of the diff (`Leaf`); `arrived` whether the files have
 // stood drawn, after which the author's patch never shows in their place again.
 const DiffModel = Schema.Struct({
   query: Schema.String,
@@ -1878,7 +1896,7 @@ const Connect = Mount.makeStream(
           const row = event.target;
           if (!(row instanceof Element) || !row.matches(".lf-diff-head")) return;
           const cut = [...row.querySelectorAll(PARTS)].some(runsPast);
-          keeps(
+          setAttrIfChanged(
             row,
             "title",
             cut ? (row.querySelector(".lf-diff-path")?.textContent ?? "") : null,
@@ -2003,8 +2021,8 @@ const seating = (files: readonly ConnectFile[]) =>
 // What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
 // files first stood drawn (`drawn`), `lf-layout` as the shown files, their folds or
 // their patches change, and each new failure of a file as the element's `error`. A diff
-// that can't be read at all says so in its view (`ShowFailure`).
-const Tell = Mount.makeStream(
+// that can't be read at all says so in its view (`Tell`).
+const TellDiff = Mount.makeStream(
   "TellDiff",
   {
     args: {
@@ -2205,7 +2223,7 @@ const drawNote = (h: H, node: SourceElement, unmatched: string | null = null) =>
       "style",
       unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
     )
-    .children(drawSource(h, node));
+    .children(renderSource(h, node));
 const cssString = (text: string) =>
   `"${text.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
 
@@ -2550,7 +2568,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   // first hunk, or landing on the file header when only metadata files match). They
   // stand on the filter's box too, whose Expand all control counts as in it, so Escape
   // there leaves the filter.
-  const filterKeys: DrawnKeys<DiffMessage> = {
+  const filterKeys: RenderedKeys<DiffMessage> = {
     title: "In a diff review’s search",
     rows: [
       {
@@ -2653,7 +2671,7 @@ function files(
       heads: onFile ? null : placed.ends,
     };
   const seats = Map.groupBy(
-    (props.seatDatums ?? []).flatMap((key) => {
+    (props.outletDatums ?? []).flatMap((key) => {
       const path = readDiffCoordinate(key)?.path;
       return path === undefined ? [] : [{ path, key }];
     }),
@@ -2770,7 +2788,7 @@ function keysOf(
   props: DiffProps,
   model: DiffModel,
   derived: Derived,
-): DrawnKeys<DiffMessage> {
+): RenderedKeys<DiffMessage> {
   const walk = walked(props, derived);
   const hunks = derived.shown.some((entry) => entry.textual);
   const step = (unit: "hunk" | "file", back: boolean) =>
@@ -2972,7 +2990,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     failed
       ? body.children(files(h, props, model, derived, places))
       : !ready
-        ? // Keep the body mounted while its `Busy`s wait for the first open files.
+        ? // Keep the body mounted while its `Tell`s wait for the first open files.
           body
         : records && derived.entries.length === 0
           ? // Two compared texts that are the same have no files, and say so where
@@ -2994,11 +3012,11 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 : null,
               files(h, props, model, derived, places),
             );
-  return drawRoot(h, (root) =>
+  return renderHost(h, (root) =>
     root
       .ref(DiffRoot)
       .onMount(
-        Tell({
+        TellDiff({
           drawn: ready || failed !== null,
           files: shown,
           failures: ready && !failed ? failuresOf(derived) : [],
@@ -3011,14 +3029,19 @@ function view(h: H, props: DiffProps, model: DiffModel) {
           contents(h, [
             ...(failed
               ? [
-                  ShowFailure(h, {
+                  Tell(h, {
                     key: "failure",
-                    props: { reason: failed.message, source: failed.text ?? undefined },
+                    props: {
+                      failure: {
+                        reason: failed.message,
+                        source: failed.text ?? undefined,
+                      },
+                    },
                   }),
                 ]
               : derived.entries.flatMap(({ source, wanted, current }) =>
                   "file" in source && wanted && !current
-                    ? [Busy(h, { key: `busy:${source.path}` })]
+                    ? [Tell(h, { key: `busy:${source.path}`, props: { busy: true } })]
                     : [],
                 )),
             drawn(keys),
@@ -3033,7 +3056,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                         .map(({ node, unmatched }) => drawNote(h, node, unmatched)),
                     ),
                 ]
-              : (props.children ?? []).map((node) => drawSource(h, node))),
+              : (props.children ?? []).map((node) => renderSource(h, node))),
           ]),
         ),
       ),
@@ -3196,7 +3219,7 @@ const numberedIn = (entry: Entry, coordinate: DiffCoordinate | null) => {
 const lineOf = (entry: Entry, coordinate: DiffCoordinate | null) =>
   entry.current && entry.rendering ? drawnLine(entry.rendering, coordinate) : null;
 
-// What the last trip to this diff came to (`WidgetReveal`): the row or the file that
+// What the last trip to this diff came to (`Leaf`): the row or the file that
 // shows its place, once the file is shown, its fold stands open and its current rows are
 // drawn; or nothing, where the source holds no such file or line. A file's threads are
 // seated once the view hears its fold open, whoever opened it, so the answer waits for
@@ -3223,7 +3246,7 @@ function setActive($: DiffUpdate, path: string) {
   return $.evolve({
     active: path,
     rendered: inView($.props, $.model, [path]),
-  }).run(...keepDiff($.props, "active", path));
+  }).run(...keepDiff($.props, DiffActive.set($.props, path)));
 }
 
 // Show the file at `path` where the filter, or the one file drawn at a time, leaves it
@@ -3231,7 +3254,9 @@ function setActive($: DiffUpdate, path: string) {
 function revealFile($: DiffUpdate, path: string) {
   if ($.props.singleFile) return setActive($, path);
   if (!$.model.query) return $;
-  return $.evolve({ query: "", hold: "" }).run(...keepDiff($.props, "filter", ""));
+  return $.evolve({ query: "", hold: "" }).run(
+    ...keepDiff($.props, DiffFilter.set($.props, "")),
+  );
 }
 
 // Show the hidden lines `gap` of the file at `path`.
@@ -3240,7 +3265,9 @@ function expandLines($: DiffUpdate, path: string, gap: LineRange) {
   const ranges = mergeRanges(current, [gap]);
   if (Equal.equals(current, ranges)) return $;
   const expanded = { ...$.model.expanded, [path]: ranges };
-  return $.evolve({ expanded }).run(...keepDiff($.props, "expanded", expanded));
+  return $.evolve({ expanded }).run(
+    ...keepDiff($.props, DiffExpanded.set($.props, expanded)),
+  );
 }
 
 function setFold($: DiffUpdate, path: string, open: boolean) {
@@ -3249,7 +3276,7 @@ function setFold($: DiffUpdate, path: string, open: boolean) {
   return $.evolve({
     folds,
     rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-  }).run(...keepDiff($.props, "folds", foldsOf({ folds }, $.props)));
+  }).run(...keepDiff($.props, DiffFolds.set($.props, foldsOf({ folds }, $.props))));
 }
 
 // The stop a step reached, which the view stands Leaf's walk stop on, numbered from the
@@ -3295,14 +3322,8 @@ function mergeThreadExpanded(
   return next;
 }
 
-const keepDiff = (
-  props: DiffProps,
-  name: "filter" | "folds" | "expanded" | "active",
-  value: unknown,
-) => {
-  const id = props.id ?? props.attrs?.id ?? "";
-  return id ? [Kept.set({ id, name, scope: props.scope }, value)] : [];
-};
+const keepDiff = <C>(props: DiffProps, command: C) =>
+  props.id || props.attrs?.id ? [command] : [];
 
 export const Diff = Html.component({
   name: "Diff",
@@ -3310,13 +3331,21 @@ export const Diff = Html.component({
   model: DiffModel,
   message: DiffMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      // The file inventory, which a navigator beside the diff lists.
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? DiffMessage.Asked({ id: ask.id, key: ask.key })
+          : undefined,
+      // The file inventory (which a navigator beside the diff lists), patch, and
+      // reveal answer (`shown` stays present as `LeafAnswer | null`).
       report: (model, props) => ({
-        files: filesOf(model, props),
-        patch: props.value?.value ?? null,
+        outputs: {
+          files: filesOf(model, props),
+          patch: props.value?.value ?? null,
+        },
+        shown: shownFor(props, model),
       }),
     },
     summaryHost: {
@@ -3326,20 +3355,14 @@ export const Diff = Html.component({
         summary: summaryOf(model, props),
       }),
     },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? DiffMessage.Asked(trip) : undefined),
-      report: (model, props) => shownFor(props, model),
-    },
   },
 }).make({
   init: ({ props }) => ({
-    query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
+    query: DiffFilter.read(props),
     hold: "",
-    active: typeof props.kept?.active === "string" ? props.kept.active : null,
-    folds: Option.getOrElse(decodeFolds(props.kept?.folds), () => ({})),
-    expanded: Option.getOrElse(decodeExpanded(props.kept?.expanded), () => ({})),
+    active: DiffActive.read(props),
+    folds: DiffFolds.read(props),
+    expanded: DiffExpanded.read(props),
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
     highlighted: [],
@@ -3380,7 +3403,7 @@ export const Diff = Html.component({
   update: {
     Searched: ($, { query, hold }) =>
       $.set(keptWalk($.props, { ...$.model, query, hold })).run(
-        ...keepDiff($.props, "filter", query),
+        ...keepDiff($.props, DiffFilter.set($.props, query)),
       ),
     Revised: ($) => {
       const threadExpanded = mergeThreadExpanded($.props, $.model.threadExpanded);
@@ -3397,7 +3420,7 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
         Focus.make({ ref: SearchRef, cause: "return" }),
-        ...keepDiff($.props, "filter", ""),
+        ...keepDiff($.props, DiffFilter.set($.props, "")),
       ),
     PressedLeaveFilter: ($) => $.run(Focus.make({ ref: DiffRoot, cause: "return" })),
     PressedFoldAll: ($) => {
@@ -3416,7 +3439,7 @@ export const Diff = Html.component({
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} ${foldedFiles(derived.shown.length, derived.entries.length)}`,
         }),
-        ...keepDiff($.props, "folds", foldsOf({ folds }, $.props)),
+        ...keepDiff($.props, DiffFolds.set($.props, foldsOf({ folds }, $.props))),
       );
     },
     ToggledFile: ($, { path, open }) => setFold($, path, open),
@@ -3447,7 +3470,7 @@ export const Diff = Html.component({
         expanded,
         steps: id,
         pending: { id, path, fileKey, gapKey, direction, start, end },
-      }).run(...keepDiff($.props, "expanded", expanded));
+      }).run(...keepDiff($.props, DiffExpanded.set($.props, expanded)));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3535,7 +3558,7 @@ const DiffThreads = UiAtom.family(
       if (item && element === regionId) seats.add(item);
       return {
         commentable,
-        seatDatums: [...seats].sort(),
+        outletDatums: [...seats].sort(),
         unresolvedDatums: [...unresolved].sort(),
       };
     }).pipe(Atom.withEquality(Equal.equals)),
@@ -3549,6 +3572,10 @@ const DiffHostProps = Schema.Struct({
   beforeText: Schema.optional(InputReading<DataTextDocument>()),
   afterText: Schema.optional(InputReading<DataTextDocument>()),
 });
+
+const rethrow = ({ cause }: { readonly cause: Cause.Cause<unknown> }): never => {
+  throw Cause.squash(cause);
+};
 
 const DiffHost = Html.component({
   name: "DiffHost",
@@ -3574,9 +3601,10 @@ const DiffHost = Html.component({
       Object.hasOwn(attrs, "before") && hasPre
         ? "a diff comparing two texts holds no patch <pre>"
         : null;
-    const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
+    const { commentable, outletDatums, unresolvedDatums } = h.reads.threads;
     return Diff(h, {
       key: "diff",
+      fallback: rethrow,
       props: {
         ...props,
         refusal,
@@ -3585,7 +3613,7 @@ const DiffHost = Html.component({
         // Pin file headers only on the page (`styles/diff-drawn.css`).
         pinned: (props.surface ?? "page") !== "message",
         commentable,
-        seatDatums,
+        outletDatums,
         unresolvedDatums,
       },
     });
@@ -3593,7 +3621,6 @@ const DiffHost = Html.component({
 });
 
 export default defineWidget("lf-diff", DiffHost, {
-  kept: ["filter", "folds", "expanded", "active"],
   itemLabel,
   standIn,
 });

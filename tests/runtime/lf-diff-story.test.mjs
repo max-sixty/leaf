@@ -12,8 +12,9 @@ import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, Busy, Focus, Kept } from "/runtime/effect-widget.js";
+import { Announce, Focus, Tell } from "/runtime/effect-widget.js";
 import "./boot.mjs";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -23,7 +24,11 @@ import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
+  DiffActive,
+  DiffExpanded,
   DiffFile,
+  DiffFilter,
+  DiffFolds,
   DiffMessage,
   DiffRoot,
   FindPlace,
@@ -52,11 +57,53 @@ const props = {
   value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
+const seedDiffKept = (
+  /** @type {{ id?: string, initialFilter?: any, initialFolds?: any, initialExpanded?: any, initialActive?: any }} */ given,
+) => {
+  const { initialFilter, initialFolds, initialExpanded, initialActive, ...rest } =
+    given;
+  const seeded =
+    initialFilter !== undefined ||
+    initialFolds !== undefined ||
+    initialExpanded !== undefined ||
+    initialActive !== undefined;
+  const fullProps = {
+    ...props,
+    ...(seeded && !rest.id ? { id: "diff-story" } : {}),
+    ...rest,
+  };
+  if (initialFilter !== undefined)
+    documentRuntime.registry.set(DiffFilter.family(fullProps), initialFilter);
+  if (initialFolds !== undefined)
+    documentRuntime.registry.set(DiffFolds.family(fullProps), initialFolds);
+  if (initialExpanded !== undefined)
+    documentRuntime.registry.set(DiffExpanded.family(fullProps), initialExpanded);
+  if (initialActive !== undefined)
+    documentRuntime.registry.set(DiffActive.family(fullProps), initialActive);
+  const cleanup = () => {
+    if (initialFilter !== undefined)
+      documentRuntime.registry.set(DiffFilter.family(fullProps), "");
+    if (initialFolds !== undefined)
+      documentRuntime.registry.set(DiffFolds.family(fullProps), {});
+    if (initialExpanded !== undefined)
+      documentRuntime.registry.set(DiffExpanded.family(fullProps), {});
+    if (initialActive !== undefined)
+      documentRuntime.registry.set(DiffActive.family(fullProps), null);
+  };
+  return { fullProps, cleanup };
+};
+
 /** @param {(s: any) => void} steps @param {object} [given] */
-const story = (steps, given = {}) =>
-  Effect.gen(function* () {
-    steps(yield* Story.make(Diff, { ...props, ...given }));
-  }).pipe(Effect.scoped, Effect.runSync);
+const story = (steps, given = {}) => {
+  const { fullProps, cleanup } = seedDiffKept(given);
+  try {
+    return Effect.gen(function* () {
+      steps(yield* Story.make(Diff, fullProps));
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    cleanup();
+  }
+};
 
 /** The files a story holds a rendering for, by path. @param {any} s */
 const rendering = (s) =>
@@ -244,9 +291,8 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
 
 test("file view keeps its active file in the tab across asks, reveals, and steps", () => {
   /** @param {string} path */
-  const keepActive = (path) =>
-    Kept.set({ id: "patch", name: "active", scope: undefined }, path);
-  const keepEmptyFolds = Kept.set({ id: "patch", name: "folds", scope: undefined }, {});
+  const keepActive = (path) => DiffActive.set({ id: "patch" }, path);
+  const keepEmptyFolds = DiffFolds.set({ id: "patch" }, {});
   // Kept active restores the picked file on start; an absent kept path falls back to
   // the first file.
   story(
@@ -254,14 +300,14 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
       assert.equal(s.model.active, "b.py");
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { singleFile: true, kept: { active: "b.py" } },
+    { singleFile: true, initialActive: "b.py" },
   );
   story(
     (s) => {
       assert.equal(s.model.active, "removed.py");
       assert.deepEqual(rendering(s), ["a.py"]);
     },
-    { singleFile: true, kept: { active: "removed.py" } },
+    { singleFile: true, initialActive: "removed.py" },
   );
   story(
     (s) => {
@@ -394,7 +440,7 @@ test("the filter's words and the user's folds are kept in the tab, and start the
       assert.deepEqual(s.model.folds, { "a.py": false });
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { kept: { filter: "b.py", folds: { "a.py": false } } },
+    { initialFilter: "b.py", initialFolds: { "a.py": false } },
   );
 });
 
@@ -559,7 +605,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      kept: { expanded: { "a.py": [{ start: 13, end: 32 }] } },
+      initialExpanded: { "a.py": [{ start: 13, end: 32 }] },
     },
   );
 });
@@ -833,23 +879,29 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     },
     { value: { value, origin: null } },
   );
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const reading = { value, origin: null };
   const scene = Scene.start(Diff, { ...props, value: reading });
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(scene.view, Busy).length, 1);
+  assert.equal(busyTells(scene.view).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
-  assert.deepEqual(Scene.children(scene.view, Busy), []);
-  // Opening a collapsed file mounts Busy.
-  const opened = Scene.start(Diff, {
-    ...props,
+  assert.deepEqual(busyTells(scene.view), []);
+  // Opening a collapsed file mounts a busy Tell.
+  const { fullProps: openedProps, cleanup: cleanOpened } = seedDiffKept({
     value: reading,
     collapsed: true,
-    kept: { folds: { "app.py": true } },
+    initialFolds: { "app.py": true },
   });
-  opened.shared(ScopeBindings, {});
-  opened.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(opened.view, Busy).length, 1);
+  try {
+    const opened = Scene.start(Diff, openedProps);
+    opened.shared(ScopeBindings, {});
+    opened.shared(AdvertisesKeys, true);
+    assert.equal(busyTells(opened.view).length, 1);
+  } finally {
+    cleanOpened();
+  }
 });
 
 test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {
@@ -1210,4 +1262,167 @@ test("hunk lines with embedded CR or Unicode line separators cannot corrupt diff
       mounted.host.remove();
     }
   }
+});
+
+test("Story.explore: Diff range merging, pending step handoffs, folds, and single-file invariants", () => {
+  const exploreProps = {
+    id: "patch",
+    refusal: null,
+    singleFile: false,
+    collapsed: true,
+    pinned: true,
+    commentable: true,
+    value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null },
+  };
+  const keptCmds = [
+    { name: DiffFilter.set(exploreProps, "").name },
+    { name: DiffFolds.set(exploreProps, {}).name },
+    { name: DiffExpanded.set(exploreProps, {}).name },
+    { name: DiffActive.set(exploreProps, null).name },
+  ].map((cmd) => [cmd, { success: () => [Component.noop] }]);
+  const explored = Story.explore(Diff, exploreProps, {
+    messages: (model) => [
+      DiffMessage.Searched({ query: "a.py", hold: "120px" }),
+      DiffMessage.PressedClearFilter(),
+      DiffMessage.PressedFoldAll(),
+      DiffMessage.ToggledFile({ path: "a.py", open: true }),
+      DiffMessage.ToggledFile({ path: "a.py", open: false }),
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "up",
+        start: 10,
+        end: 20,
+      }),
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "down",
+        start: 22,
+        end: 30,
+      }),
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "both",
+        start: 21,
+        end: 21,
+      }),
+      found({ path: "a.py" }),
+      DiffMessage.CheckedStep({ id: (model.pending?.id ?? 0) + 99, stands: true }),
+      ...(model.pending
+        ? [
+            DiffMessage.CheckedStep({ id: model.pending.id, stands: false }),
+            DiffMessage.CheckedStep({ id: model.pending.id, stands: true }),
+          ]
+        : []),
+    ],
+    commands: [
+      [Announce, { success: () => [Component.noop] }],
+      [Focus, { success: () => [Component.noop] }],
+      [FindPlace, { success: () => [found({ path: "b.py" })] }],
+      [
+        Land,
+        {
+          success: (args) => [DiffMessage.Landed(args)],
+        },
+      ],
+      ...keptCmds,
+    ],
+    transition: ({ before, message, after }) => {
+      assert.ok(after.steps >= before.steps, "step counter is monotonic");
+      if (message._tag === "PressedClearFilter") {
+        assert.deepEqual([after.query, after.hold], ["", ""]);
+      }
+      // A stale CheckedStep id never clears or supersedes the standing pending step.
+      if (
+        message._tag === "CheckedStep" &&
+        before.pending !== null &&
+        message.id !== before.pending.id
+      ) {
+        assert.deepEqual(after.pending, before.pending);
+      }
+      // Expanded line coverage never shrinks across folds, filters, or steps.
+      for (const [path, ranges] of Object.entries(before.expanded)) {
+        for (const r of ranges) {
+          const covered = (after.expanded[path] ?? []).some(
+            (next) => next.start <= r.start && next.end >= r.end,
+          );
+          assert.ok(
+            covered,
+            `expanded range ${r.start}..${r.end} survived ${message._tag}`,
+          );
+        }
+      }
+    },
+    invariant: ({ model, pending, subscriptions }) => {
+      const activeSubs = subscriptions();
+      // Every file's expanded ranges stay strictly sorted, disjoint, and non-adjacent.
+      for (const ranges of Object.values(model.expanded)) {
+        for (let i = 0; i < ranges.length; i += 1) {
+          assert.ok(ranges[i].start <= ranges[i].end);
+          if (i > 0) {
+            assert.ok(
+              ranges[i - 1].end + 1 < ranges[i].start,
+              "adjacent or overlapping expanded ranges must merge",
+            );
+          }
+        }
+      }
+      // Every pending step has a valid id <= steps and holds its step-hold subscription.
+      if (model.pending !== null) {
+        assert.ok(model.pending.id <= model.steps);
+        assert.ok(
+          activeSubs.includes(`step-hold:${model.pending.id}`),
+          "pending step holds its intent subscription",
+        );
+      }
+      // Default-matching folds (collapsed: true => false) are never persisted by foldsOf.
+      for (const value of Object.values(foldsOf(model, exploreProps))) {
+        assert.equal(
+          value,
+          true,
+          "collapsed diff only persists explicitly opened folds",
+        );
+      }
+      // No CheckedStep(stands: false) ever issues Land (checked via pending when model.pending cleared).
+      for (const { command } of pending) {
+        if (command.name === Land.key) {
+          assert.equal(model.pending, null);
+        }
+      }
+    },
+    depth: 3,
+    states: 15_000,
+  });
+  assert.ok(explored.states > 100, `explored ${explored.states} diff states`);
+
+  // Single-file mode renders at most one active file across reveals, steps, and folds.
+  const singleFile = Story.explore(
+    Diff,
+    { ...exploreProps, singleFile: true, collapsed: false },
+    {
+      messages: [
+        DiffMessage.RevealedFile({ path: "a.py" }),
+        DiffMessage.RevealedFile({ path: "b.py" }),
+        DiffMessage.ToggledFile({ path: "a.py", open: false }),
+        DiffMessage.ToggledFile({ path: "b.py", open: false }),
+        DiffMessage.Asked({ id: 1, key: JSON.stringify(["b.py", "file"]) }),
+        DiffMessage.Asked({ id: 2, key: JSON.stringify(["a.py", "file"]) }),
+      ],
+      commands: keptCmds,
+      invariant: ({ subscriptions }) => {
+        const renderingFiles = subscriptions().filter((s) => s.startsWith("render:"));
+        assert.ok(
+          renderingFiles.length <= 1,
+          `singleFile renders at most one file, saw ${renderingFiles.join(", ")}`,
+        );
+      },
+      depth: 3,
+    },
+  );
+  assert.ok(
+    singleFile.states > 20,
+    `explored ${singleFile.states} single-file diff states`,
+  );
 });

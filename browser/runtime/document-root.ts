@@ -64,7 +64,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { labelWords } from "./lib/words.js";
+import { labelWords } from "./lib/text-format.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 import type { ParentMessage, SampleConnection } from "./base/sample-protocol.js";
@@ -127,7 +127,7 @@ import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { History } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
-import { KeepTypedWords } from "./records/typed-words.js";
+import { KeepTypedInputs } from "./records/typed-inputs.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, HostAvailable, runtimeAtoms } from "./state/context.js";
 import {
@@ -135,7 +135,7 @@ import {
   IsBoxOpen,
   LeaveBox,
 } from "./annotations/composing/box-view.js";
-import { CommentBox, CommentSeat } from "./annotations/composing/box.js";
+import { CommentBox, CommentOutlet } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -200,7 +200,7 @@ const ChromeRoot = Html.component({
     hostAvailable: HostAvailable,
     hidden: AnnotationsHidden,
     pressesMark: PressesMark,
-    comment: CommentSeat,
+    comment: CommentOutlet,
     // Whether the comment box stands. Its going is how the chrome hears a close put the
     // box away, and the user the box held is handed on once that close's draw has
     // committed (annotations/composing/box-view.js, `LeaveBox`).
@@ -463,7 +463,7 @@ const LeafDocument = Html.component({
   subscriptions: ({ model: { authored, waiting, sample } }) => [
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
-    KeepTypedWords,
+    KeepTypedInputs,
     SourceDrawn,
     DetailsHostRelations,
     ReadingPlace,
@@ -565,7 +565,7 @@ const coreHistoryLayer = History.layer.pipe(Layer.provideMerge(coreClientLayer))
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
  *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
  *  words (`PageWalk`), the presentation of code drawn outside every seat, and the
- *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs the
+ *  page's wait for drawing Leaf's tree doesn't do. `widgetHostLayer` (which needs the
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
@@ -662,7 +662,7 @@ type TreeProvided = AuthoredRequirements | Component.Shared.Any;
  *  publishing the complete context once with the root's own Layers (`rootLayers`). There
  *  it first runs `first`, which applies the page's first state answer, so the root's
  *  first draw shows the reading rather than the author's starting values. Once the root
- *  has hydrated, it removes `#lf-scripts` (leaving adopted SSR nodes in place), then builds
+ *  has hydrated, it removes `#lf-source` (leaving adopted SSR nodes in place), then builds
  *  `startup` in the same scope and context, the page's startup over the page the root
  *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
  *  of what the root requires (`RootRequirements`), so a page whose application leaves
@@ -695,12 +695,19 @@ export const mountDocument = <Provided = never>(
 ): Effect.Effect<void, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const parsed = [...document.body.childNodes];
+    const sourceTpl = document.getElementById("lf-source");
     const stateScript = document.querySelector<HTMLScriptElement>(
       "script[data-lf-eui-state][data-lf-runtime]",
     );
     const hydrateState = stateScript
       ? (JSON.parse(stateScript.textContent || "{}") as Renderer.State)
       : undefined;
+    // Preserve `<details>` state toggled by the reader before hydration runs.
+    const detailsState = hydrateState
+      ? [...document.body.querySelectorAll("details")].map(
+          (el) => [el, el.open] as const,
+        )
+      : [];
     const props = {
       authored,
       sample: connection
@@ -759,7 +766,10 @@ export const mountDocument = <Provided = never>(
           if (connection)
             document.documentElement.removeAttribute("data-lf-sample-connecting");
           if (hydrateState) {
-            document.getElementById("lf-scripts")?.remove();
+            for (const [el, open] of detailsState) {
+              if (el.isConnected && el.open !== open) el.open = open;
+            }
+            sourceTpl?.remove();
             parsed.length = 0;
           } else {
             for (const node of parsed.splice(0)) node.remove();

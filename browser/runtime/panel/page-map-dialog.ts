@@ -31,14 +31,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { noop, objectRef, registered } from "../lib/effect-helpers.js";
-import { CaretSchema, type Caret } from "../base/held-place.js";
+import { CaretSchema, type Caret } from "../base/saved-position.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
-import { handBack } from "../readings/let-go.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
-import { drawInline } from "../lib/inline.js";
+import { renderInline } from "../lib/inline.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
@@ -84,7 +84,7 @@ import { agentAtom } from "../state/semantic-state.js";
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { threadRowParts, threadRowWords } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
@@ -317,7 +317,7 @@ export const pageMapDoorLayer = Layer.unwrap(
       Effect.succeed(() =>
         handOn(read, DialogRef, () => {
           const back = read(mapReturn);
-          handBack(back?.returnTo ?? null);
+          returnFocus(back?.returnTo ?? null);
           back?.reselect();
         }),
       ),
@@ -412,7 +412,7 @@ export const pressMapItemLayer = PressMapItem.toLayer(
         const returnTo = registry.get(mapReturn)?.returnTo ?? null;
         releaseForMap(entry);
         yield* handOn(readAtom, DialogRef, () =>
-          handBack(
+          returnFocus(
             actGoes(item.act) ? null : (mapFocusTarget(entry) ?? target),
             returnTo,
           ),
@@ -442,7 +442,7 @@ const PressMapControl = UiCommand.make(
           requestControlFocus(source, relation.keys[0]!, "move", "map");
       } else
         yield* handOn(readAtom, DialogRef, () =>
-          handBack(readAtom(mapReturn)?.returnTo ?? null),
+          returnFocus(readAtom(mapReturn)?.returnTo ?? null),
         );
       source.registration.activate(key, { origin: control });
       return Component.noop;
@@ -756,7 +756,7 @@ const groupView = (
       h.h3
         .class("lf-rows-head")
         .children(
-          h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
+          h.span.class("lf-row-main").children(renderInline(h, group.entry.title)),
         ),
       h.lazy(groupRows, group, threads, agent),
     );

@@ -4,11 +4,12 @@
    (`reloadOwedAtom`), and runs once neither holds and the server has a document to give.
    A user who takes it ends only the first wait. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { servedState } from "../served.mjs";
 import { byUser } from "./user-event.mjs";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
+import { settled } from "./timing.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -42,24 +43,23 @@ document.body.append(prefocused);
 prefocused.focus();
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { Atom, Effect, Layer } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
 const { currentLocationLayer, onLocationChange, midUse } =
   await import("/runtime/dom/focus.js");
 const { fieldCaretsLayer } = await import("/runtime/dom/focus-targets.js");
 const { pressLayer } = await import("/runtime/dom/press.js");
 const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
-provideDocumentLayer(
-  document,
-  Layer.mergeAll(coreServicesLayer, pressLayer, currentLocationLayer, fieldCaretsLayer),
-);
-const { hold } = await import("/runtime/lib/widget-events.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { hold } = await import("/runtime/lib/widget-events.js");
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const serverClient = () => getService(ServerClient);
+const servicesScope = openLayer(
+  Layer.mergeAll(coreServicesLayer, pressLayer, currentLocationLayer, fieldCaretsLayer),
+);
+after(() => servicesScope.close());
+const serverClient = () => servicesScope.get(ServerClient);
 
 // `promise`, or a failure naming `what` where it hasn't settled in ten seconds, far
 // longer than any step here takes, so a step that never comes fails rather than hangs.
@@ -199,7 +199,6 @@ effectTest(
   "a user between one press and the next is still in the middle of something",
   (t) =>
     Effect.gen(function* () {
-      yield* provideDocumentTestLayer(userInputsLayer);
       const now = Atom.make(midUse);
       t.after(documentRuntime.registry.mount(now));
       const busy = () => documentRuntime.registry.get(now);
@@ -219,6 +218,9 @@ effectTest(
       assert.equal(busy(), false);
       move("pointerdown");
       move("pointerup");
+      // Let the mouse release's click task finish (`press.ts`) so `midUse` is held by
+      // `handsBusy` alone.
+      yield* Effect.promise(settled);
       yield* TestClock.adjust(2000);
       assert.equal(busy(), true);
       // On the way to the next control.
@@ -228,6 +230,7 @@ effectTest(
       yield* TestClock.adjust(500);
       assert.equal(busy(), false);
     }),
+  { layer: userInputsLayer },
 );
 
 test("a reload owed as the server goes leaves the page standing, and owes it again once another Leaf answers", async (t) => {

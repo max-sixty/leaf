@@ -1,7 +1,7 @@
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -32,12 +32,12 @@ const Verdict = Html.component({
               verb: "decide",
               detail: { value },
               summary: label,
-            }).pipe(Command.asNoop),
+            }),
           ),
   },
   view: (h) => {
     const decide = h.props.state?.decide;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         CHOICES.map(([value, label]) => {
           const pressed = decide?.value === value;

@@ -25,7 +25,7 @@
    the caret in a box. The one exception is a shortcut-miss notice, which echoes the
    attempted shortcut as inline keycaps (`KeyPart`) after a keyboard press itself.
    `opens` is for news that names one place, as a draft's first words do
-   (panel/left-drafts.ts), and acts on the field and the folded icon's peek alike. The
+   (panel/saved-drafts.ts), and acts on the field and the folded icon's peek alike. The
    peek has no room for a press of its own, so there a press on the words of any news
    makes the press it offers (`peekPress`), as Show changes. On the field that would take
    the click of a user about to write.
@@ -38,7 +38,7 @@
    What already shows a piece of news decides which surfaces say it in words:
    - News the icon goes on showing is no notice: an agent's message is the icon's dot,
      and something new in Questions, a failed answer included, is its count
-     (host/semantic-news.js).
+     (host/live-announcements.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
@@ -86,7 +86,7 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
-import { leafSays, wordsText } from "../base/voice.js";
+import { leafText, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import type { Words } from "../base/voice.js";
 
@@ -196,7 +196,7 @@ export const announcementAtom: Atom.Atom<Announcement | null> = announced;
 // says it, which the seat draws apart and the live region hears as one line
 // (base/voice.js).
 export const noticeWords = (message: Words) =>
-  typeof message === "string" ? [leafSays(message)] : message;
+  typeof message === "string" ? [leafText(message)] : message;
 
 const premisesHold = (read: AtomRead, { stands, press }: NoticeOptions) =>
   (stands?.(read) ?? true) && (press?.stands(read) ?? true);

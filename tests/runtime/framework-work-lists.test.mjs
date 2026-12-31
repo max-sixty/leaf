@@ -274,3 +274,59 @@ test("an item lands in the Done of the list it left, newest first", () => {
     ["e1", "ended", "e2"],
   );
 });
+
+test("answering a decision that carries a thread question moves both together from Questions to Done", () => {
+  const served = servedReading("work lists on both sides");
+  const view = served.browser.views[String(served.active.revision)];
+  const msgQuestion = view.work_lists.questions.find(({ id }) =>
+    id.startsWith("message:"),
+  );
+  assert.ok(msgQuestion);
+  const pickRow = view.work_lists.questions.find(({ id }) => id === "widget:pick");
+  assert.ok(pickRow);
+  // Fold `msgQuestion` onto `widget:pick`'s `also` list, plus a sibling decision `widget:ship`.
+  const shipQuestion = {
+    ...view.questions.find(({ id }) => id === "widget:pick"),
+    id: "widget:ship",
+    source: { kind: "widget", id: "ship", tag: "lf-options" },
+  };
+  view.questions = [
+    ...view.questions.filter(({ id }) => id !== "widget:ship"),
+    shipQuestion,
+  ];
+  view.work_lists.questions = [
+    { ...pickRow, also: [msgQuestion.id] },
+    { ...pickRow, id: "widget:ship", also: [] },
+  ];
+  view.work_lists.done = view.work_lists.done.filter(({ id }) => id !== "widget:ship");
+  const app = createSemanticApplication();
+  app.identify(served.active.revision);
+  assert.equal(
+    app.adopt(served, {
+      ...app.peek().document,
+      ...captured(served.active.revision),
+    }),
+    true,
+  );
+  assert.deepEqual(
+    published(app).questions.map(({ id, also }) => [id, [...also]]),
+    [
+      ["widget:pick", [msgQuestion.id]],
+      ["widget:ship", []],
+    ],
+  );
+
+  // Optimistically answering `widget:pick` leaves only `widget:ship` in Questions and
+  // moves `["widget:pick", [msgQuestion.id]]` intact into Done.
+  app.enqueue(chose("pick", ["one"], "a-carry"), "now");
+  assert.deepEqual(
+    published(app).questions.map(({ id, also }) => [id, [...also]]),
+    [["widget:ship", []]],
+  );
+  assert.deepEqual(
+    published(app)
+      .done.filter(({ id }) => id === "widget:pick")
+      .map(({ id, also }) => [id, [...also]]),
+    [["widget:pick", [msgQuestion.id]]],
+  );
+});

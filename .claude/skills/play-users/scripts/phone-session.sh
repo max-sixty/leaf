@@ -29,8 +29,8 @@ serve_page() {
   leaf page init "$@" > /dev/null
   cp "$source_folder/index.html" "$page/"
   if [ -d "$source_folder/page" ]; then cp -R "$source_folder/page" "$page/"; fi
-  leaf server start "$page" --lifetime persistent --alongside > "$page.start.json"
-  leaf page claim "$page" --alongside > /dev/null
+  leaf server start "$page" --lifetime persistent > "$page.start.json"
+  leaf page claim "$page" > /dev/null
   jq -r '.source_error // empty' "$page.start.json"
   url="$(jq -r .url "$page.start.json")"
   echo "$name $url" >> "$ROUND/links"

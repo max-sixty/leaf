@@ -770,7 +770,7 @@ for (const draws of [false, true]) {
   });
 }
 
-// Delivery holds an inline classic script inside `<template id="lf-scripts">` until the
+// Delivery holds an inline classic script inside `<template id="lf-source">` until the
 // runtime mounts the page and listens, so plain `page check` hears what it throws.
 test("what an inline classic script throws reaches the check with its throw site", async ({
   serve,

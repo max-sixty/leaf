@@ -89,15 +89,9 @@ import { PageModes, type PageMode, type PageModesService } from "../dom/page-mod
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
-import { keeps } from "../lib/keeps.js";
-import { counted } from "../lib/words.js";
-import { extractExecutableScripts, markupOf } from "../readings/authored-tree.js";
-import { isPagePaint } from "../readings/declared-marks.js";
-import {
-  FRAME_LOAD_ATTRS,
-  FRAME_TAGS,
-  SSR_FRAME_ATTR_PREFIX,
-} from "../shared/html-elements.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
+import { counted } from "../lib/text-format.js";
+import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
   authoredRootAtom,
   authoredRootOf,
@@ -119,7 +113,7 @@ import {
   keepFocusAcross,
   pageState,
   restoreCarry,
-} from "../records/carry.js";
+} from "../records/form-preservation.js";
 import { History } from "../records/history.js";
 import {
   buildPageSource,
@@ -196,54 +190,12 @@ const PAGE_SHEET =
 
 export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
-// Remove SSR `SeatLoading` and Leaf-painted attributes (`server/serving/ssr.ts`) and
-// restore parked frame attributes so `buildPageSource` and version comparisons see only
-// authored markup. `class` is skipped because `PAGE_PAINT_ATTRIBUTE` names it for
-// replay signatures, while authored classes remain part of the markup.
-const stripSsrLoading = (root: ParentNode): void => {
-  for (const el of root.querySelectorAll("*")) {
-    if (FRAME_TAGS.has(el.localName)) {
-      for (const name of FRAME_LOAD_ATTRS) {
-        const parked = `${SSR_FRAME_ATTR_PREFIX}${name}`;
-        if (!el.hasAttribute(parked)) continue;
-        el.setAttribute(name, el.getAttribute(parked)!);
-        el.removeAttribute(parked);
-      }
-    }
-    if (
-      el.localName.includes("-") &&
-      el.hasAttribute("inert") &&
-      el.getAttribute("aria-busy") === "true"
-    ) {
-      el.removeAttribute("inert");
-      el.removeAttribute("aria-busy");
-      for (const child of el.children) {
-        if (child.hasAttribute("data-lf-view")) child.removeAttribute("hidden");
-      }
-    }
-    if (el.hasAttribute("data-lf-lent-reach-stop")) {
-      el.removeAttribute("tabindex");
-      if (el.getAttribute("aria-keyshortcuts") === "Enter") {
-        el.removeAttribute("aria-keyshortcuts");
-      }
-    }
-    for (const name of el.getAttributeNames()) {
-      if (name !== "class" && isPagePaint(name)) el.removeAttribute(name);
-    }
-    if ("content" in el && el.localName === "template") {
-      stripSsrLoading((el as HTMLTemplateElement).content);
-    }
-  }
-};
-
-/** The page as delivery wrote it, cloned from the SSR `<body>` (minus `#lf-scripts`,
- *  hydration comments, and SSR paint/loading attributes) before boot hydrates it
- *  (leaf.js). */
+/** The page as delivery wrote it, read from the template it comes in, which boot reads
+ *  once (leaf.js). The template stands until the root draws the page (document-root.js,
+ *  `mountDocument`). */
 export function captureInitialDocument() {
   const body = pageDocument();
-  const scriptsTpl = body.querySelector<HTMLTemplateElement>(
-    ":scope > template#lf-scripts",
-  );
+  const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source")!;
   // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
   const inert = document.implementation.createHTMLDocument("");
   const source = inert.body;
@@ -256,15 +208,11 @@ export function captureInitialDocument() {
     for (const property of runtimeRootState(live).styles)
       copy.style.removeProperty(property);
   }
-  const scripts = scriptsTpl ? extractExecutableScripts(scriptsTpl.content) : [];
-  for (const child of body.childNodes) {
-    if (child === scriptsTpl || child.nodeType === Node.COMMENT_NODE) continue;
-    source.append(inert.importNode(child, true));
-  }
-  // Preserve any declarative shadow roots already attached inside the live SSR body.
-  const liveEls = [...body.querySelectorAll("*")].filter(
-    (el) => el !== scriptsTpl && !scriptsTpl?.contains(el),
-  );
+  const scripts = extractExecutableScripts(tpl.content);
+  const fragment = tpl.content;
+  source.append(inert.importNode(fragment, true));
+  // Preserve any declarative shadow roots already attached inside the template.
+  const liveEls = fragment.querySelectorAll("*");
   const copyEls = source.querySelectorAll("*");
   for (let i = 0; i < liveEls.length; i++) {
     const root = liveEls[i]?.shadowRoot;
@@ -275,25 +223,26 @@ export function captureInitialDocument() {
     if (root.delegatesFocus) declared.setAttribute("shadowrootdelegatesfocus", "");
     if (root.clonable) declared.setAttribute("shadowrootclonable", "");
     if (root.serializable) declared.setAttribute("shadowrootserializable", "");
-    declared.innerHTML = markupOf(root);
+    declared.innerHTML = root.innerHTML;
     copy.prepend(declared);
   }
-  stripSsrLoading(source);
   inert.head.replaceChildren(
     ...[...document.head.children].map((node) => inert.importNode(node, true)),
   );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     source,
+    fragment,
     scripts,
   };
 }
 
-/** Fetch an inert revision/comparison document with `DOMParser`, removing
- *  `<template id="lf-scripts">` and SSR `SeatLoading` attributes so `<noscript>` stays
- *  text, declarative shadow templates stay readable as `<template>` children,
- *  `<pre>`/`<textarea>` keep leading newlines, and no scripts or custom elements run.
- *  `url` is the address state gives the revision or version, below the page's root. */
+/** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
+ *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
+ *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
+ *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
+ *  elements run. `url` is the address state gives the revision or version, below the
+ *  page's root. */
 const authoredDocument = (
   url: string,
 ): Effect.Effect<Document, VersionLoadError, ServerClient> =>
@@ -309,8 +258,18 @@ const authoredDocument = (
       Effect.try(() => {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (!parsed.body) throw new Error(`${url} holds no authored document`);
-        parsed.body.querySelector(":scope > template#lf-scripts")?.remove();
-        stripSsrLoading(parsed.body);
+        // The browser's own parse of the whole document finds the template, in the live document.
+        const live = document.createElement("template");
+        live.innerHTML = html;
+        const tpl =
+          live.content.querySelector<HTMLTemplateElement>("template#lf-source");
+        if (tpl) {
+          const holder = parsed.createElement("body");
+          holder.append(parsed.importNode(tpl.content, true));
+          for (const { name, value } of parsed.body.attributes)
+            holder.setAttribute(name, value);
+          parsed.body.replaceWith(holder);
+        }
         return parsed;
       }),
     ),
@@ -388,7 +347,7 @@ function reviseAttributes(
     for (const property of [...prior.style, ...next.style])
       if (!runtimeState.styles.has(property)) carried.removeProperty(property);
     const written = next.getAttribute("style")?.trim();
-    keeps(
+    setAttrIfChanged(
       target,
       "style",
       [carried.cssText, written].filter(Boolean).join(" ") || null,
@@ -401,7 +360,7 @@ function reviseAttributes(
     if (name === "class" || name === "style" || name.startsWith("data-lf-")) continue;
     if (runtimeState.attributes.has(name) || elsewhere.includes(name)) continue;
     const value = next.getAttribute(name);
-    if (value !== prior.getAttribute(name)) keeps(target, name, value);
+    if (value !== prior.getAttribute(name)) setAttrIfChanged(target, name, value);
   }
 }
 
@@ -420,7 +379,7 @@ function activateHead(
     const at = leaving.findIndex((held) => held.isEqualNode(node));
     if (at >= 0) return leaving.splice(at, 1)[0]!;
     const sheet = sheets.get(node);
-    keeps(sheet, "media", node.getAttribute("media"));
+    setAttrIfChanged(sheet, "media", node.getAttribute("media"));
     return sheet ?? document.importNode(node, true);
   });
   for (const node of leaving) node.remove();
@@ -1086,7 +1045,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 ["lang", "dir", HtmlHead.marker],
               );
               reviseAttributes(document.body, outgoing.source, source);
-              keeps(
+              setAttrIfChanged(
                 document.documentElement,
                 "data-lf-layout",
                 doc.documentElement.getAttribute("data-lf-layout"),

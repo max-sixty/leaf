@@ -2,7 +2,7 @@
    document's root (`document-root.ts`), test trees (`tests/runtime/mount-tree.mjs`), and
    agent thread messages (`records/thread/messages.ts`).
 
-   The source. Authored HTML (the captured SSR `<body>` on boot, or detached
+   The source. Authored HTML (`<template id="lf-source">` on boot, or detached
    `Element.setHTMLUnsafe` for revisions and messages) is walked into frozen
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
@@ -12,8 +12,8 @@
    draws it as a view member (`data-lf-view`).
 
    Element dispatch:
-   - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
-     `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
+   - Declared tag with a widget module (`upgrades(tag)`): delegated to `WidgetHost` via
+     `WidgetHostFeature` (`Feature.Service`), provided by the document's `widgetHostLayer`.
    - Declared tag with no module: ordinary element with declared marks.
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
      key scope of the question it stands for, read from the questions' state
@@ -49,24 +49,17 @@ import {
   Subscription,
   UiAtom,
 } from "/vendor/effect-ui.js";
-import { opensElsewhere } from "../base/links.js";
-import type { DrawnOccurrence } from "../base/ui-marks.js";
-import {
-  PAGE_PAINT_ATTRIBUTE,
-  RUNTIME_PROJECTED_ATTRIBUTE,
-} from "../base/page-paint.js";
+import type { RenderedOccurrence } from "../base/ui-marks.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { isShadowRoot } from "../shared/shadow-host.js";
 import { builtIn, treesUnder } from "../shared/shadow-tree.js";
 import { isExecutableScript } from "../shared/script-kind.js";
-import { DRAWING_TAGS } from "../shared/html-elements.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/work/source.js";
-import { blockAttributes, codeOf } from "./block-anchors.js";
+import { blockAttributes } from "./block-anchors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
   PAGE_OUTPUT_SCOPE,
   sealed,
@@ -76,16 +69,23 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
-import {
-  computeDeclaredMarks,
-  isOpaqueTag,
-  scrolls,
-  type MarkableElement,
-} from "./declared-marks.js";
 import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import { isFormula } from "../lib/formulas.js";
-import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import {
+  elementDrawKind,
+  mergeSourceAttrs,
+  SHADOW_MODE_RE,
+  usesFirstMarkup,
+  walkSourceTree,
+  type RawSourceElement,
+  type TransformContext,
+  type WalkAdapter,
+} from "./source-walk.js";
+import {
+  IconFeature,
+  WidgetHostFeature,
+  type RenderOverrides,
+} from "./widget-host-feature.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -99,7 +99,6 @@ export const SourceNodes = strictRef<readonly SourceNode[]>(
 );
 
 const NO_CHILDREN: readonly SourceNode[] = Object.freeze([]);
-const EMPTY_MARKS: Readonly<Record<string, string>> = Object.freeze({});
 
 const elementAttrs = (element: Element): Record<string, string> => {
   // `loading` comes first: WebKit fetches a lazy picture at once where a script writes
@@ -143,33 +142,13 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
   return Object.freeze(scripts);
 }
 
-const HTML_NS = "http://www.w3.org/1999/xhtml";
-
-/** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
- *  included: Effect UI creates its elements in their own namespace.
- *  A `<pre>` containing any declared widget walks its children normally so nested
- *  widgets stay live instead of inert markup. */
-const holdsMarkup = (
-  element: Element,
-  declarations?: Readonly<Record<string, WidgetDeclaration | undefined>>,
-): boolean => {
-  if (element.localName === "template") return true;
-  if (isFormula(element)) return true;
-  if (element.localName !== "pre") return false;
-  if (declarations) {
-    for (const descendant of element.querySelectorAll("*"))
-      if (Object.hasOwn(declarations, descendant.localName)) return false;
-  }
-  return true;
-};
-
 let keys = 0;
 /** A key no element has held. */
 export const freshKey = () => `~${++keys}`;
 
 /** The markup in `root` with every shadow root in it, its own included, written as the
  *  template that declares it, which `innerHTML` leaves out. */
-export const markupOf = (root: Element | ShadowRoot): string =>
+const markupOf = (root: Element | ShadowRoot): string =>
   root.getHTML({ shadowRoots: treesUnder(root).filter(isShadowRoot) });
 
 /** The child of `element` that declares its shadow root. */
@@ -177,7 +156,7 @@ const shadowTemplate = (element: Element) =>
   [...builtIn(element, "children")].find(
     (child): child is HTMLTemplateElement =>
       child.localName === "template" &&
-      /^(open|closed)$/i.test(child.getAttribute("shadowrootmode") ?? ""),
+      SHADOW_MODE_RE.test(child.getAttribute("shadowrootmode") ?? ""),
   );
 const declaredFlags = (template: HTMLTemplateElement) => ({
   delegatesFocus: template.hasAttribute("shadowrootdelegatesfocus"),
@@ -213,23 +192,58 @@ type WalkOptions = {
   readonly declarations?: Readonly<Record<string, WidgetDeclaration | undefined>>;
   readonly scope?: OutputScope;
   readonly keyOf?: (element: Element) => string;
-  readonly transformElement?: (element: Element, key: string) => SourceElement | null;
+  readonly transformElement?: (
+    element: Element,
+    key: string,
+    walkFragment: TransformContext<Node, Element>["walkFragment"],
+  ) => RawSourceElement | null;
 };
 
-type MutableSource = {
-  tag: string;
-  key: string;
-  attrs: Readonly<Record<string, string>>;
-  children: (MutableSource | string)[];
-  markup?: string | undefined;
-  shadow?: DeclaredShadowSpec | undefined;
-  opaque?: boolean | undefined;
-  ns?: string | undefined;
-  code?: true | undefined;
-  view?: true | undefined;
+const freezeMarked = (node: RawSourceElement, scope: OutputScope): SourceElement => {
+  const children: SourceNode[] = node.children.map((child) =>
+    typeof child === "string" ? child : freezeMarked(child, scope),
+  );
+  return sealed({
+    tag: node.tag,
+    key: node.key,
+    attrs: node.attrs,
+    ...(node.marks && { marks: node.marks }),
+    children: children.length ? sealed(children) : NO_CHILDREN,
+    ...(node.markup !== undefined && { markup: node.markup }),
+    ...(node.shadow && { shadow: node.shadow }),
+    ...(node.opaque && { opaque: true }),
+    ...(node.ns && { ns: node.ns }),
+    ...(node.code && { code: true }),
+    ...(node.view && { view: true }),
+    scope,
+    inReadonly: Boolean(node.inReadonly),
+  });
 };
 
-/** Walk DOM `nodes` (e.g. the captured SSR `<body>` or a detached
+const markupText = (tag: string, markup: string): string => {
+  const scratch = document.createElement(tag);
+  scratch.innerHTML = markup;
+  return scratch.textContent ?? "";
+};
+
+const domWalkAdapter = (): WalkAdapter<Node, Element> => ({
+  isText: (node) => node.nodeType === Node.TEXT_NODE,
+  textOf: (node) => (node as Text).data,
+  isElement: (node): node is Element => node.nodeType === Node.ELEMENT_NODE,
+  tagOf: (element) => element.localName,
+  attrsOf: elementAttrs,
+  namespaceOf: (element) => element.namespaceURI,
+  childNodesOf: (element) => element.childNodes,
+  innerMarkupOf: (element) => element.innerHTML,
+  opaqueMarkupOf: (element) => markupOf(element),
+  extractShadow,
+  compileMatcher: (selector) => (element) => element.matches(selector),
+  markupTextOf: markupText,
+  baseUrl: document.baseURI,
+  origin: location.origin,
+});
+
+/** Walk DOM `nodes` (e.g. `<template id="lf-source">.content` or a detached
  *  `setHTMLUnsafe` element) into immutable, marked `SourceNode[]`. */
 export function walkSource(
   root: ParentNode | Iterable<Node>,
@@ -238,162 +252,23 @@ export function walkSource(
   const declarations: Readonly<Record<string, WidgetDeclaration | undefined>> =
     options.declarations ?? Object.fromEntries(elementDeclarations());
   const scope = options.scope ?? PAGE_OUTPUT_SCOPE;
-  const surface = scope.kind;
   const keyOf = options.keyOf ?? freshKey;
   const transform = options.transformElement;
-
-  const walkElement = (element: Element): MutableSource | null => {
-    const attrs = Object.freeze(elementAttrs(element));
-    if (element.localName === "script" && isExecutableScript(attrs)) return null;
-    const ns =
-      element.namespaceURI && element.namespaceURI !== HTML_NS
-        ? element.namespaceURI
-        : undefined;
-    const key = keyOf(element);
-    if (transform) {
-      const transformed = transform(element, key);
-      if (transformed) {
-        return {
-          tag: transformed.tag,
-          key: transformed.key,
-          attrs: transformed.attrs,
-          children: transformed.children as MutableSource["children"],
-          markup: transformed.markup,
-        };
-      }
-    }
-    if (isOpaqueTag(element.localName, ns, declarations)) {
-      return {
-        tag: element.localName,
-        key,
-        attrs,
-        children: [],
-        markup: markupOf(element),
-        opaque: true,
-      };
-    }
-    const extractedShadow = extractShadow(element);
-    const code = !ns && element.localName === "pre" && codeOf(element) !== null;
-    if (holdsMarkup(element, declarations)) {
-      return {
-        tag: element.localName,
-        key,
-        attrs,
-        children: [],
-        markup: element.innerHTML,
-        ...(ns && { ns }),
-        ...(code && { code }),
-        ...(extractedShadow && { shadow: extractedShadow.shadow }),
-      };
-    }
-    const members = declarations[element.localName]?.views?.members;
-    const children: (MutableSource | string)[] = [];
-    for (const child of element.childNodes) {
-      if (child === extractedShadow?.consumedTemplate) continue;
-      if (child.nodeType === Node.TEXT_NODE) {
-        children.push((child as Text).data);
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        const mapped = walkElement(child as Element);
-        if (!mapped) continue;
-        if (members && (child as Element).matches(members)) mapped.view = true;
-        children.push(mapped);
-      }
-    }
-    return {
-      tag: element.localName,
-      key,
-      attrs,
-      children,
-      ...(ns && { ns }),
-      ...(code && { code }),
-      ...(extractedShadow && { shadow: extractedShadow.shadow }),
-    };
-  };
-
-  const iterable = Symbol.iterator in root ? root : root.childNodes;
-  const raw: (MutableSource | string)[] = [];
-  for (const node of iterable) {
-    if (node.nodeType === Node.TEXT_NODE) raw.push((node as Text).data);
-    else if (node.nodeType === Node.ELEMENT_NODE) {
-      const mapped = walkElement(node as Element);
-      if (mapped) raw.push(mapped);
-    }
-  }
-
-  const declaredMarks = computeDeclaredMarks(
-    raw as readonly (MarkableElement | string)[],
-    declarations,
-    surface,
+  const marked = walkSourceTree(
+    Symbol.iterator in root ? root : root.childNodes,
+    domWalkAdapter(),
+    {
+      declarations,
+      surface: scope.kind,
+      keyOf,
+      ...(transform && {
+        transformElement: (element, key, context) =>
+          transform(element, key, context.walkFragment),
+      }),
+    },
   );
-
-  // Stamp pane scroll marks and external links (`opensElsewhere`) onto
-  // `declaredMarks` in the same pass, then freeze bottom-up with `inReadonly` top-down.
-  // A link that leaves the page opens in a new tab where its author set no `target`,
-  // as a Markdown link does (records/page-markdown.js, `pageLinks`), so the page and
-  // the thread the reader followed it from stay open; the author's `target` outranks the
-  // mark (`mergeSourceAttrs`).
-  const freezeNode = (
-    node: MutableSource,
-    inReadonly: boolean,
-    paneBody: boolean,
-  ): SourceElement => {
-    const marks: Record<string, string> = {
-      ...(declaredMarks.get(node as MarkableElement) ?? {}),
-    };
-    // Any link that leaves the page opens in a new tab; only an HTML link takes the
-    // mark, as `markExternalLink`: an SVG `<a>` draws no `::after` mark, and one that
-    // shows no words takes none (`showsWords`).
-    if (
-      node.tag === "a" &&
-      Object.hasOwn(node.attrs, "href") &&
-      opensElsewhere(node.attrs.href!)
-    ) {
-      marks[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
-      if (!node.ns && showsWords(node)) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
-    }
-    const isPane = marks[kernelMarks["reading-role"].attribute] === "pane";
-    if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
-    if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
-    else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
-    const childReadonly =
-      inReadonly || Object.hasOwn(marks, kernelMarks.demo.attribute);
-    let foundPaneBody = false;
-    const frozenChildren: SourceNode[] = node.children.map((child) => {
-      if (typeof child === "string") return child;
-      let markBody = false;
-      if (
-        isPane &&
-        !foundPaneBody &&
-        child.tag !== "header" &&
-        child.tag !== "footer"
-      ) {
-        foundPaneBody = true;
-        markBody = true;
-      }
-      return freezeNode(child, childReadonly, markBody);
-    });
-    const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
-    return sealed({
-      tag: node.tag,
-      key: node.key,
-      attrs: node.attrs,
-      ...(frozenMarks && { marks: frozenMarks }),
-      children: frozenChildren.length ? sealed(frozenChildren) : NO_CHILDREN,
-      ...(node.markup !== undefined && { markup: node.markup }),
-      ...(node.shadow && { shadow: node.shadow }),
-      ...(node.opaque && { opaque: true }),
-      ...(node.ns && { ns: node.ns }),
-      ...(node.code && { code: true }),
-      ...(node.view && { view: true }),
-      scope,
-      inReadonly,
-    });
-  };
-
   return sealed(
-    raw.map((node) =>
-      typeof node === "string" ? node : freezeNode(node, false, false),
-    ),
+    marked.map((node) => (typeof node === "string" ? node : freezeMarked(node, scope))),
   );
 }
 
@@ -417,23 +292,9 @@ export function sourceDataBody(node: SourceElement): string | null {
 export function sourceText(node: SourceNode): string {
   if (typeof node === "string") return node;
   if (node.tag === "template") return "";
-  if (node.markup !== undefined) {
-    const scratch = document.createElement(node.tag);
-    scratch.innerHTML = node.markup;
-    return scratch.textContent ?? "";
-  }
+  if (node.markup !== undefined) return markupText(node.tag, node.markup);
   return node.children.map(sourceText).join("");
 }
-
-/** Whether a `SourceNode` shows words outside its drawings, as a link's external mark
- *  asks (base/links.ts). */
-const showsWords = (node: SourceNode): boolean =>
-  typeof node === "string"
-    ? /\S/.test(node)
-    : !DRAWING_TAGS.includes(node.tag) &&
-      (node.markup === undefined
-        ? node.children.some(showsWords)
-        : /\S/.test(sourceText(node)));
 
 // ---------- Flush hooks ----------
 
@@ -598,24 +459,6 @@ const OpaqueMount = Mount.make(
 
 // ---------- Drawing ----------
 
-export const mergeSourceAttrs = (
-  node: SourceElement,
-  overrideAttrs?: DrawOverrides["attrs"],
-): Record<string, string> => {
-  const merged: Record<string, string> = {
-    ...(node.marks ?? EMPTY_MARKS),
-    ...(node.view && { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" }),
-    ...node.attrs,
-  };
-  if (overrideAttrs) {
-    for (const [name, value] of Object.entries(overrideAttrs)) {
-      if (value === false || value === null || value === undefined) delete merged[name];
-      else merged[name] = value === true ? "" : value;
-    }
-  }
-  return merged;
-};
-
 /** The markup an element holds whole, drawn as elements (omitting top-level declarative
  *  shadow templates already attached to an opaque host by the HTML parser). */
 const drawMarkup = (
@@ -637,7 +480,7 @@ const drawMarkup = (
         skipShadowTemplate &&
         top &&
         node.localName === "template" &&
-        /^(open|closed)$/i.test(attrs.shadowrootmode ?? "")
+        SHADOW_MODE_RE.test(attrs.shadowrootmode ?? "")
       )
         return [];
       const element = h.el(node.localName).attrs(attrs);
@@ -663,11 +506,11 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`WidgetHostFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
-  | SeatFeature
+  | WidgetHostFeature
   | IconFeature
   | Component.Headless.Requirements<
       typeof AskingGroup | typeof FirstMarkup | typeof ReadingRegions
@@ -684,24 +527,24 @@ export type AuthoredRequirements =
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
  *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
  *  coalesces with adjacent generated strings. */
-export function drawSource<Msg>(
+export function renderSource<Msg>(
   h: Html.H<Msg>,
   target: readonly SourceNode[],
 ): View.Children<Msg, AuthoredRequirements>;
-export function drawSource<Msg, const C = never>(
+export function renderSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceElement,
-  overrides?: DrawOverrides & { readonly children?: C },
+  overrides?: RenderOverrides & { readonly children?: C },
 ): View.Content<Msg, AuthoredRequirements | View.Requirements<C>>;
-export function drawSource<Msg, const C = never>(
+export function renderSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceNode,
-  overrides?: DrawOverrides & { readonly children?: C },
+  overrides?: RenderOverrides & { readonly children?: C },
 ): View.Content<Msg, AuthoredRequirements | View.Requirements<C>> | string;
-export function drawSource<Msg>(
+export function renderSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode | readonly SourceNode[],
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown {
   const at = h as Html.H<never>;
   if (typeof target === "string") return drawText(at, target);
@@ -723,7 +566,7 @@ export const drawNodes = <Msg>(
 
 /** The element a view draws for `node`, associated with it in the commit that draws it:
  *  the one association of each drawn occurrence with its Source, which `drawnFrom`,
- *  `isWidgetHost` and `standInsFor` read (base/ui-marks.js). Each element
+ *  `isWidgetTag` and `standInsFor` read (base/ui-marks.js). Each element
  *  `drawPlainElement` draws takes it, and a widget's `<tag>` takes it from its seat,
  *  with the data the widget draws from and its module's `standIn` (`widget`). The
  *  renderer writes it with the element and again on every patch, so the element a
@@ -731,21 +574,22 @@ export const drawNodes = <Msg>(
 export const withSource = <E extends View.ElementBuilder<any, any, any, any, any>>(
   element: E,
   source: SourceElement,
-  widget?: DrawnOccurrence["widget"],
-): E => element.prop("lfDrawn", { source, widget } satisfies DrawnOccurrence);
+  widget?: RenderedOccurrence["widget"],
+): E => element.prop("lfDrawn", { source, widget } satisfies RenderedOccurrence);
 
 const drawResolved = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  kind: "widget-host" | "icon" | "plain",
+  overrides?: RenderOverrides,
 ): unknown => {
-  if (!node.opaque && upgrades(node.tag))
-    return SeatFeature.render(h, {
+  if (kind === "widget-host")
+    return WidgetHostFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
     });
-  if (!node.opaque && node.tag === "lf-icon")
+  if (kind === "icon")
     return IconFeature.render(h, {
       key: node.key,
       props: { node, overrides },
@@ -757,25 +601,25 @@ const drawResolved = (
 const drawElement = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown => {
   const attrs = mergeSourceAttrs(node, overrides?.attrs);
-  const group =
-    attrs[kernelMarks["reading-role"]!.attribute] === "group" ? attrs.id : undefined;
-  return group
+  const { isGroup, kind } = elementDrawKind(node, attrs, upgrades(node.tag));
+  return isGroup
     ? AskingGroup(h, {
         key: node.key,
-        props: { id: group },
+        props: { id: attrs.id! },
         view: ({ asked }) =>
           drawResolved(
             h,
             node,
+            kind,
             asked
               ? { ...overrides, attrs: { ...overrides?.attrs, [KEY_SCOPE]: asked } }
               : overrides,
           ) as never,
       })
-    : drawResolved(h, node, overrides);
+    : drawResolved(h, node, kind, overrides);
 };
 
 // The question a group the author declares round a widget stands for, by the group's
@@ -815,7 +659,7 @@ const AskingGroup = Html.component({
 const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ) =>
   drawAttributed(
     h,
@@ -851,7 +695,7 @@ const drawAttributed = (
   h: Html.H<never>,
   node: SourceElement,
   attrs: Readonly<Record<string, string>>,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
@@ -866,10 +710,10 @@ const drawAttributed = (
       .attrs(attrs),
     node,
   );
-  if (markup !== undefined && !node.shadow && node.tag !== "template")
+  if (usesFirstMarkup(node, overrides?.children !== undefined))
     return FirstMarkup(h, {
       key: node.key,
-      props: { markup },
+      props: { markup: markup! },
       view: ({ first }) =>
         ReadingRegions(h, {
           key: node.key,
@@ -878,7 +722,9 @@ const drawAttributed = (
             return (
               region === undefined ? block : regions.region(block, region)
             ).onMount(
-              (node.opaque ? OpaqueMount({ markup }) : CodeBlock({ markup })) as never,
+              (node.opaque
+                ? OpaqueMount({ markup: markup! })
+                : CodeBlock({ markup: markup! })) as never,
             ) as never;
           },
         }) as never,

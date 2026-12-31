@@ -20,7 +20,7 @@
      `ink`, `positive` or `negative`) and shows its state on a disc behind the glyph
      rather than a chip, as a text box's Send and Dictate and a thread's Resolve and
      Reopen do. One seated inside a
-     page-owned box (`data-lf-seated`), as the icon is inside
+     page-owned box (`data-lf-anchored`), as the icon is inside
      `<lf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.
    - `word`: a press that says what it does in words, quiet as a symbol is. A toggle

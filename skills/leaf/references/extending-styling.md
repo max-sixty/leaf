@@ -27,7 +27,7 @@ components, state, data, and keyboard commands.
   box that only scrolls sideways takes `name: ""`, which fades its cut edges. To adjust
   that fade, set `data-lf-scroll-fade="end"` (no fade over a sticky start column) or
   `"soft"` (wider partial fade for drawings). For an
-  authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `drawSource`. Where
+  authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `renderSource`. Where
   the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
   so that the page scrolls on from the box's edge.
 - **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.
@@ -45,7 +45,7 @@ components, state, data, and keyboard commands.
     --lf-head-inset: 0px;
     z-index: 1;
     block-size: 2.5rem;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   lf-x > .body {
     --lf-top: calc(var(--top-outer) + 2.5rem);
@@ -78,7 +78,7 @@ A theme sets role tokens on `:root`, and Leaf derives others from them, such as
 with `--lf-accent` for links and what is current, and `--lf-ok` for what is the user's:
 what they picked, what waits on them, and the focus ring. Write each colour as
 `light-dark(…)` where the theme has a dark version. `body` needs
-`background: var(--lf-ground)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
+`background: var(--lf-surface)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
 `--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
 quotations unless the page lists `reading` or `ui` first (copy from
 `packages/reading/theme.css`).
@@ -106,8 +106,8 @@ theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope
 controls and messages, and on what the author wrote inside a widget. In a widget's rule,
 name the widget's tag and its own parts, or it restyles what the author wrote there.
 
-- A box with a ground of its own sets `--lf-ground` to that colour, so that Leaf's
-  controls in it match.
+- A box with a background of its own sets `--lf-surface` to that colour, so that
+  Leaf's controls in it match.
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
   part of yours stands above it, so drop that one yourself.

@@ -6,13 +6,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.js";
+import {
+  Motion,
+  MotionKept,
+  MotionMessage,
+} from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {
   id: "study",
@@ -20,27 +24,35 @@ const props = {
 };
 
 /** @param {number} time @param {number} rate */
-const keptClock = (time, rate) =>
-  Kept.set({ id: "study", name: "clock", scope: undefined }, { time, rate });
+const keptClock = (time, rate) => MotionKept.set(props, { time, rate });
 
-/** Expect and settle the `Kept.set` command recording `{ time, rate }` at rest. */
+/** Expect and settle the `MotionKept.set` command recording `{ time, rate }` at rest. */
 const expectKept = (s, time, rate) => {
   const cmd = keptClock(time, rate);
   s.expectExact(cmd).resolve(cmd, Component.noop);
 };
 
-/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, kept?: Record<string, unknown> }} [options] */
-const story = (steps, { subscribed = true, ...given } = {}) =>
-  Effect.gen(function* () {
-    const s = yield* Story.make(Motion, { ...props, ...given });
-    if (subscribed) {
-      s.send(
-        MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
-      ).expectNone();
-    }
-    steps(s);
-    s.expectNone();
-  }).pipe(Effect.scoped, Effect.runSync);
+/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, initialClock?: { time: number, rate: number }, id?: string, attrs?: Record<string, string> }} [options] */
+const story = (steps, { subscribed = true, initialClock, ...given } = {}) => {
+  const fullProps = { ...props, ...given };
+  if (initialClock !== undefined)
+    documentRuntime.registry.set(MotionKept.family(fullProps), initialClock);
+  try {
+    return Effect.gen(function* () {
+      const s = yield* Story.make(Motion, fullProps);
+      if (subscribed) {
+        s.send(
+          MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
+        ).expectNone();
+      }
+      steps(s);
+      s.expectNone();
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    if (initialClock !== undefined)
+      documentRuntime.registry.set(MotionKept.family(fullProps), undefined);
+  }
+};
 
 test("the study starts paused where the tab kept it", () => {
   story(
@@ -49,12 +61,20 @@ test("the study starts paused where the tab kept it", () => {
         [s.model.time, s.model.rate, s.model.playing],
         [250, 0.5, false],
       ),
-    { kept: { clock: { time: 250, rate: 0.5 } } },
+    { initialClock: { time: 250, rate: 0.5 } },
   );
   // A clock the tab kept in another form starts the study at its beginning.
-  story((s) => assert.deepEqual([s.model.time, s.model.rate], [0, 1]), {
-    kept: { clock: "250" },
-  });
+  const staleKey = JSON.stringify(["stale-motion", "kept", "clock"]);
+  sessionStorage.setItem(staleKey, JSON.stringify("250"));
+  try {
+    documentRuntime.registry.refresh(MotionKept.family({ id: "stale-motion" }));
+    story((s) => assert.deepEqual([s.model.time, s.model.rate], [0, 1]), {
+      id: "stale-motion",
+    });
+  } finally {
+    sessionStorage.removeItem(staleKey);
+    documentRuntime.registry.refresh(MotionKept.family({ id: "stale-motion" }));
+  }
 });
 
 test("Play runs the clock on animation frames at the chosen speed, to rest at the end", () =>
@@ -251,7 +271,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
     {
       attrs: { id: "study", label: "A study" },
       subscribed: false,
-      kept: { clock: { time: 4000, rate: 1 } },
+      initialClock: { time: 4000, rate: 1 },
     },
   );
   // Once all videos have reported and the longest is shorter than the restored time, clamp then.
@@ -269,7 +289,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
     {
       attrs: { id: "study", label: "A study" },
       subscribed: false,
-      kept: { clock: { time: 4000, rate: 1 } },
+      initialClock: { time: 4000, rate: 1 },
     },
   );
 
@@ -313,4 +333,134 @@ test("shorter video metadata arriving before a longer video preserves restored t
     tree.close();
     container.remove();
   }
+});
+
+test("Story.explore: Motion clock bounds, reduced motion, video precedence, failure stops, and Kept invariants", () => {
+  const keptCmd = { name: MotionKept.set(props, { time: 0, rate: 1 }).name };
+  const failCmd = { name: "MotionReportDrawFailure" };
+  const explored = Story.explore(Motion, props, {
+    messages: [
+      MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
+      MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }),
+      MotionMessage.FoundVideos({ any: false, duration: 0, complete: true }),
+      MotionMessage.ClickedPlay(),
+      MotionMessage.RequestedPlay(),
+      MotionMessage.TickedFrame({ delta: 400 }),
+      MotionMessage.ReadVideos({ time: 600, ended: false }),
+      MotionMessage.ReadVideos({ time: 1200, ended: true }),
+      MotionMessage.Sought({ time: 1500 }),
+      MotionMessage.Sought({ time: -50 }),
+      MotionMessage.ChoseRate({ rate: 0.5 }),
+      MotionMessage.Interrupted(),
+      MotionMessage.FailedPlayback(),
+      MotionMessage.FailedDraw({ message: "frame broke" }),
+      MotionMessage.Drew(),
+      MotionMessage.ChangedMotion({ reduced: true }),
+      MotionMessage.ChangedMotion({ reduced: false }),
+    ],
+    commands: [
+      [keptCmd, { success: () => [Component.noop] }],
+      [failCmd, { success: () => [Component.noop] }],
+    ],
+    transition: ({ before, message, after }) => {
+      // Video clock owns time while videos stand; animation frames never advance it.
+      if (message._tag === "TickedFrame" && before.videos) {
+        assert.equal(after.time, before.time);
+        assert.equal(after.playing, before.playing);
+      }
+      // Seeking always pauses and clears any playback failure.
+      if (message._tag === "Sought") {
+        assert.equal(after.playing, false);
+        assert.equal(after.failure, null);
+      }
+      // Interrupted, FailedPlayback, and FailedDraw always stop playback.
+      if (
+        message._tag === "Interrupted" ||
+        message._tag === "FailedPlayback" ||
+        message._tag === "FailedDraw"
+      ) {
+        assert.equal(after.playing, false);
+      }
+      // Nothing playable can start playback.
+      if (
+        (message._tag === "ClickedPlay" || message._tag === "RequestedPlay") &&
+        !before.videos &&
+        !before.subscribers
+      ) {
+        assert.equal(after.playing, false, "nothing playable cannot start playback");
+      }
+      // Reduced motion never leaves playback running.
+      if (message._tag === "ChangedMotion" && message.reduced && before.playing) {
+        assert.equal(after.playing, false);
+        assert.equal(after.time, 1000);
+      }
+    },
+    invariant: ({ model, pending }) => {
+      assert.ok(
+        model.time >= 0 && model.time <= 1000,
+        `time ${model.time} stays within [0, 1000]`,
+      );
+      if (model.reduced) {
+        assert.equal(model.playing, false, "reduced motion never plays");
+      }
+      if (model.failure !== null) {
+        assert.equal(model.playing, false, "playback failure stops playback");
+      }
+      for (const { command } of pending) {
+        if (command.name !== keptCmd.name) continue;
+        assert.ok(
+          command.args.value.time >= 0 && command.args.value.time <= 1000,
+          "MotionKept clock time stays within [0, 1000]",
+        );
+        assert.ok(
+          [1, 0.5, 0.25].includes(command.args.value.rate),
+          "MotionKept clock rate is valid",
+        );
+      }
+    },
+    depth: 3,
+    states: 15_000,
+  });
+  assert.ok(explored.states > 200, `explored ${explored.states} motion states`);
+
+  // Omitted explicit duration: partial video metadata never prematurely clamps restored time.
+  const partialProps = {
+    id: "study",
+    attrs: { id: "study", label: "Deferred duration" },
+  };
+  documentRuntime.registry.set(MotionKept.family(partialProps), {
+    time: 4000,
+    rate: 1,
+  });
+  let partial;
+  try {
+    partial = Story.explore(Motion, partialProps, {
+      messages: [
+        MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }),
+        MotionMessage.FoundVideos({ any: true, duration: 3000, complete: true }),
+        MotionMessage.FoundVideos({ any: true, duration: 5000, complete: true }),
+      ],
+      commands: [[keptCmd, { success: () => [Component.noop] }]],
+      transition: ({ before, message, after }) => {
+        if (message._tag === "FoundVideos" && !message.complete) {
+          assert.equal(
+            after.time,
+            before.time,
+            "incomplete video metadata never clamps restored time",
+          );
+        }
+        if (
+          message._tag === "FoundVideos" &&
+          message.complete &&
+          message.duration > 0
+        ) {
+          assert.ok(after.time <= message.duration);
+        }
+      },
+      depth: 3,
+    });
+  } finally {
+    documentRuntime.registry.set(MotionKept.family(partialProps), undefined);
+  }
+  assert.equal(partial.closed, true);
 });

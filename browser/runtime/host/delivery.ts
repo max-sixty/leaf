@@ -27,7 +27,7 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { runtimeAtoms } from "../state/context.js";
 import { applicationState, sendingAtom } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";

@@ -40,7 +40,7 @@
       }
       .revision-pair figcaption {
         margin-block-start: var(--lf-sp-2);
-        font: var(--lf-t-5) / 1.5 var(--lf-sans);
+        font: var(--lf-text-sm) / 1.5 var(--lf-sans);
         color: var(--lf-muted);
       }
       .revision-pair figcaption strong {
@@ -7404,10 +7404,10 @@ flowchart LR
                   component issues <code>RecordAction</code>.
                 </p>
                 <lf-code id="verdict-module">
-                  <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+                  <pre><code class="language-js">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -7438,12 +7438,12 @@ const Verdict = Html.component({
               verb: "decide",
               detail: { value },
               summary: label,
-            }).pipe(Command.asNoop),
+            }),
           ),
   },
   view: (h) =&gt; {
     const decide = h.props.state?.decide;
-    return drawRoot(h, (root) =&gt;
+    return renderHost(h, (root) =&gt;
       root.children(
         CHOICES.map(([value, label]) =&gt; {
           const pressed = decide?.value === value;
@@ -7474,7 +7474,7 @@ export default defineWidget("lf-verdict", Verdict);
                     package on the page share.</lf-note
                   >
                   <lf-note at="2"
-                    ><code>defineWidget</code>, <code>drawRoot</code> and
+                    ><code>defineWidget</code>, <code>renderHost</code> and
                     <code>widgetProps</code> are Leaf’s, and so is
                     <code>RecordAction</code>, one of the Commands Leaf’s services carry
                     out. <code>effect-widget.js</code> exports all four.</lf-note
@@ -7536,9 +7536,10 @@ export default defineWidget("lf-verdict", Verdict);
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
-                    server holds. The Command ends with what became of the action, which
-                    a component that draws from <code>state</code> doesn’t need, so
-                    <code>Command.asNoop</code> drops it.</lf-note
+                    server holds. <code>RecordAction.make</code> reports nothing back,
+                    since a component that draws from <code>state</code> needs no reply;
+                    use <code>RecordAction.withAdmission</code> when it must react to a
+                    refusal.</lf-note
                   >
                   <lf-note at="39"
                     >The view draws from the props each time they change.
@@ -7547,7 +7548,7 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>?.</code> and draws no answer.</lf-note
                   >
                   <lf-note at="40"
-                    ><code>drawRoot</code> draws the widget’s own element,
+                    ><code>renderHost</code> draws the widget’s own element,
                     <code>lf-verdict</code>, with the attributes Leaf computes for it,
                     the author’s among them. The view adds the buttons as its children,
                     so the stylesheet’s rule on <code>lf-verdict</code> spaces

@@ -9,6 +9,7 @@ import { byUser } from "./user-event.mjs";
 
 import {
   AtomRegistry,
+  BrowserHost,
   Context,
   Effect,
   Exit,
@@ -16,9 +17,10 @@ import {
   Scope,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { getService } from "/runtime/base/document-context.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { ANNOUNCE } from "/runtime/lib/widget-events.js";
 import {
+  LiveRegion,
   NOTICE_MS,
   Notifications,
   announcementAtom,
@@ -26,20 +28,19 @@ import {
   gestureAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 // Words of the user's own the seat gives way to while they stand, as Go-to's.
 const usersWords = createStateAtom(false);
 const noticeTest = (name, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      usersWords.set(false);
-      yield* provideDocumentTestLayer(
-        Notifications.layer((get) => get(usersWords.atom)),
-      );
-      const notifications = getService(Notifications);
-      yield* body(notifications, t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        usersWords.set(false);
+        yield* body(yield* Notifications, t);
+      }),
+    { layer: Notifications.layer((get) => get(usersWords.atom)) },
   );
 
 const press = {
@@ -480,5 +481,49 @@ noticeTest(
       announce("Same update");
       yield* TestClock.adjust(30);
       assert.deepEqual(spoken, ["Same update", "Same update"]);
+    }),
+);
+
+noticeTest(
+  "overlapping identical ANNOUNCE events render distinct live-region texts without moving focus",
+  (_notifications, t) =>
+    Effect.gen(function* () {
+      const host = document.createElement("div");
+      const btn = document.createElement("button");
+      btn.textContent = "Keep focus";
+      document.body.append(host, btn);
+      btn.focus();
+      t.after(() => {
+        host.remove();
+        btn.remove();
+      });
+
+      yield* Effect.forkScoped(
+        Layer.launch(BrowserHost.mount(LiveRegion, {}, host)).pipe(
+          Effect.provide(documentRuntime.layer),
+        ),
+      );
+      yield* Effect.yieldNow;
+      const region = host.querySelector(".lf-live");
+      assert.ok(region);
+
+      // Two identical `lf-announce` events overlapping in flight render distinct text
+      // (`"Same update"` then `"Same update\u00a0"`) on the same node without moving focus.
+      window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: "Same update" }));
+      yield* TestClock.adjust(10);
+      window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: "Same update" }));
+
+      yield* TestClock.adjust(20);
+      yield* Effect.yieldNow;
+      const firstText = region.textContent;
+      assert.equal(firstText, "Same update");
+
+      yield* TestClock.adjust(10);
+      yield* Effect.yieldNow;
+      const secondText = region.textContent;
+      assert.equal(secondText, "Same update\u00a0");
+      assert.notEqual(secondText, firstText);
+      assert.equal(host.querySelector(".lf-live"), region);
+      assert.equal(document.activeElement, btn);
     }),
 );

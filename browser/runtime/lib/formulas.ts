@@ -9,19 +9,15 @@
    sheet stands in each formula's shadow root while its `@font-face` rules go into the
    document (Chromium reads font faces only from the document). Temml loads lazily on the
    first formula, so pages with no math pay zero bytes. */
+import { FORMULA_CLASS, hasFormulaClass } from "../shared/html-elements.js";
 import { inBaseLayer } from "./base-layer.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 import type Temml from "/vendor/temml.esm.js";
 
-/** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
-export const FORMULA_CLASS = "language-math";
+export { FORMULA_CLASS, hasFormulaClass };
 // Runtime attribute painted onto a typeset formula's `<code>` (`inline` or `display`;
 // registered in `base/page-paint.ts`, which stays import-free for Node build checks).
 const FORMULA_PAINT = "data-lf-formula";
-
-/** Whether `className` carries the `language-math` token. */
-export const hasFormulaClass = (className: string | null | undefined): boolean =>
-  Boolean(className && className.split(/\s+/).includes(FORMULA_CLASS));
 
 /** Whether `element` is a canonical LaTeX formula (`<code class="language-math">`). */
 export const isFormula = (element: Element): boolean =>
@@ -155,12 +151,12 @@ export function typesetFormula(
   if (!host) {
     if (code.hasAttribute(FORMULA_PAINT)) {
       code.replaceChildren(...formulaWords(code));
-      keeps(code, FORMULA_PAINT, null);
+      setAttrIfChanged(code, FORMULA_PAINT, null);
     }
     return;
   }
   host.append(...formulaWords(code));
   code.replaceChildren(host);
   typeset.set(host, host.textContent ?? "");
-  keeps(code, FORMULA_PAINT, display ? "display" : "inline");
+  setAttrIfChanged(code, FORMULA_PAINT, display ? "display" : "inline");
 }

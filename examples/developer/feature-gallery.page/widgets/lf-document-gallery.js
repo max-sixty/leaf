@@ -1,12 +1,7 @@
 // Hold a document as the `document` output; the reader that names this element owns
 // its views.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  drawRoot,
-  WidgetOutput,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, Leaf, widgetProps } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({ Updated: {} });
 
@@ -16,11 +11,13 @@ export const DocumentGallery = Html.component({
   model: Schema.Struct({ edition: Schema.Number }),
   message: Message,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
       report: ({ edition }) => ({
-        document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
+        outputs: {
+          document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
+        },
       }),
     },
   },
@@ -30,7 +27,7 @@ export const DocumentGallery = Html.component({
     Updated: ($) => $.evolve({ edition: $.model.edition + 1 }),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .attr("type", "button")

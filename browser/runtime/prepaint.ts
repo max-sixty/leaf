@@ -75,12 +75,38 @@
   // record holds (records/history.js), which the reload that starts the page would
   // otherwise put them back to, so the entry drops it, and what the page passes on
   // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
-  // Delivery renders the body directly into `<body>` via SSR while executable scripts
-  // wait in `<template id="lf-scripts">`. A page that starts writes its own checkpoint
-  // as it leaves. Firefox can send an arriving sandboxed window an inaccessible foreign
-  // wheel object, which is not this realm's Event.
+  // Delivery renders the body directly into `<body>` via SSR while the authored source
+  // and executable scripts wait in `#lf-source`, so the reader can scroll, click, select
+  // or type before modules arrive. Count those trusted inputs and record changed fields
+  // and toggled disclosures here until `userInputsLayer` and `UserInputs.layer` take
+  // them over (`dom/user-inputs.ts`). A page that starts writes its own checkpoint as it
+  // leaves. Firefox can send an arriving sandboxed window an inaccessible foreign wheel
+  // object, which is not this realm's Event.
+  const preboot = {
+    counting: true,
+    count: 0,
+    recording: true,
+    changed: [] as Element[],
+  };
+  window.lfPrebootInputs = {
+    takeCount() {
+      preboot.counting = false;
+      const { count } = preboot;
+      preboot.count = 0;
+      return count;
+    },
+    takeChanged() {
+      preboot.recording = false;
+      for (const type of ["beforeinput", "input", "click"])
+        window.removeEventListener(type, recordChanged, { capture: true });
+      const { changed } = preboot;
+      preboot.changed = [];
+      return changed;
+    },
+  };
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
+    if (preboot.counting && event.isTrusted) preboot.count++;
     if (event.type !== "wheel") stayed();
     if (
       document.readyState !== "loading" &&
@@ -92,6 +118,21 @@
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
     window.addEventListener(type, heard, { capture: true, passive: true });
+  const recordChanged = (event: Event) => {
+    if (!preboot.recording || !(event instanceof Event) || !event.isTrusted) return;
+    if (event.type === "beforeinput" || event.type === "input") {
+      const [target] = event.composedPath();
+      if (target instanceof Element) preboot.changed.push(target);
+      return;
+    }
+    const summary = event
+      .composedPath()
+      .find((node) => node instanceof HTMLElement && node.localName === "summary");
+    const details = summary instanceof HTMLElement ? summary.parentElement : null;
+    if (details instanceof HTMLDetailsElement) preboot.changed.push(details);
+  };
+  for (const type of ["beforeinput", "input", "click"])
+    window.addEventListener(type, recordChanged, { capture: true, passive: true });
 
   // Whether the runtime could not start, named on the root (`data-lf-startup-error`)
   // for whatever reports it. A fault is `incomplete` where something the page needs
@@ -114,7 +155,7 @@
   //
   // A page that can't start takes no typing or choices, and sends no form, until a load
   // starts it, since none would reach the page that does; its links, disclosures and
-  // selection still work. One that has started keeps its own words (records/carry.js).
+  // selection still work. One that has started keeps its own words (records/form-preservation.js).
   const lock = (scope: ParentNode) => {
     for (const field of scope.querySelectorAll("input, textarea, select, form button"))
       field.toggleAttribute("disabled", true);

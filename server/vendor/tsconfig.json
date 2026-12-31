@@ -22,6 +22,9 @@
       "amaro": [
         "./amaro.js"
       ],
+      "css-select": [
+        "./effect.js"
+      ],
       "diff": [
         "./effect.js"
       ],

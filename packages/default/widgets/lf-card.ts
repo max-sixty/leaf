@@ -1,6 +1,6 @@
 /* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
    where a phone shows them, the buttons that move it to another column. The card draws
-   its own `<lf-card>`, and the author's words in it via `drawSource`, between the grip
+   its own `<lf-card>`, and the author's words in it via `renderSource`, between the grip
    (before) and the phone move buttons (after).
 
    The enclosing `lf-board` wraps each card in a `BoardCardShare` scope that hands the
@@ -30,9 +30,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnRow,
-  drawRoot,
-  drawSource,
+  type RenderedRow,
+  renderHost,
+  renderSource,
   InputReading,
   type SourceNode,
   widgetProps,
@@ -152,7 +152,7 @@ const ResolveArrow = Command.make(
 const standing = HtmlCommand.focus(Grip, noop, { preventScroll: true });
 const shown = HtmlCommand.scrollIntoView(CardRoot, noop, { block: "nearest" });
 
-const gripRows = (face: CardFace): readonly DrawnRow<CardMsg>[] => {
+const gripRows = (face: CardFace): readonly RenderedRow<CardMsg>[] => {
   const back = ListNavigation.arrowKeys("horizontal", face.rtl).previous;
   const columnTitle = (binding: string) =>
     `Move it to the ${binding === back ? "previous" : "next"} column`;
@@ -211,17 +211,17 @@ const words = (
     (node) => typeof node !== "string" && node.tag === "strong",
   );
   if (!question || !title || typeof title === "string" || holdsLink(title))
-    return drawSource(h, children);
+    return renderSource(h, children);
   return children.map((node) =>
     node === title
-      ? drawSource(h, title, {
+      ? renderSource(h, title, {
           children: placeLink(
             h,
-            h.a.attr("href", `#${question}`).children(drawSource(h, title.children)),
+            h.a.attr("href", `#${question}`).children(renderSource(h, title.children)),
             "question",
           ),
         })
-      : drawSource(h, node),
+      : renderSource(h, node),
   );
 };
 
@@ -277,7 +277,7 @@ export const Card = Html.component({
   },
   view: (h) => {
     const face = h.reads.face ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.ref(CardRoot).children(
         face
           ? withKeys(h, { title: "On a card grip", rows: gripRows(face) }, (keys) =>
@@ -302,7 +302,7 @@ export const Card = Html.component({
                     .attr("part", "grip")
                     // A revision that rewrites any card replaces the board, and a
                     // user on this grip is on the same card's grip in the
-                    // replacement (records/carry.js).
+                    // replacement (records/form-preservation.js).
                     .attr("data-lf-carry", "grip")
                     .attr("aria-description", face.movable ? GRAB : undefined)
                     .attr("aria-disabled", face.movable ? "false" : "true")

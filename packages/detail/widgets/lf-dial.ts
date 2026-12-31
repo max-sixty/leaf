@@ -3,6 +3,4 @@ import { Dial } from "./dial.js";
 
 export { Dial } from "./dial.js";
 
-export default defineWidget("lf-dial", Dial, {
-  kept: ["depth", "openGaps"],
-});
+export default defineWidget("lf-dial", Dial);

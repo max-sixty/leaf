@@ -5,14 +5,14 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { statusSvg, stepStatus } from "/runtime/lib/status-mark.js";
 import {
-  drawInline,
+  renderInline,
   inlineText,
   joinInline,
   quotedInline,
@@ -155,7 +155,7 @@ export const WorkPlan = Html.component({
     Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { phase, groups, agent } = h.reads.work;
       const body = root.attr("role", "region").attr("aria-label", "Plan");
       if (!groups.length)
@@ -170,7 +170,7 @@ export const WorkPlan = Html.component({
         );
       const heading = (title: Inline, step?: Step, note?: Inline | null) =>
         h.div.class("lf-plan-heading").children(
-          h.span.class("lf-plan-goal").children(drawInline(h, title)),
+          h.span.class("lf-plan-goal").children(renderInline(h, title)),
           step?.total
             ? h.span.class("lf-plan-count").children(
                 h.span
@@ -189,7 +189,9 @@ export const WorkPlan = Html.component({
               )
             : null,
           note
-            ? h.span.class("lf-plan-detail lf-plan-note").children(drawInline(h, note))
+            ? h.span
+                .class("lf-plan-detail lf-plan-note")
+                .children(renderInline(h, note))
             : null,
         );
       const show = (line: (typeof groups)[number]["lines"][number]) => {
@@ -212,7 +214,7 @@ export const WorkPlan = Html.component({
                 .children(
                   progress && h.bdi.children(progress),
                   progress && detail ? " · " : null,
-                  drawInline(h, detail),
+                  renderInline(h, detail),
                 )
             : null;
         const element = act
@@ -228,7 +230,7 @@ export const WorkPlan = Html.component({
             .attr("aria-hidden", "true")
             .children(statusSvg(h, standing)),
           h.span.class("lf-plan-body").children(
-            h.span.class("lf-plan-title").children(drawInline(h, title)),
+            h.span.class("lf-plan-title").children(renderInline(h, title)),
             next
               ? h.span.class("lf-plan-transfer").children(
                   preview,

@@ -4,7 +4,7 @@
    source the root has drawn as each draw commits (`SourceDrawn`), and running
    authored scripts into `<head>` once the page it drew stands.
 
-   Walks the captured SSR `<body>` or detached revision HTML into immutable
+   Walks `<template id="lf-source">.content` or detached revision HTML into immutable
    `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
    `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
@@ -16,6 +16,7 @@ import {
   walkSource,
   type ExtractedScript,
 } from "../readings/authored-tree.js";
+import type { RawSourceElement, TransformContext } from "../readings/source-walk.js";
 import { inSample } from "../base/sample-port.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import {
@@ -24,8 +25,6 @@ import {
   pageScriptsRan,
   pageSourceAtom,
   pageSourceDrawn,
-  sealed,
-  type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
 import { stillAsks } from "../shared/question.js";
@@ -36,32 +35,34 @@ import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
 import { scriptKind } from "../shared/script-kind.js";
 import { composedParentNode } from "../shared/shadow-tree.js";
-import { markdownSource, pageLinks } from "./page-markdown.js";
+import { pageLinks } from "./page-markdown.js";
 import { reviseSource, type Roots } from "./source-revision.js";
 
 // ---------- source construction ----------
 
-// A declared Markdown body's `<pre>` (or SSR-rendered `div.lf-markdown-body`) drawn as
-// the elements its words render to.
-export const markdownBody = (element: Element, key: string): SourceElement | null => {
-  const holder = element.parentElement;
-  if (!holder || declarationFor(holder)?.content !== "markdown") return null;
-  const words =
-    element.localName === "pre"
-      ? dataBody(holder)
-      : element.localName === "div" && element.classList.contains("lf-markdown-body")
-        ? element.getAttribute("data-lf-source-words")
-        : null;
-  if (words === null) return null;
-  return sealed({
+// A declared Markdown body's `<pre>` drawn as the elements its words render to.
+export const markdownBody = (
+  pre: Element,
+  key: string,
+  walkFragment: TransformContext<Node, Element>["walkFragment"],
+): RawSourceElement | null => {
+  const holder = pre.parentElement;
+  if (pre.localName !== "pre" || !holder) return null;
+  if (declarationFor(holder)?.content !== "markdown") return null;
+  const words = dataBody(holder);
+  let at = 0;
+  return {
     tag: "div",
     key,
     attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
-    children: markdownSource(markdownBodyFragment(words, pageLinks), key),
-  });
+    children: walkFragment(
+      markdownBodyFragment(words, pageLinks).childNodes,
+      () => `${key}/${at++}`,
+    ),
+  };
 };
 
-/** Walk a page body container (hydrated `<body>` clone or detached revision
+/** Walk a page body container (`<template id="lf-source">.content` or detached revision
  *  container) into marked `SourceNode[]`. */
 export function buildPageSource(root: ParentNode): readonly SourceNode[] {
   return walkSource(root, {
@@ -166,7 +167,7 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  each script has started and completed its synchronous prefix, without deadlocking on
  *  a module's top-level `await` for a later script; then say the page's scripts have run
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
- *  that shows its widget has committed (host/widget-seat.js, `MarkRendered`), and a script
+ *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
  *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
  *  file is still on its way, and much page code starts on one of them. So what it has

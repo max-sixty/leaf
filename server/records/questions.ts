@@ -5,7 +5,7 @@
  * Pure TypeScript functions with zero I/O or global caches.
  */
 import { Predicate, type Types } from "effect";
-import { excerptWords } from "../../browser/runtime/lib/words";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { ended, on } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { SourceDocument } from "../source/html";

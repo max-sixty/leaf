@@ -26,15 +26,15 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { nextPass, observeSize } from "/runtime/lib/effect-helpers.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
 // track consume this same padding, retaining 1px around the marks (`defaults.css`).
@@ -326,7 +326,7 @@ export const Diagram = Html.component({
   // (`data-lf-focus-face`), so the ring stands on the host's perimeter with the section's
   // marks and outranks them there.
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .ref(DiagramRoot)
         .attr("data-lf-focus-face", "")
@@ -335,7 +335,7 @@ export const Diagram = Html.component({
             model.natural === null ? undefined : `${model.natural}px`,
         })
         .children(
-          model.natural === null && Busy(h, {}),
+          model.natural === null && Tell(h, { key: "busy", props: { busy: true } }),
           h.div
             .key("drawing")
             .pipe(asReadingRegion({ name: "" }))

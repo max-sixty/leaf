@@ -6,7 +6,7 @@
    module stays in the runtime (browser/runtime/AGENTS.md, "The public library"). */
 import { elementKind, matchSiblings, type Sibling } from "../shared/sibling-match.js";
 import { differing } from "../lib/text-alignment.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import { holdSelection, move } from "./dom-move.js";
 
 // Make `parent`'s children `nodes`, in order, without moving a node already in place.

@@ -10,7 +10,7 @@
  * stand on their element as a fallback, or nowhere without one.
  */
 
-import { excerptWords, labelWords, lastWords } from "../lib/words.js";
+import { excerptWords, labelWords, lastWords } from "../lib/text-format.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
@@ -38,7 +38,8 @@ import {
   ADDRESS,
   inUi,
   inChrome,
-  isWidgetHost,
+  answersShows,
+  isWidgetTag,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
@@ -253,7 +254,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
   const at = datum && !quote ? resolveAnchor(anchor) : null;
   const said =
     at?.kind === "element" && at.exact
-      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+      ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
           drawn: true,
           upTo: SHOWN_WORDS + 1,
         })
@@ -300,10 +301,12 @@ export const addressedFocus = (source: Element, key: string) =>
   visualPartFocus(source, key) ?? addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
-// anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and the
-// trip is awaited (readings/widget-reveals.js), after which `addressedElement` finds the
-// place under the address the widget drew it under.
+// anything reads it. An Effect widget reporting `shown` on `Leaf` is asked through
+// `askWidget` even when the part is already drawn (for instance to pause playback); a
+// plain-HTML visual draws its part synchronously through `lfParts.reveal`. Any other
+// place is asked of the widget, and the trip is awaited (readings/widget-reveals.js),
+// after which `addressedElement` finds the place under the address the widget drew it
+// under.
 // Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
 // and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
@@ -320,7 +323,7 @@ export function revealAddressed(
   mayReveal: () => boolean,
 ): Promise<void> | null {
   reveal(source, mayReveal);
-  if (revealVisualPart(source, key)) return null;
+  if (!answersShows(source) && revealVisualPart(source, key)) return null;
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();
@@ -1119,7 +1122,7 @@ export function focusTargetAt(node: Element): AimTarget | null {
 // captured (`designTargetAt`), a passage a widget marks with its context
 // (`passageAimTarget`), a mark with its name (`markName`), and any other target as it
 // is. What a caller added to the target, such as the point a press landed on
-// (pointed-place.js), stays with it.
+// (anchor-line.js), stays with it.
 export const captured = <T extends AimTarget | null | undefined>(target: T): T => {
   if (!target?.capture) return target;
   const { capture, ...added } = target;

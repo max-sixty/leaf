@@ -14,7 +14,7 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -53,7 +53,7 @@ const DraftSubject = Html.component({
     Show: ($, { words, key }) => $.evolve({ words, key }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })

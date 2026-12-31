@@ -5,7 +5,6 @@
    so it goes through in both orders. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { makeUndo } from "/runtime/records/undo.js";
@@ -83,6 +82,7 @@ applicationState.captureDocument({
 applicationState.adopt(reading([earlier]));
 const posted = [];
 const { withdraw, offerUndo } = answering(makeUndo, {
+  notice() {},
   post: (event) => {
     posted.push(event.undoes);
     return Promise.resolve(null);

@@ -13,6 +13,7 @@ export default {
     // Generated sources keep the bytes their producer writes and checks
     // (`build/styles.ts`, `build/browser/build.ts`, `build/browser/contract-types.ts`).
     "browser/styles/vendor/",
+    "browser/types/public/",
     "browser/types/{contract,kernel}.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",

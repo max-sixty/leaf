@@ -33,12 +33,14 @@ import {
   readPackage,
   requireLayerRecord,
   selectablePackages,
+  servedModules,
   utf8Text,
 } from "../source/layer";
 import {
   checkPackageLayer,
   composeLayerRegistry,
   type PackageBytes,
+  readModuleJs,
   readPackageBytes,
 } from "../source/layer-sheets";
 import {
@@ -249,10 +251,10 @@ export const starterElementDeclaration = (tag: string): RegistryObject => {
 
 /** Starter Effect UI widget module written by `package init --widget`. */
 export const starterWidgetModule = (tag: string): string =>
-  `import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+  `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -273,30 +275,27 @@ const Choice = Html.component({
   init: () => ({}),
   update: {
     Pressed: ($, { value, summary }) =>
-      $.run(
-        RecordAction.make({ verb: "choose", detail: { value }, summary }).pipe(
-          Command.asNoop,
-        ),
-      ),
+      $.run(RecordAction.make({ verb: "choose", detail: { value }, summary })),
   },
   view: (h) => {
     const choose = h.props.state?.choose;
+    const delivered = Boolean(choose && "delivered" in choose && choose.delivered);
     const button = (value, label) => {
       const pressed = choose?.value === value;
       return h.button
         .attrs(buttonAttributes("answer"))
-        .attr("aria-pressed", String(pressed))
-        .attr("aria-disabled", String(!choose?.available))
-        .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
+        .attr("aria-pressed", pressed ? "true" : "false")
+        .attr("aria-disabled", choose?.available ? "false" : "true")
+        .attr("title", pressed && delivered ? "Delivered" : undefined)
         .on("click", Message.Pressed({ value, summary: label }))
         .children(
           pressed
-            ? symbolSvg(h, choose?.delivered ? "delivered" : "check", "lf-picked")
+            ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
             : null,
           label,
         );
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(button("yes", "Yes"), button("no", "No")),
     );
   },
@@ -651,7 +650,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
 
 /**
  * Lint local package copies selected by `pageDir` and page-local
- * `page/widgets/*.js` modules, leaving ordinary authored page scripts and
+ * `page/widgets/*.{js,ts}` modules, leaving ordinary authored page scripts and
  * styles outside `widgets/` untouched.
  */
 export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(function* (
@@ -692,19 +691,43 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
     pageBytes.set("registry.json", yield* fs.readFile(regPath));
   }
   const widgetsDir = pathService.join(pageOwnRoot, "widgets");
-  const widgetFiles = yield* fs
-    .glob("**/*.js", { root: widgetsDir })
+  const widgetEntries = yield* fs
+    .glob("**/*.{js,ts}", { root: widgetsDir })
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  for (const rel of [...widgetFiles].sort()) {
-    const full = pathService.join(widgetsDir, rel);
-    if ((yield* statIfExists(full))?.type === "File") {
-      pageBytes.set(`widgets/${rel}`, yield* fs.readFile(full));
+  const widgetFiles: Array<string> = [];
+  for (const rel of widgetEntries) {
+    if ((yield* statIfExists(pathService.join(widgetsDir, rel)))?.type === "File") {
+      widgetFiles.push(rel);
+    }
+  }
+  const widgetModules = yield* servedModules(widgetsDir, widgetFiles).pipe(
+    Effect.catchTag("RefusedError", (err) => {
+      findings.push(...refusedFindings(err));
+      return Effect.succeed(new Map<string, string>());
+    }),
+  );
+  const pageSources = new Map<string, string>();
+  for (const [served, disk] of widgetModules) {
+    const full = pathService.join(widgetsDir, disk);
+    const bytes = yield* readModuleJs(full).pipe(
+      Effect.catchTag("RefusedError", (err) => {
+        findings.push(...refusedFindings(err));
+        return Effect.undefined;
+      }),
+    );
+    if (bytes !== undefined) {
+      pageBytes.set(`widgets/${served}`, bytes);
+      if (disk !== served) pageSources.set(`widgets/${served}`, `widgets/${disk}`);
     }
   }
   if (pageBytes.size > 0) {
     findings.push(
       ...lintPackage(
-        { root: pageOwnRoot, bytes: pageBytes },
+        {
+          root: pageOwnRoot,
+          bytes: pageBytes,
+          ...(pageSources.size > 0 ? { sources: pageSources } : {}),
+        },
         yield* readShippedBrowserFacts(),
       ),
     );

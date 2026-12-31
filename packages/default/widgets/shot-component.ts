@@ -67,7 +67,7 @@
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
  * The props are data: the pair's facts as its attributes state them. Refusals report
- * through `ShowFailure`.
+ * through `Tell`.
  * Each picture takes comments of its own, as the part `image:before` or `image:after`, in
  * any view that shows it, and the user going to such a comment has its picture shown
  * (`PictureRevealed`). In Slider a picture's window is its side of the divider, so a press
@@ -99,12 +99,11 @@ import {
 import { ThreadMark } from "/runtime/threads.js";
 import {
   asReadingRegion,
-  Busy,
-  declare,
-  drawRoot,
+  renderHost,
   Kept,
+  Leaf,
   ReadingRegions,
-  ShowFailure,
+  Tell,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -114,7 +113,7 @@ import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.
 import { listenEvents, noop, observeSize, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -190,7 +189,7 @@ const Message = UiSchema.TaggedEnum({
   DividerRead: { position: Schema.Number },
   DividerPressed: {},
   SliderClicked: {},
-  PictureRevealed: { part: Schema.String },
+  PictureRevealed: { trip: Schema.Number, part: Schema.String },
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
@@ -387,10 +386,10 @@ export const shotQueries = Layer.suspend(() => {
 
 // The part of the shot a comment on one capture's picture names.
 const partOf = (side: typeof Side.Type) => `image:${side}`;
-// Shows a comment's picture as the user goes to it, and, since the stage can keep its box
-// while the frames in it move, says so when its captures or the reader's inspection change.
-const OfferPictures = Mount.makeStream(
-  "OfferShotPictures",
+// Since the stage can keep its box while the frames in it move, says so when its
+// captures or the reader's inspection change.
+const AnnounceShotLayout = Mount.make(
+  "AnnounceShotLayout",
   {
     args: {
       source: SourceGeometry,
@@ -401,18 +400,9 @@ const OfferPictures = Mount.makeStream(
     },
   },
   (stage: HTMLElement, _initial, changes) =>
-    Stream.merge(
-      listenEvents<Msg>((send) =>
-        declare(stage, {
-          lfParts: { reveal: (part) => send(Message.PictureRevealed({ part })) },
-        }),
-      ),
-      changes.pipe(
-        Stream.drop(1),
-        Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
-        Stream.drain,
-      ),
-    ),
+    Stream.runForEach(Stream.drop(changes, 1), () =>
+      Effect.sync(() => layoutChanged(stage)),
+    ).pipe(Effect.as(Component.noop)),
 );
 // Hears which of its two names shot.css shows a capture by, its frame's or the header's;
 // both captures' change together.
@@ -457,7 +447,11 @@ const opening = (props: Props): Choices => ({
   outlines: props.attrs?.outlines !== undefined,
   position: 50,
 });
-const decodeInspection = Schema.decodeUnknownOption(Inspection);
+export const ShotKept = Kept.atom({
+  key: "inspection",
+  schema: Inspection,
+  defaultValue: () => ({}),
+});
 
 const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
@@ -465,40 +459,35 @@ const ShotModel = Schema.Struct({
   named: Schema.Boolean,
   /** The share of a capture's own width Fit draws it at, as last read. */
   fit: Schema.NullOr(Schema.Number),
-  view: View,
-  scale: Scale,
-  full: Schema.Boolean,
-  outlines: Schema.Boolean,
-  position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
+type ViewState = Model & Choices;
 
 const attributesOf = (props: Props) => readAttributes(props.attrs);
 
-/** What the tab keeps (`kept: ["inspection"]`): each choice `model` holds that differs
- *  from where the pair opens, and none where the reader has left it as it opens. */
-export function inspectionOf(model: Model, props: Props) {
+export const choicesOf = (props: Props, kept: Inspection): Choices => ({
+  ...opening(props),
+  ...kept,
+});
+
+/** What the tab keeps (`ShotKept`): each choice `choices` holds that differs from where
+ *  the pair opens, and none where the reader has left it as it opens. */
+export function inspectionOf(choices: Choices, props: Props): Inspection {
   const start = opening(props);
   return Object.fromEntries(
     (Object.keys(start) as (keyof Choices)[])
-      .filter((choice) => model[choice] !== start[choice])
-      .map((choice) => [choice, model[choice]]),
+      .filter((choice) => choices[choice] !== start[choice])
+      .map((choice) => [choice, choices[choice]]),
   );
 }
-const keepInspection = (model: Model, props: Props) =>
-  Kept.set(
-    { id: props.id ?? "", name: "inspection", scope: props.scope },
-    inspectionOf(model, props),
-  );
-
-type Step = Component.Step<Model, Msg, never> & { readonly props: Props };
-const choose = ($: Step, choices: Partial<Model>) => {
-  const next = { ...$.model, ...choices };
-  return $.set(next).run(keepInspection(next, $.props));
-};
+const keepChoices = (props: Props, kept: Inspection, patch: Partial<Choices>) =>
+  ShotKept.set(props, inspectionOf({ ...choicesOf(props, kept), ...patch }, props));
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -568,7 +557,7 @@ export function evidenceOf(queries: {
 // Whether a view shows a capture's picture: Pixels shows neither, and the slider's
 // divider at one end hides the other's.
 const showsPicture = (
-  { view, position }: Pick<Model, "view" | "position">,
+  { view, position }: Pick<Choices, "view" | "position">,
   side: typeof Side.Type,
 ) =>
   view === "pair" || (view === "slider" && position !== (side === "before" ? 0 : 100));
@@ -590,6 +579,21 @@ export const Shot = Html.component({
   model: ShotModel,
   message: Message,
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
+  reads: {
+    kept: {
+      provider: ShotKept,
+      select: (_model, props) => props,
+    },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? Message.PictureRevealed({ trip: ask.id, part: ask.key })
+          : undefined,
+      report: (model) => ({ shown: model.shown }),
+    },
+  },
   // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
     capture: {
@@ -604,55 +608,69 @@ export const Shot = Html.component({
     },
     reading: {
       query: ReadDifference,
-      args: ({ model, queries }) =>
-        model.outlines && model.view !== "pixels"
-          ? drawnPair(queries.capture)
-          : undefined,
+      args: ({ props, queries, reads }) => {
+        const { outlines, view } = choicesOf(props, reads.kept);
+        return outlines && view !== "pixels" ? drawnPair(queries.capture) : undefined;
+      },
     },
     mask: {
       query: DrawMask,
-      args: ({ model, queries }) =>
-        model.view === "pixels" ? drawnPair(queries.capture) : undefined,
+      args: ({ props, queries, reads }) =>
+        choicesOf(props, reads.kept).view === "pixels"
+          ? drawnPair(queries.capture)
+          : undefined,
     },
   },
 }).make({
-  // A pair opens in the choices the tab kept, where it can read them.
-  init: ({ props }) => {
-    const kept = Option.getOrUndefined(decodeInspection(props.kept?.inspection));
-    const inspection = { ...opening(props), ...kept };
-    return {
-      named: false,
-      fit: null,
-      ...inspection,
-      dragged: false,
-      pixelsVisited: inspection.view === "pixels",
-    };
-  },
+  init: () => ({
+    named: false,
+    fit: null,
+    dragged: false,
+    pixelsVisited: false,
+    shown: null,
+  }),
   update: {
     NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
     FitRead: ($, { fit }) => $.evolve({ fit }),
     ViewChosen: ($, { view }) =>
-      choose($, {
-        view,
-        pixelsVisited: $.model.pixelsVisited || view === "pixels",
-      }),
-    ScaleChosen: ($, { scale }) => choose($, { scale }),
+      $.evolve({
+        pixelsVisited:
+          $.model.pixelsVisited ||
+          view === "pixels" ||
+          choicesOf($.props, $.reads.kept).view === "pixels",
+      }).run(keepChoices($.props, $.reads.kept, { view })),
+    ScaleChosen: ($, { scale }) => $.run(keepChoices($.props, $.reads.kept, { scale })),
     OptionsOpened: ($) =>
-      $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
+      $.run(
+        ReadFit.make(),
+        HtmlCommand.focus(ScaleButton.at(choicesOf($.props, $.reads.kept).scale), noop),
+      ),
     OptionsEntered: ($) => $.run(Press.make({ ref: Trigger })),
-    FullFrameChanged: ($, { full }) => choose($, { full }).run(ReadFit.make()),
-    OutlinesChanged: ($, { outlines }) => choose($, { outlines }),
+    FullFrameChanged: ($, { full }) =>
+      $.run(keepChoices($.props, $.reads.kept, { full }), ReadFit.make()),
+    OutlinesChanged: ($, { outlines }) =>
+      $.run(keepChoices($.props, $.reads.kept, { outlines })),
     DividerPressed: ($) => $.evolve({ dragged: false }),
-    DividerRead: ($, { position }) => choose($, { position, dragged: true }),
-    SliderClicked: ($) =>
-      $.model.dragged ? $ : choose($, { position: $.model.position > 50 ? 0 : 100 }),
-    PictureRevealed: ($, { part }) => {
+    DividerRead: ($, { position }) =>
+      $.evolve({ dragged: true }).run(keepChoices($.props, $.reads.kept, { position })),
+    SliderClicked: ($) => {
+      if ($.model.dragged) return $;
+      const { position } = choicesOf($.props, $.reads.kept);
+      return $.run(
+        keepChoices($.props, $.reads.kept, { position: position > 50 ? 0 : 100 }),
+      );
+    },
+    PictureRevealed: ($, { trip, part }) => {
       const side = sides.find((side) => partOf(side) === part);
-      if (!side || showsPicture($.model, side)) return $;
-      const { view, position } = $.model;
-      return choose(
-        $,
-        view === "slider" ? { position: 100 - position } : { view: "pair" },
+      const told = $.evolve({ shown: { id: trip, at: side ? part : null } });
+      const { view, position } = choicesOf($.props, $.reads.kept);
+      if (!side || showsPicture({ view, position }, side)) return told;
+      return told.run(
+        keepChoices(
+          $.props,
+          $.reads.kept,
+          view === "slider" ? { position: 100 - position } : { view: "pair" },
+        ),
       );
     },
   },
@@ -663,10 +681,21 @@ export const Shot = Html.component({
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const aligned = alignedPair(shown.capture);
+    const choices = choicesOf(h.props, h.reads.kept);
     // Two widths leave the reader's choices kept for a pair they suit.
-    const model: Model = aligned
-      ? inspected
-      : { ...inspected, view: "pair", scale: "fit", pixelsVisited: false };
+    const model: ViewState = aligned
+      ? {
+          ...inspected,
+          ...choices,
+          pixelsVisited: inspected.pixelsVisited || choices.view === "pixels",
+        }
+      : {
+          ...inspected,
+          ...choices,
+          view: "pair",
+          scale: "fit",
+          pixelsVisited: false,
+        };
     const source = sourceOf(shown, h.props);
     const { focus } = source;
     const crop = model.full ? undefined : focus;
@@ -759,7 +788,7 @@ export const Shot = Html.component({
                   ),
             })
           : frames;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .class("lf-shotview")
         .attrs({
@@ -794,7 +823,7 @@ export const Shot = Html.component({
                   "aria-description": shown.reading?.description,
                 })
                 .onMount(
-                  OfferPictures({
+                  AnnounceShotLayout({
                     source,
                     view: model.view,
                     scale: model.scale,
@@ -828,12 +857,12 @@ export const Shot = Html.component({
                   ),
                 ),
           }),
-          error && ShowFailure(h, { key: "failure", props: { reason: error } }),
+          error && Tell(h, { key: "failure", props: { failure: { reason: error } } }),
           // Last, so the hold coming and going leaves every other child where it stands.
           (queries.capture.waiting ||
             queries.reading.waiting ||
             queries.mask.waiting) &&
-            Busy(h, {}),
+            Tell(h, { key: "busy", props: { busy: true } }),
         ),
     );
   },
@@ -874,7 +903,7 @@ function shotFrame(
   h: Html.H<Msg>,
   side: typeof Side.Type,
   label: string,
-  model: Model,
+  model: ViewState,
   shown: Evidence,
   alt: string,
 ) {
@@ -904,7 +933,7 @@ function shotViewport(
   h: Html.H<Msg>,
   side: typeof Side.Type,
   label: string,
-  model: Model,
+  model: ViewState,
   shown: Evidence,
   alt: string,
 ) {
@@ -980,7 +1009,7 @@ function shotViewport(
 
 function toolbar(
   h: Html.H<Msg>,
-  model: Model,
+  model: ViewState,
   shown: Evidence,
   optionsId: string,
   props: Props,

@@ -36,7 +36,7 @@ import { pageScroller } from "../dom/scrolling.js";
 import { objectIds } from "../base/ids.js";
 import { afterScript } from "../base/rendering.js";
 import { createStateAtom, invalidation } from "../base/state-atom.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
   Atom,

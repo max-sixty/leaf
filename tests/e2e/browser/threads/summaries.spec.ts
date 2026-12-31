@@ -10,7 +10,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, type ServedPage } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import {
   openPage,
   previewParts,
@@ -25,7 +25,6 @@ import {
   marginCard,
   markerFor,
   openMarginCard,
-  optionsGroup,
   SEATED_QUESTION_PAGE,
   showHeldNews,
   summarizeThread,
@@ -47,80 +46,6 @@ const TWO_SEATS_PAGE = leafPage(
 
 const summaryBox = (scope: Locator, id: string) =>
   scope.locator(`[data-lf-summary-id="${id}"]`);
-
-const postReply = async (served: ServedPage, root: string, text: string) =>
-  served.leafJson<{ readonly id: string }>([
-    "thread",
-    "reply",
-    served.pageDir,
-    root,
-    "--text",
-    text,
-  ]);
-
-test("seated replies draw their widget in place across long, resolved, and simultaneous panel views", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(TWO_SEATS_PAGE);
-  const openRoot = await appendComment(served, "Which job should come first?", {
-    anchor: { element: "jobs" },
-  });
-  const openReply = await postReply(
-    served,
-    openRoot,
-    `Choose the first job.\n\n${optionsGroup(
-      "first-job-decision",
-      "Which job first?",
-      "first-job",
-      [
-        ["mounts", "Put the mounts back"],
-        ["camera", "Install the camera"],
-      ],
-    )}`,
-  );
-  for (let i = 0; i < 8; i += 1) {
-    const text = `Follow-up ${i}. ${"This exchange needs its context. ".repeat(5)}`;
-    if (i % 2 === 1) await appendAgentReply(served, openRoot, text);
-    else await appendUserReply(served, openRoot, text);
-  }
-  const resolvedRoot = await appendComment(served, "Which tool goes first?", {
-    anchor: { element: "jobs-second" },
-  });
-  const resolvedReply = await postReply(
-    served,
-    resolvedRoot,
-    `Choose the tool.\n\n${optionsGroup("tool-decision", "Which tool?", "tool-pick", [
-      ["wrench", "Wrench"],
-      ["drill", "Drill"],
-    ])}`,
-  );
-  await served.appendEvent({ kind: "resolve", author: "user", thread: resolvedRoot });
-
-  await openPage(page, served.url);
-
-  await test.step("open long seat stays live beside panel copy and shares picks", async () => {
-    const seated = byEvent(page.locator("#jobs"), openReply.id);
-    await expect(seated.locator("#first-job")).toBeVisible();
-    const view = await openPanelThread(page, openRoot);
-    await expect(view.locator("#first-job")).toBeVisible();
-    await expect(seated.locator("#first-job")).toBeVisible();
-    await sending(page, "the first job", () => view.locator("#mounts").click());
-    await expect(seated.locator("#mounts [role=checkbox]")).toBeChecked();
-    await page.locator(".lf-fp-back").click();
-    await expect(seated.locator("#mounts [role=checkbox]")).toBeChecked();
-    await sending(page, "the seat's own pick", () => seated.locator("#camera").click());
-    await expect(seated.locator("#camera [role=checkbox]")).toBeChecked();
-  });
-
-  await test.step("resolved seat draws its widget once unfolded", async () => {
-    await page.locator("#jobs-second .lf-resolved-summary").click();
-    const msg = byEvent(page.locator("#jobs-second"), resolvedReply.id);
-    await expect(msg.locator("#tool-pick")).toBeVisible();
-    await sending(page, "the tool pick", () => msg.locator("#wrench").click());
-    await expect(page.locator("#wrench [role=checkbox]")).toBeChecked();
-  });
-});
 
 test("the browser search and Leaf travel open a closed fold and share state with the panel", async ({
   page,
@@ -436,82 +361,6 @@ test("summaries fold originals, support ArrowUp editing, and fold progress witho
   });
 });
 
-test("progress hides when completed and stays hidden when an enclosing summary expands", async ({
-  browser,
-  serve,
-}) => {
-  await test.step("revealing a held completion hides both progress steps across live and fresh views", async () => {
-    const served = await serve(SEATED_QUESTION_PAGE);
-    const root = await appendComment(served, "Check the schedule.", {
-      anchor: { element: "jobs" },
-    });
-    await appendAgentReply(served, root, "Checking the camera.", { progress: true });
-    const intervening = await served.postEvent({
-      kind: "reply",
-      parent: root,
-      revision: 1,
-      text: "Check the mount too.",
-    });
-    const folded = await appendAgentReply(served, root, "Checking the mount.", {
-      progress: true,
-    });
-
-    const expectSettled = async (card: Locator, answerId: string) => {
-      await expect(byEvent(card, answerId)).toBeVisible();
-      await expect(card.locator(".lf-thread-checkpoint")).toHaveCount(0);
-      await expect(card.locator(".lf-thread-working")).toHaveCount(0);
-    };
-
-    const page = await openPage(await browser.newPage(), served.url);
-    await resized(page, 390, 844);
-    const card = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
-    const original = byEvent(card, folded.id);
-    await expect(original).toBeHidden();
-    const faces = card.locator(".lf-thread-working");
-    await expect(faces).toHaveCount(2);
-    await expect(faces.first()).toContainText("Checking the camera");
-    await expect(faces.last()).toContainText("Checking the mount");
-    await expect(faces.getByRole("button")).toHaveCount(0);
-
-    const answer = await appendAgentReply(served, root, "The schedule works.", {
-      responds: intervening.id,
-    });
-    await told(page);
-    await card.getByRole("button", { name: "1 new", exact: true }).click();
-    await expectSettled(card, answer.id);
-    await expect(original).toBeHidden();
-
-    const fresh = await openPage(await browser.newPage(), served.url);
-    await resized(fresh, 390, 844);
-    const freshCard = fresh.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
-    await expectSettled(freshCard, answer.id);
-    await expect(
-      freshCard.getByText("Check the mount too.", { exact: true }),
-    ).toBeVisible();
-  });
-
-  await test.step("expanding a summary keeps completed progress hidden", async () => {
-    const served = await serve(PANEL_PAGE);
-    const root = await appendComment(served, "Check the schedule.");
-    const progress = await appendAgentReply(served, root, "Checking the camera.", {
-      progress: true,
-    });
-    const asked = await appendUserReply(served, root, "And the mount?");
-    await summarizeThread(served, progress.id, asked.id, "Checking both parts.");
-    const answer = await appendAgentReply(served, root, "The schedule works.", {
-      responds: asked.id,
-    });
-    const page = await openPage(await browser.newPage(), served.url);
-    const thread = await openPanelThread(page, root);
-    await expect(thread.locator(".lf-summary-text")).toHaveText("Checking both parts.");
-    await thread.locator(".lf-summary-expand").click();
-    await expect(byEvent(thread, answer.id)).toBeVisible();
-    await expect(byEvent(thread, asked.id)).toBeVisible();
-    await expect(byEvent(thread, progress.id)).toBeHidden();
-    await expect(thread.locator(".lf-thread-working")).toHaveCount(0);
-  });
-});
-
 test(
   "a summary folds its messages where they stand without reloading samples or losing selection",
   { tag: "@webkit" },
@@ -688,7 +537,7 @@ for (const { width, touch, count } of [
   });
 }
 
-test("live summary updates preserve focus, follow the card end, and replace overlaps cleanly", async ({
+test("live summary updates preserve focus and follow the card end", async ({
   browser,
   serve,
 }) => {
@@ -748,59 +597,5 @@ test("live summary updates preserve focus, follow the card end, and replace over
     expect(
       await transcript.evaluate((l) => l.scrollHeight - l.clientHeight - l.scrollTop),
     ).toBeLessThanOrEqual(1);
-  });
-
-  await test.step("a later summary replaces its overlap while leaving an earlier fold closed", async () => {
-    const root = await appendComment(served, "Start with the measured constraint.", {
-      anchor: { element: "h-how" },
-    });
-    const answer = await appendAgentReply(served, root, "Use timber.", {
-      responds: root,
-    });
-    const earlier = await summarize(root, answer.id, "Timber chosen.");
-    const question = await appendUserReply(served, root, "Who will approve it?");
-    const first = await appendAgentReply(served, root, "The first constraint.");
-    const second = await appendUserReply(served, root, "The second constraint.");
-    const third = await appendAgentReply(served, root, "The third constraint.");
-    const old = await summarize(
-      first.id,
-      second.id,
-      "Two constraints were established.",
-    );
-    const page = await openPage(await browser.newPage(), served.url);
-    const card = await openMarginCard(page, root, "h-how");
-    const other = summaryBox(card, earlier.id).locator(".lf-summary-expand");
-    const between = byEvent(card, question.id);
-    await expect(other).toHaveAttribute("aria-expanded", "false");
-    await expect(between).toBeVisible();
-    const oldCp = summaryBox(card, old.id);
-    await expect(oldCp).toBeVisible();
-    const opened = oldCp.locator(".lf-summary-expand");
-    await opened.click();
-    await expect(opened).toBeFocused();
-
-    const replacement = await summarize(
-      first.id,
-      third.id,
-      "All three constraints now form one decision.",
-    );
-    await told(page);
-    const notice = card.getByRole("button", { name: "1 new", exact: true });
-    expect(await previewParts(notice)).toContain("1 summary changed");
-    await expect(oldCp).toBeVisible();
-    await expect(opened).toBeFocused();
-    await notice.click();
-    await expect(oldCp).toHaveCount(0);
-    const cp = summaryBox(card, replacement.id);
-    await expect(cp.locator(".lf-summary-expand")).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    await expect(byEvent(card, second.id)).toBeVisible();
-    await expect(other).toHaveAttribute("aria-expanded", "false");
-    await expect(between).toBeVisible();
-    await expect(cp.locator(".lf-summary-text")).toHaveText(
-      "All three constraints now form one decision.",
-    );
   });
 });

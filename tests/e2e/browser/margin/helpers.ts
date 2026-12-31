@@ -227,7 +227,7 @@ export async function claimPage(
       hook_event_name: "PreToolUse",
     }),
   });
-  await served.run(["page", "claim", "--alongside", served.pageDir], { env });
+  await served.run(["page", "claim", served.pageDir], { env });
 }
 
 /** A turn of the agent's takes in what the user has sent of `kind` that none has, or its

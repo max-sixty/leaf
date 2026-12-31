@@ -11,7 +11,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   HoldReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -63,7 +63,7 @@ const Probe = Html.component({
     Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })

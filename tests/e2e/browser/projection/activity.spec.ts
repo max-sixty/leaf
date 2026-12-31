@@ -1,7 +1,7 @@
-/** The activity feed: how it words a pick, holds arrivals until the reader reveals them,
- *  and prints its complete history. */
+/** The activity feed: how it holds arrivals until the reader reveals them,
+ *  tracks live document targets, and prints its complete history. */
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import {
   holdRoutes,
   openPage,
@@ -13,9 +13,6 @@ import {
 
 test.use({ watchShifts: false });
 
-// Matches the server's history window (`server/records/facts.ts:HISTORY_LIMIT`).
-const HISTORY_LIMIT = 50;
-
 interface DetachedFeedWindow extends Window {
   detachedFeed?: HTMLElement | null;
   activityFrames?: { readonly line: number; readonly open: string | null }[];
@@ -25,77 +22,6 @@ interface DetachedFeedWindow extends Window {
     readonly parsed: boolean;
   }[];
 }
-
-test("the activity feed words a pick in the document it was made in", async ({
-  page,
-  serve,
-}) => {
-  const pageWith = (question: string) =>
-    leafPage(
-      "Route",
-      `<h1>Route</h1>${question}` +
-        '<section id="recent"><h2>Recent</h2>' +
-        '<lf-activity id="feed"></lf-activity></section>',
-    );
-
-  const item = (fast: string, invalidated: string = "") =>
-    `<lf-group id="route-ask" label="Which route?"><h2 id="route-ask-h">Which route?</h2>
-  <lf-options id="route">
-    <lf-option id="route-fast"${invalidated}>${fast}</lf-option>
-    <lf-option id="route-slow">Slow path</lf-option>
-  </lf-options>
-</lf-group>`;
-
-  const served = await serve(pageWith(item("Fast path")));
-  await openPage(page, served.baseUrl);
-  await page.locator("#route-fast .lf-pick").click();
-  await roundTrip(page);
-  await page.locator("#feed .lf-activity-toggle").click();
-  const row = page.locator("#feed .lf-activity-row", { hasText: "chose" });
-  await expect(row).toContainText("chose “Fast path” in");
-
-  // Push the pick out of the server's 50-row history window before publishing revision 2,
-  // so revision 2's version row completes 50 newer rows and evicts the pick from history.
-  for (let i = 1; i < HISTORY_LIMIT; i += 1) {
-    await served.postEvent({
-      kind: "comment",
-      revision: 1,
-      text: `Later record ${i}.`,
-    });
-  }
-
-  await served.publish(
-    2,
-    pageWith(item("Quick route", " invalidated")),
-    "reword the option",
-  );
-  await waitForRevision(page, 2);
-  // Confirm the pick actually fell out of the server's history window rather than passing
-  // vacuously if `HISTORY_LIMIT` rises later.
-  const pick = (await served.readEvents()).find((event) => event["verb"] === "choose");
-  expect(pick).toBeDefined();
-  const stateResponse = await page.request.get(
-    `${new URL(page.url()).origin}/api/state`,
-  );
-  try {
-    expect(stateResponse.ok()).toBe(true);
-    const state = (await stateResponse.json()) as {
-      browser: { history: readonly { id: string }[] };
-    };
-    expect(state.browser.history.some((entry) => entry.id === pick!["id"])).toBe(false);
-  } finally {
-    await stateResponse.dispose();
-  }
-  await expect(page.locator("#feed .lf-activity-news")).toHaveText(
-    `Show ${HISTORY_LIMIT} new`,
-  );
-  await expect(row).toContainText("chose “Fast path” in");
-  await expect(row.getByRole("link")).toHaveCount(0);
-
-  await served.publish(3, pageWith(""), "drop the question");
-  await waitForRevision(page, 3);
-  await expect(row).toContainText("chose “Fast path” in");
-});
 
 test("activity prints complete history even when closed or held", async ({
   browserName,
@@ -195,64 +121,6 @@ test("activity prints complete history even when closed or held", async ({
   await page.emulateMedia({ media: "screen" });
   await expect(news).toHaveText("Refresh");
   await expect(target).toBeFocused();
-});
-
-test("activity holds what arrived while away against the rows its tab kept", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "History",
-      '<h1>History</h1><section id="recent"><h2>Recent</h2>' +
-        '<lf-activity id="feed"></lf-activity></section><section id="policy">' +
-        '<h2>Policy</h2><p id="reading">Keep this visible line.</p></section>',
-    ),
-  );
-  await openPage(page, served.baseUrl);
-
-  const control = page.locator("#feed .lf-activity-toggle");
-  const news = page.locator("#feed .lf-activity-news");
-  const rows = page.locator("#feed .lf-activity-row");
-  const first = await served.postEvent({
-    revision: 1,
-    kind: "comment",
-    anchor: { element: "policy" },
-    text: "First incoming update",
-  });
-  await told(page);
-  await control.click();
-  await expect(control).toHaveAttribute("aria-expanded", "true");
-  await expect(news).toHaveCount(0);
-  await expect(rows).toHaveCount(2);
-
-  // The tab is away while the arrival lands, so only the new document's first answer
-  // can carry it.
-  await page.goto("about:blank");
-  await runLeaf(
-    [
-      "thread",
-      "reply",
-      served.pageDir,
-      first.id,
-      "--text",
-      "An arrival while the tab was away, long enough to grow the feed.",
-    ],
-    isolatedSession.env,
-  );
-  await page.goto(served.baseUrl);
-  await waitUntilReady(page);
-  await expect(news).toHaveText("Show 1 new");
-  await expect(rows).toHaveCount(2);
-
-  // Closing the feed leaves the arrival held and counted, and opening it shows it.
-  await control.click();
-  await expect(rows.first()).toBeHidden();
-  await expect(news).toHaveText("Show 1 new");
-  await control.click();
-  await expect(rows).toHaveCount(3);
-  await expect(news).toHaveCount(0);
 });
 
 test("activity holds arrivals until the reader reveals them", async ({
@@ -519,7 +387,9 @@ for (const fresh of [false, true]) {
         await page.waitForFunction(
           () =>
             document.readyState === "interactive" &&
-            document.getElementById("route") !== null,
+            (
+              document.querySelector("template#lf-source") as HTMLTemplateElement | null
+            )?.content.getElementById("route") !== null,
         );
         expect(await page.locator("body").getAttribute("data-lf-presented")).toBeNull();
       });

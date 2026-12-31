@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `workListView`) and `newsNoticeView`, how it keeps its field's box across its views
+   `workListView`) and `heldNoticeView`, how it keeps its field's box across its views
    and draws search, and what each interaction emits back to `panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -15,6 +15,7 @@ import {
   UiAtom,
   Component,
   Effect,
+  Equal,
   Exit,
   Layer,
   Scope,
@@ -25,7 +26,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
-import { mountChrome } from "./chrome-root.mjs";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { effectTest, playTest } from "./effect-test.mjs";
 import { activeView } from "/runtime/panel/panel-nodes.js";
 import {
@@ -56,8 +57,8 @@ import {
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
-import { CommentSeat } from "/runtime/annotations/composing/box.js";
-import { PanelSeat } from "/runtime/panel/icon.js";
+import { CommentOutlet } from "/runtime/annotations/composing/box.js";
+import { PanelAnchor } from "/runtime/panel/icon.js";
 import { settled } from "./timing.mjs";
 import {
   findCommands,
@@ -185,8 +186,8 @@ const scene = (props, steps) =>
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // No comment box stands in the panel's row (box.js).
-    s.shared(CommentSeat, null);
-    s.shared(PanelSeat, null);
+    s.shared(CommentOutlet, null);
+    s.shared(PanelAnchor, null);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"
@@ -1575,3 +1576,248 @@ test("peek renders waiting revisions and staying errors with clickable presses",
     },
   );
 });
+
+test("work-list keeps exactly one roving tab stop across folding an open line and stepping with ArrowDown", async (t) => {
+  const workStage = (firstOpen) => ({
+    openingKey: "w-roving",
+    route: "work-list",
+    body: {
+      kind: "work-list",
+      props: workListOf([
+        questionLine("q-1", { opened: firstOpen, name: "Can you check this part?" }),
+        questionLine("q-2", { goes: true, name: "Bring item 1?" }),
+        questionLine("q-3", { goes: true, name: "Bring item 2?" }),
+      ]),
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const props = createStateAtom(baseProps({ rest: "open", stage: workStage(true) }));
+  const root = mountChrome(
+    withKeyboard(PanelViewHere(props.atom)),
+    host,
+    Atom.make({}),
+  );
+  t.after(() => {
+    root.close();
+    props.dispose();
+    host.remove();
+  });
+  const zeroStops = () =>
+    [...host.querySelectorAll('.lf-fp-work-line[tabindex="0"]')].map((el) =>
+      el.getAttribute("data-lf-walk-key"),
+    );
+
+  await settled();
+  assert.deepEqual(zeroStops(), ["line:q-1"]);
+
+  // Folding line 0 closed keeps exactly one roving tab stop on line:q-1.
+  props.set(baseProps({ rest: "open", stage: workStage(false) }));
+  await settled();
+  assert.deepEqual(zeroStops(), ["line:q-1"]);
+
+  // Pressing ArrowDown moves focus and the single tabindex="0" stop to line:q-2.
+  const first = host.querySelector('[data-lf-walk-key="line:q-1"]');
+  assert.ok(first);
+  first.focus();
+  first.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  await settled();
+  first.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+  );
+  await settled();
+  assert.deepEqual(zeroStops(), ["line:q-2"]);
+  assert.equal(document.activeElement?.getAttribute("data-lf-walk-key"), "line:q-2");
+});
+
+test("Story.explore: FloatingPanelView search selection, walk stop persistence, joined settle, and tab/thread routing invariants", () => {
+  const threadsStage = {
+    openingKey: "ex-1",
+    route: "threads",
+    body: {
+      kind: "threads",
+      props: {
+        drafts: [
+          {
+            key: "draft:page",
+            context: "page",
+            said: "Note",
+            about: "Page",
+            gone: false,
+            kind: "Draft",
+          },
+        ],
+        open: [
+          {
+            key: "t-1",
+            heading: { pending: false, name: "First", titled: true },
+            unread: true,
+            resolved: false,
+            userTurn: true,
+            status: null,
+            age: null,
+          },
+          {
+            key: "t-2",
+            heading: { pending: false, name: "Second", titled: true },
+            unread: false,
+            resolved: false,
+            userTurn: false,
+            status: null,
+            age: null,
+          },
+        ],
+        resolved: [],
+        hasResolved: false,
+        resolvedCount: 0,
+        resolvedOpen: false,
+        searched: true,
+        phase: "ready",
+        callbacks: null,
+      },
+    },
+  };
+  const validKeys = new Set(["draft:page", "t-1", "t-2"]);
+  const panelProps = baseProps({
+    searchMode: "threads",
+    query: "e",
+    queryEdit: 2,
+    stage: threadsStage,
+    joinedNotice: { keys: ["t-2"], inResolved: false, count: 1, text: "1 new" },
+    controls: {
+      tabs: [
+        { id: "menu", label: "Menu", current: false, count: null, command: null },
+        { id: "user", label: "Questions", current: false, count: 1, command: null },
+        { id: "threads", label: "Threads", current: true, count: 2, command: null },
+      ],
+      finding: true,
+      closeUnoffered: true,
+    },
+  });
+  const panelAtom = share(Atom.make(panelProps));
+  const shown = shownAnew(panelAtom.atom);
+  const View = FloatingPanelView(panelAtom, shown);
+  const explored = Story.explore(
+    View,
+    {},
+    {
+      shared: [
+        [panelAtom, panelProps],
+        [
+          shown,
+          {
+            entry: null,
+            searching: true,
+            searchesPage: false,
+            tab: "threads",
+            lands: undefined,
+          },
+        ],
+        [ScopeBindings, {}],
+        [CommentOutlet, null],
+        [PanelAnchor, null],
+      ],
+      messages: [
+        { _tag: "SteppedSearch", direction: 1 },
+        { _tag: "SteppedSearch", direction: -1 },
+        {
+          _tag: "Focused",
+          at: { row: "t-1", tab: null, view: false, notice: false, rtl: false },
+        },
+        {
+          _tag: "Focused",
+          at: { row: null, tab: null, view: false, notice: true, rtl: false },
+        },
+        {
+          _tag: "Focused",
+          at: { row: null, tab: "threads", view: false, notice: false, rtl: false },
+        },
+        { _tag: "PressedJoined" },
+        { _tag: "Settled", keys: ["t-2"], carried: false },
+        { _tag: "Settled", keys: ["t-2"], carried: true },
+        { _tag: "Found" },
+        { _tag: "ShownTab", tab: "user" },
+        { _tag: "SteppedTab", direction: 1, fromTab: "threads" },
+        { _tag: "SteppedTab", direction: -1, fromTab: null },
+        { _tag: "OpenedMatch", binding: "Enter" },
+      ],
+      commands: [
+        [DoPress, { success: () => [Component.noop] }],
+        [
+          SettleThreads,
+          {
+            success: () => [
+              { _tag: "Settled", keys: ["t-2"], carried: false },
+              { _tag: "Settled", keys: ["t-2"], carried: true },
+            ],
+          },
+        ],
+        [
+          { name: "FloatingPanel.landInListSearch" },
+          { success: () => [Component.noop] },
+        ],
+        [{ name: "HtmlCommand.focus" }, { success: () => [Component.noop] }],
+        [{ name: "HtmlCommand.scrollIntoView" }, { success: () => [Component.noop] }],
+        [{ name: "Press" }, { success: () => [Component.noop] }],
+      ],
+      transition: ({ before, message, after }) => {
+        // Leaving a row without landing on another row preserves the remembered walk stop.
+        if (message._tag === "Focused" && message.at.row === null) {
+          assert.equal(after.stop, before.stop);
+        }
+        // Focusing a new row updates the remembered walk stop; an unchanged focus event is a no-op.
+        if (message._tag === "Focused" && message.at.row !== null) {
+          assert.equal(
+            after.stop,
+            Equal.equals(message.at, before.focus) ? before.stop : message.at.row,
+          );
+        }
+        // Found and ShownTab always clear the remembered walk stop.
+        if (message._tag === "Found" || message._tag === "ShownTab") {
+          assert.equal(after.stop, null);
+        }
+        // Uncarried Settled moves the walk stop to the first named row without losing it.
+        if (message._tag === "Settled" && !message.carried) {
+          assert.equal(after.stop, "t-2");
+        }
+      },
+      invariant: ({ model }) => {
+        if (model.searchSelection !== null) {
+          assert.ok(
+            validKeys.has(model.searchSelection.key),
+            `searchSelection ${model.searchSelection.key} is a valid option`,
+          );
+          assert.equal(model.searchSelection.of, ["threads", "ex-1", 2].join("\0"));
+        }
+      },
+      depth: 3,
+      states: 15_000,
+    },
+  );
+  assert.ok(
+    explored.states > 80,
+    `explored ${explored.states} FloatingPanelView states`,
+  );
+});
+
+test("tabbed views carry quiet tab titles", () =>
+  playPanel(
+    baseProps({
+      head: { title: "Tasks", backLabel: null, quiet: true },
+      stage: {
+        openingKey: "wl-1",
+        route: "work-list",
+        body: {
+          kind: "work-list",
+          props: { empty: "No tasks.", lines: [], done: null },
+        },
+      },
+    }),
+    (play) =>
+      Effect.gen(function* () {
+        yield* play.expect(Locator.className("lf-fp-title")).toHaveText("Tasks");
+        yield* play
+          .expect(Locator.className("lf-fp-title"))
+          .toHaveAttribute("class", /\blf-quiet\b/);
+      }),
+  ));

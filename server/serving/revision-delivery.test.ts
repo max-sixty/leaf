@@ -218,7 +218,7 @@ const bodyOf = (docHtml: string): string => {
     body!.sourceCodeLocation!.endTag?.startOffset ?? docHtml.length,
   );
 };
-const scriptsTemplateOf = (docHtml: string): string => {
+const sourceTemplateOf = (docHtml: string): string => {
   const doc = parseSourceDocument(docHtml);
   const body = byTag(doc, "body")[0];
   expect(body).toBeDefined();
@@ -226,7 +226,7 @@ const scriptsTemplateOf = (docHtml: string): string => {
     (node): node is HtmlElement =>
       isHtmlElement(node) &&
       node.tagName === "template" &&
-      elementAttrs(node)["id"] === "lf-scripts",
+      elementAttrs(node)["id"] === "lf-source",
   );
   expect(tpl).toBeDefined();
   return docHtml.slice(
@@ -451,7 +451,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
           pageDir,
           path.join(temp, "out.html"),
         );
-        const srcs = parseSourceDocument(scriptsTemplateOf(bundle.document))
+        const srcs = parseSourceDocument(sourceTemplateOf(bundle.document))
           .externalScripts.filter((s) => !("data-lf-runtime" in s.attrs))
           .map((s) => s.attrs["src"]);
         for (const name of names) {
@@ -791,7 +791,7 @@ const lazy = () => import('/page/later.js');
         const delivered = compose(src, { address: ADDRESS, runtime: "" });
         const headDoc = parseSourceDocument(delivered);
         const bodyDoc = parseSourceDocument(bodyOf(delivered));
-        const scriptsDoc = parseSourceDocument(scriptsTemplateOf(delivered));
+        const scriptsDoc = parseSourceDocument(sourceTemplateOf(delivered));
         expect(scriptsDoc.externalScripts[0]!.attrs["src"]).toBe(`${ROOT}/page/app.js`);
         const authLink = headDoc.links.find(
           (l) => l.attrs["rel"] === "stylesheet" && !("data-lf-runtime" in l.attrs),
@@ -1192,8 +1192,12 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         const entryArt = yield* capture(entryDir, entryHtml);
         const composed = compose(entryHtml, { address: ADDRESS, runtime: "" });
         const headParsed = parseSourceDocument(composed);
-        const bodyParsed = parseSourceDocument(bodyOf(composed));
-        const scriptsParsed = parseSourceDocument(scriptsTemplateOf(composed));
+        const ssrOnly = bodyOf(composed).replace(
+          /<template id="lf-source">[\s\S]*<\/template>/,
+          "",
+        );
+        const bodyParsed = parseSourceDocument(ssrOnly);
+        const scriptsParsed = parseSourceDocument(sourceTemplateOf(composed));
         const openEls = findEls(
           bodyParsed.tree.childNodes,
           (e) => elementAttrs(e)["class"] === "opens",
@@ -1289,9 +1293,10 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
           "main",
           "template",
         ]);
-        expect(rtOut).not.toContain('<template id="lf-source">');
+        expect(rtOut).toContain('<template id="lf-source">');
+        expect(rtOut).not.toContain('<template id="lf-scripts">');
         expect(rtOut).toContain("data-lf-eui-state");
-        const tmpl = scriptsTemplateOf(rtOut);
+        const tmpl = sourceTemplateOf(rtOut);
         expect(tmpl).toContain(
           `<script type="module">import "${ROOT}/page/a.js"</script>`,
         );

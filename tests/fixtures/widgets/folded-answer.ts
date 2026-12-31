@@ -2,7 +2,12 @@
  * starts open where its draft holds words. Discard shuts it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { WidgetField } from "/runtime/widget-api.js";
-import { defineWidget, Draft, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  Draft,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Toggled: {},
@@ -31,7 +36,7 @@ const FoldedAnswerBody = Html.component({
       ),
   },
   view: (h, { open }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })

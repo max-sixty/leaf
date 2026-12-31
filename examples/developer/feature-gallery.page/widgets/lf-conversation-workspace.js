@@ -31,14 +31,14 @@ import {
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   HoldReading,
   Navigate,
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -92,7 +92,7 @@ export const ConversationBox = Html.component({
       return $.evolve({ draft: "" })
         .emit(ConversationBoxEvent.Submitted())
         .run(
-          ThreadAction.make({ action: { kind: "start", text } }).pipe(
+          ThreadAction.withAdmission({ action: { kind: "start", text } }).pipe(
             Command.map((delivery) =>
               delivery === "admitted"
                 ? Component.noop
@@ -156,7 +156,7 @@ const WorkspaceProps = Schema.Struct({
   threads: Schema.Array(Row),
   lists: Schema.Record(ListName, Schema.Array(Row)),
   counts: Schema.String,
-  // The widget's own element, which the workspace draws (`drawRoot`).
+  // The widget's own element, which the workspace draws (`renderHost`).
   root: widgetProps.root,
 });
 const WorkspaceModel = Schema.Struct({
@@ -296,7 +296,7 @@ export const ConversationWorkspace = Html.component({
               );
           }),
         );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           HoldSlots({ slots: slotsOf(h.props), release: model.release }).pipe(

@@ -38,9 +38,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
+  Leaf,
   ShownFocus,
   type SourceElement,
   widgetProps,
@@ -55,7 +56,7 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 
 // The sample's own element, which its events go out from and its user returns to.
 const SampleRoot = Renderer.ref<HTMLElement>("Sample.root");
@@ -145,26 +146,6 @@ function sampleMeta(props: SampleProps) {
     templateNode,
   };
 }
-
-// The sample's own element: the commands its invokers send it. A view's `command`
-// handler can't stand in, since its message carries no invoker.
-const commanded = ({ command, source: invoker }: CommandEvent): SampleMessage | null =>
-  command === "--reset"
-    ? Message.ClickedReset()
-    : command === "--show-thread"
-      ? Message.RequestedThread({
-          target:
-            invoker instanceof HTMLButtonElement
-              ? invoker.value
-              : (invoker?.getAttribute("value") ?? null),
-        })
-      : null;
-const SampleElement = Mount.makeStream("SampleElement", {}, (host: HTMLElement) =>
-  Stream.fromEventListener<CommandEvent>(host, "command").pipe(
-    Stream.map(commanded),
-    Stream.filter((message): message is SampleMessage => message !== null),
-  ),
-);
 
 // The sample's view: modal while Full view stands, matched to the view's posture before
 // its focus command runs, and open in the page otherwise. Returning uses the open
@@ -363,6 +344,18 @@ export const SampleComponent = Html.component({
   }),
   message: Message,
   reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag !== "Invoke"
+          ? undefined
+          : ask.command === "--reset"
+            ? Message.ClickedReset()
+            : ask.command === "--show-thread"
+              ? Message.RequestedThread({ target: ask.value || null })
+              : undefined,
+    },
     sampleHost: {
       provider: SampleHostShare,
       optional: true,
@@ -434,19 +427,18 @@ export const SampleComponent = Html.component({
     const { template, markup, label, asWindow, threadTarget, templateNode } =
       sampleMeta(h.props);
     if (template === null) {
-      return drawRoot(h, (root) =>
-        root.children(drawSource(h, h.props.children ?? [])),
+      return renderHost(h, (root) =>
+        root.children(renderSource(h, h.props.children ?? [])),
       );
     }
     const effectiveTarget = threadTargetSeq > 0 ? commandTarget : threadTarget;
     const loading = loadState === "loading";
     const expanded = reserved !== null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(SampleRoot)
         .attr("data-lf-load-state", loadState)
         .style(reserved === null ? {} : { "--lf-sample-height": layoutPx(reserved) })
-        .onMount(SampleElement())
         .children(
           h.dialog
             .class("lf-sample-view")
@@ -513,7 +505,7 @@ export const SampleComponent = Html.component({
                     ),
                 ),
             ),
-          templateNode ? drawSource(h, templateNode) : null,
+          templateNode ? renderSource(h, templateNode) : null,
         ),
     );
   },

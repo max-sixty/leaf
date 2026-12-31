@@ -64,7 +64,11 @@ async function preloadDocuments(pageRoot, layers) {
       layer.registry ??= JSON.parse(
         await readFile(join(layerRoot, "registry.json"), "utf8"),
       );
-      const required = widgetImports(markup.body, layer.registry.$modules);
+      const sourceTemplate = markup.body.querySelector(":scope > template#lf-source");
+      const required = widgetImports(
+        sourceTemplate ? sourceTemplate.content : markup.body,
+        layer.registry.$modules,
+      );
       const pending = [
         "leaf.js",
         ...(markup.body.getAttribute("data-annotations") === "page" ? [] : [OVERLAY]),

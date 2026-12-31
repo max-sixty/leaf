@@ -35,7 +35,7 @@ export const scriptKind = (
 };
 
 /** Whether a `<script>` with `attrs` is one the browser runs: server delivery moves one
- *  into `<template id="lf-scripts">`, and the browser runs it after mount. */
+ *  from `<head>` into `<template id="lf-source">`, and the browser runs it after mount. */
 export const isExecutableScript = (attrs: Attributes): boolean => {
   const kind = scriptKind(attrs);
   return !Object.hasOwn(attrs, "nomodule") && (kind === "module" || kind === "classic");

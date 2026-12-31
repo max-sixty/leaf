@@ -19,7 +19,7 @@ import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
 import { isLocationWithin, focused, focusLost } from "../../dom/focus.js";
-import { landAtReading } from "../../readings/let-go.js";
+import { landAtReading } from "../../readings/focus-return.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
 import {
@@ -120,8 +120,10 @@ const presses = pressRecords<PagePress>();
 // pointerdown. A press leaves the user where they were until it takes focus somewhere
 // (dom/focus.js, `focused`), so focus still there doesn't end the intent.
 const selecting = createStateAtom<UserIntent | null>(null);
-const selectFrom = (source: Node | null) =>
-  selecting.set(retainUserIntent({ source, fallback: focused(readAtom) }));
+const selectFrom = (source: Node | null) => {
+  const pressedFrom = focused(readAtom);
+  selecting.set(retainUserIntent({ source, fallback: () => pressedFrom }));
+};
 // Whether a press is on Leaf's own controls, the box's included, which hold what is offered
 // until it is over: the press closes a box, whose words the field would else offer in place
 // of the control under the pointer.

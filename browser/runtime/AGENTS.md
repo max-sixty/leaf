@@ -106,10 +106,11 @@ build generates from `../../server/serving/served-state.ts`; or the kernel
 registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`).
 
 A rule both runtimes apply is one pure module in `shared/` (or in `lib/` where packages
-also import it, such as `lib/rank.ts`) that each imports, as `shared/markdown-dialect.ts`
-and `shared/question.ts` are, with no DOM, `/vendor/`, Node, Bun or Effect import. Where
-the two hold the same material in different forms, the module takes a small reader of the
-form, as `lib/element-title.ts` does. Share a case file
+also import it, such as `lib/rank.ts`, or in `readings/` where it builds on kernel
+facts, such as `readings/declared-marks.ts`, `readings/block-attributes.ts`, and
+`readings/source-walk.ts`) that each imports, with no DOM, `/vendor/`, Node, Bun or
+Effect import. Where the two hold the same material in different forms, the module takes
+a small reader of the form, as `lib/element-title.ts` does. Share a case file
 (`tests/*_cases.json`) only for what a module can't hold: a reading that depends on the
 live DOM, such as quote search, or one the browser makes of an unsent gesture and the
 server of its log.
@@ -126,4 +127,5 @@ is served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`),
 `wt lint` (which strictly type-checks every maintained module with no file pragma), and
 `pnpm run check:browser` for committed bundles and generated outputs. Declare a new
-global, event detail or runtime element tag in `../types/runtime-globals.ts`.
+global, event detail or runtime element tag in `../types/runtime-globals.ts`, or in
+`../types/public-globals.ts` when public modules' types reference it.

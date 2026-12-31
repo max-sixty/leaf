@@ -2,12 +2,7 @@
  * button makes a value the page can't copy (it holds a function) and its Mend button
  * makes readable again. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  WidgetOutput,
-  defineWidget,
-  drawRoot,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { Leaf, defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
 
@@ -23,10 +18,10 @@ const NoteSource = Html.component({
   model: Schema.Struct({ text: Schema.Unknown }),
   message: Msg,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (m) => ({ text: m.text }),
+      report: (m) => ({ outputs: { text: m.text } }),
     },
   },
 }).make({
@@ -36,7 +31,7 @@ const NoteSource = Html.component({
     Mended: () => ({ text: text("one\ntwo\n") }),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.class("break").on("click", Msg.Broke()).children("Break"),

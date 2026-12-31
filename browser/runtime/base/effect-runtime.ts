@@ -24,7 +24,7 @@
    throws, as a seat whose subscription calls something that isn't there, draws it
    blank, and says so only in an Error-level log with the failure's Cause, which the
    logger offers in the same way. It does so a task later: a widget that shows and
-   reports its own failure (host/widget-seat.ts, `TellTried`; lib/failure.js,
+   reports its own failure (host/widget-host.ts, `TellTried`; lib/failure.js,
    `reportFailure`) does so in a microtask, so by then the logger finds it reported. */
 import {
   AtomRegistry,

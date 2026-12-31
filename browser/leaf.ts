@@ -130,7 +130,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       return;
     // Start preloading widget modules as soon as `$modules` is adopted, without
     // waiting for the overlay import to settle.
-    warmWidgetModules(initialDocument.source);
+    warmWidgetModules(initialDocument.fragment);
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -214,7 +214,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     // first `walkSource`, so `freshKey()` yields the exact `~1..~n` keys SSR emitted).
     Context.get(coreContext, AtomRegistry.AtomRegistry).set(
       pageSourceAtom,
-      buildPageSource(initialDocument.source),
+      buildPageSource(initialDocument.fragment),
     );
     // A live sample's root draws what its host offered with the port, so it mounts once
     // the host has (bootstrap.js).

@@ -75,7 +75,7 @@ import {
   renderedUnder,
 } from "../shared/shadow-tree.js";
 import { userScrolls } from "../lib/scroll-range.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
@@ -303,6 +303,9 @@ export const pressedAt = Atom.make((get) => {
   const at = standsPressed(get.once(here.atom).pressed?.focuses);
   return at && renderedUnder(at, on) ? at : null;
 });
+/** Where the user's keys start from: the control they pressed, whether or not the browser
+ *  focused it, else the node that holds focus. */
+export const keysStartAt = Atom.make((get) => get(pressedAt) ?? focused(get));
 
 /** Hears each move (see the header) until the returned stop. */
 export const onLocationChange = (read: LocationReader) =>
@@ -407,7 +410,7 @@ function arrive(read: AtomRead, place: Place) {
   moved(read);
 }
 /** Record that focus moved with no arrival to say so, as a let-go does
- *  (readings/let-go.ts, `landAtReading`). */
+ *  (readings/focus-return.ts, `landAtReading`). */
 export const arriveWhereFocusIs = (pressed: Press | null = null) =>
   arrive(readAtom, put(browserAt(), "move", { pressed }));
 

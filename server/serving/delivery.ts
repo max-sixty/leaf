@@ -35,7 +35,13 @@ import {
   safeUnquote,
 } from "../source/urls";
 import { HtmlServer } from "effect/ui/html";
-import { EUI_STATE_OPEN, INITIAL_STATE_OPEN, jsonScript } from "./document-markers";
+import {
+  EUI_STATE_OPEN,
+  INITIAL_STATE_OPEN,
+  SOURCE_TEMPLATE_CLOSE,
+  SOURCE_TEMPLATE_OPEN,
+  jsonScript,
+} from "./document-markers";
 import { renderDocumentBody } from "./ssr";
 import {
   BROWSER_DIRS,
@@ -379,38 +385,6 @@ interface DocumentScan {
   readonly hasViewportMeta: boolean;
 }
 
-const sourceMissingRef = (
-  tag: string,
-  attrs: Readonly<Record<string, string>>,
-  rebase: (reference: string) => string | undefined,
-): boolean =>
-  tag === "source" &&
-  (["src", "srcset"] as const).some(
-    (attrName) =>
-      attrName in attrs &&
-      rewriteAttributeReferences(tag, attrName, attrs[attrName]!, rebase) === undefined,
-  );
-
-const rebaseElementAttr = (
-  tag: string,
-  name: string,
-  value: string,
-  address: Address,
-  rebase: (reference: string) => string | undefined,
-): string | undefined => {
-  if (name === "style") {
-    return rebaseCss(value, "/index.html", address, true);
-  }
-  if (tag === "script" && name === "src") {
-    return rebase(value);
-  }
-  if (tag === "template" && name === "shadowrootmode") {
-    const lower = value.toLowerCase();
-    return lower === "open" || lower === "closed" ? "open" : value;
-  }
-  return rewriteAttributeReferences(tag, name, value, rebase);
-};
-
 const sliceWithEdits = (
   source: string,
   edits: ReadonlyArray<TextEdit>,
@@ -555,14 +529,32 @@ const scanDocument = (
           edits.push([at, at, ' crossorigin="anonymous"']);
         }
 
-        if (sourceMissingRef(tag, attrs, rebase)) {
+        if (
+          tag === "source" &&
+          (["src", "srcset"] as const).some(
+            (attrName) =>
+              attrName in attrs &&
+              rewriteAttributeReferences(tag, attrName, attrs[attrName]!, rebase) ===
+                undefined,
+          )
+        ) {
           edits.push([loc.startTag.startOffset, loc.startTag.endOffset, ""]);
           continue;
         }
 
         const attrLocs = loc.attrs ?? {};
         for (const [name, value] of Object.entries(attrs)) {
-          const delivered = rebaseElementAttr(tag, name, value, address, rebase);
+          const delivered =
+            name === "style"
+              ? rebaseCss(value, "/index.html", address, true)
+              : tag === "script" && name === "src"
+                ? rebase(value)
+                : tag === "template" && name === "shadowrootmode"
+                  ? (() => {
+                      const lower = value.toLowerCase();
+                      return lower === "open" || lower === "closed" ? "open" : value;
+                    })()
+                  : rewriteAttributeReferences(tag, name, value, rebase);
           if (delivered !== value) {
             const attrSpan = attrLocs[name.toLowerCase()] ?? attrLocs[name];
             if (attrSpan !== undefined) {
@@ -907,21 +899,18 @@ export const composeDocument = (options: {
   const isSample =
     delivery.htmlAttributes !== undefined &&
     Object.hasOwn(delivery.htmlAttributes, "data-lf-sample");
-  const rebaseRef = (reference: string): string | undefined =>
-    rebaseReference(reference, "/index.html", delivery.address);
-  const rebaseCssBody = (css: string): string =>
-    rebaseCss(css, "/index.html", delivery.address, false);
 
   let ssr: ReturnType<typeof renderDocumentBody> | undefined;
-  let bodySuffix = "";
+  let sourceBody = "";
   let headEdits = finalEdits;
-  if (hasRuntime && scan.bodyTag !== undefined && scan.bodyElement !== undefined) {
+  if (hasRuntime && scan.bodyTag !== undefined) {
     const bodyStart = scan.bodyTag[1];
     headEdits = finalEdits.filter(([start]) => start < bodyStart);
-    bodySuffix = "</body></html>";
+    sourceBody =
+      movedStrings.join("") +
+      sliceWithEdits(doc.html, finalEdits, bodyStart, doc.html.length);
     ssr = renderDocumentBody({
-      bodyElement: scan.bodyElement,
-      movedHeadScripts: movedStrings,
+      sourceHtml: sourceBody,
       authored: {
         lang: htmlAttrs["lang"] ?? null,
         dir: htmlAttrs["dir"] ?? null,
@@ -929,26 +918,6 @@ export const composeDocument = (options: {
       },
       registry,
       isSample,
-      rebase: {
-        attrs: (tag, attrs) => {
-          if (sourceMissingRef(tag, attrs, rebaseRef)) return null;
-          const out: Record<string, string> = {};
-          for (const [name, value] of Object.entries(attrs)) {
-            const delivered = rebaseElementAttr(
-              tag,
-              name,
-              value,
-              delivery.address,
-              rebaseRef,
-            );
-            if (delivered !== undefined) out[name] = delivered;
-          }
-          return out;
-        },
-        css: rebaseCssBody,
-        sliceWithEdits: (start, end) =>
-          sliceWithEdits(doc.html, scan.edits, start, end),
-      },
     });
   }
 
@@ -1015,7 +984,7 @@ export const composeDocument = (options: {
   }
   headEdits.push([scan.headTag[1], scan.headTag[1], head]);
   if (ssr !== undefined && scan.bodyTag !== undefined) {
-    return `${spliceText(doc.html.slice(0, scan.bodyTag[1]), headEdits)}${ssr.html}${ssr.scriptsHtml}${bodySuffix}`;
+    return `${spliceText(doc.html.slice(0, scan.bodyTag[1]), headEdits)}${ssr.html}${SOURCE_TEMPLATE_OPEN}${sourceBody}${SOURCE_TEMPLATE_CLOSE}</body></html>`;
   }
 
   return spliceText(doc.html, headEdits);

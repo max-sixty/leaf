@@ -9,11 +9,12 @@
  * build type-checks before emitting). This module builds the framework's third-party packages, and writes and checks every other committed built output
  * beside them: Leaf's generated page-control and face sheets (`build/styles.ts`), the
  * page protocol's types, the event records and the served state (`contract-types.ts`),
- * and the baseline its schemas are held to (`protocol.ts`), and the third-party
- * bundles and the runtime's table of their grammars (`build/vendor.ts`). The layer's
- * `vendor/`, each package's, and `server/vendor/` hold nothing else, so a file there
- * that no build writes is stale. Leaf installation, vendoring,
- * activation, and export never invoke this tool.
+ * and the baseline its schemas are held to (`protocol.ts`), the shipped package
+ * interface declarations under `browser/types/public/` (`public-types.ts`), and the
+ * third-party bundles and the runtime's table of their grammars (`build/vendor.ts`).
+ * The layer's `vendor/`, each package's, `server/vendor/`, and `browser/types/public/`
+ * hold nothing else, so a file there that no build writes is stale. Leaf installation,
+ * vendoring, activation, and export never invoke this tool.
  * The compiler's layer paths are generated into `tsconfig.paths.json` from the
  * package directories, so its CLI and editors resolve the same installed modules.
  *
@@ -30,11 +31,13 @@ import { contractTypes, kernelTypes, protocolSchemas } from "./contract-types.ts
 import { baselineSchemas, protocolBreaks, type BaselineSchemas } from "./protocol.ts";
 import {
   COMPILER_PATHS,
+  PUBLIC_TYPES_DIR,
   SERVER_VENDOR_DIR,
   isDependencyBundleOutput,
 } from "../dependency-outputs.mjs";
 import { styleOutputs } from "../styles.ts";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.ts";
+import { publicTypeOutputs } from "./public-types.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 /** The type check's configurations and the declarations of the bundles it reads. */
@@ -170,14 +173,15 @@ const missing = (error: unknown): never[] => {
 };
 
 /**
- * The directories this build owns whole: the layer's `vendor/`, each package's, and
- * `server/vendor/`. Every file in them is an output, so one the build no longer writes
- * is stale.
+ * The directories this build owns whole: the layer's `vendor/`, each package's,
+ * `server/vendor/`, and `browser/types/public/`. Every file in them is an output, so one
+ * the build no longer writes is stale.
  */
 async function ownedDirectories(directory: string): Promise<string[]> {
   return [
     ...(await sourceRoots(directory)).map((base) => `${base}/vendor`),
     SERVER_VENDOR_DIR,
+    PUBLIC_TYPES_DIR,
   ];
 }
 
@@ -234,7 +238,12 @@ async function main(args: readonly string[]): Promise<void> {
   }
 
   const outputs = new Map<string, Buffer>([[baselineName, Buffer.from(baseline)]]);
-  for (const producer of [styleOutputs, vendorOutputs, serverVendorOutputs])
+  for (const producer of [
+    styleOutputs,
+    vendorOutputs,
+    publicTypeOutputs,
+    serverVendorOutputs,
+  ])
     for (const [name, bytes] of await producer()) {
       if (!isDependencyBundleOutput(name))
         throw new Error(

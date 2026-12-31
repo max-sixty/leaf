@@ -48,7 +48,7 @@ lf-event::before {
   --lf-timeline-row: 22px;
   --lf-timeline-bar: 22px;
   --lf-timeline-ruler: 22px;
-  --lf-timeline-ground: var(--lf-ground);
+  --lf-timeline-ground: var(--lf-surface);
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
   grid-template-rows: var(--lf-timeline-ruler) repeat(var(--lf-timeline-bands, 1), auto);
@@ -262,7 +262,7 @@ lf-event::before {
   .lf-timeline-steps[data-lf-more-before]
     .lf-timeline-step:not([aria-current])
     > .lf-timeline-step-time {
-    background-color: var(--lf-ground);
+    background-color: var(--lf-surface);
   }
   /* What a step by key brings into view: the start of its first cell, with room before it
      for the times that stand over the list's edge. */

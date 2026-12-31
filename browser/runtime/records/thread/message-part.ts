@@ -13,7 +13,7 @@
 
    Each part stands in a box of its view's marked with its thread's key
    (`data-lf-part-of`) and, for a message, the message's (`data-lf-message`). The parts a
-   view draws of a thread are one place of it (held-news.ts, `PARTS`), which holds back
+   view draws of a thread are one place of it (deferred-updates.ts, `PARTS`), which holds back
    news that would move what the reader sees of them: the view measures each thread it
    draws parts of once, across all of them (`measuringParts`, `partsMove`), and each part
    draws the thread as the place shows it, the one its view names with the notice of
@@ -53,7 +53,7 @@ import {
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
-} from "./held-news.js";
+} from "./deferred-updates.js";
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 import { declareThreadParts, drawnParts, threadPart } from "./selectors.js";
@@ -349,7 +349,7 @@ export const measuringParts = <R>(
 ) =>
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    // The view's name among the drawings of each thread (held-news.ts, `decide`).
+    // The view's name among the drawings of each thread (deferred-updates.ts, `decide`).
     const by = randomId();
     const measure = (key: string) => {
       const reading = registry.get(threadReadingAtom(key));

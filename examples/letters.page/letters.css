@@ -758,11 +758,11 @@ lf-correspondence .letter {
   padding: 12px 22px 26px;
   border-radius: 2px;
   background: var(--ivory);
-  --lf-ground: var(--ivory);
+  --lf-surface: var(--ivory);
 }
 lf-correspondence .letter.yours {
   background: var(--blue-sheet);
-  --lf-ground: var(--blue-sheet);
+  --lf-surface: var(--blue-sheet);
 }
 lf-correspondence .letter header {
   display: flex;

@@ -5,13 +5,12 @@
    leaking ids, interactive controls, or popovers. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   capitalizeInline,
-  drawInline,
+  renderInline,
   excerptInline,
   inlineFromHtml,
   inlineFromNodes,
@@ -28,7 +27,7 @@ import {
   sourceInline,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import { excerptWords } from "/runtime/lib/words.js";
+import { excerptWords } from "/runtime/lib/text-format.js";
 import {
   addressableLabelWith,
   sectionLabelWith,
@@ -52,11 +51,11 @@ const DrawBox = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.children(drawInline(h, /** @type {any} */ (h.props.value))),
+  view: (h) => h.div.children(renderInline(h, /** @type {any} */ (h.props.value))),
 });
 
 /** @param {import("/runtime/lib/inline.js").Inline} value */
-function renderInline(value) {
+function mountInline(value) {
   const host = document.createElement("div");
   const effect = mountRoot(DrawBox, { value }, host, { key: "inline-box" }).pipe(
     Effect.provideContext(documentContextFor(document)),
@@ -337,15 +336,15 @@ test("excerptInline truncates on word boundaries while keeping tags balanced and
   ]);
 });
 
-test("drawInline renders plain text unwrapped and formatted runs in .lf-phrasing", () => {
-  const plainHost = renderInline("Just plain text");
+test("renderInline renders plain text unwrapped and formatted runs in .lf-phrasing", () => {
+  const plainHost = mountInline("Just plain text");
   assert.equal(plainHost.querySelector(".lf-phrasing"), null);
   assert.equal(plainHost.textContent, "Just plain text");
 
   const rich = inlineFromHtml(
     '1280×720 (what <code id="drop-me">page check --render</code> shows and <code class="language-math">E = mc^2</code>)',
   );
-  const richHost = renderInline(rich);
+  const richHost = mountInline(rich);
   const wrapper = richHost.querySelector(".lf-phrasing");
   assert.ok(wrapper, "formatted inline renders inside .lf-phrasing");
   const codes = [...wrapper.querySelectorAll("code")];

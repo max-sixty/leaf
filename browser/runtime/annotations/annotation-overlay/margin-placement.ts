@@ -2,7 +2,7 @@
 
    A row stands in one of two postures. In the rail it hangs off the column, in the strip
    the page reserves beside it. As a pin it stands over the page by its target, on the
-   first seat touching the target that covers nothing (`seatRow`). Nothing here
+   first seat touching the target that covers nothing (`placeRow`). Nothing here
    moves the page's content: a row's posture, seat and push are the row's own geometry.
    The layout pass writes the seat as the row's `margin-left` and `margin-top`, which
    stand it in its lane's grid cell (annotation-theme.css, at .lf-margin-cluster); only
@@ -127,7 +127,7 @@ export class Footprints {
 
 // A rail row that would stand over an occupied footprint is pushed down. The layout
 // owns the shared seating order (`inSeatingOrder`); bands across the page do not
-// collide. Pins use `seatRow`: packing a chosen pin again could move it into words.
+// collide. Pins use `placeRow`: packing a chosen pin again could move it into words.
 // `occupied` holds the final footprints already placed in the shared seating order,
 // including revealed held labels. Later rows in either posture avoid those footprints.
 //
@@ -196,7 +196,7 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
 // where they stand off it; `parts` are the subject's boxes, `inline` whether it is a
 // run of words, which adds the seat after its last word, and `passage` whether the
 // above seat hangs off quoted words. `cover` is what a pin keeps off, and `beside` says
-// whether another block stands across a rect (pin-seating.js, `coverIn`). `lane` is where
+// whether another block stands across a rect (pin-placement.js, `coverIn`). `lane` is where
 // the target's bars stand (features/margin-bars.js, `barLane`): a seat beside the subject
 // that would meet it stands `gap` beyond it instead, whether or not a bar stands there,
 // and is offered only where no other block stands in the room it passes (`outsideLeft`
@@ -210,9 +210,9 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
 // the line's still. A seat not offered is null; `home` names the inside one.
 //
 // `along` holds the places level with `home` on the subject's own width, just left and
-// just right of each thing in `cover` there, nearest `home` first, which `seatRow`
+// just right of each thing in `cover` there, nearest `home` first, which `placeRow`
 // ranks where no seat is clear: a crowded row's pin finds the end of its meter there.
-export function seatsBy(
+export function candidatesBy(
   parts: readonly Box[],
   home: Box,
   inline: boolean,
@@ -322,7 +322,7 @@ export function seatsBy(
   // A seat outside the target's left edge, or beyond the lane there, offered when no
   // neighbour block stands level with it: lets a crowded row use a left gutter beside
   // itself without sliding across the viewport away from the target. In a gutter with no
-  // room past the lane it stands in the lane: `seatRow` asks for this seat only when no
+  // room past the lane it stands in the lane: `placeRow` asks for this seat only when no
   // other is clear, and a bar behind the pin costs less than a pin over the row.
   const outsideLeft = (() => {
     const near = box.left - gap - size;
@@ -348,7 +348,7 @@ export function seatsBy(
 }
 
 // Where one pin stands among the footprints the layout has already seated. It
-// offers its seats in the order it prefers them (`seats`, pin-seating.js says
+// offers its seats in the order it prefers them (`seats`, pin-placement.js says
 // which), and takes the first that covers nothing (`pinSpot`). Its home seat
 // stands for the first spot down the target's right edge, as far as the target's
 // `floor`, that clears what is there: the empty end of a line below a full one.
@@ -365,7 +365,7 @@ export function seatsBy(
 // of the rest (`leastCovering`): a pin over a meter's end beats one over the figure
 // beside it, and one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the places along the target's top beside
-// each thing that covers it (`seatsBy`, `along`), then the corner pushed below any pin
+// each thing that covers it (`candidatesBy`, `along`), then the corner pushed below any pin
 // already seated there, as a short list item's pin stands below its neighbour's rather
 // than over its words; the first wins a tie. The pushed seat competes only while it ends
 // within one pin's height of `floor`, the room `cover` was read from, so what it covers
@@ -387,7 +387,7 @@ export function seatsBy(
 // search's bounds give up that width on the left.
 //
 // A pin kept `level` on a block of preformatted lines, such as a code block, has its
-// home seat alone (pin-seating.js says where): seats beside words that reach as far as
+// home seat alone (pin-placement.js says where): seats beside words that reach as far as
 // their neighbours' leave the line, and a seat slid left past the words lands at the
 // window's edge. It stands there whatever words it covers, as Copy covers the first
 // line's last ones, or where a control or a pin already seated stands there, slid left
@@ -397,13 +397,13 @@ export function seatsBy(
 // level }`: `held` the rect it holds or null, `seats` its candidate rects, null where one
 // is not offered, `home` the nonnull one inside its target's corner, and `floor` the
 // lowest bottom the pin searches down to (capped at half the scroller's height by
-// pin-seating.js), `cover` what it keeps off (words, controls, drawings), `words` and
+// pin-placement.js), `cover` what it keeps off (words, controls, drawings), `words` and
 // `controls` the words and the controls among them, `folds` the same pin folded,
 // `{ seats, open }` with `open` its width opened, where it can fold, and `folded`
 // whether it stands folded now, which a held pin keeps. `occupied` holds the final
 // footprints already placed, which every pin keeps off as it does a pin seated before it.
 // The answer is its seat, `{ rect, folded }`.
-export function seatRow(
+export function placeRow(
   pin: Pin,
   { gap, occupied }: { gap: number; occupied: Footprints },
 ) {

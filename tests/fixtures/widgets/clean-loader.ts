@@ -1,7 +1,7 @@
 /* A page's own `lf-loader` whose load succeeds: it draws "loaded" and runs clean, the
  * page code a check of what a page authored passes. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const Loader = Html.component({
   name: "lf-loader",
@@ -11,7 +11,7 @@ const Loader = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children("loaded")),
+  view: (h) => renderHost(h, (root) => root.children("loaded")),
 });
 
 export default defineWidget("lf-loader", Loader);

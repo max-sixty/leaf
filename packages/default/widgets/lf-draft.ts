@@ -85,7 +85,7 @@ import {
 } from "/runtime/widget-api.js";
 import {
   Announce,
-  defineWidget,
+  type WidgetComponent,
   Draft as LeafDraft,
   type RenderedKeys,
   renderHost,
@@ -1367,4 +1367,4 @@ const DraftHost = Component.provide(
   [SaveEditLayer],
 );
 
-export default defineWidget("lf-draft", DraftHost);
+export default DraftHost satisfies WidgetComponent;

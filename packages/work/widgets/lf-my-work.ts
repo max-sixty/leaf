@@ -4,7 +4,7 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Navigate,
   widgetProps,
@@ -173,4 +173,4 @@ export const MyWork = Html.component({
     }),
 });
 
-export default defineWidget("lf-my-work", MyWork);
+export default MyWork satisfies WidgetComponent;

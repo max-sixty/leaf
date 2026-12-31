@@ -1119,7 +1119,7 @@ const Rooted = Html.component({
   view: (h) => h.slots.widget,
 });
 
-// A widget's component as the seat draws it: it may ask what `defineWidget` admits
+// A widget's component as the seat draws it: it may ask what `WidgetComponent` admits
 // (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
 // Leaf's services and the mark's press, which this names, so a seat that leaves one out
 // fails to type-check. The rest the widget takes from the tree it draws in.

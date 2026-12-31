@@ -6,7 +6,6 @@
 // `state`. It reports the list and its picks as its `shortlist` output through `Leaf`.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   Leaf,
@@ -129,4 +128,4 @@ const Shortlist = Html.component({
     ),
 });
 
-export default defineWidget("lf-shortlist", Shortlist);
+export default Shortlist;

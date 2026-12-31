@@ -7,7 +7,7 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   declare,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -115,4 +115,4 @@ const VisualFixture = Html.component({
   },
 });
 
-export default defineWidget(tag, VisualFixture);
+export default VisualFixture satisfies WidgetComponent;

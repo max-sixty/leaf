@@ -15,7 +15,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   Focus,
@@ -280,4 +279,4 @@ const TestList = Html.component({
   },
 });
 
-export default defineWidget("lf-test-list", TestList);
+export default TestList;

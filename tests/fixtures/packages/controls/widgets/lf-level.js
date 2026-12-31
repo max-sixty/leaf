@@ -1,11 +1,6 @@
 // <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  RecordAction,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
@@ -61,4 +56,4 @@ const Level = Html.component({
   },
 });
 
-export default defineWidget("lf-level", Level);
+export default Level;

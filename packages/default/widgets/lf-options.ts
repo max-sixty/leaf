@@ -48,7 +48,7 @@ import {
   WidgetField,
 } from "/runtime/widget-api.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   Draft,
   type RenderedKeys,
   renderHost,
@@ -1029,4 +1029,4 @@ const ShowChoice = Mount.makeStream(
     ),
 );
 
-export default defineWidget("lf-options", Options);
+export default Options satisfies WidgetComponent;

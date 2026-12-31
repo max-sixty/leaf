@@ -1,12 +1,7 @@
 /* Demonstrates a scoped key and its badge outside a question using `withKeys` and
    `HtmlCommand.focus`. */
 import { Component, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  widgetProps,
-  withKeys,
-} from "/runtime/effect-widget.js";
+import { renderHost, widgetProps, withKeys } from "/runtime/effect-widget.js";
 
 const NoteRef = Html.ref("ShortcutNote.input", "input");
 const noop = () => Component.noop;
@@ -65,4 +60,4 @@ export const ShortcutNote = Html.component({
     ),
 });
 
-export default defineWidget("lf-shortcut-note", ShortcutNote);
+export default ShortcutNote;

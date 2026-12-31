@@ -3,7 +3,7 @@
  * bare deliberately omits their element so the page must refuse presentation. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -93,4 +93,4 @@ const Drift = Html.component({
   },
 });
 
-export default defineWidget("lf-drift", Drift);
+export default Drift satisfies WidgetComponent;

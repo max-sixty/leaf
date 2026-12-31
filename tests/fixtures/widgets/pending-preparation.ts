@@ -3,7 +3,7 @@
  * itself `data-ready="yes"` once the fetch answers. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -44,4 +44,4 @@ const Preparation = Html.component({
     ),
 });
 
-export default defineWidget("lf-preparation", Preparation);
+export default Preparation satisfies WidgetComponent;

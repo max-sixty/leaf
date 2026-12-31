@@ -1,7 +1,7 @@
 /* A seated question whose press paints optimistically before dispatching settlement. */
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   RecordAction,
@@ -93,4 +93,4 @@ const SeatedVerdict = Html.component({
   },
 });
 
-export default defineWidget("lf-verdict", SeatedVerdict);
+export default SeatedVerdict satisfies WidgetComponent;

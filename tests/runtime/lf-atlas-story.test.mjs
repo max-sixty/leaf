@@ -13,9 +13,9 @@ import AtlasPlanWidget, {
 } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-plan.js";
 import { AtlasWorker } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-worker.js";
 import { AtlasTree } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-tree.js";
-import { registerTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget } from "./test-widgets.mjs";
 
-registerTestWidget("lf-atlas-plan", AtlasPlanWidget);
+defineTestWidget("lf-atlas-plan", AtlasPlanWidget);
 
 test("the worktree keeps the snapshot it can show while new evidence is held", () =>
   Effect.gen(function* () {

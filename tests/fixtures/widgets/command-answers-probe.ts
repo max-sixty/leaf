@@ -5,7 +5,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   type RenderedRow,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -73,4 +73,4 @@ const ContextCommandProbe = Html.component({
     ),
 });
 
-export default defineWidget("lf-keyboard-probe", ContextCommandProbe);
+export default ContextCommandProbe satisfies WidgetComponent;

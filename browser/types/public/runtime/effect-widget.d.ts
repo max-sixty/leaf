@@ -3,7 +3,6 @@
 import { View } from "../deps/effect/dist/ui/index.js";
 import { AtomRegistry, Command as UiCommand, Component, Effect, Html, Mount, Renderer, Schema, Stream } from "../vendor/effect-ui.js";
 import { LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-services.js";
-import { FailureBeside } from "./_internal/browser/runtime/readings/widget-primitives.js";
 import { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 import { focusDestination } from "./_internal/browser/runtime/dom/focus.js";
 import { ThreadCards } from "./threads.js";
@@ -11,11 +10,11 @@ import { Inline } from "./lib/inline.js";
 import { sourceText, AuthoredRequirements } from "./_internal/browser/runtime/readings/authored-tree.js";
 import { sourceInline } from "./_internal/browser/runtime/readings/passages.js";
 import { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
-import { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
 import { DataOrigin, WidgetState } from "./_internal/browser/types/domain.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
 export { Announce, AnswerQuestion, FetchFromConnection, Generate, Navigate, ReadFile, RecordAction, SaveFile, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
-export { renderHost, Leaf, srOnly } from "./_internal/browser/runtime/readings/widget-primitives.js";
+export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
+export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
 export { asReadingRegion, ReadingRegions } from "./_internal/browser/runtime/readings/reading-regions.js";
 export { WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
@@ -35,129 +34,6 @@ export type { DataOrigin };
 export { itemMarks } from "./_internal/browser/runtime/records/projection/data.js";
 export { sourceInline, sourceText };
 export type { WidgetState };
-/** Base props every `defineWidget` component receives from `WidgetHost`: `root` is what Leaf
- *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
-export declare const widgetProps: {
-    id: Schema.optional<Schema.String>;
-    attrs: Schema.optional<Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>>;
-    children: Schema.optional<Schema.declare<readonly import("./effect-widget.js").SourceNode[], readonly import("./effect-widget.js").SourceNode[]>>;
-    state: Schema.optional<Schema.declare<{
-        readonly [x: string]: {
-            readonly detail?: never;
-            readonly value: {
-                readonly [x: string]: readonly string[];
-            };
-            readonly ranks: {
-                readonly [x: string]: string;
-            };
-            readonly available: boolean;
-            readonly units: {
-                readonly [x: string]: {
-                    readonly action: string | null;
-                    readonly value: unknown;
-                    readonly detail: {
-                        readonly [x: string]: unknown;
-                    };
-                    readonly undoable: boolean;
-                    readonly event?: string | undefined;
-                };
-            };
-        } | {
-            readonly detail?: never;
-            readonly value: {
-                readonly [x: string]: readonly string[];
-            };
-            readonly available: boolean;
-            readonly units: {
-                readonly [x: string]: {
-                    readonly action: string | null;
-                    readonly value: unknown;
-                    readonly detail: {
-                        readonly [x: string]: unknown;
-                    };
-                    readonly undoable: boolean;
-                    readonly event?: string | undefined;
-                };
-            };
-        } | {
-            readonly action: string | null;
-            readonly value: unknown;
-            readonly detail: {
-                readonly [x: string]: unknown;
-            };
-            readonly undoable: boolean;
-            readonly event?: string | undefined;
-            readonly available: boolean;
-            readonly delivered: boolean;
-        } | undefined;
-    }, {
-        readonly [x: string]: {
-            readonly detail?: never;
-            readonly value: {
-                readonly [x: string]: readonly string[];
-            };
-            readonly ranks: {
-                readonly [x: string]: string;
-            };
-            readonly available: boolean;
-            readonly units: {
-                readonly [x: string]: {
-                    readonly action: string | null;
-                    readonly value: unknown;
-                    readonly detail: {
-                        readonly [x: string]: unknown;
-                    };
-                    readonly undoable: boolean;
-                    readonly event?: string | undefined;
-                };
-            };
-        } | {
-            readonly detail?: never;
-            readonly value: {
-                readonly [x: string]: readonly string[];
-            };
-            readonly available: boolean;
-            readonly units: {
-                readonly [x: string]: {
-                    readonly action: string | null;
-                    readonly value: unknown;
-                    readonly detail: {
-                        readonly [x: string]: unknown;
-                    };
-                    readonly undoable: boolean;
-                    readonly event?: string | undefined;
-                };
-            };
-        } | {
-            readonly action: string | null;
-            readonly value: unknown;
-            readonly detail: {
-                readonly [x: string]: unknown;
-            };
-            readonly undoable: boolean;
-            readonly event?: string | undefined;
-            readonly available: boolean;
-            readonly delivered: boolean;
-        } | undefined;
-    }>>;
-    readonly: Schema.optional<Schema.Boolean>;
-    surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;
-    scope: Schema.optional<Schema.String>;
-    activeView: Schema.optional<Schema.NullOr<Schema.String>>;
-    root: Schema.optional<Schema.declare<Readonly<{
-        attrs: Readonly<Record<string, string>>;
-        source: import("./effect-widget.js").SourceElement;
-        widget: NonNullable<import("./_internal/browser/runtime/base/ui-marks.js").RenderedOccurrence["widget"]>;
-        quiet: string;
-        failure: FailureBeside | null;
-    }>, Readonly<{
-        attrs: Readonly<Record<string, string>>;
-        source: import("./effect-widget.js").SourceElement;
-        widget: NonNullable<import("./_internal/browser/runtime/base/ui-marks.js").RenderedOccurrence["widget"]>;
-        quiet: string;
-        failure: FailureBeside | null;
-    }>>>;
-};
 /** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
  *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
  *  item it shows from the value (`itemMarks`). */
@@ -344,7 +220,7 @@ type HeldReadingState<T> = {
  *  none: `shown` stays as drawn and `pending` says so, until the reading breaks, that
  *  growth would move nothing they see, or `release` moves. */
 export declare function HoldReading<const In extends UiCommand.ArgsInput, T>(args: In, options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element, AtomRegistry.AtomRegistry>;
-/** All requirements a `defineWidget` component may declare: Leaf's provided services,
+/** All requirements a widget component may declare: Leaf's provided services,
  *  the press of the `ThreadMark` it may draw (`PressMark`), the shared document
  *  `AtomRegistry`, any ancestor widget's `Component.SharedKey`, and what the parts Leaf
  *  offers a widget to draw ask: its field (`WidgetField`), its threads' cards
@@ -357,10 +233,6 @@ export declare function HoldReading<const In extends UiCommand.ArgsInput, T>(arg
  *  implementation runs with the tree's services as well as those its Layer was built
  *  with (`effect/src/ui/internal/kernel.ts`, `Context.merge(ctx, found.context)`). */
 type WidgetRequirements = LeafServices | PressMark | AtomRegistry.AtomRegistry | Component.Shared.Any | Component.Requirements<typeof WidgetField> | Component.Requirements<typeof ThreadCards> | AuthoredRequirements;
-/** Define a Leaf widget component for `tag`: registers `options` (`select`, `says`,
- *  `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
- *  descriptor table, checks that `tag` is declared in the composed registry, that no
- *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
- *  prop `component` names, and returns `component` (export the return value as
- *  `default`). */
-export declare function defineWidget<C extends Component.Mountable.Members<any, any, WidgetRequirements>>(tag: string, component: C, options?: WidgetMeta): C;
+/** The default-export contract for a Leaf widget module:
+ *  `export default MyWidget satisfies WidgetComponent`. */
+export type WidgetComponent = Component.Mountable.Members<any, any, WidgetRequirements>;

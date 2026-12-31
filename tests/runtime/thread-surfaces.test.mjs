@@ -445,7 +445,7 @@ test("a thread in a margin card and in a widget seat draws live message widgets 
     $modules: { "lf-options": "widgets/lf-options.js" },
   };
   adoptRegistry(optionsRegistry);
-  defineTestWidget("lf-options", Options, { kept: ["settledOpen"] });
+  defineTestWidget("lf-options", Options);
   /** @type {Array<{ identity: any, detail: any }>} */
   const actions = [];
   const dispatchLayer = Layer.succeed(

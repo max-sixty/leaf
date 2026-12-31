@@ -222,7 +222,6 @@ void widgetContractBoundary;
  * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
  * @param {typeof import("/vendor/effect-ui.js").UiSchema} UiSchema
- * @param {typeof import("../runtime/effect-widget.js").defineWidget} defineWidget
  * @param {typeof import("../runtime/effect-widget.js").RecordAction} RecordAction
  * @param {import("/vendor/effect-ui.js").Component.Component<
  *   "UsesUnknown",
@@ -239,7 +238,6 @@ function widgetRequirementsBoundary(
   Schema,
   Html,
   UiSchema,
-  defineWidget,
   RecordAction,
   usesUnknown,
 ) {
@@ -268,11 +266,15 @@ function widgetRequirementsBoundary(
     },
     view: (h) => h.span,
   });
-  defineWidget("lf-ok", UsesLeaf);
+  /** @type {import("../runtime/effect-widget.js").WidgetComponent} */
+  const ok = UsesLeaf;
+  void ok;
   // @ts-expect-error withAdmission preserves the exact argument schema.
   RecordAction.withAdmission({ vreb: "decide", detail: {} });
-  // @ts-expect-error defineWidget rejects components requiring unprovided services.
-  defineWidget("lf-missing", usesUnknown);
+  /** @type {import("../runtime/effect-widget.js").WidgetComponent} */
+  // @ts-expect-error WidgetComponent rejects components requiring unprovided services.
+  const missing = usesUnknown;
+  void missing;
 }
 void widgetRequirementsBoundary;
 

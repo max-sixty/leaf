@@ -1,7 +1,7 @@
 /* A count with a button and a key that raise it (`withKeys`). */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -45,4 +45,4 @@ const KeyedCount = Html.component({
     ),
 });
 
-export default defineWidget("lf-count", KeyedCount);
+export default KeyedCount satisfies WidgetComponent;

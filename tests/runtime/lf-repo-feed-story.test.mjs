@@ -21,9 +21,9 @@ import RepoFeedWidget, {
   RepoFeed,
   StoryAges,
 } from "../fixtures/pages/github-discoveries.page/widgets/lf-repo-feed.js";
-import { registerTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget } from "./test-widgets.mjs";
 
-registerTestWidget("lf-repo-feed", RepoFeedWidget);
+defineTestWidget("lf-repo-feed", RepoFeedWidget);
 
 const value = {
   fetched_at: "2026-11-29T00:00:00Z",

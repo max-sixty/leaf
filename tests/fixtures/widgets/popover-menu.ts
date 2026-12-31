@@ -1,6 +1,10 @@
 /* A widget whose menu, a native popover, a plain button opens. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const More = Html.component({
   name: "More",
@@ -25,4 +29,4 @@ const More = Html.component({
     ),
 });
 
-export default defineWidget("lf-more", More);
+export default More satisfies WidgetComponent;

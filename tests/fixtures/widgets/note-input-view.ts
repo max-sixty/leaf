@@ -3,7 +3,7 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   InputReading,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -28,4 +28,4 @@ const NoteView = Html.component({
     ),
 });
 
-export default defineWidget("lf-note-view", NoteView);
+export default NoteView satisfies WidgetComponent;

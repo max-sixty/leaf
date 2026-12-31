@@ -2,7 +2,7 @@
  * the question, and by its button, counting each run. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -58,4 +58,4 @@ const EscapeProbe = Html.component({
     ),
 });
 
-export default defineWidget("lf-keyboard-probe", EscapeProbe);
+export default EscapeProbe satisfies WidgetComponent;

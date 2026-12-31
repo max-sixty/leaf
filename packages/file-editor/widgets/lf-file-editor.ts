@@ -107,7 +107,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  defineWidget,
+  type WidgetComponent,
   Draft as LeafDraft,
   type RenderedKeys,
   renderHost,
@@ -1438,4 +1438,4 @@ const FileEditorHost = Component.provide(
   [KeepWordsLayer],
 );
 
-export default defineWidget("lf-file-editor", FileEditorHost);
+export default FileEditorHost satisfies WidgetComponent;

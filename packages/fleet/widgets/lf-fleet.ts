@@ -120,7 +120,7 @@ import type { View } from "effect/ui";
 import {
   Announce,
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   Draft,
   type RenderedKeys,
   renderHost,
@@ -2767,4 +2767,4 @@ export const Fleet = Html.component({
   },
 });
 
-export default defineWidget("lf-fleet", Fleet);
+export default Fleet satisfies WidgetComponent;

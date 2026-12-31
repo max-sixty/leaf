@@ -11,7 +11,6 @@
 import { Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -1703,11 +1702,11 @@ function orderSheet(h, r, order, handed, same) {
     );
 }
 
-export default defineWidget("lf-updates", Updates, {
-  standIn: (key, data) => {
-    const value = data?.updates?.value;
-    if (!value) return [key];
-    const group = groupOfKey(reckon(value), key);
-    return group && group !== key ? [key, group] : [key];
-  },
-});
+export const standIn = (key, data) => {
+  const value = data?.updates?.value;
+  if (!value) return [key];
+  const group = groupOfKey(reckon(value), key);
+  return group && group !== key ? [key, group] : [key];
+};
+
+export default Updates;

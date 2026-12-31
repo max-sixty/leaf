@@ -11,11 +11,12 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { type RenderedOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
-import { objectRef } from "../lib/effect-helpers.js";
+import { objectRef, strictRef } from "../lib/effect-helpers.js";
 import type { View } from "effect/ui";
 import { failureView, reportFailure } from "../lib/failure.js";
 import type { SourceElement } from "../state/page-source.js";
-import { withSource } from "./authored-tree.js";
+import type { WidgetState } from "../../types/domain.js";
+import { SourceNodes, withSource } from "./authored-tree.js";
 import { ReadingRegions, regionArgs } from "./reading-regions.js";
 
 /** The `fallback` of a child component Leaf draws around a widget's own drawing, such as
@@ -276,4 +277,24 @@ export const renderHost = <Msg, B extends Html.Element<Msg, any, any, any, any>>
     fallback: failWidget,
     view: (regions) => (region === undefined ? drawn : regions.region(drawn, region)),
   });
+};
+
+const isStringRecord = (value: unknown): value is Readonly<Record<string, string>> =>
+  value !== null && typeof value === "object";
+
+const isWidgetState = (value: unknown): value is WidgetState =>
+  value !== null && typeof value === "object";
+
+/** Base props every widget component receives from `WidgetHost`: `root` is what Leaf
+ *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
+export const widgetProps = {
+  id: Schema.optional(Schema.String),
+  attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
+  children: Schema.optional(SourceNodes),
+  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
+  readonly: Schema.optional(Schema.Boolean),
+  surface: Schema.optional(Schema.Literals(["page", "message"])),
+  scope: Schema.optional(Schema.String),
+  activeView: Schema.optional(Schema.NullOr(Schema.String)),
+  root: Schema.optional(WidgetRootRef),
 };

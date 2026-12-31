@@ -65,11 +65,11 @@ const { effectTest, playTest, storyTest } = await import("./effect-test.mjs");
 const { createPageServer, documentServicesLayer } =
   await import("./in-process-page.mjs");
 const { drawSettled, mountTree } = await import("./mount-tree.mjs");
-const { registerTestWidget } = await import("./test-widgets.mjs");
+const { defineTestWidget } = await import("./test-widgets.mjs");
 const { settled } = await import("./timing.mjs");
 const { servedRegistry } = await import("../served.mjs");
 
-registerTestWidget("lf-suggestion", SuggestionWidget);
+defineTestWidget("lf-suggestion", SuggestionWidget);
 adoptRegistry(servedRegistry());
 
 /** Parse authored HTML into `SourceNode[]` as Leaf's runtime hands a widget.

@@ -10,7 +10,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
@@ -254,4 +254,4 @@ const MotionStudy = Html.component({
   },
 });
 
-export default defineWidget("lf-motion-study", MotionStudy);
+export default MotionStudy;

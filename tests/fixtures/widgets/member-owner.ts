@@ -3,7 +3,7 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   type WidgetState,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -52,4 +52,4 @@ const Owner = Html.component({
     ),
 });
 
-export default defineWidget("lf-owner", Owner);
+export default Owner satisfies WidgetComponent;

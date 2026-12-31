@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   RecordAction,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -47,4 +47,4 @@ const Rating = Html.component({
   },
 });
 
-export default defineWidget("lf-rating", Rating);
+export default Rating satisfies WidgetComponent;

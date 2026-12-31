@@ -1,7 +1,7 @@
 // Hold a document as the `document` output; the reader that names this element owns
 // its views.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, Leaf, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, Leaf, widgetProps } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({ Updated: {} });
 
@@ -37,4 +37,4 @@ export const DocumentGallery = Html.component({
     ),
 });
 
-export default defineWidget("lf-document-gallery", DocumentGallery);
+export default DocumentGallery;

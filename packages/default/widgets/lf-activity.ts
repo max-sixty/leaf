@@ -33,7 +33,7 @@ import {
 } from "/runtime/widget-api.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   HoldReading,
   Kept,
@@ -516,4 +516,4 @@ export const Activity = Html.component({
   },
 });
 
-export default defineWidget("lf-activity", Activity);
+export default Activity satisfies WidgetComponent;

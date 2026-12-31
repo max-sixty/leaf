@@ -15,8 +15,8 @@
  * only as drawn.
  *
  * What a widget's authored Source settles about it, its module says from that Source
- * through options it registers with `defineWidget` (state/widget-output.js,
- * `WidgetMeta`): the words that name it where its author gave it no name (`says`), as a
+ * through optional named metadata exports (`WidgetMeta`, state/widget-output.js): the
+ * words that name it where its author gave it no name (`says`), as a
  * suggestion says "red → blue". A drawn widget is asked by the Source it was drawn from
  * (`drawnFrom`).
  *

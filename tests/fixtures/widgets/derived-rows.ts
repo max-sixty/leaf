@@ -11,7 +11,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -73,4 +73,4 @@ const Derived = Html.component({
     ),
 });
 
-export default defineWidget("lf-derived", Derived);
+export default Derived satisfies WidgetComponent;

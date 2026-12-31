@@ -2,7 +2,7 @@
  * and draws them from source. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -30,4 +30,4 @@ const SourceStage = Html.component({
     ),
 });
 
-export default defineWidget("lf-source-stage", SourceStage);
+export default SourceStage satisfies WidgetComponent;

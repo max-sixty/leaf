@@ -3,7 +3,11 @@
  * registers as the reader from its own `<tag>`, which says which message it was asked to
  * open. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { type PrimaryEvent, PrimaryThreadView, ThreadPart } from "/runtime/threads.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
@@ -58,4 +62,4 @@ const MessageReader = Html.component({
   },
 });
 
-export default defineWidget("lf-message-reader", MessageReader);
+export default MessageReader satisfies WidgetComponent;

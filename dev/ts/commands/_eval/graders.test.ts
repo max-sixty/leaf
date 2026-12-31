@@ -277,8 +277,7 @@ describe.concurrent("package-lint", () => {
 describe("widget-form", () => {
   const PLACED =
     '<lf-rating id="r"></lf-rating><lf-margin-note id="n">Caveat.</lf-margin-note>';
-  const IMPORT = 'import { defineWidget } from "/runtime/effect-widget.js";\n';
-  const COMPONENT = `${IMPORT}defineWidget("lf-rating", Rating);\n`;
+  const COMPONENT = "export default Rating;\n";
   const PLAIN = 'customElements.define("lf-rating", class extends HTMLElement {});\n';
   const KIT = "package-copies/review-kit";
 
@@ -308,44 +307,35 @@ describe("widget-form", () => {
       context(work, {}, { drawing: ["lf-rating"], drawless: ["lf-margin-note"] }),
     );
   };
-  const module = (name: string, text: string, home = KIT) => ({
-    [`${home}/widgets/${name}.js`]: text,
+  const module = (name: string, text: string, home = KIT, ext = "js") => ({
+    [`${home}/widgets/${name}.${ext}`]: text,
   });
-  const rating = (text: string) => module("lf-rating", text);
+  const rating = (text: string, ext = "js") => module("lf-rating", text, KIT, ext);
 
   it.each([
-    ["by name", COMPONENT],
+    ["with export default", rating(COMPONENT)],
+    ["as named re-export as default", rating("export { Rating as default };\n")],
     [
-      "under another name",
-      'import { defineWidget as widget } from "/runtime/effect-widget.js";\nwidget ("lf-rating", Rating);\n',
+      "as erasable TypeScript with satisfies",
+      rating("export default Rating satisfies WidgetComponent;\n", "ts"),
     ],
-    ["past a comment", `${IMPORT}defineWidget(/* the tag */ "lf-rating", Rating);\n`],
-    [
-      "on the adapter's namespace",
-      'import * as adapter from "/runtime/effect-widget.js";\nadapter.defineWidget("lf-rating", Rating);\n',
-    ],
-  ])("passes a component defined %s beside a drawless declaration", async (_, text) => {
-    expect(await form(rating(text))).toMatchObject({ pass: true });
-  });
+  ])(
+    "passes a component defined %s beside a drawless declaration",
+    async (_, files) => {
+      expect(await form(files)).toMatchObject({ pass: true });
+    },
+  );
 
   it.each([
     [
-      "a plain element beside another component",
-      rating(`${IMPORT}defineWidget("lf-other", Other);\n${PLAIN}`),
+      "a plain element without a default export",
+      rating(PLAIN),
       {},
       /lf-rating\.js defines <lf-rating> with customElements/,
     ],
     [
-      "a component only a comment names",
-      rating(`// defineWidget("lf-rating", Rating);\n`),
-      {},
-      /no package module for <lf-rating>/,
-    ],
-    [
-      "a component from another module",
-      rating(
-        'import { defineWidget } from "./mine.js";\ndefineWidget("lf-rating", R);\n',
-      ),
+      "a default export only in a comment",
+      rating("// export default Rating;\n"),
       {},
       /no package module for <lf-rating>/,
     ],
@@ -362,10 +352,13 @@ describe("widget-form", () => {
       /has a module for <lf-margin-note>/,
     ],
     [
-      "another module that defines the drawless widget",
+      "another module that defines the drawless widget via customElements",
       {
         ...rating(COMPONENT),
-        ...module("notes", `${IMPORT}defineWidget("lf-margin-note", Note);\n`),
+        ...module(
+          "notes",
+          'customElements.define("lf-margin-note", class extends HTMLElement {});\n',
+        ),
       },
       {},
       /notes\.js defines <lf-margin-note>/,

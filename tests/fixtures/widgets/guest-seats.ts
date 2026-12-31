@@ -2,7 +2,7 @@
  * table, beside those the widget shows there already. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   RecordAction,
   widgetProps,
@@ -49,4 +49,4 @@ const Seats = Html.component({
     ),
 });
 
-export default defineWidget("lf-seats", Seats);
+export default Seats satisfies WidgetComponent;

@@ -22,7 +22,7 @@ import {
 import {
   RecordAction,
   type WidgetState,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -140,4 +140,4 @@ const LocalWidget = Html.component({
   },
 });
 
-export default defineWidget("lf-local", LocalWidget);
+export default LocalWidget satisfies WidgetComponent;

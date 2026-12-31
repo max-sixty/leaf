@@ -130,7 +130,8 @@ import {
   Announce,
   asReadingRegion,
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
+  type WidgetMeta,
   type RenderedKeys,
   renderHost,
   renderSource,
@@ -332,7 +333,7 @@ function comparedFiles({ before, after }: Comparison): SourceFile[] {
 // earlier text's, so diffs that compare one text against different earlier texts each
 // keep their own. A parse is a function of its readings alone, which stay the same
 // objects while the data they read does (host/data.js), so it is kept while they stand
-// and goes with them. Every draw and update of a diff and its `standIn` option read the
+// and goes with them. Every draw and update of a diff and its `standIn` export read the
 // one parse, however many diffs the page holds, and its files keep their identity for
 // `h.lazy` and their highlighting (`prepared`). A view that mounts again once its
 // readings have gone parses its source again.
@@ -685,10 +686,9 @@ function heldFor(key: string, data: SourceProps) {
   return { coordinate, entry };
 }
 
-// What Leaf calls a datum the diff hasn't drawn (`itemLabel`, an option of
-// `defineWidget`): a line by its number, as its row's label does, and one the data no
-// longer holds by its words.
-const itemLabel = (key: string, data: SourceProps) => {
+// What Leaf calls a datum the diff hasn't drawn (`itemLabel`): a line by its number, as
+// its row's label does, and one the data no longer holds by its words.
+export const itemLabel: WidgetMeta["itemLabel"] = (key, data: SourceProps) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   if (coordinate.file) return fileLabel(coordinate);
@@ -702,12 +702,12 @@ const itemLabel = (key: string, data: SourceProps) => {
   return `${coordinate.path || UNNAMED} · ${line}`;
 };
 
-// Where a key the diff hasn't drawn stands (`standIn`, an option of `defineWidget`): on
-// its file's head, as a folded file shows its head alone, or, for an address by number
-// (`source`), on the row drawn for its line. A line the file no longer holds, such as a
+// Where a key the diff hasn't drawn stands (`standIn`): on its file's head, as a folded
+// file shows its head alone, or, for an address by number (`source`), on the row drawn
+// for its line. A line the file no longer holds, such as a
 // removed line put back, is gone from there. A file the data can't parse keeps every line
 // it held.
-const standIn = (key: string, data: SourceProps) => {
+export const standIn: WidgetMeta["standIn"] = (key, data: SourceProps) => {
   const held = heldFor(key, data);
   if (!held) return [key];
   const { coordinate, entry } = held;
@@ -3620,7 +3620,4 @@ const DiffHost = Html.component({
   },
 });
 
-export default defineWidget("lf-diff", DiffHost, {
-  itemLabel,
-  standIn,
-});
+export default DiffHost satisfies WidgetComponent;

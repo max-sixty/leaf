@@ -2,13 +2,7 @@
  * `<lf-widget-builder>` as its `document` output so `<lf-text-document for="...">`
  * reads it through Leaf's standard output binding. */
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  renderSource,
-  Leaf,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, Leaf, widgetProps } from "/runtime/effect-widget.js";
 import { BuilderDocumentsShare } from "./lf-widget-builder.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -51,4 +45,4 @@ const GeneratedDocument = Html.component({
     renderHost(h, (root) => root.children(renderSource(h, h.props.children ?? []))),
 });
 
-export default defineWidget("lf-generated-document", GeneratedDocument);
+export default GeneratedDocument;

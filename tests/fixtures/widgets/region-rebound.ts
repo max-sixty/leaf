@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -16,30 +16,27 @@ const states = [
   { name: "bound", scrollable: "end" },
 ] as const;
 
-export default defineWidget(
-  "lf-region-rebound",
-  Html.component({
-    name: "Rebound",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Int,
-    message: Message,
-  }).make({
-    init: () => 0,
-    update: { Next: ($) => $.set($.model + 1) },
-    view: (h, shown) =>
-      renderHost(h, (root) =>
-        root.children(
-          h.section.children(
-            h.button.on("click", Message.Next()).children("Next"),
-            h.div
-              .attr("id", "box")
-              .style({ height: "120px", overflow: "auto" })
-              .pipe(asReadingRegion(states[Math.min(shown, 2)] ?? states[0]))
-              .children(
-                Array.from({ length: 40 }, (_, row) => h.p.children(`Row ${row}`)),
-              ),
-          ),
+export default Html.component({
+  name: "Rebound",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Int,
+  message: Message,
+}).make({
+  init: () => 0,
+  update: { Next: ($) => $.set($.model + 1) },
+  view: (h, shown) =>
+    renderHost(h, (root) =>
+      root.children(
+        h.section.children(
+          h.button.on("click", Message.Next()).children("Next"),
+          h.div
+            .attr("id", "box")
+            .style({ height: "120px", overflow: "auto" })
+            .pipe(asReadingRegion(states[Math.min(shown, 2)] ?? states[0]))
+            .children(
+              Array.from({ length: 40 }, (_, row) => h.p.children(`Row ${row}`)),
+            ),
         ),
       ),
-  }),
-);
+    ),
+}) satisfies WidgetComponent;

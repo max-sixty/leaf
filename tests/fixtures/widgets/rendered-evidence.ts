@@ -2,7 +2,11 @@
  * so a test can tell its drawing from the fallback face its source shows while its
  * module loads. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const SourceView = Html.component({
   name: "SourceView",
@@ -16,4 +20,4 @@ const SourceView = Html.component({
     renderHost(h, (root) => root.children(h.span.children("Rendered evidence"))),
 });
 
-export default defineWidget("lf-source-view", SourceView);
+export default SourceView satisfies WidgetComponent;

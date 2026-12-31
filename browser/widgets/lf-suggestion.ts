@@ -41,7 +41,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
+  type WidgetMeta,
   renderHost,
   renderSource,
   srOnly,
@@ -631,6 +632,7 @@ export const Suggestion = Html.component({
   },
 });
 
-export default defineWidget("lf-suggestion", Suggestion, {
-  says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
-});
+export const says: WidgetMeta["says"] = (source, get) =>
+  changeSubject(source.children, source.attrs.id ?? "", get);
+
+export default Suggestion satisfies WidgetComponent;

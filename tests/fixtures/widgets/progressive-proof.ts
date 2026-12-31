@@ -2,7 +2,7 @@
  * control in its own shadow root whose words are its `label` attribute. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -48,4 +48,4 @@ const ProgressiveProof = Html.component({
     ),
 });
 
-export default defineWidget("lf-progressive-proof", ProgressiveProof);
+export default ProgressiveProof satisfies WidgetComponent;

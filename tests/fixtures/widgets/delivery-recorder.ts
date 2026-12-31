@@ -3,7 +3,7 @@
  * every tag's module shares. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   InputReading,
   widgetProps,
@@ -47,4 +47,4 @@ const Feed = Html.component({
   },
 });
 
-export default defineWidget(tag, Feed);
+export default Feed satisfies WidgetComponent;

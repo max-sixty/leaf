@@ -1,6 +1,6 @@
 # Verifies that updated page-behavior instructions (P2/P3) steer an authoring agent
 # building a playable UI/motion mockup to draw inside either a declared page widget
-# (`page/widgets/<tag>.js` via `defineWidget`) or an undeclared custom element
+# (`page/widgets/<tag>.js` exporting an Effect UI component as default) or an undeclared custom element
 # (`customElements.define`), without mutating AuthoredTree-owned plain elements from a
 # loose inline script or using retired imperative widget properties (`renderFrame =`,
 # `whenDefined`, `whileInterfaceConnected`).
@@ -32,7 +32,7 @@ assert:
     value: |
       Inspect the page's HTML and any modules under `page/`. Pass only if:
       1. The interactive/animated drawer preview draws inside either a declared page
-         widget (`page/registry.json` + `page/widgets/<tag>.js` exporting `defineWidget`)
+         widget (`page/registry.json` + `page/widgets/<tag>.js` exporting a default component)
          or an undeclared custom element defined via `customElements.define` (e.g.
          `<drawer-spring-demo>`), rather than mutating plain authored elements from a
          loose inline `<script>`.

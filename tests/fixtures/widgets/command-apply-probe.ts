@@ -5,7 +5,7 @@
  * enabled. Apply's badge shows the key that runs it now. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -120,4 +120,4 @@ const KeyboardProbe = Html.component({
   },
 });
 
-export default defineWidget("lf-keyboard-probe", KeyboardProbe);
+export default KeyboardProbe satisfies WidgetComponent;

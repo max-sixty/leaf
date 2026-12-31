@@ -5,7 +5,6 @@
 
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -129,4 +128,4 @@ const MergeSteps = Html.component({
   },
 });
 
-export default defineWidget("lf-merge-steps", MergeSteps);
+export default MergeSteps;

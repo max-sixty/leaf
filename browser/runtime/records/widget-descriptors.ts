@@ -77,7 +77,7 @@ export function drawnDescriptor(owner: Element) {
 
 // Mention, not use: a widget inside one the registry marks `demo` is quoted
 // material, whose change a version comparison doesn't mark (features/version.js).
-// `defineWidget` asks the same of the demo's `data-lf-readonly` mark and passes it as
+// `WidgetHost` asks the same of the demo's `data-lf-readonly` mark and passes it as
 // `widgetProps.readonly`, so a module checks `h.props.readonly` before wiring anything
 // that would carry input back (a choose path, a drag grip), and a readonly demo never takes
 // the user's edits. The answer here is the one its controller's actions read, the

@@ -15,7 +15,6 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   sourceText,
@@ -120,4 +119,4 @@ export const AtlasTask = Html.component({
   },
 });
 
-export default defineWidget("lf-atlas-task", AtlasTask);
+export default AtlasTask;

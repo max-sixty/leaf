@@ -3,7 +3,7 @@
  * shows a frame that fails. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -52,4 +52,4 @@ const BreakingSketch = Html.component({
     renderHost(h, (root) => root.children(renderSource(h, h.props.children ?? []))),
 });
 
-export default defineWidget("lf-breaking-sketch", BreakingSketch);
+export default BreakingSketch satisfies WidgetComponent;

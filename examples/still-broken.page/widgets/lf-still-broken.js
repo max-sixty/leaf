@@ -26,7 +26,6 @@ import {
 import {
   asReadingRegion,
   itemMarks,
-  defineWidget,
   renderHost,
   renderSource,
   InputReading,
@@ -2113,4 +2112,4 @@ function about(h, pile) {
     );
 }
 
-export default defineWidget("lf-still-broken", Widget);
+export default Widget;

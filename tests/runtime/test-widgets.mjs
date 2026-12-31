@@ -2,7 +2,6 @@
    tests (`tests/runtime/dom.mjs`), so Seat tests exercise the same `Component.lazy` +
    `export default` loader path as served pages without adding a synchronous registry
    bypass to production runtime code. */
-import { defineWidget } from "/runtime/effect-widget.js";
 import { testWidgets } from "./dom.mjs";
 
 let registrations = 0;
@@ -14,19 +13,14 @@ export function registerTestWidgetSource(tag, source) {
   register(tag, { source });
 }
 
-/** Register an already-defined page-local widget component as `/widgets/<tag>.js`. */
-export function registerTestWidget(tag, component) {
-  register(tag, { component });
+/** Register an inline widget component for runtime tests as `/widgets/<tag>.js`. */
+export function defineTestWidget(tag, component, options) {
+  register(tag, { component, options });
   return component;
 }
 
-/** Register an inline widget component for runtime tests as `/widgets/<tag>.js`. */
-export function defineTestWidget(tag, component, options) {
-  return registerTestWidget(tag, defineWidget(tag, component, options));
-}
-
 /** Associate each of `widgets`, elements a test wrote itself, with its Source, the `data`
- *  it draws and its module's `standIn` option, as its seat does (host/widget-host.js). */
+ *  it draws and its module's `standIn` export, as its seat does (host/widget-host.js). */
 export function seatWidgets(widgets, standIn, data = {}) {
   for (const element of widgets)
     element.lfDrawn = {

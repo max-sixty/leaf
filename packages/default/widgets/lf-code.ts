@@ -26,7 +26,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   type RenderedRow,
   renderHost,
   renderSource,
@@ -590,4 +590,4 @@ export const Code = Html.component({
   },
 });
 
-export default defineWidget("lf-code", Component.provide(Code, colorCode));
+export default Component.provide(Code, colorCode) satisfies WidgetComponent;

@@ -10,7 +10,6 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   Kept,
   Leaf,
@@ -619,4 +618,4 @@ function groupDetail(h, { key, runs }) {
     );
 }
 
-export default defineWidget("lf-orders-log", Log);
+export default Log;

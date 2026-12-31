@@ -13,7 +13,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -75,4 +75,4 @@ const DraftSubject = Html.component({
     ),
 });
 
-export default defineWidget("lf-draft-subject", DraftSubject);
+export default DraftSubject satisfies WidgetComponent;

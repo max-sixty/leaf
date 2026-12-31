@@ -1,16 +1,12 @@
-/* A widget that draws its authored children and nothing of its own. A test serves it
- * under any tag, which it reads from the address Leaf serves it at
- * (`widgets/<tag>.js`). */
+/* A widget that draws its authored children and nothing of its own, servable under any
+ * tag. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-
-const tag =
-  new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";
 
 const AuthoredWrapper = Html.component({
   name: "AuthoredWrapper",
@@ -24,4 +20,4 @@ const AuthoredWrapper = Html.component({
     renderHost(h, (root) => root.children(renderSource(h, h.props.children ?? []))),
 });
 
-export default defineWidget(tag, AuthoredWrapper);
+export default AuthoredWrapper satisfies WidgetComponent;

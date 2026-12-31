@@ -6,7 +6,6 @@
 // Off a Leaf page `state` is undefined and the choices stay unavailable.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   InputReading,
   RecordAction,
@@ -70,4 +69,4 @@ const Verdict = Html.component({
   },
 });
 
-export default defineWidget("lf-verdict", Verdict);
+export default Verdict;

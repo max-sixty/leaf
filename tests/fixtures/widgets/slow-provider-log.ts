@@ -4,7 +4,7 @@
 import { Component, Effect, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -35,7 +35,6 @@ const Log = Html.component({
     ),
 });
 
-export default defineWidget(
-  "lf-slow-log",
-  Log.pipe(Component.provide(Layer.effectDiscard(Effect.promise(built)))),
-);
+export default Log.pipe(
+  Component.provide(Layer.effectDiscard(Effect.promise(built))),
+) satisfies WidgetComponent;

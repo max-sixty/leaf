@@ -2,7 +2,11 @@
  * fails out of the user's sight, which a check of what a page authored reports by the
  * line that threw. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 async function load(): Promise<void> {
   await null;
@@ -27,4 +31,4 @@ const Loader = Html.component({
   view: (h) => renderHost(h, (root) => root.onMount(Load())),
 });
 
-export default defineWidget("lf-loader", Loader);
+export default Loader satisfies WidgetComponent;

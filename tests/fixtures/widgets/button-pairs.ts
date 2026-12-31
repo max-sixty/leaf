@@ -2,7 +2,11 @@
  * `actionPress`: `#quiet-back` and `#quiet-next` (symbols), `#plain-back` and
  * `#plain-next` (words), and `#mode-on` (pressed) beside `#mode-off`. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { actionPress } from "/runtime/lib/controls.js";
 
 const BUTTONS = [
@@ -38,4 +42,4 @@ const ButtonPairs = Html.component({
     ),
 });
 
-export default defineWidget("lf-button-pairs", ButtonPairs);
+export default ButtonPairs satisfies WidgetComponent;

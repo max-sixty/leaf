@@ -1,6 +1,10 @@
 /* A drawing with a control of its own for commenting on the part the user picked. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 
 const Msg = UiSchema.TaggedEnum({ Commented: {} });
@@ -26,4 +30,4 @@ const PickedPart = Html.component({
     ),
 });
 
-export default defineWidget("lf-picked-part", PickedPart);
+export default PickedPart satisfies WidgetComponent;

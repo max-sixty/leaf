@@ -9,7 +9,11 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -59,4 +63,4 @@ const Seat = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-seat", Seat);
+export default Seat satisfies WidgetComponent;

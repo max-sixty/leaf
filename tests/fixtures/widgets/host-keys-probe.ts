@@ -1,7 +1,7 @@
 /* A widget whose key works anywhere in it. Its button is replaced at each count. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
   withKeys,
@@ -49,4 +49,4 @@ const HostKeys = Html.component({
     ),
 });
 
-export default defineWidget("lf-host-keys", HostKeys);
+export default HostKeys satisfies WidgetComponent;

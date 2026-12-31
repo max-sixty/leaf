@@ -118,7 +118,7 @@ function createExternalPackageFixture() {
       ...runtimeImports,
       'import { Command, Component, Context, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";',
       'import { computePosition, flip, offset } from "/vendor/floating-ui.esm.js";',
-      'import { defineWidget, renderHost, RecordAction, scrollIntoView, widgetProps, type WidgetState } from "/runtime/effect-widget.js";',
+      'import { renderHost, RecordAction, scrollIntoView, type WidgetComponent, widgetProps, type WidgetState } from "/runtime/effect-widget.js";',
       'import { leafEditorView, readAtom, readWork, Work } from "/runtime/widget-api.js";',
       'import { readThreads, ThreadCards, Threads } from "/runtime/threads.js";',
       'import { buttonAttributes } from "/runtime/lib/controls.js";',
@@ -214,10 +214,10 @@ function createExternalPackageFixture() {
       "  update: {},",
       "  view: (h) => renderHost(h, (root) => root.children(h.div.onMount(badCollidingMount({})))),",
       "});",
-      "// @ts-expect-error unprovided Effect service must not satisfy defineWidget",
-      'export const badUnprovidedWidget = defineWidget("lf-bad-unprovided", BadUnprovided);',
+      "// @ts-expect-error unprovided Effect service must not satisfy WidgetComponent",
+      "export const badUnprovidedWidget = BadUnprovided satisfies WidgetComponent;",
       "// @ts-expect-error colliding internal service key with incompatible shape must fail",
-      'export const badCollidingWidget = defineWidget("lf-bad-colliding", BadColliding);',
+      "export const badCollidingWidget = BadColliding satisfies WidgetComponent;",
       "",
       "// Positive: complete Effect UI widget reading threads, state, local helper, and local vendor.",
       "const Msg = UiSchema.TaggedEnum({ Pick: { value: Schema.String } });",
@@ -242,7 +242,7 @@ function createExternalPackageFixture() {
       "    );",
       "  },",
       "});",
-      'export default defineWidget("lf-demo", Demo);',
+      "export default Demo satisfies WidgetComponent;",
       "",
     ].join("\n"),
   );
@@ -318,18 +318,18 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
       path.join(pkgDir, "widgets/lf-existing.ts"),
       [
         'import { offset } from "/vendor/floating-ui.esm.js";',
-        'import { defineWidget } from "/runtime/effect-widget.js";',
+        'import { renderHost } from "/runtime/effect-widget.js";',
         'import { ThreadCards } from "/runtime/threads.js";',
         'import { readWork } from "/runtime/widget-api.js";',
         'import { buttonAttributes } from "/runtime/lib/controls.js";',
-        "export const used = [offset, defineWidget, ThreadCards, readWork, buttonAttributes];",
+        "export const used = [offset, renderHost, ThreadCards, readWork, buttonAttributes];",
         "",
       ].join("\n"),
     );
     const probePath = path.join(pkgDir, "widgets/lf-autoimport-probe.ts");
     const probeSource = [
-      'import { defineWidget } from "/runtime/effect-widget.js";',
-      "export const probe = [defineWidget, actionPress, readThreads, ThreadPart, computePosition];",
+      'import { renderHost } from "/runtime/effect-widget.js";',
+      "export const probe = [renderHost, actionPress, readThreads, ThreadPart, computePosition];",
       "",
     ].join("\n");
     writeFileSync(probePath, probeSource);

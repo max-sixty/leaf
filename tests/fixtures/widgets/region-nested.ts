@@ -3,41 +3,38 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
 const reader = asReadingRegion({ name: "reader" });
 
-export default defineWidget(
-  "lf-region-nested",
-  Html.component({
-    name: "Nested",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) =>
-      renderHost(h, (root) =>
-        root.children(
-          h.section
-            .attr("id", "host")
-            .attr("data-lf-scroll-host", "reader")
-            .children(
-              h.header.children(h.button.children("Heading")),
+export default Html.component({
+  name: "Nested",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    renderHost(h, (root) =>
+      root.children(
+        h.section
+          .attr("id", "host")
+          .attr("data-lf-scroll-host", "reader")
+          .children(
+            h.header.children(h.button.children("Heading")),
+            reader(
+              h.div.attr("id", "outer").style({ height: "160px", overflow: "auto" }),
+            ).children(
               reader(
-                h.div.attr("id", "outer").style({ height: "160px", overflow: "auto" }),
-              ).children(
-                reader(
-                  h.div.attr("id", "inner").style({ height: "80px", overflow: "auto" }),
-                ).children(h.p.style({ height: "1200px" }).children("Inner reading")),
-                h.p.style({ height: "1000px" }).children("Outer reading"),
-              ),
+                h.div.attr("id", "inner").style({ height: "80px", overflow: "auto" }),
+              ).children(h.p.style({ height: "1200px" }).children("Inner reading")),
+              h.p.style({ height: "1000px" }).children("Outer reading"),
             ),
-        ),
+          ),
       ),
-  }),
-);
+    ),
+}) satisfies WidgetComponent;

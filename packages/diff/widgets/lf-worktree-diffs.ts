@@ -5,7 +5,7 @@
  * stay apart from the known totals. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -88,4 +88,4 @@ export const WorktreeDiffs = Html.component({
   },
 });
 
-export default defineWidget("lf-worktree-diffs", WorktreeDiffs);
+export default WorktreeDiffs satisfies WidgetComponent;

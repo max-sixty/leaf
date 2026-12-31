@@ -2,7 +2,7 @@
  * shadow root, where only a reading of the composed page finds them. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   sourceText,
   widgetProps,
@@ -43,4 +43,4 @@ const ShadowReading = Html.component({
     ),
 });
 
-export default defineWidget("lf-shadow-reading", ShadowReading);
+export default ShadowReading satisfies WidgetComponent;

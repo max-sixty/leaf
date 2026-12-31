@@ -41,7 +41,7 @@ import {
 import {
   Announce,
   declare,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Kept,
   Leaf,
@@ -838,4 +838,4 @@ export const Timeline = Html.component({
   },
 });
 
-export default defineWidget("lf-timeline", Timeline);
+export default Timeline satisfies WidgetComponent;

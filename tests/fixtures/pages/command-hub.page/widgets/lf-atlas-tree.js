@@ -5,7 +5,6 @@
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   HoldReading,
   InputReading,
@@ -138,4 +137,4 @@ export const AtlasTree = Html.component({
   },
 });
 
-export default defineWidget("lf-atlas-tree", AtlasTree);
+export default AtlasTree;

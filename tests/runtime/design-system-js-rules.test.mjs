@@ -616,7 +616,7 @@ test("no-untyped-runtime-reach refuses page code written as text or untyped JS t
 const READ = "document.currentScript.lfReadiness()";
 const WAIT = \`(async () => { \${READ}; })()\`;
 const WIDGET = \`
-import { defineWidget } from "/runtime/effect-widget.js";
+import { renderHost } from "/runtime/effect-widget.js";
 \`;
 async function cases(page: unknown, serve: unknown, tag: string) {
   await page.evaluate("import('/runtime/widget-api.js')");
@@ -636,7 +636,7 @@ async function cases(page: unknown, serve: unknown, tag: string) {
   );
 
   const ok = `
-const WIDGET = \`import { defineWidget } from "/runtime/effect-widget.js";\`;
+const WIDGET = \`import { renderHost } from "/runtime/effect-widget.js";\`;
 async function okCases(page: unknown, serve: unknown, fixture: unknown) {
   await page.evaluate(() => document.currentScript!.lfReadiness());
   await page.evaluate((name: string) => heard(name), "from '/runtime/a.js'");

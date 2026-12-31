@@ -1,5 +1,5 @@
 import { Component } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { type WidgetComponent } from "/runtime/effect-widget.js";
 import { Shot, shotQueries } from "./shot-component.js";
 
-export default defineWidget("lf-shot", Component.provide(Shot, shotQueries));
+export default Component.provide(Shot, shotQueries) satisfies WidgetComponent;

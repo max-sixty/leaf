@@ -12,7 +12,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -79,4 +79,4 @@ const TestSurface = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-surface", TestSurface);
+export default TestSurface satisfies WidgetComponent;

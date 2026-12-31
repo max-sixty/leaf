@@ -10,7 +10,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   HoldReading,
   widgetProps,
@@ -84,4 +84,4 @@ const Probe = Html.component({
     ),
 });
 
-export default defineWidget("lf-held-probe", Probe);
+export default Probe satisfies WidgetComponent;

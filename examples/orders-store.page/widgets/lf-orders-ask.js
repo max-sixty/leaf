@@ -2,12 +2,7 @@
  * reading. Its authored content stands as written; at its end a lane offers Ask, which
  * opens Leaf's comment box on this element. Leaf marks and opens its conversations. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  renderSource,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { lane } from "../orders.js";
 
@@ -32,4 +27,4 @@ const Ask = Html.component({
     ),
 });
 
-export default defineWidget("lf-orders-ask", Ask);
+export default Ask;

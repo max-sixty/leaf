@@ -19,7 +19,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   declare,
-  defineWidget,
   renderHost,
   Leaf,
   widgetProps,
@@ -545,4 +544,4 @@ export const SortFilm = Html.component({
   },
 });
 
-export default defineWidget("lf-sort-film", SortFilm);
+export default SortFilm;

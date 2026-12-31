@@ -2,7 +2,7 @@
  * count and appends its caption. Replaying it exposes both relative-state faults. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -42,4 +42,4 @@ const RelativeTally = Html.component({
     ),
 });
 
-export default defineWidget("lf-tally", RelativeTally);
+export default RelativeTally satisfies WidgetComponent;

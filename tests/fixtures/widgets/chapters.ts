@@ -16,7 +16,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   type SourceElement,
@@ -119,4 +119,4 @@ const Chapters = Html.component({
   },
 });
 
-export default defineWidget("lf-chapters", Chapters);
+export default Chapters satisfies WidgetComponent;

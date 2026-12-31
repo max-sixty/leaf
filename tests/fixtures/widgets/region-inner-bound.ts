@@ -3,39 +3,36 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
-export default defineWidget(
-  "lf-region-inner-bound",
-  Html.component({
-    name: "InnerBound",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) =>
-      renderHost(h, (root) =>
-        root.children(
-          h.section
-            .pipe(asReadingRegion({ name: "", scrollable: "start" }))
-            .children(
-              h.p.children("Toggle"),
-              h.div
-                .attr("id", "inner")
-                .attr("data-lf-scroll-box", "")
-                .attr("style", "width:140px;white-space:nowrap")
-                .children(
-                  h.span
-                    .attr("style", "display:inline-block;width:320px")
-                    .children("Wide"),
-                ),
-            ),
-        ),
+export default Html.component({
+  name: "InnerBound",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    renderHost(h, (root) =>
+      root.children(
+        h.section
+          .pipe(asReadingRegion({ name: "", scrollable: "start" }))
+          .children(
+            h.p.children("Toggle"),
+            h.div
+              .attr("id", "inner")
+              .attr("data-lf-scroll-box", "")
+              .attr("style", "width:140px;white-space:nowrap")
+              .children(
+                h.span
+                  .attr("style", "display:inline-block;width:320px")
+                  .children("Wide"),
+              ),
+          ),
       ),
-  }),
-);
+    ),
+}) satisfies WidgetComponent;

@@ -87,10 +87,7 @@ describe("pages/packages (pure helpers)", () => {
       example:
         '<lf-group id="risk-note-question"><h2>Go ahead?</h2><lf-risk-note id="risk-note"></lf-risk-note></lf-group>',
     });
-    assert.include(
-      starterWidgetModule("lf-risk-note"),
-      'export default defineWidget("lf-risk-note", Choice);',
-    );
+    assert.include(starterWidgetModule, "export default Choice;");
     assert.strictEqual(
       starterWidgetStyles("lf-risk-note"),
       "lf-risk-note {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--lf-sp-2);\n}\n",
@@ -243,7 +240,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.deepStrictEqual(reg["lf-beta"], starterElementDeclaration("lf-beta"));
         assert.strictEqual(
           yield* fs.readFileString(pathService.join(fresh, "widgets", "lf-alpha.js")),
-          starterWidgetModule("lf-alpha"),
+          starterWidgetModule,
         );
         const css = yield* fs.readFileString(pathService.join(fresh, "defaults.css"));
         assert.isTrue(css.startsWith(customCss.trimEnd()));

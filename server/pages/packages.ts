@@ -250,10 +250,8 @@ export const starterElementDeclaration = (tag: string): RegistryObject => {
 };
 
 /** Starter Effect UI widget module written by `package init --widget`. */
-export const starterWidgetModule = (tag: string): string =>
-  `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+export const starterWidgetModule = `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   RecordAction,
   widgetProps,
@@ -301,7 +299,7 @@ const Choice = Html.component({
   },
 });
 
-export default defineWidget("${tag}", Choice);
+export default Choice;
 `;
 
 /** Starter CSS rule written by `package init --widget`. */
@@ -511,7 +509,7 @@ const starterWidgets = Effect.fnUntraced(function* (
     }
     registry[widget] = starterElementDeclaration(widget);
     styles.push(starterWidgetStyles(widget).trimEnd());
-    files.set(module, starterWidgetModule(widget));
+    files.set(module, starterWidgetModule);
   }
   return files
     .set("defaults.css", `${styles.filter(Boolean).join("\n\n")}\n`)

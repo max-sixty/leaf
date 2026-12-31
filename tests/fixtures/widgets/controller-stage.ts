@@ -2,7 +2,7 @@
  * root as it mounts, so a widget inside it lives under a shadow host. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -33,4 +33,4 @@ const ControllerStage = Html.component({
     ),
 });
 
-export default defineWidget("lf-controller-stage", ControllerStage);
+export default ControllerStage satisfies WidgetComponent;

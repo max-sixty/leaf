@@ -225,7 +225,7 @@ and previews, use the names in `packages/playground/instructions/author.md`.
 | **Leaf element type** | One registered `lf-*` tag | |
 | **Element declaration** | The registry entry for one element type | |
 | **Leaf element** | One authored occurrence of a registered tag | |
-| **Widget** | A complete user-facing feature, such as a chart, authored as Leaf elements | `defineWidget` |
+| **Widget** | A complete user-facing feature, such as a chart, authored as Leaf elements | `WidgetComponent` |
 | **Component** | A reusable part inside a widget, such as its legend | |
 | **Compound owner**, **member** | An element whose body holds declared direct members, and one that names the owners that may hold it | `owners` |
 | **Structural element** | A Leaf element with a declared role in reading structure | `reading-role` |

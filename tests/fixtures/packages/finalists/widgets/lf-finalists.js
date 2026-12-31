@@ -7,7 +7,6 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
   renderHost,
   InputReading,
   widgetProps,
@@ -71,4 +70,4 @@ const Finalists = Html.component({
   },
 });
 
-export default defineWidget("lf-finalists", Finalists);
+export default Finalists;

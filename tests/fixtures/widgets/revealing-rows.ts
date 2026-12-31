@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Leaf,
   widgetProps,
@@ -53,4 +53,4 @@ const Revealing = Html.component({
     ),
 });
 
-export default defineWidget("lf-revealing", Revealing);
+export default Revealing satisfies WidgetComponent;

@@ -8,7 +8,7 @@
  *   `#spot`, a box standing on the pin. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -65,4 +65,4 @@ const Reactor = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-reactor", Reactor);
+export default Reactor satisfies WidgetComponent;

@@ -5,6 +5,7 @@
    suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import diffRegistry from "../../packages/diff/registry.json" with { type: "json" };
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Navigate } from "/runtime/effect-widget.js";
@@ -47,11 +48,7 @@ const story = (body) =>
 let dataSeq = 0;
 const adoptCallDiff = () =>
   adoptRegistry({
-    "lf-call-diff": {
-      inputs: {
-        document: { contract: "calldiff", source: "source", property: "value" },
-      },
-    },
+    "lf-call-diff": diffRegistry["lf-call-diff"],
     $modules: { "lf-call-diff": true },
     $data: { contracts: { calldiff: {} } },
   });

@@ -1,6 +1,6 @@
 /* Side-effect-free `FilterShare` contract shared by `lf-filter`, `lf-options`, and
  * custom filter widgets. Kept in its own module so loading `lf-options` on a page
- * without `<lf-filter>` never evaluates `lf-filter.js` or calls `defineWidget("lf-filter")`. */
+ * without `<lf-filter>` never evaluates `lf-filter.js`. */
 import { Component, Schema } from "/vendor/effect-ui.js";
 
 const FilterItem = Schema.Struct({

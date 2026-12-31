@@ -2,7 +2,7 @@
  * (`mountShadowRoot`) as soon as it connects. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -37,4 +37,4 @@ const StagedOnConnect = Html.component({
     ),
 });
 
-export default defineWidget("lf-late-stage", StagedOnConnect);
+export default StagedOnConnect satisfies WidgetComponent;

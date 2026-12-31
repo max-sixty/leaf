@@ -16,7 +16,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   renderHost,
   renderSource,
   Generate,
@@ -609,4 +608,4 @@ export const WidgetBuilder = Html.component({
   },
 });
 
-export default defineWidget("lf-widget-builder", WidgetBuilder);
+export default WidgetBuilder;

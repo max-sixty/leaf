@@ -55,7 +55,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
-  defineWidget,
+  type WidgetComponent,
   type RenderedKeys,
   renderHost,
   renderSource,
@@ -1294,4 +1294,4 @@ export const Deck = Html.component({
   },
 });
 
-export default defineWidget("lf-deck", Deck);
+export default Deck satisfies WidgetComponent;

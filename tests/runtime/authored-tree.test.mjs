@@ -10,7 +10,7 @@ import {
   Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
+import { defineTestWidget } from "./test-widgets.mjs";
 import { settled } from "./timing.mjs";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import {
@@ -622,68 +622,6 @@ test("a pending task dispatched twice holds the page once, runs once and leaks n
     assert.equal(runs, 1);
   } finally {
     unseated.remove();
-  }
-});
-
-test("widget A statically importing B that calls defineWidget and throws fails B's Seat", async () => {
-  adoptRegistry({
-    "lf-parent-a": {},
-    "lf-dep-b": {},
-    $modules: {
-      "lf-parent-a": "widgets/lf-parent-a.js",
-      "lf-dep-b": "widgets/lf-dep-b.js",
-    },
-  });
-  registerTestWidgetSource(
-    "lf-dep-b",
-    `import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
-     import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-     const DepB = Html.component({
-       name: "DepB",
-       props: Schema.Struct({ ...widgetProps }),
-       model: Schema.Null,
-       message: UiSchema.TaggedEnum({}),
-     }).make({
-       init: () => null,
-       update: {},
-       view: (h) => h.span.children("should not mount"),
-     });
-     defineWidget("lf-dep-b", DepB);
-     throw new Error("module B failed after defineWidget");`,
-  );
-  registerTestWidgetSource(
-    "lf-parent-a",
-    `import "/widgets/lf-dep-b.js";
-     export default {};`,
-  );
-
-  // Widget A statically imports B: B runs defineWidget and throws, rejecting A's import
-  // without ever going through widget-loader's dynamic import of B.
-  await assert.rejects(
-    () => import("/widgets/lf-parent-a.js"),
-    /module B failed after defineWidget/,
-  );
-
-  const body = document.createElement("div");
-  document.body.append(body);
-  const tree = mountTree(
-    body,
-    parseNodes('<lf-dep-b id="dep-b"><p>Authored fallback</p></lf-dep-b>'),
-  );
-  try {
-    await settled();
-    const el = body.querySelector("lf-dep-b");
-    assert.ok(el);
-    assert.equal(el.hasAttribute("data-lf-rendered"), false);
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
-      /module B failed after defineWidget/,
-    );
-    assert.doesNotMatch(el.textContent ?? "", /should not mount/);
-  } finally {
-    tree.close();
-    body.remove();
   }
 });
 

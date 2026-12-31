@@ -15,7 +15,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   type SourceNode,
@@ -222,4 +222,4 @@ export const Worktree = Html.component({
   },
 });
 
-export default defineWidget("lf-worktree", Worktree);
+export default Worktree satisfies WidgetComponent;

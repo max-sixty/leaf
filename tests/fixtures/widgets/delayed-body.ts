@@ -4,7 +4,7 @@
  * the `<pre>`. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -61,4 +61,4 @@ const DelayedBody = Html.component({
     ),
 });
 
-export default defineWidget("lf-delayed-body", DelayedBody);
+export default DelayedBody satisfies WidgetComponent;

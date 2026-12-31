@@ -68,7 +68,7 @@ import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { setAttrIfChanged, syncAttrsIfChanged } from "/runtime/lib/dom-diff.js";
 import { signedCount } from "/runtime/lib/text-format.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   type RenderedKeys,
   renderHost,
   Focus,
@@ -523,4 +523,4 @@ export const FileTree = Html.component({
   },
 });
 
-export default defineWidget("lf-file-tree", FileTree);
+export default FileTree satisfies WidgetComponent;

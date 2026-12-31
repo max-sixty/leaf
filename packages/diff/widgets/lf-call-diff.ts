@@ -31,7 +31,8 @@ import {
   Announce,
   asReadingRegion,
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
+  type WidgetMeta,
   renderHost,
   InputReading,
   Kept,
@@ -510,7 +511,8 @@ export const CallDiff = Html.component({
   },
 });
 
-export default defineWidget("lf-call-diff", CallDiff, {
-  // Every call of a capture is drawn, so one that isn't has gone from it.
-  standIn: (key, { value }: CallDiffProps) => (value?.value ? [] : [key]),
-});
+// Every call of a capture is drawn, so one that isn't has gone from it.
+export const standIn: WidgetMeta["standIn"] = (key, { value }: CallDiffProps) =>
+  value?.value ? [] : [key];
+
+export default CallDiff satisfies WidgetComponent;

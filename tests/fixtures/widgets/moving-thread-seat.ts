@@ -12,7 +12,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -86,4 +86,4 @@ const MoveSeat = Html.component({
     ),
 });
 
-export default defineWidget("lf-test-seat", MoveSeat);
+export default MoveSeat satisfies WidgetComponent;

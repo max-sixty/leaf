@@ -6,7 +6,7 @@
  * `lf-group` or `<pre>`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   type SourceElement,
@@ -67,4 +67,4 @@ export const Group = Html.component({
   },
 });
 
-export default defineWidget("lf-group", Group);
+export default Group satisfies WidgetComponent;

@@ -4,7 +4,11 @@
  * own: `.whole-slot`, `.msg-slot` and `.reply-slot`; its Reply button switches it to the
  * reply part alone. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import {
+  type WidgetComponent,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { PrimaryThreadView, type PrimaryEvent, ThreadPart } from "/runtime/threads.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
@@ -82,4 +86,4 @@ const SwitchingReader = Html.component({
     ),
 });
 
-export default defineWidget("lf-switching-reader", SwitchingReader);
+export default SwitchingReader satisfies WidgetComponent;

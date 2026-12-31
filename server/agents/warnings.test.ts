@@ -448,10 +448,7 @@ describe("agents/warnings", () => {
           const fs = yield* FileSystem.FileSystem;
           const own = (yield* Path.Path).join(page, "page");
           yield* fs.makeDirectory(`${own}/widgets`, { recursive: true });
-          yield* fs.writeFileString(
-            `${own}/widgets/lf-rota.js`,
-            starterWidgetModule("lf-rota"),
-          );
+          yield* fs.writeFileString(`${own}/widgets/lf-rota.js`, starterWidgetModule);
           const declare = (verb: string, field: string) =>
             fs.writeFileString(
               `${own}/registry.json`,

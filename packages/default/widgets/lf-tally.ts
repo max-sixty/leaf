@@ -28,7 +28,7 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { readWork, sourceById } from "/runtime/widget-api.js";
 import {
   AgentName,
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   Navigate,
   type SourceElement,
@@ -136,4 +136,4 @@ export const Tally = Html.component({
   },
 });
 
-export default defineWidget("lf-tally", Tally);
+export default Tally satisfies WidgetComponent;

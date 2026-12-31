@@ -2,7 +2,7 @@
  * holding a Move grip (`data-lf-carry="grip"`) beside the slot that shows them. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
+  type WidgetComponent,
   renderHost,
   renderSource,
   widgetProps,
@@ -40,4 +40,4 @@ const Gripped = Html.component({
     ),
 });
 
-export default defineWidget("lf-gripped", Gripped);
+export default Gripped satisfies WidgetComponent;

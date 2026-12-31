@@ -1265,7 +1265,7 @@ for (const fold of ["tab", "details"] as const) {
 }
 
 test(
-  "a closed tab gives up its document's colour and wears it as it opens",
+  "a closed tab gives up its document's color and wears it as it opens",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -1286,18 +1286,18 @@ test(
     await rendered(page);
     await expect.poll(() => countTokensIn(page, "#doc-0 code")).toBeGreaterThan(0);
 
-    const expectReopenedColoured = async () => {
+    const expectReopenedColored = async () => {
       await page.evaluate(() => {
         const win = window as DocsWindow;
         win.opened = [];
         const listing = document.querySelector("#doc-0 .lf-text-document-listing")!;
         const readRowsInView = (): [number, number] => {
           const box = document.querySelector("#doc-0 pre")!.getBoundingClientRect();
-          const coloured = new Set<Element | null>();
+          const colored = new Set<Element | null>();
           for (const [name, highlight] of CSS.highlights) {
             if (name.startsWith("lf-token-")) {
               for (const range of highlight)
-                coloured.add(range.startContainer.parentElement);
+                colored.add(range.startContainer.parentElement);
             }
           }
           const rows = new Set<Element>();
@@ -1307,7 +1307,7 @@ test(
               ?.closest(".lf-text-document-run > *");
             if (row) rows.add(row);
           }
-          return [rows.size, [...rows].filter((row) => !coloured.has(row)).length];
+          return [rows.size, [...rows].filter((row) => !colored.has(row)).length];
         };
         const read = () => win.opened!.push(readRowsInView());
         const obs = new ResizeObserver(() => {
@@ -1334,7 +1334,7 @@ test(
     await docTab(page, "Doc 1").click();
     await expect.poll(() => countTokensIn(page, "#doc-1 code")).toBeGreaterThan(0);
     await expect.poll(() => countTokensIn(page, "#doc-0 code")).toBe(0);
-    await expectReopenedColoured();
+    await expectReopenedColored();
 
     await docTab(page, "Doc 1").click();
     await expect.poll(() => countTokensIn(page, "#doc-0 code")).toBe(0);
@@ -1346,7 +1346,7 @@ test(
     await served.setData("text-0", `${grown.join("\n")}\n`);
     await told(page);
     await expect(page.locator("#doc-0 code")).toContainText("added_199 = 199");
-    await expectReopenedColoured();
+    await expectReopenedColored();
   },
 );
 
@@ -2703,7 +2703,7 @@ async function expectNumbered(page: Page, line: number): Promise<void> {
   expect(drawn).toEqual(drawn.map(([at]) => [at, String(at)]));
 }
 
-function readRowColours(page: Page): Promise<[string, number, number][][]> {
+function readRowColors(page: Page): Promise<[string, number, number][][]> {
   return page.evaluate(() => {
     const rows = [...document.querySelectorAll("#log .lf-text-document-run > *")].slice(
       250,
@@ -3073,7 +3073,7 @@ test("a text document rewrite changes only the rows of the lines it changes", as
   await expectNumbered(page, 1001);
 });
 
-test("a split run colours from its own grammar state", async ({
+test("a split run colors from its own grammar state", async ({
   browser,
   page,
   serve,
@@ -3081,7 +3081,7 @@ test("a split run colours from its own grammar state", async ({
   const lines = Array.from({ length: 600 }, (_, at) => `value_${at} = ${at}`);
   const served = await serve(
     leafPage(
-      "Split colour",
+      "Split color",
       '<lf-text-document id="log" source="log-text" class="language-python"></lf-text-document>',
     ),
   );
@@ -3101,7 +3101,7 @@ test("a split run colours from its own grammar state", async ({
   await rewriteLog(served, page, grown);
   await showRow(page, 259);
   await expect
-    .poll(async () => (await readRowColours(page))[8]!.length)
+    .poll(async () => (await readRowColors(page))[8]!.length)
     .toBeGreaterThan(0);
 
   // Ten lines added below the split point: the run splits at line 256, and the new
@@ -3115,17 +3115,17 @@ test("a split run colours from its own grammar state", async ({
 
   const fresh = await openPage(await browser.newPage(), served.url);
   await showRow(fresh, 259);
-  // Row 258 is a string's once its run is coloured from the state it starts in.
+  // Row 258 is a string's once its run is colored from the state it starts in.
   await expect
     .poll(async () =>
-      (await readRowColours(fresh))[8]!.some(([name]) => name.includes("string")),
+      (await readRowColors(fresh))[8]!.some(([name]) => name.includes("string")),
     )
     .toBe(true);
-  const expected = await readRowColours(fresh);
+  const expected = await readRowColors(fresh);
   await expect
     .poll(async () =>
-      (await readRowColours(page))[8]!.some(([name]) => name.includes("string")),
+      (await readRowColors(page))[8]!.some(([name]) => name.includes("string")),
     )
     .toBe(true);
-  expect(await readRowColours(page)).toEqual(expected);
+  expect(await readRowColors(page)).toEqual(expected);
 });

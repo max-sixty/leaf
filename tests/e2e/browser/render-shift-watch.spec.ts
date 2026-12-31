@@ -1859,7 +1859,7 @@ test("scroll-driven timelines credit collinear travel and rebases while rejectin
   }
 });
 
-test("size-animation reflow, barriers, inner re-centring, and pinned frames", async ({
+test("size-animation reflow, barriers, inner re-centering, and pinned frames", async ({
   browser,
 }) => {
   for (const seated of [true, false]) {

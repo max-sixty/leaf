@@ -405,7 +405,7 @@ test("a heading's link follows the last line when narrow and stacks below pins",
       '<p style="margin: 0">Directly above the tight heading.</p>' +
       '<div style="display: flex">' +
       '<h3 id="tight" style="width: 48px; flex: none; margin: 0">Hi</h3>' +
-      '<div style="flex: 1">Neighbour content beside the narrow heading.</div>' +
+      '<div style="flex: 1">Neighbor content beside the narrow heading.</div>' +
       "</div>" +
       '<p style="margin: 0">Directly below the tight heading.</p>',
   );

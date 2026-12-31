@@ -651,7 +651,11 @@ export const createWorkLists = Effect.gen(function* () {
     );
     const ended =
       before && (!unfolded || before.unfolded) ? before.done : get(listsAtom).done;
-    const done = ended.filter(({ id, owner }) => owner === list && !holds(id));
+    // An answer the agent still owes work on is a line of Tasks until it settles.
+    const owed = new Set(asks ? get(tasksAtom).map(({ id }) => id) : []);
+    const done = ended.filter(
+      ({ id, owner }) => owner === list && !holds(id) && !owed.has(id),
+    );
     const wordsOf = (row: CurrentWorkListItem) => {
       const kept = fresh.includes(row.id) ? undefined : before?.words.get(row.id);
       const item = kept === undefined && itemAt(get, row)?.item;

@@ -3,7 +3,6 @@ import { AtomRead } from "../base/state-atom.js";
 import { OutputScope, SourceElement } from "./page-source.js";
 export type StandIn = (key: string, data: Readonly<Record<string, unknown>>) => readonly string[];
 export type WidgetMeta = Readonly<{
-    word?: (source: SourceElement) => string;
     says?: (source: SourceElement, get: AtomRead) => string;
     itemLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
     standIn?: StandIn;

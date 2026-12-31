@@ -23,13 +23,13 @@ import { setAttrIfChanged } from "./dom-diff.js";
 // bounds memory where an idle timeout would not.
 const MAX_WARM_FRAMES = 12;
 
-export type EmbedFocusPayload = Readonly<{
+type EmbedFocusPayload = Readonly<{
   readonly target: string | null;
   readonly expanded: boolean;
   readonly land: boolean;
 }>;
 
-export type PooledFrame = {
+type PooledFrame = {
   readonly key: string;
   readonly iframe: HTMLIFrameElement;
   url: string;
@@ -53,7 +53,7 @@ export function stripToken(url: string): string {
   return parsed.href;
 }
 
-export type EmbedStagePoolOptions = Readonly<{
+type EmbedStagePoolOptions = Readonly<{
   readonly container: HTMLElement;
   readonly frameClass: string;
   readonly signal: AbortSignal;
@@ -62,7 +62,7 @@ export type EmbedStagePoolOptions = Readonly<{
   readonly focusFrame: (iframe: HTMLIFrameElement) => unknown;
 }>;
 
-export type EnsureFrameSpec = Readonly<{
+type EnsureFrameSpec = Readonly<{
   readonly key: string;
   readonly title: string;
   readonly url: string;

@@ -13,10 +13,8 @@ const { cases } = JSON.parse(
 
 // A Markdown body's reading as Source (records/page-markdown.js, `markdownSource`).
 async function bodySource(source) {
-  const { markdownSource, pageLinks } =
-    await import("/runtime/records/page-markdown.js");
-  const { markdownBodyFragment } = await import("/runtime/lib/markdown.js");
-  return markdownSource(markdownBodyFragment(source, pageLinks), "md");
+  const { markdownSource } = await import("/runtime/records/page-markdown.js");
+  return markdownSource(source, "md");
 }
 
 // A Markdown body as the page draws it.
@@ -185,8 +183,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
 
 test("a link that leaves the page opens a new tab, and takes the external mark where it shows words", async () => {
   const { markdownFileFragment } = await import("/widgets/markdown-file.js");
-  const { markdownSource, pageLinks } =
-    await import("/runtime/records/page-markdown.js");
+  const { markdownSource } = await import("/runtime/records/page-markdown.js");
   /** @param {readonly import("../../browser/runtime/state/page-source.js").SourceNode[]} nodes
    * @returns {unknown[]} */
   const links = (nodes) =>
@@ -214,7 +211,6 @@ test("a link that leaves the page opens a new tab, and takes the external mark w
   );
   const file = markdownFileFragment(
     '<a href="https://example.com">Docs</a><a href="https://example.com"><svg></svg></a><a href="https://example.com"></a>',
-    pageLinks,
   );
   assert.deepEqual(links(markdownSource(file, "md")), [
     ["_blank", true],

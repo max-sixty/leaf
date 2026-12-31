@@ -22,10 +22,4 @@ export declare function shownWindow({ within, gap, viewport, across, item, cover
     item?: Node | null;
     covers?: readonly Box[];
 }): DOMRect;
-export declare const landingInsets: (scroller: Element) => {
-    top: number;
-    bottom: number;
-    right: number;
-    left: number;
-};
 export declare function growthIsSeen(node: Element, clips?: ClipCache): boolean;

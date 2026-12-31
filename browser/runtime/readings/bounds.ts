@@ -99,8 +99,11 @@ export function holdBound(
 ) {
   const held: Held = { bounded, box: null, follow: null };
   let stopRegion: (() => void) | null = null;
+  // A box out of the document takes no write: a release as Effect UI swaps a widget's
+  // loading host for its own would otherwise undo, on the discarded host, the write
+  // its hold made in the same task.
   const anchor = () => {
-    if (held.box)
+    if (held.box?.isConnected)
       inlineStyle(held.box).overflowAnchor = held.follow?.standsAtEnd() ? "none" : "";
   };
   let anchoring: number | null = null;

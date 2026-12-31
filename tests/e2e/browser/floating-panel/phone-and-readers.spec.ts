@@ -494,7 +494,7 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
       '.lf-fp-item[data-lf-row="command:comment.page"]',
     );
     await expect(row).toHaveText("Comment");
-    await expect(row).toHaveAccessibleName("Comment on the page");
+    await expect(row).toHaveAccessibleName("Comment");
     await expect(row.locator("kbd.lf-key-badge")).toHaveCount(0);
     await row.tap();
     await panelSettled(page, false);

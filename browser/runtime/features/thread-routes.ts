@@ -240,9 +240,9 @@ export function createThreadRoutes(
       return route(id, { ...options, intent, reader: asked });
     });
   // Lands the user on the part `find` gives, brought into view where it `shows`, with
-  // focus on the control in it that `focusIn` names, or on the part. A thread the route
-  // opens shows the turn the user comes back for (`returns`), as the panel's view of one
-  // does, with its reply box in reach at the view's foot.
+  // focus on the control in it that `focusIn` names, or on the part. A thread a route that
+  // travels opens shows the turn the user comes back for (`returns`), as the panel's view of
+  // one does, with its reply box in reach at the view's foot.
   const landOn = <T extends LandingTarget & FocusDestination>(
     find: () => T | null,
     {
@@ -380,7 +380,7 @@ export function createThreadRoutes(
             if (primaryNow() !== selected) return null;
             // The floating panel lands its own view (panel/thread.ts, `showReturnTurn`).
             const opens =
-              scroll &&
+              navigationStep &&
               packageReads() &&
               part !== "message" &&
               drawnNow()?.key !== thread.key;

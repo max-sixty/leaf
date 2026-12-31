@@ -154,7 +154,7 @@ function typecheck(): void {
     process.execPath,
     [
       path.join(root, "node_modules/@effect/tsgo/dist/effect-tsgo.cjs"),
-      "tsc",
+      "tsrs",
       "--project",
       `${typeRoot}/tsconfig.json`,
       "--pretty",

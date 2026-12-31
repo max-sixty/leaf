@@ -112,7 +112,7 @@ import {
 } from "../../readings/reading-regions.js";
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
-import { pagePresented } from "../../base/page-paint.js";
+import { pagePresented } from "../../base/page-readiness.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
 import {

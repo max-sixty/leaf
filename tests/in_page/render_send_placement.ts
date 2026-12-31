@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/send-placement/ reads and runs inside the page: where comment surfaces stand (comment-placement.ts), and
    the placement of a floating box beside words (floating.ts, `floatingPlacement`). */
-import { Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
 import {
   COMMENT_GAP,
   cardMinimum,
@@ -10,7 +10,7 @@ import {
   makeRoom,
   subjectGap,
 } from "/runtime/annotations/annotation-overlay/check-api.js";
-import { seenRect } from "/runtime/check-api.js";
+import { documentRuntime, seenRect } from "/runtime/check-api.js";
 
 /** The room the page's comment boundary leaves a comment box in the window
  *  (comment-placement.ts, `commentBoundary`), and the gap the box keeps from its
@@ -129,11 +129,16 @@ type Owner = Effect.Success<ReturnType<typeof floatingPlacement>>;
 type Reference = Parameters<Owner["position"]>[1];
 const PLACEMENT = { placement: "right-start" as const, middleware: [] };
 
-// A box fixed in the chrome, as Leaf's own surfaces stand, 100 by 60 pixels unless
-// `size` says otherwise.
+// A box a sheet fixes in the chrome, as Leaf's own surfaces stand before their placement
+// writes where they do.
+const fixed = new CSSStyleSheet();
+fixed.replaceSync(".placed-box { position: fixed }");
 const chromeBox = (size: string) => {
+  if (!document.adoptedStyleSheets.includes(fixed))
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, fixed];
   const box = document.createElement("div");
-  box.style.cssText = `position:fixed;${size}`;
+  box.className = "placed-box";
+  box.style.cssText = size;
   const chrome = document.querySelector(".lf-chrome");
   if (!chrome) throw new Error("the page has no chrome");
   chrome.append(box);
@@ -144,6 +149,7 @@ const ownerOf = (floating: HTMLElement) =>
   Effect.runSync(
     floatingPlacement({ floating, update: () => {} }).pipe(
       Scope.provide(Scope.makeUnsafe()),
+      Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
     ),
   );
 

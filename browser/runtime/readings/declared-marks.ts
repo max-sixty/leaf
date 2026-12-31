@@ -2,8 +2,9 @@
    purely over `Source` trees for both page content and agent thread messages.
 
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
-   are not authored markup. */
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+   are not authored markup, plus pure `isOpaqueTag` and `scrolls` helpers safe to import
+   without a DOM lib. */
+import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { authoredInert, holdsFor } from "../shared/declared-fact.js";
 import { openingTitle } from "../lib/element-title.js";
@@ -23,6 +24,31 @@ const PAGE_PAINT_ATTRIBUTES: ReadonlySet<string> = new Set(
 export const isPagePaint = (name: string): boolean =>
   PAGE_PAINT_ATTRIBUTES.has(name) ||
   Object.values(KERNEL_MARKS).some((mark) => mark.attribute === name);
+
+/** Whether a tag is an undeclared custom element whose subtree stays opaque. */
+export const isOpaqueTag = (
+  tag: string,
+  ns: string | undefined,
+  declarations: Readonly<Record<string, WidgetDeclaration | undefined>>,
+): boolean =>
+  !ns && tag.includes("-") && tag !== "lf-age" && !Object.hasOwn(declarations, tag);
+
+/** Whether an element is drawn as a scroll surface (`data-lf-scroll`): a sideways block
+ *  (`pre`, non-presentation `table`), a non-verbatim `content: data` element, or a
+ *  bounded scrollable block. */
+export const scrolls = (
+  node: Readonly<{
+    tag: string;
+    ns?: string | undefined;
+    attrs: Readonly<Record<string, string>>;
+  }>,
+  marks: Readonly<Record<string, string>>,
+): boolean =>
+  !node.ns &&
+  (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
+    (marks[KERNEL_MARKS.content.attribute] === "data" &&
+      !Object.hasOwn(marks, KERNEL_MARKS.verbatim.attribute)) ||
+    Object.hasOwn(marks, KERNEL_MARKS.scrollable.attribute));
 
 export type MarkableElement = {
   readonly tag: string;

@@ -10,10 +10,11 @@
  * script answers the scroll. WebKit moves it a frame or more late
  * (browser/browser-support.md, "A fixed box anchored to what scrolls, in WebKit"), so what
  * the page's scroll alone carries stands in the document instead: the margin's root lane
- * (margin-carriers.js) and paint inside the page (target-paint-geometry.js, `onPage`). Where the box must be cut at a scroller's
- * edge it stands in one frame per such scroller (`cutFrameStyle`), outermost first, each
- * `position: fixed`, anchored to its scroller, which the scrolls around that scroller
- * carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
+ * (margin-carriers.js), and, inside the page, paint (target-paint-geometry.js, `onPage`)
+ * and the comment box and thread card (floating.js, `standsInDocument`). Where the box
+ * must be cut at a scroller's edge it stands in one frame per such scroller
+ * (`cutFrameStyle`), outermost first, each `position: fixed`, anchored to its scroller,
+ * which the scrolls around that scroller carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
  * path does not make a frame the containing block of the fixed boxes inside it, as a
  * transform would, so their anchors still position them. Every length is written as an
  * inset from where its anchor stood when it was measured (`anchorStyle`), which no scroll
@@ -258,6 +259,24 @@ export const stuckOrFixed = (node: Node) => {
     if (/^(sticky|fixed)$/.test(getComputedStyle(at).position)) return true;
   return false;
 };
+
+// Every box but the page whose scroll moves `node`, innermost first, including an inner
+// table and a shadow root's scroller.
+export function scrollSources(node: Node) {
+  const sources: Element[] = [];
+  for (
+    let at = renderedParent(node);
+    at && at !== document.scrollingElement;
+    at = renderedParent(at)
+  )
+    if (scrollsContent(at)) sources.push(at);
+  return sources;
+}
+
+// Whether no scroll but the page's moves `node`, so a box beside it can stand in the
+// document.
+export const onlyPageScrolls = (node: Node) =>
+  !scrollSources(node).length && !stuckOrFixed(node);
 
 // What `scroller`'s own scroll carries as it carries what the scroller holds, for a box
 // anchored to it to move with that scroll in the frame that scrolls: a child with a box

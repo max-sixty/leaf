@@ -35,20 +35,16 @@ import {
   cutFrameStyle,
   headerLevels,
   nameAnchor,
+  scrollSources,
   scrollsWith,
   stuckOrFixed,
 } from "../../dom/css-anchors.js";
-import {
-  clippedRect,
-  scrollsContent,
-  shownBand,
-  shownParts,
-} from "../../dom/geometry.js";
+import { clippedRect, shownBand, shownParts } from "../../dom/geometry.js";
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { layoutPx } from "../../lib/dom-diff.js";
 import { standStore } from "../../readings/target-paint-geometry.js";
-import { isText, renderedParent } from "../../shared/shadow-tree.js";
+import { isText } from "../../shared/shadow-tree.js";
 
 import type { Box } from "../../base/box.js";
 import type { Anchor, CutLevel } from "../../dom/css-anchors.js";
@@ -129,20 +125,6 @@ export type CarriedHiddenRead = {
 type CarriedRead = CompleteUnion<CarriedTargetRead | CarriedHiddenRead>;
 
 export const targetBox = (target: Element) => shownParts(target)[0] ?? target;
-
-// Every actual scrollport, including an inner table and a shadow root's scroller.
-// Reading-region identity decides the clip lane, not which ancestors can move words.
-function scrollSources(node: Node) {
-  const sources: Element[] = [];
-  for (
-    let at = renderedParent(node);
-    at && at !== pageScroller;
-    at = renderedParent(at)
-  ) {
-    if (scrollsContent(at)) sources.push(at);
-  }
-  return sources;
-}
 
 // What a row for `subject` stands in a carrier anchored to, or null for a row the root
 // lane's document coordinates carry: the subject's own box where something between it

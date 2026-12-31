@@ -161,7 +161,7 @@ test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json"
       process.execPath,
       [
         path.join(root, "node_modules/@effect/tsgo/dist/effect-tsgo.cjs"),
-        "tsc",
+        "tsrs",
         "--project",
         path.join(scratch, "tsconfig.json"),
         "--pretty",

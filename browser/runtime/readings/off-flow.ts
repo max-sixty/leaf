@@ -286,7 +286,9 @@ export const revealOnShrink = Layer.effectDiscard(
           if (!active || !typesText(active)) return;
           if (coarsePointer.matches && lastWidth !== width) settling = active;
           if (settling === active) return reveal(active);
-          if (lastHeight >= height) return;
+          // Safari's height for a page under its keyboard wavers by a fraction of a
+          // pixel as the page scrolls.
+          if (lastHeight > height - 1) return;
           // A box beside its words stands where it stood before the shrink until a later
           // frame places it again, so a text box, or a caret, outside the window the
           // shrink started from is one the shrink didn't cover.

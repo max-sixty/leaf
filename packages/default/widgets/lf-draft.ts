@@ -381,7 +381,9 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 //   `input` events save its words to the draft store and report them. The tick over an
 //   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
 //   press on the draft's own marks also does. Where focus went is read a task later, as
-//   Firefox names a frame that took it only then.
+//   Firefox names a frame that took it only then. An editor the page hid, as Back to
+//   another tab or a closed fold does, loses focus the same way, and keeps its words
+//   for Resume writing rather than save them.
 // - `LeafDraft.register` keeps the Resume-writing target on `<lf-draft>` while
 //   `AttachDraftEditor` registers the open `<leaf-text>`, saves each edit synchronously,
 //   and mirrors external changes (`ClearedEdit` / `ChangedElsewhere`).
@@ -511,10 +513,13 @@ const HostDraft = Mount.makeStream(
         host.addEventListener(
           "focusout",
           (event) => {
-            if (pressed || event.relatedTarget || event.target !== editor) return;
+            const left = editor;
+            if (pressed || event.relatedTarget || !left || event.target !== left)
+              return;
             setTimeout(() => {
               if (
                 host.isConnected &&
+                left.checkVisibility() &&
                 document.hasFocus() &&
                 document.activeElement === document.body
               )

@@ -414,9 +414,15 @@ export async function fleetSummary(
 
 const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
   await page.locator(".lf-fleet-talk", { hasText: "why is the count" }).click();
-  await ctx
-    .expect(page.locator(".lf-fleet-log").getByText("Opening each photo"))
-    .toBeVisible();
+  const log = page.locator(".lf-fleet-log");
+  await ctx.expect(log.getByText("Opening each photo")).toBeVisible();
+  await page.locator(".lf-fleet-talk-head h2").click();
+  // Partway, where one of the user's messages passes under the reply box.
+  await log.locator(".lf-msg", { hasText: "still slow" }).evaluate((mine) => {
+    const reply = mine.closest(".lf-page-thread")!.querySelector(".lf-compose-field")!;
+    mine.closest(".lf-fleet-log")!.scrollTop +=
+      mine.getBoundingClientRect().top - reply.getBoundingClientRect().top + 22;
+  });
   await settle(page);
 };
 
@@ -429,13 +435,14 @@ export async function fleetThread(
   await openCount(page, ctx);
 }
 
-/** The Summary's chat over the whole width, with a thread open beside the list. */
+/** The Summary's chat over the whole width, with a thread open beside the list, or in its
+ *  place on a phone. */
 export async function fleetChat(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
-  await page.getByRole("radio", { name: "Chat", exact: true }).click();
+  await page.getByRole("radio", { name: /^Chat/ }).click();
   await openCount(page, ctx);
 }
 

@@ -1,5 +1,5 @@
 /* What public-API browser and journey tests do inside the page,
-   through the public API a package reads (widget-api.ts) and the diagnostic entry. */
+   through the public API a package reads (`/runtime/leaf.js`) and the diagnostic entry. */
 import { reveal as revealElement } from "/runtime/check-api.js";
 import { readAtom, retainUserIntent, says } from "/runtime/leaf.js";
 import { unwatched } from "./write_watch.js";

@@ -44,7 +44,7 @@ page's state and calls no runtime owner. `shared/` holds internal pure modules o
 `$public-modules` that pages and packages cannot import: rules the server shares with the
 browser ("Facts both runtimes know") and runtime-internal stateless helpers. A function
 that reads the page's state, the registry or anything else Leaf composes belongs in its
-owner behind `leaf.js`, which gains a name only as `../../packages/AGENTS.md`, "A
+owner behind `/runtime/leaf.js`, which gains a name only as `../../packages/AGENTS.md`, "A
 widget's need of Leaf", says.
 
 - A module of either directory imports only `/vendor/` bundles and modules of the two.

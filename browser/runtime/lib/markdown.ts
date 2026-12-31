@@ -11,7 +11,7 @@
    `/widgets/markdown-file.js`. A destination the
    reading doesn't admit leaves its words and no link. `renderMarkdown` takes `links`
    (`MarkdownLinks`) to say how to write each link and picture (`{}` writes each as the
-   source wrote it); a Leaf page's `markdownSource` (`/runtime/effect-widget.js`) applies
+   source wrote it); a Leaf page's `markdownSource` (`/runtime/leaf.js`) applies
    the page's link and media rules automatically.
 
    The parser loads with this module, so every reading is a function of its source,

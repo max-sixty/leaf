@@ -1,12 +1,4 @@
-/* The public Leaf runtime API (`/runtime/leaf.js`) for page scripts and widgets:
-   widget contracts and host primitives (`WidgetComponent`, `WidgetMeta`, `renderHost`,
-   `widgetProps`, `Leaf`, `Tell`, `InputReading`, `itemMarks`, `withKeys`, `declare`,
-   `HoldReading`, `viewsOf`, `renderSource`, `Kept`, `Draft`, `Focus`, `scrollIntoView`,
-   `Clock`, `PageSearch`, `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`,
-   `WalkStop`, and Leaf Command services), page readings and DOM helpers (`Work`,
-   `readWork`, `readAtom`, `WidgetField`, `mountSample`, `leafEditorView`, etc.), and
-   thread UI (`Threads`, `readThreads`, `ThreadCards`, `ThreadMark`, `PrimaryThreadView`,
-   `ThreadPart`).
+/* The public Leaf runtime API (`/runtime/leaf.js`) for page scripts and widgets.
 
    The runtime tree is not the set of importers: package widget modules reach this file
    over HTTP from the served page, as `/runtime/leaf.js`. What only the render check's
@@ -74,9 +66,8 @@ import { contents, strictRef } from "./lib/effect-helpers.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { sourceText, type AuthoredRequirements } from "./readings/authored-tree.js";
+import type { AuthoredRequirements } from "./readings/authored-tree.js";
 import { highlightCode as highlightCodeWith } from "./readings/code-highlighting.js";
-import { sourceInline } from "./readings/passages.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { FailureBeside, failWidget, Leaf } from "./readings/widget-primitives.js";
@@ -89,7 +80,6 @@ import { runtimeAtoms } from "./state/context.js";
 import { questionScope } from "./state/work/source.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 import { ServerClient } from "./transport/server-client.js";
-import type { DataOrigin, WidgetState } from "../types/domain.js";
 
 // ---------- Commands, Host Primitives, and Reactive Atoms ----------
 
@@ -109,8 +99,6 @@ export {
 } from "./host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./readings/widget-primitives.js";
 export type { WidgetMeta } from "./state/widget-output.js";
-export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
-export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export { Clock } from "./state/clock.js";
@@ -118,16 +106,11 @@ export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
 export { LivePages } from "./host/live-pages.js";
-export { ShownFocus } from "./dom/focus.js";
-export { scrollIntoView } from "./readings/landing-scroll.js";
-export { renderSource, SourceNodes } from "./readings/authored-tree.js";
+export { renderSource, SourceNodes, sourceText } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef } from "./readings/widget-host-feature.js";
-export { type SourceElement, type SourceNode } from "./state/page-source.js";
-export type { DataOrigin };
+export type { DataOrigin, WidgetState } from "../types/domain.js";
 export { itemMarks } from "./records/projection/data.js";
-export { sourceInline, sourceText };
-export type { WidgetState };
 
 // ---------- Threads ----------
 
@@ -163,7 +146,11 @@ export const replaceEntry = (url?: string | URL | null | undefined, state?: unkn
 // `readPageSource(get)`.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 export { sourceNodeById as sourceById } from "./state/widget-output.js";
-export { readPageSource } from "./state/page-source.js";
+export {
+  readPageSource,
+  type SourceElement,
+  type SourceNode,
+} from "./state/page-source.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or a
 // question, preserving safe inline markup (`lib/inline.js`).
 export { nameOf } from "./panel/names.js";
@@ -173,7 +160,9 @@ export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
 export { growthIsSeen, shownWindow } from "./dom/geometry.js";
-export { alreadyShown } from "./readings/landing-scroll.js";
+// `alreadyShown`: whether `element` is already in view within the visible band,
+// accounting for sticky headers, enclosing scroll panes, and floating chrome.
+export { alreadyShown, scrollIntoView } from "./readings/landing-scroll.js";
 // Holding what the reader reads across one change the browser's scroll anchoring
 // can't keep still, such as one hiding what it anchors.
 export function holdPlace(
@@ -185,7 +174,7 @@ export function holdPlace(
 // Hearing each move of the user's current location with its cause
 // (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onLocationChange } from "./dom/focus.js";
+export { onLocationChange, ShownFocus } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
 // `Work` and `readWork(get, region?)`: the page's questions and tasks, or those a region
 // of it holds by the rule every count and walk of them reads, with whether the region's
@@ -196,11 +185,20 @@ export { authoredPage, comparisonChanges } from "./features/version.js";
 // saves typed words to the verb's draft automatically, emits `attempt` on send, and Leaf
 // keeps the editing, the errors over the box and the keys that send it.
 export { WidgetField } from "./records/comment-field.js";
-export { rowWalk } from "./records/walk-position.js";
+export { rowWalk, WalkStop } from "./records/walk-position.js";
 export { scopedMediaUrl } from "./records/media.js";
-export { scrollerFor } from "./readings/reading-regions.js";
+export {
+  asReadingRegion,
+  ReadingRegions,
+  scrollerFor,
+} from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
-export { named, phrasing, saysWith as says } from "./readings/passages.js";
+export {
+  named,
+  phrasing,
+  saysWith as says,
+  sourceInline,
+} from "./readings/passages.js";
 // `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.
 export { drawnFrom } from "./base/ui-marks.js";
 export { boundFile } from "./host/file-api.js";

@@ -459,7 +459,7 @@ const WalkMarks = Command.make(
 );
 
 // The group's keys: its answers, each option, the field and Done, whose digits 1–9 answer the group wherever the user is in it
-// (effect-widget.js, `withKeys`, `answer`). Each mark and digit stands in its option's
+// (`/runtime/leaf.js`, `withKeys`, `answer`). Each mark and digit stands in its option's
 // own view, and the field, Done and their digits in the group's.
 const groupKeys = (
   config: GroupConfig,

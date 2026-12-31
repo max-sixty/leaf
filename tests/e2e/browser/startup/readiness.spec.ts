@@ -1115,7 +1115,7 @@ test("words typed before the root fails come back after its reload", async ({
 }) => {
   const served = await serve(leafPage("Restarted", EVERY_EDITABLE));
   const context = await browser.newContext();
-  await context.route("**/leaf.js*", async (route) => {
+  await context.route(/(?<!\/runtime)\/leaf\.js/, async (route) => {
     const body = await (await route.fetch()).text();
     // The root's view spreads the authored nodes it draws. The runtime is minified, so
     // the rewrite finds that spread by the property names, which minifying keeps.

@@ -1,5 +1,4 @@
-/* The Thread widget components and readers (`Threads`, `readThreads`, `ThreadCards`,
-   `ThreadMark`, `PrimaryThreadView`, `ThreadPart`), re-exported by `/runtime/leaf.js`.
+/* The thread parts of `/runtime/leaf.js`.
 
    Leaf's margin stays in core. These names are public because packages draw their own
    markers beside threads and questions as the margin does, as `lf-toc`'s marks do

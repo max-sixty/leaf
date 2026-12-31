@@ -2,7 +2,7 @@
  * reply drafts, work list membership, and held news. `PrimaryThreadView` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
  * `Threads` readings; each keyed place draws a `ThreadPart`, which Leaf draws the part
- * in (`runtime/threads.js`).
+ * in (`/runtime/leaf.js`).
  *
  * Each layout press advances the layout target, including a press on the selected mode,
  * releasing held thread news once per press. `release` separately releases the widget's

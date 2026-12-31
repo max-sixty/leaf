@@ -135,6 +135,8 @@ export class Announce extends Command.Service<Announce>()("leaf/Announce", {
   },
 }) {}
 
+/** Command service opening a thread, optionally at `"reply"` or at a specific
+ *  `message` turn. */
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
   args: {
     thread: Schema.String,
@@ -143,15 +145,17 @@ export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread",
   },
 }) {}
 
+/** Element-bound Command service opening Leaf's comment box on this widget, or on the
+ *  row or the part of its picture that `item` names. */
 export class ComposeThread extends Command.Service<ComposeThread>()(
   "leaf/ComposeThread",
   { args: { item: Schema.optional(Schema.String) } },
 ) {}
 
-/** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
- *  resumes the put-away draft the mark owns, and where neither stands, opens the
- *  comment box on the widget, as `ComposeThread` does. Leaf's own mark issues it, so
- *  packages never name it. */
+/** A press of the widget's `ThreadMark` (annotations/thread-widgets.js): it toggles the
+ *  thread card or resumes the put-away draft the mark owns, and where neither stands,
+ *  opens the comment box on the widget, as `ComposeThread` does. Leaf's own mark issues
+ *  it, so packages never name it. */
 export class PressMark extends Command.Service<PressMark>()("leaf/PressMark", {}) {}
 
 const ThreadActionPayload = Schema.Union([

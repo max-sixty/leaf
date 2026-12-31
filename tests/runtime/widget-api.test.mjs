@@ -40,14 +40,11 @@ const scripts = (dir) => {
   return [...seen].sort();
 };
 
-// A public runtime module's exports, any `export *` re-exports included.
-function surface(module = "leaf.js") {
-  const program = parseModule(readModule(join(ROOT, "browser/runtime", module)));
+// The public runtime module's named exports.
+function surface() {
+  const program = parseModule(readModule(join(ROOT, "browser/runtime/leaf.js")));
   const exports = new Set();
   for (const node of program.body) {
-    if (node.type === "ExportAllDeclaration")
-      for (const name of surface(node.source.value.replace(/^\.\//, "")))
-        exports.add(name);
     if (node.type !== "ExportNamedDeclaration") continue;
     for (const spec of node.specifiers) exports.add(spec.exported.name);
     const declared = node.declaration;

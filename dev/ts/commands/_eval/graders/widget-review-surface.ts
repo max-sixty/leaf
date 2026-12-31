@@ -48,7 +48,6 @@ const missingThreadsApi = async (page: string): Promise<Array<string>> => {
     )
     .join("\n");
   return [
-    ["/runtime/leaf.js", "import `/runtime/leaf.js`"],
     ["ThreadCards", "draw `ThreadCards`"],
     ["ComposeThread", "issue `ComposeThread`"],
   ].flatMap(([name, use]) =>

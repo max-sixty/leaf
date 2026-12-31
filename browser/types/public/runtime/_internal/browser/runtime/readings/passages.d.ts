@@ -8,7 +8,7 @@ type SaysOptions = {
     drawn?: boolean;
     until?: Element | null;
 };
-/** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
+/** What an element says, as a reader that takes `get` reads it (`/runtime/leaf.js`, `says`):
  * it follows the words the page draws there and the settlements, which take words off
  * the page (`followWords`). */
 export declare const saysWith: (get: AtomRead, el: Node, options?: SaysOptions) => string;

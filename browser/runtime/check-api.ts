@@ -11,7 +11,7 @@ export {
   visualPartProblems,
   visualParts,
 } from "./state/visual-parts.js";
-// The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
+// The one-shot reader a probe hands a public reader that takes `get` (`/runtime/leaf.js`).
 export { readAtom } from "./base/state-atom.js";
 export {
   readApplication,

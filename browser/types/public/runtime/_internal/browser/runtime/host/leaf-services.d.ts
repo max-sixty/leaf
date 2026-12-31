@@ -97,11 +97,15 @@ declare const OpenThread_base: Command.Service<OpenThread, "leaf/OpenThread", {
     readonly part?: "reply" | "thread" | undefined;
     readonly message?: string | undefined;
 }, import("../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;
+/** Command service opening a thread, optionally at `"reply"` or at a specific
+ *  `message` turn. */
 export declare class OpenThread extends OpenThread_base {
 }
 declare const ComposeThread_base: Command.Service<ComposeThread, "leaf/ComposeThread", {
     readonly item?: string | undefined;
 }, import("../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;
+/** Element-bound Command service opening Leaf's comment box on this widget, or on the
+ *  row or the part of its picture that `item` names. */
 export declare class ComposeThread extends ComposeThread_base {
 }
 declare const PressMark_base: Command.Service<PressMark, "leaf/PressMark", {}, import("../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;

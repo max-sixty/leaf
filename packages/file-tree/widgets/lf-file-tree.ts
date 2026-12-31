@@ -75,7 +75,7 @@ import {
   InputReading,
   Kept,
   Navigate,
-  ScrollIntoView,
+  scrollIntoView,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -404,7 +404,7 @@ const DrawTrees = Mount.makeStream(
         yield* registered(() =>
           onLocationChange((place, cause) => {
             if (isRow(place) && stage.contains(place) && cause !== "press")
-              ScrollIntoView.to(place, { block: "nearest" });
+              scrollIntoView(place, { block: "nearest" });
           }),
         );
       }),

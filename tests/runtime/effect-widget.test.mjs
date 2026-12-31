@@ -39,7 +39,6 @@ import {
   Kept,
   Leaf,
   RecordAction,
-  ScrollIntoView,
   Tell,
   declare,
   renderHost,
@@ -4142,6 +4141,17 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     cleanups[1]();
     assert.equal(el.lfParts, undefined);
     assert.equal(layouts, layoutsBefore + 1);
+
+    assert.throws(
+      () => declare(document.body, { lfParts: undefined }),
+      /declare: the node stands in no widget's drawing/,
+    );
+    assert.throws(
+      () => declare(el, /** @type {any} */ ({ extra: 1 })),
+      (error) =>
+        error instanceof TypeError &&
+        /declare: Leaf reads no extra off an element/.test(error.message),
+    );
   } finally {
     mountedTree.host.removeEventListener("lf-layout", onLayout);
     mountedTree.close();
@@ -5493,11 +5503,16 @@ test("Draft UiAtom family reads, sets, clears, discards, and registers scoped ed
   }
 });
 
-test("Focus and ScrollIntoView commands place focus by ref or selector and honor cause", async () => {
+test("Focus and HtmlCommand.scrollIntoView place focus by ref or selector, honor cause, and skip hidden targets", async () => {
   const { onLocationChange } = await import("/runtime/dom/focus.js");
   const Box = Html.ref("FocusTest.box", "div");
   const Target = Html.ref("FocusTest.target", "button");
-  const Msg = UiSchema.TaggedEnum({ MoveDirect: {}, ReturnSelector: {} });
+  const Hidden = Html.ref("FocusTest.hidden", "button");
+  const Msg = UiSchema.TaggedEnum({
+    MoveDirect: {},
+    ReturnSelector: {},
+    RevealHidden: {},
+  });
   const FocusWidget = Html.component({
     name: "FocusTestWidget",
     props: Schema.Struct(widgetProps),
@@ -5509,10 +5524,18 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
       MoveDirect: ($) =>
         $.run(
           Focus.make({ ref: Target, cause: "move" }),
-          ScrollIntoView.make({ ref: Target, block: "nearest" }),
+          HtmlCommand.scrollIntoView(Target, () => Component.noop, {
+            block: "nearest",
+          }),
         ),
       ReturnSelector: ($) =>
         $.run(Focus.make({ ref: Box, selector: ".inner", cause: "return" })),
+      RevealHidden: ($) =>
+        $.run(
+          HtmlCommand.scrollIntoView(Hidden, () => Component.noop, {
+            block: "nearest",
+          }),
+        ),
     },
     view: (h) =>
       renderHost(h, (root) =>
@@ -5526,8 +5549,15 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
                 .class("target")
                 .attr("type", "button")
                 .children("Target"),
+              h.button
+                .ref(Hidden)
+                .class("hidden-target")
+                .attr("type", "button")
+                .style({ display: "none" })
+                .children("Hidden"),
               h.button.class("go-move").on("click", Msg.MoveDirect()),
               h.button.class("go-return").on("click", Msg.ReturnSelector()),
+              h.button.class("go-hidden").on("click", Msg.RevealHidden()),
             ),
         ),
       ),
@@ -5546,6 +5576,17 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
     await settled();
     assert.equal(document.activeElement, el.querySelector(".target"));
     assert.equal(moves.at(-1)?.cause, "move");
+
+    // Revealing a display:none ref skips landing scroll instead of scrolling to (0,0).
+    const hidden = /** @type {HTMLElement} */ (el.querySelector(".hidden-target"));
+    let readHiddenRect = false;
+    hidden.getBoundingClientRect = () => {
+      readHiddenRect = true;
+      return new DOMRect(0, 0, 0, 0);
+    };
+    el.querySelector(".go-hidden").click();
+    await settled();
+    assert.equal(readHiddenRect, false);
 
     el.querySelector(".go-return").click();
     await settled();
@@ -6342,6 +6383,97 @@ test("visual widget reporting shown on Leaf satisfies drawsAbsentParts and recei
     assert.deepEqual(asked, ["frame:1", "frame:2"]);
     assert.equal(visualPart(el, "frame:2")?.id, "frame:2");
   } finally {
+    mounted.close();
+  }
+});
+
+test("Work UiAtom provides eager page work readings and updates reactively under reads", async () => {
+  const { Work } = await import("/runtime/widget-api.js");
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { servedState, servedWorkListRow } = await import("../served.mjs");
+  const seen = [];
+  const WorkWatcher = Html.component({
+    name: "WorkAtomWatcher",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { work: Work },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      const reading = h.reads.work;
+      seen.push({
+        phase: reading.phase,
+        all: reading.all.length,
+        unanswered: reading.unanswered.length,
+        user: reading.user.length,
+        byIdSize: reading.byId.size,
+        tasks: reading.work.tasks.length,
+      });
+      return renderHost(h, (root) =>
+        root.children(h.span.children(`${reading.phase}:${reading.work.tasks.length}`)),
+      );
+    },
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, WorkWatcher);
+  const mounted = mountMarkup(`<${tag} id="work-atom-${tags}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    assert.ok(seen.length >= 1);
+
+    const task = {
+      id: "task:work-atom-1",
+      source: { kind: "task", id: "work-atom-1", subject: { kind: "page" } },
+      thread: null,
+      message: null,
+      prompt: { text: "Check build", target: null },
+      answer: null,
+      end: null,
+      next_actor: "agent",
+      state: "running",
+      reason: null,
+      outcome: null,
+      answered: false,
+      start: { text: "Running build", ts: "2026-12-02T12:00:00Z", session: null },
+      ts: "2026-12-02T12:00:00Z",
+    };
+    const nextSeq =
+      (applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0) + 1;
+    const next = servedState({
+      taken: ++stateTaken,
+      activity: { presence: "live" },
+      browser: {
+        basis: { through_seq: nextSeq },
+        views: { 1: { basis: { through_seq: nextSeq } } },
+      },
+    });
+    next.browser.views[1].tasks = [task];
+    next.browser.views[1].work_lists.tasks = [
+      servedWorkListRow(task, { kind: "task", owner: "agent" }),
+    ];
+    applicationState.identify(1);
+    applicationState.adopt(next);
+    await settled();
+    assert.equal(el.textContent, "ready:1");
+    assert.equal(seen.at(-1)?.tasks, 1);
+    assert.equal(seen.at(-1)?.all, 1);
+    assert.equal(seen.at(-1)?.byIdSize, 1);
+  } finally {
+    const clearSeq =
+      (applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0) + 1;
+    applicationState.adopt(
+      servedState({
+        taken: ++stateTaken,
+        browser: {
+          basis: { through_seq: clearSeq },
+          views: { 1: { basis: { through_seq: clearSeq } } },
+        },
+      }),
+    );
     mounted.close();
   }
 });

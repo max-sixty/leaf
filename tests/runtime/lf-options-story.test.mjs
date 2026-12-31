@@ -5,13 +5,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
-import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { Component, Effect, Html, HtmlCommand, Schema } from "/vendor/effect-ui.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import {
   Draft,
   Focus,
   Leaf,
   RecordAction,
-  ScrollIntoView,
   UndoAction,
 } from "/runtime/effect-widget.js";
 import {
@@ -98,7 +98,7 @@ const tell = (given, story) =>
 
 const reachField = [
   Focus.make({ ref: WriteCell, selector: "leaf-text", cause: "move" }),
-  ScrollIntoView.make({ ref: WriteCell, selector: "leaf-text", block: "nearest" }),
+  HtmlCommand.scrollIntoView(WriteCell, noop, { block: "nearest" }),
 ];
 const standOnQuestion = Focus.make({ ref: OptionsRoot, cause: "return" });
 
@@ -196,7 +196,7 @@ test("a press on the circle beside the field answers with the words in it, or re
       .send({ _tag: "Sent" })
       .expectExact(...reachField)
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop),
+      .resolve(HtmlCommand.ScrollIntoView, { found: true }),
   );
 });
 
@@ -213,7 +213,7 @@ test("words sent on a question taking several stand beside its picks and earlier
         )
         .resolve(RecordAction, Component.noop)
         .resolve(Focus, Component.noop)
-        .resolve(ScrollIntoView, Component.noop),
+        .resolve(HtmlCommand.ScrollIntoView, { found: true }),
   );
   tell({ multiple: true, state }, (s) =>
     s
@@ -230,7 +230,7 @@ test("a press on the user's own words takes them out of the answer", () =>
       .expectExact(marks(["ship"], "Took back “Ask Ana”", ["Ask Ben"]), ...reachField)
       .resolve(RecordAction, Component.noop)
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop),
+      .resolve(HtmlCommand.ScrollIntoView, { found: true }),
   ));
 
 test("a press on the user's own words that answer a question clears the answer", () =>
@@ -240,7 +240,7 @@ test("a press on the user's own words that answer a question clears the answer",
       .expectExact(cleared("Took back “Ship half”"), ...reachField)
       .resolve(RecordAction, Component.noop)
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop),
+      .resolve(HtmlCommand.ScrollIntoView, { found: true }),
   ));
 
 // What the press logs is what Questions shows as the answer (`questionEnding`): the
@@ -418,7 +418,7 @@ test("the field's key puts the user in it", () =>
     s.send({ _tag: "ReachedField" })
       .expectExact(...reachField)
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop);
+      .resolve(HtmlCommand.ScrollIntoView, { found: true });
   }));
 
 test("Options draws Done pressed state and reports one choice or none", () => {
@@ -599,7 +599,7 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
         [RecordAction, { success: () => [Component.noop] }],
         [UndoAction, { success: () => [Component.noop] }],
         [Focus, { success: () => [Component.noop] }],
-        [ScrollIntoView, { success: () => [Component.noop] }],
+        [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
         [StandOnPick, { success: () => [Component.noop] }],
         [keptCmd, { success: () => [Component.noop] }],
       ],
@@ -687,7 +687,7 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
         [RecordAction, { success: () => [Component.noop] }],
         [UndoAction, { success: () => [Component.noop] }],
         [Focus, { success: () => [Component.noop] }],
-        [ScrollIntoView, { success: () => [Component.noop] }],
+        [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
         [StandOnPick, { success: () => [Component.noop] }],
       ],
       invariant: ({ pending }) => {

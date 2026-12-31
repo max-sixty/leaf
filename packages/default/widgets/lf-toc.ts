@@ -38,7 +38,7 @@ import {
   renderHost,
   Focus,
   Kept,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceElement,
   type SourceNode,
   widgetProps,
@@ -538,7 +538,7 @@ const GoToSection = Command.make(
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
         else if (at.getAttribute("hidden") === "until-found")
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      ScrollIntoView.to(target, { block: "start" });
+      scrollIntoView(target, { block: "start" });
       Focus.to(target, "move");
       return Component.noop;
     }),

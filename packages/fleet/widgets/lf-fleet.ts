@@ -130,7 +130,7 @@ import {
   Kept,
   LivePages as SharedLivePages,
   RecordAction,
-  ScrollIntoView,
+  scrollIntoView,
   widgetProps,
   type WidgetKeys,
   withKeys,
@@ -455,12 +455,12 @@ const focusHost = (cause: "move" | "return" | "press") =>
 
 const focusRow = (key: string) => [
   Focus.make({ ref: RowRef.at(key), cause: "move" }),
-  ScrollIntoView.make({ ref: RowRef.at(key), block: "nearest" }),
+  HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),
 ];
 
 // Shows the row of a page the user picked elsewhere, as in the summary or by a Sweep.
 const showRow = (key: string) =>
-  ScrollIntoView.make({ ref: RowRef.at(key), block: "nearest" });
+  HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" });
 
 // Moves focus along the rows the rail shows (`keys`, in order) from the row the user is
 // on, wrapping at either end, except that ArrowUp from the first row returns to a filter
@@ -495,7 +495,7 @@ const StepRowFocusCmd = Command.make(
       const next = rows[ListNavigation.step(at, rows.length - 1, delta > 0 ? 1 : -1)];
       if (next?.checkVisibility()) {
         Focus.to(next, "move");
-        ScrollIntoView.to(next, { block: "nearest" });
+        scrollIntoView(next, { block: "nearest" });
       }
       return Component.noop;
     }),
@@ -586,7 +586,7 @@ const DateRequest = Command.make(
 // gone.
 const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row: HTMLElement) =>
   Effect.sync(() => {
-    ScrollIntoView.to(row, {
+    scrollIntoView(row, {
       block: "nearest",
       including: row.closest(".lf-fleet-band"),
     });

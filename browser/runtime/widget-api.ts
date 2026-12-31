@@ -89,10 +89,10 @@ export function holdPlace(
 // a press that lands away from a surface (`onPressAway`).
 export { onLocationChange } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
-// `readWork(get, region?)`: the page's questions and tasks, or those a region of it
-// holds by the rule every count and walk of them reads, with whether the region's
+// `Work` and `readWork(get, region?)`: the page's questions and tasks, or those a region
+// of it holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
-export { readWork } from "./records/work/place.js";
+export { readWork, Work } from "./records/work/place.js";
 export { authoredPage, comparisonChanges } from "./features/version.js";
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`Draft`): it
 // saves typed words to the verb's draft automatically, emits `attempt` on send, and Leaf

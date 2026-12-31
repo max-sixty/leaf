@@ -19,7 +19,7 @@ import {
   seenRect,
   shownBox,
 } from "/runtime/check-api.js";
-import { ScrollIntoView } from "/runtime/effect-widget.js";
+import { scrollIntoView } from "/runtime/effect-widget.js";
 import { shownWindow } from "/runtime/widget-api.js";
 import { landOn, band as pageBand } from "./landing.js";
 
@@ -427,7 +427,7 @@ export function landInMirroredPane() {
  *  its foot and height, and the landing band and scroll of each box `boxes` names,
  *  then the page's band. */
 export function landEnd(target: Element, boxes: readonly string[]) {
-  ScrollIntoView.to(target, { block: "end" });
+  scrollIntoView(target, { block: "end" });
   const { bottom, height } = target.getBoundingClientRect();
   const around = boxes.map((selector) => find(selector));
   return {
@@ -464,7 +464,7 @@ export function scrollAcrossAndFocus(target: HTMLElement) {
 
 /** Land `target` by `block`, as Leaf lands a destination. */
 export function landBy(target: Element, block: ScrollLogicalPosition): void {
-  ScrollIntoView.to(target, { block });
+  scrollIntoView(target, { block });
 }
 
 /** Where `target` stands and the page's band, each box around `target` but the page's

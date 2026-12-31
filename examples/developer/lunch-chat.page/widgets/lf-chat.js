@@ -24,7 +24,7 @@ import {
   asReadingRegion,
   defineWidget,
   renderHost,
-  ScrollIntoView,
+  scrollIntoView,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { PrimaryThreadView, readThreads, ThreadPart } from "/runtime/threads.js";
@@ -104,7 +104,7 @@ const ShowNewest = Command.make(
   ({ id }) =>
     Effect.gen(function* () {
       yield* nextDraw;
-      ScrollIntoView.to(stream(id)?.lastElementChild, { block: "end" });
+      scrollIntoView(stream(id)?.lastElementChild, { block: "end" });
       return Component.noop;
     }),
 );

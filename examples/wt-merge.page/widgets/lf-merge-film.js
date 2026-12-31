@@ -26,7 +26,7 @@ import {
   defineWidget,
   renderHost,
   Leaf,
-  ScrollIntoView,
+  scrollIntoView,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -161,14 +161,14 @@ export const RevealOnPhone = Command.make(
       const settings = Option.getOrNull(yield* refs.lookup(Settings));
       if (settings?.open) settings.open = false;
       if (target === "film") {
-        ScrollIntoView.to(Option.getOrNull(yield* refs.lookup(FilmRoot)), {
+        scrollIntoView(Option.getOrNull(yield* refs.lookup(FilmRoot)), {
           block: "start",
           behavior: "smooth",
         });
       } else {
         const controls = Option.getOrNull(yield* refs.lookup(Controls));
         if (controls)
-          ScrollIntoView.to(controls, { block: "nearest", behavior: "instant" });
+          scrollIntoView(controls, { block: "nearest", behavior: "instant" });
       }
       return Component.noop;
     }),

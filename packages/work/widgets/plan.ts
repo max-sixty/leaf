@@ -3,14 +3,15 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { inlineText, joinInline, type Inline } from "/runtime/lib/inline.js";
 import { stepStatus, type StatusMark } from "/runtime/lib/status-mark.js";
-import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
+import { nameOf, sourceById, Work } from "/runtime/widget-api.js";
 
-type Work = ReturnType<typeof readWork>["work"];
-export type Item = ReturnType<typeof readWork>["all"][number];
-export type Step = Work["plan"][number];
-export type TaskRow = Work["tasks"][number];
+type PageWorkReading = Atom.Type<typeof Work.atom>;
+type WorkLists = PageWorkReading["work"];
+export type Item = PageWorkReading["all"][number];
+export type Step = WorkLists["plan"][number];
+export type TaskRow = WorkLists["tasks"][number];
 
-type AtomGet = Parameters<typeof readWork>[0];
+type AtomGet = Parameters<typeof nameOf>[0];
 
 /** Secondary context label for a question prompt (widget label, goal, or thread title). */
 export function questionContext(
@@ -97,7 +98,7 @@ export const goalNames = Atom.make((get) => {
     names.set(step.record.id, goal);
     for (const child of step.steps) record(child, goal);
   };
-  for (const goal of readWork(get).work.plan) {
+  for (const goal of get(Work.atom).work.plan) {
     names.set(goal.record.id, "");
     const name = nameOf(get, goal.record);
     for (const step of goal.steps) record(step, name);
@@ -108,7 +109,7 @@ export const goalNames = Atom.make((get) => {
 // An open gate explains why a question waits. Its outcome explains what
 // changed when the question came back, even if the task failed.
 export const gatingTasks = Atom.make((get) => {
-  const { all, work } = readWork(get);
+  const { all, work } = get(Work.atom);
   const endings = new Map(work.finished.map((row) => [row.record.id, row.status]));
   const open = new Map<string, Inline[]>();
   const ended = new Map<string, Inline[]>();

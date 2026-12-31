@@ -11,8 +11,8 @@ import {
 } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { renderInline, inlineText, joinInline } from "/runtime/lib/inline.js";
-import { readThreads } from "/runtime/threads.js";
-import { nameOf, readWork } from "/runtime/widget-api.js";
+import { Threads } from "/runtime/threads.js";
+import { nameOf, Work } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,
@@ -24,10 +24,10 @@ import {
 
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
-    const { phase, work, unanswered } = readWork(get);
+    const { phase, work, unanswered } = get(Work.atom);
     const goals = get(goalNames);
     const topics = new Map(
-      readThreads(get).threads.map((thread) => [thread.id, thread.title]),
+      get(Threads.atom).threads.map((thread) => [thread.id, thread.title]),
     );
     const prompt = (item: Item, related: boolean) => ({
       id: item.id,

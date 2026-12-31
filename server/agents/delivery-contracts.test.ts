@@ -37,7 +37,13 @@ import { Claims } from "./claims";
 import { Delivery, type DeliveryBatch, quotedInput, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { makeAgentTestLayer } from "./test-helpers";
-import { HOLDS, STANDS, changesSince, eventClauses } from "./page-ops";
+import {
+  HOLDS,
+  STANDS,
+  changesSince,
+  eventClauses,
+  quietActsAsWritten,
+} from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -2580,6 +2586,85 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
             value: kept,
             words: ["Neither"],
           });
+        }
+      }),
+  );
+
+  it.live(
+    "carries each quiet act that stood as the user wrote each message, from one walk",
+    () =>
+      Effect.gen(function* () {
+        const reg = yield* loadRegistry("default", "table");
+        const page =
+          '<lf-group id="q" label="Delete?"><lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
+          '<tbody><tr id="csv"><td>csv-import</td></tr><tr id="pdf"><td>pdf-footer</td></tr></tbody></table></lf-table></lf-group>';
+        const row = (r: string, a: string) => ({
+          kind: "action",
+          widget: "branches",
+          verb: "mark",
+          detail: { row: r, answer: a },
+        });
+        const done = (m: Record<string, string>) => ({
+          kind: "action",
+          widget: "branches",
+          verb: "done",
+          detail: { answered: m, changed: [], left: {} },
+        });
+        const say = (text: string) => ({ kind: "comment", text });
+        const { events, work } = fold(
+          page,
+          [
+            row("csv", "Keep"),
+            say("First."),
+            row("csv", "Delete"),
+            row("pdf", "Keep"),
+            say("Second."),
+            done({ csv: "Delete", pdf: "Keep" }),
+            row("pdf", "Delete"),
+            say("Third."),
+            { kind: "undo", undoes: "e6" },
+            say("Fourth."),
+            { kind: "undo", undoes: "e7" },
+            row("csv", "Keep"),
+            say("Fifth."),
+            // Done answers past the row set just before it, until undoing Done lets it stand.
+            row("pdf", "Keep"),
+            done({ csv: "Keep", pdf: "Keep" }),
+            say("Sixth."),
+            { kind: "undo", undoes: "e15" },
+            say("Seventh."),
+          ],
+          reg,
+        );
+        // `changesSince` over the log up to each of the user's messages past `told`.
+        const asEachWrote = (told: number) => {
+          const out = new Map<string, EventRecord>();
+          for (const { seq, kind } of events) {
+            if (seq <= told || kind !== "comment") continue;
+            for (const e of changesSince(
+              events.filter((x) => x.seq <= seq),
+              work,
+              told,
+            )) {
+              if (unsent(e)) out.set(e.id, e);
+            }
+          }
+          return out;
+        };
+        const byId = (acts: ReadonlyArray<EventRecord>) =>
+          new Map(acts.map((e) => [e.id, e]));
+        assert.deepStrictEqual(
+          quietActsAsWritten(events, work, 0)
+            .toSorted((a, b) => a.seq - b.seq)
+            .map((e) => e.id),
+          ["e1", "e3", "e4", "e7", "e12", "e14"],
+        );
+        for (let told = 0; told <= events.length; told += 1) {
+          assert.deepStrictEqual(
+            byId(quietActsAsWritten(events, work, told)),
+            asEachWrote(told),
+            `told through ${told}`,
+          );
         }
       }),
   );

@@ -15,7 +15,7 @@ import {
 import { type CommandObservationSummary } from "../platform/cli-presenter";
 import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { randomHex } from "../platform/util";
+import { getOrInsert, randomHex } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
@@ -37,7 +37,14 @@ import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import type { OwnTaskRecord } from "../records/tasks";
-import { InForce, idSubject, threadNames, unsent } from "../records/threads";
+import {
+  type Coordinate,
+  InForce,
+  coordinateKey,
+  idSubject,
+  threadNames,
+  unsent,
+} from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, inDemo } from "../source/html";
@@ -1153,6 +1160,33 @@ export const changesSince = (
       durable.within,
     );
 
+  const tells = toldOf(work);
+  const then = activeThrough(toldSeq);
+  const now = activeThrough(events[events.length - 1]!.seq);
+  const answeredAt = new Map<string, number>();
+  for (const { widget, meaning, seq } of now.values()) {
+    if (meaning.answer !== undefined) answeredAt.set(widget, seq);
+  }
+  const out: Array<EventRecord> = [];
+  for (const [coord, action] of now) {
+    if (
+      changed(action, then.get(coord), tells, toldSeq, answeredAt.get(action.widget))
+    ) {
+      out.push(action);
+    }
+  }
+  for (const action of then.values()) {
+    const undo = undos.get(action.id);
+    if (undo !== undefined && tells.has(action.id)) {
+      out.push(undo);
+    }
+  }
+  return out;
+};
+
+/** The actions a delivery may tell of: each the projection classifies, less exhibits. */
+const toldOf = (work: WorkState): ReadonlySet<string> => {
+  const durable = work.durable;
   const tells = new Set<string>();
   const sources: Array<
     readonly [typeof durable.thread.projection, typeof durable.thread.byId]
@@ -1168,31 +1202,91 @@ export const changesSince = (
       tells.add(identity);
     }
   }
+  return tells;
+};
 
-  const then = activeThrough(toldSeq);
-  const now = activeThrough(events[events.length - 1]!.seq);
-  const answeredAt = new Map<string, number>();
-  for (const { widget, meaning, seq } of now.values()) {
-    if (meaning.answer !== undefined) answeredAt.set(widget, seq);
-  }
-  const out: Array<EventRecord> = [];
-  for (const [coord, action] of now) {
-    if (unsent(action) && action.seq < (answeredAt.get(action.widget) ?? 0)) continue;
+/** Whether `changesSince` carries `action`, in force at a coordinate where `then` stood
+ *  at `toldSeq`, when its widget last answered at `answeredAt`. */
+const changed = (
+  action: EventMap["action"],
+  then: EventMap["action"] | undefined,
+  tells: ReadonlySet<string>,
+  toldSeq: number,
+  answeredAt: number | undefined,
+): boolean =>
+  !(unsent(action) && action.seq < (answeredAt ?? 0)) &&
+  action.id !== then?.id &&
+  tells.has(action.id) &&
+  (action.seq > toldSeq || !action.attention);
+
+/**
+ * The quiet acts `changesSince` would carry over the log up to each of the user's messages
+ * past `toldSeq`: those in force as the user wrote them. One walk serves every message, so
+ * the cost grows with the log rather than with the log times its messages. At each message
+ * it reads only the coordinates whose winner, or whose widget's answer, moved since the
+ * previous one, since every other coordinate reads as it did there.
+ */
+export const quietActsAsWritten = (
+  events: ReadonlyArray<EventRecord>,
+  work: WorkState,
+  toldSeq: number,
+): ReadonlyArray<EventMap["action"]> => {
+  const tells = toldOf(work);
+  const walk = new InForce(work.durable.within);
+  const coordinates = new Map<string, Coordinate>();
+  const keysOf = new Map<string, Array<string>>();
+  const dirty = new Set<string>();
+  const out = new Map<string, EventMap["action"]>();
+  let then: ReadonlyMap<string, EventMap["action"]> | null = null;
+
+  for (const event of events) {
+    if (then === null && event.seq > toldSeq) {
+      then = new Map([...walk.winners()].map(([key, { event: e }]) => [key, e]));
+    }
+    for (const { coordinate, before, after } of walk.step(event)) {
+      const key = coordinateKey(coordinate);
+      if (!coordinates.has(key)) {
+        coordinates.set(key, coordinate);
+        getOrInsert(keysOf, coordinate[0], () => []).push(key);
+      }
+      if (then === null) continue;
+      dirty.add(key);
+      if (before?.meaning.answer !== undefined || after?.meaning.answer !== undefined) {
+        for (const k of keysOf.get(coordinate[0])!) dirty.add(k);
+      }
+    }
     if (
-      action.id !== then.get(coord)?.id &&
-      tells.has(action.id) &&
-      (action.seq > toldSeq || !action.attention)
+      then === null ||
+      (event.kind !== "comment" && event.kind !== "reply") ||
+      event.author !== "user"
     ) {
-      out.push(action);
+      continue;
     }
-  }
-  for (const action of then.values()) {
-    const undo = undos.get(action.id);
-    if (undo !== undefined && tells.has(action.id)) {
-      out.push(undo);
+    // A widget answered where its last coordinate holding an answer did, as in `changesSince`.
+    const answers = new Map<string, number | undefined>();
+    const answeredAt = (widget: string): number | undefined => {
+      if (answers.has(widget)) return answers.get(widget);
+      let at: number | undefined;
+      for (const key of keysOf.get(widget)!) {
+        const winner = walk.winner(coordinates.get(key)!);
+        if (winner?.meaning.answer !== undefined) at = winner.seq;
+      }
+      answers.set(widget, at);
+      return at;
+    };
+    for (const key of dirty) {
+      const action = walk.winner(coordinates.get(key)!);
+      if (
+        action !== null &&
+        unsent(action) &&
+        changed(action, then.get(key), tells, toldSeq, answeredAt(action.widget))
+      ) {
+        out.set(action.id, action);
+      }
     }
+    dirty.clear();
   }
-  return out;
+  return [...out.values()];
 };
 
 /** Map of message id -> latest edited text across `events`. */

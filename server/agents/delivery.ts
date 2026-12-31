@@ -66,7 +66,6 @@ import {
   settle,
   spokenMessages,
   unlinedTurns,
-  unsent,
 } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -89,6 +88,7 @@ import {
   agentFindings,
   changesSince,
   eventClauses,
+  quietActsAsWritten,
 } from "./page-ops";
 import { Presence } from "./presence";
 import {
@@ -530,21 +530,9 @@ const goesAlong = (
     (e) => e.seq > toldSeq && e.kind === "render" && e.attention !== true,
   );
   const withdrawn = withdrawnIds(events);
-  const asTheyWrote = events
-    .filter(
-      (e) =>
-        e.seq > toldSeq &&
-        (e.kind === "comment" || e.kind === "reply") &&
-        e.author === "user",
-    )
-    .flatMap(({ seq }) =>
-      changesSince(
-        events.filter((e) => e.seq <= seq),
-        work,
-        toldSeq,
-      ),
-    )
-    .filter((e) => unsent(e) && !withdrawn.has(e.id));
+  const asTheyWrote = quietActsAsWritten(events, work, toldSeq).filter(
+    (e) => !withdrawn.has(e.id),
+  );
   return [...asTheyWrote, ...changesSince(events, work, toldSeq), ...advice];
 };
 

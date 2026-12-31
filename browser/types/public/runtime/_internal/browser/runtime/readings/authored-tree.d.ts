@@ -11,6 +11,11 @@ export declare function sourceText(node: SourceNode): string;
 declare const CodeBlock: Mount.Factory<{
     readonly markup: string;
 }, Component.Noop, Element, import("./code-highlighting.js").FinishDrawing | Scope.Scope | import("../transport/server-client.js").ServerClient>;
+declare const FirstMarkup: Component.Headless<{
+    readonly markup: string;
+}, never, {
+    first: string;
+}, never, never, never, never, never, never, string, never, {}>;
 declare const DeclaredShadow: Mount.Factory<{
     readonly delegatesFocus: boolean;
     readonly clonable: boolean;
@@ -21,7 +26,7 @@ declare const OpaqueMount: Mount.Factory<{
     readonly markup: string;
 }, Component.Noop, Element, import("./code-highlighting.js").FinishDrawing | Scope.Scope | import("../transport/server-client.js").ServerClient>;
 type MountRequirements<D> = D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
-export type AuthoredRequirements = WidgetHostFeature | IconFeature | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions> | MountRequirements<typeof CodeBlock | typeof DeclaredShadow | typeof OpaqueMount | typeof ReadingRegion>;
+export type AuthoredRequirements = WidgetHostFeature | IconFeature | Component.Headless.Requirements<typeof AskingGroup | typeof FirstMarkup | typeof ReadingRegions> | MountRequirements<typeof CodeBlock | typeof DeclaredShadow | typeof OpaqueMount | typeof ReadingRegion>;
 /** Draw one `SourceElement` (with optional attribute/children overrides) or a
  *  `readonly SourceNode[]` list inside any Effect UI view. Non-whitespace bare strings
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text

@@ -2,7 +2,7 @@
 import { workResult, workStatus } from "../work-list-work.js";
 import { PlanStep } from "../../state/work-list-api.js";
 import { AtomRead } from "../../base/state-atom.js";
-import { Atom } from "../../../../../../vendor/effect-ui.js";
+import { Atom, UiAtom } from "../../../../../../vendor/effect-ui.js";
 import { ThreadRegion } from "../thread/placement.js";
 import { Question, Task } from "../../state/semantic-application.js";
 export declare const workAtom: Atom.Atom<{
@@ -1272,3 +1272,6 @@ type PageReading = PageWork & {
 };
 export declare function readWork(get: AtomRead, region: ThreadRegion): RegionWork;
 export declare function readWork(get: AtomRead): PageReading;
+/** Shared `UiAtom` of the page's work (`{ phase, all, unanswered, user, byId, work }`).
+ *  Use `readWork(get, region)` for regional queries. */
+export declare const Work: UiAtom.Shared<"leaf/Work", PageReading>;

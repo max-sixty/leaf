@@ -31,7 +31,7 @@ import {
   Kept,
   Leaf,
   RecordAction,
-  ScrollIntoView,
+  scrollIntoView,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -195,7 +195,7 @@ const goTo = (id, away) =>
       const part = document.getElementById(id);
       if (!part || !away(part.getBoundingClientRect())) return;
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      ScrollIntoView.to(part, { block: "start", behavior: still ? "auto" : "smooth" });
+      scrollIntoView(part, { block: "start", behavior: still ? "auto" : "smooth" });
     });
     return Component.noop;
   });
@@ -212,7 +212,7 @@ const StayAtBench = Command.make(
         if (document.activeElement === document.body) Focus.to(place, "press");
         // The form it was written in has folded, which can leave its place above.
         if (place.getBoundingClientRect().top < 48)
-          ScrollIntoView.to(place, { block: "start" });
+          scrollIntoView(place, { block: "start" });
       });
       return Component.noop;
     }),

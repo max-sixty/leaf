@@ -28,6 +28,7 @@ import {
   Effect,
   Equal,
   Html,
+  HtmlCommand,
   Mount,
   Option,
   Renderer,
@@ -56,7 +57,6 @@ import {
   Kept,
   Leaf,
   RecordAction,
-  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
@@ -69,7 +69,7 @@ import {
 } from "/runtime/effect-widget.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, objectRef } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -413,7 +413,7 @@ export const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
 
 const reachField = () => [
   Focus.make({ ref: WriteCell, selector: "leaf-text", cause: "move" }),
-  ScrollIntoView.make({ ref: WriteCell, selector: "leaf-text", block: "nearest" }),
+  HtmlCommand.scrollIntoView(WriteCell, noop, { block: "nearest" }),
 ];
 
 /** Words that answer the question leave the user on it, where the next key walks or

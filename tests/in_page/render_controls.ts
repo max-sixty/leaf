@@ -3,7 +3,7 @@
 import { stand } from "../../dev/in_page/contributions.js";
 import { newStop, seenStop } from "../../dev/in_page/focus_rings.js";
 import { closeNativeLayer, showNativeLayer } from "/runtime/check-api.js";
-import { Focus, ScrollIntoView } from "/runtime/effect-widget.js";
+import { Focus, scrollIntoView } from "/runtime/effect-widget.js";
 
 /** Both readings of a Tab's landing in one round trip: whether the stop is new, and for
  *  a new one, what it shows of where the keyboard is. */
@@ -26,7 +26,7 @@ export function contributeCountedBatch(): void {
 /** Bring `sample`'s foot clear of the chrome at the window's foot, as a landing of
  *  Leaf's does (`scrollIntoView`). */
 export function landFoot(sample: Element): void {
-  ScrollIntoView.to(sample, { block: "end" });
+  scrollIntoView(sample, { block: "end" });
 }
 
 // What a sample's own script does with Leaf's moves, run in the sample's page. The page's script logs each focus it sees as
@@ -57,7 +57,7 @@ export function moveOnto(element: Element): void {
  *  dialog and its popover, as its own script may with no input from the user. */
 export function moveWithoutInput(): void {
   Focus.to(byId("child-control"), "move");
-  ScrollIntoView.to(byId("deep-control"));
+  scrollIntoView(byId("deep-control"));
   Focus.to(byId("deep-control"), "move");
   Focus.to(byId("svg-control"), "move");
   const dialog = byId("practice-modal");
@@ -87,7 +87,7 @@ export function answerFocusAttempts(): void {
     if (event.data !== "attempt-child-focus") return;
     focusLog().length = 0;
     document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    ScrollIntoView.to(byId("deep-control"));
+    scrollIntoView(byId("deep-control"));
     Focus.to(byId("deep-control"), "move");
     Focus.to(byId("svg-control"), "move");
     const dialog = byId("practice-modal");

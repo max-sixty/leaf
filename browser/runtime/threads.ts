@@ -1,6 +1,7 @@
 /* The Thread widget API: reading conversations, acting on them, and seating Leaf's own
    thread UI inside a widget, all in one module (`/runtime/threads.js`).
 
+   - `Threads`: shared `UiAtom` of the page's threads (`{ phase, threads }`).
    - `readThreads(get, scope?)`: reader of the page's (or `scope`'s) threads through
      `get`, with lazy `composing` (active open comment editor + whether it is seated
      inline) and `commentable` readings so thread-only widgets are not invalidated as the
@@ -107,16 +108,17 @@ import {
   type PrimaryCollection,
 } from "./records/thread/primary-reader.js";
 import type { ThreadRegion } from "./records/thread/placement.js";
+import { threadCollectionAtom, type ThreadCollection } from "./records/thread/state.js";
 
 export { ComposeThread, OpenThread, ThreadAction };
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `drafted`, `open`, `composing`, `commentable`, `places` and `items` are lazy getters
+ *  `drafted`, `open`, `composing`, `commentable`, `places` and `datums` are lazy getters
  *  that read through the same `get` as they are read, so a widget's `inputs` follows only
  *  what it reads of them there, and moving the comment box does not invalidate thread-only
  *  readers. A page's own reader goes by `open` to put away a thread that Back closed.
- *  `items` names the item each thread stands on, by the thread's id, but for a thread on
+ *  `datums` names the item each thread stands on, by the thread's id, but for a thread on
  *  earlier data. */
 export function readThreads(get: AtomRead): PageThreadsReading;
 export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
@@ -129,6 +131,14 @@ export function readThreads(
     ? threads.readThreads(get)
     : threads.readThreads(get, region);
 }
+
+/** Shared `UiAtom` of the page's threads (`{ phase, threads }`). Use
+ *  `readThreads(get, region?)` for regional queries or lazy fields (`drafted`, `open`,
+ *  `composing`, `commentable`, `places`, `datums`). */
+export const Threads: UiAtom.Shared<"leaf/Threads", ThreadCollection> = UiAtom.share(
+  threadCollectionAtom,
+  { name: "leaf/Threads" },
+);
 
 const NO_THREADS: readonly never[] = Object.freeze([]);
 

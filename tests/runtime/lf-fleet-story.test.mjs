@@ -6,7 +6,13 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
-import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  AtomRegistry,
+  Component,
+  Effect,
+  HtmlCommand,
+  Layer,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
@@ -14,7 +20,6 @@ import {
   AnswerQuestion,
   Focus,
   RecordAction,
-  ScrollIntoView,
 } from "/runtime/effect-widget.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
@@ -576,7 +581,7 @@ test("after a page's last answer leaves Needs attention, StepPage steps from whe
       pageKey: baffles,
       target: null,
       thread: null,
-    }).resolve(ScrollIntoView, Component.noop);
+    }).resolve(HtmlCommand.ScrollIntoView, { found: true });
     s.send({ _tag: "FocusChanged", surface: "page" }).expectNone();
     assert.deepEqual(s.model.entered, [cut, baffles, poles]);
 
@@ -591,12 +596,12 @@ test("after a page's last answer leaves Needs attention, StepPage steps from whe
     // Stepping forward (`j`) lands on Mount the poles; stepping back (`k`) lands on Cut the film.
     s.send({ _tag: "StepPage", delta: 1, enter: false })
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop);
+      .resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, poles);
 
     s.send({ _tag: "StepPage", delta: -1, enter: false })
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop);
+      .resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, cut);
   });
 });
@@ -795,7 +800,9 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
 
       // Clicking Draft while pointer stays in rail keeps the held order!
       if (mode === "pointer") {
-        s.click(rowBtn("Draft the minutes")).resolve(ScrollIntoView, Component.noop);
+        s.click(rowBtn("Draft the minutes")).resolve(HtmlCommand.ScrollIntoView, {
+          found: true,
+        });
         assert.deepEqual(titles(), [
           "Cut the importer over",
           "Draft the minutes",
@@ -880,7 +887,9 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
       .resolve(OpenThread, Component.noop);
 
     // Selecting Fit the baffles closes drawer -> request surfaces as its own row and Cut the film leaves.
-    s.click(rowBtn("Fit the baffles")).resolve(ScrollIntoView, Component.noop);
+    s.click(rowBtn("Fit the baffles")).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
     s.expect(Locator.className("lf-fleet-request")).toHaveText(
       new RegExp(line.replace("?", "\\?")),
     );
@@ -909,7 +918,7 @@ test("per-unit Park/Unpark handles concurrent parked entries, moves to pageAfter
     assert.ok(typeof sigFilm === "string" && sigFilm.length > 0);
     s.resolve(RecordAction, Component.noop)
       .resolve(Focus, Component.noop)
-      .resolve(ScrollIntoView, Component.noop);
+      .resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, poles);
 
     // Resurfacing: when parked film's standing changes in LivePages, Fleet announces it!
@@ -957,13 +966,17 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     assert.equal(s.model.selectedKey, survey);
 
     // ToggleSweep opens most urgent stop first (terminal wait on Fit the baffles).
-    s.send({ _tag: "ToggleSweep" }).resolve(ScrollIntoView, Component.noop);
+    s.send({ _tag: "ToggleSweep" }).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
     assert.equal(s.model.sweep?.stops.length, 3);
     assert.equal(s.model.sweep?.index, 0);
     assert.equal(s.model.selectedKey, baffles);
 
     // StepSweep(+1) advances to Cut the importer over · q1 with target="q1".
-    s.send({ _tag: "StepSweep", delta: 1 }).resolve(ScrollIntoView, Component.noop);
+    s.send({ _tag: "StepSweep", delta: 1 }).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
     assert.equal(s.model.sweep?.index, 1);
     assert.equal(s.model.selectedKey, importer);
     assert.equal(s.model.target, "q1");
@@ -1832,7 +1845,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
     ],
     commands: [
       [Focus, { success: () => [Component.noop] }],
-      [ScrollIntoView, { success: () => [Component.noop] }],
+      [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
       [RecordAction, { success: () => ["admitted", "refused", "unrecorded"] }],
       [{ name: "Fleet.focusSearch" }, { success: () => [Component.noop] }],
       [

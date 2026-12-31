@@ -6,7 +6,6 @@ import { LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-s
 import { FailureBeside } from "./_internal/browser/runtime/readings/widget-primitives.js";
 import { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 import { focusDestination } from "./_internal/browser/runtime/dom/focus.js";
-import { scrollIntoView } from "./_internal/browser/runtime/readings/landing-scroll.js";
 import { ThreadCards } from "./threads.js";
 import { Inline } from "./lib/inline.js";
 import { sourceText, AuthoredRequirements } from "./_internal/browser/runtime/readings/authored-tree.js";
@@ -27,6 +26,7 @@ export { Draft } from "./_internal/browser/runtime/records/draft-delivery.js";
 export { AgentName, PageHistory } from "./_internal/browser/runtime/state/semantic-state.js";
 export { LivePages } from "./_internal/browser/runtime/host/live-pages.js";
 export { ShownFocus } from "./_internal/browser/runtime/dom/focus.js";
+export { scrollIntoView } from "./_internal/browser/runtime/readings/landing-scroll.js";
 export { renderSource, SourceNodes } from "./_internal/browser/runtime/readings/authored-tree.js";
 export { markdownSource } from "./_internal/browser/runtime/records/page-markdown.js";
 export { SourceElementRef } from "./_internal/browser/runtime/readings/widget-host-feature.js";
@@ -175,19 +175,7 @@ export declare const Focus: UiCommand.Factory<{
 }, Component.Noop, false, never> & {
     to: (destination: Parameters<typeof focusDestination>[0], cause: Parameters<typeof focusDestination>[1], options?: Parameters<typeof focusDestination>[2]) => Element | null;
 };
-/** Reveal the element `ref` names (or the first descendant matching `selector`) inside
- *  this document with Leaf's inset-aware landing scroll, skipping hidden elements.
- *  Inside a `Mount` or DOM callback holding a live node directly, call
- *  `ScrollIntoView.to(node, options?)`. */
-export declare const ScrollIntoView: UiCommand.Factory<{
-    readonly ref: Renderer.Ref<any>;
-    readonly selector?: string | undefined;
-    readonly block?: "center" | "end" | "nearest" | "start" | null | undefined;
-}, Component.Noop, false, never> & {
-    to: typeof scrollIntoView;
-};
-declare const DECLARED: readonly ["lfParts"];
-type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
+type Declarations = Partial<Pick<HTMLElement, "lfParts">>;
 /** State `declarations` on the widget whose view drew `node`, until cleanup or unmount. */
 export declare function declare(node: Node, declarations: Declarations): () => void;
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */

@@ -18,7 +18,7 @@ import {
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import { nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, Work } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,
@@ -34,7 +34,7 @@ const progressText = (step: Step) => `${step.done} of ${step.total} done`;
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = get(AgentName.atom);
-    const { phase, work, unanswered } = readWork(get);
+    const { phase, work, unanswered } = get(Work.atom);
     const blocks = get(gatingTasks);
     const tasks = new Map(
       [...work.tasks, ...work.finished].map((row) => [row.record.id, row]),

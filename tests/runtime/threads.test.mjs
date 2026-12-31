@@ -46,6 +46,7 @@ import {
   ThreadCards,
   ThreadMark,
   ThreadPart,
+  Threads,
 } from "/runtime/threads.js";
 import { answering } from "./acts.mjs";
 import { settled } from "./timing.mjs";
@@ -1097,4 +1098,73 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
       mounted.close();
     }
   });
+});
+
+test("Threads UiAtom updates on thread changes and stays quiet during reply draft edits", async () => {
+  const { saveDraft, clearDraft } = await import("/runtime/records/drafts.js");
+  let renders = 0;
+  let lastReading = null;
+  const ThreadWatcher = Html.component({
+    name: "ThreadsAtomWatcher",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { threads: Threads },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      renders += 1;
+      lastReading = h.reads.threads;
+      return renderHost(h, (root) =>
+        root.children(
+          h.span.children(`${h.reads.threads.phase}:${h.reads.threads.threads.length}`),
+        ),
+      );
+    },
+  });
+
+  const adoptThreads = (seq, threads) => {
+    applicationState.identify(1);
+    applicationState.adopt(
+      servedState({
+        browser: {
+          basis: { through_seq: seq },
+          views: {
+            1: {
+              basis: { through_seq: seq },
+              thread: { threads },
+            },
+          },
+        },
+      }),
+    );
+  };
+  const first = servedThread([said("ta-1", "threads-atom-notes", { text: "First" })]);
+  const second = servedThread([said("ta-2", "threads-atom-notes", { text: "Second" })]);
+  adoptThreads(10, [first]);
+  const mounted = mountWidget(nextTag(), "threads-atom-watcher", ThreadWatcher);
+  const replyCtx = "reply:ta-1";
+  try {
+    await settled();
+    assert.equal(mounted.el().textContent, "ready:1");
+    assert.equal("drafted" in lastReading, false);
+    assert.equal("composing" in lastReading, false);
+
+    // Typing into a reply draft must not trigger a re-render of Threads subscribers.
+    const rendersBeforeTyping = renders;
+    saveDraft(replyCtx, "Drafting a reply");
+    saveDraft(replyCtx, "Drafting a reply with more words");
+    await settled();
+    assert.equal(renders, rendersBeforeTyping);
+
+    // Adding a thread updates Threads reactively.
+    adoptThreads(11, [first, second]);
+    await settled();
+    assert.equal(mounted.el().textContent, "ready:2");
+    assert.equal(renders, rendersBeforeTyping + 1);
+  } finally {
+    clearDraft(replyCtx);
+    mounted.close();
+  }
 });

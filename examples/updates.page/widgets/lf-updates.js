@@ -8,14 +8,7 @@
  *
  * What the person settles is recorded whole at each change (`place`, `read`, `hand`), so
  * one Undo takes back one stroke. What is open is this tab's (`kept`). */
-import {
-  Atom,
-  Html,
-  HtmlCommand,
-  Schema,
-  UiAtom,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
@@ -29,7 +22,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
+import { OpenThread, Threads as PageThreads } from "/runtime/threads.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
@@ -158,11 +151,6 @@ function readingOf(props, model, typed) {
 
 const ORDER = ["breaks", "drop", "touches", "clear", "unread"];
 const rowIds = (r) => ORDER.flatMap((kind) => r.found(kind).map((g) => g.id));
-
-const PageThreads = UiAtom.share(
-  Atom.make((get) => readThreads(get).threads),
-  { name: "lf-updates/threads" },
-);
 
 // The group a comment's or a link's key is about.
 const groupOfKey = (r, key) => {
@@ -449,7 +437,11 @@ const Updates = Html.component({
     const own = (h.props.children ?? []).map((child) => renderSource(h, child));
     if (!r) return renderHost(h, (root) => root.children(own));
     const open = h.reads.open ? (r.group(h.reads.open) ?? null) : null;
-    const threadsByGroup = groupThreadsOf(r, h.props.id, h.reads.threads ?? []);
+    const threadsByGroup = groupThreadsOf(
+      r,
+      h.props.id,
+      h.reads.threads?.threads ?? [],
+    );
     return renderHost(h, (root) =>
       root.children(
         withKeys(

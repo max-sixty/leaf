@@ -232,12 +232,10 @@ const collectBindings = (
   readonly declaredLocals: ReadonlySet<string>;
   readonly vendorRevealNames: ReadonlySet<string>;
   readonly effectFocusNames: ReadonlySet<string>;
-  readonly effectScrollNames: ReadonlySet<string>;
 } => {
   const declaredLocals = new Set<string>();
   const vendorRevealNames = new Set<string>();
   const effectFocusNames = new Set<string>();
-  const effectScrollNames = new Set<string>();
 
   const stack: Array<AstNode> = [program];
   while (stack.length > 0) {
@@ -271,9 +269,6 @@ const collectBindings = (
                 if (isEffectWidget && importedName === "Focus") {
                   effectFocusNames.add(localName);
                 }
-                if (isEffectWidget && importedName === "ScrollIntoView") {
-                  effectScrollNames.add(localName);
-                }
               }
             }
           }
@@ -306,7 +301,11 @@ const collectBindings = (
     }
   }
 
-  return { declaredLocals, vendorRevealNames, effectFocusNames, effectScrollNames };
+  return {
+    declaredLocals,
+    vendorRevealNames,
+    effectFocusNames,
+  };
 };
 
 /**
@@ -391,7 +390,7 @@ const formatJsLintText = (
       const kind = String(v["kind"]);
       if (kind === "scroll-into-view") {
         return isPackage
-          ? `${file}:${line}: reveal with \`ScrollIntoView\` from \`/runtime/effect-widget.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`
+          ? `${file}:${line}: reveal with \`scrollIntoView\` from \`/runtime/effect-widget.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`
           : `${file}:${line}: reveal with \`scrollIntoView\` from \`readings/landing-scroll.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`;
       }
       if (kind === "focus-destination-ref") {
@@ -413,7 +412,7 @@ const formatJsLintText = (
       const name = String(v["name"]);
       if (kind === "assign") {
         return isPackage
-          ? `${file}:${line}: reveal with \`ScrollIntoView\` (\`/runtime/effect-widget.js\`) or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`
+          ? `${file}:${line}: reveal with \`scrollIntoView\` (\`/runtime/effect-widget.js\`) or \`HtmlCommand.scrollIntoView\`, or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`
           : `${file}:${line}: reveal with \`scrollIntoView\` (\`readings/landing-scroll.js\`) or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`;
       }
       if (kind === "missing-behavior") {
@@ -522,7 +521,7 @@ export const lintJs = (
     });
   };
 
-  const { declaredLocals, vendorRevealNames, effectFocusNames, effectScrollNames } =
+  const { declaredLocals, vendorRevealNames, effectFocusNames } =
     collectBindings(program);
 
   const stack: Array<WalkFrame> = [
@@ -706,28 +705,9 @@ export const lintJs = (
       }
       if (
         isBoundEndWidget &&
-        (called === "scrollTo" ||
-          called === "scrollBy" ||
-          called === "scrollIntoView" ||
-          (objName !== undefined &&
-            effectScrollNames.has(objName) &&
-            (propName === "make" || propName === "to")))
+        (called === "scrollTo" || called === "scrollBy" || called === "scrollIntoView")
       ) {
-        if (
-          !(
-            called === "scrollIntoView" &&
-            objName !== undefined &&
-            vendorRevealNames.has(objName)
-          )
-        ) {
-          add("js-scroll-write", line, {
-            kind: "bound-end",
-            name:
-              objName !== undefined && effectScrollNames.has(objName)
-                ? "ScrollIntoView"
-                : called,
-          });
-        }
+        add("js-scroll-write", line, { kind: "bound-end", name: called });
       }
 
       // --- js-focus-listener, js-widget-keyboard ---

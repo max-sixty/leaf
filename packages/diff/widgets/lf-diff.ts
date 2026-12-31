@@ -138,7 +138,7 @@ import {
   InputReading,
   Kept,
   Leaf,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceElement,
   SourceElementRef,
   Tell,
@@ -1668,7 +1668,7 @@ const beyond = (node: Node, here: Node | null, back: boolean) =>
 // file step aligns the file's box rather than its header: a header pinned at the
 // window's top is already where it is going.
 function land(box: Element, node: Element) {
-  ScrollIntoView.to(box, { block: "start", sideways: false });
+  scrollIntoView(box, { block: "start", sideways: false });
   Focus.to(node, "move");
 }
 

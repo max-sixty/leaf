@@ -81,7 +81,7 @@ import {
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { outletThreadsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
 import {
   filedForRegions,
@@ -216,6 +216,20 @@ export function readWork(
     },
   };
 }
+
+const pageWorkAtom = Atom.make((get): PageReading => ({
+  ...get(workAtom),
+  work: get(listsAtom),
+}));
+
+/** Shared `UiAtom` of the page's work (`{ phase, all, unanswered, user, byId, work }`).
+ *  Use `readWork(get, region)` for regional queries. */
+export const Work: UiAtom.Shared<"leaf/Work", PageReading> = UiAtom.share(
+  pageWorkAtom,
+  {
+    name: "leaf/Work",
+  },
+);
 
 // Whether `source` is a widget that asks the user something, or holds one.
 const asksIn = ({ tag, attrs, children }: SourceElement): boolean =>

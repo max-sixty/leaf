@@ -10,9 +10,6 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
-const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
 const { Story } = await import("effect/ui/testing");
 const { AtomRegistry, Component, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");

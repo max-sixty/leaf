@@ -1,6 +1,6 @@
 /**
  * Contract tests for page claims, harness identity/precedence, sandbox remedies,
- * wait-lease isolation, claim/release/close & `--alongside`, desktop Codex chat
+ * wait-lease isolation, claim/release/close, desktop Codex chat
  * discovery, and concurrent claim partition / fresh-init cleanup.
  */
 import { BunServices } from "@effect/platform-bun";
@@ -27,7 +27,7 @@ import { cmdClaim, cmdClose, cmdRelease, startPage } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { getMainTs } from "../commands/cli-test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
-import { resultCommand } from "../platform/command-result";
+import { collectFindings, resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { LOCK_SH, LOCK_UN } from "../platform/flock";
 import { openFileDescriptor } from "../platform/fs-ops";
@@ -534,7 +534,7 @@ describe("agents/claims contracts", () => {
   );
 
   liveTest(
-    "enforces pending-work release advice, foreign release/close refusals, and startPage --alongside refusal order",
+    "enforces pending-work release advice, foreign release/close refusals, and a note of the session's other pages",
     "leaf-claim-ops-",
     function* ({ dir, st }) {
       const [pageA, pageB, pageC] = yield* Effect.all([
@@ -598,47 +598,35 @@ describe("agents/claims contracts", () => {
       }
       yield* runWith(claudeEnv(st, "s-other"), cmdRelease(pageA));
 
-      // Exact refusal option order on `cmdClaim` vs `startPage`, and 3rd page naming both held pages.
+      // A second page is claimed or served at the first try, and the command names the
+      // pages the session already holds. Taking a page it holds names none.
       const started: Array<string> = [];
       const fakeServe = (pg: string) =>
-        writeServiceRecord(pg, 1, { lifetime: "persistent" }).pipe(
+        writeServiceRecord(pg, 1, { lifetime: "session" }).pipe(
           Effect.andThen(Effect.sync(() => (started.push(pg), "http://127.0.0.1:1/"))),
         );
       yield* inClaude(st, "s-one", function* () {
         const c = yield* Claims;
         const harness = (yield* Harnesses.use((h) => h.fromEnv))!;
-        yield* cmdClaim(pageA);
+        const noted = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          collectFindings(effect).pipe(
+            Effect.map(({ findings }) =>
+              findings.flatMap((f) =>
+                f.code === "other-pages-held" ? [f.values["pages"]] : [],
+              ),
+            ),
+          );
+        assert.deepStrictEqual(yield* noted(cmdClaim(pageA)), []);
+        assert.deepStrictEqual(yield* noted(cmdClaim(pageB)), [[pageA]]);
+        assert.deepStrictEqual(yield* noted(cmdClaim(pageB)), []);
 
-        const refClaim = yield* expectRefused(cmdClaim(pageB));
-        assert.include(refClaim, pageA);
-        assert.include(refClaim, "leaf page close <page>");
-        assert.include(refClaim, "--alongside");
-        assert.notInclude(refClaim, "--lifetime persistent");
-
-        const claimB = yield* c.prepare(harness, pageB, dir);
-        const refStart = yield* expectRefused(
-          startPage(pageB, { claim: claimB, harness, serve: fakeServe }),
+        const claimC = yield* c.prepare(harness, pageC, dir);
+        const [others] = yield* noted(
+          startPage(pageC, { claim: claimC, harness, serve: fakeServe }),
         );
-        const [iP, iA, iC] = [
-          "--lifetime persistent",
-          "--alongside",
-          "leaf page close <page>",
-        ].map((w) => refStart.indexOf(w));
-        assert.isTrue(iP! > -1 && iP! < iA! && iA! < iC!);
-        assert.deepStrictEqual(started, []);
-
-        yield* startPage(pageB, { lifetime: "persistent", harness, serve: fakeServe });
-        yield* startPage(pageB, {
-          claim: claimB,
-          harness,
-          alongside: true,
-          serve: fakeServe,
-        });
-        assert.deepStrictEqual(started, [pageB, pageB]);
-
-        const refThird = yield* expectRefused(cmdClaim(pageC));
-        assert.include(refThird, pageA);
-        assert.include(refThird, pageB);
+        assert.sameMembers([...(others as ReadonlyArray<string>)], [pageA, pageB]);
+        assert.deepStrictEqual(started, [pageC]);
+        assert.strictEqual((yield* c.holder(pageC))?.claim.id, "s-one");
       });
     },
   );

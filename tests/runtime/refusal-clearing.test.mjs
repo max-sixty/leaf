@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import * as Fiber from "effect/Fiber";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { servedGestureCases, servedState, servedThread } from "../served.mjs";
@@ -19,8 +20,6 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { Delivery, sendingLayer } = await import("/runtime/host/delivery.js");
@@ -117,19 +116,17 @@ function mountFixture(t, eventFetch) {
     Layer.provideMerge(appLayer),
     Layer.provideMerge(coreServicesLayer),
   );
-  const restore = provideDocumentLayer(
-    document,
-    sendingLayer.pipe(Layer.provideMerge(deliveryLayer)),
-  );
-  const delivery = getService(Delivery);
-  const sending = getService(Sending);
-  t.after(() => {
-    restore();
+  const scope = openLayer(sendingLayer.pipe(Layer.provideMerge(deliveryLayer)));
+  const delivery = scope.get(Delivery);
+  const sending = scope.get(Sending);
+  const notifications = scope.get(Notifications);
+  t.after(async () => {
+    await scope.close();
     window.happyDOM.cancelAsync();
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
   });
-  return { delivery, sending };
+  return { delivery, sending, notifications };
 }
 
 const okResponse = (body, events = []) => {
@@ -810,7 +807,11 @@ effectTest(
 
       // 2. Real changeResolution on the sole open thread shows "All threads resolved"
       //    and withdraws it as soon as another thread opens (even while Undo still stands).
-      const { delivery: dFold, sending } = mountFixture(t, async (_url, init) => {
+      const {
+        delivery: dFold,
+        sending,
+        notifications,
+      } = mountFixture(t, async (_url, init) => {
         const body = JSON.parse(String(init?.body));
         const ev = {
           id: `st-${++seq}`,
@@ -827,8 +828,11 @@ effectTest(
           state: threadState(ev, [ev]),
         });
       });
-      const notifications = getService(Notifications);
-      const undo = answering(makeUndo, { send: sending.send, post: sending.post });
+      const undo = answering(makeUndo, {
+        send: sending.send,
+        post: sending.post,
+        notice: notifications.notice,
+      });
       const actions = answering(makeThreadActs, { post: sending.post });
       applicationState.adopt(threadState());
 

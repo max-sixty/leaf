@@ -4,11 +4,14 @@
    `data-lf-projected-mark`; which box draws the mark needs layout. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { Layer } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { commentMarksLayer } from "/runtime/annotations/comment-marks.js";
+import { coreServicesLayer } from "/runtime/document-root.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ringBox } from "/runtime/dom/focus-box.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
+import { readThreads } from "/runtime/records/thread/placement.js";
 
 test("the marks draw focus on a page control, and leave a delegated face its own", async (t) => {
   document.body.innerHTML = `
@@ -17,7 +20,16 @@ test("the marks draw focus on a page control, and leave a delegated face its own
       <p>Words <button id="control">Pick</button></p>
       <div id="face" data-lf-focus-face=""><button id="delegated" data-lf-focus-face="control">Row</button></div>
     </article></main>`;
-  const close = provideDocumentLayer(document, commentMarksLayer);
+  const scope = openLayer(
+    commentMarksLayer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          coreServicesLayer,
+          Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
+        ),
+      ),
+    ),
+  );
   const read = window.getComputedStyle;
   let styleReads = 0;
   window.getComputedStyle = (element, pseudo) => {
@@ -26,7 +38,7 @@ test("the marks draw focus on a page control, and leave a delegated face its own
   };
   let open = true;
   const shut = () => {
-    if (open) close();
+    if (open) scope.close();
     open = false;
   };
   t.after(() => {

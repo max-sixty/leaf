@@ -54,6 +54,7 @@ import {
 } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { runLeafCommand } from "../platform/cli-presenter";
+import { collectFindings } from "../platform/command-result";
 import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
@@ -711,8 +712,8 @@ describe("integration/live-lifecycle", () => {
         let canonB = "";
         let canonC = "";
 
-        // Session 1 initializes A, B, C, starts detached server on A, claims B --alongside,
-        // and reclaims A without --alongside (#1).
+        // Session 1 initializes A, B, C, starts detached server on A, claims B,
+        // and reclaims A (#1).
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           const harnesses = yield* Harnesses;
@@ -749,11 +750,11 @@ describe("integration/live-lifecycle", () => {
           );
           assert.isDefined(yield* pageServices.runningServer(canonA));
 
-          // Claim B with --alongside so session 1 now holds both A and B.
-          const claimedB = yield* cmdClaim(canonB, { alongside: true });
+          // Claim B so session 1 now holds both A and B.
+          const claimedB = yield* cmdClaim(canonB);
           assert.strictEqual(claimedB.session, session1);
 
-          // #1: Re-running `startPage` and `cmdClaim` on already-held page A without `--alongside` MUST succeed!
+          // #1: Re-running `startPage` and `cmdClaim` on already-held page A MUST succeed!
           const reclaimA = yield* claims.prepare(harness1!, canonA, canonA);
           const restartedA = yield* startPage(canonA, {
             claim: reclaimA,
@@ -762,11 +763,6 @@ describe("integration/live-lifecycle", () => {
           assert.strictEqual(restartedA.url, startedA.url);
           const reclaimedA = yield* cmdClaim(canonA);
           assert.strictEqual(reclaimedA.session, session1);
-
-          // Claiming an unclaimed 3rd page C without `--alongside` MUST still refuse.
-          const refusedC = yield* cmdClaim(canonC).pipe(Effect.flip);
-          assert.strictEqual(refusedC._tag, "RefusedError");
-          assert.include(refusedC.message, "already holds");
 
           // Stop A cleanly before testing session 2 cross-session refusal (#3).
           assert.isTrue(yield* cmdStop(canonA));
@@ -781,15 +777,16 @@ describe("integration/live-lifecycle", () => {
           assert.include(initRefused.message, `held by session ${session1}`);
 
           // #1: Stale inactive claims (e.g. from a prior session generation after
-          // release/restart) MUST NOT block claiming a new page without `--alongside`.
+          // release/restart) MUST NOT be named as pages the session still holds.
           const claimAStored = (yield* claims.read(canonA))!.claim;
           yield* PAGE_CLAIM.write((yield* StateHome).claimPath(canonA), {
             ...claimAStored,
             generation: "stale-gen-0",
           });
           yield* claims.remove(canonB);
-          const claimedC = yield* cmdClaim(canonC);
-          assert.strictEqual(claimedC.session, session1);
+          const claimedC = yield* collectFindings(cmdClaim(canonC));
+          assert.strictEqual(claimedC.value.session, session1);
+          assert.deepStrictEqual(claimedC.findings, []);
 
           // #3: Once session 1 ends, its claims are inactive so session 2 can `cmdInit` page C.
           yield* sessions.endSession(session1);

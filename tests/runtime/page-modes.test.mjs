@@ -4,7 +4,7 @@
 import "./page-inputs.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { openLayer } from "./open-layer.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   pageModeHandBack,
@@ -20,8 +20,9 @@ const standing = () =>
 // The service, a mode that says what happens to it, and everything said, in order.
 function modesHeard(t) {
   const events = [];
-  t.after(provideDocumentLayer(document, PageModes.layer));
-  const service = getService(PageModes);
+  const scope = openLayer(PageModes.layer);
+  const service = scope.get(PageModes);
+  t.after(() => scope.close());
   service.onYield(({ views }) =>
     events.push(`${views ? "views, boxes" : "boxes"} give way to [${standing()}]`),
   );

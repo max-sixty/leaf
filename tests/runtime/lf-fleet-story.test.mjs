@@ -6,9 +6,7 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
-import { AtomRegistry, Component, Context, Effect, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
-import { documentContextFor } from "/runtime/base/document-context.js";
+import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
@@ -18,11 +16,8 @@ import {
   RecordAction,
   ScrollIntoView,
 } from "/runtime/effect-widget.js";
-import { Notifications } from "/runtime/transport/notifications.js";
-import { EditorSessions } from "/runtime/records/editor-sessions.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
-import { Errors } from "/runtime/transport/errors.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,
@@ -1744,14 +1739,8 @@ test("HtmlPlay exercises real talksAtom, DraftWords, and Messages EndNotice 8s T
     commentable: true,
   };
   const actions = [];
-  const docServices = Context.pick(
-    Errors,
-    Notifications,
-    EditorSessions,
-  )(documentContextFor(document));
   const layer = Layer.mergeAll(
     Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-    Layer.succeedContext(docServices),
     Layer.effectDiscard(
       provideDocumentTestLayer(
         Layer.succeed(ThreadActions, { readThreads: () => reading }),

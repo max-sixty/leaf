@@ -2,7 +2,7 @@
    for a test's document, as they are from when a page shows. Named one by one, since the
    root's own module loads the whole app. */
 import { Layer } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { openLayer } from "./open-layer.mjs";
 import { searchFieldsLayer } from "/runtime/dom/keyboard/keyboard.js";
 import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { fieldCaretsLayer } from "/runtime/dom/focus-targets.js";
@@ -11,8 +11,7 @@ import { userInputsLayer } from "/runtime/dom/user-inputs.js";
 import { scrollAimLayer } from "/runtime/readings/scroll-containers.js";
 import { placeInputLayer } from "/runtime/readings/user-place.js";
 
-provideDocumentLayer(
-  document,
+openLayer(
   Layer.mergeAll(
     pressLayer,
     currentLocationLayer,

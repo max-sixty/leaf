@@ -8,6 +8,7 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story } from "effect/ui/testing";
 import { Atom, Component, Effect, HttpClient, Layer } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -48,8 +49,6 @@ const {
   Focus,
   RecordAction,
 } = await import("/runtime/effect-widget.js");
-const { documentContextFor, getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
@@ -71,7 +70,8 @@ const { byUser } = await import("./user-event.mjs");
 const { contents } = await import("/runtime/lib/effect-helpers.js");
 const { Html, Schema } = await import("/vendor/effect-ui.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
-const { AnchorTravel, Sending, Undo, WritingResume } =
+const { PageModes } = await import("/runtime/dom/page-modes.js");
+const { AnchorTravel, Undo, WritingResume } =
   await import("/runtime/records/app-services.js");
 const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch.js");
 const { UndoKeys, undoLayer } = await import("/runtime/records/undo.js");
@@ -933,7 +933,8 @@ async function mountDraftApp(t, initialDrafts) {
     }
   };
 
-  let restoreDocLayer = () => {};
+  /** @type {ReturnType<typeof openLayer> | null} */
+  let docServices = null;
   /** @type {ReturnType<typeof mountTree> | null} */
   let tree = null;
   /** @type {ReturnType<typeof mountChrome> | null} */
@@ -970,6 +971,7 @@ async function mountDraftApp(t, initialDrafts) {
     );
     const resume = writingResumeLayer.pipe(
       Layer.provideMerge(travel),
+      Layer.provideMerge(PageModes.layer),
       Layer.provideMerge(deliveryLayer),
     );
     const undo = undoLayer.pipe(
@@ -981,24 +983,18 @@ async function mountDraftApp(t, initialDrafts) {
     const dispatch = commandDispatchLayer.pipe(
       Layer.provideMerge(Layer.merge(acts({}), Layer.mergeAll(sending, undo, resume))),
     );
-    restoreDocLayer = provideDocumentLayer(
-      document,
+    docServices = openLayer(
       Layer.mergeAll(dispatch, undo, resume, sending, deliveryLayer),
     );
   };
 
   const mountView = async () => {
-    const viewLayer = Layer.mergeAll(
-      Layer.succeed(Sending, getService(Sending)),
-      Layer.succeed(Undo, getService(Undo)),
-      Layer.succeed(WritingResume, getService(WritingResume)),
-      Layer.succeed(Drafts, getService(Drafts)),
-    );
+    const viewLayer = Layer.succeedContext(docServices.context);
     tree = mountTree(container, sourceOf(server.htmlOf(server.activeRevision)), {
       keys: true,
       layer: viewLayer,
     });
-    chrome = mountChrome(GlobalKeys, chromeHost, Atom.make({}));
+    chrome = mountChrome(GlobalKeys, chromeHost, Atom.make({}), { layer: viewLayer });
     await drawSettled();
     setViewportRects();
   };
@@ -1033,7 +1029,7 @@ async function mountDraftApp(t, initialDrafts) {
     chrome = null;
     tree?.close();
     tree = null;
-    restoreDocLayer();
+    docServices?.close();
     documentRuntime.registry.reset();
     clearBrowserStorage();
     await settled();
@@ -1114,14 +1110,14 @@ async function mountDraftApp(t, initialDrafts) {
   };
 
   const undo = async () => {
-    await Effect.runPromise(getService(Undo).undoLast);
+    await Effect.runPromise(docServices.get(Undo).undoLast);
     await flushAll();
   };
 
   const resume = async (/** @type {string | undefined} */ explicitCtx) => {
     const ctx = explicitCtx ?? resumeWritingPlace()?.context;
     assert.ok(ctx, "expected a Resume writing place");
-    await getService(WritingResume).resumeDraft(ctx);
+    await docServices.get(WritingResume).resumeDraft(ctx);
     await flushAll();
   };
 
@@ -1144,7 +1140,7 @@ async function mountDraftApp(t, initialDrafts) {
     http.closeStreams();
     chrome?.close();
     tree?.close();
-    restoreDocLayer();
+    docServices?.close();
     await settled();
     documentRuntime.registry.reset();
     documentRuntime.registry.mount(Atom.make((get) => get(errorsAtom)));
@@ -1170,11 +1166,11 @@ async function mountDraftApp(t, initialDrafts) {
   const syncFromServer = async () => {
     if (offline) return;
     const { state } = await Effect.runPromise(
-      readState.pipe(Effect.provideContext(documentContextFor(document))),
+      readState.pipe(Effect.provideContext(docServices.context)),
     );
     if (state) applicationState.adopt(state);
     const { store, version } = server.readDrafts();
-    getService(Drafts).syncDrafts({ store, version });
+    docServices.get(Drafts).syncDrafts({ store, version });
     await flushAll();
   };
 

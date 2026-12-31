@@ -7,11 +7,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Effect, Latch, Layer, Queue, Stream } from "/vendor/effect-ui.js";
+import { Context, Effect, Latch, Layer, Queue, Stream } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -20,8 +21,6 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
@@ -110,20 +109,25 @@ const clearUnresolved = () => {
 
 function setupDelivery(t) {
   const { layer, ...heard } = deliveryLayer();
-  const restoreDelivery = provideDocumentLayer(document, layer);
+  const scope = openLayer(layer);
   t.after(() => {
-    restoreDelivery();
+    scope.close();
     clearUnresolved();
   });
-  return { delivery: getService(Delivery), ...heard };
+  return { delivery: scope.get(Delivery), ...heard };
 }
 
 const setupDeliveryEffect = (t, { stateApplicationLayer } = {}) =>
   Effect.gen(function* () {
     const { layer, ...heard } = deliveryLayer(stateApplicationLayer);
-    yield* provideDocumentTestLayer(layer);
+    const ctx = yield* Layer.build(layer);
     t.after(clearUnresolved);
-    return { delivery: getService(Delivery), ...heard };
+    return {
+      delivery: Context.get(ctx, Delivery),
+      serverClient: Context.get(ctx, ServerClient),
+      stateApplication: Context.get(ctx, StateApplication),
+      ...heard,
+    };
   });
 
 /** Wait until `reached()` holds and its try has failed: a try in flight holds its 120 s
@@ -603,7 +607,7 @@ effectTest(
   "a send abandoned with its server goes again, and the gesture behind it follows",
   (t) =>
     Effect.gen(function* () {
-      const { delivery } = yield* setupDeliveryEffect(t);
+      const { delivery, serverClient } = yield* setupDeliveryEffect(t);
       const posted = [];
       let answers = false;
       const inFlight = yield* Latch.make(false);
@@ -631,7 +635,7 @@ effectTest(
       yield* Effect.yieldNow;
       assert.deepEqual(posted, [first.event.attempt]);
 
-      yield* getService(ServerClient).abandonRequests;
+      yield* serverClient.abandonRequests;
       yield* waitForRetryPause(() => posted.length === 1);
       assert.match(readAtom(errorsAtom)[0]?.message, /not through yet/u);
 
@@ -927,8 +931,9 @@ effectTest(
           ),
         ),
       );
-      const { delivery } = yield* setupDeliveryEffect(t, { stateApplicationLayer });
-      const stateApplication = getService(StateApplication);
+      const { delivery, stateApplication } = yield* setupDeliveryEffect(t, {
+        stateApplicationLayer,
+      });
 
       const posted = [];
       t.mock.method(globalThis, "fetch", async (url, init) => {

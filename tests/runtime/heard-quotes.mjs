@@ -3,7 +3,8 @@
    (readings/passages.js, `WordsChange`, `quotes`), heard as a Layer of the document
    hears them. */
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { openLayer } from "./open-layer.mjs";
+import { documentContextFor, getService } from "/runtime/base/document-context.js";
 import { drainReading, PageWalk } from "/runtime/readings/passages.js";
 
 /** Keep `quotes`, as anchor placement does as it places its threads (`trackQuotes`).
@@ -15,8 +16,7 @@ export const trackQuotes = (quotes) => getService(PageWalk).quotes.trackQuotes(q
 export function hearQuotes() {
   /** @type {Set<string>} */
   const heard = new Set();
-  const close = provideDocumentLayer(
-    document,
+  const scope = openLayer(
     Layer.effectDiscard(
       Effect.gen(function* () {
         const walk = yield* PageWalk;
@@ -27,7 +27,9 @@ export function hearQuotes() {
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
+    documentContextFor(document),
   );
+  const close = () => scope.close();
   const take = () => {
     drainReading();
     const quotes = [...heard];

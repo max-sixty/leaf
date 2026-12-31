@@ -199,7 +199,7 @@ export function deferArrival(): void {
 
 /** Settle just after a wait outside the page next reads its readiness, the reading the
  *  entry script hands such a wait (`lfReadiness`, leaf.ts), as the entry answers. */
-export function readinessAsked(): Promise<void> {
+function readinessAsked(): Promise<void> {
   const entry = document.querySelector("script[data-lf-entry]");
   if (!(entry instanceof HTMLScriptElement) || !entry.lfReadiness)
     throw new Error("the page's entry hands out no readiness");

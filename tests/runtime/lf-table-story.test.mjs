@@ -6,7 +6,6 @@ import test from "node:test";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";

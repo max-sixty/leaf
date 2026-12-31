@@ -5,7 +5,6 @@
    leaking ids, interactive controls, or popovers. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";

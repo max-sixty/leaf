@@ -466,7 +466,7 @@
               }
             }
           },
-          "text": "The user cleared their answer, so the question asks again. If you acted on the answer, undo or redo what depended on it."
+          "text": "The user cleared their answer, so the question asks again."
         },
         {
           "when": {

@@ -103,7 +103,7 @@ import {
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
 import { answerIn, threadAnswers } from "./answers.js";
-import { followEnd } from "../../dom/scrolling.js";
+import { atScrollEnd, followEnd } from "../../dom/scrolling.js";
 import { keepThreadLanding } from "./reply-landing.js";
 import {
   FLOATING,
@@ -599,10 +599,11 @@ const CardWork = Mount.makeStream(
                 const model = next.shown ?? plain(next.reading);
                 // In a box read from its end, as a chat is, a thread opens on the turn the
                 // user comes back for, whether or not a route brought them to it, once the
-                // box has gone to its end for the draw (dom/scrolling.ts, `followEnd`).
+                // box has gone to its end for the draw (dom/scrolling.ts, `followEnd`). A user
+                // reading further up it stays there.
                 if (!drawnFrom && args.surface === READER && node.closest(END_READ))
                   queueMicrotask(() => {
-                    if (node.checkVisibility())
+                    if (node.checkVisibility() && atScrollEnd(scrollerFor(node)))
                       showReturnTurn(transcript()!, model.source);
                   });
                 answers.drawing(

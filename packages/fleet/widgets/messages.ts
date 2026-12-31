@@ -56,30 +56,30 @@ import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { nameOf, readWork, rowWalk, WidgetField } from "/runtime/widget-api.js";
+import { nameOf, rowWalk, WidgetField } from "/runtime/widget-api.js";
 import { otherThreads } from "./marks.js";
 import type { Unread } from "./model.js";
 
 /** What the chat shows, beside a thread by its key, while the user starts one. */
 export const NEW = "new";
 
-type Thread = Readonly<{
-  key: string;
-  name: string;
+const Thread = Schema.Struct({
+  key: Schema.String,
+  name: Schema.String,
   /** When it was resolved, or null while it is open or the user has yet to read what the
    *  agent resolved it with. */
-  settled: string | null;
-  resolved: boolean;
+  settled: Schema.NullOr(Schema.String),
+  resolved: Schema.Boolean,
   /** Whether the next move is the user's, and whether it holds something unread. */
-  waits: boolean;
-  unread: boolean;
+  waits: Schema.Boolean,
+  unread: Schema.Boolean,
   /** What it asks the user, or what the agent is doing in it. */
-  line: string | null;
-  about: Readonly<{ item: string; label: string }> | null;
-  /** When its latest message came or was last edited, and the user's latest message. */
-  at: string | null;
-  mine: string | null;
-}>;
+  line: Schema.NullOr(Schema.String),
+  about: Schema.NullOr(Schema.Struct({ item: Schema.String, label: Schema.String })),
+  /** When its latest message came or was last edited. */
+  at: Schema.NullOr(Schema.String),
+});
+type Thread = typeof Thread.Type;
 type Reading = Readonly<{
   ready: boolean;
   /** The key of the thread Leaf has open. */
@@ -89,7 +89,6 @@ type Reading = Readonly<{
 
 const chatThreadsAtom = Atom.make((get): Reading => {
   const { phase, threads, open } = readThreads(get);
-  const questions = readWork(get).user;
   return {
     ready: phase === "ready",
     opened: open,
@@ -101,10 +100,9 @@ const chatThreadsAtom = Atom.make((get): Reading => {
         const { leading, resolved } = thread;
         const { item, shown } = thread.anchor ?? {};
         const last = thread.turns.at(-1);
-        const mine = thread.turns.findLast(({ author }) => author === "user");
         const unread = thread.unread.length > 0;
-        const waits = !resolved && leading?.next_actor === "user";
-        const question = waits && questions.find((asked) => asked.thread === thread.id);
+        const asks = !resolved && leading?.next_actor === "user" ? leading : null;
+        const answers = thread.turns.some(({ author }) => author === "user");
         const running = resolved
           ? []
           : [
@@ -119,18 +117,15 @@ const chatThreadsAtom = Atom.make((get): Reading => {
           key: thread.key,
           name: inlineText(nameOf(get, thread)),
           settled:
-            resolved && !(unread && mine && resolved.author !== "user")
+            resolved && !(unread && answers && resolved.author !== "user")
               ? resolved.ts
               : null,
           resolved: Boolean(resolved),
-          waits,
+          waits: asks !== null,
           unread,
-          line: question
-            ? inlineText(nameOf(get, question))
-            : running.find(Boolean) || null,
+          line: asks ? inlineText(nameOf(get, asks)) : running.find(Boolean) || null,
           about: item ? { item, label: shown?.label ?? item } : null,
           at: last?.edited?.ts ?? last?.ts ?? null,
-          mine: mine?.key ?? null,
         };
       }),
   };
@@ -152,32 +147,25 @@ export const ChatNews = UiAtom.share(
 
 const later = (a: string | null, b: string | null) =>
   Date.parse(b ?? "") - Date.parse(a ?? "") || 0;
-// The menu's rows by their threads' keys, those over the heading of the resolved ones and
-// those under it.
+// The menu's rows, over the heading of the resolved ones and under it.
 const Menu = Schema.Struct({
-  open: Schema.Array(Schema.String),
-  settled: Schema.Array(Schema.String),
+  open: Schema.Array(Thread),
+  settled: Schema.Array(Thread),
 });
-type Menu = typeof Menu.Type;
-const keysOf = (threads: readonly Thread[]) => threads.map(({ key }) => key);
 /** The menu's rows in its order (the header). */
-const inOrder = ({ threads }: Reading): Menu => {
+const inOrder = ({ threads }: Reading): typeof Menu.Type => {
   const rank = ({ waits, unread }: Thread) => (waits ? 0 : unread ? 1 : 2);
   return {
-    open: keysOf(
-      threads
-        .filter(({ settled }) => !settled)
-        .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at)),
-    ),
-    settled: keysOf(
-      threads
-        .filter(({ settled }) => settled)
-        .sort((a, b) => later(a.settled, b.settled)),
-    ),
+    open: threads
+      .filter(({ settled }) => !settled)
+      .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at)),
+    settled: threads
+      .filter(({ settled }) => settled)
+      .sort((a, b) => later(a.settled, b.settled)),
   };
 };
 
-// Where picking a thread puts the user in it.
+// Where the menu's closing puts the user in the thread.
 const Part = Schema.Literals(["thread", "reply"]);
 const Message = UiSchema.TaggedEnum({
   LaidOut: { token: Schema.Number },
@@ -241,8 +229,8 @@ const ToLatest = Command.make("FleetChat.toLatest", {}, () =>
     return Component.noop;
   }),
 );
-// The menu's closing puts the user back on the title, so it goes before the thread they
-// picked takes them.
+// The menu's closing puts the user back on the title, so it goes before they are taken to
+// the thread.
 const LeaveMenu = Command.make(
   "FleetChat.leaveMenu",
   { args: { thread: Schema.String, part: Part } },
@@ -285,18 +273,17 @@ export const Messages = Html.component({
     shown: Schema.NullOr(Schema.String),
     // What it shows while Leaf has no thread open.
     rest: Schema.String,
-    // The thread Leaf had open, and the user's latest message in the one shown, as the
-    // threads last changed.
+    // The thread Leaf had open as the threads last changed.
     opened: Schema.NullOr(Schema.String),
-    mine: Schema.NullOr(Schema.String),
-    // Whether that thread is resolved, and whether it was as the user was in it, which
-    // closes it in Leaf though the chat still shows it: the address names it no more, so
-    // the page opens on a new thread.
+    // Whether the thread shown is resolved, and whether it was as the user was in it,
+    // which closes it in Leaf though the chat still shows it: the address names it no
+    // more, so the page opens on a new thread.
     resolved: Schema.Boolean,
     done: Schema.Boolean,
     // Whether the box has sent the thread Leaf is about to open.
     sent: Schema.Boolean,
-    // The menu's rows, in the order they had as it opened, or null while it is shut.
+    // The menu's rows as they stood when it opened, so none moves under the user's aim, or
+    // null while it is shut.
     menu: Schema.NullOr(Menu),
     ready: Schema.Number,
     release: Schema.Number,
@@ -311,7 +298,6 @@ export const Messages = Html.component({
     shown: null,
     rest: NEW,
     opened: null,
-    mine: null,
     resolved: false,
     done: false,
     sent: false,
@@ -326,13 +312,13 @@ export const Messages = Html.component({
       if ($.model.shown !== null || !reading.ready) return $.evolve({ ready });
       const last = threadAt(reading, $.props.shown);
       const shown = last && !last.resolved ? last.key : NEW;
-      return $.evolve({ ready, shown, rest: shown, ...stateOf(last) });
+      return $.evolve({ ready, shown, rest: shown });
     },
     Reached: ($, { token, thread }) => {
       const step = $.evolve({
         ready: Math.max($.model.ready, token),
         shown: thread,
-        ...stateOf(threadAt($.reads.threads, thread)),
+        resolved: threadAt($.reads.threads, thread)?.resolved ?? false,
         done: false,
         sent: false,
       })
@@ -358,24 +344,22 @@ export const Messages = Html.component({
         !model.done;
       const thread = back ? threadAt(reading, model.rest) : stands;
       const shown = thread?.key ?? NEW;
-      const now = stateOf(thread);
+      const resolved = thread?.resolved ?? false;
       const step = $.evolve({
         shown,
         rest: opened === null ? shown : model.rest,
         opened,
-        ...now,
-        done: now.resolved && (model.done || !model.resolved),
+        resolved,
+        done: resolved && (model.done || !model.resolved),
         release,
       });
-      if (shown !== model.shown) {
-        const moved = step.emit(Events.Showed({ shown }));
-        return back ? moved : moved.run(FocusBox.make({ lost: true }));
-      }
-      return now.mine !== model.mine ? step.run(ToLatest.make({})) : step;
+      if (shown === model.shown) return step;
+      const moved = step.emit(Events.Showed({ shown }));
+      return back ? moved : moved.run(FocusBox.make({ lost: true }));
     },
     PressedNew: ($) => $.run(AddEntry.make({})),
     Started: ($) =>
-      $.evolve({ shown: NEW, rest: NEW, ...stateOf(undefined), done: false })
+      $.evolve({ shown: NEW, rest: NEW, resolved: false, done: false })
         .emit(Events.Showed({ shown: NEW }))
         .run(FocusBox.make({ lost: false })),
     Sent: ($, { text, attempt }) =>
@@ -396,7 +380,10 @@ export const Messages = Html.component({
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
     Picked: ($, { thread, part }) => $.run(LeaveMenu.make({ thread, part })),
-    Left: ($, { thread, part }) => $.run(OpenThread.make({ thread, part })),
+    Left: ($, { thread, part }) =>
+      thread === NEW
+        ? $.run(FocusBox.make({ lost: false }))
+        : $.run(OpenThread.make({ thread, part })),
     WantedLatest: ($, { writes }) => {
       const step = $.run(ToLatest.make({}));
       return writes ? step.run(FocusBox.make({ lost: false })) : step;
@@ -459,21 +446,21 @@ export const Messages = Html.component({
             line ? h.span.class("lf-fleet-thread-line").children(line) : null,
           ),
       );
-    const drawn = (keys: readonly string[]) =>
-      keys.flatMap((key) => threadAt(reading, key) ?? []).map(row);
-    const listed = model.menu && {
-      ...model.menu,
-      joined: keysOf(reading.threads).filter(
-        (key) => !model.menu?.open.includes(key) && !model.menu?.settled.includes(key),
-      ),
-    };
     const threads = withKeys(
       h,
       {
         title: "In the menu of threads",
-        rows: rowWalkKeys("fleet.threads", "thread", (binding) =>
-          Message.Walked({ binding }),
-        ),
+        rows: [
+          ...rowWalkKeys("fleet.threads", "thread", (binding) =>
+            Message.Walked({ binding }),
+          ),
+          {
+            id: "fleet.threads.write",
+            title: "Write in the chat",
+            keys: ["c"],
+            message: Message.Picked({ thread: shown ?? NEW, part: "reply" }),
+          },
+        ],
       },
       (keys) =>
         keys
@@ -486,16 +473,13 @@ export const Messages = Html.component({
           .attr("aria-label", "Threads")
           .on("toggle", ({ open }) => Message.Toggled({ open }))
           .children(
-            listed
-              ? h.ul
-                  .key("open")
-                  .class("lf-rows")
-                  .children(drawn([...listed.open, ...listed.joined]))
+            model.menu
+              ? h.ul.key("open").class("lf-rows").children(model.menu.open.map(row))
               : null,
-            listed?.settled.length
+            model.menu?.settled.length
               ? [
                   h.h3.key("resolved").class("lf-rows-head").children("Resolved"),
-                  h.ul.key("settled").class("lf-rows").children(drawn(listed.settled)),
+                  h.ul.key("settled").class("lf-rows").children(model.menu.settled.map(row)),
                 ]
               : null,
           ),
@@ -520,7 +504,8 @@ export const Messages = Html.component({
     const resolve =
       open && Message.Resolved({ thread: open.key, resolved: !open.resolved });
     const bar = (keys: WidgetKeys) =>
-      h.header
+      keys
+        .scope(h.header)
         .key("bar")
         .class("lf-fleet-chat-bar")
         .children(
@@ -568,8 +553,7 @@ export const Messages = Html.component({
           : [],
       },
       (keys) =>
-        keys
-          .scope(h.div)
+        h.div
           .ref(ChatRef)
           .class("lf-fleet-chat")
           .onMount(reader)
@@ -577,7 +561,8 @@ export const Messages = Html.component({
             bar(keys),
             threads,
             open
-              ? h.div
+              ? keys
+                  .scope(h.div)
                   .key(`log ${open.key}`)
                   .ref(LogRef)
                   .class("lf-fleet-log")
@@ -645,9 +630,5 @@ export const Messages = Html.component({
   },
 });
 
-const stateOf = (thread: Thread | undefined) => ({
-  mine: thread?.mine ?? null,
-  resolved: thread?.resolved ?? false,
-});
 const threadAt = ({ threads }: Reading, shown: string | null) =>
   threads.find(({ key }) => key === shown);

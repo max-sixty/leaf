@@ -456,8 +456,9 @@ what one asks for, pass its `token` in `ready`. Until then the page, or the link
 there, waits. Raise `release` to show news it held back. When the widget stops drawing
 this view, the thread open in it closes, and Back to the view asks for it again. A widget
 that only hides its conversations, as behind a switch, passes `hidden: true` while it
-does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
-needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
+does. For a chat, pass `keeps: true`: a send then leaves the user in its box, the last text
+field it draws, and `c` puts them there from anywhere that isn't something to comment on.
+The widget needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
 key of the thread that stands open, and goes to null when Back closes it, so the list
 returns then. `drafted` holds the reply the user hasn't sent in each thread, by its id. A
 whole thread draws its own Resolve on its first message, which `resolves: false` leaves to

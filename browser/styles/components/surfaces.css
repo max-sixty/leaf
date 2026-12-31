@@ -836,8 +836,12 @@ summary {
 /* An open resolved thread recesses onto the settled surface while preserving
    user-vs-agent formatting as an orthogonal axis: both message bands step below paper
    with user staying one notch lighter than agent, party names keep their green/blue
-   hues, and prose stays in --lf-ink. */
-.lf-page-thread[data-lf-resolved] {
+   hues, and prose stays in --lf-ink. A chat's thread is no card, so its ground would be a
+   patch partway down the pane. */
+.lf-page-thread[data-lf-resolved]:is(
+    [data-lf-thread-surface] *,
+    :not([data-lf-scrollable="end"] *)
+  ) {
   --lf-surface: var(--lf-settled-ground);
   --lf-msg-user-ground: var(--lf-settled-user-ground);
   --lf-msg-agent-ground: var(--lf-settled-ground);

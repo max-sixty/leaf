@@ -211,7 +211,7 @@ import type {
   DataFleetSessions,
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
-import { ChatNews, LIST, mainMarks } from "./messages.js";
+import { ChatNews, NEW } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
@@ -301,6 +301,8 @@ const FleetKeptSchema = Schema.Struct({
   railHidden: Schema.Boolean,
   railGroup: Schema.NullOr(RailGroupSchema),
   summaryShows: SummaryShows,
+  // The thread the summary's chat last showed (`messages.ts`).
+  summaryThread: Schema.String,
   quietOpen: Schema.Boolean,
   strandedOpen: Schema.Boolean,
   parkedOpen: Schema.Boolean,
@@ -314,6 +316,7 @@ export const FleetKept = Kept.atom({
     railHidden: false,
     railGroup: null,
     summaryShows: "both",
+    summaryThread: NEW,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -332,8 +335,6 @@ const FleetModel = Schema.Struct({
   focusSurface: FocusSurfaceSchema,
   search: Schema.String,
   summaryAt: Schema.Number,
-  // What the summary's chat shows (`messages.ts`).
-  summaryThread: Schema.String,
   railOverlayOpen: Schema.Boolean,
   // The row whose menu is open, and the section that drew it then.
   popover: Schema.NullOr(Schema.Struct({ key: Schema.String, section: Schema.String })),
@@ -1812,7 +1813,6 @@ export const Fleet = Html.component({
     focusSurface: "hub",
     search: "",
     summaryAt: 0,
-    summaryThread: LIST,
     railOverlayOpen: false,
     popover: null,
     railOrder: {},
@@ -1906,7 +1906,8 @@ export const Fleet = Html.component({
     SetSummaryShows: ($, { shows }) =>
       $.run(FleetKept.set($.props, { ...$.reads.kept, summaryShows: shows })),
     SummaryStood: ($, { at }) => $.evolve({ summaryAt: at }),
-    SummaryThread: ($, { shown }) => $.evolve({ summaryThread: shown }),
+    SummaryThread: ($, { shown }) =>
+      $.run(FleetKept.set($.props, { ...$.reads.kept, summaryThread: shown })),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
     // apply, and the rows hold again from where they now stand.
@@ -2676,7 +2677,6 @@ export const Fleet = Html.component({
                     .key("stage")
                     .class("lf-fleet-stage-wrap")
                     .children(
-                      h.span.key("main").attr("hidden", "").attrs(mainMarks),
                       readonly
                         ? null
                         : h.div.class("lf-fleet-stage").onMount(
@@ -2732,7 +2732,7 @@ export const Fleet = Html.component({
                                   goals: loading ? null : summary(),
                                   shows: h.reads.kept.summaryShows,
                                   at: model.summaryAt,
-                                  thread: model.summaryThread,
+                                  thread: h.reads.kept.summaryThread,
                                   held: inEntries(model),
                                   glide: model.glide,
                                 },

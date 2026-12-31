@@ -84,31 +84,31 @@ The script prints its result as JSON. Answer with how it sent the message (`sent
 
 ## The summary
 
-Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you: this page's own threads in a list, each with your latest words under its title, and the one the user picks open in the list's place.
+Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you, which shows one of this page's threads at a time.
 
-The user asks quick questions there, about one session or across all of them. A thread on a goal or a question carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between. Open with the answer itself in one or two sentences, which the thread's row in the list shows. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
+## The chat
 
-## Main and its threads
+The user starts a thread for whatever they want to ask or hand over: a quick question about one session, a question across all of them, or work for you. The thread's title opens a menu of the others, where the threads that wait on them come first and then those with a message they haven't read, so they can leave a thread as soon as they have written in it. A thread on a goal or a question of the summary carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between.
 
-Main is the first thread in the chat, the one whose anchor's `item` is `chat:main`. The user says anything there without choosing where it belongs, and you keep it readable by giving a subject a thread of its own once it needs one. Main then holds quick answers, and a line for each subject that went elsewhere.
+Answer a message in the thread it was written in, and open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
 
-Answer in Main what one answer settles. Where a message there asks for work, or raises a subject you will both come back to, open a thread for it before you start. Quote the user's words at its top, since they wrote them in Main, say what you are doing about it, and post what you find there as a reply:
+Where a message also raises separate work, open a thread for that work before you start on it, quoting the user's words at its top:
 
 ```bash
 leaf thread create <page> --title "Slow photo count" <<'EOF'
-> why is the count so slow?
+> and why is the count so slow?
 
 I'm timing it on last night's photos.
 EOF
 ```
 
-Then answer the message in Main with one line that says where the subject went, linking the thread by the id `create` printed: `This has its own thread: [Slow photo count](#thread=<id>).` One reply in Main can answer several of their messages, and a message holding several subjects can go to several threads. Where a message in Main is about a thread that exists, answer a quick question in Main with the thread's link, and take anything more to that thread.
+Then link it from your answer, by the id `create` prints: `The count has its own thread: [Slow photo count](#thread=<id>).`
 
-The list tells the user where each thread stands, so Main needs no word of it. A thread whose latest question is theirs to answer comes first, marked Your turn, until they answer it, so ask with `--question`. While you work on one, its row shows the line you gave with `--running`.
+Under a thread's title, the menu shows the line you gave with `--running` while you work on it. Where you asked the user something with `--question`, it shows the start of that message, or the heading of a choice in it, so put the question first.
 
-Do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
+Leaf titles a thread the user starts from its first message. Give it a better title once you know what it is about (`leaf thread edit`), and do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
 
-Resolve a thread with your answer where it leaves nothing open: it leaves the list once they have read it, or at once where they never wrote in it, and a reply opens it again. Leave Main open, and fold what it has settled under a summary as it grows (`leaf thread summarize`).
+Resolve a thread with your answer where it leaves nothing open. The menu keeps it among the unread ones until the user has read the answer, and a reply opens it again.
 
 ## Ordering the sidebar
 

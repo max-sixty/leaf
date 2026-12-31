@@ -33,15 +33,14 @@ import {
   AnswerQuestion,
   asReadingRegion,
   itemMarks,
-  withKeys,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
+import { keepsFocus, listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
 import { threadsForYou } from "./marks.js";
-import { ChatNews, Messages } from "./messages.js";
+import { ChatNews, ChatOpened, Messages } from "./messages.js";
 import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -90,7 +89,6 @@ const Message = UiSchema.TaggedEnum({
   Listed: {},
   PickedShows: { shows: SummaryShows },
   Narrowed: { narrow: Schema.Boolean },
-  WantedMain: {},
   Reached: {},
   ShowedThread: { shown: Schema.String },
   Stood: { at: Schema.Number },
@@ -167,19 +165,16 @@ export const Summary = Html.component({
       Schema.Struct({ choice: Schema.NullOr(Schema.String), heard: Schema.Boolean }),
     ),
     narrow: Schema.Boolean,
-    // Counts each press of the key that writes to Fleet's agent.
-    asks: Schema.Number,
   }),
   message: Message,
   events: Events,
-  reads: { news: ChatNews },
+  reads: { news: ChatNews, opened: ChatOpened },
 }).make({
   onPropsChange: (props, previous) =>
     props.goals === previous.goals ? undefined : Message.Listed(),
   init: () => ({
     given: {},
     narrow: false,
-    asks: 0,
   }),
   update: {
     OpenedQuestion: ($, question) => $.emit(Events.Opened(question)),
@@ -214,8 +209,15 @@ export const Summary = Html.component({
       return goals ? $.evolve({ given: (given) => stillGiven(given, goals) }) : $.model;
     },
     PickedShows: ($, { shows }) => $.emit(Events.Shows({ shows })),
-    Narrowed: ($, { narrow }) => $.evolve({ narrow }),
-    WantedMain: ($) => $.evolve({ asks: $.model.asks + 1 }),
+    // Where both no longer fit, a thread the user is in keeps its place. A link to one can
+    // open it before the summary knows its width.
+    Narrowed: ($, { narrow }) => {
+      const step = $.evolve({ narrow });
+      const inThread = $.props.shows === "both" && $.reads.opened !== null;
+      return narrow && !$.model.narrow && inThread
+        ? step.emit(Events.Shows({ shows: "chat" }))
+        : step;
+    },
     Reached: ($) =>
       drawnOf($.props.shows, $.model.narrow) === "goals"
         ? $.emit(Events.Shows({ shows: "chat" }))
@@ -339,101 +341,82 @@ export const Summary = Html.component({
         );
     };
 
-    return withKeys(
-      h,
-      {
-        title: "In Fleet’s summary",
-        rows: [
-          {
-            id: "fleet.summary.ask",
-            title: "Write to Fleet’s agent",
-            keys: ["a"],
-            message: Message.WantedMain(),
-          },
-        ],
-      },
-      (keys) =>
-        keys
-          .scope(h.section)
-          .class("lf-fleet-summary")
-          .attr("aria-label", "Summary")
-          .attr("tabindex", "-1")
-          .attr("data-lf-shows", shows)
-          .attr("data-lf-wide", narrow ? undefined : "")
+    return h.section
+      .class("lf-fleet-summary")
+      .attr("aria-label", "Summary")
+      .attr("tabindex", "-1")
+      .attr("data-lf-shows", shows)
+      .children(
+        h.header
+          .key("head")
+          .class("lf-fleet-summary-head")
+          .onMount(Room({}))
           .children(
-            h.header
-              .key("head")
-              .class("lf-fleet-summary-head")
-              .onMount(Room({}))
-              .children(
-                // The goals' own line, which the chat alone would read as its threads'.
-                h.p.children(
-                  h.props.goals === null || shows === "chat"
-                    ? ""
-                    : waiting(asked)
-                      ? `${counted(waiting(asked), "thing")} to decide`
-                      : "Nothing to decide",
-                ),
-                radioGroup(h, {
-                  className: "lf-fleet-shows",
-                  label: "Show",
-                  items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
-                  optionClass: "lf-fleet-group-btn",
-                  value: ({ id }) => id,
-                  checked: ({ id }) => id === shows,
-                  onPick: ({ id }) => Message.PickedShows({ shows: id }),
-                  // Goals alone hides the chat, so its choice says what waits there.
-                  render: (button, { id, label }) =>
-                    button.children(
-                      label,
-                      id === "chat" && shows === "goals"
-                        ? threadsForYou(h, h.reads.news)
-                        : null,
-                    ),
-                }),
-              ),
-            h.div
-              .key("goals")
-              .class("lf-fleet-goals")
-              .pipe(asReadingRegion({ name: "fleet-goals" }))
-              .children(
-                h.div.onMount(KeepsPlace({ at: h.props.at })).children(
-                  h.div
-                    .onMount(
-                      GlideRows({
-                        order: goals
-                          .flatMap(({ id, questions }) => [
-                            id,
-                            ...questions.map(({ key }) => key),
-                          ])
-                          .join(" "),
-                        glide: h.props.glide,
-                      }),
-                    )
-                    .children(goals.map(goal)),
-                ),
-              ),
-            Messages(h, {
-              key: "chat",
-              props: {
-                widget,
-                shown: h.props.thread,
-                asks: model.asks,
-                held: h.props.held,
-                glide: h.props.glide,
-                linked:
-                  shows === "both"
-                    ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
-                    : [],
-                hidden: shows === "goals",
-                wide: shows === "chat" && !narrow,
-              },
-              onEmit: {
-                Showed: ({ shown }) => Message.ShowedThread({ shown }),
-                Reached: () => Message.Reached(),
-              },
+            // The goals' own line, which the chat alone would read as its threads'.
+            h.p.children(
+              h.props.goals === null || shows === "chat"
+                ? ""
+                : waiting(asked)
+                  ? `${counted(waiting(asked), "thing")} to decide`
+                  : "Nothing to decide",
+            ),
+            radioGroup(h, {
+              className: "lf-fleet-shows",
+              label: "Show",
+              items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
+              optionClass: "lf-fleet-group-btn",
+              value: ({ id }) => id,
+              checked: ({ id }) => id === shows,
+              onPick: ({ id }) => Message.PickedShows({ shows: id }),
+              // Goals alone hides the chat, so its choice says what waits there.
+              render: (button, { id, label }) =>
+                button
+                  .on("mousedown", () => undefined, keepsFocus)
+                  .children(
+                    label,
+                    id === "chat" && shows === "goals"
+                      ? threadsForYou(h, h.reads.news)
+                      : null,
+                  ),
             }),
           ),
-    );
+        h.div
+          .key("goals")
+          .class("lf-fleet-goals")
+          .pipe(asReadingRegion({ name: "fleet-goals" }))
+          .children(
+            h.div.onMount(KeepsPlace({ at: h.props.at })).children(
+              h.div
+                .onMount(
+                  GlideRows({
+                    order: goals
+                      .flatMap(({ id, questions }) => [
+                        id,
+                        ...questions.map(({ key }) => key),
+                      ])
+                      .join(" "),
+                    glide: h.props.glide,
+                  }),
+                )
+                .children(goals.map(goal)),
+            ),
+          ),
+        Messages(h, {
+          key: "chat",
+          props: {
+            widget,
+            shown: h.props.thread,
+            linked:
+              shows === "both"
+                ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
+                : [],
+            hidden: shows === "goals",
+          },
+          onEmit: {
+            Showed: ({ shown }) => Message.ShowedThread({ shown }),
+            Reached: () => Message.Reached(),
+          },
+        }),
+      );
   },
 });

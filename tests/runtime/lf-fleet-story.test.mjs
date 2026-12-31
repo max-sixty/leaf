@@ -1,9 +1,8 @@
-/* `<lf-fleet>`, `Summary`, and `Messages` state-machine, view, `HtmlPlay`/`TestClock`,
+/* `<lf-fleet>`, `Summary`, and `Messages` state-machine, view, `HtmlPlay`,
    and `Story.explore` tests. Real-browser layout, iframe/scroll, SSE, live cross-page
    answering, chat keyboard, and engine checks live in `tests/e2e/browser/fleet.spec.ts`. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as TestClock from "effect/testing/TestClock";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import {
@@ -22,7 +21,7 @@ import {
   RecordAction,
 } from "/runtime/effect-widget.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
-import { OpenThread, ThreadAction } from "/runtime/threads.js";
+import { OpenThread, PrimaryThreadView, ThreadAction } from "/runtime/threads.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,
@@ -33,10 +32,10 @@ import {
 import { Summary } from "../../packages/fleet/widgets/summary.js";
 import {
   ChatNews,
-  HasNewThreadDraft,
-  LIST,
+  ChatOpened,
+  ChatThreads,
   Messages,
-  Talks,
+  NEW,
 } from "../../packages/fleet/widgets/messages.js";
 import {
   playTest,
@@ -121,6 +120,7 @@ const defaultFleetKept = {
   railHidden: false,
   railGroup: null,
   summaryShows: "both",
+  summaryThread: NEW,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -203,6 +203,7 @@ const setupFleet = (
   s.shared(FleetKept, { ...defaultFleetKept, ...kept });
   s.shared(FleetThreads, threads);
   s.shared(ChatNews, chatNews);
+  s.shared(ChatOpened, null);
   s.shared(FleetLivePages, null);
   s.shared(FleetLivePages, pages);
   return s;
@@ -217,6 +218,7 @@ const setupFleetScene = (
   s.shared(FleetKept, { ...defaultFleetKept, ...kept });
   s.shared(FleetThreads, threads);
   s.shared(ChatNews, chatNews);
+  s.shared(ChatOpened, null);
   s.shared(FleetLivePages, null);
   ackMounts(s);
   s.shared(FleetLivePages, pages);
@@ -252,33 +254,24 @@ const resolveDateRequest = (s, expectedArgs) =>
 const keepCmd = (patch, id = "fleet") =>
   FleetKept.set({ id }, { ...defaultFleetKept, ...patch });
 
-const talk = (key, name, overrides = {}) => ({
+const thread = (key, name, overrides = {}) => ({
   key,
-  id: key,
   name,
-  open: true,
+  settled: false,
+  resolved: false,
+  waits: false,
   unread: false,
-  turn: null,
-  standing: null,
-  doing: null,
   drafted: false,
+  line: null,
   about: null,
-  finished: false,
-  closed: null,
-  latest: name,
-  mine: true,
-  alone: true,
   at: NOW,
-  written: 1,
-  said: "v1",
   ...overrides,
 });
 
-const talksReading = (talks = [], { ready = true, opened = null, main } = {}) => ({
+const chatReading = (threads = [], { ready = true, opened = null } = {}) => ({
   ready,
   opened,
-  main: main ?? talks.findLast(({ about }) => about?.item === "chat:main"),
-  talks,
+  threads,
 });
 
 // ---------- 1. Fleet Scene: row menu standing & git changes ----------
@@ -1216,7 +1209,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     source: "fleet-order",
     goals,
     shows: "both",
-    thread: LIST,
+    thread: NEW,
     at: 0,
     held: true,
     glide: 0,
@@ -1229,6 +1222,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     s.shared(ChatNews, { count: 1, userTurn: true });
+    s.shared(ChatOpened, null);
     ackMounts(s);
 
     s.expect(Locator.text("2 things to decide", { exact: false })).toExist();
@@ -1312,498 +1306,357 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     s.expect(twoBtn).toHaveAttribute("disabled", "");
   });
 
-  // 2. Story: Narrowed hides "Both" (mapping both -> goals), Reached switches goals -> chat.
+  // 2. Story: Narrowed hides "Both" (mapping both -> goals, or chat with a thread open),
+  // Reached switches goals -> chat.
   storyTest(Summary, summaryProps({ shows: "both" }), (s) => {
     s.shared(ChatNews, emptyChatNews);
+    s.shared(ChatOpened, null);
     s.send({ _tag: "Narrowed", narrow: true }).expectNone();
     assert.equal(s.model.narrow, true);
     s.send({ _tag: "Reached" }).emitted({ _tag: "Shows", shows: "chat" });
+    s.send({ _tag: "Narrowed", narrow: false }).expectNone();
+    s.shared(ChatOpened, "poles");
+    s.send({ _tag: "Narrowed", narrow: true }).emitted({
+      _tag: "Shows",
+      shows: "chat",
+    });
   });
 });
 
-// ---------- 6. Summary Chat (`Messages`): ordering, Main, New thread, Resolve + 8s TestClock, agent resolve, refusal/undo ----------
+// ---------- 6. The Summary's chat (`Messages`): what it opens on, its menu, a new thread, Resolve ----------
 
 const messagesProps = (overrides = {}) => ({
   widget: "fleet",
-  shown: LIST,
-  asks: 0,
-  held: false,
-  glide: 0,
+  shown: NEW,
   linked: ["squirrels"],
   hidden: false,
-  wide: false,
   ...overrides,
 });
-
-test("Messages orders Main -> your turn -> unread -> rest, steps with 'for you', starts Main/New thread, and shows Draft", () => {
-  const tFour = talk("asked-3", "four?", {
-    turn: "user",
-    unread: true,
-    at: "2026-12-30T18:59:00Z",
-    latest: "Now or later?",
-    mine: false,
-    alone: false,
+const openChat = (s, threads, reading) => {
+  s.shared(ChatThreads, chatReading(threads, reading));
+  s.send({ _tag: "LaidOut", token: 1 });
+};
+const openChatScene = (s, threads) => {
+  s.shared(ScopeBindings, {});
+  s.shared(AdvertisesKeys, true);
+  s.shared(ChatThreads, chatReading(threads));
+  ackMounts(s);
+  s.mounted(PrimaryThreadView, {
+    _tag: "Threads",
+    token: 1,
+    phase: "ready",
+    threads: [],
   });
-  const tOne = talk("asked-0", "one?", {
-    turn: "user",
-    unread: true,
-    at: "2026-12-30T18:56:00Z",
-    latest: "Which way?",
-    mine: false,
-    alone: false,
+  ackMounts(s);
+};
+const menuNames = (s) =>
+  s
+    .all(
+      Locator.inside(
+        Locator.className("lf-fleet-thread"),
+        Locator.className("lf-row-main"),
+      ),
+    )
+    .map((node) => Locator.textOf(node));
+const chatTitle = Locator.inside(
+  Locator.className("lf-fleet-chat-bar"),
+  Locator.tag("h2"),
+);
+
+test("the chat opens on the thread it last showed, or on a new one", () => {
+  const poles = thread("poles", "which poles are left?");
+  const asks = thread("asks", "which bracket fits?", { waits: true, unread: true });
+  // What waits elsewhere doesn't change it.
+  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    openChat(s, [poles, asks]);
+    assert.equal(s.model.shown, "poles");
   });
-  const tTwo = talk("asked-1", "two?", {
-    unread: true,
-    at: "2026-12-30T18:57:00Z",
-    latest: "Done.",
-    mine: false,
-    alone: false,
-  });
-  const tThree = talk("asked-2", "three?", {
-    at: "2026-12-30T18:55:00Z",
-  });
-  const reading = talksReading([tOne, tTwo, tThree, tFour]);
+  for (const shown of [NEW, "gone", "done"])
+    storyTest(Messages, messagesProps({ shown }), (s) => {
+      openChat(s, [
+        poles,
+        asks,
+        thread("done", "is it fitted?", { resolved: true, settled: true }),
+      ]);
+      assert.equal(s.model.shown, NEW, `last on ${shown}`);
+    });
+});
 
-  sceneTest(Messages, messagesProps(), (s) => {
-    s.shared(ScopeBindings, {});
-    s.shared(AdvertisesKeys, true);
-    s.shared(Talks, talksReading([]));
-    s.shared(HasNewThreadDraft, false);
-    ackMounts(s);
-
-    // Arriving threads populate standing order: Main, four?, one?, two?, three?.
-    s.shared(Talks, reading);
-    resolveCmd(s, "FleetMessages.atEnd");
-    const names = () =>
-      s
-        .all(
-          Locator.inside(
-            Locator.className("lf-fleet-talk"),
-            Locator.className("lf-row-main"),
-          ),
-        )
-        .map((n) => Locator.textOf(n));
-    assert.deepEqual(names(), ["Main", "four?", "one?", "two?", "three?"]);
-    s.expect(Locator.text("Your turn", { exact: false })).toHaveCount(2);
-
-    // "3 for you" button opens `four?` (first unread question).
-    const forYou = HtmlLocator.role("button", { name: "3 for you" });
-    s.click(forYou)
-      .expectExact(OpenThread.make({ thread: "asked-3", part: "reply" }))
-      .resolve(OpenThread, Component.noop);
-
-    // New thread button toggles box and displays "Draft" badge when closed with unsent draft.
-    s.click(HtmlLocator.role("button", { name: "New thread" }));
-    resolveCmd(s, "FleetMessages.focusBox");
-    s.expect(HtmlLocator.role("button", { name: "Close" })).toExist();
-    s.shared(HasNewThreadDraft, true);
-    s.click(HtmlLocator.role("button", { name: "Close" })).resolve(
-      Focus,
+test("Back past the first thread opened returns to what the chat showed before it", () => {
+  const poles = thread("poles", "which poles are left?");
+  const asks = thread("asks", "which bracket fits?");
+  const opening = (s) => {
+    openChat(s, [poles, asks]);
+    s.send({ _tag: "Picked", thread: "asks", part: "reply" });
+    resolveCmd(s, "FleetChat.leaveMenu", {
+      _tag: "Left",
+      thread: "asks",
+      part: "reply",
+    });
+    s.expectExact(OpenThread.make({ thread: "asks", part: "reply" })).resolve(
+      OpenThread,
       Component.noop,
     );
-    s.expect(HtmlLocator.role("button", { name: /New thread.*Draft/ })).toExist();
-  });
-
-  // Story: Asked(starts: false) anchors to chat:main; Asked(starts: true) starts unanchored;
-  //        WantedNext cycles four? -> one? -> two?.
-  storyTest(Messages, messagesProps(), (s) => {
-    s.shared(Talks, talksReading([]));
-    s.shared(HasNewThreadDraft, false);
-    s.shared(Talks, reading);
-    resolveCmd(s, "FleetMessages.atEnd");
-
-    s.send({ _tag: "Asked", starts: false, text: "what holds?", attempt: "m1" })
-      .expectExact(
-        ThreadAction.make({
-          action: {
-            kind: "start",
-            text: "what holds?",
-            attempt: "m1",
-            item: "chat:main",
-          },
-        }),
-      )
-      .resolve(ThreadAction, Component.noop);
-
-    s.send({ _tag: "Asked", starts: true, text: "barn camera?", attempt: "m2" })
-      .expectExact(
-        ThreadAction.make({
-          action: { kind: "start", text: "barn camera?", attempt: "m2" },
-        }),
-      )
-      .resolve(ThreadAction, Component.noop);
-
-    // Opening `four?` and clicking `for you` advances to `one?`, then `two?`.
-    s.send({ _tag: "Reached", token: 1, thread: "asked-3", named: false })
-      .emitted({ _tag: "Showed", shown: "asked-3" })
+    s.send({ _tag: "Reached", token: 2, thread: "asks" })
+      .emitted({ _tag: "Showed", shown: "asks" })
       .emitted({ _tag: "Reached" });
-    resolveCmd(s, "FleetMessages.showRow");
-    resolveCmd(s, "FleetMessages.stayInBox");
-    s.send({ _tag: "WantedNext", writes: true })
-      .expectExact(OpenThread.make({ thread: "asked-0", part: "reply" }))
-      .resolve(OpenThread, Component.noop);
+    s.shared(ChatThreads, chatReading([poles, asks], { opened: "asks" }));
+  };
+  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    opening(s);
+    s.shared(ChatThreads, chatReading([poles, asks]));
+    s.emitted({ _tag: "Showed", shown: "poles" });
+    assert.equal(s.model.shown, "poles");
+  });
+  // The goals taking the chat's place closes the thread too, and it stands there still.
+  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    opening(s);
+    s.props(messagesProps({ shown: "asks", hidden: true }));
+    s.shared(ChatThreads, chatReading([poles, asks]));
+    assert.equal(s.model.shown, "asks");
   });
 });
 
-test("Messages handles Resolve/Undo/Reopen/Search, external resolve, agent-resolved visibility, goal link, and refusal/undo return", () => {
-  const tMerge = talk("asked-0", "did it merge?", {
+test("the menu lists what waits, then what is unread, then the rest, and the resolved last, and holds still", () => {
+  const poles = thread("poles", "which poles are left?", {
+    at: "2026-12-30T18:59:00Z",
+  });
+  const bracket = thread("bracket", "which bracket fits?", {
+    waits: true,
+    at: "2026-12-30T18:50:00Z",
+    line: "Wood or steel?",
+  });
+  const merged = thread("merged", "did it merge?", {
+    unread: true,
+    resolved: true,
+    at: "2026-12-30T18:52:00Z",
+  });
+  const count = thread("count", "why is the count slow?", {
+    at: "2026-12-30T18:55:00Z",
+    line: "Timing last night’s photos",
+    drafted: true,
+  });
+  const roof = thread("roof", "check the roof hatch", {
+    resolved: true,
+    settled: true,
+  });
+  sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    openChatScene(s, [roof, count, merged, bracket, poles]);
+    s.expect(chatTitle).toHaveText("which poles are left?1");
+    s.expect(Locator.attr("aria-label", "1 other thread for you")).toExist();
+    s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
+
+    s.fire(Locator.attr("popover", "auto"), "toggle", { open: true });
+    s.resolve(Focus, Component.noop).resolve(HtmlCommand.ScrollIntoView, {
+      found: true,
+    });
+    const listed = [
+      "which bracket fits?",
+      "did it merge?",
+      "which poles are left?",
+      "why is the count slow?",
+      "check the roof hatch",
+    ];
+    assert.deepEqual(menuNames(s), listed);
+    const row = (text) =>
+      Locator.make(`row(${text})`, (root) =>
+        Locator.all(root, Locator.className("lf-fleet-thread")).filter((node) =>
+          Locator.textOf(node).includes(text),
+        ),
+      );
+    s.expect(row("which bracket")).toHaveText(/Wood or steel\?$/);
+    s.expect(row("why is the count")).toHaveText(/Draft\s*Timing last night’s photos$/);
+    s.expect(row("which poles")).toHaveAttribute("aria-current", "true");
+
+    // The rows hold still while it is open, whatever arrives, and catch up at its next.
+    const asks = { ...poles, waits: true, line: "All three?" };
+    s.shared(ChatThreads, chatReading([asks, { ...count, settled: true }]));
+    assert.deepEqual(menuNames(s), listed);
+    s.fire(Locator.attr("popover", "auto"), "toggle", { open: false });
+    s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
+  });
+});
+
+test("the menu returns the user to the box of what the chat shows already", () => {
+  const poles = thread("poles", "which poles are left?");
+  for (const shown of ["poles", NEW])
+    storyTest(Messages, messagesProps({ shown }), (s) => {
+      openChat(s, [poles]);
+      s.send({ _tag: "Picked", thread: shown, part: "reply" });
+      resolveCmd(s, "FleetChat.leaveMenu", {
+        _tag: "Left",
+        thread: shown,
+        part: "reply",
+      });
+      resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
+    });
+});
+
+test("a new thread starts from the box, and one taken back or refused leaves the user there", () => {
+  const poles = thread("poles", "which poles are left?");
+  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    openChat(s, [poles]);
+    s.send({ _tag: "PressedNew" });
+    resolveCmd(s, "FleetChat.addEntry", { _tag: "Started" });
+    s.emitted({ _tag: "Showed", shown: NEW });
+    resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
+    s.send({ _tag: "Sent", text: "is the barn camera on?", attempt: "a1" })
+      .expectExact(
+        ThreadAction.make({
+          action: { kind: "start", text: "is the barn camera on?", attempt: "a1" },
+        }),
+      )
+      .resolve(ThreadAction, Component.noop);
+    const camera = thread("a1", "is the barn camera on?");
+    s.shared(ChatThreads, chatReading([poles, camera], { opened: "a1" }));
+    s.send({ _tag: "Reached", token: 2, thread: "a1" })
+      .emitted({ _tag: "Showed", shown: "a1" })
+      .emitted({ _tag: "Reached" });
+    resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: true });
+
+    s.shared(ChatThreads, chatReading([poles]));
+    s.emitted({ _tag: "Showed", shown: NEW });
+    resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: true });
+    assert.equal(s.model.shown, NEW);
+  });
+});
+
+test("Resolve leaves the user in the thread, whose button then reopens it", () => {
+  const poles = thread("poles", "which poles are left?", {
     about: { item: "squirrels", label: "Keep squirrels off" },
   });
-  const tBracket = talk("asked-1", "which bracket fits?");
-
-  // 1. Resolve returns to list with undo notice, Reopen/Undo restores it, resolved filter matches.
-  sceneTest(Messages, messagesProps(), (s) => {
-    s.shared(ScopeBindings, {});
-    s.shared(AdvertisesKeys, true);
-    s.shared(Talks, talksReading([]));
-    s.shared(HasNewThreadDraft, false);
-    ackMounts(s);
-
-    s.shared(Talks, talksReading([tMerge, tBracket]));
-    resolveCmd(s, "FleetMessages.atEnd");
-
-    const resolveBtn = Locator.inside(
-      Locator.className("lf-fleet-talk-offer"),
-      HtmlLocator.role("button", { name: "Resolve" }),
+  sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    openChatScene(s, [poles]);
+    s.expect(Locator.className("lf-fleet-about")).toHaveAttribute(
+      "href",
+      "#fleet:squirrels",
     );
-    const firstResolve = Locator.make("first resolve", (r) => {
-      const found = Locator.all(r, resolveBtn);
-      return found.length ? [found[0]] : [];
-    });
-    // Double-click guard ignores clickCount > 1.
-    s.fire(firstResolve, "click", { clickCount: 2 }).expectIgnored();
-
-    // Resolving first thread emits ThreadAction(resolve: true) + EndNotice + ShowRow and shows Undo status.
-    s.click(firstResolve);
+    const press = (name) => HtmlLocator.role("button", { name });
+    const resolving = (resolved) =>
+      ThreadAction.make({ action: { kind: "resolve", thread: "poles", resolved } });
+    s.fire(press("Resolve"), "click", { clickCount: 2 }).expectIgnored();
+    s.click(press("Resolve")).expectExact(resolving(true));
     s.resolve(ThreadAction, Component.noop);
-    resolveCmd(s, "FleetMessages.showRow", Component.noop, {
-      key: "asked-1",
-      land: true,
-    });
-    s.keepPending(s.pending[0].command); // EndNotice
-    s.expect(HtmlLocator.role("status")).toHaveText(/Resolved “did it merge\?”/);
-    s.click(HtmlLocator.role("button", { name: "Undo" })).resolve(
-      ThreadAction,
-      Component.noop,
-    );
-    resolveCmd(s, "FleetMessages.showRow", Component.noop, {
-      key: "asked-0",
-      land: true,
-    });
-    s.expect(HtmlLocator.role("status")).toHaveCount(0);
-    // Settle the kept EndNotice timer.
-    resolveCmd(s, "FleetMessages.endNotice", { _tag: "EndedNotice", of: 1 });
-  });
-
-  // 2. Story: external resolve keeps open thread open; agent-resolved stays until read;
-  //    agent-opened-and-resolved goes straight to Resolved; held thread waits for Settled;
-  //    refused/undone first message returns to LIST + StayInBox (and starting: true for New thread).
-  storyTest(Messages, messagesProps({ held: true }), (s) => {
-    const agentClosed = talk("done-1", "Reloaded plugin 1", {
-      open: false,
-      unread: true,
-      written: 0,
-      finished: false,
-      closed: NOW,
-    });
-    const agentResolvedRead = talk("asked-0", "did it merge?", {
-      open: false,
-      unread: true,
-      written: 1,
-      finished: false,
-      closed: NOW,
-    });
-    const openFeeders = talk("feeders", "Two feeders are empty.", {
-      open: true,
-      unread: true,
-      written: 0,
-    });
-
-    s.shared(Talks, talksReading([]));
-    s.shared(HasNewThreadDraft, false);
-    s.shared(
-      Talks,
-      talksReading([agentClosed, agentResolvedRead, openFeeders, tBracket]),
-    );
-    resolveCmd(s, "FleetMessages.atEnd");
-    // Agent-opened-and-resolved (`written: 0`) is NOT in standing; agent-resolved with
-    // unread user thread (`asked-0`) IS still in standing until read!
-    assert.equal(s.model.standing.includes("done-1"), false);
-    assert.equal(s.model.standing.includes("asked-0"), true);
-    assert.equal(s.model.standing.includes("feeders"), true);
-
-    // Once user reads `asked-0` (`unread: false`), and `feeders` is resolved while `held: true`:
-    // `held` keeps both in standing until `Settled`!
-    s.shared(
-      Talks,
-      talksReading([
-        agentClosed,
-        { ...agentResolvedRead, unread: false },
-        { ...openFeeders, open: false, closed: NOW },
-        tBracket,
-      ]),
-    );
-    resolveCmd(s, "FleetMessages.atEnd");
-    assert.equal(s.model.standing.includes("feeders"), true);
-    s.send({ _tag: "Settled" }).expectNone();
-    assert.deepEqual(s.model.standing, ["asked-1"]);
-
-    // Open `asked-1`, then resolve it externally in another tab: `shown` stays `"asked-1"`.
-    s.send({ _tag: "Reached", token: 1, thread: "asked-1", named: false })
-      .emitted({ _tag: "Showed", shown: "asked-1" })
-      .emitted({ _tag: "Reached" });
-    resolveCmd(s, "FleetMessages.showRow");
-    s.shared(
-      Talks,
-      talksReading([{ ...tBracket, open: false, finished: true, closed: NOW }]),
-    );
-    resolveCmd(s, "FleetMessages.atEnd");
-    assert.equal(s.model.shown, "asked-1");
-
-    // Refused/undone New thread (`asked-1` vanishes while `newThreadDraft: true`): returns to LIST,
-    // sets `starting: true`, and issues StayInBox!
-    s.shared(HasNewThreadDraft, true);
-    s.shared(Talks, talksReading([]));
-    s.emitted({ _tag: "Showed", shown: LIST });
-    resolveCmd(s, "FleetMessages.atEnd");
-    resolveCmd(s, "FleetMessages.stayInBox");
-    assert.equal(s.model.shown, LIST);
-    assert.equal(s.model.starting, true);
-  });
-
-  // 3. Scene: `.lf-fleet-about` links to goal when linked, and resolved toggle + search filters & reopens settled threads.
-  sceneTest(
-    Messages,
-    messagesProps({ shown: "asked-0", linked: ["squirrels"] }),
-    (s) => {
-      s.shared(ScopeBindings, {});
-      s.shared(AdvertisesKeys, true);
-      s.shared(
-        Talks,
-        talksReading([tMerge, { ...tBracket, open: false, closed: NOW }]),
-      );
-      s.shared(HasNewThreadDraft, false);
-      ackMounts(s);
-      s.expect(Locator.className("lf-fleet-about")).toHaveText("Keep squirrels off");
-      s.expect(Locator.className("lf-fleet-about")).toHaveAttribute(
-        "href",
-        "#fleet:squirrels",
-      );
-    },
-  );
-
-  sceneTest(Messages, messagesProps(), (s) => {
-    s.shared(ScopeBindings, {});
-    s.shared(AdvertisesKeys, true);
-    s.shared(
-      Talks,
-      talksReading([
-        tMerge,
-        { ...tBracket, open: false, finished: true, closed: NOW },
-        talk("done-2", "Check roof hatch", {
-          open: false,
-          finished: true,
-          closed: NOW,
-        }),
-      ]),
-    );
-    s.shared(HasNewThreadDraft, false);
-    ackMounts(s);
-
-    // Toggle Resolved open, search by query, and confirm only the matched resolved thread remains.
-    s.click(HtmlLocator.role("button", { name: /Resolved/ }));
-    const resolvedFind = HtmlLocator.role("searchbox", {
-      name: "Find a resolved thread",
-    });
-    s.expect(resolvedFind).toHaveCount(1);
-    s.type(resolvedFind, "bracket");
-    const resolvedRows = Locator.attr("data-lf-resolved", "");
-    s.expect(resolvedRows).toHaveCount(1);
-    s.expect(resolvedRows).toHaveText(/which bracket fits\?/);
-  });
-
-  // 4. Scene: open resolved thread exposes Reopen button and emits resolve: false.
-  sceneTest(Messages, messagesProps({ shown: "asked-1" }), (s) => {
-    s.shared(ScopeBindings, {});
-    s.shared(AdvertisesKeys, true);
-    s.shared(
-      Talks,
-      talksReading([tMerge, { ...tBracket, open: false, finished: true, closed: NOW }]),
-    );
-    s.shared(HasNewThreadDraft, false);
-    ackMounts(s);
-
-    s.click(HtmlLocator.role("button", { name: "Reopen" }));
-    const reopen = s.pending.find(({ command }) => command.name === ThreadAction.key);
-    assert.deepEqual(reopen?.command.args, {
-      action: { kind: "resolve", thread: "asked-1", resolved: false },
-    });
+    s.shared(ChatThreads, chatReading([{ ...poles, resolved: true, settled: true }]));
+    s.expect(chatTitle).toHaveText("which poles are left?");
+    s.click(press("Reopen")).expectExact(resolving(false));
     s.resolve(ThreadAction, Component.noop);
-    resolveCmd(s, "FleetMessages.showRow", Component.noop, {
-      key: "asked-1",
-      land: false,
-    });
   });
 });
 
-test("HtmlPlay exercises real talksAtom, DraftWords, and Messages EndNotice 8s TestClock timer", async () => {
+test("the chat reads whose turn a thread is, the agent's line in it and what is left to read", async () => {
   const makeThread = (
     id,
-    { title, turns, anchor = null, leading = null, resolved = null, unread = [] },
+    { turns, leading = null, resolved = null, unread = [], tasks = [], root = {} },
   ) => {
-    const msgs = turns.map(([turnId, author, text, ts]) => ({
-      id: turnId,
-      kind: turnId === id ? "comment" : "reply",
+    const drawn = turns.map(([author, text, ts], n) => ({
+      id: `${id}-${n}`,
+      key: `${id}-${n}`,
+      kind: n ? "reply" : "comment",
       author,
       text,
       ts,
-    }));
-    const fullTurns = turns.map(([turnId, author, text, ts], idx) => ({
-      id: turnId,
       body: { text },
-      author,
-      ts,
-      edited: null,
-      withdrawing: false,
-      content_version: `v${idx + 1}`,
     }));
     return {
       key: id,
       id,
+      title: id,
+      anchor: null,
       resolved,
       unread,
-      title,
-      anchor,
       leading,
-      tasks: [],
+      tasks,
       workflows: [],
-      msgs,
-      root: fullTurns[0],
-      turns: fullTurns,
+      msgs: drawn,
+      root: { ...drawn[0], ...root },
+      turns: drawn,
     };
   };
-
-  // Six real-shaped threads covering every talksAtom rule:
-  // - Main (chat:main anchor),
-  // - User-turn question (`t-ask`, unread + leading.next_actor="user"),
-  // - Unread thread with unsent draft words (`t-draft`, verified through real DraftWords atom),
-  // - Agent-resolved unread thread the user wrote in (`t-agent-res`, stays open until read),
-  // - Agent-opened-and-resolved (`t-agent-only`, written=0 -> goes straight to Resolved),
-  // - User-resolved (`t-user-res`, goes straight to Resolved).
+  const asked = ["user", "did it merge?", "2026-12-30T18:50:00Z"];
+  const answered = ["agent", "Yes, at noon.", "2026-12-30T18:56:00Z"];
+  const byAgent = { author: "agent", ts: "2026-12-30T18:57:00Z" };
   const reading = {
     phase: "ready",
-    threads: [
-      makeThread("t-main", {
-        title: "Main",
-        anchor: { item: "chat:main", shown: { label: "Main" } },
-        turns: [["t-main", "user", "what holds?", "2026-12-30T18:50:00Z"]],
-      }),
-      makeThread("t-draft", {
-        title: "is the barn camera on?",
-        unread: ["t-draft-r1"],
-        turns: [
-          ["t-draft", "user", "is the barn camera on?", "2026-12-30T18:51:00Z"],
-          ["t-draft-r1", "agent", "Checking now.", "2026-12-30T18:54:00Z"],
-        ],
-      }),
-      makeThread("t-ask", {
-        title: "which bracket fits?",
-        unread: ["t-ask-r1"],
-        leading: { next_actor: "user", state: "waiting" },
-        turns: [
-          ["t-ask", "user", "which bracket fits?", "2026-12-30T18:52:00Z"],
-          ["t-ask-r1", "agent", "Wood or steel?", "2026-12-30T18:55:00Z"],
-        ],
-      }),
-      makeThread("t-agent-res", {
-        title: "did it merge?",
-        unread: ["t-agent-res-r1"],
-        resolved: { author: "agent", ts: "2026-12-30T18:56:00Z" },
-        turns: [
-          ["t-agent-res", "user", "did it merge?", "2026-12-30T18:50:00Z"],
-          ["t-agent-res-r1", "agent", "Yes, at noon.", "2026-12-30T18:56:00Z"],
-        ],
-      }),
-      makeThread("t-agent-only", {
-        title: "Reloaded plugin 1",
-        unread: ["t-agent-only"],
-        resolved: { author: "agent", ts: "2026-12-30T18:57:00Z" },
-        turns: [["t-agent-only", "agent", "Reloaded plugin 1", "2026-12-30T18:57:00Z"]],
-      }),
-      makeThread("t-user-res", {
-        title: "old note",
-        unread: ["t-user-res-r1"],
-        resolved: { author: "user", ts: "2026-12-30T18:58:00Z" },
-        turns: [
-          ["t-user-res", "user", "old note", "2026-12-30T18:49:00Z"],
-          ["t-user-res-r1", "agent", "Noted.", "2026-12-30T18:57:30Z"],
-        ],
-      }),
-    ],
-    drafted: new Map([["t-draft", "and the oak's?"]]),
     open: null,
-    composing: null,
-    commentable: true,
+    drafted: new Map([["works", "half a thought"]]),
+    threads: [
+      makeThread("works", {
+        turns: [asked, answered],
+        tasks: [{ state: "running", start: { text: "Checking pole 9 of 14" } }],
+      }),
+      makeThread("asks", {
+        turns: [asked, answered],
+        leading: {
+          next_actor: "user",
+          state: "waiting",
+          source: { kind: "message", id: "asks-1" },
+          prompt: { text: "Wood or steel?" },
+        },
+      }),
+      // The user has yet to read the answer the agent resolved it with.
+      makeThread("answered", {
+        turns: [asked, answered],
+        unread: ["answered-1"],
+        resolved: byAgent,
+      }),
+      // The agent opened and resolved it alone, or the user resolved it.
+      makeThread("alone", {
+        turns: [answered],
+        unread: ["alone-0"],
+        resolved: byAgent,
+      }),
+      makeThread("closed", {
+        turns: [asked, answered],
+        unread: ["closed-1"],
+        resolved: { ...byAgent, author: "user" },
+      }),
+      makeThread("withdrawn", { turns: [asked], root: { withdrawing: true } }),
+    ],
   };
-  const actions = [];
-  const layer = Layer.mergeAll(
-    Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-    Layer.effectDiscard(
-      provideDocumentTestLayer(
-        Layer.succeed(ThreadActions, { readThreads: () => reading }),
-      ),
-    ),
-    ThreadAction.toLayer((args) => {
-      actions.push(args);
-      return Effect.succeed("admitted");
-    }),
-  );
   await playTest(
     Messages,
     messagesProps(),
-    (play) =>
+    () =>
       Effect.gen(function* () {
         yield* TestHost.settle;
-        // Real talksAtom orders Main -> Your turn -> unread newest-first (agent-resolved unread,
-        // then unread with real DraftWords), and excludes agent-only-resolved + user-resolved into Resolved 2.
-        play.root.send({ _tag: "Settled" });
-        yield* TestHost.settle;
-        assert.deepEqual(play.root.model().standing, [
-          "t-ask",
-          "t-agent-res",
-          "t-draft",
-        ]);
-        yield* play.expect(Locator.className("lf-fleet-talk")).toHaveCount(4);
-        yield* play
-          .expect(Locator.attr("data-lf-key", "t-ask"))
-          .toHaveText(/which bracket fits\?.*Your turn/);
-        yield* play
-          .expect(Locator.attr("data-lf-key", "t-draft"))
-          .toHaveText(/is the barn camera on\?.*Draft.*and the oak's\?/);
-        yield* play
-          .expect(Locator.attr("data-lf-key", "t-agent-res"))
-          .toHaveText(/did it merge\?/);
-        yield* play.expect(Locator.attr("data-lf-band", "")).toHaveText("Resolved2");
-
-        // Resolve `t-ask`: undo banner shows immediately, stays at 7s, clears at 8s.
-        play.root.send({ _tag: "Resolved", thread: "t-ask", resolved: true });
-        yield* TestHost.settle;
-        assert.equal(play.root.model().undo?.thread, "t-ask");
-        assert.equal(actions.length, 1);
-
-        yield* TestClock.adjust("7 seconds");
-        yield* TestHost.settle;
-        assert.equal(play.root.model().undo?.thread, "t-ask");
-
-        yield* TestClock.adjust("1 second");
-        yield* TestHost.settle;
-        assert.equal(play.root.model().undo, null);
+        const { threads } = documentRuntime.registry.get(ChatThreads.atom);
+        const read = Object.fromEntries(
+          threads.map(({ key, waits, unread, drafted, settled, line, at }) => [
+            key,
+            { waits, unread, drafted, settled, line, at },
+          ]),
+        );
+        const quiet = {
+          waits: false,
+          unread: false,
+          drafted: false,
+          settled: false,
+          line: null,
+          at: answered[2],
+        };
+        assert.deepEqual(read, {
+          works: { ...quiet, drafted: true, line: "Checking pole 9 of 14" },
+          asks: { ...quiet, waits: true, line: "Wood or steel?" },
+          answered: { ...quiet, unread: true },
+          alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+          closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+        });
       }),
-    { layer },
+    {
+      layer: Layer.mergeAll(
+        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+        Layer.effectDiscard(
+          provideDocumentTestLayer(
+            Layer.succeed(ThreadActions, { readThreads: () => reading }),
+          ),
+        ),
+      ),
+    },
   );
 });
 
-// ---------- 7. Exhaustive Story.explore state-space invariants across Fleet, Summary, and Messages ----------
+// ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------
 
 test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition invariants", () => {
   const p1 = "a".repeat(32);
@@ -1820,6 +1673,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       [FleetLivePages, pages],
       [FleetThreads, {}],
       [ChatNews, emptyChatNews],
+      [ChatOpened, null],
     ],
     messages: [
       { _tag: "SelectPage", pageKey: p1, target: null, thread: null },
@@ -1909,13 +1763,16 @@ test("Story.explore: Summary choice toggle, error rollback, and narrow-switch in
       },
     ],
     shows: "both",
-    thread: LIST,
+    thread: NEW,
     at: 0,
     held: true,
     glide: 0,
   };
   const explored = Story.explore(Summary, props, {
-    shared: [[ChatNews, emptyChatNews]],
+    shared: [
+      [ChatNews, emptyChatNews],
+      [ChatOpened, null],
+    ],
     messages: [
       { _tag: "Answered", key: qKey, choice: "two" },
       { _tag: "Answered", key: qKey, choice: "late" },
@@ -1924,7 +1781,6 @@ test("Story.explore: Summary choice toggle, error rollback, and narrow-switch in
       { _tag: "PickedShows", shows: "chat" },
       { _tag: "Narrowed", narrow: true },
       { _tag: "Narrowed", narrow: false },
-      { _tag: "WantedMain" },
       { _tag: "Reached" },
       { _tag: "OpenedQuestion", pageKey: BOAT, target: "boat", thread: null },
     ],
@@ -1953,65 +1809,4 @@ test("Story.explore: Summary choice toggle, error rollback, and narrow-switch in
     states: 15_000,
   });
   assert.ok(explored.states > 80, `explored ${explored.states} Summary states`);
-});
-
-test("Story.explore: Messages never resolves Main, clears query on toggle, and guards stale EndNotice", () => {
-  const mainTalk = talk("t-main", "Main", {
-    about: { item: "chat:main", label: "Main" },
-  });
-  const t1 = talk("t-1", "one?", { turn: "user", unread: true });
-  const t2 = talk("t-2", "two?", { unread: true });
-  const explored = Story.explore(Messages, messagesProps(), {
-    shared: [
-      [Talks, talksReading([mainTalk, t1, t2], { main: mainTalk })],
-      [HasNewThreadDraft, false],
-    ],
-    messages: [
-      { _tag: "Picked", shown: "t-1", writes: true },
-      { _tag: "WantedNext", writes: true },
-      { _tag: "WantedList" },
-      { _tag: "WantedMain" },
-      { _tag: "ToggledStarting" },
-      { _tag: "Resolved", thread: "t-main", resolved: true },
-      { _tag: "Resolved", thread: "t-1", resolved: true },
-      { _tag: "Resolved", thread: "t-1", resolved: false },
-      { _tag: "EndedNotice", of: 999 },
-      { _tag: "ToggledResolved" },
-      { _tag: "Sought", query: "one" },
-      { _tag: "Settled" },
-    ],
-    commands: [
-      [OpenThread, { success: () => [Component.noop] }],
-      [ThreadAction, { success: () => [Component.noop] }],
-      [Focus, { success: () => [Component.noop] }],
-      [{ name: "FleetMessages.showRow" }, { success: () => [Component.noop] }],
-      [{ name: "FleetMessages.focusBox" }, { success: () => [Component.noop] }],
-      [
-        { name: "FleetMessages.endNotice" },
-        { success: ({ of }) => [{ _tag: "EndedNotice", of }] },
-      ],
-    ],
-    transition: ({ before, message, after }) => {
-      if (message._tag === "Resolved" && message.thread === "t-main") {
-        assert.deepEqual(after, before, "Main thread can never be resolved");
-      }
-      if (message._tag === "ToggledResolved") {
-        assert.equal(after.query, "", "ToggledResolved clears search query");
-      }
-      if (
-        message._tag === "EndedNotice" &&
-        before.undo &&
-        before.undo.of !== message.of
-      ) {
-        assert.deepEqual(
-          after.undo,
-          before.undo,
-          "stale EndNotice never clears a newer undo banner",
-        );
-      }
-    },
-    depth: 3,
-    states: 15_000,
-  });
-  assert.ok(explored.states > 200, `explored ${explored.states} Messages states`);
 });

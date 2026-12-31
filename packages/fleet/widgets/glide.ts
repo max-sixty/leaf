@@ -1,5 +1,5 @@
-/* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals or threads,
- * sliding to where a settle puts them.
+/* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals, sliding to
+ * where a settle puts them.
  *
  * When the reader leaves the rail or looks away from it, the rows held there while they
  * were in it move to their places (`syncRailOrder`), and each row or band head whose
@@ -37,7 +37,7 @@ const rowsIn = (rail: HTMLElement) => [
 // keep its screen offset relative to the holder to skip gliding heads that stay pinned
 // in place. A rail out of sight holds no places.
 function placesIn(rail: HTMLElement): Places {
-  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks-rows") ?? rail;
+  const list = rail.querySelector(".lf-fleet-list") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
   const listTop = list.getBoundingClientRect().top;
   const railTop = rail.getBoundingClientRect().top;

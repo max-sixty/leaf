@@ -8,6 +8,23 @@ interface sweep before dependency maintenance.
 Run `/ui-sweep` following its **Reconcile** route: turn reproduced defects into tested
 repairs, and leave design judgments in the run report.
 
+## Backlog review
+
+Keep the `backlog` and `etc` queues stating only work that remains. Check each open
+issue in them against current `main` and the upstream releases it names:
+
+- **Settled.** Close an issue that a merged change finished, or whose premise no longer
+  holds, naming the change or the code that shows it.
+- **Changed.** When its stated trigger has fired, or a fact it rests on has moved (a
+  pin, a cited path, a measured count), comment with what changed and what that means
+  for the work. Assign `max-sixty` when the next step needs their decision (**Asking the
+  maintainer** in `../SKILL.md`).
+- **Still valid.** Post nothing.
+
+Build nothing here; implementing a backlog item stays with local sessions and
+`/fan-out-backlog`. Skip an issue whose latest bot comment already reports the same
+change.
+
 ## Test tier budgets and `test-macos` cap
 
 Keep every test directory within its runtime budget and keep the scheduled `test-macos`

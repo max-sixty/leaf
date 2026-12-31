@@ -173,9 +173,7 @@ const inOrder = ({ threads }: Reading): typeof Menu.Type => {
     open: threads
       .filter(({ settled }) => !settled)
       .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at)),
-    settled: threads
-      .filter(({ settled }) => settled)
-      .sort((a, b) => later(a.at, b.at)),
+    settled: threads.filter(({ settled }) => settled).sort((a, b) => later(a.at, b.at)),
   };
 };
 
@@ -459,8 +457,8 @@ export const Messages = Html.component({
               : line || !at
                 ? null
                 : h.span
-                  .class("lf-row-end")
-                  .children(h.el("lf-age").attr("datetime", at)),
+                    .class("lf-row-end")
+                    .children(h.el("lf-age").attr("datetime", at)),
             line ? h.span.class("lf-fleet-thread-line").children(line) : null,
           ),
       );

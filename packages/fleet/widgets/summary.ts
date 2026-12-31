@@ -370,12 +370,14 @@ export const Summary = Html.component({
               onPick: ({ id }) => Message.PickedShows({ shows: id }),
               // Goals alone hides the chat, so its choice says what waits there.
               render: (button, { id, label }) =>
-                button.on("mousedown", () => undefined, keepsFocus).children(
-                  label,
-                  id === "chat" && shows === "goals"
-                    ? threadsForYou(h, h.reads.news)
-                    : null,
-                ),
+                button
+                  .on("mousedown", () => undefined, keepsFocus)
+                  .children(
+                    label,
+                    id === "chat" && shows === "goals"
+                      ? threadsForYou(h, h.reads.news)
+                      : null,
+                  ),
             }),
           ),
         h.div

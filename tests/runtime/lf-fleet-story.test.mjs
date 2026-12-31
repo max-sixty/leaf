@@ -1423,7 +1423,10 @@ test("the menu lists what waits, then what is unread, then the rest, and the res
     line: "Timing last night’s photos",
     drafted: true,
   });
-  const roof = thread("roof", "check the roof hatch", { resolved: true, settled: true });
+  const roof = thread("roof", "check the roof hatch", {
+    resolved: true,
+    settled: true,
+  });
   sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
     openChatScene(s, [roof, count, merged, bracket, poles]);
     s.expect(chatTitle).toHaveText("which poles are left?1");

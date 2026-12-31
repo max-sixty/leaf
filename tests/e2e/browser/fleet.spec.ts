@@ -1423,7 +1423,9 @@ test.describe("the summary", () => {
       const foot = async () => {
         const { x, width } = (await said("Day 1.").boundingBox())!;
         const { y, height } = (await box.boundingBox())!;
-        return page.screenshot({ clip: { x, y, width, height } });
+        // Leaf's icon stands over its corner, still turning as the messages arrive.
+        const clip = { x, y, width, height };
+        return page.screenshot({ clip, animations: "disabled" });
       };
       await log.evaluate((node) => void (node.scrollTop = node.scrollHeight));
       await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);

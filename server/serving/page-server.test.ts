@@ -51,14 +51,18 @@ import { StateHome, stateHomeRoot } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { cmdMedia } from "./media";
 import { unleasedPageFingerprintMeta } from "./page-inputs";
-import { type PageServerHandle, makePageHttpApp, startPageServer } from "./page-server";
+import {
+  type PageServerHandle,
+  makePageHttpApp,
+  makePageWebHandler,
+  startPageServer,
+} from "./page-server";
 import { type ExecutingArtifact, ServingRuntime, browserRegistry } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
 import {
   type PageAppHandle,
   SharedServingRuntimeLayer,
   fetchOf,
-  makePageWebHandler,
   noopWakeLayer,
   openPageApp,
   openSseReader,

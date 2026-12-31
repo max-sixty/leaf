@@ -13,6 +13,8 @@ import {
   Duration,
   Effect,
   FileSystem,
+  Layer,
+  Option,
   Path,
   Predicate,
   Ref,
@@ -21,8 +23,9 @@ import {
   Tracer,
 } from "effect";
 import {
-  type Headers,
+  Headers,
   type HttpClient,
+  HttpEffect,
   HttpMiddleware,
   type HttpPlatform,
   HttpServerError,
@@ -747,6 +750,39 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),
   };
+});
+
+/** A Web Fetch call answered by a page server, in-process or over TCP. */
+export type PageWebFetcher = (
+  input: string,
+  init?: RequestInit,
+) => Effect.Effect<Response>;
+
+/**
+ * Bind a `PageHttpApp` as an in-process Web Fetch handler with a loopback peer address
+ * and no TCP socket (shared by in-process tests and `leaf-dev bench`).
+ */
+export const makePageWebHandler = Effect.fn("pageServer.makePageWebHandler")(function* (
+  app: PageHttpApp,
+  remoteAddress = "127.0.0.1",
+): Effect.fn.Return<PageWebFetcher, never, Scope.Scope> {
+  const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
+  const withPeer = HttpMiddleware.make((inner) =>
+    Effect.updateService(inner, HttpServerRequest.HttpServerRequest, (req) =>
+      req.modify({
+        remoteAddress: Option.some(remoteAddress),
+        ...(req.headers["host"] === undefined && URL.canParse(req.originalUrl)
+          ? {
+              headers: Headers.set(req.headers, "host", new URL(req.originalUrl).host),
+            }
+          : {}),
+      }),
+    ),
+  );
+  const handle = HttpEffect.toWebHandler(
+    Effect.provideContext(withPeer(app), platformCtx),
+  );
+  return (input, init) => Effect.promise(() => handle(new Request(input, init)));
 });
 
 /**

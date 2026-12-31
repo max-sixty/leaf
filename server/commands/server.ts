@@ -112,13 +112,9 @@ const serverStartCommand = resultCommand(
       Flag.optional,
       Flag.withDescription(LIFETIME_HELP),
     ),
-    alongside: Flag.Boolean("alongside").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription("Hold PAGE beside the pages this session already holds."),
-    ),
   },
   ServerStartResultSchema,
-  ({ alongside, host, lifetime, page, port }) =>
+  ({ host, lifetime, page, port }) =>
     Effect.gen(function* () {
       const requestedLifetime = Option.getOrUndefined(lifetime);
       const pageDir = yield* resolvePageDir(page);
@@ -127,7 +123,6 @@ const serverStartCommand = resultCommand(
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
         lifetime: requestedLifetime,
-        alongside,
         claim,
         harness,
       }).pipe(
@@ -206,7 +201,6 @@ const serverRunCommand = Command.make(
           host: hostVal,
           port: portVal,
           lifetime: requestedLifetime,
-          alongside: true,
           claim,
           harness,
           serve: (canonicalDir, service) =>

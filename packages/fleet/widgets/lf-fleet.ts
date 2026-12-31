@@ -1899,7 +1899,8 @@ export const Fleet = Html.component({
     SetSummaryShows: ($, { shows }) =>
       $.run(FleetKept.set($.props, { ...$.reads.kept, summaryShows: shows })),
     SummaryStood: ($, { at }) => $.evolve({ summaryAt: at }),
-    SummaryThread: ($, { shown }) => $.evolve({ summaryThread: shown }),
+    SummaryThread: ($, { shown }) =>
+      $.run(FleetKept.set($.props, { ...$.reads.kept, summaryThread: shown })),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
     // apply, and the rows hold again from where they now stand.
@@ -2725,7 +2726,7 @@ export const Fleet = Html.component({
                                   goals: loading ? null : summary(),
                                   shows: h.reads.kept.summaryShows,
                                   at: model.summaryAt,
-                                  thread: model.summaryThread,
+                                  thread: h.reads.kept.summaryThread,
                                   held: inEntries(model),
                                   glide: model.glide,
                                 },

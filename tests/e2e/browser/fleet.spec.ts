@@ -1101,19 +1101,19 @@ test.describe("the summary", () => {
     const view = page.getByRole("region", { name: "Summary" });
     return {
       view,
-      // The list's box, which is Main's reply box once Main has begun.
-      box: textField(view.locator(".lf-fleet-foot"), { name: /^(Message|Reply)$/ }),
+      // The chat's one box, whether it starts a thread or replies in the one shown.
+      box: view.locator(".lf-fleet-chat leaf-text"),
       goal: (title: string) =>
         view.locator(".lf-fleet-goal").filter({
           has: page.getByRole("heading", { name: title }),
         }),
       said: (words: string) => view.locator(".lf-msg").filter({ hasText: words }),
-      talk: (name: string) =>
-        view.locator(".lf-fleet-talk").filter({ hasText: name }).first(),
-      names: view.locator(".lf-fleet-talk .lf-row-main"),
-      back: view.getByRole("button", { name: "Back to the threads" }),
-      head: view.locator(".lf-fleet-talk-head h2"),
-      reply: textField(view.locator(".lf-fleet-log"), { name: "Reply", exact: true }),
+      title: view.locator(".lf-fleet-title > :first-child"),
+      names: view.locator(".lf-fleet-thread .lf-row-main"),
+      open: async (name: string) => {
+        await view.locator(".lf-fleet-title").click();
+        await view.locator(".lf-fleet-thread").filter({ hasText: name }).click();
+      },
       show: (side: string) => view.getByRole("radio", { name: new RegExp(`^${side}`) }),
     };
   };
@@ -1173,7 +1173,7 @@ test.describe("the summary", () => {
     }
   });
 
-  test("chat keys step rows, resolve and undo, and send into Main from under the list", async ({
+  test("the chat holds one thread at a time and one box, and the title's menu opens another", async ({
     page,
     serve,
   }) => {
@@ -1182,101 +1182,128 @@ test.describe("the summary", () => {
     await appendAgentReply(served, "asked-0", "Yes, at noon.");
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, talk, names, back, head, reply } = summaryOf(page);
+    const { view, box, title, names, said, goal } = summaryOf(page);
 
-    // `a` focuses the box under the list, whose first send starts Main and opens it.
-    await view.focus();
-    await page.keyboard.press("a");
+    // It opens on a new thread, whose box says the key that enters it from anywhere.
+    await expect(title).toHaveText("New thread");
+    await expect(box).toHaveCount(1);
+    await expect(box.locator(".lf-key-badge")).toHaveText("c");
+    await page.keyboard.press("c");
     await expect(box).toBeFocused();
-    await writeField(box, "what holds?");
-    await sending(page, "start Main", () => page.keyboard.press("Enter"));
-    await expect(head).toHaveText("Main");
-    await expect(reply).toBeFocused();
-    await back.click();
-    await expect(talk("Main")).toBeFocused();
+    await page.keyboard.type("what holds the poles?");
+    await sending(page, "the new thread", () => page.keyboard.press("Enter"));
+    await expect(title).toHaveText("what holds the poles?");
+    await expect(said("what holds the poles?")).toBeInViewport({ ratio: 1 });
+    await expect(box).toHaveCount(1);
+    await expect(box).toBeFocused();
+    await page.keyboard.type("and how much?");
+    await sending(page, "the reply", () => page.keyboard.press("Enter"));
+    const [started, replied] = (await served.readEvents()).slice(-2);
+    expect(started?.["anchor"]).toBeUndefined();
+    expect(replied?.["parent"]).toBe(started?.id);
 
-    // Opening a thread, Escape x2 returns to its row, ArrowUp steps, `r` resolves, Undo restores.
-    await talk("which bracket fits?").click();
-    await expect(head).toHaveText("which bracket fits?");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await expect(talk("which bracket fits?")).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await expect(talk("did it merge?")).toBeFocused();
-    await sending(page, "resolve by key on row", () => page.keyboard.press("r"));
-    await expect(names).toHaveText(["Main", "which bracket fits?"]);
-    await sending(page, "undo resolve", () =>
-      view.getByRole("button", { name: "Undo", exact: true }).click(),
-    );
-    await expect(talk("did it merge?")).toBeFocused();
-
-    // `r` inside an open thread also resolves back to the list.
+    // + leaves the thread for another, and leaving that keeps its words.
+    await view.getByRole("button", { name: "New thread" }).click();
+    await expect(box).toBeFocused();
+    await page.keyboard.type("half a thought");
+    await view.locator(".lf-fleet-title").click();
+    await expect(names).toHaveText([
+      "did it merge?",
+      "what holds the poles?",
+      "which bracket fits?",
+    ]);
+    await expect(view.getByRole("button", { name: "did it merge?" })).toBeFocused();
+    await page.keyboard.press("End");
     await page.keyboard.press("Enter");
-    await expect(head).toHaveText("did it merge?");
-    await page.keyboard.press("Escape");
-    await sending(page, "resolve by key in thread", () => page.keyboard.press("r"));
-    await expect(names).toHaveText(["Main", "which bracket fits?"]);
+    await expect(title).toHaveText("which bracket fits?");
+    await expect(names).toHaveCount(0);
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", "");
+    await page.goBack();
+    await expect(title).toHaveText("New thread");
+    await expect(box).toHaveJSProperty("value", "half a thought");
+    await page.goBack();
+    await expect(title).toHaveText("what holds the poles?");
 
-    // Sending from the box under the list appends to Main (`FollowSend`).
-    await writeField(box, "and how much?");
-    await sending(page, "follow-up on Main", () => page.keyboard.press("Enter"));
-    await expect(head).toHaveText("Main");
-    const events = await served.readEvents();
-    const main = events.find(
-      (event) =>
-        (event["anchor"] as { item?: string } | undefined)?.item === "chat:main",
-    );
-    expect(events.at(-1)?.["parent"]).toBe(main?.id);
+    // A goal picked out beside it takes the key for a comment of its own.
+    await goal(SQUIRRELS.title).getByText(SQUIRRELS.says).click();
+    await page.keyboard.press("c");
+    await expect(box).not.toBeFocused();
+    await page.keyboard.insertText("which three are left?");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    await expect(title).toHaveText("which three are left?");
+    await expect(view.locator(".lf-fleet-about")).toHaveText(SQUIRRELS.title);
   });
 
-  test("a long thread opens at what is new, or where the user left it", async ({
+  test("Resolve leaves the user in the thread, and the page then opens on a new one", async ({
     page,
     serve,
   }) => {
     const served = await serveGoals(serve);
-    await askEarlier(served, ["how did it go?", "did it merge?"]);
-    const long = "Every pole on the north side held through the night. ".repeat(20);
-    for (const n of [1, 2, 3]) {
-      await appendAgentReply(served, "asked-0", `Day ${n}. ${long}`);
-      if (n === 1)
-        await served.appendEvent({
-          kind: "reply",
-          author: "user",
-          parent: "asked-0",
-          revision: 1,
-          text: "and then?",
-        });
-    }
+    await askEarlier(served, ["did it merge?", "which bracket fits?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, said, talk, back } = summaryOf(page);
-    const log = view.locator(".lf-fleet-log");
+    const { view, title, open } = summaryOf(page);
+    const press = (name: string) => view.getByRole("button", { name, exact: true });
+    await open("did it merge?");
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(title).toHaveText("did it merge?");
+
+    await sending(page, "the resolve", () => press("Resolve").dblclick());
+    await expect(title).toHaveText("did it merge?");
+    await sending(page, "the reopening", () => press("Reopen").click());
+    await view.locator(".lf-msg").click();
+    await sending(page, "the key", () => page.keyboard.press("r"));
+    await expect(press("Reopen")).toBeVisible();
+    await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+    await sending(page, "the last resolve", () => press("Resolve").click());
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(title).toHaveText("New thread");
+  });
+
+  test("a long thread opens at what is new", async ({ page, serve }) => {
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["how did it go?"]);
+    const long = "Every pole on the north side held through the night. ".repeat(20);
+    const report = (day: number) =>
+      appendAgentReply(served, "asked-0", `Day ${day}. ${long}`);
+    await report(1);
+    await served.appendEvent({
+      kind: "reply",
+      author: "user",
+      parent: "asked-0",
+      revision: 1,
+      text: "and then?",
+    });
+    await report(2);
+    await report(3);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, said, open, goal, box } = summaryOf(page);
     const under = async (words: string) => {
-      const [top, first] = [await log.boundingBox(), await said(words).boundingBox()];
-      return first!.y - top!.y;
+      const log = await view.locator(".lf-fleet-log").boundingBox();
+      return (await said(words).boundingBox())!.y - log!.y;
     };
-    await talk("how did it go?").click();
+    await open("how did it go?");
     await expect.poll(() => under("Day 2.")).toBeLessThan(24);
     expect(await under("Day 2.")).toBeGreaterThanOrEqual(0);
-
-    // Read to its end, it opens there, and left higher up it opens where it stood.
-    for (const day of ["Day 2.", "Day 3."]) {
-      await said(day).evaluate((node) => node.scrollIntoView({ block: "center" }));
-      await expect(said(day)).not.toContainClass("lf-unread");
-    }
-    await said("Day 1.").evaluate((node) => node.scrollIntoView({ block: "center" }));
-    const stood = await under("Day 1.");
-    await back.click();
-    await talk("did it merge?").click();
-    await expect(said("did it merge?")).toBeVisible();
-    await back.click();
-    await talk("how did it go?").click();
-    await expect.poll(() => under("Day 1.")).toBeCloseTo(stood, 0);
     await view.getByRole("button", { name: "Go to the latest message" }).click();
-    await expect(
-      said("Day 3.").getByText("through the night.").last(),
-    ).toBeInViewport();
-    await expect(summaryOf(page).reply).toBeFocused();
+    await expect(said("Day 3.")).not.toContainClass("lf-unread");
+    await expect(box).toBeFocused();
+
+    // So does one the user comes back to from a page, with no step taken to the thread.
+    await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+    await expect(view).toHaveCount(0);
+    await report(4);
+    await report(5);
+    const summary = page.getByRole("button", { name: /^Summary/ });
+    await expect(summary.getByLabel("1 thread for you")).toBeVisible();
+    await summary.click();
+    await expect(said("Day 5.")).toHaveCount(1);
+    await expect.poll(() => under("Day 4.")).toBeLessThan(24);
+    expect(await under("Day 4.")).toBeGreaterThanOrEqual(0);
   });
 
   test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({
@@ -1291,7 +1318,7 @@ test.describe("the summary", () => {
     await appendAgentReply(served, "asked-0", "Yes, at noon.");
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, talk } = summaryOf(page);
+    const { view, box, open } = summaryOf(page);
     /** The ground `field` is written on, held by whichever box round it paints one. */
     const ground = (field: Locator) =>
       field.evaluate((node) => {
@@ -1301,7 +1328,7 @@ test.describe("the summary", () => {
         return getComputedStyle(at).backgroundColor;
       });
     const chat = await ground(box);
-    await talk("did it merge?").click();
+    await open("did it merge?");
     const reply = await ground(textField(view, { name: "Reply", exact: true }));
     await page.getByRole("button", { name: "New session" }).click();
     const dialog = page.getByRole("dialog", { name: "New session" });
@@ -1340,8 +1367,8 @@ test.describe("the summary", () => {
       for (const n of [1, 2, 3, 4, 5, 6])
         await appendAgentReply(served, "asked-0", `Day ${n}. ${long}`);
       await openPage(page, withPage(served.url, "summary"));
-      const { said, talk } = summaryOf(page);
-      await talk("how did it go?").click();
+      const { said, open } = summaryOf(page);
+      await open("how did it go?");
       await expect(said("Day 1.")).toBeInViewport();
       await page
         .locator(".lf-fleet-log")
@@ -1417,8 +1444,8 @@ test.describe("the summary", () => {
     await askEarlier(served, ["is the sweep on?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, said, goal, talk, head } = summaryOf(page);
-    await talk("is the sweep on?").click();
+    const { view, said, goal, open, title } = summaryOf(page);
+    await open("is the sweep on?");
     await expect(said("is the sweep on?")).toBeVisible();
 
     await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
@@ -1432,7 +1459,7 @@ test.describe("the summary", () => {
     // The summary opens again on the thread the user left it on.
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Summary" }).click();
-    await expect(head).toHaveText("is the sweep on?");
+    await expect(title).toHaveText("is the sweep on?");
     await expect(said("is the sweep on?")).toBeVisible();
   });
 });

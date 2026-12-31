@@ -151,15 +151,29 @@ export const ChatNews = UiAtom.share(
 
 const later = (a: string | null, b: string | null) =>
   Date.parse(b ?? "") - Date.parse(a ?? "") || 0;
-/** The keys of the menu's rows, in its order (the header). */
-const inOrder = ({ threads }: Reading) => {
-  const rank = ({ settled, waits, unread }: Thread) =>
-    settled ? 3 : waits ? 0 : unread ? 1 : 2;
-  return threads
-    .toSorted(
-      (a, b) => rank(a) - rank(b) || later(a.settled ?? a.at, b.settled ?? b.at),
-    )
-    .map(({ key }) => key);
+// The menu's rows by their threads' keys, those over the heading of the resolved ones and
+// those under it.
+const Menu = Schema.Struct({
+  open: Schema.Array(Schema.String),
+  settled: Schema.Array(Schema.String),
+});
+type Menu = typeof Menu.Type;
+const keysOf = (threads: readonly Thread[]) => threads.map(({ key }) => key);
+/** The menu's rows in its order (the header). */
+const inOrder = ({ threads }: Reading): Menu => {
+  const rank = ({ waits, unread }: Thread) => (waits ? 0 : unread ? 1 : 2);
+  return {
+    open: keysOf(
+      threads
+        .filter(({ settled }) => !settled)
+        .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at)),
+    ),
+    settled: keysOf(
+      threads
+        .filter(({ settled }) => settled)
+        .sort((a, b) => later(a.settled, b.settled)),
+    ),
+  };
 };
 
 // Where picking a thread puts the user in it.
@@ -280,7 +294,7 @@ export const Messages = Html.component({
     // Whether the box has sent the thread Leaf is about to open.
     sent: Schema.Boolean,
     // The menu's rows, in the order they had as it opened, or null while it is shut.
-    menu: Schema.NullOr(Schema.Array(Schema.String)),
+    menu: Schema.NullOr(Menu),
     ready: Schema.Number,
     release: Schema.Number,
   }),
@@ -331,15 +345,16 @@ export const Messages = Html.component({
       // chat shows each as it comes.
       const release = model.release + 1;
       if (model.shown === null) return $.evolve({ opened, release });
+      // One the user took back, or the server refused, leaves its words in the box.
+      const stands = threadAt(reading, model.shown);
       const back =
+        stands &&
         model.shown === model.opened &&
         opened === null &&
         !$.props.hidden &&
         !model.done;
-      const to = back ? model.rest : model.shown;
-      const thread = threadAt(reading, to);
-      // One the user took back, or the server refused, leaves its words in the box.
-      const shown = thread ? to : NEW;
+      const thread = back ? threadAt(reading, model.rest) : stands;
+      const shown = thread?.key ?? NEW;
       const now = stateOf(thread);
       const step = $.evolve({
         shown,
@@ -377,8 +392,8 @@ export const Messages = Html.component({
         .run(ScrollIntoView.make({ ...on, block: "nearest" }));
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
-    Picked: ($, pick) => $.run(LeaveMenu.make(pick)),
-    Left: ($, pick) => $.run(OpenThread.make(pick)),
+    Picked: ($, { thread, part }) => $.run(LeaveMenu.make({ thread, part })),
+    Left: ($, { thread, part }) => $.run(OpenThread.make({ thread, part })),
     WantedLatest: ($, { writes }) => {
       const step = $.run(ToLatest.make({}));
       return writes ? step.run(FocusBox.make({ lost: false })) : step;
@@ -440,8 +455,14 @@ export const Messages = Html.component({
             line ? h.span.class("lf-fleet-thread-line").children(line) : null,
           ),
       );
-    const rows = menuRows(reading, model.menu);
-    const settled = rows.filter((thread) => thread.settled);
+    const drawn = (keys: readonly string[]) =>
+      keys.flatMap((key) => threadAt(reading, key) ?? []).map(row);
+    const listed = model.menu && {
+      ...model.menu,
+      joined: keysOf(reading.threads).filter(
+        (key) => !model.menu?.open.includes(key) && !model.menu?.settled.includes(key),
+      ),
+    };
     const threads = withKeys(
       h,
       {
@@ -461,17 +482,20 @@ export const Messages = Html.component({
           .attr("aria-label", "Threads")
           .on("toggle", ({ open }) => Message.Toggled({ open }))
           .children(
-            rows.length > settled.length
+            listed
               ? h.ul
                   .key("open")
                   .class("lf-rows")
-                  .children(rows.filter((thread) => !thread.settled).map(row))
+                  .children(drawn([...listed.open, ...listed.joined]))
               : null,
-            settled.length
-              ? h.h3.key("resolved").class("lf-rows-head").children("Resolved")
-              : null,
-            settled.length
-              ? h.ul.key("settled").class("lf-rows").children(settled.map(row))
+            listed?.settled.length
+              ? [
+                  h.h3.key("resolved").class("lf-rows-head").children("Resolved"),
+                  h.ul
+                    .key("settled")
+                    .class("lf-rows")
+                    .children(drawn(listed.settled)),
+                ]
               : null,
           ),
     );
@@ -626,10 +650,3 @@ const stateOf = (thread: Thread | undefined) => ({
 });
 const threadAt = ({ threads }: Reading, shown: string | null) =>
   threads.find(({ key }) => key === shown);
-/** The menu's rows while it stands open, in the order it took as it opened. */
-function menuRows(reading: Reading, menu: readonly string[] | null) {
-  if (menu === null) return [];
-  const { threads } = reading;
-  const joined = threads.map(({ key }) => key).filter((key) => !menu.includes(key));
-  return [...menu, ...joined].flatMap((key) => threadAt(reading, key) ?? []);
-}

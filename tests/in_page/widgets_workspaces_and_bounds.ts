@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/widgets/workspaces-and-bounds.spec.ts does inside the page. */
 import { watchScrollEnds } from "/runtime/check-api.js";
-import { scrollerFor } from "/runtime/widget-api.js";
+import { scrollerFor } from "/runtime/leaf.js";
 import { shownBandTop, shownTop } from "./shown_geometry.js";
 
 /** Scroll `target`'s reading box to its end and measure it against the panel's row,

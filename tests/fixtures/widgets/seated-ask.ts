@@ -6,8 +6,10 @@ import {
   renderSource,
   RecordAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
+  ComposeThread,
+  ThreadCards,
+  readThreads,
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 
 type Seated = { commentable: boolean; writing: boolean };

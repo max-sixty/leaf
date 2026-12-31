@@ -5,7 +5,7 @@
  * `{ type: "leaf-embed", kind: "focus", target, expanded, land }` directive with zero
  * reload, while the next 1–2 live neighbor pages warm in the background. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
-import { Focus } from "/runtime/effect-widget.js";
+import { Focus } from "/runtime/leaf.js";
 import { createEmbedStagePool } from "/runtime/lib/embed-stage.js";
 
 const PrefetchEntrySchema = Schema.Struct({

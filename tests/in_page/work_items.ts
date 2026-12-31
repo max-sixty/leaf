@@ -1,6 +1,6 @@
 /* The questions on the user as the page's reading holds them
    (records/work/place.ts, `readWork`), in the terms a test asserts on. */
-import { readAtom, readWork } from "/runtime/widget-api.js";
+import { readAtom, readWork } from "/runtime/leaf.js";
 
 type Item = ReturnType<typeof readWork>["all"][number];
 

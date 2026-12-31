@@ -13,13 +13,15 @@
  * the task while its thread is open. The Comment control gives way to the box while Leaf
  * seats the comment box in this row (`readThreads(get, id).composing?.seated`). */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
+  ComposeThread,
+  ThreadCards,
+  readThreads,
   renderHost,
   renderSource,
   sourceText,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { actionPress } from "/runtime/lib/controls.js";
 
 const EMPTY_THREADS = Object.freeze({ commentable: false, writing: false });
@@ -43,7 +45,7 @@ const Message = UiSchema.TaggedEnum({
   PressedComment: {},
 });
 
-/** @param {readonly (string | import("/runtime/effect-widget.js").SourceElement)[] | undefined} children */
+/** @param {readonly (string | import("/runtime/leaf.js").SourceElement)[] | undefined} children */
 const taskTitle = (children) => {
   const heading = (children ?? []).find(
     (child) => typeof child !== "string" && child.tag === "strong",

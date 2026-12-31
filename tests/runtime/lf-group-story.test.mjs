@@ -3,7 +3,7 @@ import test from "node:test";
 import { Locator, Scene } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { ThreadMark } from "/runtime/threads.js";
+import { ThreadMark } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Group } from "../../packages/default/widgets/lf-group.js";
 

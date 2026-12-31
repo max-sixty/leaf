@@ -8,7 +8,7 @@ import { Locator, Story, TestHost } from "effect/ui/testing";
 import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { LivePages, RecordAction } from "/runtime/effect-widget.js";
+import { LivePages, RecordAction } from "/runtime/leaf.js";
 import { receiveLivePages } from "/runtime/host/live-pages.js";
 import {
   flattenLiveDecisions,

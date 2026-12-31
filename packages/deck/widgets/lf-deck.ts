@@ -68,15 +68,6 @@ import {
   type WidgetKeys,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
-import {
-  renderInline,
-  inlineText,
-  joinInline,
-  type Inline,
-} from "/runtime/lib/inline.js";
-import {
   nameOf,
   onUserInput,
   placeOf,
@@ -84,7 +75,14 @@ import {
   readWork,
   retainUserIntent,
   sourceById,
-} from "/runtime/widget-api.js";
+} from "/runtime/leaf.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
+import {
+  renderInline,
+  inlineText,
+  joinInline,
+  type Inline,
+} from "/runtime/lib/inline.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
 import { under } from "/runtime/lib/composed-tree.js";

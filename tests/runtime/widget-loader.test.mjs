@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { widgetProps } from "/runtime/effect-widget.js";
+import { widgetProps } from "/runtime/leaf.js";
 import { adoptWidgetModule } from "/runtime/records/widget-loader.js";
 import { registry } from "/runtime/state/registry.js";
 import { widgetMetaAtom } from "/runtime/state/widget-output.js";

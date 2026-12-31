@@ -72,7 +72,7 @@ export function offerAttributes(
   };
 }
 // A worded press's marks as attributes, for a button a view builds itself, such as an
-// Effect UI component's (runtime/effect-widget.js), with the words left to the view. A
+// Effect UI component's (`/runtime/leaf.js`), with the words left to the view. A
 // symbol or a mark draws its symbol, so a view builds it with `actionPress`.
 export function buttonAttributes(role: LeafActionRole, cls?: string) {
   if (role === "symbol" || role === "mark")

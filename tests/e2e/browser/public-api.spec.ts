@@ -41,7 +41,7 @@ test("a package reads the public API and nothing behind it", async ({
     const problem = await page.evaluate(async () => {
       const module = new Blob(
         [
-          `import { setRuntimeRootStyle } from ${JSON.stringify(new URL("/runtime/widget-api.js", location.href).href)};`,
+          `import { setRuntimeRootStyle } from ${JSON.stringify(new URL("/runtime/leaf.js", location.href).href)};`,
         ],
         { type: "text/javascript" },
       );

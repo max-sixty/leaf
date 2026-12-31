@@ -2,12 +2,12 @@
 # quoted example inside `<lf-sample>` exercises three Leaf widget primitives together:
 # recorded `verbs` + `RecordAction` (surviving reload and Undo), `widgetProps.readonly`
 # inertness inside quoted exhibits, and `ThreadCards`/`ComposeThread` from
-# `/runtime/threads.js`. Deterministic graders check widget form, canonical package
+# `/runtime/leaf.js`. Deterministic graders check widget form, canonical package
 # lint cleanliness, draw failures, and live browser behavior on both live and exhibited
 # instances.
 description: widget-review-surface-package
 metadata:
-  purpose: A stateful review widget in a local package records decisions with reload and Undo, stays inert inside quoted <lf-sample> exhibits via widgetProps.readonly, and seats per-item threads via /runtime/threads.js.
+  purpose: A stateful review widget in a local package records decisions with reload and Undo, stays inert inside quoted <lf-sample> exhibits via widgetProps.readonly, and seats per-item threads via /runtime/leaf.js.
   authoring: true
   tags:
     - packages

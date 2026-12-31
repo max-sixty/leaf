@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
-import { Navigate } from "/runtime/effect-widget.js";
+import { Navigate } from "/runtime/leaf.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { PageNavigation } from "/runtime/records/app-services.js";
 import { acceptData } from "/runtime/host/data.js";

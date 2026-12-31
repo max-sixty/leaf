@@ -6,7 +6,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { label } from "./helper-label.js";
 
 const View = Html.component({

@@ -29,7 +29,7 @@ import {
   type SourceElement,
   type SourceNode,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { contents, objectRef, strictRef } from "/runtime/lib/effect-helpers.js";

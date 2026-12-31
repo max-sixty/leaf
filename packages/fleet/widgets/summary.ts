@@ -28,12 +28,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  Announce,
-  AnswerQuestion,
-  asReadingRegion,
-  itemMarks,
-} from "/runtime/effect-widget.js";
+import { Announce, AnswerQuestion, asReadingRegion, itemMarks } from "/runtime/leaf.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus, listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";

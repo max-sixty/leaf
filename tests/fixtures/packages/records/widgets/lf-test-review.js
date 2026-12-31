@@ -11,8 +11,8 @@ import {
   renderHost,
   InputReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ThreadCards } from "/runtime/threads.js";
+  ThreadCards,
+} from "/runtime/leaf.js";
 
 // Shows the first case once the shown one leaves the run.
 const ShowTarget = Mount.makeStream(

@@ -28,7 +28,7 @@ provideDocumentLayer(
 );
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { FetchFromConnection, Generate, ReadFile, SaveFile } =
-  await import("/runtime/effect-widget.js");
+  await import("/runtime/leaf.js");
 const { leafServices } = await import("/runtime/host/leaf-services.js");
 const { LayerRefused } = await import("/runtime/transport/server-client.js");
 /** @param {any} command */

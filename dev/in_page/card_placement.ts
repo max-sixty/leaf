@@ -8,8 +8,7 @@ import {
   floatingSelections,
 } from "/runtime/annotations/annotation-overlay/check-api.js";
 import { resolveAnchor } from "/runtime/check-api.js";
-import { readThreads } from "/runtime/threads.js";
-import { readAtom } from "/runtime/widget-api.js";
+import { readThreads, readAtom } from "/runtime/leaf.js";
 import { quoteRange } from "./quotes.js";
 
 type Box = { left: number; top: number; right: number; bottom: number };

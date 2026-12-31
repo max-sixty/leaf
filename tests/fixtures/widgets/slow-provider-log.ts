@@ -7,7 +7,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 /** The promise the page's script resolves to build the provider. */
 const built = (): Promise<unknown> => {

@@ -1,5 +1,5 @@
 /* A widget draws its result, reveals the end, and reads where it stands. */
-import { scrollIntoView } from "/runtime/effect-widget.js";
+import { scrollIntoView } from "/runtime/leaf.js";
 
 /** Grow the result on the next click, on a page that prefers smooth scrolling. */
 export function revealOnPress(press: HTMLElement): void {

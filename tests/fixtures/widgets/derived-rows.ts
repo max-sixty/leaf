@@ -14,7 +14,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });

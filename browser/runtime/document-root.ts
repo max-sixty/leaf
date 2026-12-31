@@ -643,7 +643,7 @@ type RootRequirements = Exclude<
  *  the root draws: what the authored nodes it draws ask, the seats among them, as a seat
  *  holds seats (`AuthoredRequirements`), and the shared state the tree's providers host.
  *  Effect UI closes a Feature's requirements where its Layer is built and runs its
- *  implementation with the tree's services as well (effect-widget.js,
+ *  implementation with the tree's services as well (`/runtime/leaf.js`,
  *  `WidgetRequirements`), so these resolve as the implementation draws. Any other
  *  service the application's Layers need, they provide one another as they build. */
 type TreeProvided = AuthoredRequirements | Component.Shared.Any;

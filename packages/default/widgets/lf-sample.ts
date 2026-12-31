@@ -45,13 +45,11 @@ import {
   ShownFocus,
   type SourceElement,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import {
   growthIsSeen,
   mountSampleEffect,
   onLocationChange,
   whenNear,
-} from "/runtime/widget-api.js";
+} from "/runtime/leaf.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";

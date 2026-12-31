@@ -5,10 +5,10 @@ import {
   RecordAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 
-/** @typedef {import("/runtime/effect-widget.js").WidgetKeys} WidgetKeys */
+/** @typedef {import("/runtime/leaf.js").WidgetKeys} WidgetKeys */
 
 const Outcome = Schema.Literals(["pass", "fail"]);
 const Message = UiSchema.TaggedEnum({

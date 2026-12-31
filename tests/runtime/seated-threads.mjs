@@ -3,8 +3,7 @@
 // draws it (`mountCard`); and the threads the server's reading holds about it.
 import assert from "node:assert/strict";
 import { Atom, Html, Layer, Schema } from "/vendor/effect-ui.js";
-import { renderHost, widgetProps } from "/runtime/effect-widget.js";
-import { ThreadCards } from "/runtime/threads.js";
+import { renderHost, widgetProps, ThreadCards } from "/runtime/leaf.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { ThreadActions } from "/runtime/records/thread/actions.js";

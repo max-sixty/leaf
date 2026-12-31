@@ -22,7 +22,7 @@ import {
   type SourceElement,
   viewsOf,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Selected: { id: Schema.String },

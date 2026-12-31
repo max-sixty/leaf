@@ -974,7 +974,7 @@ test("deferred document-entry work rejects after root close without creating an 
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
   const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
   const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
-  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  const { mountSample: publicMountSample } = await import("/runtime/leaf.js");
   let closeA = () => Promise.resolve();
   let closeB = () => Promise.resolve();
   t.after(async () => {
@@ -1306,7 +1306,7 @@ test("suspending A's mountEnv, interrupting A, mounting B, and releasing A leave
 
 test("closing-in-progress root entry rejects overlapping mountSample before registering the frame", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
-  const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+  const { mountSample: publicMountSample } = await import("/runtime/leaf.js");
   const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
   let closeA = () => Promise.resolve();
   const releaseFinalizer = Promise.withResolvers();

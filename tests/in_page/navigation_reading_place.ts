@@ -19,8 +19,7 @@ import {
   seenRect,
   shownBox,
 } from "/runtime/check-api.js";
-import { scrollIntoView } from "/runtime/effect-widget.js";
-import { shownWindow } from "/runtime/widget-api.js";
+import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
 import { landOn, band as pageBand } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;

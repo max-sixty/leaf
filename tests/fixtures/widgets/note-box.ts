@@ -15,7 +15,7 @@ import {
   renderHost,
   RecordAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const NoteBox = Mount.make(
   "test/NoteBox",

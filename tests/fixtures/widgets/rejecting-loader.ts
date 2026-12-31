@@ -2,11 +2,7 @@
  * fails out of the user's sight, which a check of what a page authored reports by the
  * line that threw. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 async function load(): Promise<void> {
   await null;

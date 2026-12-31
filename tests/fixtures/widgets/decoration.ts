@@ -1,11 +1,7 @@
 /* A widget whose own code writes generated markup into the page: a caption and a
  * graphic with an id of its own, each marked `data-lf-gen`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const FillDecoration = Mount.make(
   "test/DecorationFill",

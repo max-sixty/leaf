@@ -7405,7 +7405,7 @@ flowchart LR
                 </p>
                 <lf-code id="verdict-module">
                   <pre><code class="language-js">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { renderHost, RecordAction, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, RecordAction, widgetProps } from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
@@ -7471,7 +7471,7 @@ export default Verdict;
                   <lf-note at="2"
                     ><code>renderHost</code> and <code>widgetProps</code> are Leaf’s,
                     and so is <code>RecordAction</code>, one of the Commands Leaf’s
-                    services carry out. <code>effect-widget.js</code> exports all
+                    services carry out. <code>/runtime/leaf.js</code> exports all
                     three.</lf-note
                   >
                   <lf-note at="3"

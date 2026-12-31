@@ -36,7 +36,7 @@ const traced = new Set([
   OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",
-  "runtime/widget-api.js",
+  "runtime/leaf.js",
   "runtime/check-api.js",
 ]);
 // Every other entry of the kernel's, such as the library's modules. A stub stands for
@@ -77,7 +77,7 @@ test("the kernel preserves native packages and shared state", async () => {
       'export { state } from "./runtime/state.js"; export const annotations = () => import("./runtime/annotations/annotation-overlay/index.js"); export const widget = () => import("/widgets/custom.js");',
     "runtime/state.js": "export const state = { clicks: 0, annotations: false };",
     "runtime/vendor-bridge.js": 'export { state } from "./state.js";',
-    "runtime/widget-api.js": 'export { state } from "./state.js";',
+    "runtime/leaf.js": 'export { state } from "./state.js";',
     "runtime/check-api.js": 'export { state } from "./state.js";',
     "runtime/annotations/annotation-overlay/check-api.js":
       'export { state } from "../../state.js";',
@@ -90,8 +90,7 @@ test("the kernel preserves native packages and shared state", async () => {
     "runtime/state/kernel-facts.js":
       'import kernel from "../kernel-registry.json" with { type: "json" }; export const PROTOCOL = kernel.$events.protocol;',
     "runtime/bootstrap.js": "(() => { window.boot = true; })();",
-    "widgets/custom.js":
-      'import { state } from "/runtime/widget-api.js"; state.clicks += 1;',
+    "widgets/custom.js": 'import { state } from "/runtime/leaf.js"; state.clicks += 1;',
     "vendor/example.js": 'export { state } from "/runtime/vendor-bridge.js";',
     "vendor/effect-ui.js": "export const render = (strings) => strings.join('');\n",
     "runtime/records/framework.js":
@@ -116,7 +115,7 @@ test("the kernel preserves native packages and shared state", async () => {
     await writeFile(join(output, "package.json"), '{"type":"module"}');
 
     const leaf = await import(join(output, "leaf.js"));
-    const api = await import(join(output, "runtime/widget-api.js"));
+    const api = await import(join(output, "runtime/leaf.js"));
     const checks = await import(join(output, "runtime/check-api.js"));
     const overlayChecks = await import(
       join(output, "runtime/annotations/annotation-overlay/check-api.js")
@@ -151,10 +150,10 @@ test("the kernel preserves native packages and shared state", async () => {
         "runtime/bundle.js",
         "runtime/check-api.js",
         "runtime/exports.js",
+        "runtime/leaf.js",
         "runtime/records/media.js",
         "runtime/transport/server-client.js",
         "runtime/vendor-bridge.js",
-        "runtime/widget-api.js",
       ],
     );
     assert.deepEqual(Object.keys(record.inputs).sort(), Object.keys(sources).sort());
@@ -164,13 +163,13 @@ test("the kernel preserves native packages and shared state", async () => {
       "runtime/annotations/annotation-overlay/index.js",
       "runtime/check-api.js",
       "runtime/kernel-registry.json",
+      "runtime/leaf.js",
       "runtime/records/framework.js",
       "runtime/records/framework/render.js",
       "runtime/records/media.js",
       "runtime/state.js",
       "runtime/transport/server-client.js",
       "runtime/vendor-bridge.js",
-      "runtime/widget-api.js",
     ]);
     assert.match(kernel.get("leaf.js")!.toString(), /import\("\/widgets\/custom.js"\)/);
     const javascript = [...kernel]
@@ -201,7 +200,7 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
       'import { langs } from "./shared/syntax-languages.js";\nexport interface SharedState { clicks: number; annotations: boolean; langs: Record<string, unknown> }\nexport const state: SharedState = { clicks: 0, annotations: false, langs };\n',
     "runtime/shared/syntax-languages.js": "export const langs = {};\n",
     "runtime/vendor-bridge.ts": 'export { state } from "./state.js";\n',
-    "runtime/widget-api.ts": 'export { state } from "./state.js";\n',
+    "runtime/leaf.ts": 'export { state } from "./state.js";\n',
     "runtime/check-api.ts": 'export { state } from "./state.js";\n',
     "runtime/annotations/annotation-overlay/check-api.ts":
       'export { state } from "../../state.js";\n',
@@ -217,7 +216,7 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
       "((w: Record<string, unknown>) => { w.boot = true; })(globalThis as Record<string, unknown>);\n",
     "runtime/ambient.d.ts": "export declare const ambient: number;\n",
     "widgets/custom.ts":
-      'import type { SharedState } from "/runtime/state.js";\nimport { state } from "/runtime/widget-api.js";\nconst current: SharedState = state;\ncurrent.clicks += 1;\n',
+      'import type { SharedState } from "/runtime/state.js";\nimport { state } from "/runtime/leaf.js";\nconst current: SharedState = state;\ncurrent.clicks += 1;\n',
     "vendor/example.js": 'export { state } from "/runtime/vendor-bridge.js";\n',
     "vendor/effect-ui.js": "export const render = (strings) => strings.join('');\n",
     "runtime/records/framework.ts":
@@ -278,6 +277,7 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
       "runtime/annotations/annotation-overlay/index.js",
       "runtime/check-api.js",
       "runtime/kernel-registry.json",
+      "runtime/leaf.js",
       "runtime/records/framework.js",
       "runtime/records/framework/render.js",
       "runtime/records/media.js",
@@ -285,7 +285,6 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
       "runtime/state.js",
       "runtime/transport/server-client.js",
       "runtime/vendor-bridge.js",
-      "runtime/widget-api.js",
     ]);
 
     // ServingRuntime accepts the `.ts`-built kernel while untouched, and invalidates it
@@ -323,7 +322,7 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
     await vendor(layer, kernel, output);
     await writeFile(join(output, "package.json"), '{"type":"module"}');
     const leaf = await import(join(output, "leaf.js"));
-    const api = await import(join(output, "runtime/widget-api.js"));
+    const api = await import(join(output, "runtime/leaf.js"));
     const checks = await import(join(output, "runtime/check-api.js"));
     const bridge = await import(join(output, "runtime/vendor-bridge.js"));
     const annotations = await leaf.annotations();

@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { Tell } from "/runtime/effect-widget.js";
+import { Tell, ThreadMark } from "/runtime/leaf.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
-import { ThreadMark } from "/runtime/threads.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   choicesOf,

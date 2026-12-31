@@ -118,9 +118,7 @@ function createExternalPackageFixture() {
       ...runtimeImports,
       'import { Command, Component, Context, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";',
       'import { computePosition, flip, offset } from "/vendor/floating-ui.esm.js";',
-      'import { renderHost, RecordAction, scrollIntoView, type WidgetComponent, widgetProps, type WidgetState } from "/runtime/effect-widget.js";',
-      'import { leafEditorView, readAtom, readWork, Work } from "/runtime/widget-api.js";',
-      'import { readThreads, ThreadCards, Threads } from "/runtime/threads.js";',
+      'import { leafEditorView, readAtom, readThreads, readWork, RecordAction, renderHost, scrollIntoView, ThreadCards, Threads, type WidgetComponent, widgetProps, type WidgetState, Work } from "/runtime/leaf.js";',
       'import { buttonAttributes } from "/runtime/lib/controls.js";',
       'import { syntax } from "/runtime/lib/syntax-tokens.js";',
       'import { formatCount } from "./helper.js";',
@@ -318,9 +316,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
       path.join(pkgDir, "widgets/lf-existing.ts"),
       [
         'import { offset } from "/vendor/floating-ui.esm.js";',
-        'import { renderHost } from "/runtime/effect-widget.js";',
-        'import { ThreadCards } from "/runtime/threads.js";',
-        'import { readWork } from "/runtime/widget-api.js";',
+        'import { readWork, renderHost, ThreadCards } from "/runtime/leaf.js";',
         'import { buttonAttributes } from "/runtime/lib/controls.js";',
         "export const used = [offset, renderHost, ThreadCards, readWork, buttonAttributes];",
         "",
@@ -328,7 +324,7 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
     );
     const probePath = path.join(pkgDir, "widgets/lf-autoimport-probe.ts");
     const probeSource = [
-      'import { renderHost } from "/runtime/effect-widget.js";',
+      'import { renderHost } from "/runtime/leaf.js";',
       "export const probe = [renderHost, actionPress, readThreads, ThreadPart, computePosition];",
       "",
     ].join("\n");
@@ -373,8 +369,8 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
       };
 
       await checkAutoImport("actionPress", "/runtime/lib/controls.js");
-      await checkAutoImport("readThreads", "/runtime/threads.js");
-      await checkAutoImport("ThreadPart", "/runtime/threads.js");
+      await checkAutoImport("readThreads", "/runtime/leaf.js");
+      await checkAutoImport("ThreadPart", "/runtime/leaf.js");
       await checkAutoImport("computePosition", "/vendor/floating-ui.esm.js");
     } finally {
       await api.close();

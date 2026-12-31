@@ -1,7 +1,7 @@
 // The narrow composition of the same merge frame. History runs down two lanes,
 // followed by worktrees and the terminal. The same transform serves commits,
 // edges and refs, and the history height stays fixed throughout a run.
-import { asReadingRegion } from "/runtime/effect-widget.js";
+import { asReadingRegion } from "/runtime/leaf.js";
 import { FEAT_Y, GRAPH_X, MAIN_Y, STEP_X } from "./film.js";
 
 import {

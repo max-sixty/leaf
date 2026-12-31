@@ -8,7 +8,7 @@ import test from "node:test";
 import diffRegistry from "../../packages/diff/registry.json" with { type: "json" };
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Navigate } from "/runtime/effect-widget.js";
+import { Announce, Navigate } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";

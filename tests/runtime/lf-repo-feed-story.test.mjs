@@ -12,7 +12,7 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { OpenThread, ThreadAction } from "/runtime/threads.js";
+import { OpenThread, ThreadAction } from "/runtime/leaf.js";
 import RepoFeedWidget, {
   CollectStories,
   DatumThreads,

@@ -52,7 +52,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
           html,
           files: {
             "page/app.js":
-              'import { value } from "./nested/value.js"; import "/runtime/widget-api.js"; ' +
+              'import { value } from "./nested/value.js"; import "/runtime/leaf.js"; ' +
               'import "/vendor/effect-ui.js"; window.result = value;',
             "page/nested/value.js": 'export { value } from "../value.js";',
             "page/value.js": "export const value = 1;",
@@ -84,7 +84,7 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
           ]) {
             assert.isTrue(artifact.resources.has(key), `missing ${key}`);
           }
-          assert.isFalse(artifact.resources.has("/runtime/widget-api.js"));
+          assert.isFalse(artifact.resources.has("/runtime/leaf.js"));
           assert.isFalse(artifact.resources.has("/vendor/effect-ui.js"));
           assert.strictEqual(
             artifact.resources.get("/page/image.svg")?.mime,

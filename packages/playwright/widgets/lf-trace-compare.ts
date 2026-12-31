@@ -22,7 +22,7 @@ import {
   type SourceNode,
   viewsOf,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { heldMember } from "/runtime/lib/held-member.js";

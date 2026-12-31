@@ -39,8 +39,10 @@ import {
   Kept,
   Leaf,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
+  OpenThread,
+  ThreadAction,
+  readThreads,
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 
@@ -78,7 +80,7 @@ const Reading = Schema.NullOr(Feed).pipe(Schema.overrideToEquivalence(byIdentity
 // The stories' reading, their value and where it came from: Leaf's of the bound
 // source, or the feed's own collection, which came from no source.
 const Stories = InputReading();
-/** @type {import("/runtime/effect-widget.js").InputReading<typeof Feed.Type>} */
+/** @type {import("/runtime/leaf.js").InputReading<typeof Feed.Type>} */
 const NO_STORIES = Object.freeze({ value: null, origin: null });
 const Filter = Schema.Literals(["distance", "topic"]);
 const Filters = { distance: Schema.String, topic: Schema.String };
@@ -813,7 +815,7 @@ const externalLink = (h, href) =>
 /** @param {FeedView} h
  *  @param {boolean} opened
  *  @param {string | undefined} age @param {boolean} exhibit
- *  @param {import("/runtime/effect-widget.js").DataOrigin | null} origin */
+ *  @param {import("/runtime/leaf.js").DataOrigin | null} origin */
 function card(h, item, opened, age, exhibit, origin) {
   const project = item.kind === "project";
   const repository = `https://github.com/${item.repo}`;

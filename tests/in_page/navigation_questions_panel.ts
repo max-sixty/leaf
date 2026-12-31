@@ -6,7 +6,7 @@ import {
   seenRect,
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { nameOf } from "/runtime/widget-api.js";
+import { nameOf } from "/runtime/leaf.js";
 
 const byId = (id: string) => {
   const element = document.getElementById(id);

@@ -65,7 +65,7 @@ describe("source/scripts (acorn)", () => {
 });
 
 describe("source/urls", () => {
-  const publicModules = new Set(["/runtime/widget-api.js"]);
+  const publicModules = new Set(["/runtime/leaf.js"]);
 
   it("resolves local URLs, skips external/data/fragments, and enforces module rules", () => {
     assert.deepStrictEqual(
@@ -105,10 +105,10 @@ describe("source/urls", () => {
     }
 
     assert.deepStrictEqual(
-      resolveDependency("/runtime/widget-api.js", "/page/a.js", publicModules, {
+      resolveDependency("/runtime/leaf.js", "/page/a.js", publicModules, {
         module: true,
       }),
-      Result.succeed("/runtime/widget-api.js"),
+      Result.succeed("/runtime/leaf.js"),
     );
     assert.deepStrictEqual(
       resolveDependency("/widgets/lf-tabs.js", "/page/a.js", publicModules, {

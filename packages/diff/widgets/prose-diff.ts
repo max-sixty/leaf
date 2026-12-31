@@ -25,8 +25,8 @@ import {
   sourceText,
   type SourceElement,
   type SourceNode,
-} from "/runtime/effect-widget.js";
-import { phrasing } from "/runtime/widget-api.js";
+  phrasing,
+} from "/runtime/leaf.js";
 import { hasFormulaClass, isFormula } from "/runtime/lib/formulas.js";
 import { escapeMarkup } from "/runtime/lib/markdown.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";

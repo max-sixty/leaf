@@ -21,8 +21,8 @@ import {
   Generate,
   Kept,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { highlightCode } from "/runtime/widget-api.js";
+  highlightCode,
+} from "/runtime/leaf.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
 import * as catalog from "../catalog.js";
 

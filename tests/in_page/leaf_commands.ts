@@ -1,8 +1,7 @@
 /* Leaf's Commands (host/leaf-services.ts), issued on the page's body as a widget's
    component issues them, one function for each thing a test asks of them. */
 import { leafServices } from "/runtime/check-api.js";
-import { Navigate } from "/runtime/effect-widget.js";
-import { ThreadAction } from "/runtime/threads.js";
+import { Navigate, ThreadAction } from "/runtime/leaf.js";
 import { Effect } from "/vendor/effect-ui.js";
 import type { Anchor } from "../../browser/types/domain.js";
 

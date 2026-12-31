@@ -20,8 +20,9 @@ import {
   UndoAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { OpenThread, Threads as PageThreads } from "/runtime/threads.js";
+  OpenThread,
+  Threads as PageThreads,
+} from "/runtime/leaf.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {

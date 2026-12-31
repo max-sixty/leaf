@@ -13,7 +13,7 @@ import "./boot.mjs";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { WalkStop } from "/runtime/effect-widget.js";
+import { WalkStop } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";

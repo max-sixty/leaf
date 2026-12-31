@@ -10,7 +10,7 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/leaf.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { shallowSigs } from "/runtime/records/projection/presentation.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";

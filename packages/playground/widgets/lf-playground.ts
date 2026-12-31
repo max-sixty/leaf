@@ -56,16 +56,14 @@ import {
   sourceText,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import {
   afterPresentation,
   authoredPage,
   drawnFrom,
   onPress,
   PresentCopy,
   says as wordsOf,
-} from "/runtime/widget-api.js";
+} from "/runtime/leaf.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import {
   contents,

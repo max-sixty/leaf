@@ -1261,7 +1261,7 @@ export const says = (el: Node, options: SaysOptions = {}) => saying(el, options)
 /** What an element says, preserving safe inline markup (`lib/inline.js`). */
 export const saysInline = (el: Node, options: SaysOptions = {}): Inline =>
   inlineOfSegments(textNodesUnder(el, "says", null, options.format, options), el);
-/** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
+/** What an element says, as a reader that takes `get` reads it (`/runtime/leaf.js`, `says`):
  * it follows the words the page draws there and the settlements, which take words off
  * the page (`followWords`). */
 export const saysWith = (get: AtomRead, el: Node, options: SaysOptions = {}) => {

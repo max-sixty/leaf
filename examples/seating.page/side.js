@@ -1,7 +1,6 @@
 /* What stands beside the room: the line over it, who is in hand, and the column that says
  * what is wrong, what came in, what each guest asked for, and one guest or table up close. */
-import { itemMarks } from "/runtime/effect-widget.js";
-import { ThreadCards } from "/runtime/threads.js";
+import { itemMarks, ThreadCards } from "/runtime/leaf.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   PLATES,

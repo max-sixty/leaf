@@ -7,13 +7,7 @@ import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect, Html, HtmlCommand, Schema } from "/vendor/effect-ui.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import {
-  Draft,
-  Focus,
-  Leaf,
-  RecordAction,
-  UndoAction,
-} from "/runtime/effect-widget.js";
+import { Draft, Focus, Leaf, RecordAction, UndoAction } from "/runtime/leaf.js";
 import {
   GroupPageFacts,
   Options,

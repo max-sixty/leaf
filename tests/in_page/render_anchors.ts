@@ -18,9 +18,8 @@ import {
   ThreadActions,
   whenApplicationPresented,
 } from "/runtime/check-api.js";
-import { Focus } from "/runtime/effect-widget.js";
+import { Focus, highlightCode, mountShadowRoot } from "/runtime/leaf.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { highlightCode, mountShadowRoot } from "/runtime/widget-api.js";
 import { reading, type AnchorReading } from "./anchors.js";
 import { layoutChanged } from "../../dev/in_page/layout_passes.js";
 import { threadRow } from "./thread_reading.js";

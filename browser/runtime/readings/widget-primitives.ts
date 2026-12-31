@@ -1,4 +1,4 @@
-/* Widget primitives shared by `effect-widget.ts` (the public widget API) and
+/* Widget primitives shared by `leaf.ts` (the public runtime API) and
    `host/widget-host.ts` (Leaf's `WidgetHost`). */
 import {
   Cause,

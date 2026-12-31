@@ -6,7 +6,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const AttachGrip = Mount.make("test/GrippedShadow", { args: {} }, (node: HTMLElement) =>
   Effect.sync(() => {

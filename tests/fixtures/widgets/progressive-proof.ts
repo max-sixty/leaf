@@ -6,7 +6,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 
 const AttachProof = Mount.make(

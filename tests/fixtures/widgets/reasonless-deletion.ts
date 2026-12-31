@@ -1,11 +1,7 @@
 /* `<lf-deletion>`: a deletion that asks for its reason once Delete is pressed, and
  * throws on any reason given. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Asked: {}, Gave: { reason: Schema.String } });

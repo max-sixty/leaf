@@ -1,6 +1,6 @@
 /* The room the window shows the page in (dom/geometry.ts, `shownWindow`): what a float
    the page places stands within, clear of the chrome over the window's edges. */
-import { shownWindow } from "/runtime/widget-api.js";
+import { shownWindow } from "/runtime/leaf.js";
 
 /** The shown window's top and bottom, `gap` inside the chrome. */
 export function bounds(gap: number): { top: number; bottom: number } {

@@ -54,9 +54,9 @@ import {
   type WidgetKeys,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+  rowWalk,
+} from "/runtime/leaf.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { rowWalk } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";

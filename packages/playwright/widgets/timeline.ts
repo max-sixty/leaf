@@ -13,7 +13,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion } from "/runtime/effect-widget.js";
+import { asReadingRegion } from "/runtime/leaf.js";
 import { observeSize } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { hold } from "/runtime/lib/widget-events.js";

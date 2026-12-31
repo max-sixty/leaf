@@ -1,11 +1,7 @@
 /* `<lf-answer>`: a question the user answers in a word or a press, which says
  * "answered" once its Answer button is pressed. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const Msg = UiSchema.TaggedEnum({ Answered: {} });
 

@@ -608,11 +608,11 @@ leaf package check packages/signoff --render</code></pre>
             </table>
             <p id="module-state">
               The Leaf names in this table come from
-              <code>/runtime/effect-widget.js</code>, and
-              <code>buttonAttributes</code> from <code>/runtime/lib/controls.js</code>.
-              Build elements as <code>h.div</code> or <code>h.button</code>, with
-              <code>.attr</code>, <code>.class</code>, <code>.on</code> and
-              <code>.children</code>, which takes an array too.
+              <code>/runtime/leaf.js</code>, and <code>buttonAttributes</code> from
+              <code>/runtime/lib/controls.js</code>. Build elements as
+              <code>h.div</code> or <code>h.button</code>, with <code>.attr</code>,
+              <code>.class</code>, <code>.on</code> and <code>.children</code>, which
+              takes an array too.
             </p>
             <p>
               Draw the answer from <code>state</code> rather than keeping your own copy.
@@ -955,7 +955,7 @@ leaf page init --package reading --package signoff PAGE</code></pre>
             </p>
             <pre
               id="data-module"
-            ><code class="language-js">// widgetProps and InputReading are from "/runtime/effect-widget.js"
+            ><code class="language-js">// widgetProps and InputReading are from "/runtime/leaf.js"
 props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
 
 // in view

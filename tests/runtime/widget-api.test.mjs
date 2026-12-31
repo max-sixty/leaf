@@ -1,8 +1,8 @@
-/* Every export of widget-api.js, effect-widget.js, and threads.js is a supported
-   package capability. This one-way stale-doc check ensures that helpers and imports
-   named in the authoring references actually exist as exports, without forcing every
-   export into a markdown index. The module loader, exercised by browser tests, owns
-   whether a package's imports actually exist.
+/* Every export of /runtime/leaf.js is a supported package capability. This one-way
+   stale-doc check ensures that helpers and imports named in the authoring references
+   actually exist as exports, without forcing every export into a markdown index. The
+   module loader, exercised by browser tests, owns whether a package's imports actually
+   exist.
 
    The public library (browser/runtime/lib/) is not part of that surface:
    each module documents itself, and the references name only its directory. */
@@ -17,9 +17,7 @@ import { parse } from "acorn";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SKILL = join(ROOT, "skills/leaf");
-const API = "/runtime/widget-api.js";
-const EFFECT_WIDGET_API = "/runtime/effect-widget.js";
-const THREADS_API = "/runtime/threads.js";
+const API = "/runtime/leaf.js";
 const transpiler = new Transpiler({ loader: "ts" });
 
 const read = (path) => readFileSync(path, "utf8");
@@ -42,14 +40,11 @@ const scripts = (dir) => {
   return [...seen].sort();
 };
 
-// A public runtime module's exports, any `export *` re-exports included.
-function surface(module = "widget-api.js") {
-  const program = parseModule(readModule(join(ROOT, "browser/runtime", module)));
+// The public runtime module's named exports.
+function surface() {
+  const program = parseModule(readModule(join(ROOT, "browser/runtime/leaf.js")));
   const exports = new Set();
   for (const node of program.body) {
-    if (node.type === "ExportAllDeclaration")
-      for (const name of surface(node.source.value.replace(/^\.\//, "")))
-        exports.add(name);
     if (node.type !== "ExportNamedDeclaration") continue;
     for (const spec of node.specifiers) exports.add(spec.exported.name);
     const declared = node.declaration;
@@ -90,8 +85,6 @@ function referenceCode() {
       ),
     );
   const imported = importedFrom(API);
-  const importedEffectWidget = importedFrom(EFFECT_WIDGET_API);
-  const importedThreads = importedFrom(THREADS_API);
 
   const moduleRefText = refNames
     .filter((name) => /^(?:module-.*|extending-.*)\.md$/.test(name))
@@ -113,7 +106,7 @@ function referenceCode() {
       .filter(Boolean)
       .map((found) => found[1]),
   );
-  return { spans, code, imported, importedEffectWidget, importedThreads, members };
+  return { spans, code, imported, members };
 }
 
 // The names runtime modules export, and every name the runtime reads or defines as a
@@ -137,7 +130,7 @@ function runtimeNames() {
       for (const child of Array.isArray(value) ? value : [value]) walk(child);
   };
   for (const path of scripts(join(ROOT, "browser/runtime"))) {
-    if (path.endsWith("/widget-api.js")) continue;
+    if (path.endsWith("/leaf.js")) continue;
     const program = parseModule(readModule(path));
     for (const node of program.body) {
       if (node.type !== "ExportNamedDeclaration") continue;
@@ -153,13 +146,6 @@ function runtimeNames() {
 
 test("every helper the module references call is exported", () => {
   const exported = surface();
-  const effectWidgetExported = surface("effect-widget.js");
-  const threadsExported = surface("threads.js");
-  const allExported = new Set([
-    ...exported,
-    ...effectWidgetExported,
-    ...threadsExported,
-  ]);
   const reference = referenceCode();
   const runtime = runtimeNames();
   const called = new Set(
@@ -172,25 +158,13 @@ test("every helper the module references call is exported", () => {
     reference.members.has(name) ||
     (runtime.members.has(name) && !runtime.exports.has(name));
   assert.deepEqual(
-    [...called].filter((name) => !allExported.has(name) && !member(name)),
+    [...called].filter((name) => !exported.has(name) && !member(name)),
     [],
-    "the module references call these, and neither widget-api.js, effect-widget.js, nor threads.js exports them",
+    "the module references call these, and /runtime/leaf.js does not export them",
   );
   assert.deepEqual(
     [...reference.imported].filter((name) => !exported.has(name)),
     [],
-    "the references' examples import these from widget-api.js, which does not export them",
-  );
-  assert.deepEqual(
-    [...reference.importedEffectWidget].filter(
-      (name) => !effectWidgetExported.has(name),
-    ),
-    [],
-    "the references' examples import these from effect-widget.js, which does not export them",
-  );
-  assert.deepEqual(
-    [...reference.importedThreads].filter((name) => !threadsExported.has(name)),
-    [],
-    "the references' examples import these from threads.js, which does not export them",
+    "the references' examples import these from /runtime/leaf.js, which does not export them",
   );
 });

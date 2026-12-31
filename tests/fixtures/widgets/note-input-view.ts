@@ -7,7 +7,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const NoteView = Html.component({
   name: "NoteView",

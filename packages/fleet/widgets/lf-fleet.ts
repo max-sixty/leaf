@@ -134,9 +134,12 @@ import {
   widgetProps,
   type WidgetKeys,
   withKeys,
-} from "/runtime/effect-widget.js";
+  OpenThread,
+  readThreads,
+  backgroundFlash,
+  WidgetField,
+} from "/runtime/leaf.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
   type PressButton,
@@ -151,7 +154,6 @@ import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted, signedCount } from "/runtime/lib/text-format.js";
-import { backgroundFlash, WidgetField } from "/runtime/widget-api.js";
 import {
   addressedPage,
   agentOrder,

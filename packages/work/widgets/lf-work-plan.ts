@@ -8,7 +8,9 @@ import {
   renderHost,
   Navigate,
   widgetProps,
-} from "/runtime/effect-widget.js";
+  nameOf,
+  Work,
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { statusSvg, stepStatus } from "/runtime/lib/status-mark.js";
 import {
@@ -18,7 +20,6 @@ import {
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import { nameOf, Work } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,

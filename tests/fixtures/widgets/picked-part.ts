@@ -4,8 +4,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread } from "/runtime/threads.js";
+  ComposeThread,
+} from "/runtime/leaf.js";
 
 const Msg = UiSchema.TaggedEnum({ Commented: {} });
 const PickedPart = Html.component({

@@ -520,11 +520,11 @@ test("the public widget api can load before boot registers page keys", async ({
   );
   const context = await browser.newContext();
   let bootBody = "";
-  await context.route("**/leaf.js", async (route) => {
+  await context.route(/(?<!\/runtime)\/leaf\.js$/, async (route) => {
     bootBody = await (await route.fetch()).text();
     await route.fulfill({
       contentType: "text/javascript",
-      body: "import './runtime/widget-api.js';\nwindow.apiImportedBeforeBoot = true;\nawait import('./leaf-boot.js');",
+      body: "import './runtime/leaf.js';\nwindow.apiImportedBeforeBoot = true;\nawait import('./leaf-boot.js');",
     });
   });
   await context.route("**/leaf-boot.js", async (route) => {

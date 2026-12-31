@@ -1,4 +1,4 @@
-/* The collection's totals, drawn by an Effect UI component (runtime/effect-widget.js) from
+/* The collection's totals, drawn by an Effect UI component (`/runtime/leaf.js`) from
  * its `<lf-worktree>` members' effective counts (explicit attributes or derived child
  * `<lf-diff>` summaries collected via `DiffSummaryShare`), drawn ahead of the
  * authored `<lf-worktree>` members in the collection's one grid. Unavailable snapshots
@@ -9,7 +9,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";

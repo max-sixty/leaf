@@ -6,8 +6,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+  mountShadowRoot,
+} from "/runtime/leaf.js";
 
 const tag =
   new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";

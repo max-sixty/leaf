@@ -15,7 +15,7 @@
  * short slide taken in at a glance. */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { motion } from "/runtime/widget-api.js";
+import { motion } from "/runtime/leaf.js";
 
 type Place = Readonly<{
   readonly layout: number;

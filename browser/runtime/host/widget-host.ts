@@ -46,7 +46,7 @@
      changes nothing.
    - Shows a failure beside the widget's drawing, marks the widget failed and tells the
      page once for as long as the failure stands (`failureBeside`, drawn by `renderHost`):
-     one the widget's view states (effect-widget.js, `Tell`), rows no comment can
+     one the widget's view states (`/runtime/leaf.js`, `Tell`), rows no comment can
      name one of, which the reader of the drawn rows tells the seat of by the widget's
      element (`refuseData`), or threads the widget shows with no id to name it by.
    - Keeps per-seat lifecycle (`WidgetHostModel`) in `WidgetHostRoot`'s Effect UI Model, presenting
@@ -55,7 +55,7 @@
      `widgetRevealLayer`), which its `WidgetHostLeaf` shares with the widget through `Leaf`. The events a
      package documents for page scripts go out from the widget's `<tag>` through the
      widget's own Commands. A visual widget says its parts moved itself (`declare`,
-     effect-widget.js). Focus stays on every node a draw keeps; a row whose identity
+     `/runtime/leaf.js`). Focus stays on every node a draw keeps; a row whose identity
      outlives a change of parent is a bound child, which Effect UI moves with its nodes.
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
@@ -1120,7 +1120,7 @@ const Rooted = Html.component({
 });
 
 // A widget's component as the seat draws it: it may ask what `WidgetComponent` admits
-// (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
+// (`/runtime/leaf.js`, `WidgetRequirements`), and of that the seat's own Layer provides
 // Leaf's services and the mark's press, which this names, so a seat that leaves one out
 // fails to type-check. The rest the widget takes from the tree it draws in.
 type LazyWidgetComponent = Component.Lazy<any, any, LeafServices | PressMark>;

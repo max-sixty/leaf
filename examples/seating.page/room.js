@@ -1,6 +1,6 @@
 /* Draws the room: the barn, its tables, everybody on a chair, and what is wrong with it.
  * The same drawing is the whole room, the small map on a phone and one table up close. */
-import { itemMarks } from "/runtime/effect-widget.js";
+import { itemMarks } from "/runtime/leaf.js";
 import { FLOOR, LABELS, waitingSpot } from "./floor.js";
 import {
   ROOM,

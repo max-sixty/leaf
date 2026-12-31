@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Component } from "/vendor/effect-ui.js";
-import { Navigate } from "/runtime/effect-widget.js";
+import { Navigate } from "/runtime/leaf.js";
 import { Tally, TallyReading } from "../../packages/default/widgets/lf-tally.js";
 import { storyTest } from "./effect-test.mjs";
 

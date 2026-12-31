@@ -168,7 +168,7 @@ describe("platform/shipped-js", () => {
           expect(browserFacts.layoutClasses.length).toBeGreaterThan(0);
 
           const publicModules = yield* readPublicModules();
-          expect(publicModules.has("/runtime/widget-api.js")).toBe(true);
+          expect(publicModules.has("/runtime/leaf.js")).toBe(true);
           expect(publicModules.has("/runtime/lib/dom-diff.js")).toBe(true);
 
           const packages = yield* readLayerPackages(
@@ -185,7 +185,7 @@ describe("platform/shipped-js", () => {
             [],
           );
           expect(runtime.source.has("/leaf.js")).toBe(true);
-          expect(runtime.source.has("/runtime/widget-api.js")).toBe(true);
+          expect(runtime.source.has("/runtime/leaf.js")).toBe(true);
           expect(runtime.source.has("/runtime/shared/syntax-languages.js")).toBe(true);
         }).pipe(Effect.provide(redirectLayer));
 

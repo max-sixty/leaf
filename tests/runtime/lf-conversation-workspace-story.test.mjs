@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { ThreadAction } from "/runtime/threads.js";
+import { ThreadAction } from "/runtime/leaf.js";
 import {
   ConversationBox,
   ConversationWorkspace,

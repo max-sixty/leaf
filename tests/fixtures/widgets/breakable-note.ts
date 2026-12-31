@@ -2,12 +2,7 @@
  * button makes a value the page can't copy (it holds a function) and its Mend button
  * makes readable again. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  Leaf,
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { Leaf, type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
 

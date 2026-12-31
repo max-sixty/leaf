@@ -8,11 +8,12 @@ import {
   renderHost,
   Navigate,
   widgetProps,
-} from "/runtime/effect-widget.js";
+  Threads,
+  nameOf,
+  Work,
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { renderInline, inlineText, joinInline } from "/runtime/lib/inline.js";
-import { Threads } from "/runtime/threads.js";
-import { nameOf, Work } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,

@@ -9,7 +9,7 @@ import {
   ThreadActions,
   watchScrollEnds,
 } from "/runtime/check-api.js";
-import { Focus, WalkStop } from "/runtime/effect-widget.js";
+import { Focus, WalkStop } from "/runtime/leaf.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
 import { drawingsPending } from "./widget_preparation.js";
 

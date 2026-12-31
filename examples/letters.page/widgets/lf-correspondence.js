@@ -27,8 +27,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
+  OpenThread,
+  readThreads,
   Announce,
   asReadingRegion,
   itemMarks,
@@ -42,8 +43,8 @@ import {
   UndoAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { afterPresentation } from "/runtime/widget-api.js";
+  afterPresentation,
+} from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";

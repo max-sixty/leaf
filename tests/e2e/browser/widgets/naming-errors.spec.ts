@@ -10,7 +10,7 @@ import { altClick, openCompactComment } from "../aim/helpers.ts";
 
 const MODULE = `
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { itemMarks, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { itemMarks, renderHost, widgetProps } from "/runtime/leaf.js";
 const Rows = Html.component({
   name: "Rows",
   props: Schema.Struct(widgetProps),

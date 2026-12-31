@@ -16,7 +16,7 @@ import {
   Leaf,
   Tell,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const steps = (
   attrs: Readonly<Record<string, string>> | undefined,

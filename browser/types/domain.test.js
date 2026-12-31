@@ -118,7 +118,7 @@ void wordingBoundary;
 
 /** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
- * @param {typeof import("../runtime/effect-widget.js").widgetProps} props */
+ * @param {typeof import("../runtime/leaf.js").widgetProps} props */
 function widgetPropsBoundary(Schema, Html, props) {
   const Props = Schema.Struct({ ...props });
   /** @typedef {typeof Props.Type} Decoded */
@@ -163,7 +163,7 @@ void widgetPropsBoundary;
 
 /** Generated verb states from `registry.json` (`WidgetStateFor` with `objectRef<T>()`).
  * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
- * @param {typeof import("../runtime/effect-widget.js").widgetProps} props
+ * @param {typeof import("../runtime/leaf.js").widgetProps} props
  * @param {typeof import("../runtime/lib/effect-helpers.js").objectRef} StateRef */
 function widgetContractBoundary(Schema, props, StateRef) {
   /** @type {typeof StateRef<import("./domain.js").WidgetStateFor<"lf-table">>} */
@@ -222,7 +222,7 @@ void widgetContractBoundary;
  * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
  * @param {typeof import("/vendor/effect-ui.js").UiSchema} UiSchema
- * @param {typeof import("../runtime/effect-widget.js").RecordAction} RecordAction
+ * @param {typeof import("../runtime/leaf.js").RecordAction} RecordAction
  * @param {import("/vendor/effect-ui.js").Component.Component<
  *   "UsesUnknown",
  *   {},
@@ -266,12 +266,12 @@ function widgetRequirementsBoundary(
     },
     view: (h) => h.span,
   });
-  /** @type {import("../runtime/effect-widget.js").WidgetComponent} */
+  /** @type {import("../runtime/leaf.js").WidgetComponent} */
   const ok = UsesLeaf;
   void ok;
   // @ts-expect-error withAdmission preserves the exact argument schema.
   RecordAction.withAdmission({ vreb: "decide", detail: {} });
-  /** @type {import("../runtime/effect-widget.js").WidgetComponent} */
+  /** @type {import("../runtime/leaf.js").WidgetComponent} */
   // @ts-expect-error WidgetComponent rejects components requiring unprovided services.
   const missing = usesUnknown;
   void missing;
@@ -279,7 +279,7 @@ function widgetRequirementsBoundary(
 void widgetRequirementsBoundary;
 
 /** A view's `withKeys` checks the keys it declares.
- * @param {typeof import("../runtime/effect-widget.js").withKeys} withKeys
+ * @param {typeof import("../runtime/leaf.js").withKeys} withKeys
  * @param {any} h */
 function withKeysBoundary(withKeys, h) {
   // @ts-expect-error A widget's keys are a scope of rows, not any value.

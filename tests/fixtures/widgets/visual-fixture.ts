@@ -10,7 +10,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const MARKUP = `<svg viewBox="0 0 240 120" width="240" height="120">
       <g id="outer">

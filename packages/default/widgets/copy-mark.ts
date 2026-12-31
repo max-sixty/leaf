@@ -4,9 +4,8 @@
  * `withKeys` and names on the block with `keys.control` (`copyRow`); and the Command its
  * message runs, which presses the mark as a click would (`pressCopy`). */
 import { Html } from "/vendor/effect-ui.js";
-import type { RenderedRow } from "/runtime/effect-widget.js";
+import { type RenderedRow, PresentCopy } from "/runtime/leaf.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { PresentCopy } from "/runtime/widget-api.js";
 import { Press } from "/runtime/lib/effect-helpers.js";
 
 // One name for every widget's Copy: a ref resolves within the component that issued the

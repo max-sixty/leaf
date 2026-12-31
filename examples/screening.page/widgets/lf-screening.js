@@ -34,11 +34,13 @@ import {
   UndoAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+  ComposeThread,
+  OpenThread,
+  readThreads,
+} from "/runtime/leaf.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
 import {
   agreement,
   alike,

@@ -39,16 +39,14 @@ import {
   Tell,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { bodyText } from "/runtime/lib/data-body.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import {
   onLocationChange,
   onUserInput,
   placeOf,
   readAtom,
   scrollerFor,
-} from "/runtime/widget-api.js";
+} from "/runtime/leaf.js";
+import { bodyText } from "/runtime/lib/data-body.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { upFrom } from "/runtime/lib/composed-tree.js";

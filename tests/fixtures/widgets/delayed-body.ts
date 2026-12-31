@@ -8,7 +8,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 

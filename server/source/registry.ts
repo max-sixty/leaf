@@ -592,7 +592,7 @@ const CAPTURE_FINDING_TEMPLATES = {
   ),
   "module-outside-page": capture(
     () =>
-      `a module the page imports is a public entry point such as /runtime/widget-api.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,
+      `a module the page imports is a public entry point such as /runtime/leaf.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,
   ),
   "script-not-utf8": capture(() => "JavaScript is not UTF-8"),
   "stylesheet-type": capture(() => "a stylesheet dependency must be a .css file"),

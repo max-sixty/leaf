@@ -2,12 +2,7 @@
  * until `/feed-hold` answers, so the data's delivery, and with it the application of
  * the reading that brings the value, waits on it (effect-widget.js, `Tell`). */
 import { Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  Tell,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, Tell, widgetProps } from "/runtime/leaf.js";
 
 const Fetch = Mount.make("test/HoldFeed", { args: { value: Schema.String } }, () =>
   Effect.promise(() => fetch("/feed-hold")),

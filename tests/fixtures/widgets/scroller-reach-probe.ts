@@ -7,7 +7,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 export default Html.component({
   name: "ReachProbe",

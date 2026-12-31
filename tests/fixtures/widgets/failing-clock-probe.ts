@@ -1,12 +1,7 @@
 /* A widget reading a Clock-derived atom whose selector throws while
  * `window.__clockFail` is set, as on the server clock calibration after it. */
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
-import {
-  Clock,
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { Clock, type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const FailingClock = UiAtom.share(
   Atom.make((get) => {

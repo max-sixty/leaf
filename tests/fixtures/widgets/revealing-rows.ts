@@ -7,7 +7,7 @@ import {
   renderHost,
   Leaf,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Msg = UiSchema.TaggedEnum({ Asked: { id: Schema.Number, key: Schema.String } });

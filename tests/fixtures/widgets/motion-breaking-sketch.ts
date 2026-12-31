@@ -7,7 +7,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { MotionClock, MotionClockMessage } from "/widgets/lf-motion.js";
 
 const Msg = UiSchema.TaggedEnum({

@@ -33,7 +33,7 @@ control shows only a key that runs it, and a capability is reported once.
 A press decides nothing. It reaches the owner by the command's address, and the owner
 checks that it still offers the command and does what the control's click does. A view
 reports with `KeyScopeRows`, an owner that draws nothing with `reportedKeys` or
-`pageCommand`, and a widget with `withKeys` (`../../effect-widget.ts`). Availability comes
+`pageCommand`, and a widget with `withKeys` (`../../leaf.ts`). Availability comes
 from state read through `get`, never from the document read as a scope is computed.
 
 Core owns commands on the page, the chrome, navigation, comments and shared thread

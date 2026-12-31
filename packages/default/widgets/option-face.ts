@@ -14,16 +14,18 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { motion, readWork, rowWalk } from "/runtime/widget-api.js";
 import {
+  motion,
+  readWork,
+  rowWalk,
   markdownSource,
   renderSource,
   withKeys,
   type RenderedKeys,
   type SourceElement,
   type WidgetKeys,
-} from "/runtime/effect-widget.js";
-import { OpenThread } from "/runtime/threads.js";
+  OpenThread,
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { renderInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";

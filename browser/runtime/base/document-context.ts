@@ -1,6 +1,6 @@
 /* Per-document Effect Context storage and the narrow imperative bridge (`getService`)
-   for sync JS-boundary entry points (`check-api.js`, `widget-api.js`, `effect-widget.js`,
-   `threads.js`) and low-level sync DOM/Atom helpers. */
+   for sync JS-boundary entry points (`check-api.js`, `/runtime/leaf.js`) and low-level sync
+   DOM/Atom helpers. */
 import {
   AtomRegistry,
   Context,

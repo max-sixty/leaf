@@ -6,7 +6,7 @@
    reads, to the widget's. */
 import type { NODE_CLICK, NodeClicked } from "/widgets/lf-diagram.js";
 import { documentRuntime } from "/runtime/check-api.js";
-import { Draft } from "/runtime/effect-widget.js";
+import { Draft } from "/runtime/leaf.js";
 
 /** Save `words` as the user's unsent draft for the widget `widget`'s verb `verb`, as
  *  the widget saves what the user types (`Draft`). */

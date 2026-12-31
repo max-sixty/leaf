@@ -13,12 +13,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { openLayer } from "./open-layer.mjs";
-import {
-  itemMarks,
-  renderHost,
-  InputReading,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { itemMarks, renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import "./boot.mjs";
@@ -1098,7 +1093,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
 // ---------- A record a widget selects ----------
 
 const { reviseSource } = await import("/runtime/records/source-revision.js");
-const { Leaf } = await import("/runtime/effect-widget.js");
+const { Leaf } = await import("/runtime/leaf.js");
 
 // `lf-record` reads one record of a `records` value, from a source or from `lf-records`'
 // output, at the place its module selects (`["records", key]`). It draws the record's

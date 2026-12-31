@@ -2,11 +2,7 @@
  * so a test can tell its drawing from the fallback face its source shows while its
  * module loads. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const SourceView = Html.component({
   name: "SourceView",

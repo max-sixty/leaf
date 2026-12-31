@@ -8,7 +8,7 @@ import {
   renderHost,
   InputReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 type Row = { readonly key: string; readonly value: string };
 

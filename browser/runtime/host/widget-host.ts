@@ -1051,8 +1051,8 @@ const drawLoadingAuthored = <Msg>(
 };
 
 const SsrAdoptedMsg = UiSchema.TaggedEnum({ Adopted: {} });
-const SsrAdoptedMount = Mount.make("leaf/WidgetHostAdopted", { args: {} }, () =>
-  Effect.succeed(SsrAdoptedMsg.Adopted()),
+const SsrAdoptedSub = Subscription.make("leaf/WidgetHostAdopted", [], () =>
+  Stream.make(SsrAdoptedMsg.Adopted()),
 );
 
 // The props a widget's component reads (`widgetProps` and its declared inputs).
@@ -1461,7 +1461,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
     name: "leaf/WidgetHost",
     props: WidgetHostFeature.props,
     // SSR ships `true` so hydration adopts the plain inert `<tag>` in place (keeping
-    // every node after this widget intact), then `SsrAdoptedMount` flips it to `false`
+    // every node after this widget intact), then `SsrAdoptedSub` flips it to `false`
     // so the real `WidgetPresentation` / `WidgetHostRoot` chain mounts.
     model: Schema.Boolean,
     message: SsrAdoptedMsg,
@@ -1469,6 +1469,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
   }).make({
     init: () => false,
     update: { Adopted: ($) => $.set(false) },
+    subscriptions: ({ model: adoptingSsr }) => (adoptingSsr ? [SsrAdoptedSub] : []),
     view: (h, adoptingSsr) => {
       if (adoptingSsr) {
         const { node, overrides } = h.props;
@@ -1480,8 +1481,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
             inert: "",
             "aria-busy": "true",
           })
-          .children(loadingChildren(h, node.children, null, false))
-          .onMount(SsrAdoptedMount({}));
+          .children(loadingChildren(h, node.children, null, false));
       }
       const drawing = h.reads.drawing ?? null;
       const { id, tag, scope } = widgetHostIdentity(h.props.node, drawing);

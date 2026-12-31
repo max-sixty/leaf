@@ -165,10 +165,7 @@ test("SSR body matches buildPageSource across view selectors, keys, marks, shado
   const sourceById = flattenSsr(sourceTpl.content.childNodes);
   assert.equal(sourceById.get("chart")?.attrs.inert, "");
   assert.equal(sourceById.get("chart")?.attrs["aria-busy"], "true");
-  assert.equal(
-    sourceById.get("frame-in-tab")?.attrs.src,
-    "https://example.com/frame",
-  );
+  assert.equal(sourceById.get("frame-in-tab")?.attrs.src, "https://example.com/frame");
 
   // Build client Source from `#lf-source` markup (matching `captureInitialDocument`).
   const sourceStart = sourceTpl.sourceCodeLocation.startTag.endOffset;

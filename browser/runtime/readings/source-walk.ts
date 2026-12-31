@@ -182,8 +182,7 @@ export function walkSourceTree<N, E extends N>(
     opaque: boolean,
     consumedTemplate: N | null,
   ): (RawSourceElement | string)[] => {
-    const matchMember =
-      members === undefined ? null : adapter.compileMatcher(members);
+    const matchMember = members === undefined ? null : adapter.compileMatcher(members);
     const children: (RawSourceElement | string)[] = [];
     for (const child of childNodes) {
       if (child === consumedTemplate) continue;
@@ -271,7 +270,8 @@ export function walkSourceTree<N, E extends N>(
 
     const extracted = adapter.extractShadow ? adapter.extractShadow(element) : null;
     const hasShadow =
-      extracted !== null || (adapter.keepRawChildren === true && hasShadowChild(element));
+      extracted !== null ||
+      (adapter.keepRawChildren === true && hasShadowChild(element));
     const code = !ns && tag === "pre" && hasCodeChild(element);
     const isShadowTemplate = isShadowTemplateSpec(tag, attrs);
     const nextInsideTemplate =

@@ -140,20 +140,31 @@ type ScopeAt = typeof ScopeAt.Type;
 // The keys that run something where the user is, apart from the rest of the reading, so a
 // reading that changes only what `?` says of a command, as its title, moves no member
 // below: each key Leaf runs, with its command, and the keys of each command `?` lists for
-// its keys alone, as one the browser or the focused control answers.
+// its keys alone, as one the browser or the focused control answers. They stand by the
+// scope they run in, so each member below reads only its own.
 const keyBindings = Atom.map(shown, ({ reading }) => [
   ...reading.bindings.map(({ binding, to }) => ({ at: to, keys: [binding] })),
   ...reading.commands.flatMap(({ at, keys, runs }) => (runs ? [] : [{ at, keys }])),
 ]).pipe(Atom.withEquality(Equal.equals));
+const addressKey = ({ scope, of }: KeyScopeAddress) =>
+  of === undefined ? scope : `${scope}\u0000${of}`;
+const scopeKeyBindings = Atom.map(keyBindings, (entries) => {
+  const byScope = new Map<string, (typeof entries)[number][]>();
+  for (const entry of entries) {
+    const key = addressKey(entry.at);
+    const here = byScope.get(key);
+    if (here) here.push(entry);
+    else byScope.set(key, [entry]);
+  }
+  return byScope;
+});
 const scopeBindings = Atom.family(({ scope, of, answers }: ScopeAt) =>
   Atom.make((get): ScopeBindings => {
     const keys: Record<string, string[]> = {};
-    const within = (to: KeyScopeAddress, address: KeyScopeAddress) =>
-      to.scope === address.scope && to.of === address.of;
+    const byScope = get(scopeKeyBindings);
     // An answer's digit first, which its badge shows ahead of keys of its own.
     for (const from of [...(answers ? [answers] : []), { scope, of }])
-      for (const { at, keys: works } of get(keyBindings)) {
-        if (!within(at, from)) continue;
+      for (const { at, keys: works } of byScope.get(addressKey(from)) ?? []) {
         const shown = (keys[at.command] ??= []);
         for (const key of works) if (!shown.includes(key)) shown.push(key);
       }

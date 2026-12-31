@@ -833,7 +833,9 @@ const picking = (guest, table, near) => ({
   cursor: guest ?? table,
   eyed: null,
 });
-const showRoom = ($) => ($.reads.view === "room" ? $ : $.run(keep($, "view", "room")));
+// `next` is a step `$` evolved, which carries no `reads` or `props` of its own.
+const showRoom = ($, next) =>
+  $.reads.view === "room" ? next : next.run(keep($, "view", "room"));
 
 /** Records the arrangement with `after` for who sits where, and `tables` where they changed. */
 function arranged($, reading, after, did, tables = null) {
@@ -991,7 +993,7 @@ const Seating = Html.component({
             over: chairMeant(reading, $.model.carry.who, `@${table}`),
           },
         });
-      return showRoom($.evolve({ ...picking(guest, table, near), finding: "" })).run(
+      return showRoom($, $.evolve({ ...picking(guest, table, near), finding: "" })).run(
         look(reading, $.model.narrow, guest ?? table),
       );
     },
@@ -1007,6 +1009,7 @@ const Seating = Html.component({
       if (!guest && !table) return $.evolve({ shown: () => ({ id, at: null }) });
       const near = table ?? seated(reading, guest) ?? "";
       return showRoom(
+        $,
         $.evolve({
           ...picking(guest, table, near),
           shown: () => ({ id, at: key }),
@@ -1017,6 +1020,7 @@ const Seating = Html.component({
       const reading = readFor($.props);
       const near = seated(reading, guest) ?? "";
       return showRoom(
+        $,
         $.evolve({
           picked: { guest },
           cursor: guest,
@@ -1256,6 +1260,7 @@ const Seating = Html.component({
       const reading = readFor($.props);
       const near = seated(reading, guest) ?? "";
       const next = showRoom(
+        $,
         $.evolve({
           finding: "",
           picked: { guest },

@@ -520,8 +520,9 @@ const comment = (
   anchor: { element, ...place },
 });
 
-const sectionComment = (t: number): LogEvent =>
-  comment(`c${t}`, `A question ${t} about this section?`, `s${(t % 64) + 1}`);
+/** Thread `t` on one of the first `among` sections, in turn. */
+const sectionComment = (t: number, among = 64): LogEvent =>
+  comment(`c${t}`, `A question ${t} about this section?`, `s${(t % among) + 1}`);
 
 // The lines `oneFilePatch` leaves as they were, each a datum both sides share.
 const CONTEXT_LINES = range(16).filter((line) => line % 4 !== 3);
@@ -834,8 +835,10 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   options: makeCollection((n) => page("Options", ask(1, n)), {
     log: (n) => [pick(1, range(n, 1))],
   }),
-  threads: makeCollection(() => proseSections(64), {
-    log: (n) => range(n).flatMap((t) => [sectionComment(t), answer(t)]),
+  // An answered thread on each section, so the page grows as one section and its
+  // thread does.
+  threads: makeCollection(proseSections, {
+    log: (n) => range(n).flatMap((t) => [sectionComment(t, n), answer(t)]),
   }),
   // One widget's rows and a thread on each, so placing them reads one widget's data
   // as often as the threads ask.

@@ -4,6 +4,7 @@
   max-width: 1120px;
   margin-inline: auto;
   padding: 28px 32px 56px;
+  --lf-block-frame: trim;
   --cut: light-dark(#a8361f, #f09a86);
   --put: light-dark(#17683a, #7fd3a0);
 }

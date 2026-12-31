@@ -32,7 +32,7 @@ import type {
   DataPlaywrightTracePhase,
   DataPlaywrightTraceStream,
   DataPlaywrightTraceViewport,
-} from "../../../browser/types/contract.js";
+} from "../registry.js";
 
 const USAGE = `usage: leaf package run playwright import_trace.ts TRACE --page DIR [--leaf PATH] [--viewer-url URL]
 

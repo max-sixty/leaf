@@ -43,21 +43,16 @@ import {
   InputReading,
   widgetProps,
 } from "/runtime/leaf.js";
+import type { DataMetrics } from "../registry.js";
 import { clamp } from "/runtime/lib/rect.js";
 
 type Tone = "warn" | "danger" | undefined;
-
-// One reading of a `metrics` poll (registry.json).
-const Reading = Schema.Struct({
-  value: Schema.NullOr(Schema.Number),
-  unit: Schema.optional(Schema.String),
-  series: Schema.optional(Schema.Array(Schema.NullOr(Schema.Number))),
-});
+type MetricReading = DataMetrics["metrics"][string];
 
 const MetricProps = Schema.Struct({
   ...widgetProps,
   // The reading under the element's key, or for an age the poll's `at` (`select`).
-  reading: Schema.optional(InputReading<typeof Reading.Type | string>()),
+  reading: Schema.optional(InputReading<MetricReading | string>()),
 });
 
 const NONE = "no data";

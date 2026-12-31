@@ -25,10 +25,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type {
-  DataFleetOrder,
   ServedLivePage,
   ServedPagesEvent,
 } from "../../../browser/types/contract.js";
+import type { DataFleetOrder } from "../registry.js";
 import {
   bySession,
   holder,

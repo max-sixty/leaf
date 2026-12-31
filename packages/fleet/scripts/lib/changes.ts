@@ -19,7 +19,7 @@ import {
   type PathLike,
 } from "node:fs";
 import { basename, dirname } from "node:path";
-import type { DataFleetSessions } from "../../../../browser/types/contract.js";
+import type { DataFleetSessions } from "../../registry.js";
 import { isDirectory } from "./command.ts";
 
 export type Place = Readonly<{ directory: string; branch: string | null }>;

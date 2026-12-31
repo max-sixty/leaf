@@ -59,14 +59,13 @@ import {
   renderHost,
   renderSource,
   Focus,
-  RecordAction,
   type SourceElement,
   SourceElementRef,
   type SourceNode,
-  widgetProps,
+  widgetContract,
 } from "/runtime/leaf.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
+import type { LfBoard } from "../registry.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
@@ -100,10 +99,8 @@ type ParsedCard = {
 
 type CardView = ParsedCard & { readonly choice: Choice | null };
 
-const BoardProps = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-board">>()),
-});
+const { props: boardProps, RecordAction } = widgetContract<LfBoard>();
+const BoardProps = Schema.Struct(boardProps);
 type Props = typeof BoardProps.Type;
 
 /** A card's place: its column, and its index among that column's cards. */

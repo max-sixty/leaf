@@ -35,7 +35,7 @@ import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { contents, objectRef, strictRef } from "/runtime/lib/effect-helpers.js";
 import { markdownFileFragment } from "/widgets/markdown-file.js";
 import { counted } from "/runtime/lib/text-format.js";
-import type { DataTextDocument } from "../../../browser/types/contract.js";
+import type { DataTextDocument } from "../registry.js";
 import { diffProse, foldProse, type ProseFold } from "./prose-diff.js";
 
 /** A text and its reading as Source. */

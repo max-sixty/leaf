@@ -44,7 +44,7 @@ import {
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { DataFleetSessions } from "../../../browser/types/contract.js";
+import type { DataFleetSessions } from "../registry.js";
 import { Changes, type Place, placeKey } from "./lib/changes.ts";
 import {
   canonical,

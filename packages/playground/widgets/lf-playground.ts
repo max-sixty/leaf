@@ -48,13 +48,12 @@ import {
   renderSource,
   Kept,
   Leaf,
-  RecordAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
   sourceText,
-  widgetProps,
+  widgetContract,
   withKeys,
   afterPresentation,
   authoredPage,
@@ -63,14 +62,9 @@ import {
   PresentCopy,
   says as wordsOf,
 } from "/runtime/leaf.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import type { LfPlayground } from "../registry.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
-import {
-  contents,
-  listenEvents,
-  objectRef,
-  registered,
-} from "/runtime/lib/effect-helpers.js";
+import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
@@ -1370,24 +1364,22 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
 
 // ---------- Leaf's state ----------
 
-const tunedIn = (state: WidgetStateFor<"lf-playground"> | undefined): Settings => {
+const { props: playgroundProps, RecordAction } = widgetContract<LfPlayground>();
+const Props = Schema.Struct(playgroundProps);
+type Props = typeof Props.Type;
+
+const tunedIn = (state: Props["state"]): Settings => {
   const { values, scripted } = state?.tune?.detail ?? {};
   return isRecord(values) ? settingsWith(values, scripted) : {};
 };
 
 /** What was last sent, or null where it was withdrawn. */
-const sentIn = (state: WidgetStateFor<"lf-playground"> | undefined): Values | null => {
+const sentIn = (state: Props["state"]): Values | null => {
   const values = state?.choose?.detail.values;
   return isRecord(values) ? values : null;
 };
 
 // ---------- messages & model ----------
-
-const Props = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-playground">>()),
-});
-type Props = typeof Props.Type;
 
 // The option the user aims at, and its setting, by the keys of the author's nodes, and its
 // turn among the page's tooltips.

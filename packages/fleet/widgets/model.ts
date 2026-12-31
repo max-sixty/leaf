@@ -95,13 +95,13 @@ import {
   rewriteSameHostUrl,
   type HostBase,
 } from "/runtime/lib/same-host-url.js";
+import type { ServedLivePage } from "../../../browser/types/contract.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
   DataFleetSessions,
-  ServedLivePage,
-} from "../../../browser/types/contract.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+} from "../registry.js";
+import type { FleetState } from "./lf-fleet.js";
 import {
   bySession,
   holder,
@@ -914,7 +914,7 @@ const promptTitle = (prompt: string) =>
 /** The user's requests whose answer stands unresolved or is still to come, and those that
  *  started a session among `unpaged`, the running ones that hold no page, newest first. */
 export function fleetRequests(
-  state: WidgetStateFor<"lf-fleet"> | undefined,
+  state: FleetState | undefined,
   data: DataFleetAnswers | null | undefined,
   threads: ThreadStatuses,
   unpaged: readonly FleetSession[] = [],

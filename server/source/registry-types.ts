@@ -254,7 +254,7 @@ const dataContractsOf = (
 };
 
 /** A package's `registry.d.ts`: a type for each data contract it declares or its widgets
- *  read, and each widget's verbs under its tag's name. */
+ *  read or publish, and each widget's verbs under its tag's name. */
 export function generatePackageTypes(
   registry: RegistryObject,
   layer?: RegistryObject,
@@ -262,9 +262,11 @@ export function generatePackageTypes(
   const contracts = dataContractsOf(registry);
   const shared = dataContractsOf(layer);
   for (const tag of Object.keys(registry)) {
-    for (const { contract } of Object.values(
-      elementDeclaration(registry, tag)?.inputs ?? {},
-    )) {
+    const declaration = elementDeclaration(registry, tag);
+    for (const { contract } of [
+      ...Object.values(declaration?.inputs ?? {}),
+      ...Object.values(declaration?.outputs ?? {}),
+    ]) {
       if (contract !== undefined && shared[contract]) {
         contracts[contract] ??= shared[contract];
       }

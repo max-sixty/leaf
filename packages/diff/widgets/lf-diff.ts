@@ -198,11 +198,7 @@ import type {
 } from "@pierre/diffs";
 import type { View } from "effect/ui";
 import type { CreatePatchOptionsNonabortable } from "diff";
-import type {
-  DataFileList,
-  DataTextDocument,
-  DataUnifiedDiff,
-} from "../../../browser/types/contract.js";
+import type { DataFileList, DataTextDocument, DataUnifiedDiff } from "../registry.js";
 
 // ---------------------------------------------------------------------------
 // Sources: one list of per-file records for every form

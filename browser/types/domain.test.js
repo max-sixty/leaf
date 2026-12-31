@@ -161,23 +161,21 @@ function widgetPropsBoundary(Schema, Html, props) {
 }
 void widgetPropsBoundary;
 
-/** Generated verb states from `registry.json` (`WidgetStateFor` with `objectRef<T>()`).
+/** Generated verb states from per-package `registry.d.ts` (`widgetContract` / `StateOf`).
  * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
- * @param {typeof import("../runtime/leaf.js").widgetProps} props
- * @param {typeof import("../runtime/lib/effect-helpers.js").objectRef} StateRef */
-function widgetContractBoundary(Schema, props, StateRef) {
-  /** @type {typeof StateRef<import("./domain.js").WidgetStateFor<"lf-table">>} */
-  const tableStateSchema = StateRef;
-  const TableProps = Schema.Struct({
-    ...props,
-    state: Schema.optional(tableStateSchema()),
-  });
-  /** @typedef {typeof TableProps.Type} DecodedTable */
-  /** @type {DecodedTable["state"]} */
+ * @param {typeof import("../runtime/leaf.js").widgetContract} contract */
+function widgetContractBoundary(Schema, contract) {
+  /** @typedef {import("../../packages/table/registry.js").LfTable} LfTable */
+  /** @typedef {import("../../packages/default/registry.js").LfOptions} LfOptions */
+  /** @typedef {import("../../packages/default/registry.js").LfBoard} LfBoard */
+  const { props, RecordAction } = contract();
+  void props;
+  void RecordAction;
+  /** @type {import("./domain.js").StateOf<LfTable>} */
   const tableState = {};
   /** @type {string | null | undefined} */
   const rowAnswer = tableState.mark?.units["r1"]?.detail.answer;
-  /** @type {NonNullable<import("./domain.js").WidgetStateFor<"lf-table">["done"]>["detail"]} */
+  /** @type {NonNullable<import("./domain.js").StateOf<LfTable>["done"]>["detail"]} */
   const clearedDone = { value: null };
   /** @type {null | undefined} */
   const clearedDoneValue = tableState.done?.detail.value;
@@ -190,7 +188,7 @@ function widgetContractBoundary(Schema, props, StateRef) {
   /** @type {WidgetState} */
   const widensToGeneric = tableState;
 
-  /** @type {import("./domain.js").WidgetStateFor<"lf-options">} */
+  /** @type {import("./domain.js").StateOf<LfOptions>} */
   const optionsState = {};
   /** @type {readonly string[] | null | undefined} */
   const picked = optionsState.choose?.value;
@@ -201,13 +199,13 @@ function widgetContractBoundary(Schema, props, StateRef) {
     void unsafePicked;
   }
 
-  /** @type {import("./domain.js").WidgetStateFor<"lf-board">} */
+  /** @type {import("./domain.js").StateOf<LfBoard>} */
   const boardState = {};
   /** @type {Readonly<Record<string, string>> | undefined} */
   const boardRanks = boardState.move?.ranks;
 
   return [
-    TableProps,
+    Schema,
     rowAnswer,
     clearedDone,
     clearedDoneValue,

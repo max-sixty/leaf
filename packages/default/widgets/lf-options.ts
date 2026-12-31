@@ -54,20 +54,19 @@ import {
   Focus,
   Kept,
   Leaf,
-  RecordAction,
   type SourceElement,
   type SourceNode,
   sourceInline,
   sourceText,
   Tell,
   UndoAction,
+  widgetContract,
   type WidgetKeys,
-  widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import type { LfOptions } from "../registry.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents, noop, objectRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -102,7 +101,10 @@ const ELSE = "Something else";
 const pickVerb = ({ multiple }: { multiple: boolean }) =>
   multiple ? "mark" : "choose";
 
-type OptionsState = WidgetStateFor<"lf-options">;
+const { props: optionsProps, RecordAction } = widgetContract<LfOptions>();
+const OptionsProps = Schema.Struct(optionsProps);
+type OptionsProps = typeof OptionsProps.Type;
+type OptionsState = NonNullable<OptionsProps["state"]>;
 type Picks = Readonly<{ value: readonly string[]; words: readonly string[] }>;
 /** What stands at `verb`, or null where the user hasn't acted there. A cleared answer
  *  (`null`) picks nothing. */
@@ -235,12 +237,6 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
 // A group subscribes only to the page facts its key actually reads, and structural
 // equality keeps unchanged projections from re-rendering the group.
 export const GroupPageFacts = UiAtom.family(pageFactsOf, { name: "Options.pageFacts" });
-
-const OptionsProps = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-options">>()),
-});
-type OptionsProps = typeof OptionsProps.Type;
 
 export const OptionsKept = Kept.atom({
   key: "settledOpen",
@@ -509,16 +505,18 @@ const groupKeys = (
 
 const record = (
   verb: "choose" | "mark",
-  { value, words }: { value: readonly string[] | null; words: readonly string[] },
+  { value, words }: Picks,
   summary: string,
   attempt?: string,
-) =>
-  RecordAction.make({
-    verb,
-    detail: words.length ? { value, words } : { value },
-    summary,
-    ...(attempt && { attempt }),
-  });
+) => {
+  const detail = words.length ? { value, words } : { value };
+  return verb === "mark"
+    ? RecordAction.make({ verb, detail, summary, ...(attempt && { attempt }) })
+    : RecordAction.make({ verb, detail, summary, ...(attempt && { attempt }) });
+};
+
+const clearAnswer = (summary: string) =>
+  RecordAction.make({ verb: "choose", detail: { value: null }, summary });
 
 /** The picks as an answer reads: the options' names in the group's order, then the user's
  *  own words. */
@@ -548,12 +546,11 @@ const pick = (
   return [
     picks.value.length || picks.words.length
       ? record("choose", picks, namesOf(options, picks), attempt)
-      : record("choose", { value: null, words: [] }, says),
+      : clearAnswer(says),
   ];
 };
 /** Takes the group's answer back, and leaves its marks. */
-const takeBack = () =>
-  record("choose", { value: null, words: [] }, "Took back the answer");
+const takeBack = () => clearAnswer("Took back the answer");
 
 /** What the user has picked, with `text` joining it as an answer in their own words. */
 const pickedWith = (props: OptionsProps, facts: GroupFacts, text?: string): Picks => {

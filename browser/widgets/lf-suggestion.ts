@@ -46,12 +46,11 @@ import {
   renderHost,
   renderSource,
   srOnly,
-  RecordAction,
   type SourceElement,
   type SourceNode,
   SourceNodes,
   UndoAction,
-  widgetProps,
+  widgetContract,
   withKeys,
 } from "/runtime/leaf.js";
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
@@ -62,8 +61,7 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
-import { objectRef } from "/runtime/lib/effect-helpers.js";
-import type { WidgetStateFor } from "../types/domain.js";
+import type { WidgetVerbs } from "../types/contract.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
@@ -106,11 +104,14 @@ const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRea
   return before || after || id;
 };
 
+const { props: suggestionProps, RecordAction } =
+  widgetContract<WidgetVerbs["lf-suggestion"]>();
+const SuggestionProps = Schema.Struct(suggestionProps);
+
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
-const outcomeOf = (
-  state: WidgetStateFor<"lf-suggestion"> | undefined,
-): Outcome | null => state?.decide?.detail.outcome ?? null;
+const outcomeOf = (state: (typeof SuggestionProps.Type)["state"]): Outcome | null =>
+  state?.decide?.detail.outcome ?? null;
 
 // The slot each outcome retires, and the one it keeps.
 const SLOTS = {
@@ -538,11 +539,6 @@ const SuggestionMount = Mount.makeStream(
       }),
     ),
 );
-
-const SuggestionProps = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-suggestion">>()),
-});
 
 export const Suggestion = Html.component({
   name: "Suggestion",

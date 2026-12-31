@@ -362,6 +362,9 @@ describe("pages/packages (init, install, list, and run)", () => {
               inputs: {
                 items: { contract: "file-list", source: "source", property: "items" },
               },
+              outputs: {
+                text: { contract: "text-document" },
+              },
               question: "mark",
               verbs: {
                 mark: { record: { attr: "tone" } },
@@ -378,6 +381,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.isFalse(secondGen.changed);
         const dts = yield* fs.readFileString(firstGen.types);
         assert.include(dts, "export type DataFileList =");
+        assert.include(dts, "export type DataTextDocument =");
         assert.include(dts, "export type LfBadge =");
         assert.include(dts, '"n": unknown;');
         const fresh2 = pathService.join(tmp, "fresh2");

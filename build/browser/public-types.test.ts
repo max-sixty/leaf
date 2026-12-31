@@ -6,6 +6,7 @@ import {
   cpSync,
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -72,10 +73,31 @@ function createExternalPackageFixture() {
     "export declare function localFormat(value: string): string;\n",
   );
 
-  // Copy a real bundled widget verbatim (`lf-metric.ts`).
+  // Copy a real bundled widget verbatim (`lf-metric.ts`) alongside its registry entry and
+  // regenerate `registry.d.ts` so its `DataMetrics` import resolves as in a real package.
   cpSync(
     path.join(root, "packages/monitoring/widgets/lf-metric.ts"),
     path.join(pkgDir, "widgets/lf-metric.ts"),
+  );
+  const pkgRegistry = JSON.parse(
+    readFileSync(path.join(pkgDir, "registry.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const monitoringRegistry = JSON.parse(
+    readFileSync(path.join(root, "packages/monitoring/registry.json"), "utf8"),
+  ) as Record<string, unknown>;
+  writeFileSync(
+    path.join(pkgDir, "registry.json"),
+    JSON.stringify({ ...pkgRegistry, ...monitoringRegistry }, null, 2),
+  );
+  const typesRun = spawnSync(leafBin, ["package", "types", pkgDir], {
+    cwd: scratch,
+    encoding: "utf8",
+    env: { ...process.env, XDG_STATE_HOME: path.join(scratch, "state") },
+  });
+  assert.equal(
+    typesRun.status,
+    0,
+    `leaf package types failed:\n${typesRun.stdout}${typesRun.stderr}`,
   );
 
   // Import every public runtime and vendor module declared in `$public-modules`,

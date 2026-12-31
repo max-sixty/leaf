@@ -4,10 +4,7 @@
 import { dlopen } from "bun:ffi";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
-import type {
-  DataFleetAnswers,
-  DataFleetSessions,
-} from "../../../../browser/types/contract.js";
+import type { DataFleetAnswers, DataFleetSessions } from "../../registry.js";
 import { FleetError, pageRecord } from "./command.ts";
 import {
   claudeAgents,

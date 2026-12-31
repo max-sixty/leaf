@@ -5,6 +5,19 @@
   overscroll-behavior: none;
 }
 
+/* The inbox's page fills the window and frames pages, so it holds still over a phone's
+ * keyboard as Fleet's does (`../fleet/defaults.css`). */
+:root.inbox-page lf-inbox {
+  position: fixed;
+  inset: var(--lf-top) 0 var(--lf-keyboard, 0px);
+  block-size: auto;
+  touch-action: pinch-zoom;
+
+  .lf-inbox-queue-pane {
+    overscroll-behavior: none;
+  }
+}
+
 lf-inbox {
   display: flex;
   flex-direction: column;
@@ -364,6 +377,11 @@ lf-inbox {
 
   /* In an inbox that fills its page, the queue scrolls in its own pane. */
   @container lf-inbox style(--lf-holds-height: 1) {
+    .lf-inbox-shell,
+    .lf-inbox-stage-wrap {
+      min-block-size: 0;
+    }
+
     .lf-inbox-queue-pane {
       --lf-holds-height: 1;
     }

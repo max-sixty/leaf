@@ -19,12 +19,23 @@
   overscroll-behavior: none;
 }
 
-/* A keyboard drawn over the window is news to Fleet alone: the page in the frame can't
- * read it. So the frame ends above it, and the page places its own things as in a window
- * that much shorter. */
+/* Fixed to the window, so that Leaf doesn't scroll the page to show the words typed in it
+ * (dom/geometry.ts, `carried`), which on an iPhone slides the window up behind the keyboard
+ * and Fleet's bar out of sight. It ends above the keyboard, which the page in the frame
+ * can't read, so that page places its own things as in a window that much shorter. */
 :root.fleet-page lf-fleet {
-  box-sizing: border-box;
-  padding-block-end: var(--lf-keyboard, 0px);
+  position: fixed;
+  inset: var(--lf-top) 0 var(--lf-keyboard, 0px);
+  block-size: auto;
+  /* A finger would slide the window too, on the bar or past the end of what scrolls. A page
+   * in the frame says so on its own root (dom/on-screen-keyboard.ts). */
+  touch-action: pinch-zoom;
+
+  .lf-fleet-list,
+  .lf-fleet-goals,
+  .lf-fleet-log {
+    overscroll-behavior: none;
+  }
 }
 
 lf-fleet {
@@ -1065,12 +1076,32 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
+  /* On a phone held sideways the keyboard leaves about 120px, which the box typed in
+   * needs. */
+  @media (height <= 30rem) and (pointer: coarse) {
+    .lf-fleet-summary-head:has(~ * leaf-text:focus),
+    .lf-fleet-chat-bar:has(~ * leaf-text:focus) {
+      display: none;
+    }
+  }
+
   .lf-fleet-log {
+    position: relative;
     display: flex;
     flex-direction: column;
     max-block-size: none;
     overflow-y: auto;
     padding: var(--lf-sp-2) var(--lf-sp-2) 0;
+  }
+
+  /* A pixel to scroll, without which a short thread would pass a finger on to the window,
+   * whatever its `overscroll-behavior`. */
+  .lf-fleet-log::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inline-size: 1px;
+    block-size: calc(100% + 1px);
   }
 
   .lf-fleet-log > div,

@@ -19,6 +19,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
+import { embedParentOrigin } from "../base/embed-host.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
@@ -42,6 +43,7 @@ export const typingAtom = Atom.make(
   (get) => typesText(focused(get)) || get(inFrameAtom),
 );
 const clickOwedAtom = Atom.make(clickOwed);
+const embeddedAtom = Atom.make((get) => embedParentOrigin(get) !== null);
 /** The text field the user is in, unless it is Leaf's own: what takes focus there stands in
  *  a closed root, so that field holds the page itself (text-field.ts). */
 const fieldAtom = Atom.make((get) => {
@@ -127,6 +129,16 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
         registry.subscribe(typingAtom, () => up && follow()),
         registry.subscribe(clickOwedAtom, () => stands && follow()),
         registry.subscribe(fieldAtom, (field) => field && holdPage(field)),
+        // A finger past the end of a page in Fleet would otherwise slide Fleet's window up
+        // behind the keyboard, and its bar out of sight.
+        registry.subscribe(
+          embeddedAtom,
+          (embedded) => {
+            const root = document.documentElement;
+            if (embedded) setRuntimeRootStyle(root, "overscroll-behavior-y", "none");
+          },
+          { immediate: true },
+        ),
       ];
       follow();
       return () => {
@@ -161,13 +173,17 @@ const heldOver = (node: Element) => Boolean(stuckBox(node) || fixedOver(node));
  * field in its place, the element stands midway down, pressed flat enough to fit there.
  * Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over it,
  * leaves about 44% of the screen's height, which Page Zoom makes fewer of the page's
- * pixels. Where that is wrong, the page moves by half the error. */
+ * pixels. Where that is wrong, the page moves by half the error. Safari scrolls no further
+ * up than the page's start, though. So in a page that stands there, or one that Fleet or the
+ * inbox frames, the element stands near the top, which leaves room for that error and for
+ * the host's bar over the frame. */
 export function holdPage(field: HTMLElement, editable = field) {
   // Focus can leave a field and come back before the frame, and then it is held already.
   if (!MAC || !coarsePointer.matches || field.style.transform || !heldOver(field))
     return;
   const left = Math.floor((window.screen.height * 0.44) / visualViewport.scale);
-  const middle = Math.min(windowHeight(), left) / 2;
+  const high = window.parent === window ? scrollY === 0 : embedParentOrigin() !== null;
+  const middle = Math.min(windowHeight(), left) / (high ? 32 : 2);
   const { top, height } = field.getBoundingClientRect();
   const box = editable.getBoundingClientRect();
   const flat = Math.min(1, middle / box.height);

@@ -117,11 +117,11 @@ const KeepsPlace = Mount.makeStream(
       );
     }),
 );
-// Whether the summary has room for the goals beside the chat, by the width of its head.
-const Room = Mount.makeStream("FleetSummary.room", {}, (head: HTMLElement) => {
+// Whether the summary has room for the goals beside the chat.
+const Room = Mount.makeStream("FleetSummary.room", {}, (summary: HTMLElement) => {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return observeSize(head).pipe(
-    Stream.map(() => Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
+  return observeSize(summary).pipe(
+    Stream.map(() => Message.Narrowed({ narrow: summary.offsetWidth < 50 * rem })),
   );
 });
 const questionsOf = (goals: readonly SummaryGoal[] | null) =>
@@ -341,11 +341,11 @@ export const Summary = Html.component({
       .attr("aria-label", "Summary")
       .attr("tabindex", "-1")
       .attr("data-lf-shows", shows)
+      .onMount(Room({}))
       .children(
         h.header
           .key("head")
           .class("lf-fleet-summary-head")
-          .onMount(Room({}))
           .children(
             // The goals' own line, which the chat alone would read as its threads'.
             h.p.children(

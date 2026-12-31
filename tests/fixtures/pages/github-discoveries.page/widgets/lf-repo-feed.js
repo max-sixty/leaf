@@ -30,7 +30,9 @@ import {
   Clock,
   itemMarks,
   defineWidget,
+  markdownSource,
   renderHost,
+  renderSource,
   FetchFromConnection,
   Generate,
   HoldReading,
@@ -39,7 +41,6 @@ import {
   Leaf,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
@@ -786,19 +787,15 @@ function sourceMarkdown(item) {
           .replace("/blob/", "/")
       : item.source_url;
   return renderMarkdown(item.body, {
-    link: (href) => {
-      const attributes = pageLinks.link?.(href);
-      return {
-        ...attributes,
-        href: new URL(attributes?.href ?? href, item.source_url).href,
-      };
-    },
+    link: (href) => ({
+      href: new URL(href, item.source_url).href,
+      target: "_blank",
+    }),
     picture: (image) => {
-      const picture = pageLinks.picture?.(image) ?? image;
       const href = image.getAttribute("src");
       if (href) image.setAttribute("src", new URL(href, imageBase).href);
       image.loading = "lazy";
-      return picture;
+      return image;
     },
   });
 }
@@ -861,7 +858,9 @@ function card(h, item, opened, age, exhibit, origin) {
         h.h3.children(externalLink(h, item.url).children(item.headline)),
         h.div
           .class("feed-commentary")
-          .prop("innerHTML", renderMarkdown(item.commentary, pageLinks)),
+          .children(
+            renderSource(h, markdownSource(item.commentary, `${item.id}:commentary`)),
+          ),
         h.div
           .class("feed-context")
           .attr("data-distance", item.distance)
@@ -870,7 +869,9 @@ function card(h, item, opened, age, exhibit, origin) {
               .attr("viewBox", "0 0 16 16")
               .attr("aria-hidden", "true")
               .children(h.path.attr("d", "M2 8h10M8 4l4 4-4 4")),
-            h.div.prop("innerHTML", renderMarkdown(item.reason, pageLinks)),
+            h.div.children(
+              renderSource(h, markdownSource(item.reason, `${item.id}:reason`)),
+            ),
           ),
         h.div.class("feed-actions").children(
           sourceDetails(h, item, day, opened),

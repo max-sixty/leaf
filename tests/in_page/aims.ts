@@ -7,10 +7,10 @@ import {
   composedParentNode,
   innermostAt,
   isElement,
+  landingInsets,
   renderedParent,
   shadowHost,
 } from "/runtime/check-api.js";
-import { landingInsets } from "/runtime/widget-api.js";
 import { renderingSettled } from "./widget_preparation.js";
 
 /** A control's aim: its box, and the width and height a press there lands on it, with

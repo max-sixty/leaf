@@ -30,7 +30,6 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { contents, objectRef, strictRef } from "/runtime/lib/effect-helpers.js";
@@ -57,7 +56,7 @@ function readingOf(
 ): Reading | null {
   if (doc === null) return null;
   if (held?.doc === doc) return held;
-  const reading = markdownFileFragment(textDocumentText(doc), pageLinks);
+  const reading = markdownFileFragment(textDocumentText(doc));
   return { doc, nodes: markdownSource(reading, held?.nodes ?? side) };
 }
 

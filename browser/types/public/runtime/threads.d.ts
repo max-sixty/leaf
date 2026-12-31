@@ -54,7 +54,9 @@ export type PrimaryEvent = {
  *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
  *  for before it counts the page as presented or a route lands. Advancing `release`
  *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
- *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
+ *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in, the
+ *  last field the widget draws, which `c` enters too from anywhere on the page but
+ *  something they can comment on.
  *  A widget that can put its conversations out of sight, as a switch between them and
  *  another view does, says so with `hidden`: the thread open there closes, and the next
  *  `Open` asks for them again.

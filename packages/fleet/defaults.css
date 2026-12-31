@@ -932,6 +932,8 @@ lf-fleet {
       display: flex;
       min-inline-size: 0;
       margin: 0;
+      /* Its words start where the messages' do. */
+      padding-inline-start: 11px;
       font: inherit;
       font-weight: 600;
     }
@@ -946,7 +948,7 @@ lf-fleet {
     align-items: center;
     gap: var(--lf-sp-1);
     min-inline-size: 0;
-    /* Its words start where the messages' do. */
+    margin-inline-start: -11px;
     padding-inline: 10px var(--lf-sp-1);
     font: inherit;
     color: inherit;

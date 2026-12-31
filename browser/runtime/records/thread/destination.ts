@@ -314,12 +314,14 @@ export const keepsWriter = (get: AtomRead, at: Element | null) => {
  *  write: its widget, and the box it writes in, the last field the widget shows, after
  *  its messages and any of them being rewritten, or null while it is out of sight. Read
  *  through `get`; null where no chat stands. */
-export const chatNow = (get: AtomRead) => {
+export const chatNow = (
+  get: AtomRead,
+): { readonly owner: Element; readonly box: Element | null } | null => {
   const reader = get(primary);
   if (!reader?.keeps) return null;
   const { owner } = reader;
   followDrawn(get, owner);
-  const fields = treesUnder(owner).flatMap((tree) => [
+  const fields = treesUnder(owner).flatMap((tree): Element[] => [
     ...tree.querySelectorAll(TEXT_FIELD),
   ]);
   return { owner, box: fields.findLast((field) => presented(field)) ?? null };

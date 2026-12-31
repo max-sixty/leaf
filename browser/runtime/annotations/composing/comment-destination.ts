@@ -114,8 +114,9 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
     return { here: null, threadId: null, reply: null };
   const target = commentTarget(get);
   if (
-    target?.element === chatNow(get)?.owner &&
-    !target?.anchor.item &&
+    target &&
+    target.element === chatNow(get)?.owner &&
+    !target.anchor.item &&
     !heldThread(get)
   )
     return { here: null, threadId: null, reply: null };

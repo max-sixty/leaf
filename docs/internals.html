@@ -7405,11 +7405,7 @@ flowchart LR
                 </p>
                 <lf-code id="verdict-module">
                   <pre><code class="language-js">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  RecordAction,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
@@ -7478,51 +7474,51 @@ export default Verdict;
                     services carry out. <code>effect-widget.js</code> exports all
                     three.</lf-note
                   >
-                  <lf-note at="7"
+                  <lf-note at="3"
                     ><code>buttonAttributes</code> comes from Leaf’s public library. It
                     gives a button the attributes of a press in Leaf’s answer role, so
                     the button wears the face Leaf gives the answers a question
                     offers.</lf-note
                   >
-                  <lf-note at="8"
+                  <lf-note at="4"
                     ><code>symbolSvg</code> draws Leaf’s receipt ticks from
                     <code>symbols.js</code>: one tick (<code>check</code>) while queued
                     and two (<code>delivered</code>) once
                     <code>decide.delivered</code> is true.</lf-note
                   >
-                  <lf-note at="10"
+                  <lf-note at="6"
                     >A label for each answer the declaration’s <code>enum</code> lists.
                     The server reads only the declaration, so the module names the
                     answers again.</lf-note
                   >
-                  <lf-note at="14"
+                  <lf-note at="10"
                     >The one message the view sends to <code>update</code>: a click on
                     an answer, carrying its value and its label.</lf-note
                   >
-                  <lf-note at="18"
+                  <lf-note at="14"
                     ><code>Html.component</code> declares the component’s props, what it
                     keeps of its own (its Model) and its messages.
                     <code>make</code> then says how the component starts
                     (<code>init</code>), answers a message (<code>update</code>) and
                     draws (<code>view</code>).</lf-note
                   >
-                  <lf-note at="20"
+                  <lf-note at="16"
                     ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
                     passes <code>state</code> as it mounts the component, and again each
                     time the state changes, whether this tab, another tab, Undo or a new
                     revision of the page changed it.</lf-note
                   >
-                  <lf-note at="21"
+                  <lf-note at="17"
                     >The Model holds what the user is doing in the widget, such as a
                     drag under way. This widget keeps nothing there, since its answer is
                     Leaf’s state.</lf-note
                   >
-                  <lf-note at="27"
+                  <lf-note at="23"
                     >Pressing the answer the user already gave records nothing. An
                     answer the author wrote isn’t the user’s yet, so pressing that one
                     records it.</lf-note
                   >
-                  <lf-note at="30"
+                  <lf-note at="26"
                     ><code>RecordAction</code> records an action of the verb
                     <code>decide</code>. For a verb with a <code>record</code>, the
                     action’s <code>detail</code> is the value to record, under the key
@@ -7531,7 +7527,7 @@ export default Verdict;
                     the widget’s words. A screen reader says them as Leaf acknowledges
                     the press, and Undo names the press with them in this tab.</lf-note
                   >
-                  <lf-note at="34"
+                  <lf-note at="30"
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
@@ -7540,25 +7536,25 @@ export default Verdict;
                     use <code>RecordAction.withAdmission</code> when it must react to a
                     refusal.</lf-note
                   >
-                  <lf-note at="38"
+                  <lf-note at="34"
                     >The view draws from the props each time they change.
                     <code>state</code> holds each declared verb’s state by name, here
                     <code>decide</code>. It can be unset, so the view reads it with
                     <code>?.</code> and draws no answer.</lf-note
                   >
-                  <lf-note at="39"
+                  <lf-note at="35"
                     ><code>renderHost</code> draws the widget’s own element,
                     <code>lf-verdict</code>, with the attributes Leaf computes for it,
                     the author’s among them. The view adds the buttons as its children,
                     so the stylesheet’s rule on <code>lf-verdict</code> spaces
                     them.</lf-note
                   >
-                  <lf-note at="45"
+                  <lf-note at="41"
                     ><code>data-lf-part</code> marks each button as a part a user can
                     comment on, under an id the declaration’s
                     <code>visual</code> admits.</lf-note
                   >
-                  <lf-note at="46"
+                  <lf-note at="42"
                     ><code>decide.value</code> is the answer, or
                     <code>null</code> before there is one, and
                     <code>aria-pressed</code> marks its button, so the face shows the
@@ -7571,7 +7567,7 @@ export default Verdict;
                     needs no check of its own. <code>decide.undoable</code> says whether
                     Undo would take the answer back.</lf-note
                   >
-                  <lf-note at="62"
+                  <lf-note at="58"
                     >Exporting the component as <code>default</code> from
                     <code>widgets/lf-verdict.js</code> hands Leaf the component for
                     <code>lf-verdict</code>. Leaf mounts it where each

@@ -2534,6 +2534,9 @@ for (const [label, typed] of [
     await saveLetter(page);
     expect(await actionValues(served)).toEqual(["One. Two. Three.", typed]);
     takeBrowserErrors(page);
+    // Until the other device hears this save, its letter holds the unsent edit, which
+    // Resume writing opens in place of the undone words.
+    await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
     await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), "One. Two. Three.");
   });
@@ -2590,6 +2593,9 @@ for (const [label, first, typed] of [
     await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
     await expectVal(editor, typed);
     await saveLetter(page);
+    // Until the other device hears this save, the letter there holds an unsent edit,
+    // which Resume writing opens in place of the undone words.
+    await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
     await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), first);
   });

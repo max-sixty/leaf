@@ -585,7 +585,18 @@ test("a comment taken back stands its words in a folded panel, folded over befor
   await page.locator(".lf-fp-close").click();
   await expectRest(page, "mark");
   await panelSettled(page, false);
-  await undo(page);
+  // The unfold's first frame is drawn, as a slower machine draws it, before the box
+  // plays on: the draft stands in the row's one line from there.
+  const cdp = await holdPageMotion(page);
+  try {
+    await undo(page);
+    await oneFrame(page);
+    await oneFrame(page);
+    expect((await boxOf(panel(page))).height).toBeLessThan(60);
+  } finally {
+    await cdp.detach();
+  }
+  await panelSettled(page, false);
   await expectRest(page, "row");
   await expectValue(page, "Keep the earlier one");
   await expect(field(page)).toBeVisible();

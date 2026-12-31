@@ -209,9 +209,9 @@ const makePanelBox = Effect.gen(function* () {
     let pending: { kind: HeightKind; opening: string } | null = null;
     let captured: ReturnType<typeof readParts> | null = null;
     let boxAnimation: Animation | null = null;
-    // The view's contents held at the destination width while the box widens, which
-    // runs as long as the box's own motion (`settleHeight`).
-    let widthHold: Animation | null = null;
+    // The view's contents and the row's editors held at the destination width while the
+    // box widens, which run as long as the box's own motion (`settleHeight`).
+    const widthHolds: Animation[] = [];
     // The holds of the card's and row's heights and the row's padding.
     const innerMotions: Animation[] = [];
     // Whether the draw under way changes what the open list shows, after which the list
@@ -271,8 +271,7 @@ const makePanelBox = Effect.gen(function* () {
       clearHeightMotion();
       boxAnimation?.cancel();
       boxAnimation = null;
-      widthHold?.cancel();
-      widthHold = null;
+      for (const anim of widthHolds.splice(0)) anim.cancel();
     };
 
     // An input ends what holds the box's height, so the lines it adds show in the frame it
@@ -348,6 +347,8 @@ const makePanelBox = Effect.gen(function* () {
       const restCard =
         !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
       const to = readParts();
+      const editors = host.querySelector<HTMLElement>(".lf-fp-row .lf-fp-editors");
+      const editorsWidth = editors ? elementBorderFrame(editors).width : 0;
       const widthChanged = Boolean(
         from?.box &&
         to.box &&
@@ -389,15 +390,25 @@ const makePanelBox = Effect.gen(function* () {
         };
         // A widening shell clips the view as it opens. Lay its contents out at their
         // destination width throughout, so a card keeps the height of its answers
-        // in the open panel, even when mounted inside the folded icon. A narrowing
-        // shell clips nothing, and holding its contents at the narrower width would
-        // jump its end-aligned controls, such as Close, to their destination at once.
+        // in the open panel, even when mounted inside the folded icon. Where the
+        // card's height plays no motion, it stands at `height: auto` throughout, so
+        // the row's editors hold their destination width too, clipped by the field
+        // from the box's start edge: a draft keeps the lines it stands in at either
+        // end rather than wrapping a word to a line in the narrow box and growing
+        // the box by them. The row's end-aligned controls, the icon among them, ride
+        // its edge. A narrowing shell clips nothing, and holding its contents at the
+        // narrower width would jump its end-aligned controls, such as Close, to
+        // their destination at once.
         if (from?.box && to.box && to.box.width > from.box.width) {
-          const width = `${to.box.width}px`;
-          const opened = host.querySelector(".lf-fp-opened");
-          widthHold = opened
-            ? tweenMotion(opened, [{ width }, { width }], { duration, easing })
-            : null;
+          const hold = (el: Element | null, frame: Keyframe) => {
+            const anim = el && tweenMotion(el, [frame, frame], { duration, easing });
+            if (anim) widthHolds.push(anim);
+          };
+          hold(host.querySelector(".lf-fp-opened"), { width: `${to.box.width}px` });
+          if (!playedHeight && editors && editorsWidth > 0) {
+            hold(editors, { flex: "none", width: `${editorsWidth}px` });
+            hold(editors.parentElement, { overflow: "clip" });
+          }
         }
         if (kind === "expand") {
           // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at

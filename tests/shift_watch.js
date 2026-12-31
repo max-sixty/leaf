@@ -4677,9 +4677,24 @@ export function watchShifts({
     selected,
   ) => {
     const observed = { left: after.left - before.left, top: after.top - before.top };
+    // The page's scroll and, for an anchored box, its anchor at each end, so a move
+    // left uncredited shows whether it followed its anchor's scroll a frame late.
+    const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
+    const anchorEnd = (at) => {
+      const paint = paintAt(element, at);
+      if (!paint?.anchor) return null;
+      return {
+        node: name(paint.anchor),
+        anchored: { left: paint.anchorX, top: paint.anchorY },
+        rect: boxAt(paint.anchor, at) ?? null,
+      };
+    };
+    const pageScroll = (at) => scrollAt(document.scrollingElement, at) ?? null;
     return {
       before: { at: from, rect: before, layout: layoutBefore },
       after: { at: to, rect: after, layout: layoutAfter },
+      page_scroll: { before: pageScroll(from), after: pageScroll(to) },
+      anchor: { before: anchorEnd(from), after: anchorEnd(to) },
       observed,
       scroll_credit: { left: scroll.left, top: scroll.top },
       animation_credit: { left: motion.left, top: motion.top },

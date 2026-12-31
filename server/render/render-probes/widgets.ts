@@ -169,7 +169,7 @@ const pressName = (control: HTMLElement): string => {
 // and its name, so a control drawn again under the same name isn't pressed twice,
 // while a press that replaces a widget's controls, as a confirm does, leaves the new
 // ones to press next. Only a control the user could press now is chosen: shown,
-// enabled, and, once scrolled into view, what a pointer meets at its centre, so nothing
+// enabled, and, once scrolled into view, what a pointer meets at its center, so nothing
 // such as an open popover covers it. The reading says where to press it, and for a
 // control that takes typed words (`typesText`), words that fit it.
 export function nextPress(tags: string[], pressed: [string, string][]) {

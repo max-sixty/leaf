@@ -463,7 +463,7 @@ export const Inbox = Html.component({
             .class("lf-inbox-shell")
             .attr("data-lf-gen", "1")
             .attr("data-lf-layout", layout)
-            .attr("data-lf-view", active ? currentView : "queue")
+            .attr("data-lf-inbox-view", active ? currentView : "queue")
             .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")
             .attr("autofocus", readonly ? undefined : "")
@@ -482,10 +482,7 @@ export const Inbox = Html.component({
                     symbolSvg(h, "inbox", "lf-action-symbol"),
                     h.span.class("lf-inbox-title").children("Decision Inbox"),
                     waiting > 0
-                      ? h.span
-                          .class("lf-badge-count")
-                          .attr("data-lf-turn", "user")
-                          .children(String(waiting))
+                      ? h.span.class("lf-badge-count").children(String(waiting))
                       : null,
                   ),
                 h.div.class("lf-inbox-controls").children(

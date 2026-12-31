@@ -3948,24 +3948,8 @@ test("an edit landing as a card's last turn grows shows at its end", async ({
   await rendered(page);
   expect(await readPastEnd(transcript)).toBeLessThanOrEqual(1);
 
-  await page.evaluate((pic) => {
-    const image = document.querySelector<HTMLImageElement>(
-      `.lf-margin-preview img[src$="${pic}"]`,
-    )!;
-    const loaded = new Promise<void>((resolve) =>
-      image.addEventListener("load", () => resolve(), { once: true }),
-    );
-    const own = Response.prototype.text;
-    Response.prototype.text = async function () {
-      const body = await own.call(this);
-      if (!this.url.includes("/api/state")) return body;
-      Response.prototype.text = own;
-      (window as Window & { lfReadingHeld?: boolean }).lfReadingHeld = true;
-      await loaded;
-      return body;
-    };
-  }, picture);
-
+  // The edit's state read answers only once the picture has loaded and grown the turn.
+  const states = await holdMatching(page, () => true, "**/api/state*");
   await served.appendEvent({
     kind: "edit",
     author: "agent",
@@ -3973,11 +3957,17 @@ test("an edit landing as a card's last turn grows shows at its end", async ({
     message: answer.id,
     text: `${words}\n\nOne more thing about the second layer.`,
   });
-  await page.waitForFunction(
-    () => (window as Window & { lfReadingHeld?: boolean }).lfReadingHeld === true,
-  );
+  const state = await states.next();
   await route.continue();
   await held.release();
+  await page.waitForFunction((pic) => {
+    const image = document.querySelector<HTMLImageElement>(
+      `.lf-margin-preview img[src$="${pic}"]`,
+    );
+    return image?.complete === true && image.naturalWidth > 0;
+  }, picture);
+  await state.continue();
+  await states.release();
   await told(page);
   await rendered(page);
   await expect(preview.locator(".lf-msg", { hasText: "One more thing" })).toBeVisible();

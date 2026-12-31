@@ -1,7 +1,7 @@
-/* How long one line may hold the main thread while it is coloured (`syntax`): a line
-   up to Leaf's cap is coloured to its end however long its tokenizing takes, and a
+/* How long one line may hold the main thread while it is colored (`syntax`): a line
+   up to Leaf's cap is colored to its end however long its tokenizing takes, and a
    longer one, such as minified code, stays in plain ink without being tokenized, so
-   the line after it is still coloured. */
+   the line after it is still colored. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,7 +9,7 @@ import { syntax } from "/runtime/lib/syntax-tokens.js";
 
 const after = "\nconst kept = 1; // keep the source\n";
 
-test("a line past the cap stays plain, and the next line is still coloured", async () => {
+test("a line past the cap stays plain, and the next line is still colored", async () => {
   const long = "let a = 1; ".repeat(2000);
   const { tokens } = await syntax(long + after, "javascript");
   assert.equal(tokens.map((token) => token.text).join(""), long + after);
@@ -18,7 +18,7 @@ test("a line past the cap stays plain, and the next line is still coloured", asy
   assert.deepEqual(comment?.style, { color: "var(--lf-syn-comment)" });
 });
 
-test("a line under the cap is coloured to its end", async () => {
+test("a line under the cap is colored to its end", async () => {
   const short = "let a = 1; ".repeat(100);
   const { tokens } = await syntax(short + after, "javascript");
   assert.ok(tokens.length > 300);

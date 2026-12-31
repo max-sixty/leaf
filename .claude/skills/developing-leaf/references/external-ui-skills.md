@@ -27,7 +27,7 @@ so check the harness's available skills before invoking one.
   in your copy first. Run it on a state by passing the probe, with a loop over the
   containers to check, to `dev/leaf-dev probe --state NAME --js`, and append its
   guides to `.lf-chrome` or the open dialog, since guides on the body paint under
-  both. Most of what it lists on Leaf is ragged text or a centred column, so confirm
+  both. Most of what it lists on Leaf is ragged text or a centered column, so confirm
   each miss in a crop before fixing it.
 - [renderlint](https://github.com/ngocanhnckh/renderlint) for rendered defects at 13
   widths: clipped and overlapping text, controls of unequal height side by side,
@@ -48,7 +48,7 @@ so check the harness's available skills before invoking one.
 - [OpenDesigner's review probe](https://github.com/ckryptickunal/OpenDesigner/blob/main/skills/opendesigner-review/scripts/probe.js),
   for its inventories rather than its flags. Load its `probe.js` into a state through
   `dev/leaf-dev probe --state NAME --js` with its walk (`all()`) scoped to one chrome
-  surface and its cap of 15 items a list raised, and read the text colours, font sizes,
+  surface and its cap of 15 items a list raised, and read the text colors, font sizes,
   radii and spacings `probe()` lists, in both schemes, against
   `browser/styles/tokens.css`. A value no token gives, such as pure black or white
   text, is a miss to confirm in a crop.

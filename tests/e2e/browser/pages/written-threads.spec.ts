@@ -27,7 +27,7 @@ test("a written anchor keeps its copy when the page grows another", async ({
     await runLeaf(
       [
         ...["thread", "create", served.pageDir, "--title", "Version stamp"],
-        // Both copies stand in this section, so only the neighbours tell them apart.
+        // Both copies stand in this section, so only the neighbors tell them apart.
         ...["--element", "twin", "--quote", "The version stamp never lands"],
         ...["--text", "capped where?"],
       ],

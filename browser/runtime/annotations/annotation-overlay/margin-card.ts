@@ -853,7 +853,7 @@ export function createMarginCard({
               const driver = yield* floatingPlacement({
                 floating: card,
                 update: () => schedule(),
-              });
+              }).pipe(Effect.provideService(AtomRegistry.AtomRegistry, registry));
 
               // Constant-footprint WAAPI outward expansion for comment-box Send
               // (`session.sent.field`).

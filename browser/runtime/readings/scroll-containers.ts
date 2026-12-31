@@ -31,7 +31,7 @@ import { fixedInWindow, placedBy, placeHolder } from "../dom/geometry.js";
 
 // Every box that scrolls a node as part of its content, innermost first: its region's
 // scroller, then the box scrolling that one, out to the page. A move the inner box
-// cannot take whole is the next one's to finish: a bounded block not yet full grows in
+// cannot take whole is the next one's to finish: a scrollable block not yet full grows in
 // the page rather than scrolling, and a region scrolled to its end moves no further.
 // The walk ends at a box fixed in the window, which no box around it scrolls as
 // content; one a transformed box holds rides with it (dom/geometry.js, `fixedInWindow`).
@@ -190,7 +190,7 @@ export const edgeAt = (node: Element | Range, edge: "top" | "bottom") => {
 };
 
 // Put `node`'s `edge` at `at` (`edgeAt`). The box scrolling it takes the move first and
-// the boxes around it whatever it cannot: a bounded block not yet full grows in the
+// the boxes around it whatever it cannot: a scrollable block not yet full grows in the
 // page instead.
 export function returnTo(node: Element | Range, edge: "top" | "bottom", at: number) {
   for (const box of scrollersOf(node)) {

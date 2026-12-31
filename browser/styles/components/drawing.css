@@ -6,7 +6,7 @@
  * idiom would draw black shapes on a page without that theme, and a look that replaced
  * `reading` would have to copy these rules.
  *
- * Every mark takes a token, so a drawing follows the page's palette and colour scheme
+ * Every mark takes a token, so a drawing follows the page's palette and color scheme
  * as its prose does, which an SVG loaded as an image cannot. A theme restyles a drawing
  * through those tokens, or with rules of its own, which outrank these whatever their
  * weight, since these stand in the idioms' cascade layer (idioms.css says where it

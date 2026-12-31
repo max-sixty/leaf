@@ -315,5 +315,4 @@ declare const SaveFile_base: Command.Service<SaveFile, "leaf/SaveFile", {
 }>]>, false, Schema.instanceOf<Error, Error>, never>;
 export declare class SaveFile extends SaveFile_base {
 }
-/** Every service a widget may ask of Leaf. */
 export type LeafServices = RecordAction | UndoAction | Navigate | Announce | OpenThread | ComposeThread | ThreadAction | Generate | FetchFromConnection | AnswerQuestion | ReadFile | SaveFile;

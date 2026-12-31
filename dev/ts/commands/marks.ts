@@ -785,7 +785,7 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
   {
     id: "activity",
     title: "What changed?",
-    lede: "A bar marks work or a change. Grey brackets point to the subject.",
+    lede: "A bar marks work or a change. Gray brackets point to the subject.",
     items: [
       tile(
         "e-work",
@@ -798,7 +798,7 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
       tile(
         "e-change",
         "Compare versions",
-        "Grey bar beside the changed paragraph",
+        "Gray bar beside the changed paragraph",
         comparing,
         ".lf-change-bar",
         { shift: [-8, 0], seed: "none" },
@@ -806,7 +806,7 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
       tile(
         "a-change",
         "Focus the change’s entry",
-        "Grey brackets beside the change bar",
+        "Gray brackets beside the change bar",
         changeEntry,
         PARAGRAPH,
         { shift: [-8, 0], seed: "none" },
@@ -814,7 +814,7 @@ const GROUPS: ReadonlyArray<GallerySection<MarkTile>> = [
       tile(
         "a-action",
         "Focus a reaction · m, e, Tab",
-        "A reaction has focus and its target has grey brackets",
+        "A reaction has focus and its target has gray brackets",
         reactionTarget,
         QUESTION,
         { edge: "right", shift: [70, 0] },

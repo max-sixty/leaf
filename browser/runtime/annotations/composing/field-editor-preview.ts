@@ -223,7 +223,7 @@ class Picture extends WidgetType {
 // External links combine `.lf-md-link` and `part="lf-external-mark"` into one mark
 // decoration on their last line. Keeping them in one mark avoids overlapping
 // equal-side marks that CodeMirror can invert and split when another link precedes
-// it on the same line, and lets the icon inherit `.lf-md-link`'s colour. Both
+// it on the same line, and lets the icon inherit `.lf-md-link`'s color. Both
 // `link` and `externalLink` are inclusive so they wrap trailing `Spelled` entities.
 const externalLink = Decoration.mark({
   class: "lf-md-link",

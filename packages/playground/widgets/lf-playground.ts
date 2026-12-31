@@ -200,7 +200,7 @@ const kindOf = ([first, ...others]: readonly Control[]): Field["kind"] => {
     return others.length || first.hasAttribute("value") ? "boxes" : "box";
   if (others.length) return "texts";
   if (first?.type === "number" || first?.type === "range") return "number";
-  // A colour or a date is one value; words are quoted for CSS.
+  // A color or a date is one value; words are quoted for CSS.
   return /^(textarea|text|search|url|email|tel)$/.test(first?.type ?? "")
     ? "text"
     : "value";

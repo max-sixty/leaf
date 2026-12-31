@@ -566,10 +566,17 @@ export function stuckBox(node: Element, within: Element | null = null) {
 // ends a landing's walk short of the scroller that would show what it holds, and a
 // fixed `body` under a transformed root reads as fixed though the root's scroll moves
 // it. Neither is handled; main stopped at every fixed box, which these share.
+//
+// A comment box or thread card counts as fixed where Leaf stands it in the document
+// (annotation-overlay/floating.js, `data-lf-plane`). It stands there only so that the page's
+// scroll carries it in step, and its placement still decides where it goes.
 export const fixedInWindow = (
   el: Element,
   style: CSSStyleDeclaration = getComputedStyle(el),
-) => style.position === "fixed" && (!isHTML(el) || el.offsetParent === null);
+) =>
+  style.position === "fixed"
+    ? !isHTML(el) || el.offsetParent === null
+    : el.hasAttribute("data-lf-plane");
 // The box that places a box positioned out of flow, past every box between them, which
 // neither moves nor clips it: its containing block, its offset parent as above, or null
 // for a box fixed in the window, which rides no box. Undefined for a box in flow, which
@@ -777,8 +784,7 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
 // Leaf's head room and root headers. The root's foot takes the larger of the page's own
 // `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
 // reaches the browser: as the root's padding, a band across the whole window would have
-// the browser's own reveals scroll the page under a box stuck beside the panel. Callers that measure from the scroller's own box
-// take the clearance here rather than reading the style themselves.
+// the browser's own reveals scroll the page under a box stuck beside the panel.
 export const landingInsets = (scroller: Element) => coveredInsets(scroller).insets;
 function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);
@@ -1147,7 +1153,7 @@ export const drawnMarkBox = (target: Element): Box | null =>
 // ancestor's clip can reach — that is the point of it — so the box owes the clips an
 // answer of its own: an option's table box runs on under its group's overflow: hidden,
 // and a card half-scrolled out of a board is half gone. A box drawn from the raw rect
-// claims pixels the page has already refused, over the neighbour standing in them.
+// claims pixels the page has already refused, over the neighbor standing in them.
 // The root scrollport's viewport band is one of these too: what is scrolled off screen
 // has no rect, and a legend draws boxes for what is on it and nothing for the rest.
 //
@@ -1512,7 +1518,7 @@ export const startsAt = (item: Element, clips: ClipCache) => {
 // (`drawsText`) and the drawings among its contents (`draws`), or null where it draws
 // neither there, as a control its stylesheet alone draws. A control's box can begin in
 // padding the user can't see, as a tab's or an icon button's does, so a chip hung on
-// that corner stands as near a neighbour's label as its own; hung on what the control
+// that corner stands as near a neighbor's label as its own; hung on what the control
 // draws, it stands on its label or glyph.
 export function drawnBox(item: Element, within: Box) {
   const drawn: Box[] = [];

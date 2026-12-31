@@ -86,7 +86,7 @@ test("a start gone quiet holds nothing, so its task reads Claude went quiet, not
   );
   assert.deepEqual(words, {
     "Rebuild the chart": "Claude went quiet",
-    "Check the colours": "On it",
+    "Check the colors": "On it",
   });
 });
 
@@ -247,7 +247,7 @@ test("Done lists answered questions and ended own tasks through their own record
   assert.equal(answered.id, answered.record.id);
   assert.deepEqual(itemOutcome(answered), { text: "Done", voice: "leaf" });
   const ownTask = done.find((item) => source(item) === "task");
-  assert.equal(ownTask.record.prompt.text, "Check the colours");
+  assert.equal(ownTask.record.prompt.text, "Check the colors");
   // The agent's end of its own task is its act, with the detail it gave.
   assert.deepEqual(itemOutcome(ownTask), { text: "Done", voice: "agent" });
   assert.equal(itemEnding(ownTask).detail, "Matched the theme");

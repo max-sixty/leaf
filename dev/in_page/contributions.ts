@@ -134,7 +134,7 @@ export function drawn(ids: readonly string[]): boolean {
   );
 }
 
-/** A control the catalogue of `leaf-dev margin-entries` chooses: the element it stands
+/** A control the catalog of `leaf-dev margin-entries` chooses: the element it stands
  *  on, its words, the symbol or glyph it wears, how it behaves, where its row ranks it,
  *  its tone, whether it is an open disclosure, and the count it wears, null for none. */
 type Control = {

@@ -98,7 +98,7 @@ test("a crowded column levels each chip with its row and steps every other one o
 });
 
 test("a crowded column whose codes grow a letter keeps both columns' left edges", () => {
-  // Chips centre on their corners, so a longer code would start further left.
+  // Chips center on their corners, so a longer code would start further left.
   const rows = Array.from({ length: 12 }, (_, at) => box(100, 100 + 14 * at, 300, 14));
   const seated = seatHints(
     rows.map((target, at) => {
@@ -258,7 +258,7 @@ test("chips side by side stand further apart than a code's own keycaps", () => {
         );
 });
 
-test("a before chip that would stand on a neighbouring target stands above its own", () => {
+test("a before chip that would stand on a neighboring target stands above its own", () => {
   const buttons = [box(100, 100, 100, 30), box(205, 100, 100, 30)];
   const before = (targets) =>
     seat(
@@ -292,7 +292,7 @@ test("a before chip that would stand on a neighbouring target stands above its o
     box(960, 65, 25, 25),
   ]);
   assert.deepEqual(edge[1], { left: 978, top: 100 });
-  // A target around its own is no neighbour: the first slot of a film keeps its seat
+  // A target around its own is no neighbor: the first slot of a film keeps its seat
   // before the film's edge, the film's own chip a column further out, and the next
   // slot's chip stands above it.
   const film = box(100, 100, 300, 60);
@@ -347,7 +347,7 @@ test("a chip beside its own target reads as its own though another target's edge
 
 test("control chips sit above their own left edge, and before it where that seat reads as the control above", () => {
   const target = box(800, 400, 120, 30);
-  // The chip's CSS centres its face on the seat. Its measured start already carries
+  // The chip's CSS centers its face on the seat. Its measured start already carries
   // that translation; outside placement follows the target edge rather than it.
   assert.deepEqual(seat([{ start: chip(790, 392), target, placement: "above" }]), [
     { left: 800, top: 382 },

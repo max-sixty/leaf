@@ -8,7 +8,7 @@
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
  * - Reloads an existing frame when its origin changes (such as a server restart on a new
  *   port), and otherwise posts a changed `focus` to the page it holds.
- * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`), tells each
+ * - Marks active vs inactive frames (`inert`, `aria-hidden`), tells each
  *   page whether it is the one shown (`shown`), and bounds warm frames at
  *   `MAX_WARM_FRAMES` via LRU eviction.
  * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
@@ -23,13 +23,13 @@ import { setAttrIfChanged } from "./dom-diff.js";
 // bounds memory where an idle timeout would not.
 const MAX_WARM_FRAMES = 12;
 
-export type EmbedFocusPayload = Readonly<{
+type EmbedFocusPayload = Readonly<{
   readonly target: string | null;
   readonly expanded: boolean;
   readonly land: boolean;
 }>;
 
-export type PooledFrame = {
+type PooledFrame = {
   readonly key: string;
   readonly iframe: HTMLIFrameElement;
   url: string;
@@ -53,7 +53,7 @@ export function stripToken(url: string): string {
   return parsed.href;
 }
 
-export type EmbedStagePoolOptions = Readonly<{
+type EmbedStagePoolOptions = Readonly<{
   readonly container: HTMLElement;
   readonly frameClass: string;
   readonly signal: AbortSignal;
@@ -62,7 +62,7 @@ export type EmbedStagePoolOptions = Readonly<{
   readonly focusFrame: (iframe: HTMLIFrameElement) => unknown;
 }>;
 
-export type EnsureFrameSpec = Readonly<{
+type EnsureFrameSpec = Readonly<{
   readonly key: string;
   readonly title: string;
   readonly url: string;
@@ -165,7 +165,6 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
     activeKey = nextActiveKey;
     for (const [entryKey, item] of entries) {
       const isActive = entryKey === nextActiveKey;
-      setAttrIfChanged(item.iframe, "data-lf-active", isActive ? "1" : null);
       setAttrIfChanged(item.iframe, "inert", isActive ? null : "");
       setAttrIfChanged(item.iframe, "aria-hidden", isActive ? null : "true");
       if (isActive !== (entryKey === lastActiveKey)) sendShown(item);

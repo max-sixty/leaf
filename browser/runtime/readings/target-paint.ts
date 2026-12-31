@@ -23,7 +23,7 @@ import type { Box } from "../base/box.js";
 // One mark: an attribute on what it marks at a time (base/page-paint.js), which is each box
 // the element's marks stand on (`markedParts`), or the boxes `boxesOf` names, so an
 // element with no box of its own, such as a section styled `display: contents`, is
-// marked on the boxes it shows. Its value says whose the mark is where that colours it.
+// marked on the boxes it shows. Its value says whose the mark is where that colors it.
 // A layout change can replace those boxes, so `refresh` reads them again.
 function markOne(
   attribute: string,

@@ -172,7 +172,7 @@ test("split layout cold-opens first decision, SetLayout persists via Kept, and S
         "split",
       );
       s.expect(Locator.className("lf-inbox-shell")).toHaveAttribute(
-        "data-lf-view",
+        "data-lf-inbox-view",
         "focus",
       );
       s.expect(Locator.className("lf-inbox-group-toggle")).toHaveAttribute(
@@ -350,7 +350,7 @@ test("an empty split inbox renders queue view with No questions and Nothing matc
     withKeys(s);
     s.shared(LivePages, []);
     s.expect(Locator.className("lf-inbox-shell")).toHaveAttribute(
-      "data-lf-view",
+      "data-lf-inbox-view",
       "queue",
     );
     s.expect(Locator.className("lf-rows-empty")).toHaveText("No questions.");
@@ -421,7 +421,7 @@ test("HtmlPlay drives open, Show full page, Park, and Split layout Kept storage 
           );
           yield* play
             .expect(Locator.className("lf-inbox-shell"))
-            .toHaveAttribute("data-lf-view", "focus");
+            .toHaveAttribute("data-lf-inbox-view", "focus");
           yield* play.click(HtmlLocator.role("button", { name: "Show full page" }));
           yield* play
             .expect(HtmlLocator.role("button", { name: "Show question" }))

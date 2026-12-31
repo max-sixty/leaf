@@ -99,7 +99,7 @@ import {
 } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
-  kindWordWith,
+  kindWord,
   LABEL_WORDS,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
@@ -1030,8 +1030,8 @@ export function messageReading(
 
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).
-// CSS resolves the tint and resting colour at the node after insertion; Firefox's Web
-// Animations interpolates a var() colour keyframe discretely. The shared motion gate
+// CSS resolves the tint and resting color at the node after insertion; Firefox's Web
+// Animations interpolates a var() color keyframe discretely. The shared motion gate
 // answers for restoration and reduced motion. It fades on a flash's curve
 // (dom/motion.js, `backgroundFlash`).
 export const arrivalTint = (node: Element) =>
@@ -1078,7 +1078,7 @@ function coordinatePlace(
     const part =
       visualPartLabel(addressable, anchor.part) ?? anchor.shown?.label ?? anchor.part;
     const named = source ?? addressable;
-    if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
+    if (named) return `§ ${kindWord(named)} · ${part}`;
   }
   if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,

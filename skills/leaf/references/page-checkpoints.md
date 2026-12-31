@@ -15,8 +15,8 @@ and at every captured width when it leaves sizes open.
 
 `browser.screenshots` lists the captures. Those at desktop and phone width stop eight
 screens down, so look at the end of a longer page yourself. The widest window, the
-page's other colour scheme and up to three widths where the arrangement changes get one
-screen each. Open the ones at the sizes that count, and the other colour scheme's. Then
+page's other color scheme and up to three widths where the arrangement changes get one
+screen each. Open the ones at the sizes that count, and the other color scheme's. Then
 try the reader's task from the first screen with `leaf page try`, by pointer and by
 keyboard. What takes hunting, scrolling back or remembering? Can they tell what an action
 did, and still see what they need for their next move? For what waits on the user, look at

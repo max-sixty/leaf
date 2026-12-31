@@ -14,7 +14,7 @@ export { sourceNodeById as sourceById } from "./_internal/browser/runtime/state/
 export { readPageSource } from "./_internal/browser/runtime/state/page-source.js";
 export { nameOf } from "./_internal/browser/runtime/panel/names.js";
 export { anchorLabelWith as anchorLabel } from "./_internal/browser/runtime/records/thread/messages.js";
-export { growthIsSeen, landingInsets, shownWindow } from "./_internal/browser/runtime/dom/geometry.js";
+export { growthIsSeen, shownWindow } from "./_internal/browser/runtime/dom/geometry.js";
 export { alreadyShown } from "./_internal/browser/runtime/readings/landing-scroll.js";
 export declare function holdPlace(column: Element, standIn?: (node: Element) => Element | null | undefined): () => boolean;
 export { onLocationChange } from "./_internal/browser/runtime/dom/focus.js";
@@ -23,7 +23,6 @@ export { readWork } from "./_internal/browser/runtime/records/work/place.js";
 export { authoredPage, comparisonChanges } from "./_internal/browser/runtime/features/version.js";
 export { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 export { rowWalk } from "./_internal/browser/runtime/records/walk-position.js";
-export { pageLinks } from "./_internal/browser/runtime/records/page-markdown.js";
 export { scopedMediaUrl } from "./_internal/browser/runtime/records/media.js";
 export { scrollerFor } from "./_internal/browser/runtime/readings/reading-regions.js";
 export { named, phrasing, saysWith as says } from "./_internal/browser/runtime/readings/passages.js";

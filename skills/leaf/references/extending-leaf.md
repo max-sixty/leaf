@@ -129,10 +129,11 @@ tells the agent. For a failure that leaves the drawing whole, tell the agent wit
 `reportFailure` from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:
-`renderSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
-`lf-draft.ts` does. To keep the user's focus in it as the words change, pass the last
-`markdownSource` result in place of `key`. For code that a Mount writes, call
-`highlightCode(node)` to colour it, and the function it resolves to as the Mount ends.
+`renderSource(h, markdownSource(words, key))`, as `lf-draft.ts` does (or pass a
+`DocumentFragment` from `/widgets/markdown-file.js`'s `markdownFileFragment` for a
+Markdown file with HTML). To keep the user's focus in it as the words change, pass the
+last `markdownSource` result in place of `key`. For code that a Mount writes, call
+`highlightCode(node)` to color it, and the function it resolves to as the Mount ends.
 
 In a widget sent in a reply, `h.props.surface` is `"message"`. Leave out a text field
 there that would stand above the thread's own reply box.

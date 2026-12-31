@@ -16,7 +16,7 @@ import {
   regionsSideBySide,
   solidSvg,
 } from "../../harness/pages.ts";
-import { markEdges, parseRgb, tokenColour } from "../../harness/rings.ts";
+import { markEdges, parseRgb, tokenColor } from "../../harness/rings.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   evaluateProbe,
@@ -1920,7 +1920,7 @@ test("focused pane keeps its inset ring above lifted body content", async ({
   }
   await expect(body).toBeFocused();
   await rendered(page);
-  const ringInk = parseRgb(await tokenColour(page, "--lf-ok"));
+  const ringInk = parseRgb(await tokenColor(page, "--lf-ok"));
   const edges = await markEdges(page, "queue-body", ringInk);
   for (const widths of Object.values(edges)) {
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(1);

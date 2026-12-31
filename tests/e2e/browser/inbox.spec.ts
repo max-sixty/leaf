@@ -153,7 +153,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const rows = page.locator("lf-inbox .lf-inbox-row");
-  const frameLoc = page.frameLocator('lf-inbox iframe[data-lf-active="1"]');
+  const frameLoc = page.frameLocator("lf-inbox iframe:not([inert])");
   const badge = page.locator("lf-inbox .lf-inbox-brand .lf-badge-count");
   const provenance = page.locator("lf-inbox .lf-inbox-provenance");
 
@@ -223,7 +223,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   await expect(frameLoc.locator("#dec-timeout")).toBeHidden();
   await expect(frameLoc.locator("#dec-backoff")).toBeFocused();
 
-  const frameHandle = page.locator('lf-inbox iframe[data-lf-active="1"]');
+  const frameHandle = page.locator("lf-inbox iframe:not([inert])");
   await page.getByRole("button", { name: "Show full page" }).click();
   await expect(frameLoc.locator("#page-banner")).toBeVisible();
   await expect(frameLoc.locator("#dec-timeout")).toBeVisible();
@@ -329,7 +329,7 @@ test("a double tap that opens a question answers nothing in it", async ({
   const spot = (await row.boundingBox())!;
   await row.tap();
   const option = page
-    .frameLocator('lf-inbox iframe[data-lf-active="1"]')
+    .frameLocator("lf-inbox iframe:not([inert])")
     .locator("#timeout-choice");
   await expect(option).toBeVisible();
   // The question's options come up where its row stood.
@@ -346,7 +346,7 @@ test("a double tap that opens a question answers nothing in it", async ({
   await page.touchscreen.tap(spot.x + 60, y);
   await expect(option).toBeVisible();
   // Once a second tap can't be the double one's, it answers.
-  await expect(page.locator("lf-inbox iframe[data-lf-active='1']")).toHaveCSS(
+  await expect(page.locator("lf-inbox iframe:not([inert])")).toHaveCSS(
     "pointer-events",
     "auto",
   );

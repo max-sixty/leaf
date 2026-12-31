@@ -1,11 +1,11 @@
-/** Control badge geometry and turn colours, merge film play-from-displayed-moment, and
+/** Control badge geometry and turn colors, merge film play-from-displayed-moment, and
  *  Safari search-input clear mark. */
 import type { Locator } from "playwright/test";
 import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import type * as RenderControls from "../../in_page/render_controls.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { tokenColour } from "../harness/rings.ts";
+import { tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
 import {
   openPage,
@@ -144,7 +144,7 @@ test("a control's badges stand apart whichever show", async ({ browser, serve })
             );
           };
           const clear: number[] = [];
-          const centres: number[] = [];
+          const centers: number[] = [];
           for (const sel of [".lf-fp-badge", ".lf-fp-news-dot", ".lf-fp-error-dot"]) {
             const b = document
               .querySelector(`.lf-fp-icon > .lf-badges ${sel}`)!
@@ -160,9 +160,9 @@ test("a control's badges stand apart whichever show", async ({ browser, serve })
             const cap = b.height / 2;
             const x =
               b.right - cap < (k.left + k.right) / 2 ? b.left + cap : b.right - cap;
-            centres.push(outline(x, b.top + cap));
+            centers.push(outline(x, b.top + cap));
           }
-          return { clear, outline: centres };
+          return { clear, outline: centers };
         });
         if (rest === "row")
           expect(
@@ -247,13 +247,13 @@ test("a control's dot keeps its corner whether a count shows", async ({
   expect(beside).toEqual(alone);
 });
 
-test("thread count badges wear their turn colour on the same corner", async ({
+test("thread count badges wear their turn color on the same corner", async ({
   page,
   serve,
 }) => {
   const served = await serve(
     leafPage(
-      "Count colours and corner",
+      "Count colors and corner",
       '<p id="fyi">Two non-question threads.</p><p id="owed">Two threads, one waiting on me.</p>' +
         '<p id="custom">A custom counted contribution.</p>' +
         '<div id="flush" style="margin-inline: calc(50% - 50vw); padding: 8px">Edge-to-edge card.</div>',
@@ -321,9 +321,9 @@ test("thread count badges wear their turn colour on the same corner", async ({
     await test.step(scheme, async () => {
       await page.emulateMedia({ colorScheme: scheme });
       const [accent, okInk, ink] = await Promise.all([
-        tokenColour(page, "--lf-accent"),
-        tokenColour(page, "--lf-ok-ink"),
-        tokenColour(page, "--lf-ink"),
+        tokenColor(page, "--lf-accent"),
+        tokenColor(page, "--lf-ok-ink"),
+        tokenColor(page, "--lf-ink"),
       ]);
       await expect(iconCount).toHaveCSS("background-color", okInk);
       await expect(

@@ -48,7 +48,7 @@
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
- * `data-lf-gap` and `data-lf-trail`; draft.css). So the field has no gap to imitate
+ * `data-lf-gap` and `data-lf-trail`; rendered.css). So the field has no gap to imitate
  * and no word moves as it opens (browser/AGENTS.md, "Editing something keeps it where
  * it stood and as it read"). The body's own rules
  * hold its spacing against the page's; a page rule on its blocks' type, such as
@@ -198,12 +198,12 @@ import type { FieldConfiguration } from "./field-editor.js";
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
-     field gives it another colour, as one on a textarea does. A screenshot's style
+     field gives it another color, as one on a textarea does. A screenshot's style
      hides it that way where the browser can't hold its blink
      (dev/ts/lib/browser.ts, \`takeScreenshot\`). */
   :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
-     unlayered editor face: the host supplies type and colour, caret colour included,
+     unlayered editor face: the host supplies type and color, caret color included,
      and these are the only internal padding declarations before Markdown's explicit
      insets below. */
   .cm-editor { font: inherit; color: inherit; background-color: transparent; }
@@ -274,9 +274,9 @@ sheet.replaceSync(`
      line hangs the rows it wraps onto from its indent, as the sent
      block's lines do (marks.css, \`[data-lf-pre-line]\`).
      Syntax that holds its room while the caret is away, as a rule's or a code fence's
-     line does, is there unseen and unspoken. Its glyphs go unfilled while its colour
+     line does, is there unseen and unspoken. Its glyphs go unfilled while its color
      stays the words', because the caret can stand at the end of unseen text, as just
-     past a new item's marker, and the browser draws it in that text's colour. */
+     past a new item's marker, and the browser draws it in that text's color. */
   .lf-md-mark { color: var(--lf-muted); }
   .lf-md-unseen { -webkit-text-fill-color: transparent; }
   code { font-family: var(--lf-mono); font-size: var(--lf-code-inline-size);
@@ -334,7 +334,7 @@ sheet.replaceSync(`
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-rule);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
-  /* A picture fits the field as media fits its container in a message, centred on its
+  /* A picture fits the field as media fits its container in a message, centered on its
      line (prose-face.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence

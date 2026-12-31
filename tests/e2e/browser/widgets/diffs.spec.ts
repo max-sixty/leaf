@@ -593,7 +593,7 @@ for (const [label, width, height, touch] of [
   });
 }
 
-test("diff scrolls long lines unless told to wrap, and marks and colours them", async ({
+test("diff scrolls long lines unless told to wrap, and marks and colors them", async ({
   page,
   serve,
 }) => {
@@ -1067,7 +1067,7 @@ test("hidden lines open above a patch whose other hunks were left out", async ({
   });
   await openPage(page, served.url);
   await waitDiffsRendered(page);
-  await page.locator('[data-lf-gap="before:10"] [data-lf-expand="both"]').click();
+  await page.locator('[data-lf-diff-gap="before:10"] [data-lf-expand="both"]').click();
   await expect(page.locator("lf-diff [data-line]", { hasText: line(5) })).toBeVisible();
 });
 
@@ -1526,7 +1526,7 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
 });
 
 test(
-  "a patch shows its lines before their colours",
+  "a patch shows its lines before their colors",
   { tag: "@webkit" },
   async ({ page, serve }) => {
     const patch = (value: string) =>
@@ -1534,8 +1534,8 @@ test(
       `diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,2 +1,2 @@\n def shade():\n-    return "amber"\n+    return "${value}"\n`;
     const served = await serve(
       leafPage(
-        "Colours",
-        '<h1 id="t">Colours</h1><lf-diff id="patch" source="review-patch" overflow="wrap"></lf-diff>',
+        "Colors",
+        '<h1 id="t">Colors</h1><lf-diff id="patch" source="review-patch" overflow="wrap"></lf-diff>',
       ),
     );
     await served.setData("review-patch", patch("violet"));
@@ -1692,7 +1692,7 @@ test("hidden lines open without dropping the words selected in a plain file", as
   await expect(rows.locator("[data-lf-syn]").first()).toBeVisible();
 });
 
-test("a file whose colours never come stays readable", async ({ page, serve }) => {
+test("a file whose colors never come stays readable", async ({ page, serve }) => {
   const served = await serve(
     leafPage("Plain", '<lf-diff id="patch" source="review-patch"></lf-diff>'),
   );

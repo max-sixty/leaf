@@ -3,7 +3,7 @@
 # the user asked what the recommended fix would look like, placed all four
 # captures across two axes (1280x720 diagnostic, 1920x720 current, 1920x720
 # height-cap-only variant, and 1920x720 recommended) into one 2x2 grid under
-# muted grey captions. The user replied: "sorry, I need to be able to very
+# muted gray captions. The user replied: "sorry, I need to be able to very
 # clearly see what is current vs proposed" and asked for a presentation where
 # someone can clearly see current vs proposed and delve deeper for tradeoffs.
 # On another page, a two-option keep-vs-cut decision split current and proposed

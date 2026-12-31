@@ -124,7 +124,7 @@
 // Native effects it began retain their sampled displacement within their subtree.
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
-// own box, such as the label a growing button centres, by an amount between the moves
+// own box, such as the label a growing button centers, by an amount between the moves
 // of that box's two edges (`innerReflow`). A mark pinned to a frame that the box sizes
 // is credited with the move of the edge it keeps its distance from (`frameOf`). Its
 // continued lifetime never owns unrelated page movement. A script re-times motion by cancelling
@@ -1202,6 +1202,11 @@ export function watchShifts({
     announce();
     return root;
   };
+  // Whether `node` is a floating surface that Leaf stands in the document (floating.js).
+  // Its anchor's scroll carries it as it carries a fixed one, in the same frame, so it
+  // reads as fixed to that anchor.
+  const inDocument = (node, style) =>
+    style.position === "absolute" && node.hasAttribute("data-lf-plane");
   // A zero-sized native anchor independently exposes the compositor source pose
   // consumed by an anchored floating surface. Its own point stays at the source's
   // origin, so displacement of the measured holder cannot pick another camera.
@@ -1227,6 +1232,11 @@ export function watchShifts({
           .includes(style.positionAnchor)
       )
         continue;
+      if (inDocument(owner, style)) {
+        const { left, top } = selection.frame.getBoundingClientRect();
+        readings.set(owner, { left, top });
+        continue;
+      }
       let camera = cameras.get(owner);
       if (!camera) {
         camera = document.createElement("lf-shift-camera");
@@ -2069,7 +2079,8 @@ export function watchShifts({
       // Boxless elements retain computed CSS but cannot own clipping,
       // scrollports, or positioned geometry for their descendants.
       const hasBox = !range && node.getClientRects().length > 0;
-      const position = hasBox ? style.position : "static";
+      const rides = hasBox && inDocument(node, style);
+      const position = rides ? "fixed" : hasBox ? style.position : "static";
       const clipping = clippingAxes(style);
       const shape = hasBox ? shapeClip(style, rect, scaleX, scaleY) : null;
       const axes =
@@ -2107,25 +2118,29 @@ export function watchShifts({
         anchorX:
           !range &&
           ["fixed", "absolute"].includes(position) &&
-          (placedByArea(style) ||
+          (rides ||
+            placedByArea(style) ||
             ["left", "right"].some((side) => anchoredInset(node, style, side, "left"))),
         anchorY:
           !range &&
           ["fixed", "absolute"].includes(position) &&
-          (placedByArea(style) ||
+          (rides ||
+            placedByArea(style) ||
             ["top", "bottom"].some((side) => anchoredInset(node, style, side, "top"))),
         nativeLeft: nativeOrigin.left,
         nativeTop: nativeOrigin.top,
         insetX: range ? null : `${node.style.left}|${node.style.right}`,
         insetY: range ? null : `${node.style.top}|${node.style.bottom}`,
         position,
+        rides,
         stickyTop: position === "sticky" ? pixels(style.top) : null,
         stickyBottom: position === "sticky" ? pixels(style.bottom) : null,
         scrollXx: axes?.x.x ?? 1,
         scrollXy: axes?.x.y ?? 0,
         scrollYx: axes?.y.x ?? 0,
         scrollYy: axes?.y.y ?? 1,
-        block: ["fixed", "absolute"].includes(position) ? node.offsetParent : null,
+        block:
+          !rides && ["fixed", "absolute"].includes(position) ? node.offsetParent : null,
         clipLeft: range
           ? null
           : node === document.scrollingElement
@@ -2621,7 +2636,8 @@ export function watchShifts({
     if (!rect.width && !rect.height) return null;
     const scrolls = new Map();
     for (let child = node; ;) {
-      if (getComputedStyle(child).position === "fixed") break;
+      const style = getComputedStyle(child);
+      if (style.position === "fixed" || inDocument(child, style)) break;
       const parent = up(child);
       if (!(parent instanceof Element)) break;
       const scrolling =
@@ -3749,12 +3765,18 @@ export function watchShifts({
         // such as a card growing into place, can give it a reading in between. At that
         // reading the holder's camera still stands apart from its frame, so the step
         // stays open until the camera follows the scroll. A camera within a pixel of
-        // its frame has followed it: layout can round the two a fraction apart.
+        // its frame has followed it: layout can round the two a fraction apart. A
+        // surface in the document follows its frame at once, but its solver hears a
+        // scroll that a frame's callback made only in the next frame, so its step stays
+        // open until a reading finds its frame where the last frame did.
         const readings = (placed.get(owner) ?? []).filter(
           (reading) => reading.at > from && reading.at < to,
         );
         const follows = (reading, axis) => {
-          const camera = reading.nativeOrigin?.[axis];
+          const last = frames.findLast((entry) => entry.at < reading.at)?.at;
+          const camera = paintAt(owner, reading.at)?.rides
+            ? boxAt(was.frame, last ?? reading.at)?.[axis]
+            : reading.nativeOrigin?.[axis];
           const frame = boxAt(was.frame, reading.at)?.[axis];
           return (
             !Number.isFinite(camera) ||
@@ -4268,14 +4290,14 @@ export function watchShifts({
     }
     return reached;
   };
-  // A box places its content between its edges, as a flex box or a button centres its
+  // A box places its content between its edges, as a flex box or a button centers its
   // label. So while a native animation changes the box's size, a node inside it moves
   // by an amount between the moves of the box's two edges. Those moves are counted
   // beyond the box's own credits and must grow or shrink it, at one edge or at both
   // apart; a box carried whole credits nothing here. The node's move is counted beyond
   // its other credits, and the node must move with the box (`unplacedBy`). The box's
   // alignment, which would say where in that span the node belongs, is not readable (a
-  // button centres its label by no property), so another move within the span is
+  // button centers its label by no property), so another move within the span is
   // credited too. `boxes` keeps each
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.

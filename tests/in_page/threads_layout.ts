@@ -1,10 +1,14 @@
 /* What tests/e2e/browser/threads/layout.spec.ts does inside the page. */
-import { Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
 import {
   floatingPlacement,
   floatingUi,
 } from "/runtime/annotations/annotation-overlay/check-api.js";
-import { chromeSharedClasses, chromeSheet } from "/runtime/check-api.js";
+import {
+  chromeSharedClasses,
+  chromeSheet,
+  documentRuntime,
+} from "/runtime/check-api.js";
 
 const classesIn = (selector: string) =>
   [...selector.matchAll(/\.([A-Za-z0-9_-]+)/g)].flatMap(([, name]) =>
@@ -98,6 +102,9 @@ export async function zoomedPlacements(): Promise<
   }[]
 > {
   document.documentElement.style.zoom = "1.25";
+  // The placement writes the box's own `position`, over the sheet's.
+  const fixed = document.createElement("style");
+  fixed.textContent = "@scope { :scope { position: fixed } }";
   const { computePosition, shift } = floatingUi;
   const readings = [];
   for (const [transform, border] of [
@@ -116,11 +123,13 @@ export async function zoomedPlacements(): Promise<
       holder.append(reference);
       for (const zoom of [1, 1.2]) {
         const floating = document.createElement("div");
-        floating.style.cssText = `position:fixed;width:100px;height:50px;zoom:${zoom}`;
+        floating.style.cssText = `width:100px;height:50px;zoom:${zoom}`;
+        floating.append(fixed.cloneNode(true));
         holder.append(floating);
         const driver = Effect.runSync(
           floatingPlacement({ floating, update() {} }).pipe(
             Scope.provide(Scope.makeUnsafe()),
+            Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
           ),
         );
         const answer = await Effect.runPromise(

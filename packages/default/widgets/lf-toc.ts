@@ -3,7 +3,7 @@
  *
  * A row's section is the page from its destination, the element its heading titles, to
  * the next row's. Its marks count what starts there. On the map each row stands at its
- * destination's place on the document's scale, moved only as far as its neighbours'
+ * destination's place on the document's scale, moved only as far as its neighbors'
  * labels need (the maintainer rejected even spacing). Where the labels don't fit, the
  * deepest levels leave the map, then all but a spread of the top one, and the row above
  * each counts its marks. */
@@ -25,7 +25,6 @@ import {
   afterPresentation,
   comparisonChanges,
   drawnFrom,
-  landingInsets,
   named,
   nameOf,
   readAtom,
@@ -387,18 +386,20 @@ function follow(
       if (!a || !b) return (a ?? b)!.at;
       return a.at + ((top - a.top) / (b.top - a.top)) * (b.at - a.at);
     };
-    const inset = landingInsets(scroller);
-    const band = scroller.clientHeight - inset.top - inset.bottom;
+    const style = getComputedStyle(scroller);
+    const topInset = Number.parseFloat(style.scrollPaddingTop) || 0;
+    const bottomInset = Number.parseFloat(style.scrollPaddingBottom) || 0;
+    const band = scroller.clientHeight - topInset - bottomInset;
     const pose = (scrolled: number) => {
-      const from = on(scrolled + inset.top);
-      const length = Math.max(14, on(scrolled + inset.top + band) - from);
+      const from = on(scrolled + topInset);
+      const length = Math.max(14, on(scrolled + topInset + band) - from);
       return `translateY(${layoutPx(from)}) scaleY(${length})`;
     };
     if (reach <= 0) {
       lens.style.setProperty("--lf-toc-lens", pose(0));
       return;
     }
-    const bends = map.flatMap(({ top }) => [top - inset.top, top - inset.top - band]);
+    const bends = map.flatMap(({ top }) => [top - topInset, top - topInset - band]);
     const stops = [0, ...bends.filter((at) => at > 0 && at < reach), reach];
     const frames = stops
       .sort((a, b) => a - b)

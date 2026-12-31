@@ -40,7 +40,7 @@ export const byRank =
 
 // A key strictly between `before` ("" is the start) and `after` (null is the end).
 // Equal bounds have nothing between them, so the key ties and ids decide. An open end
-// steps one digit past its neighbour rather than halving the gap, so a column that only
+// steps one digit past its neighbor rather than halving the gap, so a column that only
 // ever grows at one end gains a character per 35 drops rather than per 5; an empty
 // container starts in the middle.
 function rankBetween(before: string, after: string | null): string {

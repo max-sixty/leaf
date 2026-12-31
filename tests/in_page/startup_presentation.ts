@@ -18,7 +18,7 @@ import { Effect, Mount } from "/vendor/effect-ui.js";
 import { unwatched } from "./write_watch.js";
 
 /** Whether `surface` stands over the floating panel, by the layer it draws in
- *  (dom/geometry.ts, `stackLevel`) and by what a press at the panel's centre lands on. */
+ *  (dom/geometry.ts, `stackLevel`) and by what a press at the panel's center lands on. */
 export function standsOverPanel(surface: Element): boolean {
   const panel = document.querySelector(".lf-floating-panel");
   if (!panel) throw new Error("the page has no floating panel");

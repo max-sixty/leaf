@@ -230,7 +230,7 @@ test("a pointer's drag records where it ends, and nothing outside every column",
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
-test("a drop ranks the card among the neighbours the user saw, though another tab moved one meanwhile", () =>
+test("a drop ranks the card among the neighbors the user saw, though another tab moved one meanwhile", () =>
   tell({}, (s) => {
     grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
     s.send(step(1))

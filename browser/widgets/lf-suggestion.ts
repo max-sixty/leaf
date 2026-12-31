@@ -91,13 +91,6 @@ const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
   children.find(
     (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
   ) ?? null;
-// The word for the change: a rewrite where it takes words out and puts words in, else
-// an insertion or a deletion.
-const changeWord = (children: readonly SourceNode[]) => {
-  const cut = slotIn(children, "lf-old");
-  const put = slotIn(children, "lf-new");
-  return cut && put ? "rewrite" : put ? "insertion" : "deletion";
-};
 // What the change says, old words to new, which names the suggestion wherever Leaf
 // names it, its failure receipt and its margin entry included; its id where its slots
 // hold no words. A slot's words are those its author wrote, which name the change
@@ -179,7 +172,7 @@ function highlights() {
   // Under comment marks (0) and syntax token highlights (-1): a passage the user pointed
   // at outranks the widget's emphasis, and WebKit keeps syntax ink on top of this
   // background-only highlight (browser/browser-support.md, "A highlight that sets no
-  // colour in WebKit").
+  // color in WebKit").
   const make = () => Object.assign(new Highlight(), { priority: -2 });
   painted = { del: make(), ins: make() };
   CSS.highlights.set(EMPHASIS.del, painted.del);
@@ -639,6 +632,5 @@ export const Suggestion = Html.component({
 });
 
 export default defineWidget("lf-suggestion", Suggestion, {
-  word: (source) => changeWord(source.children),
   says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
 });

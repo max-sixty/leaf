@@ -331,7 +331,7 @@ describe("agents/warnings", () => {
           yield* fs.makeDirectory(pathService.join(page, "page"), { recursive: true });
           yield* fs.writeFileString(
             pathService.join(page, "page", "own.css"),
-            "p { color: red } q { colour }",
+            "p { color: red } q { color }",
           );
           yield* write(
             document(

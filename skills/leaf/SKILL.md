@@ -128,7 +128,7 @@ leaf package list | jq -r '.packages[] | select(.always | not)
 Select the ones that serve the page, as in `leaf page init --package diagram <page>`.
 Running that again replaces the page's packages, so name every one it keeps. Select the
 `reading` theme, ahead of any other package, for prose-led narratives, essays, and
-editorial reports. Give any other page its own type, colours and spacing
+editorial reports. Give any other page its own type, colors and spacing
 (`references/page-authoring.md`, "Style the page"), and select another theme only where the
 user installed one or asks for it.
 
@@ -187,7 +187,7 @@ has the page, they are waiting, so save a revision before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
-"Pre-handoff review"). It adds the page's other colour scheme and a try at the reader's
+"Pre-handoff review"). It adds the page's other color scheme and a try at the reader's
 task, by pointer and keyboard. A quick page that the user reacts to once gets none. A
 record, which is a page used beyond this conversation, always gets one, and a version
 note after it ("Publish checkpoints" there).

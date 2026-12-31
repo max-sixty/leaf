@@ -160,19 +160,21 @@ leaf-text:not([body]) {
 .lf-msg-text {
   --lf-msg-line: 1lh;
 }
-.lf-msg-text [data-lf-gap] {
+:is(.lf-msg-text, [data-lf-content="markdown"]) [data-lf-gap] {
   --lf-gap: 3;
-  margin-block-start: calc(var(--lf-gap) * var(--lf-msg-line));
-  margin-block-end: 0;
 }
-.lf-msg-text [data-lf-gap="0"] {
+:is(.lf-msg-text, [data-lf-content="markdown"]) [data-lf-gap="0"] {
   --lf-gap: 0;
 }
-.lf-msg-text [data-lf-gap="1"] {
+:is(.lf-msg-text, [data-lf-content="markdown"]) [data-lf-gap="1"] {
   --lf-gap: 1;
 }
-.lf-msg-text [data-lf-gap="2"] {
+:is(.lf-msg-text, [data-lf-content="markdown"]) [data-lf-gap="2"] {
   --lf-gap: 2;
+}
+.lf-msg-text [data-lf-gap] {
+  margin-block-start: calc(var(--lf-gap) * var(--lf-msg-line));
+  margin-block-end: 0;
 }
 .lf-msg-text blockquote[data-lf-gap] {
   padding-block: 0;
@@ -188,6 +190,55 @@ leaf-text:not([body]) {
    stands as far from each. */
 .lf-msg-text > :not([data-lf-gap], :first-child) {
   margin-block-start: var(--lf-msg-line);
+}
+
+/* A declared Markdown body (`content: "markdown"`, drawn by `markdownBody` in
+   `records/leaf-root.ts` and editable in place) stands its blocks as the field draws
+   their lines (`annotations/composing/text-field.js`): one line for each blank line
+   before a block (`data-lf-gap`), touching where there is none, and trailing lines below
+   the last block (`data-lf-trail`). A page's own rules never reach the field, so these
+   are important: none of them spaces the body otherwise. */
+@property --lf-markdown-line {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+[data-lf-content="markdown"] {
+  --lf-markdown-line: 1lh;
+  & [data-lf-gap] {
+    margin-block-start: calc(var(--lf-gap) * var(--lf-markdown-line)) !important;
+    margin-block-end: 0 !important;
+  }
+  & [data-lf-gap]:not(pre) {
+    padding-block: 0 !important;
+  }
+  /* A container keeps a block's space inside it from merging with its own, as adjoining
+     margins collapse, where the block opens on a later line than the container. A list
+     item, which in WebKit can't hold its marker as a formatting context of its own,
+     takes its space as padding. */
+  & :is(ul, ol, blockquote)[data-lf-gap] {
+    display: flow-root;
+  }
+  & li[data-lf-gap] {
+    margin-block-start: 0 !important;
+    padding-block-start: calc(var(--lf-gap) * var(--lf-markdown-line)) !important;
+  }
+  & [data-lf-trail] {
+    --lf-markdown-trail: 1;
+    margin-block-end: calc(
+      var(--lf-markdown-trail) * var(--lf-markdown-line)
+    ) !important;
+  }
+  /* Browsers with typed `attr()` read exact blank-line counts past three; Safari 26
+     falls back to the shared 0/1/2/3 table and 1 trailing line above. */
+  @supports (width: attr(data-lf-gap type(<length>))) {
+    & [data-lf-gap] {
+      --lf-gap: attr(data-lf-gap type(<integer>), 0);
+    }
+    & [data-lf-trail] {
+      --lf-markdown-trail: attr(data-lf-trail type(<integer>), 0);
+    }
+  }
 }
 
 /* Non-verbatim data widgets start as readable source: the loading view (inert and busy,
@@ -251,7 +302,7 @@ figure > figcaption:first-child + :is([data-lf-content], pre, table, blockquote)
  * too and carries `--lf-frame-end` on to any wrapper inside it.
  *
  * A part Leaf draws keeps its own margins at an edge, and so does a popover, whose margin
- * centres it in the window once it opens.
+ * centers it in the window once it opens.
  *
  * Both rules are asked of every element, so each first drops what it can without looking
  * at siblings: an engine that has matched an element by its place restyles its siblings

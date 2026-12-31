@@ -457,7 +457,6 @@ export const Activity = Html.component({
                 (press) =>
                   press
                     .attr("data-lf-carry", "news")
-                    .attr("data-lf-news", "")
                     .on("click", ActivityMessage.ClickedNews({ current }))
                     .children(held),
               )

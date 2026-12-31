@@ -48,6 +48,7 @@ export {
   shownRect,
   visibleBand,
   landingBand,
+  landingInsets,
   seenRect,
   growthAfterIsSeen,
   stuckBox,
@@ -177,7 +178,7 @@ export type { BEFORE_EDIT } from "./annotations/composing/text-field.js";
 export { COPIED, COPY_FAILED } from "./transport/copy-control.js";
 // The ledger of the tab's trips the root carries (`data-lf-traffic`).
 export type { TrafficLedger } from "./transport/traffic.js";
-// The highlight names the comment marks and syntax colouring paint in.
+// The highlight names the comment marks and syntax coloring paint in.
 export {
   MARK as COMMENT_MARK,
   PENDING as PENDING_MARK,

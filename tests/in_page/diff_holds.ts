@@ -10,7 +10,7 @@ let holding = false;
 
 const load = DiffHunksRenderer.prototype.initializeHighlighter;
 DiffHunksRenderer.prototype.initializeHighlighter = async function (langs) {
-  // A file's lines are drawn as text; its colours come after them.
+  // A file's lines are drawn as text; its colors come after them.
   if (holding && langs?.every((lang) => lang === "text")) {
     const { promise, resolve } = Promise.withResolvers<void>();
     held.push(resolve);

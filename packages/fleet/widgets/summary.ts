@@ -326,7 +326,6 @@ export const Summary = Html.component({
                 questions.length > 0
                   ? h.span
                       .class("lf-badge-count")
-                      .attr("data-lf-turn", "user")
                       .attr("data-lf-none", count === 0 ? "" : undefined)
                       .attr("aria-label", counted(count, "question"))
                       .children(String(count))

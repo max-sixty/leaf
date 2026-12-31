@@ -1,11 +1,14 @@
 /* Controls a module builds, marked so Leaf reads them as controls, and presses that
- * wear one of Leaf's control faces by their role (shared/control-faces.js). Views own content,
- * attributes and handlers that these writers do not name.
+ * wear one of Leaf's control faces by their role (read
+ * `browser/runtime/shared/control-faces.ts` for each role's look and variants; never
+ * import it from a package). Views own content, attributes and handlers that these
+ * writers do not name.
  *
  * A press the user activates, such as a button, is built by its role, never by naming a
- * face's classes (`buttonAttributes`, `actionPress`, `selectableAttributes` with a face),
- * so it wears the face Leaf draws for that kind of press. `offerAttributes` marks a
- * field, a box of controls, or a press whose look the module draws itself.
+ * face's classes (`buttonAttributes`, `actionPress`, `selectableAttributes` with a face,
+ * or `buttonFace` for authored buttons), so it wears the face Leaf draws for that kind
+ * of press. `offerAttributes` marks a field, a box of controls, or a press whose look
+ * the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
  * its own words writes the same attributes itself (extending-leaf.md, "Connection and Effect lifetimes"):

@@ -1,50 +1,17 @@
 /* The review packet draws the forge facts from its bound value. The article's key
  * retains its nodes across updates to the same pull request, and its datum marks name
  * where the value came from, for comments. */
-import {
-  Effect,
-  Equivalence,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
+  markdownSource,
   renderHost,
+  renderSource,
   InputReading,
-  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { renderMarkdown } from "/runtime/lib/markdown.js";
-import { highlightCode, pageLinks } from "/runtime/widget-api.js";
 
-const PullRequest = Schema.Struct({
-  repository: Schema.String,
-  number: Schema.Number,
-  title: Schema.String,
-  author: Schema.String,
-  base: Schema.String,
-  head: Schema.String,
-  revision: Schema.String,
-  status: Schema.String,
-  description: Schema.String,
-  observedAt: Schema.String,
-  diff: Schema.Struct({
-    files: Schema.Number,
-    additions: Schema.Number,
-    deletions: Schema.Number,
-    commits: Schema.Number,
-  }),
-  checks: Schema.Record(Schema.String, Schema.String),
-});
-
-// Identical fields can come from different deliveries, so each is compared as itself.
-const Value = Schema.NullOr(PullRequest).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
 const TONES = new Map([
   ["passed", "ok"],
   ["success", "ok"],
@@ -52,59 +19,33 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// Dresses the code of each value the view draws, and takes the last dressing off as the
-// Mount ends; a dressing repaints what an earlier one painted. The page waits on it,
-// since the view holds the page's presentation until the value it shows is the one last
-// dressed.
-const Message = UiSchema.TaggedEnum({ Dressed: { value: Value } });
-const Dress = Mount.makeStream(
-  "DressPrBrief",
-  { args: { value: Value } },
-  (/** @type {HTMLElement} */ node, _args, changes) => {
-    let release = () => {};
-    return changes.pipe(
-      Stream.mapEffect(({ value }) =>
-        Effect.promise(() => highlightCode(node)).pipe(
-          Effect.map((next) => {
-            release = next;
-            return Message.Dressed({ value });
-          }),
-        ),
-      ),
-      Stream.ensuring(Effect.sync(() => release())),
-    );
-  },
-);
-
 const PrBrief = Html.component({
   name: "PrBrief",
   props: Schema.Struct({
     ...widgetProps,
     value: Schema.optional(InputReading()),
   }),
-  model: Schema.Struct({ dressed: Value }),
-  message: Message,
+  model: Schema.Null,
+  message: Schema.Never,
 }).make({
-  init: () => ({ dressed: null }),
-  update: { Dressed: ($, { value }) => $.evolve({ dressed: () => value }) },
-  view: (h, { dressed }) => {
+  init: () => null,
+  update: {},
+  view: (h) => {
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     if (!value)
       return renderHost(h, (root) =>
-        root
-          .onMount(Dress({ value }))
-          .children(
-            h.p
-              .attrs(itemMarks("unavailable", null))
-              .children("Waiting for pull request data."),
-          ),
+        root.children(
+          h.p
+            .attrs(itemMarks("unavailable", null))
+            .children("Waiting for pull request data."),
+        ),
       );
 
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
     return renderHost(h, (root) =>
-      root.onMount(Dress({ value })).children(
+      root.children(
         h.article
           .key(identity)
           .class("pr-brief")
@@ -114,7 +55,6 @@ const PrBrief = Html.component({
           )
           .attrs(itemMarks(identity, origin, { identity }))
           .children(
-            dressed !== value && Tell(h, { props: { busy: true } }),
             h.header.children(
               h.p.children(
                 `${value.repository} · PR #${value.number} · ${value.status}`,
@@ -141,11 +81,13 @@ const PrBrief = Html.component({
               .class("pr-description")
               .children(
                 h.h4.children("Author's description"),
-                h.div.prop(
-                  "innerHTML",
-                  renderMarkdown(
-                    value.description || "No description was provided by the author.",
-                    pageLinks,
+                h.div.children(
+                  renderSource(
+                    h,
+                    markdownSource(
+                      value.description || "No description was provided by the author.",
+                      `${identity}:desc`,
+                    ),
                   ),
                 ),
               ),

@@ -115,7 +115,7 @@ describe("placement gallery harness", () => {
 });
 
 describe("placement pins", () => {
-  it("builds valid catalogue markup, events, faults, and reports", async () => {
+  it("builds valid catalog markup, events, faults, and reports", async () => {
     const html = pinSource();
     expect(pinEvents()).toHaveLength(
       PIN_CASES.reduce((n, c) => n + c.anchors.length, 0),

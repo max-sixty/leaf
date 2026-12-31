@@ -769,7 +769,9 @@ test(
     const there = await page.evaluate(() => scrollY);
     await navSettled(page);
     const born = await page.evaluate(() => performance.timeOrigin);
-    await holdRoutes(page, "**/leaf.js", async (held) => {
+    // A WebKit reload reuses every module the old document preloaded without asking for
+    // it, so there the hold lands on the registry read Leaf waits for instead.
+    await holdRoutes(page, "**/{leaf.js,registry.json}", async (held) => {
       await page.reload({ waitUntil: "commit" });
       await held;
       await page.waitForFunction(
@@ -1201,7 +1203,7 @@ test(
   { tag: "@webkit" },
   async ({ page, serve }) => {
     const source = leafPage(
-      "A bounded block in each tab",
+      "A scrollable block in each tab",
       '<h1>Logs</h1><lf-tabs id="views">' +
         (["build", "deploy"] as const)
           .map(
@@ -1462,10 +1464,10 @@ test("a reload that startup's recovery asks for again returns the reader's place
   page.on("request", (req) => {
     if (req.resourceType() === "document" && ++documents === 2) recovery.resolve();
   });
-  await page.route(
-    "**/vendor/effect-ui.js",
-    (route) => route.abort("internetdisconnected"),
-    { times: 1 },
+  // Every request the reloaded document makes fails, since its import may ask again
+  // after its modulepreload failed.
+  await page.route("**/vendor/effect-ui.js", (route) =>
+    documents < 2 ? route.abort("internetdisconnected") : route.continue(),
   );
   await navSettled(page);
   await page.reload({ waitUntil: "commit" });

@@ -36,7 +36,7 @@
    what persists through a replacement.
 
    A selection wholly inside a derived datum captures `{element, item, quote}`, with a
-   `prefix` and `suffix` read from the datum's own words, never its neighbours', and
+   `prefix` and `suffix` read from the datum's own words, never its neighbors', and
    detaches where those can't tell the quote from another copy in the datum. A datum
    projected from a bound input also captures `source`, with `source_revision` or `value`
    as it wears them. A datum whose

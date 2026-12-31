@@ -27,8 +27,8 @@
  * A comment's marks on words are the annotation layer's, so hiding the layer (`g H`)
  * takes the durable highlight out of the registry, and the words wear whatever the page
  * and the highlights under them give them. Restyling them instead fails in Firefox and
- * WebKit, which read a highlight's `color: currentColor` as the element's colour and
- * paint it over a text document's syntax colours. The marks of a gesture (hover, the
+ * WebKit, which read a highlight's `color: currentColor` as the element's color and
+ * paint it over a text document's syntax colors. The marks of a gesture (hover, the
  * thread the user is in, the draft) paint either way.
  */
 
@@ -388,7 +388,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // The thread the row or the margin control holding an element opens.
     const handleThread = (under: Element | null) =>
       rowThread(under) ?? margin.marginThread(under);
-    // The marks' highlights, under the syntax colours a token wears (-1) where a mark
+    // The marks' highlights, under the syntax colors a token wears (-1) where a mark
     // only washes, and over them where it inks (lib/syntax-tokens.js).
     const highlights: Record<MarkName, Highlight> = {
       [MARK]: new Highlight(),
@@ -406,13 +406,13 @@ export const commentMarksLayer = Layer.effectDiscard(
     };
     // The highlights' rules name the elements whose words they paint (marks.css), so
     // each such element carries MARKED_WORDS while it holds a comment's or the draft's
-    // words, hidden or shown. A mark then takes its colours from its own element's
+    // words, hidden or shown. A mark then takes its colors from its own element's
     // tokens and `color-scheme` in every engine, with or without highlight
     // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
     // element is the words' parent in their own tree, the light parent of slotted
     // words, which is the one element whose rule paints them in Firefox, or the host
     // of a shadow tree holding them directly (`holdingElement`). Its ground is read again as
-    // each revision is drawn, since one that keeps the element may recolour what it
+    // each revision is drawn, since one that keeps the element may recolor what it
     // stands on.
     const paintHolders = syncAttrMap(MARKED_WORDS);
     let grounds: ReadonlyMap<Element, string> = new Map();

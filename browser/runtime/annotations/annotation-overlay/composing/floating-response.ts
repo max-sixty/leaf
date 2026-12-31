@@ -292,7 +292,6 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     const stopSize = floatingUi.autoUpdate(reference, floating, update, {
       ...options,
       elementResize: false,
-      layoutShift: false,
     });
     const sizes = sizeObserver((entries) => {
       // An open box that changes size, as a typed line pushes it into the window's foot,

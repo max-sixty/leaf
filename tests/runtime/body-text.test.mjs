@@ -13,10 +13,8 @@ const { cases } = JSON.parse(
 
 // A Markdown body's reading as Source (records/page-markdown.js, `markdownSource`).
 async function bodySource(source) {
-  const { markdownSource, pageLinks } =
-    await import("/runtime/records/page-markdown.js");
-  const { markdownBodyFragment } = await import("/runtime/lib/markdown.js");
-  return markdownSource(markdownBodyFragment(source, pageLinks), "md");
+  const { markdownSource } = await import("/runtime/records/page-markdown.js");
+  return markdownSource(source, "md");
 }
 
 // A Markdown body as the page draws it.
@@ -48,7 +46,7 @@ test("a data body's text drops its <pre>'s layout and the browser's whitespace a
 });
 
 test("an agent's message holding HTML places each tag where Python checked it", async () => {
-  const { renderAuthoredMarkdown, renderedWords } =
+  const { fragmentWords, renderAuthoredMarkdown } =
     await import("/runtime/lib/markdown.js");
   const cases = JSON.parse(
     readFileSync(new URL("../message_html_cases.json", import.meta.url)),
@@ -57,7 +55,11 @@ test("an agent's message holding HTML places each tag where Python checked it", 
     const markup = renderAuthoredMarkdown(source);
     const body = document.createElement("template");
     body.innerHTML = markup;
-    assert.equal(renderedWords(markup).replace(/\s+/g, " ").trim(), words, source);
+    assert.equal(
+      fragmentWords(body.content.cloneNode(true)).replace(/\s+/g, " ").trim(),
+      words,
+      source,
+    );
     assert.deepEqual(
       [...body.content.querySelectorAll("*")].map(
         (element) =>
@@ -181,8 +183,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
 
 test("a link that leaves the page opens a new tab, and takes the external mark where it shows words", async () => {
   const { markdownFileFragment } = await import("/widgets/markdown-file.js");
-  const { markdownSource, pageLinks } =
-    await import("/runtime/records/page-markdown.js");
+  const { markdownSource } = await import("/runtime/records/page-markdown.js");
   /** @param {readonly import("../../browser/runtime/state/page-source.js").SourceNode[]} nodes
    * @returns {unknown[]} */
   const links = (nodes) =>
@@ -210,7 +211,6 @@ test("a link that leaves the page opens a new tab, and takes the external mark w
   );
   const file = markdownFileFragment(
     '<a href="https://example.com">Docs</a><a href="https://example.com"><svg></svg></a><a href="https://example.com"></a>',
-    pageLinks,
   );
   assert.deepEqual(links(markdownSource(file, "md")), [
     ["_blank", true],
@@ -364,7 +364,7 @@ test("HTML block scanning follows HTML5 comments, tags, unquoted attributes, and
 });
 
 test("Markdown readings share one dialect, safe destinations and native structure", async () => {
-  const { renderMarkdown, renderInlineMarkdown, renderedWords } =
+  const { fragmentWords, renderMarkdown, renderInlineMarkdown } =
     await import("/runtime/lib/markdown.js");
   const body = document.createElement("div");
   // A `---` under a line is a rule, and a line's leading spaces show as typed, where a
@@ -412,8 +412,9 @@ test("Markdown readings share one dialect, safe destinations and native structur
   // Formatting whitespace must not add a second line in space-preserving messages;
   // excerpts still read the semantic break as separation between the words.
   for (const source of ["first\nsecond", "first  \nsecond"]) {
-    assert.equal(renderInlineMarkdown(source), "first<br>second");
-    assert.equal(renderedWords(renderInlineMarkdown(source)), "first\nsecond");
+    body.innerHTML = renderInlineMarkdown(source);
+    assert.equal(body.innerHTML, "first<br>second");
+    assert.equal(fragmentWords(body), "first\nsecond");
   }
 });
 

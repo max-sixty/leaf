@@ -14,8 +14,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { motion, pageLinks, readWork, rowWalk } from "/runtime/widget-api.js";
+import { motion, readWork, rowWalk } from "/runtime/widget-api.js";
 import {
+  markdownSource,
   renderSource,
   withKeys,
   type RenderedKeys,
@@ -26,7 +27,6 @@ import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { renderInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
-import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
@@ -305,12 +305,14 @@ export const OptionItem = <Msg>(
 export const OwnAnswer = <Msg>(
   h: Html.H<Msg>,
   {
+    groupId,
     words,
     face,
     press,
     walk,
     collapsed,
   }: {
+    groupId: string;
     words: string;
     face: Face;
     press: Msg;
@@ -340,7 +342,7 @@ export const OwnAnswer = <Msg>(
         .key("words")
         .class("lf-own-words lf-markdown-body lf-ui")
         .attr("data-lf-echo", "")
-        .prop("innerHTML", renderMarkdown(words, pageLinks)),
+        .children(renderSource(h, markdownSource(words, `own:${groupId}:${words}`))),
     );
 
 export const ownAnswers = (group: Element): Element[] => [

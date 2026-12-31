@@ -275,7 +275,13 @@ lf-fleet {
     anchor-name: --lf-fleet-popover-anchor;
   }
 
-  .lf-fleet-row-shell[data-lf-popover-open="1"]:not([data-lf-active="1"]) {
+  .lf-badge-count {
+    background: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-row-shell[data-lf-popover-open="1"]:not(
+      :has(.lf-fleet-row[aria-current="page"])
+    ) {
     background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-surface));
   }
 
@@ -398,7 +404,7 @@ lf-fleet {
     background: var(--lf-accent);
   }
 
-  .lf-fleet-unread[data-lf-turn="user"] {
+  .lf-fleet-unread[data-lf-fleet-turn="user"] {
     background: var(--lf-ok);
   }
 
@@ -748,7 +754,7 @@ lf-fleet {
     background: var(--lf-surface);
   }
 
-  .lf-fleet-frame[data-lf-active="1"] {
+  .lf-fleet-frame:not([inert]) {
     visibility: visible;
   }
 
@@ -782,7 +788,7 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
-  .lf-fleet-summary-row[data-lf-active="1"] .lf-fleet-summary-icon {
+  .lf-fleet-row[aria-current="page"] .lf-fleet-summary-icon {
     color: var(--lf-ink);
   }
 
@@ -1035,12 +1041,16 @@ lf-fleet {
   }
 
   /* It has no time at its end, so its name runs the row's width. */
-  .lf-fleet-thread[data-lf-lined] > .lf-row-main {
+  .lf-fleet-thread:not(:has(> .lf-row-end)) > .lf-row-main {
     grid-column: main / -1;
   }
 
   .lf-fleet-thread[data-lf-settled] > .lf-row-main {
     color: var(--lf-muted);
+  }
+
+  .lf-fleet-thread-draft {
+    color: var(--lf-ok-ink);
   }
 
   .lf-fleet-thread-line {

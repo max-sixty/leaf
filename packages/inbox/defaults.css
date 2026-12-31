@@ -91,6 +91,10 @@ lf-inbox {
     min-inline-size: 0;
   }
 
+  .lf-inbox-brand .lf-badge-count {
+    background: var(--lf-ok-ink);
+  }
+
   .lf-inbox-title {
     font: var(--lf-font-ui);
     font-weight: 600;
@@ -158,8 +162,8 @@ lf-inbox {
   }
 
   @container style(--lf-inbox-one-pane: 1) {
-    [data-lf-view="queue"] .lf-inbox-focus-pane,
-    [data-lf-view="focus"] .lf-inbox-queue-pane {
+    [data-lf-inbox-view="queue"] .lf-inbox-focus-pane,
+    [data-lf-inbox-view="focus"] .lf-inbox-queue-pane {
       display: none;
     }
   }
@@ -347,7 +351,7 @@ lf-inbox {
     background: var(--lf-surface);
   }
 
-  .lf-inbox-frame[data-lf-active="1"] {
+  .lf-inbox-frame:not([inert]) {
     visibility: visible;
     pointer-events: auto;
     z-index: 1;
@@ -381,12 +385,13 @@ lf-inbox {
       display: inline-flex;
     }
 
-    .lf-inbox-shell[data-lf-layout="split"][data-lf-view="queue"] .lf-inbox-queue-pane {
+    .lf-inbox-shell[data-lf-layout="split"][data-lf-inbox-view="queue"]
+      .lf-inbox-queue-pane {
       flex: 1 1 0;
       border-inline-end: 0;
     }
 
-    .lf-inbox-shell[data-lf-view="focus"] .lf-inbox-bar {
+    .lf-inbox-shell[data-lf-inbox-view="focus"] .lf-inbox-bar {
       display: none;
     }
 

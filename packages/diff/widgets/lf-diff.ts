@@ -1756,7 +1756,7 @@ export const FocusRow = Command.make(
       const file = fileIn(Option.getOrNull(yield* refs.lookup(BodyRef)), path);
       const target = file?.querySelector(
         gap !== null
-          ? `[data-lf-gap="${CSS.escape(gap)}"] [data-lf-expand="both"]`
+          ? `[data-lf-diff-gap="${CSS.escape(gap)}"] [data-lf-expand="both"]`
           : `[data-lf-hunk-row] > [data-lf-item="${CSS.escape(line ?? "")}"]`,
       );
       if (target) Focus.to(target, "return");
@@ -2292,7 +2292,7 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
   return h.div
     .key(`sep:${row.gapKey}`)
     .attrs(row.attrs)
-    .attr("data-lf-gap", row.gapKey)
+    .attr("data-lf-diff-gap", row.gapKey)
     .children(
       h.div
         .class("lf-diff-separator-bar")

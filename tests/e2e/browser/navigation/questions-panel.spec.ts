@@ -14,7 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
@@ -89,11 +89,11 @@ const UNDER_PANEL_PAGE = leafPage(
 );
 
 const BOUNDED_FOOT_PAGE = leafPage(
-  "A choice in a bounded block",
+  "A choice in a scrollable block",
   `<h1 id="h">Release</h1>${FILLER}${FILLER}<section id="bounded" data-scrollable="start" style="height: 220px">` +
     Array.from(
       { length: 12 },
-      (_, i) => `<p>Log line ${i} of the bounded block.</p>`,
+      (_, i) => `<p>Log line ${i} of the scrollable block.</p>`,
     ).join("") +
     '<lf-group id="bound-ask" label="Ship notes with it?"><h2 id="bound-ask-h">Ship notes with it?</h2>' +
     '<lf-options id="bound"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group></section><p id="end">The end.</p>',
@@ -946,9 +946,9 @@ test("a tally counts its region's questions and walks them", async ({
   ];
   await expect(count).toHaveText("2 left to answer");
   const [userColor, agentColor, settledColor] = await Promise.all([
-    tokenColour(page, "--lf-ok-ink"),
-    tokenColour(page, "--lf-accent"),
-    tokenColour(page, "--lf-ink"),
+    tokenColor(page, "--lf-ok-ink"),
+    tokenColor(page, "--lf-accent"),
+    tokenColor(page, "--lf-ink"),
   ]);
   await expect(count).toHaveCSS("color", userColor);
 

@@ -986,8 +986,8 @@ test("a package's shadow rules reach only trees its widgets host", async ({
     "utf8",
   );
 
-  const neighbour = path.join(isolatedSession.dir, "other");
-  addTestWidgetPackage(neighbour, "lf-other-tree", {
+  const neighbor = path.join(isolatedSession.dir, "other");
+  addTestWidgetPackage(neighbor, "lf-other-tree", {
     moduleFixture: "shadow-word.js",
     declaration: shadowDecl("lf-other-tree"),
   });
@@ -997,7 +997,7 @@ test("a package's shadow rules reach only trees its widgets host", async ({
       "t",
       '<h1>t</h1><lf-own-tree id="own"></lf-own-tree><lf-other-tree id="other"></lf-other-tree>',
     ),
-    { packages: [neighbour, project] },
+    { packages: [neighbor, project] },
   );
   await openPage(page, served.url);
   const colors = await page.evaluate(() =>
@@ -1221,7 +1221,7 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
     await test.step(scheme, async () => {
       await page.emulateMedia({ colorScheme: scheme });
       await rendered(page);
-      const colours = await card.evaluate((el) => {
+      const colors = await card.evaluate((el) => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 1;
         const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -1234,9 +1234,9 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
         const tokenOn = (host: Element, name: string) => {
           const probe = host.appendChild(document.createElement("span"));
           probe.style.color = `var(${name})`;
-          const colour = getComputedStyle(probe).color;
+          const color = getComputedStyle(probe).color;
           probe.remove();
-          return rgb(colour);
+          return rgb(color);
         };
         const panel = document.querySelector('[part~="panel"].lf-floating-panel')!;
         const userStrip = el.querySelector('.lf-msg[data-lf-author="user"]')!;
@@ -1251,19 +1251,19 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
             .trim(),
         };
       });
-      expect(luma(colours.userStrip)).toBeGreaterThan(luma(colours.agentStrip));
-      expect(colours.userStrip[2]!).toBeGreaterThan(colours.userStrip[0]!);
-      expect(colours.userStrip[0]!).toBeGreaterThan(colours.userStrip[1]!);
+      expect(luma(colors.userStrip)).toBeGreaterThan(luma(colors.agentStrip));
+      expect(colors.userStrip[2]!).toBeGreaterThan(colors.userStrip[0]!);
+      expect(colors.userStrip[0]!).toBeGreaterThan(colors.userStrip[1]!);
 
-      const [okR, okG, okB] = colours.panelOkTint;
+      const [okR, okG, okB] = colors.panelOkTint;
       expect(okG!).toBeGreaterThan(okR!);
       expect(okG!).toBeGreaterThan(okB!);
 
-      const [accR, accG, accB] = colours.panelAccentTint;
+      const [accR, accG, accB] = colors.panelAccentTint;
       expect(accB!).toBeGreaterThan(accR!);
       expect(accR!).toBeGreaterThan(accG!);
 
-      expect(colours.inlineCodeSize).toBe("82%");
+      expect(colors.inlineCodeSize).toBe("82%");
     });
   }
 
@@ -1651,7 +1651,7 @@ test(
       await phoneCtx.close();
     }
 
-    // 3. Touch margin card (1440×900 touch) also centres its jumps off Copy link.
+    // 3. Touch margin card (1440×900 touch) also centers its jumps off Copy link.
     const tabletCtx = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       hasTouch: true,

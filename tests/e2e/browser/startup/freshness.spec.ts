@@ -405,11 +405,13 @@ test("a page asks its source before reloading, and retries a failed startup modu
     let probed = false;
     retryPage.on("request", (req) => {
       if (req.resourceType() === "document") documents.push(req.url());
-      else if (documents.length > 1 && req.url().includes("/registry.json"))
+      else if (documents.length > 1 && "leaf-test-probe" in req.headers())
         rounds.push(req.url());
     });
+    // The first document's every request fails, its modulepreload's and its import's
+    // alike, since an import may ask again after a failed preload.
     const lose = (route: Route) => {
-      if (failed.length > 0 && fails === "once") return route.continue();
+      if (documents.length > 1 && fails === "once") return route.continue();
       failed.push(route.request().url());
       return route.abort("internetdisconnected");
     };
@@ -430,7 +432,6 @@ test("a page asks its source before reloading, and retries a failed startup modu
         "data-lf-interactive",
         "",
       );
-      expect(failed).toHaveLength(1);
     } else {
       await expect(
         retryPage.getByText("Leaf couldn’t start. Reload to try again."),

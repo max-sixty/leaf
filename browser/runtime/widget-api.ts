@@ -72,10 +72,12 @@ export { nameOf } from "./panel/names.js";
 export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
 // `growthIsSeen(element)`: whether the element changing size now would move what the
 // user sees, as scroll anchoring and the chrome leave it.
-export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";
+export { growthIsSeen, shownWindow } from "./dom/geometry.js";
+// Whether `element` is already in view within the visible band, accounting for sticky
+// headers, enclosing scroll panes, and floating chrome.
 export { alreadyShown } from "./readings/landing-scroll.js";
 // Holding what the reader reads across one change the browser's scroll anchoring
-// can't keep still, such as one hiding what it anchors.
+// can't keep still, such as hiding what it anchors.
 export function holdPlace(
   column: Element,
   standIn?: (node: Element) => Element | null | undefined,
@@ -97,7 +99,6 @@ export { authoredPage, comparisonChanges } from "./features/version.js";
 // keeps the editing, the errors over the box and the keys that send it.
 export { WidgetField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
-export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
 export { scrollerFor } from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.

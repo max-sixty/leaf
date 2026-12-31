@@ -252,10 +252,11 @@ const keepCmd = (patch, id = "fleet") =>
 const thread = (key, name, overrides = {}) => ({
   key,
   name,
-  settled: null,
+  settled: false,
   resolved: false,
   waits: false,
   unread: false,
+  drafted: false,
   line: null,
   about: null,
   at: NOW,
@@ -1362,7 +1363,7 @@ test("the chat opens on the thread it last showed, or on a new one", () => {
       openChat(s, [
         poles,
         asks,
-        thread("done", "is it fitted?", { resolved: true, settled: NOW }),
+        thread("done", "is it fitted?", { resolved: true, settled: true }),
       ]);
       assert.equal(s.model.shown, NEW, `last on ${shown}`);
     });
@@ -1420,8 +1421,9 @@ test("the menu lists what waits, then what is unread, then the rest, and the res
   const count = thread("count", "why is the count slow?", {
     at: "2026-12-30T18:55:00Z",
     line: "Timing last night’s photos",
+    drafted: true,
   });
-  const roof = thread("roof", "check the roof hatch", { resolved: true, settled: NOW });
+  const roof = thread("roof", "check the roof hatch", { resolved: true, settled: true });
   sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
     openChatScene(s, [roof, count, merged, bracket, poles]);
     s.expect(chatTitle).toHaveText("which poles are left?1");
@@ -1445,12 +1447,12 @@ test("the menu lists what waits, then what is unread, then the rest, and the res
         ),
       );
     s.expect(row("which bracket")).toHaveText(/Wood or steel\?$/);
-    s.expect(row("why is the count")).toHaveText(/Timing last night’s photos$/);
+    s.expect(row("why is the count")).toHaveText(/Draft\s*Timing last night’s photos$/);
     s.expect(row("which poles")).toHaveAttribute("aria-current", "true");
 
     // The rows hold still while it is open, whatever arrives, and catch up at its next.
     const asks = { ...poles, waits: true, line: "All three?" };
-    s.shared(ChatThreads, chatReading([asks, { ...count, settled: NOW }]));
+    s.shared(ChatThreads, chatReading([asks, { ...count, settled: true }]));
     assert.deepEqual(menuNames(s), listed);
     s.fire(Locator.attr("popover", "auto"), "toggle", { open: false });
     s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
@@ -1517,7 +1519,7 @@ test("Resolve leaves the user in the thread, whose button then reopens it", () =
     s.fire(press("Resolve"), "click", { clickCount: 2 }).expectIgnored();
     s.click(press("Resolve")).expectExact(resolving(true));
     s.resolve(ThreadAction, Component.noop);
-    s.shared(ChatThreads, chatReading([{ ...poles, resolved: true, settled: NOW }]));
+    s.shared(ChatThreads, chatReading([{ ...poles, resolved: true, settled: true }]));
     s.expect(chatTitle).toHaveText("which poles are left?");
     s.click(press("Reopen")).expectExact(resolving(false));
     s.resolve(ThreadAction, Component.noop);
@@ -1559,6 +1561,7 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
   const reading = {
     phase: "ready",
     open: null,
+    drafted: new Map([["works", "half a thought"]]),
     threads: [
       makeThread("works", {
         turns: [asked, answered],
@@ -1601,18 +1604,25 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
         yield* TestHost.settle;
         const { threads } = documentRuntime.registry.get(ChatThreads.atom);
         const read = Object.fromEntries(
-          threads.map(({ key, waits, unread, settled, line }) => [
+          threads.map(({ key, waits, unread, drafted, settled, line, at }) => [
             key,
-            { waits, unread, settled: settled !== null, line },
+            { waits, unread, drafted, settled, line, at },
           ]),
         );
-        const quiet = { waits: false, unread: false, settled: false, line: null };
+        const quiet = {
+          waits: false,
+          unread: false,
+          drafted: false,
+          settled: false,
+          line: null,
+          at: answered[2],
+        };
         assert.deepEqual(read, {
-          works: { ...quiet, line: "Checking pole 9 of 14" },
+          works: { ...quiet, drafted: true, line: "Checking pole 9 of 14" },
           asks: { ...quiet, waits: true, line: "Wood or steel?" },
           answered: { ...quiet, unread: true },
-          alone: { ...quiet, unread: true, settled: true },
-          closed: { ...quiet, unread: true, settled: true },
+          alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+          closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
         });
       }),
     {

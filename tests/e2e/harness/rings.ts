@@ -1,4 +1,4 @@
-/** Focus rings, element marks and drawn colours as a browser test reads them. */
+/** Focus rings, element marks and drawn colors as a browser test reads them. */
 import { expect, type Locator, type Page, test } from "playwright/test";
 import {
   type DrawnRing,
@@ -45,8 +45,8 @@ export function sampleRect(
   return samplePng(page, png, points, viewportWidth);
 }
 
-/** Resolve a CSS custom property colour as serialized by the browser. */
-export function tokenColour(page: Page, name: string): Promise<string> {
+/** Resolve a CSS custom property color as serialized by the browser. */
+export function tokenColor(page: Page, name: string): Promise<string> {
   return page.evaluate((token: string) => {
     const probe = document.createElement("span");
     probe.style.color = `var(${token})`;
@@ -80,10 +80,10 @@ export async function expectDrawnIn(
   expect(drawn.strokes).toEqual(drawn.strokes.map(() => [ink, width]));
 }
 
-export function parseRgb(colour: string): Rgb {
-  const nums = colour.match(/\d+/g)?.map(Number) ?? [];
+export function parseRgb(color: string): Rgb {
+  const nums = color.match(/\d+/g)?.map(Number) ?? [];
   if (nums.length < 3)
-    throw new Error(`cannot parse RGB from ${JSON.stringify(colour)}`);
+    throw new Error(`cannot parse RGB from ${JSON.stringify(color)}`);
   return [nums[0]!, nums[1]!, nums[2]!];
 }
 
@@ -234,10 +234,10 @@ export function ringFaults(drawn: readonly DrawnRing[], where: string): string[]
   return drawn.flatMap((seen) => (seen.fault ? [`${where}, ${seen.fault}`] : []));
 }
 
-/** The CIELAB distance from which two colours read visibly apart. */
+/** The CIELAB distance from which two colors read visibly apart. */
 export const SEEN_APART = 2.3;
 
-/** How far apart two sRGB colours look in CIELAB. */
+/** How far apart two sRGB colors look in CIELAB. */
 export function cielabApart(one: Rgb, other: Rgb): number {
   const toLab = (rgb: Rgb) => {
     const [r, g, b] = rgb.map((v) => {

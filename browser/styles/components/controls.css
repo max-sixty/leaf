@@ -1461,7 +1461,7 @@ input[data-lf-voice="leaf"]::placeholder {
   box-shadow: none;
 }
 /* An image `isZoomableImage` accepts (records/media.js). */
-:where(img[data-lf-media-zoom]) {
+img[data-lf-media-zoom] {
   cursor: zoom-in;
 }
 /* The fold face: the line a folded group stands as, which opens and closes it, a

@@ -784,8 +784,7 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
 // Leaf's head room and root headers. The root's foot takes the larger of the page's own
 // `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
 // reaches the browser: as the root's padding, a band across the whole window would have
-// the browser's own reveals scroll the page under a box stuck beside the panel. Callers that measure from the scroller's own box
-// take the clearance here rather than reading the style themselves.
+// the browser's own reveals scroll the page under a box stuck beside the panel.
 export const landingInsets = (scroller: Element) => coveredInsets(scroller).insets;
 function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);

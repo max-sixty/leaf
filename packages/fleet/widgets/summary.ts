@@ -35,7 +35,7 @@ import {
   itemMarks,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
+import { keepsFocus, listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
@@ -328,7 +328,6 @@ export const Summary = Html.component({
                 questions.length > 0
                   ? h.span
                       .class("lf-badge-count")
-                      .attr("data-lf-turn", "user")
                       .attr("data-lf-none", count === 0 ? "" : undefined)
                       .attr("aria-label", counted(count, "question"))
                       .children(String(count))
@@ -371,7 +370,7 @@ export const Summary = Html.component({
               onPick: ({ id }) => Message.PickedShows({ shows: id }),
               // Goals alone hides the chat, so its choice says what waits there.
               render: (button, { id, label }) =>
-                button.children(
+                button.on("mousedown", () => undefined, keepsFocus).children(
                   label,
                   id === "chat" && shows === "goals"
                     ? threadsForYou(h, h.reads.news)

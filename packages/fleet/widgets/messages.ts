@@ -52,7 +52,7 @@ import {
   ThreadPart,
 } from "/runtime/threads.js";
 import { actionPress, buttonAttributes } from "/runtime/lib/controls.js";
-import { nextDraw } from "/runtime/lib/effect-helpers.js";
+import { keepsFocus, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -66,17 +66,18 @@ export const NEW = "new";
 const Thread = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
-  /** When it was resolved, or null while it is open or the user has yet to read what the
-   *  agent resolved it with. */
-  settled: Schema.NullOr(Schema.String),
+  /** Whether it is resolved, and the user has read what the agent resolved it with. */
+  settled: Schema.Boolean,
   resolved: Schema.Boolean,
   /** Whether the next move is the user's, and whether it holds something unread. */
   waits: Schema.Boolean,
   unread: Schema.Boolean,
+  /** Whether its box holds words the user hasn't sent. */
+  drafted: Schema.Boolean,
   /** What it asks the user, or what the agent is doing in it. */
   line: Schema.NullOr(Schema.String),
   about: Schema.NullOr(Schema.Struct({ item: Schema.String, label: Schema.String })),
-  /** When its latest message came or was last edited. */
+  /** When it was settled, or else its latest message came or was last edited. */
   at: Schema.NullOr(Schema.String),
 });
 type Thread = typeof Thread.Type;
@@ -87,8 +88,13 @@ type Reading = Readonly<{
   threads: readonly Thread[];
 }>;
 
+// Which threads hold a draft, which only its first and last letters change.
+const draftedAtom = Atom.make((get) => [...readThreads(get).drafted.keys()]).pipe(
+  Atom.withEquality(Equal.equals),
+);
 const chatThreadsAtom = Atom.make((get): Reading => {
   const { phase, threads, open } = readThreads(get);
+  const drafted = get(draftedAtom);
   return {
     ready: phase === "ready",
     opened: open,
@@ -103,6 +109,10 @@ const chatThreadsAtom = Atom.make((get): Reading => {
         const unread = thread.unread.length > 0;
         const asks = !resolved && leading?.next_actor === "user" ? leading : null;
         const answers = thread.turns.some(({ author }) => author === "user");
+        const settled =
+          resolved && !(unread && answers && resolved.author !== "user")
+            ? resolved.ts
+            : null;
         const running = resolved
           ? []
           : [
@@ -116,16 +126,14 @@ const chatThreadsAtom = Atom.make((get): Reading => {
         return {
           key: thread.key,
           name: inlineText(nameOf(get, thread)),
-          settled:
-            resolved && !(unread && answers && resolved.author !== "user")
-              ? resolved.ts
-              : null,
+          settled: settled !== null,
           resolved: Boolean(resolved),
           waits: asks !== null,
           unread,
+          drafted: drafted.includes(thread.id),
           line: asks ? inlineText(nameOf(get, asks)) : running.find(Boolean) || null,
           about: item ? { item, label: shown?.label ?? item } : null,
-          at: last?.edited?.ts ?? last?.ts ?? null,
+          at: settled ?? last?.edited?.ts ?? last?.ts ?? null,
         };
       }),
   };
@@ -167,7 +175,7 @@ const inOrder = ({ threads }: Reading): typeof Menu.Type => {
       .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at)),
     settled: threads
       .filter(({ settled }) => settled)
-      .sort((a, b) => later(a.settled, b.settled)),
+      .sort((a, b) => later(a.at, b.at)),
   };
 };
 
@@ -235,8 +243,8 @@ const ToLatest = Command.make("FleetChat.toLatest", {}, () =>
     return Component.noop;
   }),
 );
-// The menu's closing puts the user back on the title, so it goes before they are taken to
-// the thread.
+// The menu's closing puts the user back where they opened it from, so it goes before they
+// are taken to the thread.
 const LeaveMenu = Command.make(
   "FleetChat.leaveMenu",
   { args: { thread: Schema.String, part: Part } },
@@ -409,6 +417,8 @@ export const Messages = Html.component({
       ? h.button
           .attrs(buttonAttributes("word", "lf-fleet-title"))
           .attr("popovertarget", menu)
+          // From the box, so the menu's closing returns the user to their words.
+          .on("mousedown", () => undefined, keepsFocus)
           // `dom/layer-stack.js` updates `aria-expanded` on `popovertarget` triggers.
           .attr("aria-expanded", "false")
           .children(
@@ -418,14 +428,13 @@ export const Messages = Html.component({
           )
       : name;
 
-    const row = ({ key, name, settled, waits, unread, line, at }: Thread) =>
+    const row = ({ key, name, settled, waits, unread, drafted, line, at }: Thread) =>
       h.li.key(key).children(
         h.button
           .attrs(buttonAttributes("row", "lf-fleet-thread"))
           .attr("aria-current", key === shown ? "true" : undefined)
           .attr("data-lf-settled", settled ? "" : undefined)
           .attr("data-lf-unread", !settled && (waits || unread) ? "" : undefined)
-          .attr("data-lf-lined", line ? "" : undefined)
           // A press puts the caret in the thread's reply, but not a finger's, which would
           // raise the keyboard over what they opened to read.
           .on("click", ({ pointerType }) =>
@@ -439,15 +448,17 @@ export const Messages = Html.component({
               !settled && (waits || unread)
                 ? h.span
                     .class("lf-fleet-unread")
-                    .attr("data-lf-turn", waits ? "user" : undefined)
+                    .attr("data-lf-fleet-turn", waits ? "user" : undefined)
                     .attr("role", "img")
                     .attr("aria-label", waits ? "Your turn" : "Unread")
                 : null,
             ),
             h.span.class("lf-row-main").children(name),
-            line || !at
-              ? null
-              : h.span
+            drafted
+              ? h.span.class("lf-row-end lf-fleet-thread-draft").children("Draft")
+              : line || !at
+                ? null
+                : h.span
                   .class("lf-row-end")
                   .children(h.el("lf-age").attr("datetime", at)),
             line ? h.span.class("lf-fleet-thread-line").children(line) : null,

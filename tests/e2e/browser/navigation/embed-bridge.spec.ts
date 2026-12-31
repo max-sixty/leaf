@@ -310,7 +310,7 @@ test(
     const fleet = page.locator("lf-fleet");
     const iconBtn = page.locator(".lf-fp-icon");
     const outside = page.locator("#outside");
-    const frameEl = page.locator('lf-fleet iframe[data-lf-active="1"]');
+    const frameEl = page.locator("lf-fleet iframe:not([inert])");
     await expect(frameEl).toBeVisible();
     const child = await contentFrameOf(frameEl);
     await waitUntilReady(child);

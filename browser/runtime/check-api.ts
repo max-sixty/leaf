@@ -48,6 +48,7 @@ export {
   shownRect,
   visibleBand,
   landingBand,
+  landingInsets,
   seenRect,
   growthAfterIsSeen,
   stuckBox,

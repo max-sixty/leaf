@@ -308,7 +308,7 @@ test("fleet draws and opens a page whose listing has foreign fields and shapes",
   const fleet = await serve(FLEET, ON_FLEET);
   await openPage(page, fleet.url);
   await page.locator("lf-fleet .lf-fleet-row", { hasText: "Served elsewhere" }).click();
-  const frame = page.frameLocator('lf-fleet iframe[data-lf-active="1"]');
+  const frame = page.frameLocator("lf-fleet iframe:not([inert])");
   await expect(frame.getByRole("heading", { name: "Served elsewhere" })).toBeVisible();
 });
 
@@ -531,7 +531,7 @@ test(
     await openPage(page, fleet.url);
 
     const next = page.getByRole("button", { name: "Next page" });
-    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const shown = page.locator(".lf-fleet-frame:not([inert])");
     const left = shown.contentFrame().locator("html");
     const title = await shown.getAttribute("title");
     await expect(shown.contentFrame().locator("h1")).toBeVisible();
@@ -588,7 +588,7 @@ for (const named of [true, false])
       await listPages(page, [{ ...first, url: film.baseUrl }]);
       await openPage(page, fleet.url);
 
-      const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+      const shown = page.locator(".lf-fleet-frame:not([inert])");
       const cover = (height: number) =>
         page.evaluate(
           (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
@@ -640,7 +640,7 @@ test(
     ]);
     await openPage(page, fleet.url);
 
-    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const shown = page.locator(".lf-fleet-frame:not([inert])");
     const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
     const at = () => left.locator("html").evaluate(() => location.hash);
     await expect(shown).toHaveAttribute("title", "Cut the film");
@@ -749,7 +749,7 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
     third,
   ]);
   await openPage(page, served.url);
-  const active = page.locator('lf-fleet iframe[data-lf-active="1"]');
+  const active = page.locator("lf-fleet iframe:not([inert])");
   const framed = active.contentFrame();
   await expect(framed.locator("#cut-1")).toBeVisible();
   const loaded = await active.elementHandle();
@@ -810,7 +810,7 @@ test("a Sweep started from a row puts the user on a loaded page's thread", async
     quiet,
   ]);
   await openPage(page, served.url);
-  const framed = page.locator('lf-fleet iframe[data-lf-active="1"]').contentFrame();
+  const framed = page.locator("lf-fleet iframe:not([inert])").contentFrame();
   await expect(framed.locator("#floor")).toBeVisible();
   await page.keyboard.press("j");
   await expect(shownRow(page).last()).toContainText("Cut the film");
@@ -936,9 +936,7 @@ test("the shown page stays while its server restarts", async ({ page, serve }) =
 
   const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" });
   await row.click();
-  const box = page
-    .frameLocator('lf-fleet iframe[data-lf-active="1"]')
-    .locator("textarea");
+  const box = page.frameLocator("lf-fleet iframe:not([inert])").locator("textarea");
   await box.click();
   await page.keyboard.type("Half a ");
 
@@ -978,9 +976,7 @@ test(
     const asked = page.waitForRequest(frameUrl);
     await page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" }).click();
     await asked;
-    const drawn = await page
-      .locator('lf-fleet iframe[data-lf-active="1"]')
-      .screenshot();
+    const drawn = await page.locator("lf-fleet iframe:not([inert])").screenshot();
     const { pixels } = await samplePng(page, drawn, [[200, 200]]);
     expect(Math.max(...pixels[0]!)).toBeLessThan(60);
   },
@@ -1255,7 +1251,7 @@ test.describe("the summary", () => {
     await appendAgentReply(served, "asked-0", "Yes, at noon.");
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, title, names, said, goal } = summaryOf(page);
+    const { view, box, title, names, said, goal, show } = summaryOf(page);
 
     // It opens on a new thread, whose box says the key that enters it from anywhere.
     await expect(title).toHaveText("New thread");
@@ -1278,23 +1274,45 @@ test.describe("the summary", () => {
     // + leaves the thread for another, and leaving that keeps its words.
     await view.getByRole("button", { name: "New thread" }).click();
     await expect(box).toBeFocused();
-    await page.keyboard.type("half a thought");
-    await view.locator(".lf-fleet-title").click();
+    await page.keyboard.type("half");
+    // A look at the menu, or a press on the switch, leaves the user in their words.
+    const menu = view.locator(".lf-fleet-title");
+    const first = view.getByRole("button", { name: "did it merge?" });
+    for (const close of [() => page.keyboard.press("Escape"), () => menu.click()]) {
+      await menu.click();
+      await expect(first).toBeFocused();
+      await close();
+      await expect(names).toHaveCount(0);
+      await page.keyboard.type(" a");
+    }
+    for (const shows of ["Chat", "Both"]) {
+      await show(shows).click();
+      await expect(show(shows)).toBeChecked();
+      await page.keyboard.type(" b");
+    }
+    await expect(box).toHaveJSProperty("value", "half a a b b");
+    await menu.click();
     await expect(names).toHaveText([
       "did it merge?",
       "what holds the poles?",
       "which bracket fits?",
     ]);
-    await expect(view.getByRole("button", { name: "did it merge?" })).toBeFocused();
+    await expect(first).toBeFocused();
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await expect(title).toHaveText("which bracket fits?");
     await expect(names).toHaveCount(0);
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", "");
+    await page.keyboard.type("the wide one");
     await page.goBack();
     await expect(title).toHaveText("New thread");
-    await expect(box).toHaveJSProperty("value", "half a thought");
+    await expect(box).toHaveJSProperty("value", "half a a b b");
+    await menu.click();
+    await expect(view.locator(".lf-fleet-thread", { hasText: "Draft" })).toContainText(
+      "which bracket fits?",
+    );
+    await page.keyboard.press("Escape");
     await page.goBack();
     await expect(title).toHaveText("what holds the poles?");
 

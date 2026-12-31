@@ -14,7 +14,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -572,7 +572,7 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
   await test.step("Comment on the line travels and opens anchored comment box", async () => {
     await openQuestions(page);
     const commentBtn = cards.first().locator(".lf-fp-comment");
-    await expect(commentBtn).toHaveCSS("color", await tokenColour(page, "--lf-faint"));
+    await expect(commentBtn).toHaveCSS("color", await tokenColor(page, "--lf-faint"));
     await expect(commentBtn).toBeVisible();
 
     await commentBtn.click();

@@ -18,7 +18,7 @@ export const threadsForYou = <M>(h: Html.H<M>, { count, userTurn }: Unread) =>
     ? h.span
         .key("threads")
         .class("lf-fleet-unread")
-        .attr("data-lf-turn", userTurn ? "user" : undefined)
+        .attr("data-lf-fleet-turn", userTurn ? "user" : undefined)
         .attr("role", "img")
         .attr("aria-label", `${counted(count, "thread")} for you`)
     : null;
@@ -34,7 +34,6 @@ export const otherThreads = <M>(
     ? h.span
         .key("threads")
         .class("lf-fleet-count lf-badge-count")
-        .attr("data-lf-turn", "user")
         .attr("role", "img")
         .attr("aria-label", `${counted(waiting, "other thread")} for you`)
         .children(String(waiting))
@@ -52,7 +51,7 @@ export const waitingMarks = <M>(
     ? h.span
         .key("unread")
         .class("lf-fleet-unread")
-        .attr("data-lf-turn", unread.userTurn ? "user" : undefined)
+        .attr("data-lf-fleet-turn", unread.userTurn ? "user" : undefined)
         .attr("role", "img")
         .attr("aria-label", `${unread.count} unread`)
     : null,
@@ -60,7 +59,6 @@ export const waitingMarks = <M>(
     h.span
       .key(counter.kind)
       .class("lf-fleet-count lf-badge-count")
-      .attr("data-lf-turn", "user")
       .attr("data-lf-count-kind", counter.kind)
       .attr("aria-label", counter.title)
       .children(counter.text),

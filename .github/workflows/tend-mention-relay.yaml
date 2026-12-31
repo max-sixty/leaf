@@ -35,7 +35,7 @@ jobs:
   # review or comment from the API, so a skipped event costs one extra short
   # run rather than a second copy of the heuristics here.
   relay:
-    # Fork PRs are excluded to hold long-standing behavior: the notifications
+    # Fork PRs are excluded to hold long-standing behaviour: the notifications
     # poll covers them, and it applies author-association tiers that this path
     # does not. What the filter buys is that no fork head is checked out into a
     # secret-bearing run; it is not an authorship gate, since a mention from

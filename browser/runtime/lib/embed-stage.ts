@@ -8,7 +8,7 @@
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
  * - Reloads an existing frame when its origin changes (such as a server restart on a new
  *   port), and otherwise posts a changed `focus` to the page it holds.
- * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`), tells each
+ * - Marks active vs inactive frames (`inert`, `aria-hidden`), tells each
  *   page whether it is the one shown (`shown`), and bounds warm frames at
  *   `MAX_WARM_FRAMES` via LRU eviction.
  * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
@@ -165,7 +165,6 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
     activeKey = nextActiveKey;
     for (const [entryKey, item] of entries) {
       const isActive = entryKey === nextActiveKey;
-      setAttrIfChanged(item.iframe, "data-lf-active", isActive ? "1" : null);
       setAttrIfChanged(item.iframe, "inert", isActive ? null : "");
       setAttrIfChanged(item.iframe, "aria-hidden", isActive ? null : "true");
       if (isActive !== (entryKey === lastActiveKey)) sendShown(item);

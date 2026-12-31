@@ -289,9 +289,9 @@ lf-options > [part~="done"] [part~="key"] {
       2
   );
 }
-lf-option > [part~="key"][data-lf-key-face] + [part~="mark"],
-lf-options > [part~="done"] [part~="key"][data-lf-key-face] + .lf-picked,
-lf-options > [part~="write"]:has(> [part~="key"][data-lf-key-face])::before {
+lf-option > [part~="key"]:not([hidden]) + [part~="mark"],
+lf-options > [part~="done"] [part~="key"]:not([hidden]) + .lf-picked,
+lf-options > [part~="write"]:has(> [part~="key"]:not([hidden]))::before {
   opacity: 0;
 }
 lf-options > [part~="write"] > [part~="key"],
@@ -330,13 +330,17 @@ lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
 /* A press on a picture looks at it: the same pictures as `worksInside` finds
- * (dom/widget-elements.js). */
-lf-option
-  :is(figure, canvas, video, svg, img:not([alt=""], [data-lf-media-zoom])):not(
-    [aria-hidden="true"],
-    [role="presentation"],
-    [role="none"],
-    :is(a[href], button) *
+ * (dom/widget-elements.js). Keeping specificity at (0,0,1) lets core's
+ * `img[data-lf-media-zoom]` (`cursor: zoom-in`) win on zoomable images without naming
+ * that attribute here. */
+:where(lf-option)
+  :is(figure, canvas, video, svg, img:where(:not([alt=""]))):where(
+    :not(
+      [aria-hidden="true"],
+      [role="presentation"],
+      [role="none"],
+      :is(a[href], button) *
+    )
   ) {
   cursor: auto;
 }

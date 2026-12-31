@@ -226,7 +226,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
     onReturn: () => {},
   });
 
-  const activeFrame = () => container.querySelector('iframe[data-lf-active="1"]');
+  const activeFrame = () => container.querySelector("iframe:not([inert])");
   const attachSpy = (iframe, label) => {
     Object.defineProperty(iframe, "contentWindow", {
       configurable: true,

@@ -321,7 +321,7 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
   markdown.linkify.set({ fuzzyLink: false });
   // Each block says how many source lines before it the body draws nothing for, so a
   // message and a draft's body stand a line of space where the field they are edited
-  // in draws a row (rendered.css and draft.css, `data-lf-gap`): a blank line, a line
+  // in draws a row (rendered.css, `data-lf-gap`): a blank line, a line
   // holding only a quote's `>`, a link's definition, and an item's marker line where the
   // item's words start below it. A leaf block draws its lines, and an item holding
   // nothing its marker's. The blocks come in source order, so one pass keeps the line

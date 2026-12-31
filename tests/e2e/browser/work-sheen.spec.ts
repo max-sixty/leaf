@@ -55,7 +55,7 @@ test(
     const show = async (title: string) => {
       await page.locator("lf-fleet .lf-fleet-row", { hasText: title }).click();
       const child = await contentFrameOf(
-        page.locator(`lf-fleet iframe[data-lf-active="1"][title="${title}"]`),
+        page.locator(`lf-fleet iframe:not([inert])[title="${title}"]`),
       );
       await waitUntilReady(child);
       return child;

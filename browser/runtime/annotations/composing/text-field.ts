@@ -48,7 +48,7 @@
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
- * `data-lf-gap` and `data-lf-trail`; draft.css). So the field has no gap to imitate
+ * `data-lf-gap` and `data-lf-trail`; rendered.css). So the field has no gap to imitate
  * and no word moves as it opens (browser/AGENTS.md, "Editing something keeps it where
  * it stood and as it read"). The body's own rules
  * hold its spacing against the page's; a page rule on its blocks' type, such as

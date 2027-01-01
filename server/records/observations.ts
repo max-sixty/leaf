@@ -33,6 +33,7 @@ import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
+  atomicReplaceFiles,
   lstatIfExists,
   statIfExists,
   strayLink,
@@ -285,6 +286,11 @@ export const readObservations = Effect.fn("observations.readObservations")(funct
 const MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEPT_DAYS = 14;
+/**
+ * The types of row that outlast the trace file holding them (`expireObservations`): what
+ * happened around the page that nothing else records, each a few rows an hour.
+ */
+const KEPT_TYPES = ["on_screen"];
 const ARCHIVE_NAME_RE =
   /^(?:[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.jsonl(?:\.gz)?|\.leaf-[0-9a-f]{8}\.tmp)$/;
 
@@ -480,9 +486,36 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
   }
 });
 
+/** Write the rows of `KEPT_TYPES` that the expiring `filePath` holds to an archive. */
+const keepRows = Effect.fnUntraced(function* (
+  filePath: string,
+  archiveDir: string,
+  writtenMs: number,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const raw = yield* fs.readFile(filePath);
+  const data = filePath.endsWith(".gz") ? Option.getOrUndefined(gunzipOption(raw)) : raw;
+  if (data === undefined) return;
+  const kept = [...parseJsonlObjects(data, { prefilter: buildTypePattern(KEPT_TYPES) })]
+    .map(({ record }) => record)
+    .filter(({ type }) => Predicate.isString(type) && KEPT_TYPES.includes(type));
+  if (kept.length === 0) return;
+  yield* fs.makeDirectory(archiveDir, { recursive: true, mode: 0o700 });
+  const name = `${formatUtcArchivePrefix(writtenMs)}-${randomHex4()}.kept.jsonl.gz`;
+  yield* atomicReplaceFiles([
+    {
+      path: pathService.join(archiveDir, name),
+      data: Bun.gzipSync(textEncoder.encode(kept.map((row) => `${jsonlLine(row)}\n`).join(""))),
+      mode: 0o600,
+    },
+  ]);
+});
+
 /**
  * Expire observation trace files older than `KEPT_DAYS` across `knownPageDirs`
- * unless `full_trace = true` or settings are unreadable.
+ * unless `full_trace = true` or settings are unreadable. A file's rows of `KEPT_TYPES`
+ * stay, in an archive of their own beside it (`….kept.jsonl.gz`).
  */
 export const expireObservations = Effect.fn("observations.expireObservations")(
   function* (
@@ -533,7 +566,10 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
         if (info === undefined) continue;
         const mtimeOpt = info.mtime;
         if (Option.isSome(mtimeOpt) && mtimeOpt.value.getTime() < cutoffMs) {
-          yield* fs.remove(filePath, { force: true }).pipe(Effect.ignore);
+          yield* keepRows(filePath, archiveDir, mtimeOpt.value.getTime()).pipe(
+            Effect.andThen(fs.remove(filePath, { force: true })),
+            Effect.ignore,
+          );
         }
       }
     }

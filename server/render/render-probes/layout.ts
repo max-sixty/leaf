@@ -27,7 +27,7 @@ import {
 } from "/runtime/check-api.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { at as element, place, type Place } from "./locate.js";
-import { drawnPage, memo } from "./open-roots.js";
+import { drawnPage, memo, openRoots } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
 
@@ -59,6 +59,8 @@ const breaksOut = (style: CSSStyleDeclaration): boolean =>
   style.getPropertyValue("--lf-breakout").trim() === "1";
 
 const MAX_OVERFLOWING = 3;
+
+const FORM_CONTROL = "button, input, select, textarea";
 
 // The deepest drawn page elements reaching farthest past the root scrollport's
 // scrollable edge (at scroll position zero), skipping elements clipped horizontally
@@ -765,6 +767,11 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // Across the page, box by box, which names the one box a container lost. Down the
   // page, and the words a box holds itself, are its content's reading after this loop.
   //
+  // What the user loses is words, a control or a declared drawing (--lf-drawing), and they
+  // see it lost where the edge cuts through one. A wordless box past a clip is drawn so: a bar filled by
+  // sliding it, a cropped picture, a tint run out to an edge. Words wholly past it, with
+  // none cut, are put away until something brings them in, as a carousel's next slide is.
+  //
   // The nearest container and no further, because past it what an outer box sees is
   // that container's own edges, and the container answers the same question on its
   // own turn of the loop. The root scrollport is also where a float carried off the
@@ -795,6 +802,29 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         ? null
         : el.parentElement;
   };
+  // Each line of words, control and declared drawing in `el`, with the element holding it.
+  const wordBoxes = memo((el) =>
+    openRoots(el).flatMap((root) => {
+      const found: { box: DOMRect; holder: Element }[] = [];
+      const walk = document.createTreeWalker(
+        root,
+        NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+      );
+      for (let node: Node | null = root; node; node = walk.nextNode()) {
+        if (node instanceof Element) {
+          const whole =
+            node.matches(FORM_CONTROL) ||
+            styleOf(node).getPropertyValue("--lf-drawing").trim() === "1";
+          if (whole && visible(node)) found.push({ box: rectOf(node), holder: node });
+        } else if (node instanceof Text && node.data.trim()) {
+          const holder = renderedParent(node);
+          if (holder && visible(holder))
+            for (const box of contentsRects(node)) found.push({ box, holder });
+        }
+      }
+      return found;
+    }),
+  );
   const nearestClip: (
     el: Element,
   ) => [Element, NonNullable<ReturnType<typeof shownBand>>] | null = memo((el) => {
@@ -840,7 +870,12 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
       );
     if (pastClip(b) <= 1) continue;
     const past = pastClip(contentBounds(el, b));
-    if (past > 1) lost.set(el, [past, a]);
+    if (past <= 1) continue;
+    const cut = wordBoxes(el).some(
+      ({ box: { left, right } }) =>
+        pastClip({ left, right }) > 1 && pastClip({ left: right, right: left }) < 0,
+    );
+    if (cut) lost.set(el, [past, a]);
   }
   for (const [el, [past, a]] of lost) {
     // Out of the same container, because that is what makes the outer box's report
@@ -862,11 +897,32 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // nothing to cut from: a hidden tab, size-contained to no height, and the words a
   // page clips to a pixel for whoever is listening. A drawing's viewport (--lf-drawing)
   // frames its own coordinates, as a screenshot frames its crop. A cut shorter than
-  // half a line hides no line or word, only the overhang of a tight line box. A text
+  // half a line hides no line or word, only the overhang of a tight line box, and one
+  // that takes no words (`hidesWords`) is a crop. A text
   // box scrolls to its caret. Across, the loop above already named the box a container
   // lost, so the container's own reading adds only what no box of it carried, such as a
   // run of words that does not wrap.
   const named = new Set([...lost.values()].map(([, a]) => a));
+  // Whether words or a control `el` clips itself, or its own words alone, stand half a
+  // line or more past its edge: a picture's rest or a tint's hides none.
+  const hidesWords = (el: Element, line: number, own: boolean): boolean => {
+    const band = bandOf(el);
+    return (
+      band !== null &&
+      wordBoxes(el).some(
+        ({ box, holder }) =>
+          (holder === el ||
+            (!own && !bandOf(holder) && nearestClip(holder)?.[0] === el)) &&
+          Math.max(
+            box.right - band.right,
+            band.left - box.left,
+            box.bottom - band.bottom,
+            band.top - box.top,
+          ) >=
+            line / 2,
+      )
+    );
+  };
   for (const el of descendants) {
     if (!pageBox(el) || !visible(el) || el.matches(TEXT_BOX)) continue;
     const s = styleOf(el);
@@ -879,11 +935,14 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
     const cut = (extent: number, room: number): number =>
       extent - room >= line / 2 ? Math.round(extent - room) : 0;
     const across =
-      sealed.across && s.textOverflow === "clip" && !named.has(el)
+      sealed.across &&
+      s.textOverflow === "clip" &&
+      !named.has(el) &&
+      hidesWords(el, line, true)
         ? cut(el.scrollWidth, el.clientWidth)
         : 0;
     const down =
-      sealed.down && s.webkitLineClamp === "none"
+      sealed.down && s.webkitLineClamp === "none" && hidesWords(el, line, false)
         ? cut(el.scrollHeight, el.clientHeight)
         : 0;
     if (across || down) report(el, "clipped-content", { across, down, ...built(el) });

@@ -235,7 +235,7 @@ test("the width sweep reads each width settled, not partway through a transition
   expect(findings).toEqual([]);
 });
 
-test("blank padding may cross the content edge or a clip, and paint and words may not", async ({
+test("blank padding may cross the content edge, and paint may not; a clip may cut paint, and not words", async ({
   page,
   serve,
 }) => {
@@ -261,7 +261,6 @@ test("blank padding may cross the content edge or a clip, and paint and words ma
   );
   await openPage(page, served.url);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-out <div id=held-tint>",
     "clipped-out <p id=child>",
     "past-column <div id=bordered>",
     "past-column <div id=indented>",
@@ -294,7 +293,6 @@ Words that aren't shown at all.</p>`,
   await openPage(page, served.url);
   expect(placed(await misplacedBoxes(page))).toEqual([
     "clipped-content <div id=turned>",
-    "clipped-out <p id=cut>",
   ]);
 });
 
@@ -334,6 +332,37 @@ customElements.define('stage-row', class extends HTMLElement {
     "<div id=own>": false,
     "<div> in <stage-row id=stages>": true,
   });
+});
+
+// What an edge cuts through is lost; what stands wholly past it waits to be shown.
+test("a clip is reported where it cuts words or a control, and not where it crops", async ({
+  page,
+  serve,
+}) => {
+  const box = "width: 300px; overflow: hidden";
+  const slide = (words: string) => `<div style="flex: 0 0 100%">${words}</div>`;
+  const picture = (style: string) =>
+    `<svg viewBox="0 0 2 1" style="display: block; max-width: none; ${style}"><rect width="2" height="1"/></svg>`;
+  const served = await serve(
+    leafPage(
+      "Crops and cuts",
+      `<h1>Crops and cuts</h1>
+<div id="bar" style="${box}; height: 12px"><div style="height: 12px; background: teal; transform: translateX(-40%)"></div></div>
+<div id="crop" style="${box}; height: 120px">${picture("width: 600px; height: 300px; margin: -50px 0 0 -150px")}</div>
+<div id="carousel" style="${box}"><div style="display: flex">${slide("The first slide.")}${slide("The second slide.")}</div></div>
+<div id="row" style="${box}"><div style="display: flex">
+  <div id="card" style="flex: 0 0 200px">A card.</div>
+  <div id="cut-card" style="flex: 0 0 200px">A card the edge cuts through.</div></div></div>
+<div id="buttons" style="${box}"><div id="cut-button" style="width: 360px; text-align: right"><button>Go on</button></div></div>
+<div id="short" style="${box}; height: 2lh"><p style="margin: 0">One.<br>Two.<br>Three.</p></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  expect(placed(await misplacedBoxes(page))).toEqual([
+    "clipped-content <div id=short>",
+    "clipped-out <div id=cut-button>",
+    "clipped-out <div id=cut-card>",
+  ]);
 });
 
 interface ClippedControl {
@@ -459,8 +488,6 @@ ${question("sized-ask")}
     "the question must span its block",
   ).toBeGreaterThan(100);
   expect(placed(await misplacedBoxes(page))).toEqual([
-    "clipped-out <div id=bare>",
-    "clipped-out <div id=tinted>",
     "past-column <div id=bare>",
     "past-column <div id=sized>",
     "past-column <div id=tinted>",

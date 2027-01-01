@@ -490,6 +490,7 @@ ${question("sized-ask")}
     "the question must span its block",
   ).toBeGreaterThan(100);
   expect(placed(await misplacedBoxes(page))).toEqual([
+    "clipped-out <div id=bare>",
     "past-column <div id=bare>",
     "past-column <div id=sized>",
     "past-column <div id=tinted>",

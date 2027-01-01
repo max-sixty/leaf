@@ -141,7 +141,7 @@ for (const readElsewhere of [false, true] as const) {
     await told(page);
     await rendered(page);
     await expect(receipt).toHaveText("Stopped");
-    await expect(receipt).toHaveAttribute("title", /Stopped · Looking at the page\./);
+    await expect(receipt).toHaveAttribute("title", /^Looking at the page\./);
     expect(await receiptWordsWidth()).toBeGreaterThan(receiptWidth);
     expect(await metadata.boundingBox()).toEqual(head);
 

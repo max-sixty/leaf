@@ -483,7 +483,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
     true,
   );
 
-  const copy = /^Copy with page/;
+  const copy = /^Copy with diagnostics/;
   await listed.nth(1).getByRole("button", { name: copy }).focus();
   await clear("Image not added — disk full");
   await expect(listed.nth(1)).toBeHidden();
@@ -857,6 +857,8 @@ test("the field's title gives a status whole only where the field cuts it short"
   const title = async () => {
     await page.mouse.move(5, 5);
     await field(page).hover();
+    // Leaf holds the title while the pointer is on it.
+    await page.mouse.move(5, 5);
     return field(page).getAttribute("title");
   };
   await expectPlaceholder(page, /^No agent\b/);

@@ -1645,8 +1645,12 @@ test("a change from another tab leaves the words being typed", async ({
   await other.getByLabel("Quantity").fill("3");
   const beforeSends = (await readTraffic(other)).sends;
   await other.keyboard.press("Tab");
+  // The quantity is recorded as the frames after its key pass.
   await expect
-    .poll(async () => (await readTraffic(other)).sends)
+    .poll(async () => {
+      await context.clock.runFor(20);
+      return (await readTraffic(other)).sends;
+    })
     .toBeGreaterThan(beforeSends);
   await expect.poll(async () => (await readTraffic(other)).answered).toBe(true);
   await expect
@@ -3480,6 +3484,98 @@ test("one press a script answers is undone in one step", async ({ page, serve })
     await undo(page);
     await expect(words).toHaveValue(start);
     await expect(page.getByLabel(name)).not.toBeChecked();
+  }
+});
+
+test("one act of the user's is one step of Undo, however soon it is pressed", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Floor plan",
+    `<h1>Floor plan</h1><lf-playground id="plan" label="Which plan?"><form>
+<label>Tables <input type="range" name="tables" min="0" max="20" value="4"></label>
+<input type="hidden" name="seats" value="16"><input type="hidden" name="desk" value="0">
+<button id="large" commandfor="plan" command="--set" value="tables=12">Large</button>
+<button type="button" id="walk">Walk it over</button><button>Use it</button></form>
+<p id="desk" tabindex="0" style="inline-size: 200px; user-select: none">Desk at 0</p></lf-playground>
+<script>
+  const { tables, seats, desk: field } = document.querySelector("#plan form").elements;
+  const desk = document.getElementById("desk");
+  const put = (at) => {
+    field.value = String(at);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  field.addEventListener("input", () => { desk.textContent = "Desk at " + field.value; });
+  tables.addEventListener("input", () => { seats.value = String(tables.value * 4); });
+  desk.addEventListener("keydown", ({ key }) => {
+    if (key === "ArrowRight") put(Number(field.value) + 1);
+  });
+  desk.addEventListener("pointermove", (event) => {
+    if (event.buttons) put(Math.round(event.offsetX));
+  });
+  document.getElementById("walk").addEventListener("click", () => {
+    const to = Number(field.value) + 5;
+    const step = () => {
+      put(Number(field.value) + 1);
+      if (Number(field.value) < to) requestAnimationFrame(step);
+    };
+    step();
+  });
+</script>`,
+  );
+  const desk = page.locator("#desk");
+  const held = () =>
+    page
+      .locator("#plan form")
+      .evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form)));
+  const slider = page.getByLabel("Tables");
+  // Long enough that settings left waiting for a pause would be recorded.
+  const rest = () => page.waitForTimeout(1_200);
+  const drag = async (on: Locator) => {
+    const { x, y, height } = await boxOf(on);
+    await page.mouse.move(x + 20, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + height / 2);
+    await rest();
+    await page.mouse.move(x + 90, y + height / 2);
+    await page.mouse.up();
+  };
+  const walked = async () => {
+    const { desk: at } = await held();
+    await btn(page, "Walk it over").click();
+    await expect(desk).toHaveText(`Desk at ${Number(at) + 5}`);
+  };
+  const acts: Readonly<Record<string, () => Promise<unknown>>> = {
+    "a key": () => desk.press("ArrowRight"),
+    "a held key": async () => {
+      await desk.focus();
+      for (let i = 0; i < 4; i += 1) await page.keyboard.down("ArrowRight");
+      await page.keyboard.up("ArrowRight");
+    },
+    "a held key on a slider": async () => {
+      await slider.focus();
+      for (let i = 0; i < 4; i += 1) await page.keyboard.down("ArrowRight");
+      await page.keyboard.up("ArrowRight");
+    },
+    "a drag that rests": () => drag(desk),
+    "a slider's drag that rests": () => drag(slider),
+    "a press a script animates": walked,
+    "a preset a script answers": () => btn(page, "Large").click(),
+  };
+  const stood = [await held()];
+  for (const [name, act] of Object.entries(acts))
+    await test.step(name, async () => {
+      await act();
+      stood.push(await held());
+      expect(stood.at(-1)).not.toEqual(stood.at(-2));
+    });
+  // The last is taken back at once, and each press after it takes back one act.
+  for (const before of stood.slice(0, -1).reverse()) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(held).toEqual(before);
   }
 });
 
@@ -5747,8 +5843,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
   served.nudge();
   await told(page);
   await expect(field).toHaveValue("unsent-region");
-  await field.blur();
-  await roundTrip(page);
+  await sending(page, "the unsent region", () => field.blur());
 
   // Another tab's settings and choice replace the working values here.
   for (const [verb, detail] of [

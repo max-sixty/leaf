@@ -70,7 +70,7 @@ import type { LfPlayground } from "../registry.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
@@ -110,7 +110,8 @@ const Settings = Schema.Record(
 );
 type Settings = typeof Settings.Type;
 
-// How long the user's hands are off the controls before what they set is recorded.
+// How long the user types nothing before their words are recorded, and a script sets
+// nothing where no act of theirs is under way.
 const PAUSE_MS = 1000;
 // On each submit button: whether what it sent is still current (`chosen`) or has been
 // changed since (`edited`).
@@ -122,11 +123,13 @@ const ACTS = {
   pointercancel: false,
   touchend: false,
   keydown: false,
+  keyup: false,
   input: false,
   pointerup: true,
   mouseup: true,
   dragstart: true,
   drop: true,
+  dragend: true,
   click: true,
   change: true,
 };
@@ -527,6 +530,52 @@ const reading = (
         }
       };
 
+      // One act of the user's, which Undo takes back whole: from a press or a key going
+      // down until it is up and a whole frame has passed in which nothing set a field, so
+      // that what a script goes on to draw from it is in it. The next act ends it too,
+      // as the first key of Undo's chord does. Words are typed in no act, and wait for a
+      // pause instead (`Pause`).
+      let acted = false;
+      let held: "press" | "key" | "drag" | null = null;
+      let frame = 0;
+      // Whether anything has been set since the last was recorded.
+      let owed = false;
+      const record = () => {
+        cancelRender(frame);
+        acted = false;
+        if (owed) send(Message.Paused());
+        owed = false;
+      };
+      const settle = (seen: number | null = null) => {
+        cancelRender(frame);
+        if (!acted || held) return;
+        frame = nextFrame(() => (seen === count ? record() : settle(count)));
+      };
+      const follow = (event: Event) => {
+        const { type, target } = event;
+        const typed =
+          type !== "change" &&
+          target instanceof Element &&
+          target.matches(":read-write");
+        const begins =
+          type === "pointerdown" ||
+          (type === "keydown" &&
+            !(event as KeyboardEvent).repeat &&
+            (!held || held === "key"));
+        if (begins && (acted || !typed)) record();
+        if (typed) return;
+        acted = true;
+        if (type === "pointerdown") held = "press";
+        // macOS sends no `keyup` for a key let go while ⌘ is down.
+        else if (begins && !(event as KeyboardEvent).metaKey) held = "key";
+        else if (type === "dragstart") held = "drag";
+        else if (type === "drop" || type === "dragend") held = null;
+        // The list a `<select>` opens takes the release of the press that opened it.
+        else if (held === ({ keyup: "key", change: "press" } as const)[type])
+          held = null;
+        settle();
+      };
+
       const report = (by: "user" | "script" | "page", hand: string | null = null) => {
         const sent = sentForm(host);
         const all = forms();
@@ -542,6 +591,8 @@ const reading = (
           disabled: !controls.some(enabled),
         }));
         last = valuesOf(fields);
+        // What the user sets before the page's scripts have run is read as the page's.
+        owed ||= by !== "script";
         say();
         markSent();
 
@@ -550,6 +601,7 @@ const reading = (
             fields,
             seen: ++count,
             by,
+            acting: acted,
             over: args.mine,
             hand,
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
@@ -733,6 +785,7 @@ const reading = (
             type,
             (event) => {
               if (!event.isTrusted || act?.eventPhase) return;
+              follow(event);
               act = event;
               // What a script wrote before this, without an event, is no answer to it.
               if (answering && args.seen === count) giveBack(setBy(event));
@@ -757,16 +810,19 @@ const reading = (
                 if (loaded) answered(last, hand);
                 report(loaded ? "user" : "page", hand);
               }
-              // A page's own button may set field after field, which is one act of the user's.
-              // So is a check with what a script sets as it hears the `change` after the click.
-              const checks =
-                type === "click" &&
-                (event.target as Element).matches("[type=radio], [type=checkbox]");
-              if (type !== "input" && !checks && event.isTrusted)
-                send(Message.Paused());
             },
             { signal },
           );
+        // A press ends as Leaf says, which hears of a release the window missed. The browser
+        // cancels it as a drag of its own begins, and not where the page prevented that.
+        yield* registered(() =>
+          onPress(() => ({ type }) => {
+            if (held === "press" || (held === "drag" && type !== "pointercancel"))
+              held = null;
+            settle();
+          }),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
         // Chrome on Android moves a slider as a finger lands on it, and leaves it there when
         // the finger goes on to scroll the page, which cancels the press.
         yield* registered(() =>
@@ -1520,16 +1576,19 @@ const PictureState = Schema.Literals(["shown", "empty", "same"]);
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** The form as it stands, and whether what has moved in it is the user's, what a script
    *  worked out from what is theirs, which was then `over`, or the page's own. The user
-   *  set `hand` themselves, whichever it is. */
+   *  set `hand` themselves, whichever it is. `acting` while an act of theirs is under
+   *  way, whose end records it. */
   Read: {
     fields: Schema.Array(Field),
     seen: Schema.Number,
     by: Schema.Literals(["user", "script", "page"]),
+    acting: Schema.Boolean,
     over: Settings,
     hand: Schema.NullOr(Schema.String),
     needs: Schema.Boolean,
     buttons: Buttons,
   },
+  /** The user's act is over, or what they typed has rested. */
   Paused: {},
   ReadLog: {},
   Recorded: { settings: Settings, delivery: Schema.String },
@@ -1666,11 +1725,15 @@ const heldIn = (props: Props) => {
   return mine !== undefined && logged !== undefined ? { mine, logged } : null;
 };
 
-/** The model with `mine` as the user's own, to be recorded once they pause. */
-const set = (props: Props, model: Model, mine: Settings) =>
+/** The model with `mine` as the user's own, to be recorded once their act is over, or
+ *  once they pause where none is under way (`acting`). */
+const set = (props: Props, model: Model, mine: Settings, acting = false) =>
   [
     { ...model, mine, unsent: true, acted: true },
-    [Pause.make(), ...hold(props, { mine, logged: model.logged })],
+    [
+      acting ? Command.interrupt(Pause) : Pause.make(),
+      ...hold(props, { mine, logged: model.logged }),
+    ],
   ] as const;
 
 /** Whether a field's value is the user's: one the page doesn't start it on, or one they
@@ -1710,22 +1773,6 @@ const record = (props: Props, settings: Settings) => {
       summary: `Changed ${named(props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
   ];
-};
-
-/** The same for a single press, recorded at once where the page can, so that Leaf's own
- *  undo takes back that press alone. One that changes nothing, as the second click of a
- *  double-clicked Reset, gives undo nothing to take back. */
-const press = (props: Props, model: Model, mine: Settings) => {
-  const [next, waits] = set(props, model, mine);
-  if (!props.state?.tune?.available) return [next, waits] as const;
-  const given = [
-    ...(model.unsent ? [model.mine] : []),
-    ...(same(mine, model.mine) ? [] : [mine]),
-  ];
-  return [
-    { ...next, unsent: false, sent: [...model.sent, ...given] },
-    [...hold(props, next), ...given.flatMap((settings) => record(props, settings))],
-  ] as const;
 };
 
 /** The picture of `tip`'s option, over what stood. Frames stay open across the options of
@@ -1872,7 +1919,7 @@ export const Playground = Html.component({
     };
   },
   update: {
-    Read: ($, { fields, seen, by, over: then, hand, needs, buttons }) => {
+    Read: ($, { fields, seen, by, acting, over: then, hand, needs, buttons }) => {
       const model = { ...$.model, fields, seen, needs, buttons };
       const held = $.model.mine;
       const before = valuesOf($.model.fields);
@@ -1907,7 +1954,7 @@ export const Playground = Html.component({
       };
       if (by === "script") return { ...model, mine };
       if (same(mine, model.mine)) return model;
-      const [next, commands] = set($.props, model, mine);
+      const [next, commands] = set($.props, model, mine, acting);
       // The kept frames hold the values the user has now changed.
       return $.set({ ...next, ...letGo(model) }).run(...commands);
     },
@@ -1974,7 +2021,7 @@ export const Playground = Html.component({
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      const [next, commands] = press(
+      const [next, commands] = set(
         props,
         model,
         over(props, model, settingsWith(sets)),
@@ -2024,7 +2071,7 @@ export const Playground = Html.component({
         ),
       );
       const mine = over(props, model, settingsWith(starts, Object.keys(starts)));
-      const [next, commands] = press(props, model, mine);
+      const [next, commands] = set(props, model, mine);
       return $.set(next).run(...commands);
     },
     Submitted: ($, { button: at, entered, spoken }) => {

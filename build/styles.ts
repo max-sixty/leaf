@@ -31,14 +31,15 @@ const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
 
 /** Leaf's control faces, as a page's own controls wear them: a word is a button, the
  * commit a submit button (explicit or HTML's implicit default in a form), a choice a
- * label holding a radio or checkbox, and a field a text field, text box or select. A
- * symbol has no page twin. */
+ * label holding a radio or checkbox, a field a text field, text box or select, and a
+ * popover a dialog or a `[popover]`. A symbol has no page twin. */
 const SUBMIT_BUTTON =
   ':is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))';
 const LEAF_ONTO_PAGE: Readonly<Record<string, string | null>> = {
   ".lf-btn": `button${PAGE_CONTROL}`,
   ".lf-symbol-action": null,
   ".lf-commit": SUBMIT_BUTTON,
+  ".lf-popover": `:is(dialog, [popover])${PAGE_CONTROL}`,
   ".lf-choice": `label${PAGE_CONTROL}:has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))`,
   ".lf-ui": PAGE_CONTROL,
   input: "input",
@@ -145,6 +146,7 @@ const CONTROLS = "browser/styles/components/controls.css";
  * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
  * its mark to its label. */
 const PAGE_CONTROL_REGIONS = [
+  "Face: Popover",
   "Face: Word",
   "Face: Choice",
   "Face: Toggle",

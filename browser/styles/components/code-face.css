@@ -1,4 +1,4 @@
-/* Shared links and code-block face.
+/* Shared links, highlights and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
  * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
@@ -64,7 +64,7 @@ pre > :is(code, samp, kbd) {
   font-size: 100%;
 }
 
-pre mark {
+mark {
   background: var(--lf-warn-tint);
   color: inherit;
 }

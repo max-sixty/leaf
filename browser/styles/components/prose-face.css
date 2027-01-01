@@ -335,6 +335,13 @@ img:where([height]:not([width])) {
   object-fit: contain;
 }
 
+/* Another page shown in this one. A browser draws the attribute's 0, which embed codes
+ * such as YouTube's carry, at a weight below any rule. */
+iframe:where(:not([frameborder="0"])) {
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+}
+
 /* #region editorial */
 /* Supporting detail needs only its native disclosure marker. */
 details {

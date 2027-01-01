@@ -3,7 +3,9 @@
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
  * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
  * browser's ink, which goes with the browser's ground for it, until its theme gives it
- * a face of Leaf's (controls.css, "The faces of Leaf's control roles").
+ * a face of Leaf's (controls.css, "The faces of Leaf's control roles"). What the browser
+ * draws itself, such as a slider or a progress bar, takes the page's accent from the
+ * root, so a page can set another on any part of itself.
  *
  * The control is the author's, so the face is a theme's default for it and stands at the
  * head of `lf-theme`, below the page's `base` layer: a framework's own rule
@@ -36,8 +38,29 @@
     font-size: max(var(--lf-input-text-min), var(--lf-text-sm));
   }
 }
+:where(:root) {
+  accent-color: var(--lf-accent);
+}
+/* A page's dialog or popover wears the popover face (controls.css, `.lf-popover`), which
+   leaves the room inside to the popover. A dialog keeps the browser's. */
+:where(:root body :is(dialog, [popover]):not(.lf-chrome *)) {
+  --lf-block-frame: 1;
+}
+:where(:root body [popover]:not(.lf-chrome *)) {
+  padding: var(--lf-sp-3);
+}
 
 /* Generated from browser/styles/components/controls.css by build/styles.ts. */
+
+/* Region "Face: Popover" */
+:where(dialog:not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-offer], .lf-chrome *))) {
+  --lf-surface: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  background: var(--lf-surface);
+  color: var(--lf-ink);
+  box-shadow: var(--lf-raise-2);
+}
 
 /* Region "Face: Word" */
 :where(button:not([data-lf-offer], .lf-chrome *)) {
@@ -254,6 +277,10 @@
   height: auto;
 }
 
+:where(input:not([data-lf-offer], .lf-chrome *)[type="range"]) {
+  border-radius: var(--lf-r);
+}
+
 :where(textarea:not([data-lf-offer], .lf-chrome *)) {
   height: auto;
   padding-block-start: var(--lf-sp-2);
@@ -428,7 +455,7 @@ pre:has( > code) > :is(code, samp, kbd) {
   font-size: 100%;
 }
 
-pre:has( > code) mark {
+mark {
   background: var(--lf-warn-tint);
   color: inherit;
 }
@@ -764,6 +791,13 @@ img:where([height]:not([width])) {
   object-fit: contain;
 }
 
+/* Another page shown in this one. A browser draws the attribute's 0, which embed codes
+ * such as YouTube's carry, at a weight below any rule. */
+iframe:where(:not([frameborder="0"])) {
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+}
+
 
 summary {
   cursor: pointer;
@@ -873,7 +907,7 @@ td {
   }
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) {
-/* Shared links and code-block face.
+/* Shared links, highlights and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
  * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
@@ -939,7 +973,7 @@ pre > :is(code, samp, kbd) {
   font-size: 100%;
 }
 
-pre mark {
+mark {
   background: var(--lf-warn-tint);
   color: inherit;
 }

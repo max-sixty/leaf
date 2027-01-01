@@ -276,7 +276,6 @@ lf-playground[controls] {
     background: var(--lf-surface);
     color: var(--lf-ink);
     font: var(--lf-font-ui);
-    accent-color: var(--lf-accent);
   }
 
   /* The form that is sent. A setting of the scene changes no answer, so the one that
@@ -477,6 +476,18 @@ lf-playground[controls="rail"] {
   :where(label > * ~ textarea) {
     display: block;
     margin-block-start: 3px;
+  }
+  /* A slider takes a field's height, so its track stands level with one beside it, and
+   * its box is only as tall as what a press needs, since its focus ring goes round it. */
+  :where(input[type="range"]) {
+    min-block-size: var(--lf-target-min);
+    margin-block: calc(
+      (
+          max(var(--lf-control-height) + 6px, var(--lf-target-min)) -
+            var(--lf-target-min)
+        ) /
+        2
+    );
   }
   /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
   @media (pointer: coarse) {

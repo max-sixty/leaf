@@ -366,7 +366,6 @@
   min-width: 0;
   block-size: var(--lf-target-min);
   margin: 0;
-  accent-color: var(--lf-accent);
   cursor: pointer;
 }
 #lm-progress-ms {

@@ -1,6 +1,6 @@
 /* Safe echoed inline markup (`lib/inline.js`) and its upstream reading hubs
-   (`readings/passages.js`, `readings/addressable-names.js`, `widget-api.js`,
-   `effect-widget.js`): normalization, truncation, Source/DOM spacing parity,
+   (`readings/passages.js`, `readings/addressable-names.js`, `leaf.js`):
+   normalization, truncation, Source/DOM spacing parity,
    extraction from DOM/HTML/segments, and rendering into `.lf-phrasing` without
    leaking ids, interactive controls, or popovers. */
 import assert from "node:assert/strict";

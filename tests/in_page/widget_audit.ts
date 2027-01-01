@@ -113,7 +113,7 @@ export function heldScrollers(tags: string[]) {
 // Each answer of an open question one of `tags`' widgets asks that has a digit
 // (records/questions/digits.ts) and which no place naming the question draws a key face
 // for: the widget (`withKeys`' `badge`, which names the command it shows a key of,
-// effect-widget.ts), or a margin entry answering it (features/contribution-controls.ts,
+// leaf.ts), or a margin entry answering it (features/contribution-controls.ts,
 // `entryFace`). A key the page never shows works only for a user who already knows it
 // (extending-leaf.md, "Commands and keyboard routes"). A given answer may show its receipt
 // where its key stood, so answered questions are left out. The question's name stands on

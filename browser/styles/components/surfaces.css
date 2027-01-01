@@ -589,7 +589,7 @@ summary {
    thread differently in each widget; a card painted in the page's paper on a diff's
    code canvas; and a frameless band across the host, which no longer read as the margin
    card. */
-/* The row the comment box stands in after an outlet's threads (threads.ts,
+/* The row the comment box stands in after an outlet's threads (annotations/thread-widgets.ts,
    `ThreadCards`) lays out as what it holds. */
 [data-lf-anchored-comment-box-row] {
   display: contents;

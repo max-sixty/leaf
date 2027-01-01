@@ -1,4 +1,4 @@
-/* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
+/* An Effect UI component on the single-tree Seat and widget runtime (runtime/leaf.js,
    runtime/host/widget-host.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `Leaf`,
    `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,

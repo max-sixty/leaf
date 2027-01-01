@@ -742,6 +742,15 @@ page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 `selectableAttributes`). Recheck by double-clicking a word in a `<button>` styled
 `user-select: text` and reading the selection.
 
+### A focused field inside `:has()` in WebKit
+
+When focus moves into a shadow tree, WebKit doesn't look again at a rule that finds the
+tree's host by `:has(host:focus)`, so the rule waits for something else to restyle the
+element. `leaf-text` holds its words in such a tree, so a comment box or draft drew no
+ring until the user typed. The stylesheets read `leaf-text:focus-within`, which WebKit
+does follow. Recheck: give `div:has(x-field:focus)` an outline, focus an editable box in
+the shadow root of an `x-field` inside the `div`, and read the outline.
+
 ### A selection written during focus in WebKit
 
 WebKit reveals a selection written inside an editor's `focus` event even where the focus

@@ -375,13 +375,13 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
 :where([data-lf-focus-face="over"]:focus-visible)::after,
 :where(
   [data-lf-focus-face="over"]:has(
-      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+      [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus-within)
     ):not(
       :has(
         [data-lf-focus-face=""]
-          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus-within),
         [data-lf-focus-face="over"]
-          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus-within)
       )
     )
 )::after,

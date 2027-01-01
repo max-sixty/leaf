@@ -115,11 +115,18 @@ const HearTitles = Subscription.make("titles", null, () =>
       clearTimeout(wait);
       if (!shown) return;
       shown = null;
+      gone.disconnect();
       send(null);
     };
+    // The tooltip goes as its element leaves the page. Firefox tells no focusout as a
+    // focused element is removed, so it watches the trees that hold the element while it
+    // stands.
+    const gone = new MutationObserver(() => shown?.isConnected || close());
     const open = (node: HTMLElement, words: string, at: typeof At.Type) => {
       close();
       shown = node;
+      for (const root of new Set([document, node.getRootNode()]))
+        gone.observe(root, { childList: true, subtree: true });
       send({ node, words, at });
     };
     const leave = () => {
@@ -184,6 +191,7 @@ const HearTitles = Subscription.make("titles", null, () =>
     written.observe(document, { subtree: true, attributeFilter: ["title"] });
     return () => {
       written.disconnect();
+      gone.disconnect();
       close();
       release();
     };

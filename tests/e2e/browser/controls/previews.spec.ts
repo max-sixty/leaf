@@ -278,6 +278,8 @@ test(
           '<a id="link" href="#lede" title="Where it opens">The lede</a> ' +
           '<button id="icon" title="Close\nKeeps your draft"><svg width="16" height="16"></svg></button> ' +
           '<button id="off" title="Needs a name" disabled>Save</button></p></section>' +
+          '<p style="block-size: 3em"><button id="by-pointer" title="Pointed at">Point</button> ' +
+          '<button id="by-key" title="Tabbed onto">Tab</button></p>' +
           '<p id="away">Away.</p><div id="host"></div>',
       ),
     );
@@ -370,6 +372,18 @@ test(
       );
       await at("icon").click();
       await expect(page).toHaveTitle(/Close Keeps your draft/);
+    });
+
+    await test.step("it goes as its element leaves the page", async () => {
+      await at("away").hover();
+      // Their line keeps its height, and the last goes first, so what leaves moves nothing.
+      await tabOnto(at("by-key"));
+      await expect(tip).toHaveText("Tabbed onto");
+      await at("by-key").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
+      await rests(at("by-pointer"), "Pointed at");
+      await at("by-pointer").evaluate((node) => node.remove());
+      await expect(tip).toHaveCount(0);
     });
   },
 );

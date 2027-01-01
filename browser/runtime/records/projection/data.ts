@@ -51,10 +51,14 @@
    and keeps the old quote in the thread, where the quote was all of the datum's words;
    a passage within a datum, captured with words of it around the quote, stands nowhere
    on the page once its words are gone. A different source makes the placement of an
-   anchor that holds an identity or a value outdated. A key the widget draws twice fails it softly, naming the key, and names
-   neither copy unless the rows' identities tell them apart, so a comment on it
-   detaches rather than guessing; its other items stay data. A row with an empty key
-   names no datum, so a comment on it keeps only its element and words. A selection running from one datum into a later one the widget drew
+   anchor that holds an identity or a value outdated. A key the widget draws twice fails
+   it softly, naming the widget, the key and the source, while every row still draws. A
+   comment on either row names neither unless their identities tell them apart, so it
+   detaches rather than guessing; the widget's other items stay data. Rows drawn so share
+   an element key too (`itemMarks`), which the Effect UI a page loads allows. The one
+   `tests/runtime/` loads throws first, so a fixture there keys such rows itself. A row
+   with an empty key names no datum, so a comment on it keeps only its element and words.
+   A selection running from one datum into a later one the widget drew
    from the same value, as a drag across lines of a diff does, names the datum it ends
    in as `item`, beside which a widget that seats threads by its data seats the thread,
    and the one it starts in as `from`. Its `prefix` is read from the first datum's words

@@ -173,7 +173,10 @@ export function dataRefusal(source: Element) {
     for (const [value, datums] of index) {
       if (!value)
         return `${who} ${name === "key" ? "keys" : "identities"} must be non-empty strings`;
-      if (datums.length > 1) return `${who} received duplicate ${name} ${value}`;
+      if (datums.length > 1) {
+        const from = datums[0]!.getAttribute("data-lf-source");
+        return `${who} received duplicate ${name} ${value}${from ? ` from source ${from}` : ""}`;
+      }
     }
   return null;
 }

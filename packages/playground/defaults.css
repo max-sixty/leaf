@@ -723,13 +723,15 @@ lf-playground[controls="rail"] {
       --lf-playground-gutter: 5.75rem;
     }
 
-    /* Settings in no section share the last row's end with the buttons. */
+    /* Settings in no section share the last row's end with the buttons, which stand level
+     * with their controls, as any control with no name does. */
     & > :not(button, [type="hidden"]) ~ footer {
       flex: 0 1 auto;
       justify-content: end;
       max-inline-size: 17rem;
       margin-inline-start: auto;
       margin-block-start: var(--lf-playground-name);
+      min-block-size: var(--lf-playground-control);
     }
     &:has(> fieldset :is(fieldset, input:not([type="radio"]), select, textarea)) {
       display: grid;
@@ -746,7 +748,11 @@ lf-playground[controls="rail"] {
       & > footer {
         grid-area: 1 / 2 / -1;
         align-self: start;
+      }
+      /* Level with the presets, which have no names over them. */
+      & > fieldset:has(> button[command="--set"]) ~ footer {
         margin-block-start: 0;
+        min-block-size: 0;
       }
     }
 

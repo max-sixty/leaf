@@ -4092,7 +4092,10 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
       const field = await boxOf(form.locator("> fieldset"));
       const send = await boxOf(form.getByRole("button", { name: "Use it" }));
       expect(send.x).toBeGreaterThan(field.x + 100);
-      expect(send.y).toBeLessThan(field.y + field.height);
+      const control = await boxOf(
+        form.locator("input[type=range], label:has([type=radio])"),
+      );
+      expectNear(send.y + send.height / 2, control.y + control.height / 2, 1);
     });
   await test.step("buttons alone share one row", async () => {
     const boxes = await Promise.all(

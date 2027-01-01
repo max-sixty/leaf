@@ -1,5 +1,5 @@
 /* What tests/e2e/browser/startup/projected-data.spec.ts does inside the page. */
-import { failureBox, getService, PageNavigation } from "/runtime/check-api.js";
+import { failureBox, navigateToDatum } from "/runtime/check-api.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import type { ServedState } from "../../browser/types/contract.js";
@@ -9,7 +9,7 @@ import { fail, prepare } from "./widget_preparation.js";
 /** Travel to the datum `key` that the widget `#jump` names in its `for` field
  *  (`navigateToDatum`), as its link would, and return whether travel landed. */
 export function travelToDatum(key: string) {
-  return getService(PageNavigation).navigateToDatum(
+  return navigateToDatum(
     { id: "jump", tag: "lf-jumper", scope: { kind: "page" } },
     "for",
     key,

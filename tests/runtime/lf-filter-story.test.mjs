@@ -6,7 +6,7 @@ import test from "node:test";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { Component } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -19,8 +19,10 @@ import { ANY, NumberRange } from "../../packages/default/widgets/filter-numbers.
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import MinSize from "../fixtures/widgets/min-size-filter.ts";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { sceneTest, storyTest } from "./effect-test.mjs";
+
+const { mountTree } = useBoot();
 
 /** Acknowledge passive DOM observer mounts (`Filter.Watch`, `FilterNumbers.Drag`,
  *  `OpaqueMount`) drawn on the current scene view. */

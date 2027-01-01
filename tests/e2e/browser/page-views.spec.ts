@@ -408,7 +408,8 @@ test(
   ENGINES,
   async ({ page, serve }) => {
     const served = await serve(ferry(SEVEN));
-    await served.postEvent({ kind: "comment", text: "Too long", revision: 1 });
+    const long = { kind: "comment", text: "Too long", revision: 1 } as const;
+    const { id } = await served.postEvent(long);
     await served.postEvent({ kind: "comment", text: "And dull", revision: 1 });
     await served.publish(2, leafPage("Ferry", "<div></div>"), "Clear the page");
     await openPage(page, served.baseUrl);
@@ -432,6 +433,11 @@ test(
     await expect(cursor).toBeFocused();
     await expect(cursor).toHaveAccessibleName(remarks);
     await expect(window.getByRole("link", { name: "And dull" })).toBeVisible();
+    // One taken back in another tab leaves the story the one that stands.
+    await served.postEvent({ kind: "undo", undoes: id });
+    await expect(cursor).toHaveAccessibleName("Revision 1 You said “And dull”");
+    await expect(window.getByText("Too long")).toHaveCount(0);
+    await expect(window.getByRole("button", { name: "Show thread" })).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await expect(cursor).toHaveAccessibleName(/^Revision 1: Ferry/);
   },

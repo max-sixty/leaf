@@ -278,7 +278,7 @@ page's own boxes.
 | **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |
 | **Stretch on screen** | A time the page was in front of somebody, whoever it was | `on_screen`; `away` for the time between |
 | **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
-| **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with the user's comments and choices as **marks** | `panel/page-views/life.ts`; “Life” |
+| **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with what the user said or chose in one place, its **remarks**, as one **mark** | `panel/page-views/life.ts`; “Life” |
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |

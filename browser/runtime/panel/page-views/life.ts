@@ -4,12 +4,14 @@
  * passage in reading order, as tall as its words are many. A passage keeps one shade for
  * as long as it lasts, paler where it was cut later. Its words are bright for their first
  * few columns, so a passage that lasted is a long band, and a rewrite is a flash in the
- * band over just the sentences it changed. What the user said stands where they said it.
+ * band over just the words it put in. What the user said stands where they said it, and
+ * above the columns where it was of the whole page.
  *
  * Pointing says what stands there, and a press holds it and adds each of its wordings and
  * the ways on: to the passage on the page, the thread or the revision. The keyboard's
  * place is a button over the stripe it is at, whose name says what pointing there would,
- * so a screen reader hears each step. */
+ * so a screen reader hears each step. It stands whatever is picked, so that the arrows
+ * always have somewhere to go on from. */
 import {
   AsyncResult,
   Command,
@@ -645,26 +647,21 @@ const storyView = (h: H, life: PageLife, shown: Spot, held: boolean) => {
           ? `${sole.thread ? "You said this " : ""}${MOMENT.format(sole.at)}`
           : passage
             ? lifeWords(life, passage)
-            : emptyWords(life, shown),
+            : emptyWords(life, shown) ||
+              `Live from ${MOMENT.format(life.revisions[shown.column]!.at)}`,
       ),
     held
-      ? h.div
-          .class("lf-life-ways")
-          .children(
-            sole?.thread
-              ? press("Show thread", Message.Went({ to: sole.thread }))
-              : null,
-            passage?.cut === null && life.whole
-              ? press(
-                  "Show on page",
-                  Message.AskedForPage({ passage: passage.passage }),
-                )
-              : null,
-            h.a
-              .class(buttonFace("word", "lf-page-view-show"))
-              .attr("href", revisionUrl(life.revisions[shown.column]!.activation))
-              .children(`Open revision ${life.revisions[shown.column]!.revision}`),
-          )
+      ? h.div.class("lf-life-ways").children(
+          // First, so that it stands still as a remark here comes or goes.
+          h.a
+            .class(buttonFace("word", "lf-page-view-show"))
+            .attr("href", revisionUrl(life.revisions[shown.column]!.activation))
+            .children(`Open revision ${life.revisions[shown.column]!.revision}`),
+          sole?.thread ? press("Show thread", Message.Went({ to: sole.thread })) : null,
+          passage?.cut === null && life.whole
+            ? press("Show on page", Message.AskedForPage({ passage: passage.passage }))
+            : null,
+        )
       : null,
     h.p.class("lf-life-words").children(wordsAt(life, shown)),
     // Each wording a held passage has had, and what the user said of it, newest first.

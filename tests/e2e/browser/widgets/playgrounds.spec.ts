@@ -2980,7 +2980,44 @@ test(
   },
 );
 
-test("a page's own check holds the form back as the browser does", async ({
+test("a form held back goes to the first setting without an answer and says so", async ({
+  page,
+  serve,
+}) => {
+  const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
+  <label>Yes <input type="radio" name="${id}" value="yes" required></label>
+  <label>No <input type="radio" name="${id}" value="no" required></label></fieldset>`;
+  const served = await openServed(
+    serve,
+    page,
+    leafPage(
+      "Two stalls",
+      `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
+  ${group("Prints")}${group("Maps")}<div style="height: 200vh"></div>
+  <button>Send it</button></form></lf-playground>`,
+    ),
+  );
+  const send = btn(page, "Send it");
+  const tip = page.locator(".lf-preview");
+  for (const id of ["Prints", "Maps"]) {
+    await send.click();
+    await expect(tip).toHaveText("Needs an answer");
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(`#${id} input`).first()).toBeFocused();
+    await scrollSettled(page);
+    await page.locator(`#${id}`).getByLabel("Yes").check();
+    await expect(tip).toHaveCount(0);
+  }
+  expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
+  await sending(page, "the form", () => send.click());
+  expect((await lastAction(served)).detail.values).toEqual({
+    Prints: "yes",
+    Maps: "yes",
+  });
+});
+
+test("a page's own check holds the form back in its own words", async ({
   page,
   serve,
 }) => {
@@ -2999,7 +3036,7 @@ test("a page's own check holds the form back as the browser does", async ({
   const note = page.getByLabel("Note");
   await send.click();
   await expect(note).toBeFocused();
-  await expect(note).toHaveJSProperty("validationMessage", "Say why");
+  await expect(page.locator(".lf-preview")).toHaveText("Say why");
   await roundTrip(page);
   expect(await actions(served)).toEqual([]);
   await note.fill("It rains");

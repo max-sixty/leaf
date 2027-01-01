@@ -8,7 +8,8 @@
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
  *   its value is form data, as a URL's query holds it.
  * - `<output for>` shows a field, and `<output name>` is sent as the words it shows.
- * - `type="reset"`, validation, Enter and `form=` do what they do on the web.
+ * - `type="reset"`, validation, Enter and `form=` do what they do on the web, but for the
+ *   box a browser says what is missing in, which Leaf's tooltip replaces (`holdingBack`).
  *
  * The form is the one holder of its values. `Form`, the Mount on `<lf-playground>`, reads
  * them after each of the user's acts and writes them only where the Model moved: on a
@@ -42,6 +43,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
+  Announce,
   type WidgetComponent,
   type RenderedRow,
   renderHost,
@@ -56,6 +58,7 @@ import {
   widgetContract,
   withKeys,
   afterPresentation,
+  alreadyShown,
   authoredPage,
   drawnFrom,
   onPress,
@@ -1174,6 +1177,50 @@ const tipping = (host: HTMLElement) =>
     }),
   );
 
+// The name of the group of radios the user is on.
+const GROUP_NAME = "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
+
+// A form with a field missing or wrong isn't sent. The browser would say so in a box of
+// its own look over the field, which no page can restyle, so Leaf draws the form
+// `novalidate`, checks it here before the page's own handlers hear of the press, and says
+// so in a tooltip at the first such field, until the user answers or leaves it.
+const holdingBack = (host: HTMLElement) =>
+  listenEvents<HeldBack | null>((send, signal) => {
+    host.addEventListener(
+      "submit",
+      (event) => {
+        const form = event.target as HTMLFormElement;
+        const button = event.submitter as HTMLButtonElement | null;
+        if (
+          !within(host, form) ||
+          "novalidate" in (drawnFrom(form)?.attrs ?? {}) ||
+          button?.formNoValidate ||
+          form.checkValidity()
+        )
+          return;
+        const field = elementsOf(form).find(({ validity }) => !validity.valid);
+        if (!field) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        field.focus({ preventScroll: true });
+        const name = field.type === "radio" ? host.querySelector(GROUP_NAME) : null;
+        // The browser's own scroll to the field would be undone, as Leaf keeps the button
+        // where it was pressed (readings/user-place.ts, `holdSetting`).
+        if (!alreadyShown(name ?? field))
+          scrollIntoView(name ?? field, { block: "center", walk: true });
+        const { valueMissing, customError } = field.validity;
+        send({
+          says:
+            valueMissing && !customError ? "Needs an answer" : field.validationMessage,
+          named: name !== null,
+        });
+      },
+      { capture: true, signal },
+    );
+    for (const type of ["input", "focusout"])
+      host.addEventListener(type, () => send(null), { signal });
+  }).pipe(Stream.map((held) => Message.HeldBack({ held })));
+
 /** The Mount on `<lf-playground>`. */
 const Form = Mount.makeStream(
   "PlaygroundForm",
@@ -1182,6 +1229,7 @@ const Form = Mount.makeStream(
     Stream.mergeAll(
       [
         reading(host, args, changes),
+        ...(args.interactive ? [holdingBack(host)] : []),
         ...(args.interactive && host.hasAttribute("controls")
           ? [sticking(host, changes), tipping(host)]
           : []),
@@ -1389,6 +1437,11 @@ const Tip = Schema.Struct({
   turn: Schema.Number,
 });
 
+/** What the field that holds the form back needs, and whether it is a group of radios
+ *  with a name to say it at. */
+const HeldBack = Schema.Struct({ says: Schema.String, named: Schema.Boolean });
+type HeldBack = typeof HeldBack.Type;
+
 const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
@@ -1429,6 +1482,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     entered: Schema.Boolean,
     spoken: Schema.Record(Schema.String, Schema.String),
   },
+  /** A press sent nothing, since a field is missing or wrong, or the user went on. */
+  HeldBack: { held: Schema.NullOr(HeldBack) },
   WasReset: { form: Schema.Number },
   /** The keys, which press a button of the form that is sent, or reset it. */
   PressedKey: { button: Schema.NullOr(Schema.Number) },
@@ -1462,6 +1517,7 @@ const Model = Schema.Struct({
   away: Schema.NullOr(Schema.String),
   /** Outcome of picturing the setting aimed at, once drawn. */
   pictured: Schema.NullOr(PictureState),
+  held: Schema.NullOr(HeldBack),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
 });
@@ -1698,6 +1754,7 @@ export const Playground = Html.component({
       tip: null,
       away: null,
       pictured: null,
+      held: null,
       deck: null,
     };
   },
@@ -1875,6 +1932,12 @@ export const Playground = Html.component({
         }),
       );
     },
+    HeldBack: ($, { held }) =>
+      held
+        ? $.evolve({ held }).run(Announce.make({ words: held.says }))
+        : $.model.held
+          ? $.evolve({ held })
+          : $,
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, deck) => $.evolve({ deck }),
@@ -2147,6 +2210,7 @@ export const Playground = Html.component({
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
         ...fades(node),
+        ...(interactive && node.tag === "form" && { novalidate: "" }),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
       if (!drawn.has(node)) return renderSource(h, node, { attrs });
@@ -2245,6 +2309,13 @@ export const Playground = Html.component({
               contents(h, [
                 ...children.map(draw),
                 outcomes && drawPictures(),
+                model.held &&
+                  placedTip(h, {
+                    at: model.held.named ? GROUP_NAME : ":focus",
+                    side: model.held.named ? "top" : "bottom",
+                    name: model.held.says,
+                    dismissed: Message.HeldBack({ held: null }),
+                  }),
                 props.id &&
                   small &&
                   !outcomes &&

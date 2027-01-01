@@ -126,7 +126,11 @@ export function movedGlyphs(
 export function draftBoxParityDiffs(
   savedGeo: DraftBoxGeometry,
   openedGeo: DraftBoxGeometry,
-  opts?: { readonly scroll?: number; readonly checkHeight?: boolean },
+  opts?: {
+    readonly scroll?: number;
+    readonly checkHeight?: boolean;
+    readonly checkItemTops?: boolean;
+  },
 ): string[] {
   const tol = 1.5;
   const scroll = opts?.scroll ?? 0;
@@ -157,6 +161,7 @@ export function draftBoxParityDiffs(
       ["right", s[2], o[2]],
       ["top", s[3], o[3] + scroll],
     ] as const) {
+      if (axis === "top" && s[0] === "item" && opts?.checkItemTops === false) continue;
       if (Math.abs(ov - sv) > tol)
         diffs.push(
           `box[${i}] ${s[0]} ${axis} saved=${sv.toFixed(1)} opened=${ov.toFixed(1)}`,

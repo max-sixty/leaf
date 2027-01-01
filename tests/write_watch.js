@@ -262,6 +262,17 @@
     },
     true,
   );
+  // Whether Shift+Up or Shift+Down is being handled.
+  let selectingLines = false;
+  addEventListener(
+    "keydown",
+    ({ key, shiftKey }) => {
+      if (!shiftKey || (key !== "ArrowUp" && key !== "ArrowDown")) return;
+      selectingLines = true;
+      setTimeout(() => (selectingLines = false));
+    },
+    true,
+  );
   const EXPECTED = [
     // Leaf's root draws the page's body from its source once, as the page boots, in
     // place of the nodes the document parsed, which are equal where no script changed
@@ -312,7 +323,8 @@
     // Shift+Up or Shift+Down onto a row of a draft's table shows the row's source, finds the
     // character there under the caret's column, and draws the row again where the selection
     // then holds all of it (field-editor-motion.ts, `lineStep`).
-    (what, node) => what === "text" && node.parentElement?.closest(".lf-md-table"),
+    (what, node) =>
+      what === "text" && selectingLines && node.parentElement?.closest(".lf-md-table"),
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),

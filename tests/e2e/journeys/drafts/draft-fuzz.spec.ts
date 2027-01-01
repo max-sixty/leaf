@@ -517,15 +517,16 @@ async function play(
     `saved ${JSON.stringify(saved)}, moved ${JSON.stringify(moved)}`,
   );
 
-  const boxDiffs = draftBoxParityDiffs(savedBoxes, openedBoxes, {
-    scroll: opened.scroll,
-    checkHeight: !trailingEmpty,
-  });
   // An item whose marker stands alone over its words begins at the marker's line in the
   // field, and at its words as sent.
   const bareItem = /^(?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]*\n/m.test(saved);
+  const boxDiffs = draftBoxParityDiffs(savedBoxes, openedBoxes, {
+    scroll: opened.scroll,
+    checkHeight: !trailingEmpty,
+    checkItemTops: !bareItem,
+  });
   check(
-    bareItem || boxDiffs.length === 0,
+    boxDiffs.length === 0,
     "opening moved boxes",
     `saved ${JSON.stringify(saved)}, diffs ${JSON.stringify(boxDiffs)}`,
   );

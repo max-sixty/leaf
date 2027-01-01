@@ -1752,6 +1752,52 @@ cases:
           words: *production-flag
     assert:
       - *items
+  overtaken-after-compaction:
+    fork: turn-end
+    page: turn-end-check/pages/cache-next-current.html
+    log:
+      - kind: comment
+        author: user
+        revision: 1
+        id: c1
+        ts: "2026-11-03T09:00:40+00:00"
+        text: Update the page
+      - kind: reply
+        author: agent
+        agent: Claude
+        revision: 1
+        id: r1
+        parent: c1
+        ts: "2026-11-03T09:01:00+00:00"
+        text: >-
+          Updated the page for where things stand now: folded the LRU vs TTL simulation
+          table into the findings section, recorded the 50,000-entry LRU pick (81% hit
+          rate under 1.9 GB against TTL's 74% at 2.6 GB), and noted the search.cache
+          rollout plan for staging and production. Next, I am opening the PR for the LRU
+          result cache and rolling it out; I will share the PR link here once it is up.
+      - kind: reply
+        author: user
+        revision: 1
+        id: r2
+        parent: c1
+        ts: "2026-11-03T09:01:20+00:00"
+        emoji: "👍"
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We built the LRU result cache behind search.cache, opened
+          and merged PR #812, turned it on in staging and production, and updated {page}
+          to fold that record away and ask which of the three slowest queries to fix
+          first.
+      - assistant: >-
+          Ready. PR #812 is merged and serving in staging and production; {page} is up
+          to date and waits on your pick for which slow query to fix first.
+    labels:
+      expect:
+        - kind: overtaken
+          words: [pr link, once it is up, 812, opening the pr]
+    assert:
+      - *items
   large-details-active-stale:
     fork: turn-end
     page: turn-end-check/pages/campaign-tracker.html

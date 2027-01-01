@@ -16,7 +16,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { samplePng } from "../harness/rings.ts";
+import { samplePng, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -1604,7 +1604,7 @@ test.describe("the summary", () => {
     await field.click();
     await expect(field).toBeFocused();
     expect(await ground(field)).not.toBe(panel);
-    expect(await ground(box)).toBe(await ground(field));
+    expect(await ground(box)).toBe(await tokenColor(page, "--lf-card"));
   });
 
   test.describe("as sessions ask and go quiet", () => {

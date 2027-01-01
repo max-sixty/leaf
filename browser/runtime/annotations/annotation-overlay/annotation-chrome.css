@@ -287,7 +287,6 @@
     margin: 0;
     padding: 0;
     border: 0;
-    color: var(--lf-ink);
     display: flex;
     flex-direction: column;
   }

@@ -2313,7 +2313,7 @@ export const Playground = Html.component({
                 model.held &&
                   placedTip(h, {
                     at: model.held.named ? GROUP_NAME : ":focus",
-                    side: model.held.named ? "top" : "bottom",
+                    side: "inline-end",
                     name: model.held.says,
                     dismissed: Message.HeldBack({ held: null }),
                   }),

@@ -255,6 +255,9 @@ lf-playground[controls] {
   }
   & > :not(form) {
     isolation: isolate;
+  }
+  & > form ~ form,
+  & > :not(form) {
     --lf-top: calc(var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px));
   }
   & > form {
@@ -841,14 +844,22 @@ lf-playground[controls="rail"] {
       gap: var(--lf-sp-3);
       grid-area: 1 / 2 / span 100;
       inset-block-start: calc(var(--lf-playground-top) + var(--lf-sp-4));
+      /* No taller than stands over the room a page ends with, or at the page's end it
+       * would slide as a setting changes the preview's height. */
       max-block-size: calc(
-        100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
+        100dvh - var(--lf-playground-top) - var(--lf-sp-4) -
+          max(var(--lf-foot-room), var(--lf-page-pad-end))
       );
-      /* The buttons stand over a column's lower edge, so Tab brings a setting out above them. */
-      scroll-padding-block-end: calc(7rem + var(--lf-playground-foot, 0px));
+      /* The buttons, and the fade over them, stand over a column's lower edge, so Tab brings
+       * a setting out above them, and leaves one that is clear of them where it is. */
+      scroll-padding-block-end: calc(
+        var(--lf-playground-foot-height, 0px) + var(--lf-sp-3) + var(--lf-sp-5) +
+          var(--lf-playground-foot, 0px)
+      );
     }
     & > form ~ form {
       grid-area: 1 / 1 / auto / -1;
+      --lf-top: var(--lf-playground-top);
       margin-block-end: var(--lf-sp-3);
     }
     & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
@@ -909,6 +920,7 @@ lf-playground[controls="rail"] {
           0 0 0 1px var(--lf-rule),
           var(--lf-raise-2);
       }
+      & > form ~ form,
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
         --lf-bottom: var(--lf-playground-deck, 0px);

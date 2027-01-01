@@ -665,12 +665,19 @@ function holdSetting(control: Element | null, ended: () => void) {
   const holds = [place, ...boxes.slice(0, -1)].map(holdPlaceOf).reverse();
   const choices = scrollChoices();
   const { hash } = location;
+  let keeping = false;
   const keep = () => {
+    if (keeping) return;
+    keeping = true;
     if (location.hash !== hash || steeredSince(choices)) end();
     else for (const hold of holds) hold();
+    keeping = false;
   };
+  // A control under the press outranks the words that version continuity puts back as
+  // the layout shifts, so the hold answers Leaf's own scrolls too, its own aside, which
+  // are heard as they are made.
   const unwatch = watchScrolls((box) => {
-    if (box && boxes.includes(box) && browserScrolls(box)) keep();
+    if (box && boxes.includes(box) && (rides || browserScrolls(box))) keep();
   });
   const unhear = onUserInput(({ type }) => type !== "input" && end());
   let timer: ReturnType<typeof setTimeout> | undefined;

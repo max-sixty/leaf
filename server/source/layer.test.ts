@@ -513,11 +513,9 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const expectedTones = (toneRef["$tones"] as RegistryObject)["names"];
         const toneStateValue = (
           (
-            (
-              ((toneRef["$states"] as RegistryObject)["lf-tone"] as RegistryObject)[
-                "set"
-              ] as RegistryObject
-            )["definition"] as RegistryObject
+            ((toneRef["$states"] as RegistryObject)["lf-tone"] as RegistryObject)[
+              "set"
+            ] as RegistryObject
           )["detail"] as RegistryObject
         )["properties"] as RegistryObject;
         assert.deepStrictEqual(toneStateValue["value"], { enum: expectedTones });

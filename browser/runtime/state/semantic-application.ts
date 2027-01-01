@@ -33,7 +33,7 @@ import {
   stateCoordinate,
   type FoldedWidget,
 } from "./projection/model.js";
-import { stampedState, sameStateDefinition } from "./registry-contract.js";
+import { sameStateDefinition } from "./registry-contract.js";
 import {
   foldThreads,
   readThreadRecords,
@@ -71,7 +71,6 @@ import type {
   ServedState,
   ServedView,
 } from "../../types/contract.js";
-import type { StampedRegistry } from "./registry-contract.js";
 
 type GestureState = "sending" | "sending:logged" | "accepted";
 
@@ -201,7 +200,7 @@ export type SemanticDocument = {
     }
   > & {
     $reactions?: { emoji: readonly string[] };
-    $states: StampedRegistry["$states"];
+    $states: Record<string, Record<string, unknown>>;
   };
   authored: AuthoredMap;
   descriptors: ReadonlyMap<string, WidgetDescriptor>;
@@ -363,13 +362,11 @@ function normalizedProjection(
   projections: readonly (PageView["document"]["projection"] | undefined)[],
 ) {
   const entries = [];
-  const desiredIds = [];
   for (const projection of projections) {
     if (!projection) continue;
     for (const wire of projection.entries) entries.push(admittedEntry(wire));
-    desiredIds.push(...projection.desired);
   }
-  return { entries, desiredIds };
+  return { entries };
 }
 
 /** The served questions as this tab reads them. A widget's question keeps where the
@@ -591,7 +588,7 @@ function widgetIndex(root: SemanticRoot): ReadonlyMap<string, WidgetEntries> {
     return entries;
   };
   for (const entry of projection.desired.values())
-    if (entry.e.kind === "action") group(entry.e.widget).actions.push(entry);
+    group(entry.e.widget).actions.push(entry);
   for (const { event } of root.effective.view?.undo ?? [])
     if (event.kind === "action" && !projection.pendingWithdrawals.has(event.id))
       group(event.widget).undo.push(event);
@@ -618,7 +615,6 @@ const deliveredAnswers = ({ effective }: SemanticRoot): ReadonlySet<string> => {
 // The parts of the root any widget's reading draws from.
 const widgetParts = (root: SemanticRoot) => ({
   descriptors: root.document.descriptors,
-  states: root.document.registry.$states,
   widgets: root.effective.widgets,
   hostAvailable: root.effective.hostAvailable,
   ready: root.effective.phase === "ready",
@@ -630,7 +626,7 @@ function widgetReading(
   parts: ReturnType<typeof widgetParts>,
   descriptor: WidgetDescriptor,
 ) {
-  const { id, tag } = descriptor;
+  const { id } = descriptor;
   const currentDescriptor =
     JSON.stringify(parts.descriptors.get(id)) === JSON.stringify(descriptor);
   // A live revision connects and prepares replacement nodes before their complete
@@ -638,34 +634,25 @@ function widgetReading(
   // replacement its old semantic state during that preparation window.
   const current = currentDescriptor ? parts.widgets.get(id) : undefined;
   const actionSpecs = descriptor.declaration.verbs ?? {};
-  const states = parts.states[tag] ?? {};
   const { actions: standing, undo: durableUndo } = parts.index.get(id) ?? NO_ENTRIES;
   const localUndo = standing
     .map(({ e }) => e)
     .filter((event) => !Number.isInteger(event.seq));
-  // The user acts only on the verbs they write; an agent's verb reaches this widget as
-  // state and never as a control.
   const actions = Object.fromEntries(
-    Object.entries(actionSpecs)
-      .filter(([verb]) => states[verb]?.writer === "user")
-      .map(([verb]) => [
-        verb,
-        {
-          available:
-            currentDescriptor &&
-            parts.hostAvailable &&
-            parts.ready &&
-            !descriptor.quoted,
-          inForce: standing
-            .filter(({ e }) => e.verb === verb)
-            .map(({ e, unit, value }) => ({ event: e, unit, value })),
-          delivered:
-            verb === descriptor.declaration.question && parts.delivered.has(id),
-          undo: parts.hostAvailable
-            ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
-            : [],
-        },
-      ]),
+    Object.keys(actionSpecs).map((verb) => [
+      verb,
+      {
+        available:
+          currentDescriptor && parts.hostAvailable && parts.ready && !descriptor.quoted,
+        inForce: standing
+          .filter(({ e }) => e.verb === verb)
+          .map(({ e, unit, value }) => ({ event: e, unit, value })),
+        delivered: verb === descriptor.declaration.question && parts.delivered.has(id),
+        undo: parts.hostAvailable
+          ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
+          : [],
+      },
+    ]),
   );
   return {
     state: current?.state ?? {},
@@ -750,8 +737,9 @@ export function createSemanticApplication({
     // still defines the same one; the server validates the durable payload.
     const drawsAction = (e: ProjectionEntry["e"]) => {
       const descriptor = document.descriptors.get(e.widget);
-      const state = descriptor && stampedState(document.registry, descriptor.tag, e);
-      return Boolean(state && sameStateDefinition(e.meaning.state, state.definition));
+      const definition =
+        descriptor && document.registry.$states[descriptor.tag]?.[e.verb];
+      return Boolean(definition && sameStateDefinition(e.meaning.state, definition));
     };
     const projection = foldProjection({
       ...admitted,
@@ -962,7 +950,7 @@ export function createSemanticApplication({
       // this tab's sends, each on its record's list (`localWorkLists`).
       work_lists: workLists,
       // Part of the effective reading, so a read that changes only the view's
-      // reports, publication time, or undo list moves the reading and reaches its readers.
+      // publication time or undo list moves the reading and reaches its readers.
       view,
       undone,
       // The attempts still waiting for their POST's answer, in ledger order.
@@ -1258,9 +1246,7 @@ export function createSemanticApplication({
                 ...event,
                 id: localId,
                 meaning: {
-                  state:
-                    before.document.registry.$states[widget.tag]?.[event.verb]
-                      ?.definition,
+                  state: before.document.registry.$states[widget.tag]?.[event.verb],
                 },
               },
               value: spec.record

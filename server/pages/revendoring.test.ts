@@ -1,4 +1,4 @@
-/** Re-vendoring contracts over logged pages, previews, thread widgets, and worker reports. */
+/** Re-vendoring contracts over logged pages, previews, and thread widgets. */
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path, Random } from "effect";
@@ -9,7 +9,6 @@ import { cmdPageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { type EventRecord, readEvents, toEventRecord } from "../records/events";
-import { cmdReport } from "../records/reports";
 import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { startPageServer } from "../serving/page-server";
@@ -47,12 +46,6 @@ graph LR
   </pre></lf-diagram>
 </section>`,
 );
-
-const tasksHtml = (status: string): string =>
-  PAGE.replace(
-    "<h2>Plan</h2>",
-    `<h2>Plan</h2><lf-test-tasks id="tree"><lf-test-task id="t-parser" status="${status}"><strong>Parser</strong></lf-test-task></lf-test-tasks>`,
-  );
 
 const AgentsLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 
@@ -140,9 +133,7 @@ const appendCarried = Effect.fnUntraced(function* (
     ts: NOW,
     revision: 1,
     attention: event["author"] !== "agent",
-    ...(event["kind"] === "action" || event["kind"] === "report"
-      ? { facts: { excerpts: {}, names: {} } }
-      : {}),
+    ...(event["kind"] === "action" ? { facts: { excerpts: {}, names: {} } } : {}),
     ...event,
   });
   const [written] = yield* withPageTransaction(pageDir, {}, (tx) =>
@@ -256,35 +247,6 @@ describe("server/pages/revendoring", () => {
   );
 
   it.live(
-    "allows a logged report whose agent verb the incoming layer no longer speaks",
-    () =>
-      Effect.gen(function* () {
-        const { root, pageDir, pagePackages } = yield* setupPage(
-          PAGE.replace(
-            "</section>",
-            '<lf-test-tasks id="tree"><lf-test-task id="t1" status="active">' +
-              "<strong>Parse</strong></lf-test-task></lf-test-tasks></section>",
-          ),
-        );
-        yield* cmdStamp(pageDir, "stamped");
-        yield* cmdReport(pageDir, "t1", "status", ["value=done"]);
-
-        const registry = yield* readPageVocabulary(pageDir);
-        const task = { ...registry["lf-test-task"]! };
-        delete task["verbs"];
-        const overlay = yield* makeOverlay(root, { "lf-test-task": task });
-
-        yield* cmdInit(pageDir, { selected: [...pagePackages, overlay] });
-        const events = yield* readEvents(pageDir);
-        expect(
-          events.some(
-            (e) => e.kind === "report" && e.widget === "t1" && e.verb === "status",
-          ),
-        ).toBe(true);
-      }).pipe(Effect.scoped, Effect.provide(AgentsLayer)),
-  );
-
-  it.live(
     "allows orphaning a logged visual anchor when the incoming layer removes visual",
     () =>
       Effect.gen(function* () {
@@ -352,17 +314,22 @@ describe("server/pages/revendoring", () => {
     }).pipe(Effect.scoped, Effect.provide(ServingLayer)),
   );
 
-  it.live("serializes re-vendoring with a worker report entering the log", () =>
+  it.live("serializes re-vendoring with a concurrent event entering the log", () =>
     Effect.gen(function* () {
       const pathService = yield* Path.Path;
       const realFileLock = yield* FileLock;
-      const { root, pageDir, pagePackages } = yield* setupPage(tasksHtml("active"));
+      const { root, pageDir, pagePackages } = yield* setupPage(
+        PAGE.replace(
+          "<h2>Plan</h2>",
+          '<h2>Plan</h2><lf-draft id="d1"><pre>A decision.</pre></lf-draft>',
+        ),
+      );
       yield* cmdStamp(pageDir, "stamped");
 
       const registry = yield* readPageVocabulary(pageDir);
-      const task = { ...registry["lf-test-task"]! };
-      delete task["verbs"];
-      const overlay = yield* makeOverlay(root, { "lf-test-task": task });
+      const draft = { ...registry["lf-draft"]! };
+      delete draft["verbs"];
+      const overlay = yield* makeOverlay(root, { "lf-draft": draft });
 
       const canonicalDir = yield* canonicalPath(pageDir);
       const eventsPath = pathService.join(canonicalDir, EVENTS_FILE);
@@ -406,9 +373,18 @@ describe("server/pages/revendoring", () => {
 
       const runTracked = Effect.provideService(FileLock, trackedFileLock);
 
-      const reportFiber = yield* cmdReport(pageDir, "t-parser", "status", [
-        "value=review",
-      ]).pipe(runTracked, Effect.forkScoped);
+      const actionFiber = yield* withPageTransaction(pageDir, {}, (tx) =>
+        tx
+          .appendAdmitted({
+            kind: "action",
+            author: "user",
+            revision: 1,
+            widget: "d1",
+            verb: "edit",
+            detail: { value: "Edited while init waits." },
+          })
+          .pipe(Effect.map((r) => r.record)),
+      ).pipe(runTracked, Effect.forkScoped);
 
       yield* Deferred.await(writerHolding);
 
@@ -424,14 +400,14 @@ describe("server/pages/revendoring", () => {
       );
 
       expect(outcome).toBe("waited");
-      const reportEvent: EventRecord = yield* Fiber.join(reportFiber);
-      expect(reportEvent.kind).toBe("report");
+      const actionEvent: EventRecord = yield* Fiber.join(actionFiber);
+      expect(actionEvent.kind).toBe("action");
       yield* Fiber.join(initFiber);
 
       const events = yield* readEvents(pageDir);
-      expect(events.slice(-2).map((e) => e.kind)).toEqual(["report", "activation"]);
+      expect(events.slice(-2).map((e) => e.kind)).toEqual(["action", "activation"]);
       const afterVocab = yield* readPageVocabulary(pageDir);
-      expect(Object.hasOwn(afterVocab["lf-test-task"]!, "verbs")).toBe(false);
+      expect(Object.hasOwn(afterVocab["lf-draft"]!, "verbs")).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(AgentsLayer)),
   );
 

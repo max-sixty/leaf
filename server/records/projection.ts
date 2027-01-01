@@ -28,20 +28,18 @@ import {
   clearsAnswer,
   composedElements,
   elementDeclaration,
-  eventSpec,
   sameStateOperation,
   stateDefinition,
   stateSpecs,
 } from "../source/registry";
 import { schemaError } from "../source/schema";
-import { type EventMap, type EventRecord, agentName } from "./events";
+import { type EventMap, type EventRecord } from "./events";
 import {
   type Coordinate,
   InForce,
   type ThreadStructure,
   coordinateKey,
   eventCoordinate,
-  reportSettlements,
   retractions,
   threadNames,
   threadWidgets,
@@ -49,7 +47,7 @@ import {
 
 const NO_RECORD = Symbol("NO_RECORD");
 
-export type WidgetEvent = EventMap["action"] | EventMap["report"];
+export type WidgetEvent = EventMap["action"];
 
 export interface ProjectedEntry {
   readonly coordinate: Coordinate;
@@ -59,9 +57,6 @@ export interface ProjectedEntry {
 
 export class StateProjection {
   readonly actions: ReadonlyMap<string, ProjectedEntry>;
-  readonly reports: ReadonlyMap<string, ReadonlyArray<ProjectedEntry>>;
-  readonly desired: ReadonlyMap<string, ProjectedEntry>;
-  readonly reportSettlements: ReadonlyMap<string, number>;
   readonly classified: ReadonlyMap<string, ProjectedEntry>;
   readonly inForce: ReadonlyMap<string, EventMap["action"]>;
   readonly ranks: ReadonlyMap<string, string>;
@@ -69,23 +64,16 @@ export class StateProjection {
   readonly stopped: ReadonlyArray<EventMap["action"]>;
 
   private _actionsByOwner?: Map<string, Array<ProjectedEntry>>;
-  private _desiredByOwner?: Map<string, Array<ProjectedEntry>>;
-  private _desiredByUnit?: Map<string, Array<ProjectedEntry>>;
+  private _actionsByUnit?: Map<string, Array<ProjectedEntry>>;
 
   constructor(params: {
     readonly actions: ReadonlyMap<string, ProjectedEntry>;
-    readonly reports: ReadonlyMap<string, ReadonlyArray<ProjectedEntry>>;
-    readonly desired: ReadonlyMap<string, ProjectedEntry>;
-    readonly reportSettlements: ReadonlyMap<string, number>;
     readonly classified: ReadonlyMap<string, ProjectedEntry>;
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
     readonly stopped?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
-    this.reports = params.reports;
-    this.desired = params.desired;
-    this.reportSettlements = params.reportSettlements;
     this.classified = params.classified;
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
@@ -100,16 +88,9 @@ export class StateProjection {
     ));
   }
 
-  get desiredByOwner(): ReadonlyMap<string, ReadonlyArray<ProjectedEntry>> {
-    return (this._desiredByOwner ??= Map.groupBy(
-      this.desired.values(),
-      (entry) => entry.coordinate[0],
-    ));
-  }
-
-  get desiredByUnit(): ReadonlyMap<string, ReadonlyArray<ProjectedEntry>> {
-    return (this._desiredByUnit ??= Map.groupBy(
-      this.desired.values(),
+  get actionsByUnit(): ReadonlyMap<string, ReadonlyArray<ProjectedEntry>> {
+    return (this._actionsByUnit ??= Map.groupBy(
+      this.actions.values(),
       (entry) => entry.coordinate[1],
     ));
   }
@@ -142,58 +123,6 @@ export interface ThreadMarkupReading {
   ) => string | null;
 }
 
-export interface CanonicalReport {
-  readonly id: string;
-  readonly target: { readonly kind: "widget"; readonly id: string };
-  readonly source: "report";
-  readonly verb: string;
-  readonly detail: Readonly<Record<string, unknown>>;
-  readonly text: unknown;
-  readonly ts: string;
-  readonly revision: number;
-  readonly seq: number;
-  readonly agent: string | null;
-  readonly session: string | null;
-  readonly disposition: "effective" | "replaced" | "settled";
-}
-
-export const canonicalReports = (
-  projection: StateProjection | null,
-): Array<CanonicalReport> => {
-  if (projection === null) return [];
-  const unsettled = new Set<string>();
-  for (const entries of projection.reports.values()) {
-    for (const entry of entries) unsettled.add(entry.event.id);
-  }
-  const effective = new Set<string>();
-  for (const entry of projection.desired.values()) {
-    if (entry.event.kind === "report") effective.add(entry.event.id);
-  }
-  const reports: Array<CanonicalReport> = [];
-  for (const { event } of projection.classified.values()) {
-    if (event.kind !== "report") continue;
-    reports.push({
-      id: event.id,
-      target: { kind: "widget", id: event.widget },
-      source: "report",
-      verb: event.verb,
-      detail: event.detail,
-      text: event.detail["text"] ?? null,
-      ts: event.ts,
-      revision: event.revision,
-      seq: event.seq,
-      agent: agentName(event),
-      session: event.session ?? null,
-      disposition: effective.has(event.id)
-        ? "effective"
-        : unsettled.has(event.id)
-          ? "replaced"
-          : "settled",
-    });
-  }
-  return reports.sort((a, b) => a.seq - b.seq);
-};
-
 export const stateProjection = (
   events: ReadonlyArray<EventRecord>,
   byId: ReadonlyMap<string, LfElementRecord>,
@@ -201,9 +130,6 @@ export const stateProjection = (
   registry: ComposedRegistry,
   upto: number | null,
 ): StateProjection => {
-  const settled = reportSettlements(events, upto);
-  const reports = new Map<string, Array<ProjectedEntry>>();
-  const settlementVersions = new Map<string, number>();
   const classified = new Map<string, ProjectedEntry>();
   const inForce = new InForce(enclosingOf(spoken));
   const definitions = new Map<string, readonly [VerbSpec, StateDefinition] | null>();
@@ -219,7 +145,7 @@ export const stateProjection = (
       }
     }
 
-    if (event.kind !== "action" && event.kind !== "report") {
+    if (event.kind !== "action") {
       inForce.step(event);
       continue;
     }
@@ -227,15 +153,13 @@ export const stateProjection = (
     const rec = byId.get(event.widget);
     if (rec === undefined) continue;
 
-    if (event.kind === "action") {
-      inForce.step(event);
-    }
+    inForce.step(event);
 
-    const verbKey = `${event.widget}\0${event.kind}\0${event.verb}`;
+    const verbKey = `${event.widget}\0${event.verb}`;
     let definition = definitions.get(verbKey);
     if (definition === undefined) {
       const regEntry = elementDeclaration(registry, rec.tag);
-      const spec = regEntry !== undefined ? eventSpec(regEntry, event) : null;
+      const spec = regEntry?.verbs?.[event.verb] ?? null;
       definition =
         spec === null || regEntry === undefined
           ? null
@@ -257,22 +181,7 @@ export const stateProjection = (
     }
 
     const coordinate = eventCoordinate(event);
-    const key = coordinateKey(coordinate);
-    const entry: ProjectedEntry = { coordinate, event, spec };
-    classified.set(event.id, entry);
-
-    if (event.kind === "action") {
-      continue;
-    }
-    const settledAt = settled.get(event.id);
-    if (settledAt !== undefined) {
-      settlementVersions.set(
-        key,
-        Math.max(settlementVersions.get(key) ?? 0, settledAt),
-      );
-    } else {
-      getOrInsert(reports, key, () => []).push(entry);
-    }
+    classified.set(event.id, { coordinate, event, spec });
   }
 
   // An action this document no longer takes leaves nothing standing at its
@@ -303,19 +212,8 @@ export const stateProjection = (
     }
   }
 
-  const desired = new Map<string, ProjectedEntry>();
-  for (const [key, entries] of reports) {
-    desired.set(key, entries[entries.length - 1]!);
-  }
-  for (const [key, entry] of actions) {
-    desired.set(key, entry);
-  }
-
   return new StateProjection({
     actions,
-    reports,
-    desired,
-    reportSettlements: settlementVersions,
     classified,
     inForce: standing,
     ranks,
@@ -368,7 +266,7 @@ export const projectedActionHolders = (
 ): Map<string, LfElementRecord> => {
   const holders = new Map<string, LfElementRecord>();
   for (const [unit, unitRec] of byId) {
-    for (const { event, spec } of projection.desiredByUnit.get(unit) ?? []) {
+    for (const { event, spec } of projection.actionsByUnit.get(unit) ?? []) {
       if (spec.record?.kind !== "position") continue;
       const target = byId.get(String(event.detail["value"]));
       if (target === undefined) continue;
@@ -661,7 +559,7 @@ export const foldedPositions = (
       where.set(unit, container);
     }
   }
-  for (const { coordinate, event } of projection.desiredByOwner.get(owner) ?? []) {
+  for (const { coordinate, event } of projection.actionsByOwner.get(owner) ?? []) {
     const [, unit, action] = coordinate;
     if (action !== verb) continue;
     const destination = String(event.detail["value"]);

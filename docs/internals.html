@@ -757,10 +757,9 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
               <section id="agent">
                 <h3>Change the live page</h3>
                 <p id="agent-changes-reading">
-                  The agent can save HTML, replace a widget’s data source, or report a
-                  widget state change while the user reads. The browser fetches the
-                  revised document and state when the server reports a change (<a
-                    href="#browser-freshness"
+                  The agent can save HTML or replace a widget’s data source while the
+                  user reads. The browser fetches the revised document and state when
+                  the server reports a change (<a href="#browser-freshness"
                     >Stream and state reads</a
                   >).
                 </p>
@@ -769,10 +768,8 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 ><code class="language-bash">leaf data set ./review queue-metrics --file ./metrics.json</code></pre>
                 <p id="change-commands-reading">
                   Here, the declared source <code>queue-metrics</code> receives the
-                  complete value in <code>metrics.json</code>. For a widget state
-                  change, <code>leaf page report</code> records its declared operation
-                  and fields. Saving HTML changes the live document; publishing adds a
-                  version address and version note.
+                  complete value in <code>metrics.json</code>. Saving HTML changes the
+                  live document; publishing adds a version address and version note.
                 </p>
                 <p id="answers-preservation">
                   These changes preserve the user's recorded choices. If an edit changes
@@ -1109,12 +1106,10 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Close a page or report progress</strong><br />Close a
-                        page to updates, or report a widget’s declared state transition.
+                        <strong>Close a page</strong><br />Release the session's claim
+                        once updates and tasks are done.
                       </td>
-                      <td>
-                        <code>leaf page close</code><br /><code>leaf page report</code>
-                      </td>
+                      <td><code>leaf page close</code></td>
                     </tr>
                     <tr>
                       <td>
@@ -2782,7 +2777,6 @@ flowchart TD
                 <li>
                   <a href="#taking-back">Replacing and withdrawing actions</a>
                 </li>
-                <li><a href="#reports">Agent-reported state</a></li>
                 <li><a href="#follow">Following new events</a></li>
                 <li><a href="#sources">Where each rule is written</a></li>
               </ul>
@@ -2792,10 +2786,10 @@ flowchart TD
             <section id="data-fold">
               <h2>Current state</h2>
               <p id="data-fold-lede" class="gist">
-                Leaf appends comments, widget actions, agent replies, reports and
-                version records to the page's <code>events.jsonl</code>. The HTML of the
-                revision shown supplies each widget's initial values, and each read
-                applies the recorded actions to them. Leaf keys each action by
+                Leaf appends comments, widget actions, agent replies and version records
+                to the page's <code>events.jsonl</code>. The HTML of the revision shown
+                supplies each widget's initial values, and each read applies the
+                recorded actions to them. Leaf keys each action by
                 <code>[widget, unit, verb]</code>: the owning widget, the part of its
                 state being changed, and the operation. For each key, the latest action
                 that has not been withdrawn sets that part of the state, so a new pick
@@ -2852,8 +2846,8 @@ flowchart TD
                     <td>Log</td>
                     <td>
                       One record per line, append-only: messages and thread moves,
-                      actions and reports, undos and versions, tasks and deliveries, and
-                      bookkeeping such as what the user has read
+                      actions, undos and versions, tasks and deliveries, and bookkeeping
+                      such as what the user has read
                     </td>
                     <td>Leaf</td>
                   </tr>
@@ -3185,22 +3179,6 @@ flowchart TD
                 revisions without being echoed into markup.
               </p>
             </section>
-            <section id="reports">
-              <h2>Agent-reported state</h2>
-              <p id="reports-writer">
-                A verb declared with <code>"writer": "agent"</code> accepts reports from
-                the agent. <code>leaf page report</code> appends a
-                <code>report</code> event, which updates the widget until a published
-                version settles the report. A version settles it by writing the reported
-                state into the markup or by marking the element <code>superseded</code>.
-                The registry's
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/browser/registry.json"
-                  ><code>$report</code></a
-                >
-                gives the complete rules.
-              </p>
-            </section>
             <section id="follow">
               <h2>Following new events</h2>
               <p id="follow-feed">
@@ -3241,7 +3219,7 @@ flowchart TD
                 </li>
                 <li>
                   <a href="/extending/#verbs">Registry keys</a>: how a package declares
-                  <code>verbs</code>, <code>question</code> and agent-written verbs.
+                  <code>verbs</code> and <code>question</code>.
                 </li>
                 <li>
                   <a
@@ -3995,13 +3973,6 @@ flowchart TD
                         ></lf-gloss
                       >
                     </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Widget report</th>
-                    <td>
-                      Optional package widget state (e.g., background worker progress)
-                    </td>
-                    <td><code>leaf page report</code></td>
                   </tr>
                 </tbody>
               </table>

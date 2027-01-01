@@ -36,8 +36,7 @@ export const undoCandidates = (
 // whether the user may act on it now (`available`), and whether the action in force can be
 // withdrawn (`undoable`), which a verb holding a state for each unit says on each unit; and
 // on the verb that answers the widget's question, whether the agent has the answer
-// (`delivered`). A
-// verb the agent writes reads as one the user may neither act on nor take back.
+// (`delivered`).
 const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
   immutable(
     Object.fromEntries(

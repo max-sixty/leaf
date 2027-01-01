@@ -48,7 +48,6 @@ interface EventClause {
 
 export interface KernelEventKindSpec {
   readonly record: JsonSchemaObject;
-  readonly verb_writer?: "user" | "agent" | undefined;
   readonly message?: boolean | undefined;
   readonly [key: string]: unknown;
 }
@@ -70,11 +69,6 @@ export interface StateDefinition {
   readonly unit: string;
   readonly record: RecordSpec | null;
   readonly detail: JsonSchema;
-}
-
-interface StampedStateEntry {
-  readonly writer: "user" | "agent";
-  readonly definition: StateDefinition;
 }
 
 export interface ComposedRegistry {
@@ -107,9 +101,7 @@ export interface ComposedRegistry {
     readonly [key: string]: unknown;
   };
   readonly $modules: Readonly<Record<string, string>>;
-  readonly $states: Readonly<
-    Record<string, Readonly<Record<string, StampedStateEntry>>>
-  >;
+  readonly $states: Readonly<Record<string, Readonly<Record<string, StateDefinition>>>>;
   readonly $layer: {
     readonly packages: ReadonlyArray<string>;
     readonly identity?: string | undefined;
@@ -147,7 +139,7 @@ const KERNEL_FACTS: ReadonlySet<string> = new Set([
   "$marks",
   "$authored",
 ]);
-const RETRACTIONS = { user: "invalidated", agent: "superseded" } as const;
+const INVALIDATED_ATTRIBUTE = "invalidated";
 export const GOAL_ATTRIBUTE = "goal";
 export const NAME_ATTRIBUTE = "label";
 const ID_REQUIRING_KEYS = [
@@ -230,15 +222,6 @@ const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 export const kindsDeclaring = (flag: string): ReadonlySet<string> =>
   KINDS_BY_FLAG.get(flag) ?? EMPTY_STRING_SET;
 
-const VERB_WRITERS: Readonly<Record<string, "user" | "agent">> = Object.fromEntries(
-  Object.entries(kernelEventKinds())
-    .filter(([, contract]) => Predicate.isString(contract.verb_writer))
-    .map(([kind, contract]) => [kind, contract.verb_writer!]),
-);
-
-export const verbWriters = (): Readonly<Record<string, "user" | "agent">> =>
-  VERB_WRITERS;
-
 // --- Effect Schemas for declarations and layer facts (types + validation) ---
 
 const pattern = (re: RegExp) => Schema.String.pipe(Schema.check(Schema.isPattern(re)));
@@ -297,10 +280,8 @@ export const VerbSpecSchema = Schema.Struct({
   unit: Schema.NonEmptyString,
   detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
-  writer: Schema.optionalKey(Schema.Literal("agent")),
   task: OptTrue,
   runs: Schema.optionalKey(pattern(/^[^/]+\.(?:py|ts)$/u)),
-  text: OptTrue,
   words: OptTrue,
 }).pipe(
   Schema.annotate({
@@ -317,19 +298,7 @@ export const VerbSpecSchema = Schema.Struct({
       } else if (v.detail === undefined) {
         return "verb must declare `detail` or `record`";
       }
-      if (v.writer === "agent") {
-        if (
-          v.record === undefined ||
-          (v.record.kind !== "attribute" && v.record.kind !== "value")
-        ) {
-          return "agent verb requires an `attribute` or `value` record";
-        }
-        if (v.words || v.task || v.runs) {
-          return "agent verb cannot declare `words`, `task` or `runs`";
-        }
-      } else if (v.text) {
-        return "user verb cannot declare `text`";
-      } else if (v.task && v.runs) {
+      if (v.task && v.runs) {
         return "verb cannot declare both `task` and `runs`: the agent or the script does what the press asks";
       }
       return undefined;
@@ -731,7 +700,7 @@ const FINDING_TEMPLATES = {
   ),
   "question-answer": declared(
     () =>
-      "`question` must name a verb (`verbs`) that the user writes, that keeps one state for the widget and that `runs` no script",
+      "`question` must name a verb (`verbs`) that keeps one state for the widget and that `runs` no script",
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -1065,18 +1034,9 @@ export const completeDeclarations = (registry: RegistryObject): RegistryObject =
 
 // --- State definitions & decisions ---
 
-export const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
-  spec.writer === "agent" ? "agent" : "user";
-
 export const stateSpecs = (
   entry: Pick<ElementDeclaration, "verbs"> | undefined,
-  writer?: "user" | "agent",
-): Array<readonly [string, VerbSpec]> =>
-  entry?.verbs === undefined
-    ? []
-    : Object.entries(entry.verbs).filter(
-        ([, spec]) => writer === undefined || verbWriter(spec) === writer,
-      );
+): Array<readonly [string, VerbSpec]> => Object.entries(entry?.verbs ?? {});
 
 const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
   Predicate.isObject(detail?.properties) ? detail.properties : {};
@@ -1084,30 +1044,10 @@ const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
 const detailRequired = (detail: VerbDetailSpec | undefined): ReadonlyArray<string> =>
   Array.isArray(detail?.required) ? detail.required.filter(Predicate.isString) : [];
 
-export const eventSpec = (
-  entry: Pick<ElementDeclaration, "verbs"> | undefined,
-  event: Readonly<{ readonly kind?: unknown; readonly verb?: unknown }>,
-): VerbSpec | null => {
-  const { verbs } = entry ?? {};
-  if (
-    verbs === undefined ||
-    !Predicate.isString(event.verb) ||
-    !Predicate.isString(event.kind)
-  ) {
-    return null;
-  }
-  const spec = verbs[event.verb];
-  if (spec === undefined || verbWriter(spec) !== VERB_WRITERS[event.kind]) {
-    return null;
-  }
-  return spec;
-};
-
 /** A logged event's verb as its widget's tag declares it, or null for any other event. */
 const loggedVerb = (
   registry: ComposedRegistry | null,
   event: Readonly<{
-    readonly kind?: unknown;
     readonly verb?: unknown;
     readonly meaning?: unknown;
   }>,
@@ -1115,8 +1055,14 @@ const loggedVerb = (
   const { meaning } = event;
   const state = Predicate.isObject(meaning) ? meaning["state"] : undefined;
   const tag = Predicate.isObject(state) ? state["origin"] : undefined;
-  if (registry === null || !Predicate.isString(tag)) return null;
-  const spec = eventSpec(elementDeclaration(registry, tag), event);
+  if (
+    registry === null ||
+    !Predicate.isString(tag) ||
+    !Predicate.isString(event.verb)
+  ) {
+    return null;
+  }
+  const spec = elementDeclaration(registry, tag)?.verbs?.[event.verb] ?? null;
   return spec === null ? null : { tag, spec };
 };
 
@@ -1164,7 +1110,6 @@ interface DetailSpec {
   readonly unit?: string | undefined;
   readonly detail?: JsonSchemaObject | undefined;
   readonly record?: RecordSpec | undefined;
-  readonly text?: boolean | undefined;
   readonly words?: boolean | undefined;
 }
 
@@ -1220,9 +1165,6 @@ export const detailSchema = (
   if (record.kind === "position") {
     properties["unit"] = IDENTITY_SCHEMA;
     properties["rank"] = { type: "string", pattern: `^(?:${RANK})$` };
-  }
-  if (spec.text === true) {
-    properties["text"] = { type: "string", minLength: 1 };
   }
   const required = Object.keys(properties);
   // What the agent changed in the words that the user's save leaves out.
@@ -1376,18 +1318,11 @@ const stampDerivedStates = (
       const specs = stateSpecs(decl);
       const byVerb: RegistryObject = {};
       for (const [name, spec] of specs) {
-        byVerb[name] = {
-          writer: verbWriter(spec),
-          definition: stateDefinition(tag, decl, spec),
-        };
+        byVerb[name] = stateDefinition(tag, decl, spec);
       }
       states[tag] = byVerb;
-      if (rawProps !== undefined) {
-        for (const [, spec] of specs) {
-          if (spec.unit === "widget") {
-            rawProps[RETRACTIONS[verbWriter(spec)]] = { type: "boolean" };
-          }
-        }
+      if (rawProps !== undefined && specs.some(([, spec]) => spec.unit === "widget")) {
+        rawProps[INVALIDATED_ATTRIBUTE] = { type: "boolean" };
       }
     }
     if (decl.question !== undefined && rawProps !== undefined) {
@@ -1636,12 +1571,13 @@ const validateWidgetRelationsEntry = (
   if (dynamic.length > 0) return fail("binding-written", { attrs: dynamic });
 
   // Interactions & module presence
-  const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
+  const answerVerb =
+    decl.question !== undefined ? decl.verbs?.[decl.question] : undefined;
   if (
     decl.question !== undefined &&
-    (!userVerbs.has(decl.question) ||
-      decl.verbs![decl.question]!.unit !== "widget" ||
-      decl.verbs![decl.question]!.runs !== undefined)
+    (answerVerb === undefined ||
+      answerVerb.unit !== "widget" ||
+      answerVerb.runs !== undefined)
   ) {
     return fail("question-answer", {});
   }

@@ -124,8 +124,8 @@ describe("source/registry contracts", () => {
     );
     assert.isTrue(
       Equal.equals(
-        { ...reg.$states["lf-unsaid"]!["note"]!.definition, origin: "" },
-        { ...reg.$states["lf-written"]!["note"]!.definition, origin: "" },
+        { ...reg.$states["lf-unsaid"]!["note"]!, origin: "" },
+        { ...reg.$states["lf-written"]!["note"]!, origin: "" },
       ),
     );
     const checkNote = check(detailSchema(unsaid, unsaid.verbs!["note"]!));
@@ -283,23 +283,30 @@ describe("source/registry contracts", () => {
     }
   });
 
-  it("checks agent verbs, predicates, retirement verbs, cross-entry order, and multi-faults", () => {
-    const taskStatus = "lf-test-task.verbs.status";
+  it("checks verbs, predicates, retirement verbs, cross-entry order, and multi-faults", () => {
     const verbCases: ReadonlyArray<readonly [string, Record<string, unknown>, Obj?]> = [
-      ["invalid-declaration", { [`${taskStatus}.record`]: { kind: "body" } }],
+      [
+        "record-type",
+        {
+          "lf-test-task.verbs": {
+            status: {
+              unit: "widget",
+              record: { kind: "value", attr: "phase" },
+            },
+          },
+        },
+        { attr: "phase" },
+      ],
       [
         "invalid-declaration",
-        { [`${taskStatus}.record`]: { kind: "position", within: "lf-column" } },
-      ],
-      ["invalid-declaration", { [`${taskStatus}.record`]: DEL }],
-      ["record-type", { [`${taskStatus}.record.attr`]: "phase" }, { attr: "phase" }],
-      ["invalid-declaration", { [`${taskStatus}.detail`]: CLOSED }],
-      ["invalid-declaration", { "lf-options.verbs.choose.text": true }],
-      [
-        "question-answer",
         {
-          "lf-options.verbs.choose.words": DEL,
-          "lf-options.verbs.choose.writer": "agent",
+          "lf-test-task.verbs": {
+            status: {
+              unit: "widget",
+              record: { kind: "value", attr: "status" },
+              detail: CLOSED,
+            },
+          },
         },
       ],
       ["question-answer", { "lf-options.question": "missing" }],
@@ -315,7 +322,7 @@ describe("source/registry contracts", () => {
     ];
     for (const [code, ops, values] of verbCases) refuse(ops, code, undefined, values);
     refuse(
-      (r) => (r["lf-test-bare"] = structuredClone(r["lf-test-task"])),
+      (r) => (r["lf-test-bare"] = structuredClone(r["lf-options"])),
       "needs-module",
     );
 

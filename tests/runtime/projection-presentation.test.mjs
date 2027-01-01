@@ -1,6 +1,6 @@
 /* Seated widgets draw projection origin marks (`data-lf-invalidated`,
-   `data-lf-user-override`, `data-lf-reported`) and quiet spoken words reactively from
-   `unitOriginsAtom` alongside Page Map rows. */
+   `data-lf-user-override`) and quiet spoken words reactively from `unitOriginsAtom`
+   alongside Page Map rows. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
@@ -36,7 +36,6 @@ let log = [action(1)];
 let taken = 0;
 const reading = (events, invalidated = [], { inForce = true } = {}) => {
   log = events;
-  const current = inForce ? events : [];
   return servedState({
     taken: ++taken,
     events,
@@ -58,7 +57,6 @@ const reading = (events, invalidated = [], { inForce = true } = {}) => {
                 rank: null,
                 in_force: inForce,
               })),
-              desired: current.slice(-1).map((e) => e.id),
             },
           },
         },
@@ -71,7 +69,7 @@ adoptRegistry({
   $layer: { identity: "projection-presentation" },
   $modules: { "lf-choice": "widgets/lf-choice.js" },
   "lf-choice": {
-    verbs: { decide: { ...spec, writer: "user" } },
+    verbs: { decide: spec },
   },
 });
 defineTestWidget(
@@ -91,8 +89,8 @@ applicationState.identify(1);
 applicationState.captureDocument({
   ...applicationState.peek().document,
   registry: {
-    "lf-choice": { verbs: { decide: { ...spec, writer: "user" } } },
-    $states: { "lf-choice": { decide: { writer: "user", definition: {} } } },
+    "lf-choice": { verbs: { decide: spec } },
+    $states: { "lf-choice": { decide: {} } },
   },
   authored: new Map([
     [
@@ -107,7 +105,7 @@ applicationState.captureDocument({
   ]),
   descriptors: new Map(),
 });
-test("a seated widget draws and clears invalidated, user-override, and reported marks alongside quiet words and Page Map rows", async () => {
+test("a seated widget draws and clears invalidated and user-override marks alongside quiet words and Page Map rows", async () => {
   const inventory = createAnnotationInventory();
   const originIds = () =>
     readAtom(inventory.atom)
@@ -136,23 +134,11 @@ test("a seated widget draws and clears invalidated, user-override, and reported 
     assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
     assert.equal(originIds().includes("state-origin:invalidated:choice"), false);
 
-    const reported = {
-      ...action(log.length + 1),
-      kind: "report",
-      id: `r${log.length + 1}`,
-    };
-    const withReport = [...log, reported];
-    applicationState.adopt(reading(withReport));
+    applicationState.adopt(reading(log, [], { inForce: false }));
     await whenApplicationPresented();
     await afterDraw(() => {});
-    assert.equal(choice.getAttribute("data-lf-reported"), "1");
-    assert.ok(originIds().includes("state-origin:reported:choice"));
-
-    applicationState.adopt(reading(withReport, [], { inForce: false }));
-    await whenApplicationPresented();
-    await afterDraw(() => {});
-    assert.equal(choice.hasAttribute("data-lf-reported"), false);
-    assert.equal(originIds().includes("state-origin:reported:choice"), false);
+    assert.equal(choice.hasAttribute("data-lf-user-override"), false);
+    assert.equal(originIds().includes("state-origin:user:choice"), false);
   } finally {
     tree.close();
   }

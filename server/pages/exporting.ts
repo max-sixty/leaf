@@ -60,7 +60,7 @@ import {
   isHtmlTemplate,
   parseSourceDocument,
 } from "../source/html";
-import { type ComposedRegistry, verbWriters } from "../source/registry";
+import type { ComposedRegistry } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
 import { extractJsImportSpans } from "../source/scripts";
 import {
@@ -405,12 +405,11 @@ const moduleUrls = (
 export const pageLog = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyArray<EventRecord> => {
-  const writers = new Set(Object.keys(verbWriters()));
   const widgetStateIds = new Set<string>();
   for (const ev of events) {
     const meaning = ev.meaning;
     if (
-      writers.has(ev.kind) &&
+      ev.kind === "action" &&
       Predicate.isObject(meaning) &&
       meaning["scope"] === "page"
     ) {

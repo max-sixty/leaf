@@ -163,7 +163,6 @@ const appendCarriedLogRecord = Effect.fnUntraced(function* (
   const contract = kinds[kind] as
     | {
         readonly record?: { readonly required?: ReadonlyArray<string> };
-        readonly verb_writer?: string;
       }
     | undefined;
   const nextSeq = existing.length + 1;
@@ -177,7 +176,7 @@ const appendCarriedLogRecord = Effect.fnUntraced(function* (
   if (contract?.record?.required?.includes("revision") && !("revision" in record)) {
     record["revision"] = 1;
   }
-  if (contract?.verb_writer !== undefined && !("facts" in record)) {
+  if (kind === "action" && !("facts" in record)) {
     record["facts"] = { excerpts: {}, names: {} };
   }
   const current = yield* fs.readFileString(logPath);

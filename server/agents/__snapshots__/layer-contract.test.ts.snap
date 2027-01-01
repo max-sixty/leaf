@@ -158,9 +158,6 @@ exports[`Layer contract, docs parity, handling clauses & delivery routes > snaps
       "answering:reply#0",
       "answering:reply#2",
     ],
-    "report": [
-      "handling:report#0",
-    ],
     "resolve": [
       "handling:resolve#0",
     ],
@@ -232,7 +229,6 @@ exports[`Layer contract, docs parity, handling clauses & delivery routes > snaps
     "handling:reply#3": "This thread's entry in the batch's \`threads\` has a \`summary_hint\`: an earlier range of messages worth summarizing. As you answer, follow the Leaf skill's \`references/threads.md\`, "Summarize a long discussion". The hint needs no separate answer.",
     "handling:reply#4": "The user's message answered your questions in \`settled\`, as their next message in a thread always does, so those have left Questions. Judge from each one's \`text\` whether it did. One still stands where its answer is still missing, as when they asked something back or the step is still to do: give \`--question\` its id on your reply in this thread, which asks again, repeating the flag for each such: \`leaf thread reply <answer.ref> --question <id> --text "<your reply>"\`. The same question returns to Questions, standing on your reply. One they answered stays answered, and anything more you need from them, even on the same subject, is a new question: ask it with \`--question\` and no id.",
     "handling:reply#5": "Your questions in \`waiting\`, asked with a widget in this thread, still wait on the user's pick, even where their words answer them. Judge from each one's \`text\` whether the words do. If they answer every one and nothing else in the thread waits on the user, close the thread: \`--resolve\` on a \`--done\` reply, or \`leaf thread resolve <page> <message>\` after any other. Otherwise leave it open, and take each answered one off Questions by rewriting the message that asks it, with its widget retired: \`leaf thread edit <page> <message>\`, with \`settled\` on an \`lf-options\`, for example.",
-    "handling:report#0": "A worker reported provisional state for a page widget, which the page shows until a published version answers it. Before the page ends, answer it in a published version: write the reported state into the markup, or mark the element \`superseded\` and say why in the version note.",
     "handling:resolve#0": "The user resolved the thread, which takes it off their list and retires any question you asked in it. A message or a pick of theirs there that you have not answered stays owed: answer it as usual. A reply reopens the thread. Add \`--resolve\` on a \`--done\` reply to leave it closed, or settle quietly with \`--no-reply\`.",
     "handling:undo#0": "The user withdrew the event in \`withdrawn\`: don't answer or record it, and if you have already acted on it, undo or redo what depended on it, and drop a task you opened for it with \`leaf task status <page> <id> dropped --text "<why>"\`. A pick they undo asks its question again, unless you have closed the thread that asks it: then reopen it with \`leaf thread reopen <page> <message>\`. Undoing an \`edit\` takes that rewrite of its message back.",
   },

@@ -310,7 +310,7 @@ Analytics Engine dataset, without event content, widget ids, IP addresses, or co
 | `blob1`   | Public page route                       |
 | `blob2`   | `product` or `example`                  |
 | `blob3`   | Event kind                              |
-| `blob4`   | Action or report verb, when present     |
+| `blob4`   | Action verb, when present               |
 | `blob5`   | Site release id                         |
 | `blob6`   | The session's 12-digit public reference |
 | `double1` | Page revision, or `0` when absent       |

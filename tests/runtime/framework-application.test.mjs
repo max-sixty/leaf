@@ -25,7 +25,7 @@ const definition = (tag, spec) => ({
   record: spec.record ?? null,
   detail: spec.detail ?? null,
 });
-// A registry with `$states` stamped from its declarations, each verb's writer as stated.
+// A registry with `$states` stamped from its declarations.
 const stamped = (registry) => ({
   ...registry,
   $states: Object.fromEntries(
@@ -36,7 +36,7 @@ const stamped = (registry) => ({
         Object.fromEntries(
           Object.entries(entry.verbs ?? {}).map(([verb, verbSpec]) => [
             verb,
-            { writer: verbSpec.writer, definition: definition(tag, verbSpec) },
+            definition(tag, verbSpec),
           ]),
         ),
       ]),
@@ -56,7 +56,7 @@ const descriptor = {
   tag: "lf-choice",
   document: { kind: "page", revision: 1 },
   declaration: {
-    verbs: { decide: { ...spec, writer: "user" } },
+    verbs: { decide: spec },
   },
   quoted: false,
 };
@@ -158,7 +158,6 @@ const state = (taken, events = [], changes = {}) =>
                 rank: null,
                 in_force: true,
               })),
-              desired: events.slice(-1).map((event) => event.id),
             },
           },
         },
@@ -187,7 +186,7 @@ const capture = (extraDescriptors = [], extraAuthored = []) => {
         [
           "lf-choice",
           {
-            verbs: { decide: { ...spec, writer: "user" } },
+            verbs: { decide: spec },
           },
         ],
         ...extraDescriptors.map(([, captured]) => [captured.tag, captured.declaration]),
@@ -319,7 +318,7 @@ test("a gesture on one widget notifies that widget's selection alone, and droppi
     revApp.captureDocument({
       ...revApp.peek().document,
       registry: stamped({
-        "lf-choice": { verbs: { decide: { ...spec, writer: "user" } } },
+        "lf-choice": { verbs: { decide: spec } },
       }),
       authored: new Map(authored),
       descriptors: new Map(),
@@ -1808,64 +1807,6 @@ test("the publisher carries the server's question reading, page questions before
   assert.equal(decision(app), "accept");
 });
 
-test("an unsettled report supplies desired widget state", () => {
-  const valueSpec = {
-    unit: "widget",
-    record: { kind: "value", attr: "choice" },
-  };
-  const source = {
-    ...descriptor,
-    declaration: {
-      attributes: {
-        properties: { choice: { type: "string" } },
-      },
-      verbs: { preview: { ...valueSpec, writer: "agent" } },
-    },
-  };
-  const app = setup([[source.id, source]]);
-  const accepted = state(2);
-  const report = {
-    kind: "report",
-    widget: source.id,
-    verb: "preview",
-    detail: { value: "reported" },
-    revision: 1,
-    id: "report-1",
-    seq: 1,
-  };
-  report.meaning = {
-    state: definition(source.tag, valueSpec),
-  };
-  accepted.events = [report];
-  accepted.browser.basis.through_seq = 1;
-  accepted.browser.views[1].basis.through_seq = 1;
-  accepted.browser.views[1].document.projection = {
-    entries: [
-      {
-        event: report,
-        coordinate: [source.id, source.id, "preview"],
-        spec: valueSpec,
-        scope: "page",
-        value: "reported",
-        invalidated: [],
-        rank: null,
-        in_force: false,
-      },
-    ],
-    desired: [report.id],
-  };
-
-  app.adopt(accepted);
-  assert.equal(
-    app.peek().effective.widgets.get(source.id).state.preview.action,
-    "preview",
-  );
-  assert.equal(
-    app.peek().effective.widgets.get(source.id).state.preview.value,
-    "reported",
-  );
-});
-
 test("a reaction root is not a spoken turn awaiting the user", () => {
   const app = setup();
   const root = {
@@ -1891,7 +1832,6 @@ test("a revision preserves pending delivery while replacing incompatible specula
   document.revision = 2;
   const revisedSpec = {
     ...spec,
-    writer: "user",
     record: { kind: "value", attr: "status" },
   };
   const declaration = {
@@ -1962,7 +1902,6 @@ test("a pending undo keeps withdrawing its target once the log admits it under a
   // definition this tab recorded no longer equals the shown one.
   const broadened = {
     ...spec,
-    writer: "user",
     detail: {
       ...spec.detail,
       properties: { outcome: { enum: ["accept", "reject", "defer"] } },
@@ -1987,32 +1926,6 @@ test("a pending undo keeps withdrawing its target once the log admits it under a
   reading.browser.views[2].basis.revision = 2;
   assert.equal(app.adopt(reading, document), true);
   assert.equal(decision(app), null);
-});
-
-test("a revision changing a verb's writer retains delivery without drawing the old user gesture", () => {
-  const app = setup();
-  app.enqueue(action("old-user"), "now");
-  assert.equal(decision(app), "accept");
-  const document = structuredClone(app.peek().document);
-  document.revision = 2;
-  const agentSpec = { ...spec, writer: "agent" };
-  const declaration = {
-    verbs: { decide: agentSpec },
-  };
-  document.registry = stamped({ ...document.registry, "lf-choice": declaration });
-  document.descriptors.set("choice", {
-    ...descriptor,
-    declaration,
-    document: { kind: "page", revision: 2 },
-  });
-  document.authored.get("choice").specs.set("decide", agentSpec);
-  const reading = state(2);
-  reading.active.revision = 2;
-  reading.browser.views[2] = reading.browser.views[1];
-  reading.browser.views[2].basis.revision = 2;
-  assert.equal(app.adopt(reading, document), true);
-  assert.equal(decision(app), null);
-  assert.equal(app.peek().unresolved.length, 1);
 });
 
 // The question of a widget that declares `decide` answers it, on a page holding `events`,
@@ -2135,7 +2048,6 @@ test("a refused press returns its question to the user", () => {
 test("empty completed answer and wrapper changes preserve question identity", () => {
   const choose = {
     unit: "widget",
-    writer: "user",
     record: { kind: "attribute", attr: "selected" },
   };
   const declared = {
@@ -2183,7 +2095,7 @@ test("a pending undo of an empty answer asks again, and its refusal restores the
     [{ kind: "attribute", attr: "selected" }, []],
     [{ kind: "body" }, ""],
   ]) {
-    const choose = { unit: "widget", writer: "user", record };
+    const choose = { unit: "widget", record };
     const declared = {
       ...descriptor,
       declaration: { verbs: { choose }, question: "choose" },

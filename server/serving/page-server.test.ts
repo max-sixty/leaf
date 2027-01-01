@@ -2579,14 +2579,13 @@ it.layer(PageServerTestLayer, {
         expect(drawEv.drawing).toEqual(drawing);
         expect("text" in drawEv).toBe(false);
 
-        // Browser-refused `report` and unknown-message `edit` return 400 {ok: false, final: true}.
+        // Browser-refused `version` and unknown-message `edit` return 400 {ok: false, final: true}.
         for (const bad of [
           {
-            kind: "report",
-            widget: "feeder-board",
-            verb: "move",
-            detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
+            kind: "version",
+            version: 2,
             revision: 1,
+            text: "Not from a browser.",
           },
           { kind: "edit", message: "no-such-message", text: "rewritten" },
         ]) {

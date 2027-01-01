@@ -41,13 +41,13 @@ export const projectionOriginsAtom = selectPart((root) =>
   projectionOrigins(root.document.authored, root.effective.projection),
 ).atom;
 
-export type ProjectionOrigin = "invalidated" | "user" | "reported";
+export type ProjectionOrigin = "invalidated" | "user";
 
 export const EMPTY_UNIT_ORIGINS: ReadonlySet<ProjectionOrigin> = Object.freeze(
   new Set<ProjectionOrigin>(),
 );
 
-// Per-unit origin kinds (`invalidated`, `user`, `reported`).
+// Per-unit origin kinds (`invalidated`, `user`).
 const originsByUnitAtom = Atom.make((get) => {
   const byUnit = new Map<string, Set<ProjectionOrigin>>();
   for (const { unit, origin } of get(projectionOriginsAtom)) {

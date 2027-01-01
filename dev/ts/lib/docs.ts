@@ -192,8 +192,7 @@ const markupRecord = (verbState: JsonObject): string => {
   if (kind === "position")
     return `position in an <code>${String(shape["within"])}</code>`;
   if (kind === "body") return "body";
-  const written = verbState["writer"] === "agent" ? ", written by the agent" : "";
-  return `<code>${String(shape["attr"])}</code> attribute${written}`;
+  return `<code>${String(shape["attr"])}</code> attribute`;
 };
 
 /** The kernel's registry, then each bundled package's, in package order. */
@@ -733,11 +732,6 @@ const eventEntries = (): Array<string> => {
       if (contract[member]) {
         notes.push(`A <code>${member}</code> kind.`);
       }
-    }
-    if (typeof contract["verb_writer"] === "string" && contract["verb_writer"]) {
-      notes.push(
-        `Carries a verb (<code>verbs</code>) the ${contract["verb_writer"]} writes.`,
-      );
     }
     entries.push(
       schemaEntry(

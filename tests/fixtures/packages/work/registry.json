@@ -85,7 +85,7 @@
     "space": "wide"
   },
   "lf-test-worker": {
-    "description": "One worker\u2019s identity, durable remit, current state, and reported activity.",
+    "description": "One worker\u2019s identity, durable remit, and current state.",
     "attributes": {
       "properties": {
         "state": {
@@ -98,15 +98,6 @@
     "owners": ["lf-test-roster", "lf-test-plan", "lf-test-task"],
     "refers": {
       "target": {}
-    },
-    "verbs": {
-      "state": {
-        "writer": "agent",
-        "text": true,
-        "record": {
-          "attr": "state"
-        }
-      }
     }
   },
   "lf-test-tasks": {
@@ -158,15 +149,7 @@
       },
       "required": ["id", "status"]
     },
-    "owners": ["lf-test-tasks", "lf-test-plan", "lf-test-task"],
-    "verbs": {
-      "status": {
-        "writer": "agent",
-        "record": {
-          "attr": "status"
-        }
-      }
-    }
+    "owners": ["lf-test-tasks", "lf-test-plan", "lf-test-task"]
   },
   "lf-test-tree": {
     "description": "A stable, commentable address for observed worktree evidence supplied by the harness.",

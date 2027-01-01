@@ -182,17 +182,6 @@ export function createProjectedPage({ declarations = {}, modules, html }) {
         ...extra,
       });
     },
-    report(widget, verb, detail = {}, extra = {}) {
-      return push({
-        kind: "report",
-        author: "agent",
-        revision: currentRevision,
-        widget,
-        verb,
-        detail,
-        ...extra,
-      });
-    },
     withdraw(undoes, extra = {}) {
       return push({ kind: "undo", author: "user", undoes, ...extra });
     },

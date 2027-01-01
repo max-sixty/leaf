@@ -147,10 +147,7 @@ const mergeExtraRegistry = (extraRegistry) => {
     if (decl?.verbs) {
       const states = {};
       for (const [verb, spec] of Object.entries(decl.verbs)) {
-        states[verb] = {
-          writer: spec.writer ?? "user",
-          definition: stateDefinition(tag, decl, spec),
-        };
+        states[verb] = stateDefinition(tag, decl, spec);
       }
       reg.$states = { ...reg.$states, [tag]: states };
     }

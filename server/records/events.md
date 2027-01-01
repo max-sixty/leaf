@@ -50,9 +50,6 @@ Done by the user on the page:
 
 Done by the agent:
 
-- <a id="kind-report"></a>**`report`** sets the state of a widget on the page, never of
-  one in a message, under a verb that declares `writer: "agent"`. It applies until a
-  `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. Either may open directly in `running` (starting work
@@ -73,7 +70,7 @@ Done by the agent:
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to
   wait, and the website's host as a turn ends.
 - <a id="kind-version"></a>**`version`** stamps a revision with a version number and
-  note, and settles the reports it lists.
+  note.
 
 Recorded by Leaf itself, as author `page`:
 
@@ -241,8 +238,8 @@ another session names that session itself.
 later replies and revisions don't change it, and every consumer reads the stamp through
 `requiresAgentAttention` (`events.ts`):
 
-- Every message and reaction of the user's has it, and so does every report, every page
-  error, and a render reading that holds a failure.
+- Every message and reaction of the user's has it, and so does every page error and a
+  render reading that holds a failure.
 - The user's other input has it when its verb declares `task: true`, when it is a
   save that left out a change (`unmerged`; `settledAttention` in `admission.ts`), or
   when it changes a question or an owed answer (`attentionReading` in `workflows.ts`). A quiet act (`isQuiet` in
@@ -296,8 +293,7 @@ the widget whole, when the other came after the last `seq` its widget showed the
 widget shows the user's own unanswered act over anything the tab reads later, so another
 act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
 Where one act is quiet, as a form's settings are, and the other isn't, as its answer, neither refuses the other at the same `unit`. What a later reader couldn't
-recover without that vocabulary, admission records in the `meaning` of each `action` and
-`report`:
+recover without that vocabulary, admission records in the `meaning` of each `action`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is
@@ -327,9 +323,8 @@ files away, changes nothing the event says. `$events.kinds.comment` declares the
 and `facts.ts` says what the words of an action are. Nothing a tab is sent carries
 `facts`; only the raw log (`GET /api/events`) does.
 
-- An `action` or `report` records the words, cut short where they are long, and the
-  names of the elements it names (`excerpts`, `names`). A quiet action records that it isn't
-  `sent`.
+- An `action` records the words, cut short where they are long, and the names of the
+  elements it names (`excerpts`, `names`). A quiet action records that it isn't `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`).
 

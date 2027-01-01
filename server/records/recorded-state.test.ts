@@ -4,7 +4,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, Result } from "effect";
 import defaultJson from "../../packages/default/registry.json";
-import workJson from "../../tests/fixtures/packages/work/registry.json";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
@@ -16,7 +15,6 @@ import {
 import {
   CLOSED,
   composeBase,
-  DEL,
   type Obj,
   ok,
   patch,
@@ -124,7 +122,6 @@ describe("records/recorded-state declarations", () => {
       [
         ["lf-options", "mark", "unit", "attribute", "widget"],
         ["lf-draft", "edit", "unit", "body", "widget"],
-        ["lf-test-task", "status", "unit", "value", "widget"],
         ["lf-board", "move", "widget", "position", "unit"],
       ];
     for (const [tag, verb, badUnit, kind, unit] of unitCases) {
@@ -134,6 +131,16 @@ describe("records/recorded-state declarations", () => {
         unit,
       });
     }
+    refuseReg(
+      {
+        "lf-test-task.verbs": {
+          status: { unit: "unit", record: { kind: "value", attr: "status" } },
+        },
+      },
+      "record-unit",
+      "lf-test-task",
+      { verb: "status", kind: "value", unit: "widget" },
+    );
     const posVerb = {
       unit: "widget",
       record: { kind: "position", within: "lf-column" },
@@ -148,12 +155,16 @@ describe("records/recorded-state declarations", () => {
       { "lf-board.verbs.move.detail": CLOSED },
       { "lf-board.verbs.move.record.value": "custom" },
       { "lf-board.verbs.move.record.rank": "custom" },
-      { "lf-test-worker.verbs.state.text": "doing" },
     ];
     for (const ops of overrides) refuseReg(ops, "invalid-declaration");
 
     refuseReg(
-      { "lf-test-worker.attributes.properties.state": { type: "integer", minimum: 0 } },
+      {
+        "lf-test-worker.attributes.properties.state": { type: "integer", minimum: 0 },
+        "lf-test-worker.verbs": {
+          state: { unit: "widget", record: { kind: "value", attr: "state" } },
+        },
+      },
       "record-type",
       "lf-test-worker",
       { attr: "state" },
@@ -178,7 +189,6 @@ describe("records/recorded-state declarations", () => {
     const slotCases: ReadonlyArray<readonly [string, string, string, string | null]> = [
       ["lf-draft", "edit", "body", null],
       ["lf-board", "move", "position", null],
-      ["lf-test-task", "status", "value", "status"],
       ["lf-options", "mark", "attribute", "selected"],
     ];
     for (const [tag, verb, kind, attr] of slotCases) {
@@ -192,14 +202,21 @@ describe("records/recorded-state declarations", () => {
         { verbs: ["parallel", verb], kind, attr },
       );
     }
+    const statusVerb = { unit: "widget", record: { kind: "value", attr: "status" } };
+    refuseReg(
+      { "lf-test-task.verbs": { status: statusVerb, parallel: statusVerb } },
+      "shared-slot",
+      "lf-test-task",
+      { verbs: ["parallel", "status"], kind: "value", attr: "status" },
+    );
 
-    // Only a quiet user verb may write where the answer stands, whatever order they come in.
+    // Only a quiet verb may write where the answer stands, whatever order they come in.
     const options = composeBase()["lf-options"] as Obj;
     const { mark, choose } = options["verbs"] as { mark: Obj; choose: Obj };
     for (const verbs of [
       { mark, choose, parallel: mark },
       { choose, mark, parallel: mark },
-      { choose, parallel: { unit: "widget", record: mark["record"], writer: "agent" } },
+      { choose, parallel: { unit: "widget", record: mark["record"], task: true } },
     ]) {
       refuseReg(
         (r) => {
@@ -215,10 +232,6 @@ describe("records/recorded-state declarations", () => {
     assert.strictEqual(
       elementDeclaration(written, "lf-suggestion")!.verbs!["decide"]!.unit,
       "widget",
-    );
-    assert.strictEqual(
-      elementDeclaration(written, "lf-test-task")!.verbs!["status"]!.record!.kind,
-      "value",
     );
     assert.strictEqual(
       elementDeclaration(written, "lf-board")!.verbs!["move"]!.unit,
@@ -245,7 +258,7 @@ describe("records/recorded-state declarations", () => {
 });
 
 describe("records/recorded-state admission & composition", () => {
-  it("validates fixed payloads, owned member sets (user & agent), scalar schemas, and report text", () => {
+  it("validates fixed payloads, owned member sets, and scalar schemas", () => {
     const base = composeBase();
     const view = memView(
       '<main><lf-options id="picks"><lf-option id="first">First</lf-option></lf-options>' +
@@ -304,49 +317,30 @@ describe("records/recorded-state admission & composition", () => {
       for (const detail of invalid) refuseEvent(admit(view, act(widget, verb, detail)));
     }
 
-    // Owned member sets for both user and agent writers.
+    // Owned member sets.
     const ownedHtml =
       '<main><lf-options id="owned" multiple><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>' +
       '<lf-options id="elsewhere"><lf-option id="foreign">Foreign</lf-option></lf-options></main>';
-    for (const writer of ["user", "agent"] as const) {
-      const reg = structuredClone(base) as Obj;
-      if (writer === "agent") {
-        patch(reg, {
-          "lf-options.question": DEL,
-          "lf-options.verbs.choose.writer": "agent",
-          "lf-options.verbs.choose.words": DEL,
-          "lf-options.verbs.mark": DEL,
-        });
-      }
-      ok(validateRegistry(reg, "test registry"));
-      const ownedView = memView(ownedHtml, reg as ComposedRegistry);
-      const evBase: Obj = {
-        kind: writer === "user" ? "action" : "report",
-        author: writer,
-        revision: 1,
-        widget: "owned",
-        verb: "choose",
-      };
-      for (const value of [[], ["first"], ["first", "second"]]) {
-        const res = Result.getOrThrow(
-          admit(ownedView, { ...evBase, detail: { value } }),
+    const ownedView = memView(ownedHtml, base);
+    for (const value of [[], ["first"], ["first", "second"]]) {
+      const res = Result.getOrThrow(
+        admit(ownedView, act("owned", "choose", { value })),
+      );
+      if (res.kind === "action") {
+        assert.deepStrictEqual(res.detail, { value });
+        assert.deepStrictEqual(
+          new Set(res.meaning.depends),
+          new Set(["owned", ...value]),
         );
-        if (res.kind === "action" || res.kind === "report") {
-          assert.deepStrictEqual(res.detail, { value });
-          assert.deepStrictEqual(
-            new Set(res.meaning.depends),
-            new Set(["owned", ...value]),
-          );
-        }
       }
-      for (const value of [
-        ["foreign"],
-        ["missing"],
-        ["first", "foreign"],
-        ["first", "first"],
-      ]) {
-        refuseEvent(admit(ownedView, { ...evBase, detail: { value } }));
-      }
+    }
+    for (const value of [
+      ["foreign"],
+      ["missing"],
+      ["first", "foreign"],
+      ["first", "first"],
+    ]) {
+      refuseEvent(admit(ownedView, act("owned", "choose", { value })));
     }
 
     // Scalar value record inherits destination attribute schema (`enum` + `maxLength`).
@@ -368,39 +362,6 @@ describe("records/recorded-state admission & composition", () => {
     for (const bad of ["forbidden", "other", 1]) {
       refuseEvent(admit(scalarView, act("local", "first", { value: bad })));
     }
-
-    // Report `text: true` vs textless report.
-    const workerHtml =
-      '<main><lf-test-worker id="agent" state="working">Agent</lf-test-worker></main>';
-    const workerView = memView(workerHtml, base);
-    const rep = (detail: Obj, extra: Obj = {}): Obj => ({
-      kind: "report",
-      author: "agent",
-      revision: 1,
-      widget: "agent",
-      verb: "state",
-      detail,
-      ...extra,
-    });
-    const withText = { value: "waiting", text: "Ready for review." };
-    assert.isTrue(Result.isSuccess(admit(workerView, rep(withText))));
-    for (const bad of [
-      { value: "waiting" },
-      { value: "waiting", text: "" },
-      { value: "waiting", text: null },
-    ]) {
-      refuseEvent(admit(workerView, rep(bad)));
-    }
-    refuseEvent(admit(workerView, rep(withText, { kind: "action", author: "user" })));
-
-    const textless = structuredClone((workJson as Obj)["lf-test-worker"]) as Obj;
-    patch(textless, { "verbs.state.text": DEL });
-    const textlessView = memView(
-      workerHtml,
-      composeBase({ "lf-test-worker": textless }),
-    );
-    assert.isTrue(Result.isSuccess(admit(textlessView, rep({ value: "waiting" }))));
-    refuseEvent(admit(textlessView, rep(withText)));
   });
 
   it("supports self-ordering widgets, nearest position-recording ownership, and nested member record composition", () => {
@@ -492,7 +453,7 @@ describe("records/recorded-state admission & composition", () => {
         );
         return {
           places: Object.fromEntries(places),
-          standing: [...projection.desired.values()].map(({ event }) => event.id),
+          standing: [...projection.actions.values()].map(({ event }) => event.id),
         };
       });
 
@@ -688,7 +649,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           undoes: second.id,
         };
         const desired = [
-          ...pageReading(r1.reading, [...evs, undo], 1).projection.desired.values(),
+          ...pageReading(r1.reading, [...evs, undo], 1).projection.actions.values(),
         ];
         assert.strictEqual(desired[0]?.event.id, first.id);
 
@@ -738,7 +699,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         const remR1 = yield* loadRevision(remDir, 1, remEvs);
         const coord = coordinateKey(["local-choice", "local-choice", "first"]);
         assert.strictEqual(
-          pageReading(remR1.reading, remEvs, 1).projection.desired.get(coord)?.event.id,
+          pageReading(remR1.reading, remEvs, 1).projection.actions.get(coord)?.event.id,
           kept.id,
         );
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
@@ -833,7 +794,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
             change,
           );
           assert.strictEqual(
-            pageReading(r1.reading, evsR2, 1).projection.desired.get(coord)?.event.id,
+            pageReading(r1.reading, evsR2, 1).projection.actions.get(coord)?.event.id,
             orig.id,
           );
 

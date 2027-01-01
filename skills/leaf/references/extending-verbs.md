@@ -115,8 +115,9 @@ the input's reading, or is `null` for data the page didn't bind. Then:
 - Each part of a row whose words change, such as its count or its note, needs marks of
   its own, with a key such as `room-3/count`. A comment on a few words of a row loses
   its place once new data rewrites those words, while one on a whole part keeps it.
-- Give a row that isn't a control `tabindex: "-1"`. Otherwise `c`, after a press on the
-  row, comments on whatever holds it, or on the whole page.
+- `c` after a click comments on the whole page, unless the click visibly selects the row.
+  Where it does, give a row that isn't a control `tabindex: "-1"`, so that `c` comments
+  on it.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Have the view say so, since Leaf shows the user only why a source fails. Declare its

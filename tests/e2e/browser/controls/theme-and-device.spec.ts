@@ -56,12 +56,22 @@ function faceOf(locator: Locator) {
   });
 }
 
-function contrastOf(
+function rgbContrast(one: readonly number[], other: readonly number[]): number {
+  const luminance = (rgb: readonly number[]) =>
+    rgb
+      .map((ch) => ch / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const [hi, lo] = [luminance(one), luminance(other)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+async function contrastOf(
   page: Page,
   selector: string,
   property: "color" | "borderTopColor",
 ) {
-  return page.evaluate(
+  const [fg, bg] = await page.evaluate(
     ([sel, prop]: readonly [string, "color" | "borderTopColor"]) => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1;
@@ -71,11 +81,6 @@ function contrastOf(
         context.fillRect(0, 0, 1, 1);
         return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
       };
-      const luminance = (color: string) =>
-        painted(color)
-          .map((ch) => ch / 255)
-          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-          .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
       const element = document.querySelector(sel)!;
       let ground: Element | null = element;
       while (
@@ -84,14 +89,14 @@ function contrastOf(
       ) {
         ground = ground.parentElement;
       }
-      const [a, b] = [
-        luminance(getComputedStyle(element)[prop]),
-        luminance(getComputedStyle(ground!).backgroundColor),
-      ].sort((x, y) => y - x);
-      return (a! + 0.05) / (b! + 0.05);
+      return [
+        painted(getComputedStyle(element)[prop]),
+        painted(getComputedStyle(ground!).backgroundColor),
+      ] as const;
     },
     [selector, property] as const,
   );
+  return rgbContrast(fg, bg);
 }
 
 test("type scale follows root font size with whole-pixel badges and ui theme resets body margin", async ({
@@ -1458,4 +1463,67 @@ test("a forced palette shows a question is done and which native radio is on", a
     ],
   ] as const)
     expect(await pixel(on, x, y)).not.toEqual(await pixel(off, x, y));
+});
+
+test("a drawing's status boxes hold text contrast while bare status marks stay solid", async ({
+  page,
+  serve,
+}) => {
+  const tones = ["ok", "warn", "danger"] as const;
+  const shapes = tones
+    .map(
+      (tone, index) =>
+        `<rect id="box-${tone}" class="box ${tone}" x="${10 + index * 120}" y="10" width="108" height="56" rx="6" />` +
+        `<text id="small-${tone}" class="small" x="${20 + index * 120}" y="32">Small</text>` +
+        `<text id="ink-${tone}" class="small ${tone}" x="${20 + index * 120}" y="50">Toned</text>` +
+        `<circle id="dot-${tone}" class="${tone}" cx="${20 + index * 16}" cy="84" r="4" />`,
+    )
+    .join("");
+  const served = await serve(
+    leafPage(
+      "Drawing tones",
+      `<h1>Drawing tones</h1><figure id="fig"><svg class="lf-drawing" viewBox="0 0 380 100" role="img" aria-label="Status boxes and dots">${shapes}</svg></figure>`,
+    ),
+  );
+  await openPage(page, served.url);
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const readings = await page.evaluate((names) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      const rgb = (color: string) => {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      return names.map((tone) => {
+        const box = getComputedStyle(document.getElementById(`box-${tone}`)!);
+        const dot = getComputedStyle(document.getElementById(`dot-${tone}`)!);
+        const small = getComputedStyle(document.getElementById(`small-${tone}`)!);
+        const ink = getComputedStyle(document.getElementById(`ink-${tone}`)!);
+        return {
+          tone,
+          boxFill: rgb(box.fill),
+          boxStroke: box.stroke,
+          dotFill: dot.fill,
+          smallFill: rgb(small.fill),
+          inkFill: rgb(ink.fill),
+        };
+      });
+    }, tones);
+
+    for (const r of readings) {
+      expect(r.boxStroke, `${colorScheme} ${r.tone} box stroke`).toBe(r.dotFill);
+      expect(
+        rgbContrast(r.smallFill, r.boxFill),
+        `${colorScheme} ${r.tone} small`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        rgbContrast(r.inkFill, r.boxFill),
+        `${colorScheme} ${r.tone} ink on box`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });

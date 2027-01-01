@@ -836,6 +836,41 @@ test("a chart makes room for its own words", async ({ page, serve }) => {
   expectNear(middleX, (40 + room - 20) / 2, 1);
 });
 
+test("a time written with no zone reads the same to every reader", async ({
+  browser,
+  serve,
+}) => {
+  const rows = `[{at: "2026-12-28T09:00", n: 3}, {at: "2026-12-28T15:00", n: 5}]`;
+  const served = await serve(
+    leafPage(
+      "times",
+      `<h1 id="t">Times</h1>\n${chartMarkup(
+        "c",
+        `{ariaLabel: "n by hour", x: {type: "utc", domain: ["2026-12-28T08:00", "2026-12-28T16:00"]},
+  marks: [Plot.lineY(${rows}, {x: "at", y: "n"})]}`,
+      )}\n${chartMarkup(
+        "bins",
+        `{ariaLabel: "rows by hour", marks: [Plot.rectY(${rows}, Plot.binX({y: "count"}, {x: "at", interval: "hour"}))]}`,
+      )}`,
+    ),
+  );
+  for (const timezoneId of ["America/Los_Angeles", "Pacific/Auckland"]) {
+    const page = await openPage(await browser.newPage({ timezoneId }), served.url);
+    const hours = (chart: string) =>
+      page.locator(`#${chart} [data-lf-plot="x-axis tick label"] text`).first();
+    await expect(hours("c"), timezoneId).toHaveText("8 AMDec 28");
+    await expect(hours("bins"), timezoneId).toHaveText("9 AMDec 28");
+    await page.locator("#c").focus();
+    await page.keyboard.press("c");
+    await page.keyboard.type("Why?");
+    await sending(page, "a comment", () => page.keyboard.press("Enter"));
+  }
+  // Both readers' words are on one point, so the second's go on in the first's thread.
+  expect(await commentAnchors(served)).toEqual([
+    { element: "c", part: "point:line;x=2026-12-28T09:00:00Z;y=n" },
+  ]);
+});
+
 test("a chart draws into the box its data-height states", async ({ page, serve }) => {
   const body = teamBars(
     ' color: {legend: true, range: ["var(--lf-series-1)", "var(--lf-series-2)"]},',

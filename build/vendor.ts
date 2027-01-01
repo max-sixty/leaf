@@ -1018,6 +1018,29 @@ function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
+          // A `utc` scale writes a time in UTC, and JavaScript reads one written with no zone
+          // in the zone of whoever opens the page, so it would show as another time to
+          // each reader. It is read as UTC too, in a bin as well, whose named intervals are
+          // UTC. A `time` scale writes the reader's zone, so it goes on reading in it.
+          [
+            "\nfunction coerceDates(",
+            `
+const inUtc = (x) => (typeof x === "string" && /T[\\d:.]+$/.test(x) ? \`\${x}Z\` : x);
+
+function coerceDates(`,
+          ],
+          [
+            '    case "utc":\n    case "time":\n      options = coerceType(channels, options, coerceDates);',
+            `    case "utc":
+      options = coerceType(channels, options, (values) => coerceDates(map$1(values, inUtc)));
+      break;
+    case "time":
+      options = coerceType(channels, options, coerceDates);`,
+          ],
+          [
+            "V = map$1(V, coerceDate, Float64Array);",
+            "V = map$1(V, (x) => coerceDate(inUtc(x)), Float64Array);",
+          ],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',

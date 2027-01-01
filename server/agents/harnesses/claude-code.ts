@@ -661,11 +661,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         const kept =
           folder !== undefined &&
           (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false)));
-        return yield* spawnObserved("claude", ["--bg", "--resume", harness.session, text], {
+        yield* spawnObserved("claude", ["--bg", "--resume", harness.session, text], {
           cwd: kept ? folder : undefined,
           env: SCRUBBED_IDENTITY_OVERLAY,
           onFailure: options.onFailure,
         });
+        return true;
       });
 
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>

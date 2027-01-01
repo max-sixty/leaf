@@ -719,9 +719,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
             }),
           ),
         ),
-        Effect.flatMap((started) =>
-          started ? Effect.void : failed(`${run.script} couldn't be started`),
-        ),
         Effect.catch((error) => failed(errorMessage(error))),
         Effect.provideContext(pressDeps),
       );

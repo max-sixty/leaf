@@ -920,7 +920,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
   );
 
   it.live(
-    "a closed terminal reopens in its own folder",
+    "a closed terminal reopens in its own folder, and the page says when that fails",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -964,9 +964,21 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* sessions.endHarnessInstance(sid);
           yield* fs.remove(path.join(config, "sessions", "1.json"));
 
+          const reading = Effect.gen(function* () {
+            const { activity } = (yield* (yield* Presence).readWork(
+              page,
+              yield* readEvents(page),
+            )).work;
+            return [activity.presence, activity.intervention];
+          });
           yield* appendComment(page, "Ship on Monday?");
+          assert.deepStrictEqual(yield* reading, ["here", null]);
           yield* (yield* Wake).wakeSession(sid);
           assert.deepStrictEqual(startedIn, [project]);
+          yield* reading.pipe(
+            Effect.repeat({ until: ([presence]) => presence === "away" }),
+          );
+          assert.deepStrictEqual(yield* reading, ["away", "nudge"]);
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(

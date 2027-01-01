@@ -307,7 +307,9 @@ the page. Leaf sends one nudge for each ending of a turn, across all the session
 pages. A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up:
 once the harness says the session has gone idle again, input that has had no wake of its
 own may wake it, on any of its pages. A nudge that fails after it was sent is retried
-with a growing delay and then given up.
+with a growing delay and then given up, as is one whose command couldn't start. Until
+one opens a turn, the page reads the session as `away`, so it tells the user to ask in
+the agent.
 
 Antigravity and T3 Code depend on nudges. Claude Code needs one where its watch failed or
 timed out, after a resume or a clear until the first prompt starts a watch, and where the

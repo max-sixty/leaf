@@ -115,6 +115,32 @@ test("the words show before the runtime and stand where it draws them", async ({
   expect((await page.locator("#broken").boundingBox())!.height).toBeLessThan(40);
 });
 
+test("the early words of a workspace under a page header fill the window as it does", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Workspace views",
+      '<header><h1>Review</h1></header><lf-tabs id="parts" list="side">' +
+        '<lf-tab id="work-tab" label="Work"><div id="work" class="layout-workspace">' +
+        '<p>Work here.</p></div></lf-tab><lf-tab id="notes" label="Notes">' +
+        '<div class="layout-column"><p>Notes.</p></div></lf-tab></lf-tabs>',
+      { layout: null },
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const bottom = () =>
+    page
+      .locator("#work")
+      .evaluate((work) => Math.round(work.getBoundingClientRect().bottom));
+  await early(page, served.url, async () => {
+    await expect(page.locator("#work")).toBeVisible();
+    expect(await bottom()).toBe(720);
+  });
+  expect(await bottom()).toBe(720);
+});
+
 test("an arrival with a place to land on shows no words until it is there", async ({
   page,
   serve,

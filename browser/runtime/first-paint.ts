@@ -32,7 +32,7 @@ const EMPTY_PICTURE = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg
  *  picture whose size is known shows an empty one, which takes its room (base.css);
  *  Chromium gives a picture without an address none. */
 const still = (element: Element) => {
-  for (const { name } of [...element.attributes])
+  for (const name of element.getAttributeNames())
     if (name.startsWith("on") || LOADS.includes(name)) element.removeAttribute(name);
   if (element.localName === "details") element.removeAttribute("name");
   if (!(element instanceof HTMLImageElement)) return;
@@ -47,8 +47,9 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   for (const script of copy.querySelectorAll("script")) script.remove();
   const drawn = new Map<MarkableElement, Element>();
   const read = (element: Element, view: boolean): MarkableElement => {
+    // Read by name, since a form's `attributes` is its field of that name.
     const attrs = Object.fromEntries(
-      [...element.attributes].map(({ name, value }) => [name, value]),
+      element.getAttributeNames().map((name) => [name, element.getAttribute(name)!]),
     );
     const tag = element.localName;
     const ns = element.namespaceURI === HTML_NS ? undefined : element.namespaceURI!;
@@ -96,6 +97,17 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   return copy;
 };
 
+/** Gives what stands under the page's sticky header the header's height, which no CSS can
+ *  read and the root measures for itself (readings/content-layout.ts). */
+const measureHead = (main: HTMLElement | null) => {
+  const head = main?.querySelector(":scope > header");
+  if (main && head && getComputedStyle(head).position === "sticky")
+    main.style.setProperty(
+      "--lf-layout-head-h",
+      `${head.getBoundingClientRect().height}px`,
+    );
+};
+
 const source = document.getElementById("lf-source");
 const registry = window.lfPreloadReads?.find(([kind]) => kind === "registry")?.[1];
 /** Whether the tab kept a view as it last left the page (features/version-continuity.js). */
@@ -113,8 +125,9 @@ if (source instanceof HTMLTemplateElement && registry && !named && !shownHere())
   void registry.then(
     (text) => {
       const shown = document.documentElement.hasAttribute("data-lf-startup-error");
-      if (source.isConnected && !shown)
-        source.after(copyOf(source, JSON.parse(text) as Declarations));
+      if (!source.isConnected || shown) return;
+      source.after(copyOf(source, JSON.parse(text) as Declarations));
+      measureHead(document.querySelector("body > main"));
     },
     // The boot reads the registry too, and reports what it failed with.
     () => {},

@@ -218,7 +218,7 @@ export async function afterWake<T>(
 }
 
 /** Run `whileHeld` while a reload another Leaf's server causes waits for the arriving
- *  document's entry module. The document that leaves asks for it first, by `fetch`. */
+ *  document's entry module. */
 export async function holdRuntimeReloadAtLeaf(
   page: Page,
   served: Served,
@@ -227,9 +227,6 @@ export async function holdRuntimeReloadAtLeaf(
   const unroute = await answerAsAnotherRuntime(page);
   try {
     await holdRoutes(page, "**/leaf.js", async (held) => {
-      await page.route("**/leaf.js", (route) =>
-        route.request().resourceType() === "fetch" ? route.continue() : route.fallback(),
-      );
       await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
       await held;
       await page.waitForFunction(() => document.readyState !== "loading");

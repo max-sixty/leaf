@@ -354,8 +354,10 @@
     // Fetch immutable assets at parse time: WebKit never matches `rel="preload" as="fetch"`
     // with `fetch()`, and CSSOM round-tripping loses `var()` shorthands in Chromium.
     window.lfPreloadReads = (
-      JSON.parse(preloadUrls.textContent || "[]") as [string, string][]
-    ).map(([kind, url]) => {
+      JSON.parse(preloadUrls.textContent || "[]") as [string, string, string?][]
+    ).map(([kind, url, text]) => {
+      // A document Leaf reloads carries the text (server/serving/delivery.ts).
+      if (text !== undefined) return [kind, Promise.resolve(text)] as const;
       const read = window.fetch(url).then((response) => {
         if (!response.ok)
           throw new Error(`leaf: ${kind} failed to load (${response.status})`);

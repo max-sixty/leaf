@@ -642,18 +642,25 @@ const staticModuleImports = (
   return cached;
 };
 
+/** What boot reads before it draws, for prepaint.js to fetch: each file's kind and address.
+ *  A document Leaf reloads carries the files' own text instead. The browser would paint an
+ *  empty page while boot waited for them (`entryModule`). */
 const deliveryPreloadUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
   registryUrl: string | undefined,
+  reloads: boolean,
 ): string => {
-  const entries: Array<readonly [string, string]> = [];
-  const add = (kind: "chrome" | "marks" | "annotations", logicalPath: string) => {
+  const textDecoder = new TextDecoder();
+  const entries: Array<readonly [kind: string, href: string, text?: string]> = [];
+  const add = (kind: string, logicalPath: string, href = address(logicalPath)) => {
     const resource = resources.get(logicalPath);
     if (resource === undefined || resource.data.byteLength === 0) return;
-    const href = address(logicalPath);
-    if (href !== undefined) entries.push([kind, href]);
+    if (href === undefined) return;
+    entries.push(
+      reloads ? [kind, href, textDecoder.decode(resource.data)] : [kind, href],
+    );
   };
   add("chrome", "/runtime/chrome.css");
   add("chrome", "/chrome.css");
@@ -661,7 +668,7 @@ const deliveryPreloadUrls = (
   if (mode === "overlay") {
     add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
-  if (registryUrl !== undefined) entries.push(["registry", registryUrl]);
+  if (registryUrl !== undefined) add("registry", "/registry.json", registryUrl);
   return runtimeElement(
     "script",
     { type: "application/json", "data-lf-preload-urls": true },
@@ -673,7 +680,7 @@ const deliveryPreloadUrls = (
  *  Where Leaf reloads a page (browser/runtime/transport/server-client.ts, `reloadDocument`),
  *  the browser keeps the old page on screen until the entry has run. Whatever boot then
  *  waits for lets the browser paint an empty page, so the entry imports the overlay itself,
- *  and boot finds the registry and stylesheets that `deliveryPreloadUrls` asked for here. */
+ *  and the document carries the registry and stylesheets (`deliveryPreloadUrls`). */
 const entryModule = (address: Address, mode: string, reloads: boolean): string => {
   const [leaf, overlay] = documentEntries(mode).map((path) =>
     JSON.stringify(address(`/${path}`)),
@@ -931,6 +938,7 @@ export const composeDocument = (options: {
           delivery.address,
           mode,
           delivery.preloadModules ? delivery.address("/registry.json") : undefined,
+          delivery.reloads === true,
         )
       : "") +
     prepaintScript +

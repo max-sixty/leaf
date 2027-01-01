@@ -327,9 +327,6 @@ const NO_ANSWER = "the page's server did not answer";
 // stream ends it first. It is no shorter than the hosted deploy gate's 120-second
 // revision wait, so it never aborts a live container's answer the gate still waits for.
 const ANSWER_TIMEOUT_MS = 120_000;
-// How long a reload waits for the next document's files: ten times what they take on a busy
-// machine.
-const LOAD_AHEAD_MS = 10_000;
 
 // What an answer to an event may say (`ServedEventResponse`). Something between the page
 // and its server, such as a login page, can answer in its place, so a reader takes no
@@ -702,28 +699,6 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           Effect.flatMap((text) => parsedJson<T>(response, text, what)),
         );
 
-      // Loads what the document coming next loads, while this page still works, so the reload
-      // finds it all in the browser's cache. What fails here, or takes longer than the limit,
-      // the document asks for itself.
-      const loadAhead = (html: string) => {
-        const next = new DOMParser().parseFromString(html, "text/html");
-        const links = next.querySelectorAll<HTMLLinkElement>(
-          "link[data-lf-runtime]:is([rel=modulepreload], [rel=stylesheet])",
-        );
-        // What prepaint.js fetches.
-        const reads = JSON.parse(
-          next.querySelector("script[data-lf-preload-urls]")?.textContent || "[]",
-        ) as [string, string][];
-        return Effect.forEach(
-          [...Array.from(links, ({ href }) => href), ...reads.map(([, href]) => href)],
-          (href) =>
-            Effect.scoped(
-              pageHttp.get(href).pipe(Effect.flatMap((response) => response.text)),
-            ).pipe(Effect.ignore),
-          { concurrency: "unbounded", discard: true },
-        ).pipe(Effect.timeoutOption(LOAD_AHEAD_MS));
-      };
-
       // Whether the server has a document to give in place of this one. A reload without one
       // leaves the user the browser's own error page.
       const documentServed = Effect.suspend(() =>
@@ -732,11 +707,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             Effect.provideService(FetchHttpClient.RequestInit, {
               cache: "no-store",
             }),
-            Effect.flatMap((response) =>
-              isOk(response.status)
-                ? response.text.pipe(Effect.flatMap(loadAhead), Effect.as(true))
-                : Effect.succeed(false),
-            ),
+            Effect.map(({ status }) => isOk(status)),
           ),
         ),
       ).pipe(

@@ -1,6 +1,8 @@
 /** The record of what was on the user's screen and for how long
  *  (`browser/runtime/host/on-screen.ts`). */
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
 import { readObservations } from "../harness/interaction-log.ts";
 import { leafPage } from "../harness/serve.ts";
@@ -18,16 +20,18 @@ test("each stretch at the page records the passages shown in it, and for how lon
   serve,
 }) => {
   const gap = '<div style="height: 300vh"></div>';
-  const served = await serve(
+  const source = (top: string) =>
     leafPage(
       "Ferry",
-      `<p id="top">${TOP}</p>${gap}<p>${MIDDLE}</p>${gap}<p id="foot">${FOOT}</p>`,
-    ),
-  );
+      `<p id="top">${top}</p>${gap}<p>${MIDDLE}</p>${gap}<p id="foot">${FOOT}</p>`,
+    );
+  const served = await serve(source(TOP));
   const stretches = () =>
     readObservations(served.pageDir).filter(({ type }) => type === "on_screen");
   const words = (row = stretches().at(-1)!) =>
-    (row["passages"] as { words: string; ms: number }[]).map((passage) => passage.words);
+    (row["passages"] as { words: string; ms: number }[]).map(
+      (passage) => passage.words,
+    );
 
   await page.clock.install();
   await page.goto(served.baseUrl);
@@ -49,10 +53,26 @@ test("each stretch at the page records the passages shown in it, and for how lon
   await page.locator("#foot").scrollIntoViewIfNeeded();
   await rendered(page);
   await page.clock.runFor(5000);
-  await page.goto("about:blank");
+  await page.locator("#top").scrollIntoViewIfNeeded();
+  await rendered(page);
+  await page.clock.runFor(5000);
+
+  // A revision ends it too, in the words the user saw.
+  const later = "The ferry leaves at one.";
+  fs.writeFileSync(path.join(served.pageDir, "index.html"), source(later));
   await expect.poll(stretches).toHaveLength(2);
-  const last = stretches().at(-1)!;
-  expect(last["last_input_ms"]).toBeDefined();
-  expect(words()).toContain(named(FOOT));
-  expect(words()).not.toContain(named(MIDDLE));
+  expect(stretches()[1]).toMatchObject({ revision: 1 });
+  expect(stretches()[1]!["last_input_ms"]).toBeDefined();
+  expect(words(stretches()[1])).toEqual(
+    expect.arrayContaining([named(TOP), named(FOOT)]),
+  );
+  expect(words(stretches()[1])).not.toContain(named(MIDDLE));
+  expect(words(stretches()[1])).not.toContain(named(later));
+
+  await page.clock.runFor(5000);
+  await page.goto("about:blank");
+  await expect.poll(stretches).toHaveLength(3);
+  expect(stretches()[2]).toMatchObject({ revision: 2 });
+  expect(words(stretches()[2])).toContain(named(later));
+  expect(words(stretches()[2])).not.toContain(named(TOP));
 });

@@ -6,9 +6,10 @@
  *   as a turn opening, a wait on a permission dialog and the turn's end. Where nothing of
  *   the session's is running, it adds the model of the last answer and, where the harness
  *   gave up on that turn, why (`Harnesses.lastAnswer`).
- * - `code`: the commit and branch the session's directory was on as a revision went live,
- *   and whether files there differed from that commit. A server notes the revision it
- *   starts on too, so the first row for a revision is the one from its activation.
+ * - `code`: the commit and branch the session's directory was on as its server first saw
+ *   a revision live, and whether files there differed from that commit. A server that
+ *   starts later notes the revision it finds too, so a revision's first row is the one to
+ *   read.
  *
  * Both outlast the trace file they are written to (`KEPT_TYPES`,
  * `../records/observations.ts`). Nothing is noted while no server runs, and

@@ -895,9 +895,9 @@
             folder, record which controls you used and when, without the words you type
             on the page, and how long each passage was on your screen. In Claude Code
             they can also hold lines of your chat and commands the agent ran. When Leaf
-            next serves a page, it deletes records older than 14 days, but keeps when you
-            had the page open, what was on your screen, when the agent worked, waited and
-            stopped, and the Git commit and branch behind each revision.
+            next serves a page, it deletes records older than 14 days, but keeps when
+            you had the page open, what was on your screen, when the agent worked,
+            waited and stopped, and the Git commit and branch behind each revision.
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/records/observations.ts"
@@ -931,14 +931,15 @@
             Most rows of <code>observations.jsonl</code> are a click, a key press, a
             scroll or a request to the page’s server, with its time. Such a row can hold
             the element’s tag, the pointer’s position, a shortcut’s keys, the window’s
-            size and the browser’s name. A row for each stretch you had the page open says
-            how long it was, whether the window was in front, and how long each passage was
-            on your screen, naming a passage by a code made from its words
+            size and the browser’s name. A row for each stretch you had the page open
+            says how long it was, whether the window was in front, and how long each
+            passage was on your screen, naming a passage by a code made from its words
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/host/on-screen.ts"
               >on-screen.ts</a
-            >. Leaf’s own rows can quote an error. In Claude Code, the rows about its model calls can quote your chat
+            >. Leaf’s own rows can quote an error. In Claude Code, the rows about its
+            model calls can quote your chat
             <a
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"

@@ -363,9 +363,7 @@ describe("records/observation-log", () => {
       yield* fs.makeDirectory(pathService.dirname(archive), { recursive: true });
       yield* fs.writeFile(archive, Bun.gzipSync(jsonl(rows[0]!, rows[1]!)));
       yield* fs.writeFileString(live, jsonl(rows[2]!));
-      const old = DateTime.toDate(
-        DateTime.subtract(yield* DateTime.now, { days: 15 }),
-      );
+      const old = DateTime.toDate(DateTime.subtract(yield* DateTime.now, { days: 15 }));
       for (const file of [archive, live]) yield* fs.utimes(file, old, old);
 
       const expire = expireObservations([pageDir]).pipe(

@@ -462,7 +462,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)));
         const last = answers.at(-1);
         if (last === undefined) return null;
-        const answered = answers.findLast(({ isApiErrorMessage }) => !isApiErrorMessage);
+        const answered = answers.findLast(
+          ({ isApiErrorMessage }) => !isApiErrorMessage,
+        );
         return {
           model: answered?.message.model ?? null,
           failed: last.isApiErrorMessage ? (last.error ?? "unknown") : null,

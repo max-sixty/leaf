@@ -495,7 +495,9 @@ const keepRows = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const raw = yield* fs.readFile(filePath);
-  const data = filePath.endsWith(".gz") ? Option.getOrUndefined(gunzipOption(raw)) : raw;
+  const data = filePath.endsWith(".gz")
+    ? Option.getOrUndefined(gunzipOption(raw))
+    : raw;
   if (data === undefined) return;
   const kept = [...parseJsonlObjects(data, { prefilter: buildTypePattern(KEPT_TYPES) })]
     .map(({ record }) => record)
@@ -506,7 +508,9 @@ const keepRows = Effect.fnUntraced(function* (
   yield* atomicReplaceFiles([
     {
       path: pathService.join(archiveDir, name),
-      data: Bun.gzipSync(textEncoder.encode(kept.map((row) => `${jsonlLine(row)}\n`).join(""))),
+      data: Bun.gzipSync(
+        textEncoder.encode(kept.map((row) => `${jsonlLine(row)}\n`).join("")),
+      ),
       mode: 0o600,
     },
   ]);

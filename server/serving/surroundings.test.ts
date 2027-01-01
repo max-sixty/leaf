@@ -40,14 +40,18 @@ const listing = (
 it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
   excludeTestServices: true,
 })((it) => {
-    it.effect("notes each move of the agent's activity, and the code under each revision", () =>
+  it.effect(
+    "notes each move of the agent's activity, and the code under each revision",
+    () =>
       Effect.gen(function* () {
         const { at, dir, fs, path } = yield* Workspace;
         const git = (...args: ReadonlyArray<string>) =>
           Bun.spawnSync(
             ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
             { cwd: repo },
-          ).stdout.toString().trim();
+          )
+            .stdout.toString()
+            .trim();
         const repo = yield* canonicalPath(at("repo"));
         yield* fs.makeDirectory(repo);
         git("init", "-q", "-b", "trial");
@@ -129,5 +133,5 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
         yield* note({ listing: listing(dir, null), revision: 3, claim });
         expect(yield* rows).toHaveLength(7);
       }),
-    );
+  );
 });

@@ -28,6 +28,7 @@ import { pageQueryAll, pageWords, says } from "../readings/passages.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
+import { pageSourceDrawn } from "../state/page-source.js";
 import { InteractionLog } from "../transport/interaction-log.js";
 import { ServerClient } from "../transport/server-client.js";
 import { isUserViewing } from "../transport/user-attention.js";
@@ -40,7 +41,9 @@ type Stretch = {
   readonly began: number;
   readonly focused: boolean;
   readonly revision: number | null;
-  readonly spent: Map<string, number>;
+  /** When each block now on screen came, and how long each was there before. */
+  readonly since: Map<Element, number>;
+  readonly spent: Map<Element, number>;
   lastInput: number | null;
 };
 
@@ -48,8 +51,21 @@ const recording = Effect.gen(function* () {
   const registry = yield* AtomRegistry.AtomRegistry;
   const server = yield* ServerClient;
   const log = yield* InteractionLog;
-  const shown = new Map<Element, { words: string; since: number }>();
+  const inSight = new Set<Element>();
+  // What each block that has been on screen says in this revision, read as it first comes,
+  // since the next revision can rewrite it where it stands. The digest waits for the
+  // stretch's end, as it costs several times the reading.
+  const words = new Map<Element, string>();
   let stretch: Stretch | null = null;
+
+  const come = ({ since }: Stretch, block: Element, now: number) => {
+    since.set(block, now);
+    if (!words.has(block)) words.set(block, says(block));
+  };
+  const go = ({ since, spent }: Stretch, block: Element, now: number) => {
+    spent.set(block, (spent.get(block) ?? 0) + now - (since.get(block) ?? now));
+    since.delete(block);
+  };
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -57,29 +73,28 @@ const recording = Effect.gen(function* () {
       for (const entry of entries) {
         const { target, isIntersecting, intersectionRatio, boundingClientRect } = entry;
         const taller = boundingClientRect.height > innerHeight;
-        if (!(intersectionRatio >= 0.5 || (isIntersecting && taller))) take(target, now);
-        else if (!shown.has(target))
-          shown.set(target, { words: valueDigest(says(target)), since: now });
+        const seen = intersectionRatio >= 0.5 || (isIntersecting && taller);
+        if (seen === inSight.has(target)) continue;
+        if (seen) inSight.add(target);
+        else inSight.delete(target);
+        if (stretch) (seen ? come : go)(stretch, target, now);
       }
     },
     { threshold: [0, 0.5] },
   );
   yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
-
-  function take(block: Element, now: number) {
-    const on = shown.get(block);
-    if (!on) return;
-    shown.delete(block);
-    stretch?.spent.set(on.words, (stretch.spent.get(on.words) ?? 0) + now - on.since);
-  }
+  const observe = () => {
+    for (const block of pageQueryAll(TEXT_BLOCK))
+      if (pageWords(block)) observer.observe(block);
+  };
 
   function end() {
     if (!stretch) return;
-    const now = performance.now();
-    const blocks = [...shown.keys()];
-    for (const block of blocks) take(block, now);
-    const { began, focused, revision, spent, lastInput } = stretch;
+    const ended = stretch;
     stretch = null;
+    const now = performance.now();
+    for (const block of inSight) go(ended, block, now);
+    const { began, focused, revision, spent, lastInput } = ended;
     if (now - began < GLANCE_MS) return;
     log.record("on_screen", {
       ms: Math.round(now - began),
@@ -88,23 +103,25 @@ const recording = Effect.gen(function* () {
       revision,
       passages: [...spent]
         .filter(([, ms]) => ms >= GLANCE_MS)
-        .map(([words, ms]) => ({ words, ms: Math.round(ms) })),
+        .map(([block, ms]) => ({
+          words: valueDigest(words.get(block)!),
+          ms: Math.round(ms),
+        })),
     });
   }
 
   function begin() {
     if (!isUserViewing(server)) return;
+    const now = performance.now();
     stretch = {
-      began: performance.now(),
+      began: now,
       focused: document.hasFocus(),
       revision: registry.get(runtimeAtoms.revision),
+      since: new Map(),
       spent: new Map(),
       lastInput: null,
     };
-    // The browser says again which blocks show, and their words are read as they stand.
-    observer.disconnect();
-    for (const block of pageQueryAll(TEXT_BLOCK))
-      if (pageWords(block)) observer.observe(block);
+    for (const block of inSight) come(stretch, block, now);
   }
 
   const turn = () => {
@@ -133,7 +150,14 @@ const recording = Effect.gen(function* () {
   document.addEventListener("visibilitychange", turn, { signal });
   yield* registered(() => onFrameVisibility(turn));
   yield* registered(() => log.onLeave(end));
-  yield* registered(() => registry.subscribe(runtimeAtoms.revision, turn));
+  yield* registered(() =>
+    registry.subscribe(pageSourceDrawn.atom, () => {
+      end();
+      words.clear();
+      begin();
+      observe();
+    }),
+  );
   yield* registered(() =>
     onUserInput(() => {
       if (!stretch || performance.now() - stretch.began >= STRETCH_MS) turn();
@@ -141,6 +165,7 @@ const recording = Effect.gen(function* () {
     }),
   );
   begin();
+  observe();
 });
 
 export const onScreenLayer = Layer.effectDiscard(

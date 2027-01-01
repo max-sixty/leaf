@@ -225,8 +225,7 @@ export class InteractionLog extends Context.Service<
       // A document with no declared root has no server to record to (an interactive
       // export, or a file opened on its own), and a read-only local snapshot server
       // discards interaction batches (`server/serving/assets.ts`).
-      if (config.pageRoot === null || !config.interactionLog)
-        return nowhere;
+      if (config.pageRoot === null || !config.interactionLog) return nowhere;
 
       const url = new URL("api/interaction", config.pageRoot).href;
       const root = new URL(config.pageRoot).pathname.replace(/\/$/, "");

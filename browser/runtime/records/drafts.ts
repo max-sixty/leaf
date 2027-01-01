@@ -171,6 +171,10 @@ type UnsentEntry = typeof UnsentEntrySchema.Type;
 // starts.
 export const PAGE_DRAFT = "general";
 
+// The least time between two writes of one draft to the server, and so about the most
+// typing that a browser crash can lose.
+const SAVE_GAP = "1 second";
+
 // This document's copy of each draft: the generation it shows (`record`); the one it will
 // replace, with the payload it started from (`pending`), null once the server holds this
 // copy; the server's store and its version when this document last heard of the draft; the
@@ -609,7 +613,18 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         Effect.ignore,
       );
 
-      const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
+      // Another store, or a later version of this one, is read again, though a store at
+      // version 0 holds no drafts to read. The news of this document's own write comes
+      // before the write's answer, which says whether that write was all the news told of,
+      // so news heard while one is out waits for the answer.
+      const writing = new Set<string>();
+      const followNews = () => {
+        if (writing.size || !latestFreshness) return;
+        if (!behind(latestFreshness)) tellUnsent();
+        else if (latestFreshness.version === 0)
+          applyDraftsSnapshot({ ...latestFreshness, drafts: {} });
+        else runRead(readDraftsOnce, { onlyIfMissing: true });
+      };
 
       // The generations of `ctx` whose words are done with, which the server refuses from
       // then on: this document's unanswered writes, and the one a settlement goes over.
@@ -790,12 +805,16 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return copy?.pending ? { ...copy, pending: copy.pending } : null;
       };
 
-      // The writes of each draft go to the server one at a time: words typed while one is
-      // out wait behind it, the latest in place of any that waited before them, so a
-      // keystroke costs this document a map write and the server a request for each answer
-      // it gives. An exported page has no server, so its drafts last as long as its tab.
+      // The writes of each draft go to the server one at a time, `SAVE_GAP` apart: words
+      // typed meanwhile wait, the latest in place of any that waited before them. A write
+      // costs the server a locked rewrite of the page's drafts, and each tab on the page a
+      // reading of them, so a write for each letter cost more than the letter did. A
+      // draft's end, sent or put away, cuts the gap short, and a page that goes sends what
+      // waits (`onPageHide`). An exported page has no server, so its drafts last as long as
+      // its tab.
       const writeDraftInLayer = (ctx: string) => {
-        if (config.offlineInteractive || !nextWaiting(ctx)) return;
+        const waiting = config.offlineInteractive ? null : nextWaiting(ctx);
+        if (!waiting) return;
         runWrite(
           ctx,
           Effect.gen(function* () {
@@ -808,23 +827,37 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 ours: new Set([...copy.ours, sent.attempt]),
               });
               const over = copy.pending.attempt;
+              writing.add(ctx);
               const answer = yield* postDraft(
                 ctx,
                 [over, ...copy.ours],
                 writtenOver(ctx, copy),
                 sent,
                 false,
-              ).pipe(Effect.orElseSucceed(() => null));
-              if (!answer) return yield* keepUnsent(ctx);
+              ).pipe(
+                Effect.orElseSucceed(() => null),
+                Effect.ensuring(Effect.sync(() => writing.delete(ctx))),
+              );
+              if (!answer) {
+                followNews();
+                return yield* keepUnsent(ctx);
+              }
               // Words written over are done with, whichever tab kept them.
               if (answer.written && over && over !== sent.attempt && !sendingOf(over))
                 yield* Effect.ignore(browserStore.remove(over));
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
               Atom.batch(() => applyDraftWriteResponse(ctx, sent, answer));
+              followNews();
+              // Words that met another tab's go again at once, joined with them. What the
+              // browser keeps of the draft doesn't wait for the gap.
+              if (answer.written) {
+                nextWaiting(ctx);
+                yield* Effect.sleep(SAVE_GAP);
+              }
             }
           }),
-          { onlyIfMissing: true },
+          { onlyIfMissing: writing.has(ctx) || !waiting.record.settled },
         );
       };
 
@@ -833,23 +866,18 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       }
 
       // What the news says of the drafts: their store and its version, which moves with
-      // every write. Another store, or a later version of this one, is read again,
-      // though a store at version 0 holds no drafts to read. News that reaches the page
-      // also sends on the words waiting for the server.
+      // every write. News that reaches the page also sends on the words waiting for the
+      // server.
       const syncDraftsInLayer = (freshness: DraftsFreshness) => {
         latestFreshness = freshness;
         flushWaiting();
-        if (!behind(freshness)) return tellUnsent();
-        if (freshness.version === 0)
-          return applyDraftsSnapshot({ ...freshness, drafts: {} });
-        readDraftsInLayer();
+        followNews();
       };
       // The clock's tick sends the words still waiting, and reads the drafts the freshness
       // event named where no read brought them.
       const catchUp = () => {
         flushWaiting();
-        if (latestFreshness && latestFreshness.version !== 0 && behind(latestFreshness))
-          readDraftsInLayer();
+        followNews();
       };
 
       // Leaving asks while the log has yet to answer for a gesture, which only this

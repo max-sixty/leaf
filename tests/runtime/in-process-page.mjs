@@ -912,7 +912,8 @@ export function storageEntries(prefix) {
   return out;
 }
 
-/** Flush Effect fibers + microtasks deterministically (optionally advancing `TestClock`). */
+/** Advance `TestClock` and flush Effect fibers + microtasks deterministically. Left to
+ *  settle, a tab passes the second it leaves between two saves of a draft. */
 const settleTab = (advanceMs = 0) =>
   Effect.gen(function* () {
     if (advanceMs > 0) yield* TestClock.adjust(advanceMs);
@@ -1160,7 +1161,7 @@ export const openTab = (
       setOffline: http.setOffline,
       setHidden,
       close,
-      settle: settleTab,
+      settle: () => Effect.andThen(settleTab(), settleTab(1000)),
       advance: (ms) => settleTab(ms),
       post,
       act,

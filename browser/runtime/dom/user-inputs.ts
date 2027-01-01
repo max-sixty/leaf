@@ -82,12 +82,11 @@ export function hearInputs(
 
 const userInputsAtom = Atom.make({ count: 0, away: 0 }).pipe(Atom.keepAlive);
 
-const handsMovedAtom = Atom.make(0).pipe(Atom.keepAlive);
-const handsRestedAtom = Atom.make(0).pipe(Atom.keepAlive);
+const HANDS_REST_MS = 2500;
+const handsBusyAtom = Atom.make(false).pipe(Atom.keepAlive);
 /** Whether the user moved the pointer, pressed, scrolled or typed in the last 2.5
  *  seconds, read through `get`: while they do, their next press is often under way. */
-export const handsBusy = (get: AtomRead) =>
-  get(handsMovedAtom) !== get(handsRestedAtom);
+export const handsBusy = (get: AtomRead) => get(handsBusyAtom);
 
 /** Counts the user's inputs, and enters a framed document on a trusted press or key,
  *  until the root's scope closes. */
@@ -99,21 +98,28 @@ export const userInputsLayer = Layer.effectDiscard(
       Effect.map(unhandledRunner),
     );
     yield* Effect.addFinalizer(() =>
-      Effect.sync(() => registry.set(handsRestedAtom, registry.get(handsMovedAtom))),
+      Effect.sync(() => registry.set(handsBusyAtom, false)),
     );
     const count = (away: boolean) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,
         away: inputs.away + (away ? 1 : 0),
       }));
+    // One wait follows the hands until they rest. To begin it again at each input cost
+    // more than all else this does for a letter.
+    const clock = yield* Effect.clockWith(Effect.succeed);
+    let movedAt = 0;
+    const rest = Effect.gen(function* () {
+      for (let left = HANDS_REST_MS; left > 0;) {
+        yield* Effect.sleep(left);
+        left = movedAt + HANDS_REST_MS - clock.currentTimeMillisUnsafe();
+      }
+      registry.set(handsBusyAtom, false);
+    });
     const handsMoved = () => {
-      const moves = registry.get(handsMovedAtom) + 1;
-      registry.set(handsMovedAtom, moves);
-      runRest(
-        Effect.sleep("2.5 seconds").pipe(
-          Effect.andThen(Effect.sync(() => registry.set(handsRestedAtom, moves))),
-        ),
-      );
+      movedAt = clock.currentTimeMillisUnsafe();
+      registry.set(handsBusyAtom, true);
+      runRest(rest, { onlyIfMissing: true });
     };
     const framed = window !== window.top;
     hearInputs((event) => {

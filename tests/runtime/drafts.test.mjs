@@ -4,6 +4,7 @@
    only over a generation the write names or over none, and answers with what it holds. */
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -85,7 +86,11 @@ const {
   saveDraft,
   savedWritingSelection,
 } = await import("/runtime/records/drafts.js");
-let services = openLayer(coreServicesLayer);
+const clockedServices = coreServicesLayer.pipe(Layer.provideMerge(TestClock.layer()));
+let services = openLayer(clockedServices);
+/** Passes the second a tab leaves between two saves of a draft. */
+const passSaveGap = () =>
+  Effect.runPromise(Effect.provide(TestClock.adjust(1000), services.context));
 after(() => services.close());
 await import("./page-inputs.mjs");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -162,12 +167,14 @@ const writtenElsewhere = (ctx, text, payload) => {
 };
 /** Waits until every draft write has settled and the document has heard each answer
  * or failure: the handlers run in the request's own microtasks, so a timer turn after
- * the last request settles follows them, and a write an answer sends next joins the
- * wait. */
+ * the last request settles follows them, and a write an answer or the gap between saves
+ * sends next joins the wait. */
 const writesSettled = async () => {
   for (let seen = -1; seen !== draftWrites.length;) {
     seen = draftWrites.length;
     await Promise.allSettled(draftWrites);
+    await new Promise((resolve) => setTimeout(resolve));
+    await passSaveGap();
     await new Promise((resolve) => setTimeout(resolve));
   }
 };
@@ -449,14 +456,12 @@ test("a refused save comes back beside words that never held it, not over ones t
     ["rewrite:apart", false, "Saved here.\n\nWritten elsewhere."],
     ["rewrite:over", true, "Written elsewhere."],
   ])) {
-    if (!saved) held = [];
+    unreachable = !saved;
     saveDraft(ctx, "Saved here.");
-    if (saved) await writesSettled();
+    await writesSettled();
+    unreachable = false;
     const { refuse } = sends(ctx);
     writtenElsewhere(ctx, "Written elsewhere.");
-    const release = held ?? [];
-    held = null;
-    for (const answer of release) answer();
     services.get(Drafts).syncDrafts({ store: "store", version });
     await writesSettled();
     await refuse();
@@ -526,8 +531,7 @@ const keptInBrowser = () =>
 // store that replaced this one takes them in as unsent where it didn't.
 test("a page going away leaves the browser the saved words it is sending", async () => {
   saveDraft("reply:leaving", "Words sent as the page went away.");
-  for (let turn = 0; draftsWaiting().length && turn < 100; turn += 1)
-    await new Promise((resolve) => setTimeout(resolve));
+  await writesSettled();
   assert.equal(draftsWaiting().length, 0);
   assert.equal(keptInBrowser().has("reply:leaving"), false);
   sends("reply:leaving");
@@ -1086,7 +1090,8 @@ test("a drafts reading during a queued edit does not bring back a parked general
 
   // A reading arriving while the server still holds the earlier generation leaves
   // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
-  services.get(Drafts).syncDrafts({ store: "store", version: version + 5 });
+  version += 5;
+  services.get(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftHasContent(PAGE_DRAFT), false);
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
@@ -1169,11 +1174,11 @@ test("stalled draft read and write response bodies abort on supersession or clos
   };
 
   services.close();
-  const isolated = openLayer(coreServicesLayer);
+  const isolated = openLayer(clockedServices);
   t.after(() => {
     globalThis.fetch = realFetch;
     isolated.close();
-    services = openLayer(coreServicesLayer);
+    services = openLayer(clockedServices);
   });
 
   isolated.get(Drafts).syncDrafts({ store: "store", version });

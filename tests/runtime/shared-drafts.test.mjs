@@ -94,6 +94,28 @@ effectTest("one shared draft edit is appended once across tabs", () =>
   }),
 );
 
+effectTest("typing saves a draft once a second, and its tab reads none of it back", () =>
+  Effect.gen(function* () {
+    clearBrowserStorage();
+    const server = createPageServer({ html: LONG_HTML });
+    const tab = yield* openTab(server);
+    yield* tab.settle();
+    const opening = tab.requests.length;
+
+    const words = "Fit the south bracket.";
+    for (let typed = 1; typed <= words.length; typed++) {
+      saveDraft(PAGE_DRAFT, words.slice(0, typed));
+      yield* tab.advance(100);
+    }
+    yield* tab.settle();
+    assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, words);
+    const asked = tab.requests.slice(opening).map((r) => `${r.method} ${r.path}`);
+    assert.equal(asked.filter((r) => r === "GET /api/drafts").length, 0);
+    const saves = asked.filter((r) => r === "POST /api/draft").length;
+    assert.ok(saves <= 4, `${words.length} letters over 2.2 seconds took ${saves} saves`);
+  }),
+);
+
 effectTest("one shared options answer is recorded once across tabs", () =>
   Effect.gen(function* () {
     clearBrowserStorage();

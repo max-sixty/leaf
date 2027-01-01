@@ -377,6 +377,8 @@ export const renderPage = <T = void>(
             () => Effect.void,
           ),
         );
+        yield* evaluateProbe(page, "holdEndless");
+        yield* oneFrame(page);
         yield* evaluateProbe(page, "look");
         yield* oneFrame(page);
         const changed = yield* evaluateProbe<ReadonlyArray<string>>(page, "lookAgain");

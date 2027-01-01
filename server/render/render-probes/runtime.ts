@@ -30,17 +30,19 @@ export const upgraded = (): boolean => document.body.dataset.lfUpgraded === "1";
 // isn't running, so neither is in it. Only an animation on a document timeline runs
 // on the clock: Firefox 159 gave a message head's view-timeline animation a finite end,
 // where Chromium gives a percentage.
-const finiteMotion = (): Animation[] =>
+const running = (): Animation[] =>
   openRoots(document)
     .flatMap((root) => root.getAnimations())
-    .filter((animation) => {
-      const effect = animation.effect;
-      if (
-        animation.playState !== "running" ||
-        !(animation.timeline instanceof DocumentTimeline) ||
-        !Number.isFinite(effect?.getComputedTiming().endTime)
-      )
-        return false;
+    .filter(
+      ({ playState, timeline }) =>
+        playState === "running" && timeline instanceof DocumentTimeline,
+    );
+const ends = ({ effect }: Animation): boolean =>
+  Number.isFinite(effect?.getComputedTiming().endTime);
+const finiteMotion = (): Animation[] =>
+  running()
+    .filter(ends)
+    .filter(({ effect }) => {
       const target = effect instanceof KeyframeEffect ? effect.target : null;
       return target?.checkVisibility() !== false;
     });
@@ -60,7 +62,24 @@ export const moving = (): string[] =>
 export function finishMoving(): number {
   const motion = finiteMotion();
   for (const animation of motion) animation.finish();
-  return motion.length;
+  return motion.length + holdEndless();
+}
+
+// Hold each animation that never ends where it starts, and say how many it held. Read as
+// it runs, a spinner's turned corner or a pulse's largest size would be reported as where
+// the page stands, at whichever widths the reading met it. An SVG's own animation is
+// stopped where it is, since its timeline can also carry motion that ends.
+export function holdEndless(): number {
+  const endless = running().filter((animation) => !ends(animation));
+  for (const animation of endless) {
+    animation.pause();
+    animation.currentTime = 0;
+  }
+  for (const root of openRoots(document))
+    for (const svg of root.querySelectorAll("svg"))
+      if (!svg.animationsPaused() && svg.querySelector('[repeatCount="indefinite"]'))
+        svg.pauseAnimations();
+  return endless.length;
 }
 
 export function finishAtTop(): boolean {

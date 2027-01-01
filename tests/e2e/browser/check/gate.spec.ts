@@ -720,6 +720,30 @@ for (const [name, turns] of [
   });
 }
 
+test("motion that never ends is read where it starts", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Endless motion",
+      `<h1 id="t">Endless motion</h1>
+<style>
+@keyframes turn { to { transform: rotate(1turn) } }
+@keyframes swell { to { transform: scale(1.4) } }
+#spinner { width: 60px; height: 60px; border: 6px solid; animation: turn 1.3s linear infinite }
+#pulse { animation: swell 1s infinite alternate }
+</style>
+<div id="spinner"></div><p id="pulse">Live now.</p>
+<svg id="drawn" width="80" height="40"><rect width="10" height="10"><animate attributeName="x" to="60" dur="1s" repeatCount="indefinite"/></rect></svg>
+<p id="scripted">Moved by a script.</p>
+<script>document.getElementById("scripted").animate({ translate: ["0", "-40px"] }, { duration: 900, iterations: Infinity });</script>`,
+    ),
+  );
+  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(findings).toEqual([]);
+});
+
 test("a widget that throws on the replay fails the check", async ({
   isolatedSession,
   serve,

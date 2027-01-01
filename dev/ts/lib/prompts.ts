@@ -216,6 +216,7 @@ const TURN_END_PAGES: ReadonlyArray<PageFacts> = [
       },
     ],
     owed: [],
+    openThreads: [],
     text:
       "Importer poll interval\n" +
       "The importer polls every 2 s, matching the lease's renewal.\n" +

@@ -16,7 +16,8 @@ Exceptions:
 
 - **Return in a list or a quote** starts the next line with a bullet, the next number or a
   `>`, because nearly everyone who starts a list wants another item. On an empty item or
-  an empty line of one, Return ends the list.
+  an empty line of one, Return ends the list. It leaves an empty line below the list,
+  because Markdown reads words right under a list or a quote as part of it.
 - **Cmd+Backspace on a Mac** deletes back to the first word of a list item, a quote or a
   heading, and keeps its `-`, `>` or `#`. Pressed again, it deletes those too.
 - **Pasting several lines** into a list or a quote keeps them all in it.
@@ -35,6 +36,10 @@ Exceptions:
 - **The line that shows its Markdown** (principle 3).
 - **A right-aligned column in a table too wide for the box** wraps, so you can see all of
   its words. The sent table scrolls sideways instead.
+- **A line you have only begun**, such as a `-` or a `- *`, looks like the line it is
+  becoming while the caret is at its end. Markdown gives those first keys other meanings: a
+  `-` under a line of words makes that line a heading. Move the caret away and the line
+  looks as it will be sent.
 
 Test: "a draft edits where it reads" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.
 
@@ -77,6 +82,8 @@ Exceptions, where the Markdown takes more lines than what it replaces, or fewer:
   below it down.
 - **A picture** stays visible below its Markdown.
 - **A formula on lines of its own** is replaced by the lines of its Markdown.
+- **A line you have only begun**, such as a `-` under a line of words, can restyle that line
+  as the caret leaves it (principle 2).
 
 Test: "the caret moves no line but its own" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.

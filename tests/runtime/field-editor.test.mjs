@@ -183,19 +183,19 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
     ["an item", "- a⏎b", "- a\n- b"],
     ["a numbered item", "1. a⏎b", "1. a\n2. b"],
     ["a task", "- [x] a⏎b", "- [x] a\n- [ ] b"],
-    ["an empty item", "- a⏎⏎b", "- a\nb"],
-    ["an empty numbered item", "1. a⏎⏎b", "1. a\nb"],
-    ["an empty task", "- [ ] a⏎⏎b", "- [ ] a\nb"],
+    ["an empty item", "- a⏎⏎b", "- a\n\nb"],
+    ["an empty numbered item", "1. a⏎⏎b", "1. a\n\nb"],
+    ["an empty task", "- [ ] a⏎⏎b", "- [ ] a\n\nb"],
     ["an empty nested item", "1. a⏎⌫⌫⌫   - b⏎⏎c", "1. a\n   - b\n2. c"],
-    ["an empty item in a quote", "> - a⏎⏎b⏎⏎c", "> - a\n> b\nc"],
+    ["an empty item in a quote", "> - a⏎⏎b⏎⏎c", "> - a\n>\n> b\n\nc"],
     ["leaving a list", "- a⏎⌫⌫b", "- a\nb"],
     ["a nested item", "- a⏎⌫⌫  - b⏎c", "- a\n  - b\n  - c"],
     ["an item in a quote", "> - a⏎b", "> - a\n> - b"],
     ["an item's later line", "- a⏎⌫⌫  b⏎c", "- a\n  b\n  c"],
-    ["an item's empty later line", "- a⏎⌫⌫  b⏎⏎c", "- a\n  b\nc"],
-    ["below an item's code", "- ```⏎a⏎```⏎⏎b", "- ```\n  a\n  ```\nb"],
+    ["an item's empty later line", "- a⏎⌫⌫  b⏎⏎c", "- a\n  b\n\nc"],
+    ["below an item's code", "- ```⏎a⏎```⏎⏎b", "- ```\n  a\n  ```\n\nb"],
     ["a quote", "> a⏎b", "> a\n> b"],
-    ["an empty quoted line", "> a⏎⏎b", "> a\nb"],
+    ["an empty quoted line", "> a⏎⏎b", "> a\n\nb"],
     ["an empty quoted line of code", "> ```⏎⏎a", "> ```\n> \n> a"],
     ["leaving a quote", "> a⏎⌫⌫b", "> a\nb"],
     ["spaces", "  a⏎b", "  a\nb"],
@@ -219,7 +219,7 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
   const split = await draftField("- one two", "- one ".length);
   assert.equal(split.type("⏎"), "- one \n- two", "splitting an item");
   const below = await draftField("> - a\n> \nb", "> - a\n> ".length);
-  assert.equal(below.type("⏎"), "> - a\n\nb", "an empty quoted line under an item");
+  assert.equal(below.type("⏎"), "> - a\n\n\nb", "an empty quoted line under an item");
 });
 
 // A line can be added below whatever a draft ends in. Code that no line closes takes every
@@ -506,7 +506,7 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["in an item", "- Alpha ▏bravo", enter("Enter"), "- Alpha \n- ▏bravo"],
     ["in a numbered item", "1. Alpha▏", enter("Enter"), "1. Alpha\n2. ▏"],
     ["in a done task", "- [x] Alpha▏", enter("Enter"), "- [x] Alpha\n- [ ] ▏"],
-    ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n▏"],
+    ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n\n▏"],
     ["Shift+Enter in an item", "- A▏", enter("Shift-Enter"), "- A\n- ▏"],
     ["Shift+Enter in a line", "Alpha ▏bravo.", enter("Shift-Enter"), "Alpha \n▏bravo."],
     ["among a heading's words", "# Ti▏tle", enter("Enter"), "# Ti\n▏tle"],
@@ -595,9 +595,20 @@ test("Mod+] and Mod+[ indent the selected lines and take the indent off", async 
   assert.equal(field.view.state.doc.toString(), "- a\n  - b\n  - c");
 });
 
-// Generate the line from the block the writer means. Comparing two readings of
-// the same Markdown would miss a mistake they share, and checking only the finished
-// word would miss a second bullet that flashes while typing `- *but*`.
+// How many boxes and headings the last line stands in, by what it holds. Each list's marker
+// counts once its space is typed, and a `#` too. Words alone join the quote or item above.
+// Generate this from what the writer means: comparing two readings of the same Markdown
+// would miss a mistake they share, and checking only the finished word would miss a second
+// bullet that flashes while typing `- *but*`.
+function standsIn(before, line) {
+  const [markers] = /^(?:(?:[-*+]|1[.)]) )*/.exec(line);
+  const rest = line.slice(markers.length);
+  const heading = Number(/^#{1,2} /.test(rest));
+  if (markers || heading) return markers.split(" ").length - 1 + heading;
+  // The start of a marker stands as typed, in the quote but in no item.
+  const begun = /^(?:[-*+]|\d+[.)]?)$/.test(rest);
+  return Number(before === "> a\n" || (before === "- a\n" && !begun));
+}
 test("line starts draw as typed, letter by letter", async () => {
   const drawn = ({ view: { state } }) => {
     const last = state.doc.line(state.doc.lines);
@@ -611,27 +622,23 @@ test("line starts draw as typed, letter by letter", async () => {
   for (const before of ["", "Para\n", "Para\n  ", "- a\n", "- a\n\n", "> a\n"]) {
     for (const marker of ["", ...markers]) {
       const field = await draftField(before);
-      // Until the space, the marker itself is words.
-      for (const ch of marker) {
-        const source = field.type(ch);
-        assert.equal(drawn(field), Number(ch === " "), JSON.stringify(source));
-      }
-      const start = before + marker;
-      assert.equal(field.view.state.doc.toString(), start);
+      const check = (line) => {
+        const source = field.type(line.at(-1));
+        assert.equal(source, before + line);
+        assert.equal(drawn(field), standsIn(before, line), JSON.stringify(source));
+      };
+      for (let at = 1; at <= marker.length; at++) check(marker.slice(0, at));
       const opened = field.view.state;
       const bodies = ["Para", "+1", "1.5", "#1", "*but*"];
       if (marker && !marker.startsWith("#")) bodies.push("- again", "1. x");
       for (const body of bodies) {
         field.view.state = opened;
-        let was = start;
-        for (const ch of body) {
-          const source = field.type(ch);
-          assert.equal(source, was + ch);
-          assert.equal(drawn(field), Number(Boolean(marker)), JSON.stringify(source));
+        for (let at = 1; at <= body.length; at++) {
+          const line = marker + body.slice(0, at);
+          check(line);
           const typed = field.view.state;
-          assert.equal(field.type("⌫"), was, JSON.stringify(source));
+          assert.equal(field.type("⌫"), before + line.slice(0, -1));
           field.view.state = typed;
-          was = source;
         }
       }
     }
@@ -643,11 +650,11 @@ test("line starts draw as typed, letter by letter", async () => {
     ["1. ", "1. \n2. "],
     ["- [x] ", "- [x] \n- [ ] "],
   ]) {
-    const source = `Prose\n${marker}Start\n- `;
+    const source = `Prose\n\n${marker}Start\n- `;
     const field = await draftField(source, source.indexOf("Start"));
     const after = field.type("⏎");
     const { state } = field.view;
-    assert.equal(after, `Prose\n${split}Start\n- `);
+    assert.equal(after, `Prose\n\n${split}Start\n- `);
     assert.equal(state.selection.main.head, after.indexOf("Start"));
     assert.equal(
       previewInfo(state).boxes.filter((box) => box.cls.includes("lf-md-listed")).length,
@@ -657,7 +664,7 @@ test("line starts draw as typed, letter by letter", async () => {
   }
   const carried = await draftField("- a");
   assert.equal(carried.type("⏎- again"), "- a\n- - again");
-  assert.equal(drawn(carried), 1);
+  assert.equal(drawn(carried), 2);
   // An item pasted into an item stays its list's.
   assert.equal(
     (await draftField("- first\n  Next", 7, true)).paste("one\n- two"),
@@ -665,14 +672,73 @@ test("line starts draw as typed, letter by letter", async () => {
   );
 });
 
-test("a field shows the spaces its lines start with", async () => {
+// Markdown reads a `-` under a line of words as a heading's underline, with its space or
+// without.
+test("a marker typed under a line of words restyles that line only once it's finished", async () => {
+  const heading = ({ view: { state } }) =>
+    /lf-md-heading/.test(previewInfo(state).lines.get(0) ?? "");
+  for (const after of ["", "\nMore"]) {
+    const draft = `Notes\n${after}`;
+    const item = await draftField(draft, "Notes\n".length);
+    for (const ch of "- milk") {
+      const source = item.type(ch);
+      assert.ok(!heading(item), JSON.stringify(source));
+    }
+    for (const [line, finished] of [
+      ["--", false],
+      ["---", true],
+      ["==", false],
+      ["===", true],
+    ]) {
+      const field = await draftField(draft, "Notes\n".length);
+      const source = field.type(line);
+      assert.equal(heading(field), finished, JSON.stringify(source));
+      // Left unfinished, the line reads as it will be sent.
+      field.view.dispatch({ selection: { anchor: 0 } });
+      assert.ok(heading(field), JSON.stringify(source));
+    }
+  }
+});
+
+test("a field hides the spaces its lines start with, but while the caret is among them", async () => {
   const hidden = ({ view: { state } }) =>
     previewInfo(state).ranges.filter(({ replace }) => replace).length;
   const field = await draftField("if x:\n");
-  assert.equal(field.type("   go"), "if x:\n   go");
+  assert.equal(field.type("   "), "if x:\n   ");
   assert.equal(hidden(field), 0);
-  // In a list item they place the line under its words.
-  assert.equal(hidden(await draftField("- item\n  more")), 1);
+  assert.equal(field.type("go"), "if x:\n   go");
+  assert.equal(hidden(field), 1);
+  // In a list item they place the line under its words, and never show.
+  assert.equal(hidden(await draftField("- item\n  more", "- item\n ".length)), 1);
+});
+
+test("an underlined heading and indented code draw as GitHub reads them", async () => {
+  const draft = "Two\nlines\n===\n\n    one\n      two\n\nEnd";
+  const field = await draftField(draft);
+  const { lines, ranges } = previewInfo(field.view.state);
+  const classes = draft.split("\n").map((_, n) => {
+    const { from } = field.view.state.doc.line(n + 1);
+    return lines.get(from) ?? "";
+  });
+  assert.deepEqual(
+    classes.map((cls) => /lf-md-(?:h1|code-block)/.exec(cls)?.[0]),
+    [
+      ...["lf-md-h1", "lf-md-h1", undefined, undefined],
+      ...["lf-md-code-block", "lf-md-code-block", undefined, undefined],
+    ],
+  );
+  const hidden = ranges.filter(({ replace }) => replace);
+  assert.deepEqual(
+    hidden.map(({ from, to }) => draft.slice(from, to)),
+    ["===", "    ", "    "],
+  );
+  // The spaces that make a line code show while the caret is in the block.
+  field.view.dispatch({ selection: { anchor: draft.indexOf("one") } });
+  const shown = previewInfo(field.view.state).ranges.filter(({ replace }) => replace);
+  assert.deepEqual(
+    shown.map(({ from, to }) => draft.slice(from, to)),
+    ["==="],
+  );
 });
 
 // The rules every key keeps, over drafts built from every Markdown block:
@@ -741,11 +807,12 @@ function inPlainBox(source, { from, to, empty }, key) {
   };
 }
 
-// A line that holds only markers, and what Return may leave of one, or write after its
-// line break: quote marks, bullets or numbers, and an item's indent.
-const BARE = /^[ \t]*(?:(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+))+(?:\[[ xX]\][ \t]+)?$/;
-const BEGINS = /^ *(?:(?:>|[-+*]|\d{1,9}[.)]) +)*(?:\[ \] )?$/;
-const BEGINNING = /^(?:[ \t]|>|[-+*]|\d{1,9}[.)])/;
+// A line that holds only markers or an indent, and what Return may leave of one, or write
+// after its line break: an empty line, quote marks, bullets or numbers, and an item's indent.
+const BARE =
+  /^(?:[ \t]+|[ \t]*(?:(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+))+(?:\[[ xX]\][ \t]+)?)$/;
+const BEGINS = /^(?:[> ]*\n)? *(?:(?:>|[-+*]|\d{1,9}[.)]) +)*(?:\[ \] )?$/;
+const BEGINNING = /^(?:[ \t]|>|[-+*]|\d{1,9}[.)])/m;
 
 /** Press `key` in `field` and hold the step to the rules above. */
 function checkStep(field, key, label, fail) {
@@ -778,14 +845,18 @@ function checkStep(field, key, label, fail) {
       return;
   }
 
+  // A line under a quote's or an item's words goes on with them, with no marker of its own.
+  const block = was
+    .slice(0, line.to)
+    .split(/\n[ \t]*\n/)
+    .at(-1);
   const plain = inPlainBox(was, main, key);
   const { head } = after.selection.main;
   const wrote = now.slice(plain.caret, head);
   const rest = now.slice(0, plain.caret) + now.slice(head);
   if (
     rest === plain.text &&
-    (!wrote ||
-      (key.endsWith("Enter") && BEGINS.test(wrote) && BEGINNING.test(line.text)))
+    (!wrote || (key.endsWith("Enter") && BEGINS.test(wrote) && BEGINNING.test(block)))
   )
     return;
   fail("record", `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`);
@@ -936,10 +1007,11 @@ test("a list's inset shows only with its bullet or number", async () => {
     }
   }
   // Typed below an item, a line indented to go on with it stands in its inset, and a
-  // nested item's as typed from its marker's start until the marker's space.
+  // nested item's as typed from its marker's start until the marker's space. Words with no
+  // indent go on with the item too, as they do on GitHub.
   const field = await draftField("- milk\n");
   for (const [ch, items] of /** @type {const} */ ([
-    [" ", 0],
+    [" ", 1],
     [" ", 1],
     ["-", 0],
     [" ", 2],

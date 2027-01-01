@@ -1874,7 +1874,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      focus ring needs nothing here: --lf-focus-ring is Highlight in a forced palette
      (base.css). */
   @media (forced-colors: active) {
-    .lf-dot {
+    :is(.lf-dot, .lf-at-work-bar, .lf-question-bar, .lf-change-bar) {
       background: CanvasText;
     }
     .lf-binding-sequence > kbd[data-lf-sequence-step-state="pressed"] {

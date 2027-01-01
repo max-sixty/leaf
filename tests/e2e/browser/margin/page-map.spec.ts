@@ -237,7 +237,13 @@ test("a question wears a green bar at every width, beside its ring, until it is 
     expect(bar.right).toBeLessThan(question.left);
     expect(bar.top).toBeCloseTo(question.top, 0);
     expect(bar.bottom).toBeCloseTo(question.bottom, 0);
+    for (const id of questions) await expect(rowFor(page, id)).toHaveCount(0);
   }
+
+  // The bar is the question's only mark, so a forced palette still draws it.
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(bars.first()).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await page.emulateMedia({ forcedColors: "none" });
 
   const green = await bars
     .first()

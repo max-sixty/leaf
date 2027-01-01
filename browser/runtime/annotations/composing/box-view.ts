@@ -63,7 +63,7 @@ import { elementById } from "../../readings/passages.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { leaveCommand } from "../../records/dialog-opening.js";
-import { optionsPress, optionsRow } from "../../records/field-options.js";
+import { OpenMethod, optionsPress, optionsRow } from "../../records/field-options.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { anchorLabelWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -173,7 +173,7 @@ const BoxMessage = UiSchema.TaggedEnum({
   Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
   UndidStroke: {},
   RemovedDrawing: {},
-  PressedTrigger: { method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]) },
+  PressedTrigger: { method: OpenMethod },
   ClosedOptions: {},
   LeftOptions: { byFocus: Schema.Boolean },
   PressedSuggest: {},
@@ -458,6 +458,7 @@ const field = (
         label: OPTIONS_LABEL,
         open: offer.open !== null,
         hidden: !offer.stands,
+        withWords: false,
         onPress: (method) => BoxMessage.PressedTrigger({ method }),
       }),
     },
@@ -544,7 +545,7 @@ export const AnchoredCommentBox = Html.component({
           open: offer.open?.method ?? null,
           // Clear of the words above it.
           side: under ? "bottom" : "top",
-          align: "end",
+          withWords: false,
           floating,
           onClose: () => BoxMessage.ClosedOptions(),
           onLeave: (byFocus) => BoxMessage.LeftOptions({ byFocus }),

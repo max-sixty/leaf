@@ -198,7 +198,7 @@ export type RailOrder = Readonly<Record<string, RailSlot>>;
 export type FleetSession = DataFleetSessions["sessions"][number];
 
 /** Each harness Fleet starts, lists and messages sessions of, by its name. */
-const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
+export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",

@@ -11,8 +11,10 @@ import { Html, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { Draft, Focus, WidgetField } from "/runtime/leaf.js";
 import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
+import { HARNESS_NAMES } from "./model.js";
 
-const Harness = Schema.Literals(["claude-code", "codex", "antigravity"]);
+/** The harnesses Fleet starts sessions in. */
+export const Harness = Schema.Literals(["claude-code", "codex", "antigravity"]);
 /** What the user chose for a launch: nothing where the words decide. */
 export const LaunchChoice = Schema.Struct({
   harness: Schema.optionalKey(Harness),
@@ -21,14 +23,7 @@ export const LaunchChoice = Schema.Struct({
 export type LaunchChoice = typeof LaunchChoice.Type;
 const readChoice = Schema.decodeUnknownOption(LaunchChoice);
 
-const HARNESSES: readonly {
-  readonly id: typeof Harness.Type;
-  readonly name: string;
-}[] = [
-  { id: "claude-code", name: "Claude Code" },
-  { id: "codex", name: "Codex" },
-  { id: "antigravity", name: "Antigravity" },
-];
+const HARNESSES = Harness.literals.map((id) => ({ id, name: HARNESS_NAMES[id] }));
 
 const Props = Schema.Struct({
   widget: Schema.String,
@@ -46,9 +41,9 @@ const choiceIn = (draft: { readonly payload?: unknown } | null): LaunchChoice =>
   Option.getOrElse(readChoice(draft?.payload), () => ({}));
 
 const Message = UiSchema.TaggedEnum({
-  Chose: { choice: LaunchChoice },
-  PickedModel: { model: Schema.String },
+  Chose: { choice: LaunchChoice, last: Schema.Boolean },
   Pointed: { pointed: Schema.Boolean },
+  Finished: {},
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
 });
 const Events = UiSchema.TaggedEnum({
@@ -56,6 +51,9 @@ const Events = UiSchema.TaggedEnum({
 });
 
 const BoxRef = Html.ref("Fleet.launchBox", "div");
+// Which also closes the options, since it takes the user out of them.
+const toWords = () =>
+  Focus.make({ ref: BoxRef, selector: "leaf-text", cause: "return" });
 
 export const LaunchBox = Html.component({
   name: "FleetLaunchBox",
@@ -74,28 +72,18 @@ export const LaunchBox = Html.component({
 }).make({
   init: () => ({ pointed: false }),
   update: {
-    Chose: ($, { choice }) =>
-      $.run(
+    Chose: ($, { choice, last }) => {
+      const chose = $.run(
         Draft.set(launchDraft($.props.widget), {
           text: $.reads.draft?.text ?? "",
           payload: choice,
         }),
-      ),
-    PickedModel: ($, { model }) => {
-      const { harness } = choiceIn($.reads.draft);
-      const picked = $.run(
-        Draft.set(launchDraft($.props.widget), {
-          text: $.reads.draft?.text ?? "",
-          payload: { ...(harness && { harness }), ...(model && { model }) },
-        }),
       );
-      return $.model.pointed
-        ? picked.run(
-            Focus.make({ ref: BoxRef, selector: "leaf-text", cause: "return" }),
-          )
-        : picked;
+      return last ? chose.run(toWords()) : chose;
     },
     Pointed: ($, { pointed }) => $.evolve({ pointed }),
+    // Return, which picks nothing itself: an arrow has picked already.
+    Finished: ($) => $.run(toWords()),
     Sent: ($, { text, attempt }) =>
       attempt
         ? $.emit(
@@ -103,13 +91,13 @@ export const LaunchBox = Html.component({
           )
         : $.model,
   },
-  view: (h) => {
+  view: (h, { pointed }) => {
     const { widget, usual, models } = h.props;
     const choice = choiceIn(h.reads.draft);
     const harness = choice.harness ?? usual;
     const offered = models[harness] ?? [];
     const chosen = [
-      choice.harness && HARNESSES.find(({ id }) => id === harness)!.name,
+      harness !== usual && HARNESS_NAMES[harness],
       choice.model &&
         (offered.find(({ id }) => id === choice.model)?.name ?? choice.model),
     ].filter(Boolean);
@@ -138,19 +126,40 @@ export const LaunchBox = Html.component({
               checked: ({ id }) => id === harness,
               // A model belongs to its harness, so another one starts on its usual model.
               onPick: ({ id }) =>
-                Message.Chose({ choice: id === usual ? {} : { harness: id } }),
-              root: (group) => group.on("mousedown", () => undefined, keepsFocus),
+                Message.Chose({
+                  choice: id === usual ? {} : { harness: id },
+                  last: false,
+                }),
+              root: (group) =>
+                group
+                  .on("mousedown", () => undefined, keepsFocus)
+                  .on("keydown", ({ key }) =>
+                    key === "Enter" ? Message.Finished() : undefined,
+                  ),
               render: (button, { name }) => button.children(name),
             }),
             offered.length
               ? h.select
                   .key(`model:${harness}`)
-                  .attrs(offerAttributes("select"))
+                  .attrs(offerAttributes("select", "lf-fleet-launch-model"))
                   .attr("aria-label", "Model")
                   .value(choice.model ?? "")
                   .on("pointerdown", () => Message.Pointed({ pointed: true }))
-                  .on("keydown", () => Message.Pointed({ pointed: false }))
-                  .on("change", ({ value }) => Message.PickedModel({ model: value }))
+                  .on("keydown", ({ key }) =>
+                    key === "Enter"
+                      ? Message.Finished()
+                      : Message.Pointed({ pointed: false }),
+                  )
+                  .on("change", ({ value }) =>
+                    Message.Chose({
+                      choice: value
+                        ? { harness, model: value }
+                        : harness === usual
+                          ? {}
+                          : { harness },
+                      last: pointed,
+                    }),
+                  )
                   .children(
                     h.option.attr("value", "").children("Usual model"),
                     offered.map(({ id, name }) =>

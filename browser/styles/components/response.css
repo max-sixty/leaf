@@ -222,7 +222,7 @@ leaf-composition-field,
 }
 /* And for the ⋯ beside it (records/field-options.ts). */
 .lf-compose-field:where(
-    :has(> .lf-response-trigger[data-lf-with-words]),
+    :has(> .lf-response-trigger[data-lf-with-words], > leaf-text > .lf-field-chosen),
     :not([data-lf-words]):has(> .lf-response-trigger:not([hidden]))
   )
   > leaf-text {
@@ -344,17 +344,19 @@ leaf-composition-field,
    one action further in. Where its choices go in place of words, a draft's first word
    takes it away and gives its room back to the words, so nothing moves under the caret.
    Where they go along with the words (`data-lf-with-words`) it stays, and where a corner
-   reads the words, gives way as Send does once they reach it. */
+   reads the words, gives way once they reach it, leaving the press there to them, and
+   comes back with Send as the pointer comes to the corner. */
 .lf-compose-field > .lf-response-trigger {
   inset-inline-end: var(--lf-compose-corner);
 }
 .lf-compose-field[data-lf-words] > .lf-response-trigger:not([data-lf-with-words]) {
   display: none;
 }
-.lf-compose-field
+.lf-compose-field:not([data-lf-send-pointed])
   > leaf-text:state(key-corner-taken)
   ~ .lf-response-trigger:not(:hover, :focus-visible, [aria-expanded="true"]) {
   opacity: 0;
+  pointer-events: none;
 }
 /* What the user chose there stands on the words' last row, short of Send, as quiet as
    the hint. */
@@ -364,6 +366,7 @@ leaf-composition-field,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border-radius: var(--lf-r-s);
   color: var(--lf-muted);
   font: var(--lf-font-small);
   line-height: inherit;
@@ -914,10 +917,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-response-options .lf-response-action {
   min-height: var(--lf-control-height);
 }
-/* A control with a face of its own lifts off the page as each choice does
-   (controls.css, `.lf-response-face`). */
-.lf-response-options > :is(.lf-radio-group, select) {
-  filter: drop-shadow(var(--lf-raise-1));
+/* Settings that go along with the words share one surface (controls.css, `.lf-popover`) as
+   wide as the field, where the page would otherwise show between them. */
+.lf-response-options.lf-popover {
+  inline-size: var(--anchor-width);
 }
 .lf-response-options .lf-react.lf-response-action {
   flex: 1 1 max(30px, var(--lf-target-min));

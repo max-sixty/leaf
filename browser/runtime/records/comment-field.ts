@@ -77,7 +77,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized, counted } from "../lib/text-format.js";
-import { contents, keepsFocus, registered } from "../lib/effect-helpers.js";
+import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../shared/tooltip.js";
 import { closestAcross } from "../shared/shadow-tree.js";
@@ -1712,51 +1712,52 @@ export const WidgetField = Html.component({
     const draft = widgetDraft(widget, verb, unit);
     const words = h.id("words");
     const row = h.id("options");
-    const offers = h.slots.options != null;
-    const opens = { id: row, label: "Options", open: opened !== null };
+    const open = opened !== null;
+    const opens = { id: row, label: "Options", open, withWords: true };
     const onPress = (method: OpenMethod) =>
       WidgetFieldMessage.PressedOptions({ method });
-    return contents(h, [
-      CommentField(h, {
-        key: draft,
-        props: {
-          ...props,
-          draft,
-          content: "text",
-          ring: framed ? "box" : "surface",
-          shelf: "under",
-          ...(offers && { marks: { id: words, "data-final-focus": row } }),
-        },
-        onEmit: (event) =>
-          event._tag === "Edited"
-            ? WidgetFieldMessage.Edited({ value: event.value })
-            : event._tag === "RequestedSend"
-              ? WidgetFieldMessage.RequestedSend({ text: event.text })
-              : undefined,
-        slots: {
-          trailing:
-            offers && !chosen
-              ? optionsPress(h, { ...opens, withWords: true, onPress })
-              : null,
-          foot: offers && chosen ? chosenPress(h, { ...opens, chosen, onPress }) : null,
-        },
-      }),
-      offers
-        ? optionsRow(
-            h,
-            {
-              ...opens,
-              open: opened,
-              field: words,
-              side: "bottom",
-              align: "start",
-              focuses: opened === "keyboard",
-              onClose: () => WidgetFieldMessage.ClosedOptions(),
-              onLeave: () => WidgetFieldMessage.ClosedOptions(),
-            },
-            (row) => row.children(h.slots.options),
-          )
-        : null,
-    ]);
+    const closes = () => WidgetFieldMessage.ClosedOptions();
+    const options = h.slots.options;
+    return CommentField(h, {
+      key: draft,
+      props: {
+        ...props,
+        draft,
+        content: "text",
+        ring: framed ? "box" : "surface",
+        shelf: "under",
+        ...(options && { marks: { id: words, "data-final-focus": row } }),
+      },
+      onEmit: (event) =>
+        event._tag === "Edited"
+          ? WidgetFieldMessage.Edited({ value: event.value })
+          : event._tag === "RequestedSend"
+            ? WidgetFieldMessage.RequestedSend({ text: event.text })
+            : undefined,
+      slots: options
+        ? {
+            // The ⋯ stands for as long as the row does, so a choice made there changes
+            // nothing in the field under the user's aim.
+            trailing: [
+              open || !chosen ? optionsPress(h, { ...opens, onPress }) : null,
+              optionsRow(
+                h,
+                {
+                  ...opens,
+                  open: opened,
+                  field: words,
+                  side: "bottom",
+                  focuses: opened === "keyboard",
+                  onClose: closes,
+                  onLeave: closes,
+                },
+                (row) => row.children(options),
+              ),
+            ],
+            foot:
+              open || !chosen ? null : chosenPress(h, { ...opens, chosen, onPress }),
+          }
+        : {},
+    });
   },
 });

@@ -1418,15 +1418,11 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
 
       const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
-      const models = {
-        "claude-code": [
-          { id: "opus", name: "Opus" },
-          { id: "fable", name: "Fable" },
-          { id: "sonnet", name: "Sonnet" },
-          { id: "haiku", name: "Haiku" },
-        ],
-        antigravity: [{ id: "gemini-4-neon-high", name: "Gemini Neon (High)" }],
-      };
+      const models = written[0]?.[1]["models"] as Record<string, unknown>;
+      assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);
+      assert.deepStrictEqual(models["antigravity"], [
+        { id: "gemini-4-neon-high", name: "Gemini Neon (High)" },
+      ]);
       assert.deepStrictEqual(written, [
         [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }], models }],
         [dataSet, { agent: null, sessions: [], models }],

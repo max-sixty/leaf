@@ -216,7 +216,7 @@ import {
   waitingTitle,
 } from "./model.js";
 import { GlideRows } from "./glide.js";
-import { LaunchBox, LaunchChoice } from "./launch-box.js";
+import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
 import { ChatNews } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
@@ -278,7 +278,6 @@ const GoalSchema = Schema.Struct({
   says: Schema.String,
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
-const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
 // A request of Fleet's agent about one page or session, made from a press.
 const RequestSpec = Schema.Union([
   Schema.Struct({
@@ -288,7 +287,7 @@ const RequestSpec = Schema.Union([
   Schema.Struct({
     verb: Schema.Literal("ask"),
     detail: Schema.Struct({
-      harness: HarnessSchema,
+      harness: Harness,
       session: Schema.String,
       name: Schema.String,
     }),
@@ -433,7 +432,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   TogglePark: { key: Schema.String },
   EndSession: { key: Schema.String },
   ClosePage: { pageKey: Schema.String },
-  AskForPage: { harness: HarnessSchema, session: Schema.String, name: Schema.String },
+  AskForPage: { harness: Harness, session: Schema.String, name: Schema.String },
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
   ToggleSweep: {},
   StepSweep: { delta: Schema.Number },

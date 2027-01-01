@@ -450,33 +450,38 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await page.getByRole("button", { name: "New session" }).click();
   await writeField(prompt, PROMPT);
 
-  // By pointer the caret stays in the words, and a pick moves no harness.
+  // By pointer the caret stays in the words, and a pick moves nothing under it.
   await options.click();
   await expect(harness("Claude Code")).toBeChecked();
-  await expect(prompt).toBeFocused();
-  const before = await harness("Antigravity").boundingBox();
+  const places = async () => [await field(), await harness("Codex").boundingBox()];
+  const field = async () => (await prompt.boundingBox())!;
+  const before = await places();
   await harness("Antigravity").click();
-  await expect(chosen("Antigravity")).toBeVisible();
-  await expect(options).toHaveCount(0);
-  expect(await harness("Antigravity").boundingBox()).toEqual(before);
+  await expect(harness("Antigravity")).toBeChecked();
+  expect(await places()).toEqual(before);
   await expect(prompt).toBeFocused();
 
-  // Writing on puts the row away, and the words never run under the choice.
+  // Escape puts the row away before the box, and so does writing on.
+  await page.keyboard.press("Escape");
+  await expect(harness("Codex")).toBeHidden();
+  await expect(chosen("Antigravity")).toBeVisible();
+  await chosen("Antigravity").click();
+  await expect(harness("Antigravity")).toBeChecked();
   await page.keyboard.type(" once");
   await expect(harness("Codex")).toBeHidden();
   await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
-  const line = (await prompt.boundingBox())!.height;
-  const choice = async () => (await chosen("Antigravity").boundingBox())!;
-  const beside = await choice();
-  await page.keyboard.type(" and then ".repeat(4).trimEnd());
-  await expect
-    .poll(async () => (await prompt.boundingBox())!.height)
-    .toBeGreaterThan(line);
-  expect((await choice()).y).toBeGreaterThanOrEqual(beside.y + beside.height);
-  await writeField(prompt, PROMPT);
-  await expect.poll(async () => (await prompt.boundingBox())!.height).toBe(line);
 
-  // By key the row takes focus, and Escape closes it before the box.
+  // The words never run under the choice, which takes a row of its own instead.
+  const line = (await field()).height;
+  const beside = (await chosen("Antigravity").boundingBox())!;
+  await page.keyboard.type(" and then".repeat(4));
+  await expect.poll(async () => (await field()).height).toBeGreaterThan(line);
+  const below = (await chosen("Antigravity").boundingBox())!;
+  expect(below.y).toBeGreaterThanOrEqual(beside.y + beside.height);
+  await writeField(prompt, PROMPT);
+  await expect.poll(async () => (await field()).height).toBe(line);
+
+  // By key the row takes focus, and Return, as Escape, goes back to the words.
   await page.keyboard.press("Tab");
   await expect(chosen("Antigravity")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -484,10 +489,10 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await page.keyboard.press("Tab");
   await expect(models).toBeFocused();
   await models.selectOption("Gemini Neon (Low)");
-  await expect(chosen("Antigravity · Gemini Neon (Low)")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
   await expect(models).toBeHidden();
   await expect(prompt).toBeFocused();
+  await expect(chosen("Antigravity · Gemini Neon (Low)")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 

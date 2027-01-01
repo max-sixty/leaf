@@ -4,12 +4,14 @@
    box offers Suggest and the reactions there (annotations/composing/box-view.ts), and a
    widget's field what its package draws (comment-field.ts, `WidgetField`).
 
-   Opening the row never changes the field's size or place. Escape from anywhere closes it
-   and puts the user in the field. A press outside it, and focus leaving it, ask the owner
-   to close it. The owner holds whether it stands open, since what closes it besides
-   follows from what its choices do: a reaction goes in place of words, so the comment box
-   offers its row only while the field is empty, and a choice that goes along with the words
-   can still be made after them. */
+   The choices go in place of the words, as a reaction does, or along with them
+   (`withWords`), as the harness a new session starts in does. The first kind are presses
+   on the page, each with its own face. The others are settings, which share one surface as
+   wide as the field, so picking one moves none. The ⋯ goes at the first word, or stays.
+
+   Escape from anywhere closes the row and puts the user in the field. A press outside it,
+   and focus leaving it, ask the owner to close it. The owner holds whether it stands
+   open. */
 import { Html, Popover, Schema, type View } from "/vendor/effect-ui.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
@@ -22,31 +24,45 @@ export const OpenMethod = Schema.Literals(["keyboard", "mouse", "touch", "pen"])
 export type OpenMethod = typeof OpenMethod.Type;
 
 /** How the press that `pointerType` names, as a click gives it, was made. */
-export const methodOf = (pointerType: string): OpenMethod =>
+const methodOf = (pointerType: string): OpenMethod =>
   pointerType === ""
     ? "keyboard"
     : pointerType === "touch" || pointerType === "pen"
       ? pointerType
       : "mouse";
 
-/** The ⋯ that opens the row `id`, in the field's `trailing` slot. */
+type Press = {
+  /** The id of the row it opens. */
+  readonly id: string;
+  readonly label: string;
+  readonly open: boolean;
+};
+// What opens the row, whichever face it wears. It names the row, so the kit takes a press
+// on it as its trigger's, and leaves the caret where it is.
+const opens = <Msg>(
+  press: ReturnType<Html.H<Msg>["button"]["attrs"]>,
+  { id, open }: Press,
+  onPress: (method: OpenMethod) => Msg,
+) =>
+  press
+    .attr("aria-controls", id)
+    .attr("aria-expanded", open ? "true" : "false")
+    .on("mousedown", () => undefined, keepsFocus)
+    .on("click", ({ pointerType }) => onPress(methodOf(pointerType)), {
+      preventDefault: "always",
+    });
+
+/** The ⋯ that opens the row, in the field's `trailing` slot. */
 export const optionsPress = <Msg>(
   h: Html.H<Msg>,
   {
-    id,
-    label,
-    open,
     hidden = false,
-    withWords = false,
+    withWords,
     onPress,
-  }: {
-    readonly id: string;
-    readonly label: string;
-    readonly open: boolean;
+    ...press
+  }: Press & {
     readonly hidden?: boolean;
-    /** Whether its choices go along with the words, so that it stays beside them, or in
-     *  their place, so that the first word takes it away (response.css). */
-    readonly withWords?: boolean;
+    readonly withWords: boolean;
     readonly onPress: (method: OpenMethod) => Msg;
   },
 ) =>
@@ -54,49 +70,34 @@ export const optionsPress = <Msg>(
     h,
     "symbol",
     "lf-response-trigger",
-    label,
+    press.label,
     { key: "trigger", action: "more" },
-    (press) =>
-      press
+    (button) =>
+      opens(button, press, onPress)
         .attr("data-lf-disc", "")
-        // The kit takes a press on it as its trigger's, by the row it names.
-        .attr("aria-controls", id)
-        .attr("aria-expanded", open ? "true" : "false")
         .attr("hidden", hidden ? "" : undefined)
-        .attr("data-lf-with-words", withWords ? "" : undefined)
-        .on("mousedown", () => undefined, keepsFocus)
-        .on("click", ({ pointerType }) => onPress(methodOf(pointerType)), {
-          preventDefault: "always",
-        }),
+        .attr("data-lf-with-words", withWords ? "" : undefined),
   );
 
-/** What the user chose in the row `id`, named in the field's slot `foot` in place of the ⋯,
- *  which it opens the row as. */
+/** What the user chose in the row, named in the field's slot `foot` in place of the ⋯. */
 export const chosenPress = <Msg>(
   h: Html.H<Msg>,
   {
-    id,
-    label,
-    open,
     chosen,
     onPress,
-  }: {
-    readonly id: string;
-    readonly label: string;
-    readonly open: boolean;
+    ...press
+  }: Press & {
     readonly chosen: string;
     readonly onPress: (method: OpenMethod) => Msg;
   },
 ) =>
-  h.button
-    .key("chosen")
-    .attrs(buttonAttributes("inline", "lf-field-chosen"))
+  opens(
+    h.button.key("chosen").attrs(buttonAttributes("inline", "lf-field-chosen")),
+    press,
+    onPress,
+  )
     .attr("slot", "foot")
-    .attr("aria-label", `${label}: ${chosen}`)
-    .attr("aria-controls", id)
-    .attr("aria-expanded", open ? "true" : "false")
-    .on("mousedown", () => undefined, keepsFocus)
-    .on("click", ({ pointerType }) => onPress(methodOf(pointerType)))
+    .attr("aria-label", `${press.label}: ${chosen}`)
     .children(chosen);
 
 /** The row `id`, which `draw` fills with its choices, over or under the field whose
@@ -109,7 +110,7 @@ export const optionsRow = <Msg, R>(
     label,
     open,
     side,
-    align,
+    withWords,
     floating = false,
     focuses = true,
     onClose,
@@ -121,9 +122,7 @@ export const optionsRow = <Msg, R>(
     /** How the user opened it, or null while it is closed. */
     readonly open: OpenMethod | null;
     readonly side: "top" | "bottom";
-    /** The end of the field it stands at: `"end"`, by the ⋯, or `"start"`, where a choice
-     *  that changes the width of one after it moves none before it. */
-    readonly align: "start" | "end";
+    readonly withWords: boolean;
     /** Whether it is drawn in a box that floats, whose own CSS anchor carries it. From the
      *  top layer it would be placed by script at each scroll, which reads the box where it
      *  stood before the scroll, and stay off it by a version's whole scroll. */
@@ -146,7 +145,7 @@ export const optionsRow = <Msg, R>(
       id,
       anchor: field,
       side,
-      align,
+      align: withWords ? "start" : "end",
       sideOffset: 4,
       collisionPadding: 8,
       initialFocus: focuses,
@@ -158,8 +157,10 @@ export const optionsRow = <Msg, R>(
       Settled: () => undefined,
     },
     view: (popover) =>
-      popover.portal(h.div)?.children(
-        popover.positioner(h.div.attr(KEY_SCOPE, OPTIONS)).children(
+      // A layer that carries the row's scope, so its Escape is read over a user in a modal
+      // the row stands in (dom/keyboard/key-location.ts).
+      popover.portal(h.div.attr(KEY_SCOPE, OPTIONS))?.children(
+        popover.positioner(h.div).children(
           open
             ? KeyScopeRows(h, {
                 key: "options-keys",
@@ -182,7 +183,13 @@ export const optionsRow = <Msg, R>(
               })
             : null,
           draw(
-            popover.popup(h.div.class("lf-response-options").attr("aria-label", label)),
+            popover.popup(
+              h.div
+                .class(
+                  withWords ? "lf-response-options lf-popover" : "lf-response-options",
+                )
+                .attr("aria-label", label),
+            ),
             popover,
           ),
         ),

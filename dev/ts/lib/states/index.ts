@@ -129,6 +129,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: "lf-fleet",
   }),
+  makeState("fleet-composer-options", "fleet", fleet.fleetComposerOptions, {
+    region: "lf-fleet",
+  }),
   makeState(
     "dynamic-request-preview",
     "dynamic-widgets",

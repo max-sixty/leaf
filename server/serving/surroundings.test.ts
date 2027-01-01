@@ -86,7 +86,10 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
         const rows = readObservations(pageDir, { types: ["activity", "code"] }).pipe(
           Effect.map((all) => all.map(({ ts: _, source: _source, ...row }) => row)),
         );
-        const at1 = { session: "s1", presence: "here", state: "idle", reason: null };
+        const at1 = {
+          ...{ session: "s1", presence: "here", state: "idle", reason: null },
+          turn_open: true,
+        };
         const code = {
           type: "code",
           session: "s1",

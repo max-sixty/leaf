@@ -33,6 +33,7 @@ import {
   ServedSampleReleaseResponse,
   ServedSampleResponse,
   ServedStateOrDelta,
+  ServedTraceResponse,
   ServedViewResponse,
 } from "./served-state";
 
@@ -98,6 +99,7 @@ export const ServedAnswerOrRefusal = Schema.Union([
 export const API_ENDPOINTS = {
   "GET /api/state": { response: ServedStateOrDelta },
   "GET /api/events": { response: ServedEventsResponse },
+  "GET /api/trace": { response: ServedTraceResponse },
   "GET /api/drafts": { response: ServedDraftsResponse },
   "GET /api/view": { response: ServedViewResponse },
   "GET /api/files/:name": { response: ServedFileResponse },

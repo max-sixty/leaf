@@ -278,6 +278,17 @@ page's own boxes.
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
+`panel/page-views/` owns the ways of looking at the page as a whole that About this page
+leads to.
+
+| Name | What it is | In each layer |
+|---|---|---|
+| **Time** | The view of the page's life as work between the user and the agent, along a line | “Time”; `PageTime`, `panel/page-views/time.ts` |
+| **Sitting** | A run of the user's acts, the agent's answers and time the page was on screen, with no pause of 30 minutes | “3 h in 7 sittings”; `time-history.ts` |
+| **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |
+| **Stretch on screen** | A time the page was in front of somebody, whoever it was | `on_screen`; `away` for the time between |
+| **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
+
 ## The margin and Page Map
 
 `features/annotation-inventory.ts` holds the page's annotations and contributed actions,

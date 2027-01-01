@@ -74,6 +74,7 @@ import {
   type ServedStateOrDelta,
 } from "./served-state";
 import { buildStreamResponse } from "./sse";
+import { readTrace } from "./trace";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const deliverState = (
@@ -351,6 +352,20 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         Effect.map(ctx.source.events, (events) =>
           jsonFor(API_ENDPOINTS["GET /api/events"].response, events),
         ),
+      ),
+    );
+
+    // What the page's views read of its private trace. Only the page's own server holds
+    // one, and it answers a browser with the page's key.
+    yield* router.add(
+      "GET",
+      "/api/trace",
+      PageRequest.use((ctx) =>
+        ctx.keyed && ctx.source.writable
+          ? Effect.map(readTrace(ctx.source.pageDir), (rows) =>
+              jsonFor(API_ENDPOINTS["GET /api/trace"].response, rows),
+            )
+          : notFound,
       ),
     );
 

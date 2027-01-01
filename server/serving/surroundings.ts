@@ -5,7 +5,8 @@
  * - `activity`: each move of what the page reads of its agent (`canonicalActivity`), such
  *   as a turn opening, a wait on a permission dialog and the turn's end. Where nothing of
  *   the session's is running, it adds the model of the last answer and, where the harness
- *   gave up on that turn, why (`Harnesses.lastAnswer`).
+ *   gave up on that turn, why (`Harnesses.lastAnswer`). `turn_open` says whether the
+ *   session's turn was open and not seen idle, since not every harness shows its steps.
  * - `code`: the commit and branch the session's directory was on as its server first saw
  *   a revision live, and whether files there differed from that commit. A server that
  *   starts later notes the revision it finds too, so a revision's first row is the one to
@@ -18,7 +19,9 @@
 import { Effect, Equal, FileSystem, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Harnesses } from "../agents/harnesses/index";
+import type { LiveFacts } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
+import { isTurnOpen } from "../agents/sessions";
 import { runCommandCapture } from "../platform/detached";
 import type { FileLock } from "../platform/file-lock";
 import { noteObservation } from "../records/observations";
@@ -28,6 +31,7 @@ interface Surroundings {
   readonly listing: PageListingPayload;
   readonly revision: number | null;
   readonly claim?: ResolvedClaim | null | undefined;
+  readonly live?: LiveFacts | undefined;
 }
 
 /** Where `cwd`'s checkout stands, or null outside Git. It takes none of Git's locks,
@@ -70,6 +74,7 @@ export const surroundingsNoter = Effect.fn("surroundings.noter")(function* (
   return Effect.fn("surroundings.note")(function* ({
     claim,
     listing: { activity, claim_session, session_cwd },
+    live,
     revision,
   }: Surroundings): Effect.fn.Return<
     void,
@@ -85,6 +90,7 @@ export const surroundingsNoter = Effect.fn("surroundings.noter")(function* (
       state: activity.state,
       reason: activity.reason,
       step: activity.step?.kind ?? null,
+      turn_open: isTurnOpen(claim?.session) && live?.live_turn?.state !== "idle",
     };
     if (!Equal.equals(now, noted)) {
       noted = now;

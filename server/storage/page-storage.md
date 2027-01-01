@@ -75,7 +75,10 @@ In the page directory:
   on it.
 
 - `observations.jsonl` — the page's private diagnostic trace ("Recording outcomes"). It
-  is never served and never enters page state. A browser row says which kind of control
+  never enters page state. The page's own server answers a browser holding the page's
+  key with three types of its rows, `on_screen`, `activity` and `server_exit`, and only
+  the fields a view reads (`GET /api/trace`, `serving/trace.ts`). Every other row is
+  never served, and a sample, a snapshot and leaf.page serve none. A browser row says which kind of control
   was used and when, and holds what the user typed, pasted or selected only where their
   settings set `full_trace = true`.
 

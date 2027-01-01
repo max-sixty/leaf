@@ -16,7 +16,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
+import { PAGE_ROOT, SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -41,6 +41,7 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
+import { openPageViews } from "./page-views/dialog.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -273,7 +274,7 @@ const ABOUT_SCOPE: KeyScope = {
   ],
 };
 
-const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
+const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {}, Looked: {} });
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -283,6 +284,13 @@ export const KeepPlace = keepPlace("About.place", aboutOpening);
 
 const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
   handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
+    Effect.as(Component.noop),
+  ),
+);
+
+/** Opens the page's views in this dialog's place. */
+const LookAtPage = Command.make("About.views", { args: {} }, () =>
+  handOn(readAtom, DialogRef, () => openPageViews(readAtom(aboutReturn))).pipe(
     Effect.as(Component.noop),
   ),
 );
@@ -327,6 +335,8 @@ export const AboutPage = Html.component({
   update: {
     Dismissed: ($) =>
       $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
+    Looked: ($) =>
+      $.model.closing ? $.model : $.set({ closing: true }).run(LookAtPage.make({})),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) => {
@@ -350,17 +360,22 @@ export const AboutPage = Html.component({
       dialogHead(h, "About this page", (press) =>
         press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
-      h.div
-        .class("lf-about-body")
-        .children(
-          rows.length ? factsView(h, rows) : null,
-          (failed ? h.details.attr("open", "") : h.details).children(
-            h.summary
-              .attrs(offerAttributes("summary", "lf-disclosure-marker"))
-              .children("Diagnostics"),
-            factsView(h, diagnostics),
-          ),
+      h.div.class("lf-about-body").children(
+        rows.length ? factsView(h, rows) : null,
+        (failed ? h.details.attr("open", "") : h.details).children(
+          h.summary
+            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+            .children("Diagnostics"),
+          factsView(h, diagnostics),
         ),
+        // A file holds no log for the page's views to read.
+        PAGE_ROOT === null
+          ? null
+          : h.button
+              .attrs(buttonAttributes("word"))
+              .on("click", AboutMessage.Looked())
+              .children("Time"),
+      ),
       h.div.class("lf-dialog-foot").children(
         h.button
           .attrs(buttonAttributes("word"))

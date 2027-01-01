@@ -454,6 +454,10 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
 export async function judgeWatches(page: Page): Promise<void> {
   for (const frame of page.frames()) {
     try {
+      // A frame that runs no script has no watches, and WebKit never answers a poll there.
+      const host = frame.parentFrame() && (await frame.frameElement());
+      const sandbox = (await host?.getAttribute("sandbox")) ?? "allow-scripts";
+      if (!sandbox.includes("allow-scripts")) continue;
       await judgeFrameWatches(frame);
     } catch (err) {
       if (!frame.isDetached() && !page.isClosed()) {

@@ -54,13 +54,10 @@ export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
-const NO_HISTORY: readonly never[] = Object.freeze([]);
-const NO_VERSIONS: readonly never[] = Object.freeze([]);
 // The page's history as widgets read it (`PageHistory`, /runtime/leaf.js).
 const history = selectPart((root) => ({
   phase: root.effective.phase,
-  events: root.authoritative?.browser.history ?? NO_HISTORY,
-  versions: root.authoritative?.versions ?? NO_VERSIONS,
+  events: root.authoritative?.browser.history ?? [],
 }));
 export const PageHistory = UiAtom.share(history.atom, { name: "leaf/PageHistory" });
 export const projectDocument = applicationState.projectDocument;

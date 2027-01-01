@@ -192,7 +192,7 @@ test("Filter combines disjunctive facets, search, Reset, and persists via Kept",
 test("hiding and resetting a filter keeps open <details> rows intact in the DOM", async () => {
   adoptRegistry({
     "lf-filter": { content: "markup" },
-    $modules: { "lf-filter": true },
+    $modules: { "lf-filter": "widgets/lf-filter.js" },
   });
   defineTestWidget("lf-filter", Filter);
   sessionStorage.clear();
@@ -402,9 +402,9 @@ test("mounted custom FilterShare widget (MinSize) and nested <lf-filter> beforem
     "lf-option": {},
     "lf-min-size": { content: "markup" },
     $modules: {
-      "lf-filter": true,
-      "lf-options": true,
-      "lf-min-size": true,
+      "lf-filter": "widgets/lf-filter.js",
+      "lf-options": "widgets/lf-options.js",
+      "lf-min-size": "widgets/lf-min-size.js",
     },
   });
   defineTestWidget("lf-filter", Filter);

@@ -26,9 +26,10 @@ import {
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
 import {
+  MODULES,
   type RegistryObject,
   elementDeclaration,
-  widgetModule,
+  upgraded,
 } from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
@@ -688,9 +689,9 @@ const deliveryModulePreloads = (
       if (!logical.has(next)) queue.push(next);
     }
   }
+  const modules = registry[MODULES] as Readonly<Record<string, string>>;
   for (const tag of bodyTags) {
-    const mod = widgetModule(registry, tag);
-    if (mod !== undefined) logical.add(mod);
+    if (upgraded(registry, tag)) logical.add(`/${modules[tag]}`);
   }
   let out = "";
   for (const path of logical) {

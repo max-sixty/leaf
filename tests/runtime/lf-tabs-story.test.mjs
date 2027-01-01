@@ -46,7 +46,7 @@ defineTestWidget("lf-tabs", TabsWidget);
 
 const TABS_REGISTRY = {
   $layer: { identity: "lf-tabs-story" },
-  $modules: { "lf-tabs": "/widgets/lf-tabs.js" },
+  $modules: { "lf-tabs": "widgets/lf-tabs.js" },
   "lf-tabs": {
     content: "members",
     views: { members: "lf-tab" },

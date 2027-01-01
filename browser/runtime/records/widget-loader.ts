@@ -16,14 +16,7 @@ import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js
 
 type Scope = Document | DocumentFragment | Element;
 
-const widgetModulePath = (tag: string) => {
-  const mod = registry.$modules?.[tag];
-  return typeof mod === "string"
-    ? mod.startsWith("/")
-      ? mod
-      : `/${mod}`
-    : `/widgets/${tag}.js`;
-};
+const widgetModulePath = (tag: string) => `/${registry.$modules[tag]}`;
 
 const widgetUrl = (tag: string) => {
   const path = widgetModulePath(tag);

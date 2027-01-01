@@ -3235,8 +3235,12 @@ gallery/
                 // another page does not copy its stamped history.
                 if (pageRoot)
                   void afterPresentation(() => {
-                    const { versions } = readAtom(PageHistory.atom);
-                    if (versions.some(({ version }) => version === 2))
+                    const { events } = readAtom(PageHistory.atom);
+                    if (
+                      events.some(
+                        (event) => event.kind === "version" && event.version === 2,
+                      )
+                    )
                       document.getElementById("bg-durable-embedding").hidden = false;
                   });
 

@@ -340,7 +340,10 @@ export async function movedByCaret(draft: HTMLElement) {
     field.setSelectionRange(at, at);
     const moved = movedLines(draft, { before });
     if (moved.length)
-      moves.push({ at: `${value.slice(at - 8, at)}^${value.slice(at, at + 8)}`, moved });
+      moves.push({
+        at: `${value.slice(at - 8, at)}^${value.slice(at, at + 8)}`,
+        moved,
+      });
   }
   return moves;
 }

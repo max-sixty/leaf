@@ -969,7 +969,8 @@ export const livePreview = StateField.define<Drawn>({
     const button = tr.effects.find((effect) => effect.is(press));
     const pressed = button?.value ?? drawn.pressed;
     const still = tr.state.field(reading) === tr.startState.field(reading);
-    if (still && pressed) return pressed === drawn.pressed ? drawn : { ...drawn, pressed };
+    if (still && pressed)
+      return pressed === drawn.pressed ? drawn : { ...drawn, pressed };
     if (
       still &&
       !button &&
@@ -999,7 +1000,12 @@ export const livePreview = StateField.define<Drawn>({
 // The far end of the hidden syntax that stands at `pos` on one side: after it, what
 // closes the words before it (`hide`), and before it, what opens the words that follow
 // (`hideOpening`). `pos` where there is none.
-const past = (state: EditorState, pos: number, syntax: Decoration, forward: boolean) => {
+const past = (
+  state: EditorState,
+  pos: number,
+  syntax: Decoration,
+  forward: boolean,
+) => {
   const { decorations } = state.field(livePreview);
   let at = pos;
   for (let found = true; found;) {

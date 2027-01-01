@@ -1,0 +1,45 @@
+@font-face { font-family: "Label Sans"; src: url("/page/fonts/LiberationSans-Regular.ttf"); }
+@font-face { font-family: "Label Sans"; src: url("/page/fonts/LiberationSans-Bold.ttf"); font-weight: 700; }
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f3f5f5, #161c20);
+  --lf-ink: light-dark(#1b262c, #e3e9eb);
+  --lf-accent: light-dark(#1f5f7a, #7fc0da);
+  --lf-sans: "Label Sans", Arial, sans-serif;
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 var(--lf-sans); }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 1.25rem 0 .3rem; }
+.intro { margin: 0 0 1rem; }
+section h2 { font-size: 1.2rem; margin: 2.5rem 0 .4rem; }
+section li { margin-block: .5rem; }
+a { color: var(--lf-accent); }
+table { border-collapse: collapse; font-size: .9rem; min-width: 34rem; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .6rem; border-bottom: 1px solid var(--lf-rule); }
+
+/* 53.98 mm is the short edge of a bank card, so card / 53.98 is this screen's CSS px per mm. */
+#biscuit {
+  --mm: calc(var(--lf-playground-field-card, 204) / 53.98 * 1px);
+  --pt: calc(var(--mm) * 0.352778);
+}
+main.layout-column { padding-top: .5rem; }
+#screen-match { display: flex; inline-size: 100%; max-inline-size: none; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
+#screen-match > span:first-child { flex: 0 1 21rem; }
+#screen-match input { flex: 0 1 18rem; min-inline-size: 0; margin: 0; }
+.ruler {
+  flex: none; box-sizing: border-box; inline-size: calc(var(--mm) * 53.98); max-inline-size: none;
+  padding: .2rem 0; text-align: center; font-size: .75rem; white-space: nowrap;
+  color: var(--lf-paper); background: var(--lf-accent);
+}
+#notes { inline-size: 100%; box-sizing: border-box; font: inherit; }
+
+.wall { padding: 1.25rem .75rem; background: #54666b; max-block-size: none; overflow-x: auto; }
+.plate {
+  box-sizing: border-box; inline-size: calc(var(--mm) * var(--lf-playground-field-width, 160));
+  padding: calc(var(--mm) * 10); margin: 0 auto;
+  color-scheme: light; color: #16191a; background: #fdfcf8;
+  box-shadow: 0 1px 2px #0006, 0 4px 10px #0003;
+  font-family: "Label Sans", Arial, sans-serif;
+}
+.plate h2 { margin: 0 0 calc(var(--mm) * 4); font-size: calc(var(--pt) * var(--lf-playground-field-heading, 32)); line-height: 1.1; font-weight: 700; }
+.plate .body { margin: 0; max-inline-size: none; font-size: calc(var(--pt) * var(--lf-playground-field-text, 20)); line-height: 1.38; }
+.plate .detail { margin: calc(var(--mm) * 5) 0 0; max-inline-size: none; font-size: calc(var(--pt) * var(--lf-playground-field-detail, 14)); line-height: 1.35; color: #41484a; }

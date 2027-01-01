@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sourdough, scaled</title>
+<meta name="description" content="Set loaves, weight, hydration and starter, and read off the grams.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/recipe.js"></script>
+</head>
+<body>
+<main>
+  <h1>Sourdough, scaled</h1>
+  <lf-playground id="sourdough" label="Which recipe should I plan the day around?">
+    <form id="recipe-form">
+      <div class="bench">
+        <section class="card" id="recipe-card" aria-label="Recipe card">
+          <h2 id="card-title"></h2>
+          <table id="ingredients">
+            <thead><tr><th scope="col">Into the bowl</th><th scope="col">Add</th><th scope="col">Scale reads</th></tr></thead>
+            <tbody>
+                <tr id="row-water"><th scope="row">Water <small id="water-pct"></small></th><td class="grams" id="water-g"></td><td class="sum" id="water-sum"></td></tr>
+                <tr id="row-levain"><th scope="row">Starter <small id="levain-pct"></small></th><td class="grams" id="levain-g"></td><td class="sum" id="levain-sum"></td></tr>
+                <tr id="row-flour"><th scope="row">Flour <small id="flour-pct"></small></th><td class="grams" id="flour-g"></td><td class="sum" id="flour-sum"></td></tr>
+                <tr id="row-salt"><th scope="row">Salt <small id="salt-pct"></small></th><td class="grams" id="salt-g"></td><td class="sum" id="salt-sum"></td></tr>
+            </tbody>
+          </table>
+          <p class="sub" id="card-note"></p>
+        </section>
+
+        <section class="dials" id="dials" aria-label="Your recipe">
+            <div class="dial" id="dial-loaves">
+              <div class="dial-head"><label class="dial-name" for="loaves">Loaves</label><p class="hint" id="loaves-hint"></p><p class="dial-value"><output for="loaves">2</output></p></div>
+              <button class="step" id="loaves-less" commandfor="sourdough" command="--set" value="loaves=1" aria-label="Less: Loaves">−</button>
+              <input type="range" id="loaves" name="loaves" min="1" max="12" step="1" value="2">
+              <button class="step" id="loaves-more" commandfor="sourdough" command="--set" value="loaves=3" aria-label="More: Loaves">+</button>
+            </div>
+            <div class="dial" id="dial-weight">
+              <div class="dial-head"><label class="dial-name" for="weight">Dough per loaf</label><p class="hint" id="weight-hint"></p><p class="dial-value"><output for="weight" id="weight-shown"></output> g</p></div>
+              <button class="step" id="weight-less" commandfor="sourdough" command="--set" value="weight=875" aria-label="Less: Dough per loaf">−</button>
+              <input type="range" id="weight" name="weight" min="300" max="1500" step="25" value="900">
+              <button class="step" id="weight-more" commandfor="sourdough" command="--set" value="weight=925" aria-label="More: Dough per loaf">+</button>
+            </div>
+            <div class="dial" id="dial-hydration">
+              <div class="dial-head"><label class="dial-name" for="hydration">Hydration</label><p class="hint" id="hydration-hint"></p><p class="dial-value"><output for="hydration">75</output>%</p></div>
+              <button class="step" id="hydration-less" commandfor="sourdough" command="--set" value="hydration=74" aria-label="Less: Hydration">−</button>
+              <input type="range" id="hydration" name="hydration" min="60" max="90" step="1" value="75">
+              <button class="step" id="hydration-more" commandfor="sourdough" command="--set" value="hydration=76" aria-label="More: Hydration">+</button>
+            </div>
+            <div class="dial" id="dial-starter">
+              <div class="dial-head"><label class="dial-name" for="starter">Starter</label><p class="hint" id="starter-hint"></p><p class="dial-value"><output for="starter">20</output>%</p></div>
+              <button class="step" id="starter-less" commandfor="sourdough" command="--set" value="starter=19" aria-label="Less: Starter">−</button>
+              <input type="range" id="starter" name="starter" min="5" max="40" step="1" value="20">
+              <button class="step" id="starter-more" commandfor="sourdough" command="--set" value="starter=21" aria-label="More: Starter">+</button>
+            </div>
+        </section>
+      </div>
+
+      <section class="day" id="day">
+        <h2>Happy with it? Get your schedule</h2>
+        <p>Send me the recipe and I’ll write the day’s schedule on this page, from feeding the starter to bread out of the oven. Leave blank anything you don’t mind, and I’ll say what I assumed.</p>
+        <div class="field" id="field-ready">
+          <label for="ready">Bread out of the oven by</label>
+          <input type="time" id="ready" name="ready_by">
+        </div>
+        <fieldset id="field-kitchen">
+          <legend>How warm is your kitchen?</legend>
+          <div class="picks">
+            <label><input type="radio" name="kitchen" value="under 20C"><span>Cool<small>under 20°C<br>68°F</small></span></label>
+            <label><input type="radio" name="kitchen" value="20-24C"><span>Mild<small>20–24°C<br>68–75°F</small></span></label>
+            <label><input type="radio" name="kitchen" value="over 24C"><span>Warm<small>over 24°C<br>75°F</small></span></label>
+          </div>
+        </fieldset>
+        <fieldset id="field-oven">
+          <legend>How many loaves can you bake at once?</legend>
+          <div class="picks four">
+            <label><input type="radio" name="oven_holds" value="1"><span>1</span></label>
+            <label><input type="radio" name="oven_holds" value="2"><span>2</span></label>
+            <label><input type="radio" name="oven_holds" value="3"><span>3</span></label>
+            <label><input type="radio" name="oven_holds" value="4 or more"><span>4+</span></label>
+          </div>
+        </fieldset>
+        <div class="field" id="field-notes">
+          <label for="notes">Anything else about your day?</label>
+          <textarea id="notes" name="notes" rows="3" placeholder="Out 1 to 3. Starter lives in the fridge. Happy to proof overnight."></textarea>
+        </div>
+        <p class="sending"><output name="recipe" id="recipe-line"></output></p>
+        <button class="send" id="send">Send for my schedule</button>
+      </section>
+    </form>
+  </lf-playground>
+
+  <details class="how" id="how">
+    <summary>How the grams are worked out</summary>
+    <ul>
+      <li>Every percentage is a share of the flour you add, as most home recipes write it. The starter’s own flour and water aren’t in the hydration figure; the card shows what it comes to with them.</li>
+      <li>Your starter is taken to be equal weights of flour and water. If yours is stiffer or wetter, tell me when you send.</li>
+      <li>Salt stays at 2% of the flour.</li>
+      <li>Loaf weight is raw dough. The baked weight is a rule of thumb: about 13% bakes off.</li>
+      <li>Grams are rounded to whole numbers, and always add up to the dough you asked for.</li>
+      <li>A little dough sticks to the bowl, so add 10 to 20 g a loaf if an exact weight matters.</li>
+    </ul>
+  </details>
+</main>
+</body>
+</html>

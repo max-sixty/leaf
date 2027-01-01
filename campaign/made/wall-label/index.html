@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>Ship's biscuit label</title>
+  <meta name="description" content="Try a ship's biscuit label at real size: length, reading age, type sizes and opening.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <link rel="stylesheet" href="/page/texts.css">
+</head>
+<body>
+<main class="layout-column">
+  <h1 id="title">How should the ship’s biscuit label read?</h1>
+  <p class="intro" id="intro">Try the settings on the real label, then press <b>Use these for the other forty</b>. I’ll then write those to the same settings, from your catalogue notes.</p>
+
+  <lf-playground id="biscuit" label="How should the ship’s biscuit label read?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <fieldset id="opening">
+          <legend>Opens on</legend>
+          <label id="opening-object"><input type="radio" name="opening" value="object" checked> The object <small>On the forty: what the visitor sees in the case.</small></label>
+          <label id="opening-sailor"><input type="radio" name="opening" value="sailor"> The sailor <small>On the forty: whoever made or used the thing. Needs a known person or trade.</small></label>
+        </fieldset>
+        <fieldset id="length">
+          <legend>Length in words</legend>
+          <label id="length-30"><input type="radio" name="length" value="30"> 30 <small>One idea, read in about ten seconds.</small></label>
+          <label id="length-60"><input type="radio" name="length" value="60" checked> 60 <small>Two or three ideas, about 20 seconds.</small></label>
+          <label id="length-90"><input type="radio" name="length" value="90"> 90 <small>Adds how this one survived, about 30 seconds.</small></label>
+        </fieldset>
+        <fieldset id="age">
+          <legend>Reading age</legend>
+          <label id="age-9"><input type="radio" name="age" value="9"> 9 <small>Short, everyday words. Children can read it alone.</small></label>
+          <label id="age-12"><input type="radio" name="age" value="12" checked> 12 <small>Plain adult prose, one fact to a sentence.</small></label>
+          <label id="age-15"><input type="radio" name="age" value="15"> 15 <small>Longer sentences and more formal words.</small></label>
+        </fieldset>
+        <label id="text-size" for="text">Main text, <output for="text">20</output> pt
+          <input type="range" id="text" name="text" min="12" max="36" value="20"></label>
+        <label id="heading-size" for="heading">Title, <output for="heading">32</output> pt
+          <input type="range" id="heading" name="heading" min="18" max="60" value="32"></label>
+        <label id="detail-size" for="detail">Date and number, <output for="detail">14</output> pt
+          <input type="range" id="detail" name="detail" min="9" max="24" value="14"></label>
+        <label id="label-width" for="width">Label width, <output for="width">160</output> mm
+          <input type="range" id="width" name="width" min="100" max="240" step="5" value="160"></label>
+        <label id="notes-field" for="notes">Anything else for the forty (optional)
+          <textarea id="notes" name="notes" rows="2" placeholder="House style, words to avoid…"></textarea></label>
+      </fieldset>
+      <footer>
+        <button>Use these for the other forty</button>
+        <button type="reset">Reset</button>
+        <output name="summary" id="summary"></output>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <label id="screen-match" for="card"><span><b>Match your screen first.</b> Hold the short edge of a bank card to the bar and drag until they are the same length.</span>
+          <input type="range" id="card" name="card" min="160" max="400" value="204">
+          <span class="ruler" id="ruler">bank card, short edge</span></label>
+      </fieldset>
+    </form>
+    <figure id="label-figure">
+      <figcaption><strong>The label at real size</strong> <p id="readout"></p></figcaption>
+      <div class="wall" id="wall">
+        <article class="plate" id="plate">
+          <h2 id="plate-title">Ship’s biscuit</h2>
+        <p class="body" id="text-object-30-9" data-words="34" data-age="7">This is bread for a long trip at sea. It is just flour, water and salt, baked as hard as wood. Sailors had to soak it in hot broth before they could bite it.</p>
+        <p class="body" id="text-object-30-12" data-words="35" data-age="11">This biscuit is only flour, water and salt, baked hard so that it would keep for many months at sea. Every sailor in the Royal Navy was given about a pound of it a day.</p>
+        <p class="body" id="text-object-30-15" data-words="33" data-age="13">Flour, water and salt, baked until almost no moisture remained: this biscuit was made to outlast a voyage. The Royal Navy issued every sailor a pound of it daily, instead of fresh bread.</p>
+        <p class="body" id="text-object-60-9" data-words="62" data-age="8">This is bread for a long trip at sea. It is just flour, water and salt, baked as hard as wood. Soft bread goes mouldy in a few days, but this could last for months. Sailors were given some every day, and had to soak it in hot broth before they could bite it. Hungry insects got in and ate it too.</p>
+        <p class="body" id="text-object-60-12" data-words="62" data-age="11">This biscuit is only flour, water and salt, baked hard and then left to dry. Fresh bread went mouldy within days at sea, but biscuit could last for many months. Every sailor in the Royal Navy was given about a pound of it a day. They softened it in hot broth, and often found that hungry insects had reached it before them.</p>
+        <p class="body" id="text-object-60-15" data-words="61" data-age="15">Flour, water and salt, baked and dried until almost no moisture remained: this biscuit was made to outlast a voyage. Because fresh bread turned mouldy soon after leaving port, the Royal Navy issued every sailor a pound of biscuit daily instead. Most softened it in the broth from boiled salt meat, and shared it, unwillingly, with an increasing population of weevils.</p>
+        <p class="body" id="text-object-90-9" data-words="93" data-age="8">This is bread for a long trip at sea. It is just flour, water and salt, baked as hard as wood. Soft bread goes mouldy in a few days, but this could last for months. Sailors were given some every day, and had to soak it in hot broth before they could bite it. Hungry insects got in and ate it too. No one ever ate this one. It is so dry that it has lasted for more than two hundred years, which is a very long time for a piece of bread.</p>
+        <p class="body" id="text-object-90-12" data-words="91" data-age="11">This biscuit is only flour, water and salt, baked hard and then left to dry. Fresh bread went mouldy within days at sea, but biscuit could last for many months. Every sailor in the Royal Navy was given about a pound of it a day. They softened it in hot broth, and often found that hungry insects had reached it before them. This one was never eaten. Because it is so dry, it has survived for more than two hundred years, far longer than the people who baked it ever intended.</p>
+        <p class="body" id="text-object-90-15" data-words="87" data-age="14">Flour, water and salt, baked and dried until almost no moisture remained: this biscuit was made to outlast a voyage. Because fresh bread turned mouldy soon after leaving port, the Royal Navy issued every sailor a pound of biscuit daily instead. Most softened it in the broth from boiled salt meat, and shared it, unwillingly, with an increasing population of weevils. Nobody ate this one. The dryness that made it so difficult to eat has also preserved it, more than two centuries after it left the oven.</p>
+        <p class="body" id="text-sailor-30-9" data-words="37" data-age="7">You are a sailor, far out at sea. There is no soft bread, so you get this. It is as hard as wood, and you have to soak it in hot broth before you can bite it.</p>
+        <p class="body" id="text-sailor-30-12" data-words="35" data-age="11">Every sailor in the Royal Navy was given about a pound of biscuit like this a day. It was so hard that they had to soften it in hot broth before they could eat it.</p>
+        <p class="body" id="text-sailor-30-15" data-words="33" data-age="13">For a sailor in the 1790s, this was daily bread: a pound of flour, water and salt, baked to survive months at sea. Only after softening it in broth could anyone eat it.</p>
+        <p class="body" id="text-sailor-60-9" data-words="62" data-age="7">You are a sailor, far out at sea. There has been no soft bread for weeks, so you get this. It is just flour, water and salt, baked as hard as wood. You have to soak it in hot broth before you can bite it. Look out for hungry insects, because they like it too. Tomorrow you will get the same again.</p>
+        <p class="body" id="text-sailor-60-12" data-words="63" data-age="11">Every sailor in the Royal Navy was given about a pound of biscuit like this a day. It was so hard that they had to soften it in hot broth before they could eat it. On long voyages insects got into the stores, but the crew often ate the biscuit anyway. Fresh bread went mouldy within days, and this could last for months.</p>
+        <p class="body" id="text-sailor-60-15" data-words="64" data-age="14">For a sailor in the 1790s, this was daily bread: a pound of flour, water and salt, baked hard enough to survive months at sea. It had to be softened in the broth from boiled salt meat, and weevils had often reached it first. However unpleasant, biscuit was dependable, and it continued to feed a crew long after their fresh bread had turned mouldy.</p>
+        <p class="body" id="text-sailor-90-9" data-words="93" data-age="8">You are a sailor, far out at sea. There has been no soft bread for weeks, so you get this. It is just flour, water and salt, baked as hard as wood. You have to soak it in hot broth before you can bite it. Look out for hungry insects, because they like it too. Tomorrow you will get the same again. No sailor ever ate this one. It is so dry that it has lasted for more than two hundred years, which is a very long time for a piece of bread.</p>
+        <p class="body" id="text-sailor-90-12" data-words="94" data-age="11">Every sailor in the Royal Navy was given about a pound of biscuit like this a day. It was so hard that they had to soften it in hot broth before they could eat it. On long voyages insects got into the stores, but the crew often ate the biscuit anyway. Fresh bread went mouldy within days, and this could last for months. This one was never eaten. Because it is so dry, it has survived for more than two hundred years, far longer than any of the sailors it was baked to feed.</p>
+        <p class="body" id="text-sailor-90-15" data-words="91" data-age="13">For a sailor in the 1790s, this was daily bread: a pound of flour, water and salt, baked hard enough to survive months at sea. It had to be softened in the broth from boiled salt meat, and weevils had often reached it first. However unpleasant, biscuit was dependable, and it continued to feed a crew long after their fresh bread had turned mouldy. No sailor ate this one. The dryness that made it so difficult to eat has also preserved it, more than two centuries after it left the oven.</p>
+          <p class="detail" id="plate-detail">1790s<br>Flour, water and salt<br>[object number]</p>
+        </article>
+      </div>
+    </figure>
+  </lf-playground>
+
+  <section id="check">
+    <h2>Check these against your biscuit</h2>
+    <p>I had only “a 1790s ship’s biscuit” to go on, so the wording describes biscuits of the period, not yours. I relied on search summaries of the Royal Museums Greenwich pages; I couldn’t open the pages themselves.</p>
+    <div class="lf-scroll"><table id="claims">
+      <thead><tr><th>The label says</th><th>What it rests on</th><th>Wrong if</th></tr></thead>
+      <tbody>
+        <tr id="claim-ration"><td>The Royal Navy gave each sailor about a pound a day</td><td><a href="https://www.rmg.co.uk/collections/objects/rmgc-object-6052">Greenwich object record</a>: 7 lb a week, late 18th century</td><td>Yours came from a merchant ship or another navy</td></tr>
+        <tr id="claim-recipe"><td>Flour, water and salt, baked hard and dried</td><td><a href="https://www.rmg.co.uk/stories/topics/ships-biscuit">Greenwich, “The ship’s biscuit”</a></td><td>Your record gives other ingredients</td></tr>
+        <tr id="claim-broth"><td>Softened in hot broth; insects got in</td><td>The same Greenwich pages: softened in the liquid from boiled salt meat, often infested with weevils</td><td>–</td></tr>
+        <tr id="claim-keeping"><td>Kept for months; fresh bread went mouldy in days</td><td>General knowledge; I have no source for it</td><td>You have better figures</td></tr>
+        <tr id="claim-survival"><td>Never eaten, and survived because it is so dry (90 words only)</td><td>My inference</td><td>It is bitten or broken, or a conservator treated it</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="assumptions">
+    <h2>How the preview works</h2>
+    <ul>
+      <li id="note-age"><b>Reading age</b> is the level I wrote for. The score above the label is the Flesch–Kincaid school grade plus five. It counts only sentence and word length, and is rough on texts this short. Most of these texts score a year or two under their target.</li>
+      <li id="note-type"><b>The typeface</b> has the same widths as Arial. Another face can look larger or smaller at the same point size, so name yours in the box if it differs.</li>
+      <li id="note-size"><b>Real size</b> holds until you zoom the browser or change screens; then match the bank card again. A label wider than the preview scrolls sideways. To judge the type, stand as far back as a visitor would.</li>
+    </ul>
+  </section>
+</main>
+<script src="/page/label.js"></script>
+</body>
+</html>

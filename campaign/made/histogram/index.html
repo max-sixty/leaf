@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Response time histogram</title>
+<meta name="description" content="Set the bins, range, axis and markers for the weekly report's response time histogram.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/histogram.js"></script>
+</head>
+<body>
+<main>
+<header id="intro">
+  <h1>How should the weekly report draw response times?</h1>
+  <p>Change a setting and the histogram follows. The 2,000 response times are invented, with a long slow tail.</p>
+</header>
+<lf-playground id="histogram" label="How should the weekly report draw response times?">
+  <div class="bench">
+    <figure id="chart">
+      <div id="plot"></div>
+      <figcaption id="outside"></figcaption>
+    </figure>
+
+    <form id="settings">
+      <fieldset id="axis-setting" class="setting">
+        <legend>Time axis</legend>
+        <div class="pair">
+          <label id="axis-linear" class="pick"><input type="radio" name="axis" value="linear" checked> Linear
+            <svg viewBox="0 0 100 10" aria-hidden="true"><path d="M1 9H99M1 9V2M20.6 9V2M40.2 9V2M59.8 9V2M79.4 9V2M99 9V2"/></svg></label>
+          <label id="axis-log" class="pick"><input type="radio" name="axis" value="log"> Log
+            <svg viewBox="0 0 100 10" aria-hidden="true"><path d="M1 9H99M1 9V2M30.5 9V2M47.8 9V2M60 9V2M69.5 9V2M77.3 9V2M83.8 9V2M89.5 9V2M94.5 9V2M99 9V2"/></svg></label>
+        </div>
+      </fieldset>
+
+      <fieldset id="bin-setting" class="setting">
+        <legend>Bin width</legend>
+        <div class="dial" id="bin-linear">
+          <input type="range" id="bin-ms-slide" form="" data-for="bin-ms" min="5" max="500" step="5" value="50" aria-label="Bin width, slider">
+          <span class="typed"><input type="number" id="bin-ms" name="bin-ms" min="5" max="500" step="1" value="50" required aria-label="Bin width in milliseconds"> ms</span>
+        </div>
+        <div class="dial" id="bin-log" hidden>
+          <input type="range" id="bins-per-tenfold-slide" form="" data-for="bins-per-tenfold" min="3" max="60" step="1" value="20" aria-label="Bins per tenfold, slider">
+          <span class="typed"><input type="number" id="bins-per-tenfold" name="bins-per-tenfold" min="3" max="60" step="1" value="20" required disabled aria-label="Bins per tenfold"> per 10×</span>
+        </div>
+        <p class="hint" id="bin-hint"></p>
+      </fieldset>
+
+      <fieldset id="range-setting" class="setting">
+        <legend>Range</legend>
+        <div class="dial">
+          <label for="from">From</label>
+          <input type="range" id="from-slide" form="" data-for="from" min="0" max="6950" step="50" value="0" aria-label="Range start, slider">
+          <span class="typed"><input type="number" id="from" name="from" min="0" max="9999" step="1" value="0" required> ms</span>
+        </div>
+        <div class="dial">
+          <label for="to">To</label>
+          <input type="range" id="to-slide" form="" data-for="to" min="50" max="7000" step="50" value="2000" aria-label="Range end, slider">
+          <span class="typed"><input type="number" id="to" name="to" min="1" max="10000" step="1" value="2000" required> ms</span>
+        </div>
+        <div class="shortcuts">
+          <button type="button" id="range-1000" class="chip" commandfor="histogram" command="--set" value="from=0&amp;to=1000">0–1,000</button>
+          <button type="button" id="range-2000" class="chip" commandfor="histogram" command="--set" value="from=0&amp;to=2000">0–2,000</button>
+          <button type="button" id="range-all" class="chip" commandfor="histogram" command="--set" value="from=0&amp;to=6500">All 2,000</button>
+        </div>
+        <p class="hint" id="range-hint"></p>
+      </fieldset>
+
+      <fieldset id="mark-setting" class="setting">
+        <legend>Mark</legend>
+        <div class="pair">
+          <label id="mark-median"><input type="checkbox" name="median" checked> Median</label>
+          <label id="mark-p95"><input type="checkbox" name="p95" checked> p95</label>
+        </div>
+      </fieldset>
+
+      <footer>
+        <p class="sum"><output name="summary" id="summary"></output></p>
+        <div class="send">
+          <button id="send" class="main-action">Use these in the report</button>
+          <button id="reset" type="reset" class="chip">Reset</button>
+        </div>
+        <p class="hint sent" role="status">Sent.</p>
+      </footer>
+    </form>
+  </div>
+</lf-playground>
+<details id="bins">
+  <summary>Counts in each bin</summary>
+  <div class="lf-scroll"><table id="bin-table"><thead><tr><th>Response time</th><th class="n">Responses</th><th class="n">Share of 2,000</th></tr></thead><tbody id="bin-rows"></tbody></table></div>
+</details>
+</main>
+</body>
+</html>

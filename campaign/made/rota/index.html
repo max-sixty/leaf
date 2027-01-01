@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>February night rota</title>
+  <meta name="description" content="Choose who covers each night in February 2027 and see hours, rest days and requests as you go.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/rota.js"></script>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>February 2027 night rota</h1>
+    <p>Press a square to put a nurse on that night, and again to take them off. The names, hours and requests are invented.</p>
+  </header>
+
+  <lf-playground id="rota" label="Who covers each night in February?">
+    <form>
+      <input type="hidden" id="nights" name="nights" value="">
+
+      <section id="totals" aria-label="Where the rota stands"></section>
+
+      <div class="bar">
+        <div class="tools">
+          <button type="button" class="act" id="fill">Fill the empty places</button>
+          <button type="button" class="act" id="undo" disabled>Undo</button>
+          <button type="button" class="act" id="clear" disabled>Clear all</button>
+        </div>
+        <ul class="key" aria-label="Key">
+          <li><i class="k on">N</i>On that night</li>
+          <li><i class="k off">off</i>Day off requested</li>
+          <li><i class="k on bad">N!</i>Breaks a request</li>
+          <li><i class="k tired"></i>Too little rest</li>
+        </ul>
+      </div>
+      <p id="said" role="status"></p>
+
+      <div id="grid"></div>
+
+      <div class="below">
+        <section id="send">
+          <h2>Send me the rota to check</h2>
+          <p><output name="summary" id="summary"></output></p>
+          <label for="note">Anything I should know <span class="soft">(optional)</span></label>
+          <textarea id="note" name="note" rows="2" placeholder="For example, a problem you’ve left in on purpose"></textarea>
+          <button class="act main" id="send-rota">Send the rota to check</button>
+          <p class="soft fate"><span class="before">I’ll check every night, each nurse’s hours and rest, the requests, and how evenly weekends are shared, then reply here. You can send it unfinished. Nothing goes to the nurses.</span><span class="after">Sent. I’ll reply on this page. Change anything and you can send it again.</span></p>
+        </section>
+
+        <section id="sort">
+          <h2>Still to sort out</h2>
+          <ul id="problems"></ul>
+        </section>
+
+        <section id="people">
+          <h2>Hours and requests</h2>
+          <table id="nurses">
+            <thead><tr><th scope="col">Nurse</th><th scope="col">Hours in Feb</th><th scope="col">Asked for off</th></tr></thead>
+            <tbody>
+          <tr id="nurse-amara">
+            <th scope="row">Amara Osei</th>
+            <td><input class="num" type="number" name="hours-amara" aria-label="Amara Osei, contracted hours in February" min="0" max="300" step="0.5" value="150" required></td>
+            <td>Sat 6 and Sun 7<small>A friend’s wedding</small></td>
+          </tr>
+          <tr id="nurse-bronwen">
+            <th scope="row">Bronwen Pugh</th>
+            <td><input class="num" type="number" name="hours-bronwen" aria-label="Bronwen Pugh, contracted hours in February" min="0" max="300" step="0.5" value="150" required></td>
+            <td>Mon 15 to Fri 19<small>Half-term with the children</small></td>
+          </tr>
+          <tr id="nurse-callum">
+            <th scope="row">Callum Reid</th>
+            <td><input class="num" type="number" name="hours-callum" aria-label="Callum Reid, contracted hours in February" min="0" max="300" step="0.5" value="150" required></td>
+            <td>Sat 13 and Sun 14<small>Weekend away, already booked</small></td>
+          </tr>
+          <tr id="nurse-devika">
+            <th scope="row">Devika Nair</th>
+            <td><input class="num" type="number" name="hours-devika" aria-label="Devika Nair, contracted hours in February" min="0" max="300" step="0.5" value="120" required></td>
+            <td>Wed 10; Sat 27 and Sun 28<small>Hospital appointment; family visiting</small></td>
+          </tr>
+          <tr id="nurse-ewa">
+            <th scope="row">Ewa Nowak</th>
+            <td><input class="num" type="number" name="hours-ewa" aria-label="Ewa Nowak, contracted hours in February" min="0" max="300" step="0.5" value="120" required></td>
+            <td>Sat 20 to Mon 22<small>Flying home to see parents</small></td>
+          </tr>
+          <tr id="nurse-farah">
+            <th scope="row">Farah Siddiqui</th>
+            <td><input class="num" type="number" name="hours-farah" aria-label="Farah Siddiqui, contracted hours in February" min="0" max="300" step="0.5" value="120" required></td>
+            <td>Thu 4; Fri 12<small>Dentist; course exam</small></td>
+          </tr>
+          <tr id="nurse-george">
+            <th scope="row">George Tan</th>
+            <td><input class="num" type="number" name="hours-george" aria-label="George Tan, contracted hours in February" min="0" max="300" step="0.5" value="96" required></td>
+            <td>Wed 3; Wed 24<small>Evening class</small></td>
+          </tr>
+          <tr id="nurse-hana">
+            <th scope="row">Hana Kimura</th>
+            <td><input class="num" type="number" name="hours-hana" aria-label="Hana Kimura, contracted hours in February" min="0" max="300" step="0.5" value="96" required></td>
+            <td>Sat 13 and Sun 14<small>Wedding anniversary</small></td>
+          </tr>
+          <tr id="nurse-isaac">
+            <th scope="row">Isaac Boateng</th>
+            <td><input class="num" type="number" name="hours-isaac" aria-label="Isaac Boateng, contracted hours in February" min="0" max="300" step="0.5" value="72" required></td>
+            <td>Fri 5 to Sun 7; Fri 26<small>Moving house; school play</small></td>
+          </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="rules">
+          <h2>Rules I’ve assumed</h2>
+          <p class="soft">Change these to match your ward and the rota is rechecked straight away.</p>
+          <label class="rule" for="need">Nurses needed each night <input class="num" type="number" id="need" name="need" min="1" max="9" value="3" required></label>
+          <label class="rule" for="shift">Paid hours in a night shift <input class="num" type="number" id="shift" name="shift" min="1" max="14" step="0.25" value="11.5" required></label>
+          <label class="rule" for="rest">Fewest rest days in a week, Monday to Sunday <input class="num" type="number" id="rest" name="rest" min="0" max="7" value="2" required></label>
+          <label class="rule" for="run">Most nights in a row <input class="num" type="number" id="run" name="run" min="1" max="14" value="4" required></label>
+          <label class="rule" for="morning"><span>The morning a shift ends isn’t a rest day or a day off<small>Someone on Friday night finishes on Saturday, so Saturday isn’t free.</small></span> <input type="checkbox" id="morning" name="morning" checked></label>
+          <p class="soft">Nights worked on 31 January aren’t counted, as I don’t have January’s rota.</p>
+        </section>
+      </div>
+    </form>
+  </lf-playground>
+</main>
+</body>
+</html>

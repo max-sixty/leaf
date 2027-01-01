@@ -1,0 +1,150 @@
+/* Enamelware: white ground, cobalt rim. */
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef2f6, #10161f);
+  --lf-ink: light-dark(#14233b, #e6edf7);
+  --lf-accent: light-dark(#1f4fb5, #8fb2ff);
+  --enamel: light-dark(#ffffff, #1a2331);
+  --on-accent: light-dark(#ffffff, #10161f);
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 1rem/1.45 system-ui, sans-serif;
+}
+main { max-width: 60rem; margin: 0 auto; padding: 0.75rem 1rem 6rem; }
+h1, h2 { font-family: var(--round); text-wrap: balance; }
+h1 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+
+.card {
+  position: sticky;
+  top: calc(var(--lf-top, 0px) + 0.5rem);
+  z-index: 1;
+  padding: 0.75rem 1rem;
+  background: var(--enamel);
+  border: 3px solid var(--lf-accent);
+  border-radius: 1.25rem;
+  /* Covers what scrolls past above the stuck card. */
+  box-shadow: 0 -0.5rem 0 0.25rem var(--lf-paper);
+}
+.card h2 { margin: 0 0 0.25rem; font-size: 1.375rem; line-height: 1.2; }
+.card table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.card th, .card td { padding: 0.25rem 0.5rem; text-align: right; white-space: nowrap; }
+.card tr > :first-child { text-align: left; }
+.card thead th { font-size: 0.8125rem; font-weight: 500; color: var(--lf-muted); }
+.card tbody tr { border-top: 1px solid var(--lf-rule); }
+.card tbody th { font-weight: 600; }
+.card th small { margin-left: 0.25rem; font-size: 0.8125rem; font-weight: 400; color: var(--lf-muted); }
+.card .grams { font: 700 1.375rem/1.3 var(--round); }
+.card .sum { color: var(--lf-muted); }
+.sub { margin: 0.375rem 0.5rem 0; font-size: 0.875rem; color: var(--lf-muted); }
+
+.dials { margin-top: 0.5rem; }
+.dial {
+  display: grid;
+  grid-template-columns: 3rem 1fr 3rem;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  align-items: center;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--lf-rule);
+}
+.dial-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 0.5rem; }
+.dial-name { font-weight: 600; white-space: nowrap; }
+.dial-value {
+  margin: 0 0 0 auto;
+  white-space: nowrap;
+  font: 700 1.25rem/1.3 var(--round);
+  font-variant-numeric: tabular-nums;
+}
+.dial input { width: 100%; height: 2.75rem; margin: 0; accent-color: var(--lf-accent); touch-action: pan-y; }
+.hint { margin: 0; font-size: 0.875rem; color: var(--lf-muted); }
+.dial .step {
+  height: 2.75rem;
+  padding: 0;
+  border: 1.5px solid var(--lf-accent);
+  border-radius: 0.875rem;
+  background: var(--enamel);
+  color: var(--lf-accent);
+  font: 600 1.5rem/1 var(--round);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dial .step:active { background: var(--lf-accent); color: var(--on-accent); }
+.dial .step[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+/* A step that leads back to the sent value isn't itself the answer sent. */
+.dial .step::before { content: none; }
+
+.day { max-width: 34rem; margin-top: 2rem; }
+.day h2 { margin: 0 0 0.25rem; font-size: 1.25rem; }
+.day > p { margin: 0 0 1rem; }
+.day fieldset { margin: 0 0 1.25rem; padding: 0; border: 0; min-width: 0; }
+.day legend, .field > label { display: block; padding: 0; margin-bottom: 0.375rem; font-weight: 600; }
+.field { margin-bottom: 1.25rem; }
+.field input, .field textarea {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--lf-muted);
+  border-radius: 0.75rem;
+  background: var(--enamel);
+  color: inherit;
+  font: inherit;
+}
+.field textarea { display: block; width: 100%; resize: vertical; }
+.picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.picks.four { grid-template-columns: repeat(4, 1fr); }
+.picks label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem;
+  border: 1px solid var(--lf-muted);
+  border-radius: 0.75rem;
+  background: var(--enamel);
+  text-align: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+.picks input { position: absolute; opacity: 0; }
+.picks small { display: block; font-size: 0.75rem; font-weight: 400; }
+.picks label:has(:checked) { background: var(--lf-accent); border-color: var(--lf-accent); color: var(--on-accent); }
+.picks label:has(:focus-visible) { outline: 3px solid var(--lf-accent); outline-offset: 2px; }
+.day .sending { margin: 0 0 0.75rem; }
+.day .send {
+  width: 100%;
+  min-height: 3.25rem;
+  border: 2px solid var(--lf-accent);
+  border-radius: 1rem;
+  background: var(--lf-accent);
+  color: var(--on-accent);
+  font: 700 1.125rem/1.2 var(--round);
+  cursor: pointer;
+}
+
+.how { max-width: 34rem; margin-top: 1.5rem; }
+.how summary { padding: 0.625rem 0; font-weight: 600; cursor: pointer; }
+.how ul { margin: 0; padding-left: 1.25rem; }
+.how li { margin-bottom: 0.5rem; }
+
+@media (max-width: 23rem) {
+  .card { padding-inline: 0.5rem; }
+  .card th, .card td { padding-inline: 0.25rem; }
+  .card .grams { font-size: 1.125rem; }
+  .card .sum { font-size: 0.875rem; }
+  .hint { font-size: 0.8125rem; }
+}
+@media (min-width: 48rem) {
+  main { padding: 2rem 2rem 6rem; }
+  h1 { font-size: 1.5rem; margin-bottom: 1rem; }
+  .bench { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; align-items: start; }
+  .card { order: 2; padding: 1.25rem 1.5rem; }
+  .card th, .card td { padding-block: 0.5rem; }
+  .dials { margin-top: 0; }
+}
+
+/* A step changes one dial; Leaf would fade the others as what a preset leaves out. */
+#recipe-form :is(.dial, .dial-head, .day, .day :not(input)) { opacity: 1; }

@@ -180,6 +180,10 @@ tooltip alone.
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
+- **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
+  user looks for a fraction of a second, too short to see a slow change. So any one
+  instant of the mark, its faintest included, tells it from an idle mark and from an
+  unread dot. Motion may add to that, and never carries it alone.
 
 ### Motion is brief and keeps the user oriented
 

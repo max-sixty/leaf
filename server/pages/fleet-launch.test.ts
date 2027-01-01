@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import {
   type TempDirCtx,
   inTempDir,
+  fleetScriptsDir,
   makeFleetPage,
   readExeRuns,
   writeFakeExe,
@@ -15,9 +16,17 @@ const PROMPT =
 const SESSION = "1a2b3c4d-0000-4000-8000-000000000000";
 const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 
-/** A Fleet page the user pressed New session on (action `a1`), and a `claude` that starts
- *  background jobs unless a file named `refuse` is beside it. */
-const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> = {}) =>
+/** A Fleet page the user pressed New session on (action `a1`), with what they picked in its
+ *  box and the sessions its data lists, and a `claude` that starts background jobs unless a
+ *  file named `refuse` is beside it. */
+const pressed = (
+  { fs, path, dir }: TempDirCtx,
+  {
+    holder = {},
+    picked = {},
+    sources = {},
+  }: Partial<Record<"holder" | "picked" | "sources", object>> = {},
+) =>
   Effect.gen(function* () {
     const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
     const home = yield* fs.realPath(dir);
@@ -41,7 +50,7 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
       id: "a1",
       kind: "action",
       verb: "launch",
-      detail: { request: "r1", prompt: PROMPT },
+      detail: { request: "r1", prompt: PROMPT, ...picked },
     };
     yield* fs.writeFileString(
       path.join(fleet.beside, "events.jsonl"),
@@ -51,7 +60,20 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
     const { pages } = JSON.parse(yield* fs.readFileString(listing));
     const held = { pages: [{ ...pages[0], ...holder }] };
     yield* fs.writeFileString(listing, JSON.stringify(held));
+    yield* fs.writeFileString(
+      path.join(fleet.beside, "sources.json"),
+      JSON.stringify(sources),
+    );
+    // Where the Codex app is missing, so that no test starts a chat in this machine's.
+    const noCodex = path.join(dir, "no-codex.ts");
+    const harnesses = path.join(yield* fleetScriptsDir, "lib", "harnesses.ts");
+    yield* fs.writeFileString(
+      noCodex,
+      `import { CODEX } from ${JSON.stringify(harnesses)};
+CODEX.app = CODEX.binary = ${JSON.stringify(path.join(dir, "ChatGPT.app"))};`,
+    );
     const env = {
+      BUN_OPTIONS: `--preload=${noCodex}`,
       HOME: home,
       CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
       PATH: `${binDir}:/usr/bin:/bin`,
@@ -85,6 +107,16 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
     };
   });
 
+/** Fleet's data while a Codex session is its agent. */
+const CODEX_AGENT = {
+  "fleet-sessions": {
+    value: {
+      agent: "c1",
+      sessions: [{ harness: "codex", session: "c1", name: "", cwd: null, changes: [] }],
+    },
+  },
+};
+
 const TITLE = "/worktrunk:wt-switch-create -- fix the flaky bench test:";
 const STARTING = "Claude Code is starting on this";
 /** How the launch stands once the session has started. */
@@ -95,7 +127,11 @@ describe("packages/fleet/scripts/new-session.ts", () => {
     "starts the user's words in their home folder, on a page that holds them",
     function* (ctx) {
       const { fs, path } = ctx;
-      const fleet = yield* pressed(ctx, { harness: "pi", session_alive: true });
+      // A Codex session holds Fleet, but its data names no agent, so the box showed
+      // Claude Code.
+      const fleet = yield* pressed(ctx, {
+        holder: { harness: "codex", session_alive: true },
+      });
       const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
       assert.strictEqual(ran.exitCode, 0, ran.stderr);
 
@@ -132,6 +168,37 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       );
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
       assert.deepStrictEqual(yield* fleet.threads, []);
+    },
+  );
+
+  inTempDir(
+    "starts the harness and model the user picked, and doesn't ask it to start another",
+    function* (ctx) {
+      const fleet = yield* pressed(ctx, {
+        picked: { harness: "claude-code", model: "sonnet" },
+        sources: CODEX_AGENT,
+      });
+      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      const [started] = yield* readExeRuns(fleet.binDir, "claude");
+      const argv = started!.argv;
+      assert.strictEqual(argv[argv.indexOf("--model") + 1], "sonnet");
+      const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
+      assert.include(note, "home folder");
+      assert.notInclude(note, "launch.ts");
+      assert.deepStrictEqual(yield* fleet.answer, STARTED);
+    },
+  );
+
+  inTempDir(
+    "starts in the harness of Fleet's agent where the user picked none",
+    function* (ctx) {
+      const fleet = yield* pressed(ctx, { sources: CODEX_AGENT });
+      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      // It has no Codex app to start the session in, and the request's row says so.
+      assert.deepInclude(yield* fleet.answer, { line: "Couldn’t start · Codex" });
+      assert.deepStrictEqual(yield* readExeRuns(fleet.binDir, "claude"), []);
     },
   );
 

@@ -131,6 +131,11 @@
  * width with the key, read on the same row (`:state(key-corner-taken)`), so the key
  * gives way to the words as the action does.
  *
+ * What the box keeps in view beside its words, such as the harness a new session starts
+ * in, it gives the field as a child in the slot `foot`. That stands at the end of the
+ * words' last row, and once the row reaches it, on a row of its own below
+ * (`:state(foot-taken)`), so the words never cover it.
+ *
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
@@ -243,6 +248,12 @@ sheet.replaceSync(`
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
   :host(:state(slot-held)) .lf-field { overflow: visible; }
+  /* What the box keeps beside its words, as quiet as the placeholder, stands over the end
+     of their last row until the row reaches it. */
+  :host(:state(foot-held)) .lf-field-foot { display: flex; grid-row: 2; justify-self: end;
+    max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh;
+    color: var(--lf-muted); }
+  :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
@@ -500,6 +511,7 @@ class LeafText extends HTMLElement {
   #placeholderText = document.createTextNode("");
   #start = document.createElement("slot");
   #end = document.createElement("slot");
+  #foot = document.createElement("slot");
   #frame = document.createElement("div");
   #readOnly = false;
   // Scrolls in the delivery itself, which comes before the frame paints: a measure asked
@@ -586,6 +598,7 @@ class LeafText extends HTMLElement {
           ["more-below", reading.scrolls && reading.below],
           ["corner-taken", reading.corner],
           ["key-corner-taken", reading.keyCorner],
+          ["foot-taken", reading.foot],
         ];
         for (const [state, on] of states) {
           // Adding a state already set restyles all the same, on every scrolled frame.
@@ -605,10 +618,10 @@ class LeafText extends HTMLElement {
   // last row, and a new empty line brought it back.
   //
   // The key a box stands before its action is read on the same row, across the wider
-  // `--lf-field-key-corner`, which holds the square.
+  // `--lf-field-key-corner`, which holds the square. What stands in `foot` is read on the
+  // words' own last row, wherever that stands, so its own row below changes nothing read.
   #cornerTaken(module: FieldEditor, view: EditorView, style: CSSStyleDeclaration) {
     const size = Number.parseFloat(style.getPropertyValue("--lf-field-corner"));
-    if (!(size > 0)) return { corner: false, keyCorner: false };
     const wide = Math.max(
       size,
       Number.parseFloat(style.getPropertyValue("--lf-field-key-corner")) || 0,
@@ -621,15 +634,37 @@ class LeafText extends HTMLElement {
       rtl
         ? { left: box.left, right: box.left + width * scaleX }
         : { left: box.right - width * scaleX, right: box.right };
-    const square = span(size);
-    const withKey = span(wide);
-    const top = box.bottom - size * scaleY;
-    const middle = box.bottom - (size * scaleY) / 2;
-    const reading = { corner: false, keyCorner: false };
+    const [corner = false, keyCorner = false] =
+      size > 0
+        ? this.#rowReaches(module, view, box.bottom - (size * scaleY) / 2, [
+            span(size),
+            span(wide),
+          ])
+        : [];
+    return { corner, keyCorner, foot: this.#footTaken(module, view) };
+  }
+
+  // Half a row clear of it, so the words stop short of what stands there.
+  #footTaken(module: FieldEditor, view: EditorView) {
+    if (!this.#foot.assignedElements().length) return false;
+    const foot = this.#foot.getBoundingClientRect();
+    const clear = foot.height / 2;
+    const middle = view.contentDOM.getBoundingClientRect().bottom - clear;
+    const span = { left: foot.left - clear, right: foot.right + clear };
+    return this.#rowReaches(module, view, middle, [span]).some(Boolean);
+  }
+
+  // Whether the words or the caret on the row across `middle` reach each of `spans`.
+  #rowReaches(
+    module: FieldEditor,
+    view: EditorView,
+    middle: number,
+    spans: readonly Pick<Box, "left" | "right">[],
+  ) {
+    const reached = spans.map(() => false);
     const reach = (rect: Box, leading: number) => {
       if (rect.top - leading > middle || rect.bottom + leading <= middle) return;
-      if (overlapsAcross(rect, square)) reading.corner = true;
-      if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
+      spans.forEach((span, at) => (reached[at] ||= overlapsAcross(rect, span)));
     };
     // A quote's or a list item's box holds its lines and is as wide as the field, so the
     // lines are read wherever they stand.
@@ -637,21 +672,21 @@ class LeafText extends HTMLElement {
       ".cm-line, .lf-md-formula-block",
     )) {
       const block = line.getBoundingClientRect();
-      if (block.bottom <= top || block.top >= box.bottom) continue;
-      const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;
+      if (block.bottom <= middle || block.top > middle) continue;
+      const height = Number.parseFloat(getComputedStyle(line).lineHeight) * view.scaleY;
       for (const rect of contentsRects(line)) {
         reach(rect, Math.max(0, (height - rect.height) / 2) || 0);
-        if (reading.corner) return reading;
+        if (reached.every(Boolean)) return reached;
       }
     }
-    if (!view.hasFocus) return reading;
+    if (!view.hasFocus) return reached;
     const { rectangle: caret } = module.LeafEditorView.caretAt(
       view,
       view.state.selection.main.head,
     );
     const { left: x, top: y, bottom: foot } = caret;
     reach({ left: x, right: x + 1, top: y, bottom: foot }, 0);
-    return reading;
+    return reached;
   }
 
   static observedAttributes = ["aria-label", "aria-describedby", "placeholder"];
@@ -704,7 +739,14 @@ class LeafText extends HTMLElement {
         holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
-    this.#root.append(this.#frame);
+    this.#foot.name = "foot";
+    this.#foot.className = "lf-field-foot";
+    this.#foot.addEventListener("slotchange", () => {
+      if (this.#foot.assignedElements().length) this.#states.add("foot-held");
+      else this.#states.delete("foot-held");
+      this.#measureOverflow();
+    });
+    this.#root.append(this.#frame, this.#foot);
     this.#dressRest();
     this.addEventListener("mousedown", (event) => this.#pressPadding(event));
     // Words dragged in drop where the editor will take them.
@@ -971,6 +1013,8 @@ class LeafText extends HTMLElement {
     // The host can keep the same height when a long draft shrinks. Watch the words'
     // box too: its height changes even when the scroller's viewport does not.
     this.#overflow.observe(view.contentDOM);
+    // And what stands in its foot, whose words can change with no change of theirs.
+    this.#overflow.observe(this.#foot);
     // The scroller is focusable only so a press on it keeps focus in the editor, and
     // the field's scroller never scrolls; left focusable it is the node the root
     // delegates focus to, which holds no caret.
@@ -1003,6 +1047,7 @@ class LeafText extends HTMLElement {
       this.#states.delete("ready");
       this.#states.delete("corner-taken");
       this.#states.delete("key-corner-taken");
+      this.#states.delete("foot-taken");
       const content = this.#content;
       if (content.kind !== "view") return;
       this.#content = {
@@ -1049,11 +1094,12 @@ class LeafText extends HTMLElement {
   // at the nearest character, the way a textarea's does. Presses inside the editor are
   // CodeMirror's to place.
   #pressPadding(event: MouseEvent) {
-    // A press on a slotted control at the placeholder's start or end is that control's.
+    // A press on a slotted control, at the placeholder's start or end or the field's foot,
+    // is that control's.
     // The slots live in a closed root, so the event's path seen from the host leaves them
     // out; the slotted controls themselves are the host's children.
     const target = event.target as Node;
-    const onSlot = [this.#start, this.#end].some((slot) =>
+    const onSlot = [this.#start, this.#end, this.#foot].some((slot) =>
       slot.assignedElements().some((control) => control.contains(target)),
     );
     if (event.button !== 0 || onSlot) return;

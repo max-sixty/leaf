@@ -490,10 +490,7 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
   }
 });
 
-/**
- * Write the rows of `KEPT_TYPES` that the expiring `filePath` holds to an archive, named
- * after that file, so that two servers starting at once write the same one.
- */
+/** Write the rows of `KEPT_TYPES` that the expiring `filePath` holds to an archive. */
 const keepRows = Effect.fnUntraced(function* (
   filePath: string,
   archiveDir: string,
@@ -530,9 +527,10 @@ const keepRows = Effect.fnUntraced(function* (
 export const expireObservations = Effect.fn("observations.expireObservations")(
   function* (
     knownPageDirs: Iterable<string>,
-  ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
     const activeSettingsPath = yield* settingsPath();
     const accountSettingsPath = pathService.join(
       accountHomeDir(),
@@ -574,13 +572,22 @@ export const expireObservations = Effect.fn("observations.expireObservations")(
           Effect.orElseSucceed(() => undefined),
         );
         if (info === undefined) continue;
-        const mtimeOpt = info.mtime;
-        if (Option.isSome(mtimeOpt) && mtimeOpt.value.getTime() < cutoffMs) {
-          yield* keepRows(filePath, archiveDir, mtimeOpt.value.getTime()).pipe(
-            Effect.andThen(fs.remove(filePath, { force: true })),
-            Effect.ignore,
-          );
-        }
+        if (!Option.exists(info.mtime, (at) => at.getTime() < cutoffMs)) continue;
+        // Under the lock rotation takes, so that neither a server that starts at the same
+        // time nor a first row written meanwhile has the file moved or replaced between
+        // its rows being kept and its removal. Where another server has removed it, the
+        // lock opens an empty one.
+        yield* fileLock
+          .withLock(
+            filePath,
+            Effect.fnUntraced(function* ({ fd }) {
+              const held = yield* fstatFd(fd);
+              if (held.size > 0n && held.mtimeMs >= cutoffMs) return;
+              yield* keepRows(filePath, archiveDir, held.mtimeMs);
+              yield* fs.remove(filePath, { force: true });
+            }),
+          )
+          .pipe(Effect.ignore);
       }
     }
   },

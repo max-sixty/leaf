@@ -1,4 +1,4 @@
-/* The page's log as the views read it (`logAtom`, page-history.ts): each event with what
+/* The page's log as the views read it (`pageLogAtom`, page-history.ts): each event with what
  * the server makes of it, in plain words, with what the agent had in hand as it came and
  * what each revision came of.
  *
@@ -9,14 +9,30 @@
 import { fragmentWords, markdownBodyFragment } from "../../shared/markdown.js";
 import { followStarts, startEntry } from "../../shared/task-starts.js";
 import type { ServedEvent, ServedTurnsResponse } from "../../../types/contract.js";
+import type { Anchor } from "../../../types/domain.js";
 
-export type PageLog = Readonly<{
-  /** Oldest first. */
-  events: readonly ServedEvent[];
-  turns: ServedTurnsResponse;
-}>;
+/** What someone said, `thread` null where that is in no thread, as a choice or a task of
+ *  the agent's isn't. */
+type Words = Readonly<{ words: string; thread: string | null }>;
+/** What a revision answered, as it says itself, or else what the agent had in hand. */
+export type Cause = Words & Readonly<{ answers: boolean }>;
+/** What the user said or chose, and on what: what a message's thread is anchored to, or
+ *  the ids a choice names, the nearest first. */
+export type Said = Words &
+  Readonly<{
+    at: number;
+    /** The revision they saw as they did, where the event names it. */
+    revision: number | null;
+    ids: readonly string[];
+    anchor: Anchor | null;
+  }>;
+export type PageLog = ReturnType<typeof readPageLog>;
 
-export function readPageLog({ events, turns }: PageLog) {
+/** `events` are the whole log, oldest first. */
+export function readPageLog({
+  events,
+  turns,
+}: Readonly<{ events: readonly ServedEvent[]; turns: ServedTurnsResponse }>) {
   const byId = new Map(events.map((event) => [event.id, event]));
   const settledBy = Map.groupBy(turns.asks, ({ settled }) => settled);
   // Each item in hand, with when it was last started, as its place in the log.
@@ -63,5 +79,41 @@ export function readPageLog({ events, turns }: PageLog) {
     const words = fragmentWords(markdownBodyFragment(said), true).trim();
     return words || (event.drawing ? "Drawing" : "");
   };
-  return { steps, byId, wordsOf };
+
+  const causes = new Map<string, Cause | null>();
+  const said: Said[] = [];
+  for (const { event, at, undone, thread, cause } of steps) {
+    if (event.activation) {
+      const act = cause && byId.get(cause.item);
+      const words = act && (act.task?.title ?? wordsOf(act));
+      const asked = act?.author === "user" && act.kind !== "action" ? act.id : null;
+      causes.set(
+        event.activation,
+        words ? { words, thread: asked, answers: cause!.answers } : null,
+      );
+    }
+    if (event.author !== "user" || undone) continue;
+    const words = wordsOf(event);
+    const revision = event.revision ?? null;
+    if ((event.kind === "comment" || event.kind === "reply") && words) {
+      const anchor = byId.get(thread ?? "")?.anchor ?? null;
+      said.push({ at, revision, words, thread: event.id, ids: [], anchor });
+    } else if (event.kind === "action" && event.widget) {
+      // It stands on the row, card or option it names, and otherwise on its widget.
+      const { widget, meaning, detail } = event;
+      const values = [detail?.["value"]].flat().filter((id) => typeof id === "string");
+      const unit = meaning && meaning.unit !== widget ? [meaning.unit] : [];
+      const ids = [...unit, ...values, widget];
+      said.push({ at, revision, words, thread: null, ids, anchor: null });
+    }
+  }
+  return {
+    steps,
+    wordsOf,
+    asks: turns.asks,
+    /** What was going on as each activation went live. */
+    causes,
+    /** What the user said and hasn't taken back. */
+    said,
+  };
 }

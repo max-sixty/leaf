@@ -13,8 +13,9 @@ import { Notifications } from "../transport/notifications.js";
  *  What a package draws in `options`, choices that go along with the words, opens in a row
  *  under the field from a ⋯ before Send (field-options.ts). The package keeps what the user
  *  chose, in the draft's `payload`, which lasts and leaves with its words, and names it in
- *  `chosen`, which stands in the ⋯'s place and opens the row as it does. Opened by a
- *  pointer, the row leaves the caret in the words. Writing on closes it. */
+ *  `chosen`, which stands in the ⋯'s place and opens the row as it does. A field given no
+ *  `chosen`, not even an empty one, has no ⋯. Opened by a pointer, the row leaves the
+ *  caret in the words. Writing on closes it. */
 export declare const WidgetField: Component.Component<"WidgetField", {
     readonly widget: string;
     readonly verb: string;

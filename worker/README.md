@@ -410,11 +410,14 @@ replaces the dummy with the real `OPENAI_API_KEY` secret, which never enters the
 container. A Codex release that sends one of the fields the handler refuses fails the
 deploy's agent journey.
 
-Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
-allows sixty task starts a minute per source address, and `MODEL_RATE_LIMITER` sixty
-model calls a minute per container. An over-limit start gets the `rate_limited` failure
-answer and an over-limit model call a `429`, and neither reaches OpenAI. There is no
-site-wide quota. When the OpenAI account's own limit runs out, the Worker answers Codex
-with a `429` whose `retry-after` spreads the visitors out (`retrySeconds` in
+Two Cloudflare rate limiters count in each Cloudflare location.
+`SOURCE_AGENT_RATE_LIMITER` allows sixty task starts a minute per source address, and
+`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
+the `rate_limited` failure answer and an over-limit model call a `429`, and neither
+reaches OpenAI. Nothing in the Worker caps the site's total spending. A monthly hard
+limit set on its [OpenAI key](https://platform.openai.com/api-keys) does, and once that
+is reached, every comment gets the `spend_limit` failure answer until the next month.
+When the OpenAI account's own limit runs out, the Worker answers Codex with a `429`
+whose `retry-after` spreads the visitors out (`retrySeconds` in
 `worker/src/model-proxy.ts`), and each comment the turn holds says that its answer will
 take longer (`observe` in `followHostedTurn`, `worker/server/agent.ts`).

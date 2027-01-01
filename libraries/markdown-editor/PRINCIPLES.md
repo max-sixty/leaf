@@ -124,7 +124,8 @@ Exceptions:
   line's first word.
 - **An empty line right under a list or a quote** takes what you type into it, because
   Markdown reads those words as part of it. The first letter appears in line with the
-  words above it, right of where the caret was.
+  words above it, right of where the caret was. So does a letter typed right after a `-`
+  there, in place of the space that would begin a new item.
 
 Test: `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`, which clicks as a hand does, moving a
 little before it lets go.

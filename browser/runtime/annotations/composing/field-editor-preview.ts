@@ -987,7 +987,7 @@ export const livePreview = StateField.define<Drawn>({
       !held ||
       button === false ||
       tr.effects.some((effect) => effect.is(formulasLoaded)) ||
-      tr.state.field(reading) !== tr.startState.field(reading) ||
+      tr.docChanged ||
       tr.state.facet(options) !== tr.startState.facet(options) ||
       tr.state.field(arrived, false) !== tr.startState.field(arrived, false)
     )

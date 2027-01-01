@@ -38,9 +38,9 @@ function countChildDiffs(children: readonly SourceNode[] | undefined): number {
 
 /** Effective counts for an `<lf-worktree>` from its authored attributes and collected
  *  child `<lf-diff>` summaries: null when `unavailable`, when `changed` omits one of
- *  `files`, `additions` and `deletions` and has no child `<lf-diff>`, or when `changed` relies on a child `<lf-diff>`
- *  whose summary is still pending or refused; otherwise explicit attributes win over
- *  child `<lf-diff>` totals (or `0` when `clean`). */
+ *  `files`, `additions` and `deletions` and has no child `<lf-diff>`, or when `changed`
+ *  relies on a child `<lf-diff>` whose summary is still pending or refused; otherwise
+ *  explicit attributes win over child `<lf-diff>` totals (or `0` when `clean`). */
 export function resolveWorktreeCounts(
   attrs: Readonly<Record<string, string>>,
   expectedDiffs: number,
@@ -125,7 +125,7 @@ export const drawCounts = <Msg>(h: Html.H<Msg>, counts: DiffSummary | null) =>
     );
 
 // Tells the page, with an `error` event on the worktree's own element, once its markup
-// says it changed and gives neither counts nor an `<lf-diff>` to count.
+// says it changed and omits a count with no `<lf-diff>` to derive it from.
 const ReportMissingCounts = Mount.make(
   "WorktreeMissingCounts",
   { args: { missing: Schema.Boolean } },

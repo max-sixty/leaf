@@ -72,6 +72,7 @@ import {
   Html,
   Layer,
   Mount,
+  Option,
   Schema,
   Stream,
   Subscription,
@@ -108,7 +109,7 @@ import {
   TripsFamily,
   widgetRevealLayer,
 } from "../readings/widget-reveals.js";
-import { widgetAround } from "../readings/references.js";
+import { drawnWidget, widgetAround } from "../readings/references.js";
 import { isWidgetTag } from "../base/ui-marks.js";
 import {
   DrawingScope,
@@ -131,6 +132,7 @@ import {
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
 import { activeDraft, draftsOfWidget } from "../records/drafts.js";
+import { handsIn } from "../records/editor-sessions.js";
 import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
@@ -221,6 +223,9 @@ export async function replayWidgets(): Promise<void> {
 type BoundInputEntry = Readonly<{
   property: string;
   atom: Atom.Atom<AsyncResult.AsyncResult<InputReading, unknown>> | null;
+  // Whether a page source supplies it, whose news waits for the user's hands (`handsIn`).
+  // What another widget puts out, as the user drags its slider, doesn't.
+  waits: boolean;
 }>;
 
 type UnitOriginMarks = Readonly<{
@@ -319,7 +324,7 @@ const boundInputsFor = (
       if (!decl.property) return [];
       const binding = inputBinding(decl, input, node.attrs, meta);
       const atom = binding && seatInput(node.tag, input, binding, outputScope);
-      return [{ property: decl.property, atom }];
+      return [{ property: decl.property, atom, waits: Boolean(binding?.source) }];
     },
   );
 
@@ -358,7 +363,8 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
   const widgetExternalAtom = Atom.family(
     ({ node, drawing }: WidgetExternalKey): Atom.Atom<DerivedExternal> => {
       const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
-      const { id, tag, scope: outputScope } = widgetHostIdentity(node, drawing);
+      const identity = widgetHostIdentity(node, drawing);
+      const { id, tag, scope: outputScope } = identity;
       const decl = registry[tag];
       const scopeKey = scopeKeyOf(scope);
       // The value the element's authored body holds, under `value` while no input
@@ -374,6 +380,12 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
             ? immutable({ value: dataBody, origin: null })
             : dataBody;
 
+      // Asked only while a page source's news stands apart from what the widget drew.
+      const handsHere = Atom.make((get) => {
+        const widget = drawnWidget(identity);
+        return widget !== null && handsIn(get, widget);
+      });
+
       // Structural equality keeps the reference `WidgetHost` holds as its current snapshot when a
       // recomputation changes nothing.
       return Atom.make((get): DerivedExternal => {
@@ -388,6 +400,7 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
           ? activeViewId(get, id, node.children)
           : undefined;
 
+        const drawnData = Option.getOrUndefined(get.self<DerivedExternal>())?.data;
         const inputProps: Record<string, unknown> = {};
         let inputFailed = false;
         for (const entry of boundInputs) {
@@ -399,9 +412,10 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
             inputFailed = true;
             get(inputFailure(describeFailure(Cause.squash(read.cause))));
           }
-          inputProps[entry.property] = AsyncResult.isSuccess(read)
-            ? read.value
-            : NO_READING;
+          const news = AsyncResult.isSuccess(read) ? read.value : NO_READING;
+          const drawn = drawnData?.[entry.property];
+          const waits = entry.waits && drawn && drawn !== news && get(handsHere);
+          inputProps[entry.property] = waits ? drawn : news;
         }
         if (authoredData !== null && inputProps.value === undefined)
           inputProps.value = authoredData;

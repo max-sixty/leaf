@@ -71,7 +71,8 @@ import {
 import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
-import { entryInputCount } from "../dom/user-inputs.js";
+import { entryInputCount, handsBusy } from "../dom/user-inputs.js";
+import { handsUnderWay } from "../readings/user-place.js";
 import { describeFailure } from "../lib/exception.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
@@ -188,6 +189,26 @@ export const writingAt = (get: AtomRead, node: Element | null) => {
   return session === null
     ? typesText(node)
     : get(engagedAtom).has(session) || activeDraft(get, session) !== null;
+};
+/** Whether new data drawn in `widget` now could move or take away what the user has in
+ *  hand there: a press or drag, a box of Leaf's they are writing in, or the press they
+ *  move the pointer toward. On the control they pressed last they aim at nothing, so what
+ *  answers that press draws at once. In a field the widget keeps itself they are writing
+ *  only while they type, since one that filters what the widget shows keeps the focus. */
+export const handsIn = (get: AtomRead, widget: Element) => {
+  const at = focused(get);
+  const within = at !== null && widget.contains(at);
+  const over = widget.matches(":hover");
+  const writes =
+    within &&
+    typesText(at) &&
+    (sessionAt(at) === null ? handsBusy(get) : writingAt(get, at));
+  const answered = within && !pressHeld(get) && at.matches(":hover");
+  return (
+    writes ||
+    (dragHeld(get) && (within || over)) ||
+    (over && !answered && handsUnderWay(get))
+  );
 };
 /** What the user has in hand, which has to stand where it is until they let go:
  *  `"press"` while they press or hold something in a widget; else the node with focus

@@ -94,3 +94,40 @@ for (const attempt of ["attempt", ""])
     await undo(page);
     await expect(oak).toHaveJSProperty("value", "Prune it");
   });
+
+test("data that takes a row away waits for the user writing in it", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await own(page, serve, isolatedSession.dir, 'source="trees"');
+  const ash = row(page, "ash").locator("leaf-text");
+  await ash.click();
+  await page.keyboard.type("Prune");
+  await served.setData("trees", ["oak", "elm"]);
+  await expect(page.locator("#other [data-row]")).toHaveCount(2);
+  await page.keyboard.type(" it");
+  await expect(ash).toBeFocused();
+  await expect(ash).toHaveJSProperty("value", "Prune it");
+  await sending(page, "the note", () => page.keyboard.press("Enter"));
+  expect(await acts(served)).toEqual([{ row: "ash", text: "Prune it" }]);
+  expect(await storedDrafts(page)).toEqual({});
+});
+
+for (const held of [true, false])
+  test(`a press ${held ? "under way" : "the pointer is on its way to"} lands on its row as data arrives above`, async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const served = await own(page, serve, isolatedSession.dir, 'source="trees"');
+    const press = row(page, "elm").getByRole("button", { name: "elm", exact: true });
+    await press.hover();
+    if (held) await page.mouse.down();
+    await served.setData("trees", ["fir", "oak", "elm", "ash"]);
+    await expect(page.locator('#other [data-row="fir"]')).toBeVisible();
+    if (!held) await page.mouse.down();
+    await page.mouse.up();
+    await expect(row(page, "fir")).toBeVisible();
+    expect(await acts(served)).toEqual([{ value: "elm" }]);
+  });

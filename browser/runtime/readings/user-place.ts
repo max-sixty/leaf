@@ -138,7 +138,8 @@ import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { focusBox, pressAt, PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
-import { onUserInput } from "../dom/user-inputs.js";
+import { pressHeld } from "../dom/press.js";
+import { handsBusy, onUserInput } from "../dom/user-inputs.js";
 import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
 import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
@@ -218,6 +219,11 @@ export const recentPlaceInput = () => {
   const at = focused(readAtom);
   return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
 };
+/** Whether the user is pressing, or moving the pointer, most often on their way to a
+ *  press. A press lands on what is under it at its release, so a change that could move or
+ *  take away what they aim at waits for the click, or for the pointer to rest. */
+export const handsUnderWay = (get: AtomRead) =>
+  pressHeld(get) || (handsBusy(get) && recentPlaceInput() === "pointer");
 /** Hears what names the user's place, and what they set on the page, for as long as the
  *  root stands. */
 export const placeInputLayer = Layer.effectDiscard(

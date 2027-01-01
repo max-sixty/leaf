@@ -82,8 +82,7 @@ import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { focused, midUse } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
-import { handsBusy } from "../dom/user-inputs.js";
+import { claimReleaseClick, onPress } from "../dom/press.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -107,7 +106,7 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
-import { recentPlaceInput, underPointer } from "../readings/user-place.js";
+import { handsUnderWay, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
   keepFocusAcross,
@@ -710,14 +709,6 @@ export type RevisionHost = Readonly<{
   ) => boolean;
   refreshLayout: () => unknown;
 }>;
-
-// A press lands on what is under it at its release, so the revision waits for its click.
-// A user moving the pointer is on their way to a press, whose control the revision may
-// move or take away, and at the page's top no scroll makes up for a fold above it. So it
-// waits until the pointer rests; a control it then rests on is kept under it
-// (readings/reading-place.js).
-const handsUnderWay = (get: AtomRead) =>
-  pressHeld(get) || (handsBusy(get) && recentPlaceInput() === "pointer");
 
 // How long after a revision puts another control under a resting pointer a press there
 // is still for what stood there before: twice what it takes a person to see the change

@@ -583,6 +583,33 @@ test("an image away from the playhead says when it was taken", () =>
     assert.equal(s.says("missing-image"), "Image couldn’t be loaded");
   }));
 
+test("a caption's row stands for the whole recording, or not at all", () => {
+  const rows = (/** @type {object} */ value) => {
+    /** @type {string[][]} */
+    const seen = [];
+    drawnStory(
+      (s) => {
+        s.send("PressedEnd", { end: "first" });
+        for (const { id } of recording.images) {
+          s.send("DecodedPicture", { id, viewed: true });
+          seen.push(s.drawn("caption").map(Locator.textOf));
+          s.send("Stepped", { delta: 1 });
+        }
+        s.send("PressedMoment", { index: 0 });
+        s.send("DecodedPicture", { id: "f1", viewed: true });
+        seen.push(s.drawn("caption").map(Locator.textOf));
+      },
+      { value: read(value), children: [bookmark({ target: image("f1") })] },
+    );
+    return seen;
+  };
+  assert.deepEqual(rows(recording).flat(), []);
+  const framed = rows({ ...recording, images: [...recording.images, frame] });
+  assert.ok(framed.every((row) => row.length === 1));
+  assert.deepEqual(framed[0], [""]);
+  assert.deepEqual(framed.at(-1), ["Captured frame"]);
+});
+
 test("moments number in time order across pages, and a page lists its own", () => {
   const pages = [...recording.pages, { id: "other", stream: "s", pageId: "q" }];
   const setup = call("setup", 1050, 1060, [], { pageId: null });
@@ -643,7 +670,7 @@ test("a recording in a sample takes no press or key", () =>
       assert.equal(moment.attrs.disabled, "");
       const [timeline] = s.drawn("timeline");
       assert.equal(timeline.attrs.tabindex, "-1");
-      for (const name of ["play", "next", "zoom-in"])
+      for (const name of ["play", "next", "zoom-in", "image-zoom-in", "pace"])
         assert.equal(s.drawn(name)[0].attrs.disabled, "", name);
     },
     { readonly: true, children: [bookmark({ target: phase("click", "after") })] },
@@ -716,9 +743,7 @@ test("a recording taken out and put back in a later task keeps how the user look
     `</lf-trace>`;
   return mounted(markup, async (container, tree, parse) => {
     const pace = () =>
-      /** @type {HTMLSelectElement} */ (
-        container.querySelector(".lf-trace-pace select")
-      );
+      /** @type {HTMLSelectElement} */ (container.querySelector(".lf-trace-pace"));
     const says = () => [
       container.querySelector(".lf-trace-position")?.textContent,
       container.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),

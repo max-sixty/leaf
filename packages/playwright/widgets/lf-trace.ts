@@ -7,7 +7,9 @@
  * the image on screen would trail it by MAX_LAG. The image names and points at an input
  * from its Action checkpoint until its call has ended and INPUT_HOLD has passed; named
  * any sooner, it read as an input already sent. Each fact of where the playhead stands
- * has one label at rest, and on a phone the moments stand right under the image.
+ * has one label at rest, and on a phone the moments stand right under the image and its
+ * caption. The toolbar holds only what plays the recording; Recording options holds its
+ * speed, both zooms and the links out.
  *
  * The tab keeps how the user looks at the recording. A new archive starts it over, less
  * its pace and the moment a comparison paired. */
@@ -803,7 +805,89 @@ type Drawing = {
   readonly origin: DataOrigin | null;
 };
 
-function drawToolbar({ h, props, model, stand, readonly }: Drawing) {
+function drawOptions(
+  { h, props, model, reading, stand, readonly }: Drawing,
+  id: string,
+  {
+    zoomOut,
+    zoomIn,
+    whole,
+  }: Readonly<Record<"zoomOut" | "zoomIn" | "whole", Msg | null>>,
+) {
+  const { scope, displayed, wanted } = stand;
+  const full = displayed ?? wanted;
+  const percent = `${Math.round(scaleOf(model, displayed) * 100)}%`;
+  const tool = { readonly: readonly || !displayed };
+  const line = (name: string) =>
+    h.div.class("lf-trace-option").attrs({ role: "group", "aria-label": name });
+  const link = (name: string, label: string, href: string) =>
+    h.a
+      .attrs(offerAttributes("a", name))
+      .attrs({ target: "_blank", rel: "noopener noreferrer", href })
+      .children(label);
+  return h.div
+    .attrs(offerAttributes("div", "lf-trace-options lf-popover"))
+    .attrs({ id, popover: "auto", role: "group", "aria-label": "Recording options" })
+    .children(
+      h.label.attrs(offerAttributes("label", "lf-trace-option")).children(
+        h.span.children("Speed"),
+        h.select
+          .attrs(offerAttributes("select", "lf-trace-pace"))
+          .attrs({
+            name: `${idOf(props)}-pace`,
+          })
+          .disabled(readonly)
+          .value(model.pace)
+          .on("change", ({ value }) => Message.ChosePace({ pace: value }))
+          .children(
+            h.option.attr("value", "recorded").children("Recorded (1×)"),
+            h.option.attr("value", "review").children("Review (0.35–3×)"),
+          ),
+      ),
+      line("Timeline").children(
+        h.span.children("Timeline"),
+        press(h, "Zoom out", "zoom-out", zoomOut, { readonly }),
+        press(h, "Zoom in", "zoom-in", zoomIn, { readonly }),
+        press(h, "Whole recording", "fit", whole, { readonly, key: "zoom-fit" }),
+      ),
+      scope.size &&
+        line("Picture").children(
+          h.span.children("Picture"),
+          h.span
+            .attrs(offerAttributes("span", "lf-trace-scale"))
+            .children(displayed ? percent : ""),
+          press(h, "Zoom image out", "zoom-out", Message.ZoomedImage({ factor: 0.8 }), {
+            ...tool,
+            key: "image-zoom-out",
+          }),
+          press(h, "Zoom image in", "zoom-in", Message.ZoomedImage({ factor: 1.25 }), {
+            ...tool,
+            key: "image-zoom-in",
+          }),
+          radioGroup(h, {
+            key: "scale",
+            label: "Image scale",
+            items: ["Fit", "100%"],
+            value: (scale) => scale,
+            checked: (scale) => scale === (model.image ? percent : "Fit"),
+            disabled: tool.readonly,
+            onPick: (scale) =>
+              scale === "Fit"
+                ? Message.FittedImage()
+                : Message.ZoomedImage({ factor: null }),
+            render: (button, scale) => button.children(scale),
+          }),
+        ),
+      full &&
+        link("lf-trace-full-image", "Open full-size image", scopedMediaUrl(full.url)),
+      reading.viewerUrl &&
+        link("lf-trace-viewer", "Open in Playwright", reading.viewerUrl),
+    );
+}
+
+function drawToolbar(drawing: Drawing) {
+  const { h, model, stand, readonly } = drawing;
+  const optionsId = h.id("options");
   const { scope, time, displayed } = stand;
   const view = windowOf(scope, model);
   const has = scope.points.length;
@@ -843,29 +927,15 @@ function drawToolbar({ h, props, model, stand, readonly }: Drawing) {
           .onMount(TitleWhereCut({}))
           .children(elsewhere ? `Image from ${clock(displayed.time)}` : ""),
       ),
-      h.div
-        .class("lf-trace-zoom-controls")
-        .attrs({ role: "group", "aria-label": "Timeline zoom" })
-        .children(
-          press(h, "Zoom out", "zoom-out", zoomOut, { readonly }),
-          press(h, "Zoom in", "zoom-in", zoomIn, { readonly }),
-          press(h, "Whole recording", "fit", whole, { readonly, key: "zoom-fit" }),
-        ),
-      h.label.attrs(offerAttributes("label", "lf-trace-pace")).children(
-        "Speed ",
-        h.select
-          .attrs(offerAttributes("select", ""))
-          .attrs({
-            name: `${idOf(props)}-pace`,
-          })
-          .disabled(readonly)
-          .value(model.pace)
-          .on("change", ({ value }) => Message.ChosePace({ pace: value }))
-          .children(
-            h.option.attr("value", "recorded").children("Recorded (1×)"),
-            h.option.attr("value", "review").children("Review (0.35–3×)"),
-          ),
+      actionPress(
+        h,
+        "symbol",
+        "lf-trace-more",
+        "Recording options",
+        { key: "options", action: "more" },
+        (button) => button.attr("popovertarget", optionsId),
       ),
+      drawOptions(drawing, optionsId, { zoomOut, zoomIn, whole }),
     );
   return {
     bar,
@@ -887,8 +957,7 @@ function drawToolbar({ h, props, model, stand, readonly }: Drawing) {
 }
 
 function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
-  const { scope, point, displayed, pending, wanted } = stand;
-  const full = displayed ?? wanted;
+  const { scope, point, displayed, pending } = stand;
   const { size } = scope;
   const { image } = model;
   const sent = inputAt(stand);
@@ -950,8 +1019,6 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
           }),
       );
   const rows = displayed && !readonly ? PAN_ROWS : [];
-  const percent = `${Math.round(scaleOf(model, displayed) * 100)}%`;
-  const tool = { readonly: readonly || !displayed };
   return [
     h.div
       .key("images")
@@ -980,57 +1047,18 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
           ),
         ),
       ),
-    size &&
-      h.div
-        .key("tools")
-        .class("lf-trace-image-tools")
+    scope.captioned &&
+      h.p
+        .key("caption")
+        .class("lf-trace-caption")
+        .onMount(TitleWhereCut({}))
         .children(
-          press(h, "Zoom image out", "zoom-out", Message.ZoomedImage({ factor: 0.8 }), {
-            ...tool,
-            key: "image-zoom-out",
-          }),
-          press(h, "Zoom image in", "zoom-in", Message.ZoomedImage({ factor: 1.25 }), {
-            ...tool,
-            key: "image-zoom-in",
-          }),
-          radioGroup(h, {
-            key: "scale",
-            label: "Image scale",
-            items: ["Fit", "100%"],
-            value: (scale) => scale,
-            checked: (scale) => scale === (image ? percent : "Fit"),
-            disabled: tool.readonly,
-            onPick: (scale) =>
-              scale === "Fit"
-                ? Message.FittedImage()
-                : Message.ZoomedImage({ factor: null }),
-            render: (button, scale) => button.children(scale),
-          }),
-          h.span
-            .attrs(offerAttributes("span", "lf-trace-scale"))
-            .children(displayed ? percent : ""),
-          h.span
-            .class("lf-trace-caption")
-            .onMount(TitleWhereCut({}))
-            .children(
-              displayed &&
-                joined([
-                  reading.pageName(displayed.pageId),
-                  displayed.kind === "frame" && "Captured frame",
-                  point &&
-                    displayed.time > point.time &&
-                    "First capture after this point",
-                ]),
-            ),
-          full &&
-            h.a
-              .attrs(offerAttributes("a", "lf-trace-full-image"))
-              .attrs({
-                target: "_blank",
-                rel: "noopener noreferrer",
-                href: scopedMediaUrl(full.url),
-              })
-              .children("Open full-size image"),
+          displayed &&
+            joined([
+              reading.pageName(displayed.pageId),
+              displayed.kind === "frame" && "Captured frame",
+              point && displayed.time > point.time && "First capture after this point",
+            ]),
         ),
   ];
 }
@@ -1162,27 +1190,13 @@ function drawRecording(drawing: Drawing) {
           }),
         )
       : null,
-    reading.moments.length || reading.viewerUrl
-      ? h.section.class("lf-trace-bookmarks").children(
-          h.div.class("lf-trace-options").children(
-            reading.moments.length
-              ? h.p.attrs(offerAttributes("p", "lf-rows-head")).children("Moments")
-              : null,
-            reading.viewerUrl
-              ? h.a
-                  .attrs(offerAttributes("a", "lf-trace-viewer"))
-                  .attrs({
-                    target: "_blank",
-                    rel: "noopener noreferrer",
-                    href: reading.viewerUrl,
-                  })
-                  .children("Open in Playwright")
-              : null,
-          ),
-          reading.moments.length
-            ? h.lazy(MomentList, reading.moments, scope.moments, current, readonly)
-            : null,
-        )
+    reading.moments.length
+      ? h.section
+          .class("lf-trace-bookmarks")
+          .children(
+            h.p.attrs(offerAttributes("p", "lf-rows-head")).children("Moments"),
+            h.lazy(MomentList, reading.moments, scope.moments, current, readonly),
+          )
       : null,
     drawDetails(drawing),
   ];

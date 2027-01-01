@@ -481,8 +481,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#bg-outcome",
   }),
   makeState("trace-controls", "playwright-trace-gallery", widgets.traceControls),
-  makeState("trace-pace", "playwright-trace-gallery", widgets.traceControls, {
-    region: ".lf-trace-pace",
+  makeState("trace-options", "playwright-trace-gallery", widgets.traceOptions, {
+    region: "#release-trace",
   }),
   makeState("motion-controls", "motion", widgets.motionControls, {
     region: "#fold-motion .lf-motion-controls",

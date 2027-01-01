@@ -68,6 +68,9 @@ export type Scope = {
   readonly stops: readonly Point[];
   readonly slow: readonly (readonly [number, number])[];
   readonly size: { readonly width: number; readonly height: number } | null;
+  /** Whether any capture has words to stand under it. Their row stays for the whole
+   *  recording, so a step never resizes the picture above it. */
+  readonly captioned: boolean;
   readonly marks: TimelineMarks;
   readonly fromStart: boolean;
 };
@@ -147,6 +150,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
 
   const several = trace.streams.length > 1;
   const streamOf = new Map(trace.pages.map((page) => [page.id, page.stream]));
+  const namesPages = several || trace.pages.length > 1;
   const pageNames = new Map(
     trace.pages.map((page, at) => {
       const stream = trace.streams.findIndex(({ id }) => id === page.stream);
@@ -326,6 +330,11 @@ function index(trace: Recording, children: readonly SourceNode[]) {
             height: Math.max(...shown.map(({ height }) => height)),
           }
         : null,
+      captioned:
+        shown.length > 0 &&
+        (namesPages ||
+          shown.some(({ kind }) => kind === "frame") ||
+          shown[0]!.time > (own[0]?.time ?? 0)),
       fromStart: !stream || stream.monotonicTime === starts.get(stream.id),
       marks: {
         duration: Math.max(
@@ -374,8 +383,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
     scopeOf,
     home: ({ stream, pageId }: Point) =>
       pageId && scopeIds.has(pageId) ? pageId : stream,
-    pageName: (id: string) =>
-      several || trace.pages.length > 1 ? (pageNames.get(id) ?? "") : "",
+    pageName: (id: string) => (namesPages ? (pageNames.get(id) ?? "") : ""),
     treeTime: ({ stream, tree }: Point) => since(stream, tree?.timestamp ?? 0),
     evidence(point: Point | null) {
       if (!point) return { picture: null, saved: null };

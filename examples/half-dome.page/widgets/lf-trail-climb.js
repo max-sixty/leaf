@@ -2,9 +2,15 @@
 // at, which every other drawing of the walk reads and asks it to change.
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { InputReading, Leaf, renderHost, widgetProps, withKeys } from "/runtime/leaf.js";
+import {
+  InputReading,
+  Leaf,
+  renderHost,
+  widgetProps,
+  withKeys,
+} from "/runtime/leaf.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { at, length, nearest, At, Pointing } from "../walk.js";
+import { at, length, whereabouts, At, Pointing } from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({
   At,
@@ -40,7 +46,7 @@ export default Html.component({
     },
   },
 }).make({
-  init: ({ attrs }) => ({ mi: Number(attrs?.at ?? 0) }),
+  init: ($) => ({ mi: Number($.props.attrs?.at ?? 0) }),
   update: {
     At: ($, { x }) => {
       const walk = walkOf($.props);
@@ -56,7 +62,8 @@ export default Html.component({
     const across = (miles) => `${(100 * miles) / total}%`;
     const here = at(walk, mi);
     const line = walk.trail.map(
-      ([miles, , , feet]) => `${((1000 * miles) / total).toFixed(1)} ${up(feet).toFixed(2)}`,
+      ([miles, , , feet]) =>
+        `${((1000 * miles) / total).toFixed(1)} ${up(feet).toFixed(2)}`,
     );
     const [from, to] = walk.bare.map((miles) => (1000 * miles) / total);
     const area = `M0 100L${line.join("L")}L1000 100Z`;
@@ -82,7 +89,10 @@ export default Html.component({
             .attr("aria-valuemin", "0")
             .attr("aria-valuemax", total.toFixed(1))
             .attr("aria-valuenow", mi.toFixed(1))
-            .attr("aria-valuetext", `${nearest(walk, mi).name}, ${Math.round(here.feet)} feet`)
+            .attr(
+              "aria-valuetext",
+              `${whereabouts(walk, mi)}, ${Math.round(here.feet)} feet`,
+            )
             .onMount(Pointing({ on: "climb" }))
             .children(
               h.svg
@@ -91,22 +101,30 @@ export default Html.component({
                 .attr("aria-hidden", "true")
                 .children(
                   h.defs.children(
-                    h.clipPath
-                      .attr("id", "bare-rock")
-                      .children(
-                        h.rect.attrs({
-                          x: String(from),
-                          width: String(to - from),
-                          y: "0",
-                          height: "100",
-                        }),
-                      ),
+                    h.clipPath.attr("id", "bare-rock").children(
+                      h.rect.attrs({
+                        x: String(from),
+                        width: String(to - from),
+                        y: "0",
+                        height: "100",
+                      }),
+                    ),
                   ),
                   h.path.class("ground").attr("d", area),
-                  h.path.class("ground bare").attr("d", area).attr("clip-path", "url(#bare-rock)"),
+                  h.path
+                    .class("ground bare")
+                    .attr("d", area)
+                    .attr("clip-path", "url(#bare-rock)"),
                   h.path.class("line").attr("d", `M${line.join("L")}`),
                 ),
-              ...[4000, 6000, 8000].map((feet) =>
+              [5, 10, 15].map((miles) =>
+                h.span
+                  .key(`mi-${miles}`)
+                  .class("miles")
+                  .style({ left: across(miles) })
+                  .children(`${miles} mi`),
+              ),
+              [4000, 6000, 8000].map((feet) =>
                 h.span
                   .key(`ft-${feet}`)
                   .class("level")
@@ -120,7 +138,9 @@ export default Html.component({
                 .attr("data-side", mi > total * 0.7 ? "left" : "right")
                 .style({ left: across(mi), top: `${up(here.feet)}%` })
                 .children(
-                  h.strong.children(`${(Math.round(here.feet / 10) * 10).toLocaleString("en-US")} ft`),
+                  h.strong.children(
+                    `${(Math.round(here.feet / 10) * 10).toLocaleString("en-US")} ft`,
+                  ),
                   ` after ${mi.toFixed(1)} miles`,
                 ),
             ),

@@ -2,8 +2,9 @@
 
 import { Effect, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import { clamp } from "/runtime/lib/rect.js";
+import { capitalized } from "/runtime/lib/text-format.js";
 
-const [MI, , , , ARRIVES, LEAVES] = [0, 1, 2, 3, 4, 5];
+const [MI, FEET, ARRIVES, LEAVES] = [0, 3, 4, 5];
 
 // The trail's row where `column` reaches `value`, mixed from the two beside it.
 const rowAt = ({ trail }, column, value) => {
@@ -36,6 +37,27 @@ export const nearest = ({ stops }, mi) =>
     Math.abs(stop.mi - mi) < Math.abs(best.mi - mi) ? stop : best,
   );
 
+/** A stop's name, which says so where the walk has been there before. */
+export const named = ({ stops }, stop) =>
+  capitalized(
+    stops.find(({ name }) => name === stop.name) === stop
+      ? stop.name
+      : `${stop.name} again`,
+  );
+
+/** Where `mi` miles is, in words: the stop there, or the last one passed. */
+export const whereabouts = (walk, mi) => {
+  const stop = nearest(walk, mi);
+  if (Math.abs(stop.mi - mi) < 0.1) return named(walk, stop);
+  const top = walk.trail.reduce((best, row) => (row[FEET] > best[FEET] ? row : best));
+  const passed = walk.stops.findLast((each) => each.mi < mi);
+  return `${mi < top[MI] ? "Up" : "Down"} past ${passed.name}`;
+};
+
+/** The hours of the day that a start of `hour` spends on bare rock, from and to. */
+export const onRock = (walk, hour) =>
+  walk.bare.map((mi) => hour + at(walk, mi).minutes / 60);
+
 /** An hour of the day, such as 5.5, on a clock face. */
 export const clock = (hour) => {
   const minutes = Math.round(hour * 60);
@@ -44,7 +66,8 @@ export const clock = (hour) => {
 };
 
 /** The hour that a start's four digits name, as `0730` names 7.5. */
-export const hourOf = (start) => Number(start.slice(0, 2)) + Number(start.slice(2)) / 60;
+export const hourOf = (start) =>
+  Number(start.slice(0, 2)) + Number(start.slice(2)) / 60;
 
 /** What a message `At` holds, which `Pointing` sends. */
 export const At = { on: Schema.String, x: Schema.Number, y: Schema.Number };

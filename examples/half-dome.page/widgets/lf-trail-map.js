@@ -2,12 +2,12 @@
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { InputReading, Invoke, renderHost, widgetProps } from "/runtime/leaf.js";
-import { at, nearest, At, Pointing } from "../walk.js";
+import { at, whereabouts, At, Pointing } from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({ At });
 
 // How near the trail the pointer has to be, in the map's units.
-const REACH = 45;
+const REACH = 90;
 
 const walkOf = (props) => props.walk?.value ?? null;
 const placeOf = (props) => props.place?.value ?? null;
@@ -50,7 +50,7 @@ export default Html.component({
   view: (h) => {
     const walk = walkOf(h.props);
     if (!walk) return renderHost(h, (root) => root);
-    const { width, height, contours, bands, water, marks } = walk.map;
+    const { width, height, contours, bands, water, marks, mile } = walk.map;
     const place = placeOf(h.props);
     const here = place === null ? null : at(walk, place);
     const put = ({ x, y }) => ({
@@ -71,8 +71,10 @@ export default Html.component({
               .attr("role", "img")
               .attr("aria-label", "Map of the walk, from Happy Isles to Half Dome")
               .children(
-                ...bands.map(({ ft, d }) => h.path.key(`band-${ft}`).class("band").attr("d", d)),
-                ...contours.map(({ ft, d }) =>
+                bands.map(({ ft, d }) =>
+                  h.path.key(`band-${ft}`).class("band").attr("d", d),
+                ),
+                contours.map(({ ft, d }) =>
                   h.path
                     .key(`line-${ft}`)
                     .class(ft % 1000 ? "contour" : "contour thousand")
@@ -84,20 +86,25 @@ export default Html.component({
                   .class("trail bare")
                   .attr("d", line(walk.trail.filter(([mi]) => mi >= from && mi <= to))),
               ),
-            ...marks.map(({ name, x, y, kind }) =>
+            marks.map(({ name, x, y, kind, side }) =>
               h.span
                 .key(name)
                 .class(`mark ${kind}`)
+                .attr("data-side", side)
                 .style(put({ x, y }))
                 .children(name),
             ),
+            h.span
+              .class("scale")
+              .style({ width: `${(100 * mile) / width}%` })
+              .children("1 mile"),
             here && h.i.class("here").style(put(here)),
             here &&
               h.span
                 .class("said")
-                .attr("data-side", here.x > width * 0.6 ? "left" : "right")
+                .attr("data-side", here.x > width * 0.5 ? "left" : "right")
                 .style(put(here))
-                .children(h.strong.children(nearest(walk, place).name)),
+                .children(h.strong.children(whereabouts(walk, place))),
           ),
       ),
     );

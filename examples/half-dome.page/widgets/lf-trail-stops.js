@@ -9,7 +9,7 @@ import {
   renderHost,
   widgetProps,
 } from "/runtime/leaf.js";
-import { at, clock, hourOf, nearest } from "../walk.js";
+import { at, clock, hourOf, named, nearest } from "../walk.js";
 
 const Msg = UiSchema.TaggedEnum({ Went: { mi: Schema.Number } });
 
@@ -44,8 +44,8 @@ export default Html.component({
           h.thead.children(
             h.tr.children(
               h.th.attr("scope", "col").children("Place"),
-              h.th.attr("scope", "col").class("num").children("Miles"),
-              ...starts.map((start) =>
+              h.th.attr("scope", "col").class("num miles").children("Miles"),
+              starts.map((start) =>
                 h.th
                   .key(start.value)
                   .attr("scope", "col")
@@ -59,25 +59,32 @@ export default Html.component({
             walk.stops.map((stop) =>
               h.tr
                 .key(stop.id)
-                .attrs(itemMarks(stop.id, null, { identity: stop.id, label: stop.name }))
+                .attrs(
+                  itemMarks(stop.id, null, {
+                    identity: stop.id,
+                    label: named(walk, stop),
+                  }),
+                )
                 .attr("aria-current", stop === here ? "location" : undefined)
                 .on("pointerenter", Msg.Went({ mi: stop.mi }))
                 .children(
-                  h.th
-                    .attr("scope", "row")
-                    .children(
-                      h.button
-                        .attr("type", "button")
-                        .on("click", Msg.Went({ mi: stop.mi }))
-                        .children(stop.name),
-                    ),
-                  h.td.class("num").children(stop.mi.toFixed(1)),
-                  ...starts.map((start) =>
+                  h.th.attr("scope", "row").children(
+                    h.button
+                      .attr("type", "button")
+                      .on("click", Msg.Went({ mi: stop.mi }))
+                      .children(named(walk, stop)),
+                  ),
+                  h.td.class("num miles").children(stop.mi.toFixed(1)),
+                  starts.map((start) =>
                     h.td
                       .key(start.value)
                       .class("num")
                       .class(mark(start))
-                      .children(clock(hourOf(start.value) + at(walk, stop.mi).minutes / 60)),
+                      .children(
+                        clock(
+                          hourOf(start.value) + at(walk, stop.mi).minutes / 60,
+                        ).slice(0, -3),
+                      ),
                   ),
                 ),
             ),

@@ -129,18 +129,22 @@ const RowsMessage = UiSchema.TaggedEnum({
   HeardPress: { press: KeyPress },
 });
 const owners = objectIds();
-// A command of `scope` that another owner around the user offers at the same address, so
-// one press would run both, as on each row of a list whose keys share a name.
-const repeated = (owner: number, { scope, of, stands, rows }: KeyScope) =>
-  stands === "around"
-    ? [...registry.get(filedUnder(scope))].flatMap(([other, filed]) =>
-        other !== owner && filed.of === of
-          ? rows.filter((row) =>
-              filed.rows.some(({ command }) => command === row.command),
-            )
-          : [],
-      )[0]
-    : undefined;
+// Files `scope` for `owner`, and gives a command of it that another owner around the user
+// offers at the same address, so that one press would run both, as on each row of a list
+// whose keys share a name.
+const file = (owner: number, scope: KeyScope) =>
+  registry.modify(filedUnder(scope.scope), (filed) => {
+    const others = [...filed].flatMap(([other, { of, rows }]) =>
+      other !== owner && of === scope.of ? rows : [],
+    );
+    const repeated =
+      scope.stands === "around"
+        ? scope.rows.find((row) =>
+            others.some(({ command }) => command === row.command),
+          )
+        : undefined;
+    return [repeated, new Map(filed).set(owner, scope)];
+  });
 // Files an owner's scope until its next one, or until the owner goes. The scope is
 // taken back a microtask later, once the next one has replaced it, so an owner keeps
 // its order among the owners of its place, which `?` lists its commands in.
@@ -148,36 +152,35 @@ const File = Command.make(
   "Keyboard.file",
   { args: { owner: Schema.Number, scope: KeyScope }, mode: "switch" },
   ({ owner, scope }) =>
-    registered(() => {
-      const under = filedUnder(scope.scope);
-      const release = registry.mount(under);
-      registry.update(under, (filed) => new Map(filed).set(owner, scope));
-      return () =>
-        queueMicrotask(() => {
-          registry.update(under, (filed) =>
-            filed.get(owner) === scope
-              ? new Map([...filed].filter(([one]) => one !== owner))
-              : filed,
-          );
-          release();
-        });
-    }).pipe(
-      Effect.andThen(
-        Effect.gen(function* () {
-          if (!repeated(owner, scope)) return yield* Effect.never;
-          // An owner this one replaces is gone by the next pass.
-          yield* nextPass;
-          const row = repeated(owner, scope);
-          if (!row) return yield* Effect.never;
-          return yield* Effect.die(
-            new Error(
-              `leaf: two of its views offer ${row.command} under one name, so one press would run both; pass each \`withKeys\` a \`key\` of its own, such as its row's id`,
-            ),
-          );
-        }),
-      ),
-      Effect.scoped,
-    ),
+    Effect.gen(function* () {
+      let repeated: KeyRow | undefined;
+      yield* registered(() => {
+        const under = filedUnder(scope.scope);
+        const release = registry.mount(under);
+        repeated = file(owner, scope);
+        return () =>
+          queueMicrotask(() => {
+            registry.update(under, (filed) =>
+              filed.get(owner) === scope
+                ? new Map([...filed].filter(([one]) => one !== owner))
+                : filed,
+            );
+            release();
+          });
+      });
+      if (repeated) {
+        // An owner this one replaces is gone by the next pass.
+        yield* nextPass;
+        repeated = file(owner, scope);
+      }
+      if (repeated)
+        return yield* Effect.die(
+          new Error(
+            `leaf: two of its views offer ${repeated.command} under one name, so one press would run both; pass each \`withKeys\` a \`key\` of its own, such as its row's id`,
+          ),
+        );
+      return yield* Effect.never;
+    }).pipe(Effect.scoped),
 );
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of

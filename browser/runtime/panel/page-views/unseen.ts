@@ -177,7 +177,7 @@ const mapOf = (
             .key(`below:${key}`)
             .class("lf-unseen-below")
             .attr("aria-hidden", "true")
-            .style(placed(box))
+            .style({ ...placed(box), fontSize: `min(1em, ${px(box.height * 0.8)})` })
             .children(excerptWords(name, 80)),
         ),
         // Passages side by side share a stretch of the lane, where the longest shows.

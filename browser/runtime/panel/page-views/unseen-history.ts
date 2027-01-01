@@ -202,6 +202,18 @@ const onPage = ({ left, top, right, bottom }: Edges): Box => ({
   height: bottom - top,
 });
 
+/** Where a passage scrolled past the edge of a pane is marked: on the row Place gives its
+ *  part below the picture, or where the part is in sight, on the pane. */
+function paneOver(el: Element, part: PlacePart | undefined, clips: ClipCache) {
+  if (part && !part.seen) return { key: belowKey(part), box: part.box };
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const shown = pictured(at, at.getBoundingClientRect(), clips);
+    if (shown) return { key: `in ${elementKey(at)}`, box: onPage(shown) };
+  }
+  return null;
+}
+const belowKey = ({ key }: PlacePart) => `below ${key}`;
+
 /** What a closed box is opened by: what shows of it, as a disclosure's summary, else the
  *  control that names it, as a tab does, else what it stands in. */
 function openerOf(closed: Element) {
@@ -239,7 +251,8 @@ function blocksOnPage({ parts }: Place) {
     ).getBoundingClientRect();
     if (!hasArea(edges)) return [];
     const shown = pictured(stands, edges, clips);
-    if (!shown && !part) return [];
+    const over = shown ? null : paneOver(stands, part, clips);
+    if (!shown && !over) return [];
     return [
       {
         el,
@@ -252,8 +265,8 @@ function blocksOnPage({ parts }: Place) {
           ? `in ${elementKey(closed)}`
           : shown
             ? elementKey(row ?? el)
-            : `in ${part!.key}`,
-        box: shown ? onPage(shown) : part!.box,
+            : over!.key,
+        box: shown ? onPage(shown) : over!.box,
         hidden: (closed !== null && !summary) || !shown,
       },
     ];
@@ -358,6 +371,9 @@ export const unseenAtom = Atom.make((get) => {
     const { area, parts } = place;
     const marks = marksOf(blocks, standings);
     const told = standings.filter((one) => one !== null);
+    // What a disclosure closes is marked there, though some browsers lay it out.
+    const held = new Set(blocks.map(({ key }) => key));
+    const below = parts.filter((part) => !part.seen && held.has(belowKey(part)));
     // Place draws no picture of a page of one part, which may still hold many passages.
     const picture =
       marks.length && !place.picture
@@ -370,9 +386,10 @@ export const unseenAtom = Atom.make((get) => {
         ...blocks
           .filter(({ hidden }) => !hidden)
           .map(({ box, tag }) => ({ box, heading: /^h\d$/.test(tag) })),
-        ...parts.filter(({ live, seen }) => !seen || !holding.has(live)),
+        ...parts.filter(({ live, seen }) => seen && !holding.has(live)),
+        ...below,
       ]),
-      below: parts.filter(({ seen }) => !seen),
+      below,
       marks,
       fresh: sum(told.map(({ kind, words }) => (kind === "new" ? count(words) : 0))),
       rewritten: sum(told.map(({ runs }) => rewritten(runs))),

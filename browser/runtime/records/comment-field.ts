@@ -664,13 +664,14 @@ const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>
 
 const isPicture = (file: Blob) => file.type.startsWith("image/");
 
-// Whether the editor can't put in the words of `file`, by its own test of a dropped one's
-// text (CodeMirror's `handlers.drop`), or it can't be read, as a folder can't.
-const isWordless = (file: File) =>
-  file.text().then(
-    (text) => /[^\P{Cc}\t-\r]{2}/u.test(text),
-    () => true,
-  );
+// Files the user reads in an app of their own rather than as text, by the type the browser
+// gives them: documents, archives, sound and video. A PDF or RTF file's own text would
+// otherwise go into the comment as its source. Any other file is the editor's to read,
+// since a source file often has no type or a surprising one, such as a video's for `.ts`
+// (`mp2t`, `vnd.dlna.mpeg-tts`).
+const NOT_WORDS =
+  /^(audio|font|video(?!\/(mp2t|vnd\.dlna\.mpeg-tts)$))\/|^(application|text)\/(pdf|rtf|postscript|msword|vnd\.(ms-|openxmlformats-|oasis\.|apple\.))|zip|compressed|x-tar|rar$/;
+const isText = (file: File) => !isPicture(file) && !NOT_WORDS.test(file.type);
 
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
@@ -788,17 +789,10 @@ const AttachEditor = Mount.makeStream(
             const takeFiles = (event: DragEvent) => {
               const files = [...(event.dataTransfer?.files ?? [])];
               if (!files.length) return;
-              const take = () => {
-                focusDestination(editor, "return");
-                send(FieldMessage.Pasted({ files }));
-              };
-              if (files.some(isPicture) || event.target !== editor) {
-                event.preventDefault();
-                take();
-              } else
-                void Promise.all(files.map(isWordless)).then((wordless) => {
-                  if (!signal.aborted && wordless.includes(true)) take();
-                });
+              if (event.target === editor && files.every(isText)) return;
+              event.preventDefault();
+              focusDestination(editor, "return");
+              send(FieldMessage.Pasted({ files }));
             };
             box.addEventListener("dragover", allowFiles, options);
             box.addEventListener("drop", takeFiles, { capture: true, signal });

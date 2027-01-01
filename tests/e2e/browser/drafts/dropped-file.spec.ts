@@ -66,7 +66,7 @@ test("a picture dropped on a box stands in it, and a text file puts its words in
     .toContain("door");
 });
 
-test("a box says that it can't take a PDF dropped on it", async ({
+test("a box says that it can't take a PDF dropped on it, and takes a source file", async ({
   page,
   serve,
 }, info) => {
@@ -74,12 +74,24 @@ test("a box says that it can't take a PDF dropped on it", async ({
   const field = panelField(page);
   await field.click();
   await page.keyboard.type("See this ");
-  const pdf = Buffer.from("%PDF-1.7\n\x00\x01\x02\x03", "latin1");
+  const pdf = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n%%EOF\n";
   await dropFile(page, info, "quote.pdf", pdf, await center(field));
   await expect(page.locator(".lf-fp-field .lf-compose-error")).toHaveText(
     "Files other than images can’t be attached",
   );
   await expect(field).toHaveJSProperty("value", "See this ");
+
+  // A source file goes in whatever type the browser gives it, or none.
+  await field.click({ force: true });
+  for (const [name, words] of [
+    ["Makefile", "hinge"],
+    ["latch.ts", "latch"],
+  ] as const) {
+    await dropFile(page, info, name, words, await center(field));
+    await expect
+      .poll(() => field.evaluate((node) => (node as HTMLInputElement).value))
+      .toContain(words);
+  }
 });
 
 test("a box that takes no picture says so of a dropped one", async ({

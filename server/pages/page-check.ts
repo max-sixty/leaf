@@ -9,7 +9,6 @@ import {
   FileSystem,
   Path,
   type PlatformError,
-  Predicate,
   Result,
   Schema,
 } from "effect";
@@ -66,6 +65,7 @@ import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
+  exampleOf,
   TYPE_FINDINGS,
   type PackageCheckResult,
 } from "./packages";
@@ -663,11 +663,7 @@ const buildExamplePages = (
   const groups: Array<Array<string>> = [];
   let usedIds = new Set<string>();
   for (const tag of tags) {
-    const entry = registry[tag];
-    const example =
-      Predicate.isObject(entry) && Predicate.isString(entry["example"])
-        ? entry["example"]
-        : undefined;
+    const example = exampleOf(registry, tag);
     if (example === undefined) continue;
     const ownIds = parseSourceDocument(example, { fragment: true }).ids;
     let collides = false;

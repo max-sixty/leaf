@@ -19,13 +19,20 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
+  toSourceFinding,
 } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
 import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
+import {
+  markupFindings,
+  questionErrors,
+  suggestionErrors,
+} from "../records/markup-checks";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
+import { parseSourceDocument } from "../source/html";
 import {
   isShippedPackage,
   layerWidgets,
@@ -55,6 +62,7 @@ import {
 } from "../source/package-lint";
 import {
   composeRegistry,
+  type ComposedRegistry,
   declarationWarnings,
   findingsToRefusedError,
   HTML_NAME,
@@ -807,6 +815,39 @@ const typeFindings = Effect.fnUntraced(function* (
   );
 });
 
+/** The worked example a declaration gives, if any. */
+export const exampleOf = (
+  registry: RegistryObject,
+  tag: string,
+): string | undefined => {
+  const entry = registry[tag];
+  const example = Predicate.isObject(entry) ? entry["example"] : undefined;
+  return Predicate.isString(example) ? example : undefined;
+};
+
+/** What `page check` says of each worked example as markup, for an author who copies it.
+ *  An example may name by id an element of the page it goes in, so a missing one is no
+ *  finding here. */
+const exampleFindings = (
+  declarations: RegistryObject,
+  registry: ComposedRegistry,
+  source: string,
+): ReadonlyArray<SourceFinding> =>
+  Object.keys(declarations)
+    .filter(isElementName)
+    .flatMap((tag) => {
+      const example = exampleOf(declarations, tag);
+      if (example === undefined) return [];
+      const document = parseSourceDocument(example, { fragment: true });
+      return markupFindings(document, registry, () => [
+        ...questionErrors(document, registry),
+        ...suggestionErrors(document.lfElements),
+      ]).map((finding) => ({
+        ...toSourceFinding(finding),
+        text: `${source}: the example of <${tag}>: ${finding.text}`,
+      }));
+    });
+
 /**
  * Validate a package statically on the layer a page selecting it alone composes.
  *
@@ -837,6 +878,11 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
       ...declarationWarnings(
+        declarations,
+        composition.registry,
+        `${pkg.root}/registry.json`,
+      ),
+      ...exampleFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,

@@ -38,6 +38,7 @@ import {
   composeRegistry,
   findingsToRefusedError,
   MODULES,
+  type ComposedRegistry,
   type RegistryObject,
   WIDGET_NAME,
 } from "./registry";
@@ -563,7 +564,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
 /** The merged, validated registry of a layer no page adds declarations to. */
 export const composeLayerRegistry = (
   layer: ReadonlyArray<PackageSnapshot>,
-): Effect.Effect<RegistryObject, RefusedError> => {
+): Effect.Effect<ComposedRegistry, RefusedError> => {
   const parsed = parsePackageDeclarations(layer);
   if (Result.isFailure(parsed)) {
     return Effect.fail(findingsToRefusedError(parsed.failure));
@@ -583,7 +584,7 @@ export const composeLayerRegistry = (
 };
 
 export interface PackageLayerComposition {
-  readonly registry: RegistryObject;
+  readonly registry: ComposedRegistry;
   readonly files: ReadonlyMap<string, LayerFileResource>;
 }
 

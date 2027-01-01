@@ -123,7 +123,7 @@
       "pattern": "^(?:[a-f0-9]{32}){1,2}$"
     },
     "input_id": {
-      "pattern": "^[a-f0-9]{8}$"
+      "pattern": "^[A-Za-z0-9_-]{8,16}$"
     },
     "reply_id": {
       "pattern": "^[a-f0-9]{8}$"

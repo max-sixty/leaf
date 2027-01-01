@@ -163,7 +163,7 @@ test("a shot narrower than its box keeps its labels on its frames", async ({
   const boxesOf = async (locators: Locator) =>
     Promise.all((await locators.all()).map(async (one) => (await one.boundingBox())!));
   /** The visible frames' outer edges, which the two source labels stand on. */
-  const expectLabelled = async (view: string) => {
+  const expectLabeled = async (view: string) => {
     const frames = await boxesOf(
       shot.locator(".lf-shotframe").filter({ visible: true }),
     );
@@ -184,7 +184,7 @@ test("a shot narrower than its box keeps its labels on its frames", async ({
     ["Slider", 600],
   ] as const) {
     await shot.getByRole("radio", { name: view, exact: true }).click();
-    expectNear(await expectLabelled(view), width, 1, view);
+    expectNear(await expectLabeled(view), width, 1, view);
     expect(await tools.boundingBox(), view).toEqual(held);
   }
   await page.locator("#room").evaluate((node) => {
@@ -198,6 +198,6 @@ test("a shot narrower than its box keeps its labels on its frames", async ({
       .locator(".lf-shotstage")
       .evaluate((node) => node.scrollHeight > node.clientHeight),
   ).toBe(true);
-  await expectLabelled("100%");
+  await expectLabeled("100%");
   expect((await tools.boundingBox())!.x).toBe(held!.x);
 });

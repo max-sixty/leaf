@@ -8,8 +8,8 @@ import { elementsIn } from "../../base/elements-in.js";
 import { says } from "../../readings/passages.js";
 import { selectPart } from "../../state/semantic-state.js";
 import { projectionOrigins } from "../../state/projection/model.js";
-import { dataBody } from "../../lib/data-body.js";
-import { authoredRank } from "../../lib/rank.js";
+import { dataBody } from "../../shared/data-body.js";
+import { authoredRank } from "../../shared/rank.js";
 import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/domain.js";
 
 /* `stageAuthoredStates` decodes source elements while their validated attributes, member
@@ -27,7 +27,7 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
    - `value`: the attribute string, or `null` when absent;
    - `position`: ordered id lists for each container the widget orders, itself
      included where `within` names its own tag, and each listed unit's authored
-     rank (lib/rank.js);
+     rank (shared/rank.js);
    - `body`: the parsed data body's exact text, including indentation and trailing whitespace;
    - no record: `null` for a widget verb, an empty unit map otherwise.
 
@@ -41,13 +41,13 @@ export const projectionOriginsAtom = selectPart((root) =>
   projectionOrigins(root.document.authored, root.effective.projection),
 ).atom;
 
-export type ProjectionOrigin = "invalidated" | "user" | "reported";
+export type ProjectionOrigin = "invalidated" | "user";
 
 export const EMPTY_UNIT_ORIGINS: ReadonlySet<ProjectionOrigin> = Object.freeze(
   new Set<ProjectionOrigin>(),
 );
 
-// Per-unit origin kinds (`invalidated`, `user`, `reported`).
+// Per-unit origin kinds (`invalidated`, `user`).
 const originsByUnitAtom = Atom.make((get) => {
   const byUnit = new Map<string, Set<ProjectionOrigin>>();
   for (const { unit, origin } of get(projectionOriginsAtom)) {

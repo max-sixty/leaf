@@ -8,6 +8,7 @@
    with its anchor, even after the active document has changed. */
 import { AtomRegistry, Context, Effect } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
+import { deriveEventId } from "../../shared/event-id.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -52,7 +53,7 @@ export const makeThreadActs = Effect.gen(function* () {
       revision,
       attempt,
     });
-    return Object.freeze({ key: attempt, delivery });
+    return Object.freeze({ key: deriveEventId(attempt), delivery });
   };
   const reply = (key: string, text: string, { attempt }: { attempt?: string } = {}) => {
     if (!text) return null;
@@ -80,9 +81,7 @@ export const makeThreadActs = Effect.gen(function* () {
   ) => {
     const thread = threadNamed(key, registry.get(threadStateAtom));
     if (!thread) return null;
-    const message = thread.msgs.find(
-      (item) => item.id === messageId || item.key === messageId,
-    );
+    const message = thread.msgs.find((item) => item.id === messageId);
     if (!message || !editable(message) || text === message.text) return null;
     return post({
       kind: "edit",
@@ -132,7 +131,7 @@ export const makeThreadActs = Effect.gen(function* () {
     if (typeof active !== "boolean")
       throw new TypeError("A reaction needs its desired state");
     const thread = threadNamed(key, registry.get(threadStateAtom));
-    const message = thread?.msgs.find((item) => item.key === messageKey);
+    const message = thread?.msgs.find((item) => item.id === messageKey);
     const choice =
       message && message.reactions?.choices.find((item) => item.emoji === emoji);
     if (!choice || active === Boolean(choice.inForce)) return null;
@@ -161,7 +160,7 @@ export const makeThreadActs = Effect.gen(function* () {
       const thread = threadNamed(key, registry.get(threadStateAtom));
       if (!thread) return null;
       const target =
-        message === null ? thread : thread.msgs.find((item) => item.key === message);
+        message === null ? thread : thread.msgs.find((item) => item.id === message);
       if (!target) return null;
       return openPageThread(
         target.id,

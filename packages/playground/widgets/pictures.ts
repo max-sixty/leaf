@@ -33,26 +33,31 @@ const STILL = `
 // Firefox each run and compare this many in about 0.2 s, soon enough to answer an aim.
 const MOST = 6000;
 
-/** `page`, run in each of `frames`, with `host` as wide as it stands. None where
- *  no copy could show the preview: Leaf's own elements are drawn by its modules, which no
+/** How many copies of `page` can run at once to picture `host`'s preview, which is none
+ *  where no copy could show it: Leaf's own elements are drawn by its modules, which no
  *  copy runs, a frame would load again in each, and a page too big would take too long to
  *  run for each. A live sample's page is sandboxed (`host/sample.ts`), so it can't read
- *  the frames it opens. */
+ *  the frames it opens. The widget offers a picture only where this has room for one of
+ *  each option, so that no control offers what `openPages` refuses. */
+export function picturesRoom(page: Document, host: HTMLElement): number {
+  return !page.getElementById(host.id) ||
+    window.origin === "null" ||
+    [...host.querySelectorAll(":not(form *)")].some(
+      (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
+    )
+    ? 0
+    : Math.floor(MOST / page.querySelectorAll("*").length);
+}
+
+/** `page`, run in each of `frames`, with `host` as wide as it stands, or none where
+ *  `picturesRoom` has no room for them all. */
 export function openPages(
   page: Document,
   host: HTMLElement,
   frames: readonly HTMLElement[],
 ): Promise<HTMLElement[]> {
   const own = page.getElementById(host.id);
-  if (
-    !own ||
-    window.origin === "null" ||
-    page.querySelectorAll("*").length * frames.length > MOST ||
-    [...host.querySelectorAll(":not(form *)")].some(
-      (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
-    )
-  )
-    return Promise.resolve([]);
+  if (!own || frames.length > picturesRoom(page, host)) return Promise.resolve([]);
   own.style.cssText += `;margin-inline: 0; inline-size: ${host.offsetWidth}px;`;
   // What Leaf and the user have set on the root, such as the color scheme.
   for (const { name, value } of document.documentElement.attributes)
@@ -233,10 +238,7 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// Maximum preview height in the all-options strip, and padding left around the cropped
-// difference. A single picture lets CSS `position-area` and `max-block-size` supply the
-// space free on the taller side of the form or setting.
-const TALL = 220;
+// Padding left around the cropped difference.
 const CROP_PADDING = 14;
 
 /** Whether any of `copies` visibly differs from the others. */
@@ -283,39 +285,31 @@ export function framePreviews(
     bottom: all.bottom + CROP_PADDING,
   };
 
-  const one = frames.length === 1;
-  const pop = frames[0]!.closest<HTMLElement>(".lf-playground-pictures");
-  const popStyle = pop ? getComputedStyle(pop) : null;
-  if (pop && popStyle) {
-    if (one) {
-      const edges =
-        parseFloat(popStyle.paddingInlineStart) +
-        parseFloat(popStyle.paddingInlineEnd) +
-        (frames[0]!.offsetWidth - frames[0]!.clientWidth);
-      const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
-      if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
-        pop.style.setProperty("--lf-playground-fit", fit);
-    } else if (pop.style.getPropertyValue("--lf-playground-fit"))
-      pop.style.removeProperty("--lf-playground-fit");
+  // The popover's CSS sets how wide and tall the picture may be: as wide as the preview
+  // at most, and as tall as `max-block-size` and the free space allow.
+  const frame = frames[0]!;
+  const pop = frame.closest<HTMLElement>(".lf-playground-pictures")!;
+  const popStyle = getComputedStyle(pop);
+  const edges =
+    parseFloat(popStyle.paddingInlineStart) +
+    parseFloat(popStyle.paddingInlineEnd) +
+    (frame.offsetWidth - frame.clientWidth);
+  const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
+  if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
+    pop.style.setProperty("--lf-playground-fit", fit);
+  let inner = room?.inner ?? null;
+  if (inner === null) {
+    const stretch = pop.hasAttribute("data-lf-playground-drawn");
+    if (stretch) pop.style.blockSize = "100dvh";
+    const pad =
+      parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
+    inner = Math.max(0, pop.clientHeight - pad);
+    if (stretch) pop.style.blockSize = "";
+    if (room) room.inner = inner;
   }
-  let capTall = TALL;
-  if (one && pop && popStyle) {
-    let inner = room?.inner ?? null;
-    if (inner === null) {
-      const stretch = pop.hasAttribute("data-lf-playground-drawn");
-      if (stretch) pop.style.blockSize = "100dvh";
-      const pad =
-        parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
-      inner = Math.max(0, pop.clientHeight - pad);
-      if (stretch) pop.style.blockSize = "";
-      if (room) room.inner = inner;
-    }
-    const outcome = frames[0]!.closest<HTMLElement>(".lf-playground-outcome");
-    const chrome = outcome
-      ? Math.max(0, outcome.offsetHeight - frames[0]!.clientHeight)
-      : 0;
-    capTall = Math.max(0, inner - chrome) || TALL;
-  }
+  const outcome = frame.closest<HTMLElement>(".lf-playground-outcome");
+  const chrome = outcome ? Math.max(0, outcome.offsetHeight - frame.clientHeight) : 0;
+  const capTall = Math.max(0, inner - chrome);
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
     const across = wide / (wideOf(part) + 2 * CROP_PADDING);
@@ -331,7 +325,7 @@ export function framePreviews(
       capTall,
       tallOf(whole) * scale,
       innerHeight * scale,
-      Math.max((tallOf(part) + 2 * CROP_PADDING) * scale, wide * 0.6),
+      (tallOf(part) + 2 * CROP_PADDING) * scale,
     );
     // The window on each copy: about the middle of what changes, and within the preview.
     const [across, down] = [wide / scale, tall / scale];

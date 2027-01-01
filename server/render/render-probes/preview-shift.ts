@@ -7,7 +7,7 @@
  * event posts held pending (`server/render/console.ts` `withHoldingPresses`), re-discovering live eligible actions
  * on each step so control rebuilds (`replaceChildren()`) never drop actions. It holds
  * window scroll constant and compares viewport boxes before and after each switch with
- * `carriedBy` (`runtime/lib/rect.js`), which separates pure growth in place from
+ * `carriedBy` (`runtime/shared/rect.js`), which separates pure growth in place from
  * translation on each axis, plus the pressed control's own size change.
  *
  * Direct rect diffing is used instead of `PerformanceObserver("layout-shift")` because
@@ -24,9 +24,9 @@ import {
   pageDocument,
   readAtom,
   builtIn,
+  carriedBy,
   skipped,
 } from "/runtime/check-api.js";
-import { carriedBy } from "/runtime/lib/rect.js";
 import { says } from "/runtime/leaf.js";
 import { at, place } from "./locate.js";
 

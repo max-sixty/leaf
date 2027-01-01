@@ -25,27 +25,19 @@ import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import { BRIDGE_ADDRESS, BRIDGE_SESSION, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
-import { agentWorkspaceLayer, DEAD_PID, withEnv, Workspace } from "./test-helpers";
+import {
+  agentWorkspaceLayer,
+  DEAD_PID,
+  waitForPidFile,
+  waitUntilDead,
+  withEnv,
+  Workspace,
+} from "./test-helpers";
 
 const BridgeTestLayer = agentWorkspaceLayer({
   prefix: "leaf-bridge-",
   agentOpts: { http: BunHttpClient.layer },
 });
-
-const waitUntil = (
-  predicate: Effect.Effect<boolean>,
-  description: string,
-): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    while (!(yield* predicate)) {
-      yield* Effect.sleep("20 millis");
-    }
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: "10 seconds",
-      orElse: () => Effect.die(`timed out waiting for ${description}`),
-    }),
-  );
 
 /** Run `work` as the test clock passes, since its files and processes take real time. */
 const asTimePasses =
@@ -288,11 +280,7 @@ process.exit(7);
 
         // Interrupt the client request -> BunHttpServer aborts stream scope -> kills child!
         yield* Fiber.interrupt(fiber);
-        yield* waitUntil(
-          proc.pidAlive(childPid).pipe(Effect.map((alive) => !alive)),
-          "bridge child termination after client disconnect",
-        );
-        assert.isFalse(yield* proc.pidAlive(childPid));
+        yield* waitUntilDead(childPid);
       }),
   );
 
@@ -485,23 +473,12 @@ await Effect.runPromise(
             stderr: "ignore",
           }),
         );
-        yield* waitUntil(
-          fs.exists(pidFile).pipe(Effect.orElseSucceed(() => false)),
-          "proxied bridge child PID file",
-        );
-        const proxiedChildPid = Number.parseInt(
-          (yield* fs.readFileString(pidFile)).trim(),
-          10,
-        );
+        const proxiedChildPid = yield* waitForPidFile(pidFile);
         assert.isTrue(yield* proc.pidAlive(proxiedChildPid));
         assert.strictEqual(seenUrls.length, 3);
 
         yield* clientHandle.kill({ killSignal: "SIGTERM" });
-        yield* waitUntil(
-          proc.pidAlive(proxiedChildPid).pipe(Effect.map((alive) => !alive)),
-          "proxied bridge child termination after client kill",
-        );
-        assert.isFalse(yield* proc.pidAlive(proxiedChildPid));
+        yield* waitUntilDead(proxiedChildPid);
       }),
   );
 

@@ -10,7 +10,12 @@ import {
   loadRevision,
 } from "../source/revisions";
 import { EVENTS_FILE } from "../storage/files";
-import { activateSource, authoredFiles, authoredRoots } from "./activation";
+import {
+  activateSource,
+  authoredFiles,
+  authoredRoots,
+  withActivatedPage,
+} from "./activation";
 import {
   TEST_ASKING,
   TEST_SETTLED,
@@ -19,7 +24,6 @@ import {
 } from "./contract-test-helpers";
 import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "./test-helpers";
 import { readEvents } from "./events";
-import { cmdReport } from "./reports";
 import { cmdStamp } from "./stamping";
 
 const utf8 = new TextEncoder();
@@ -300,79 +304,86 @@ describe("records/stamping", () => {
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.live("stamp and report serialize on one log order under events.jsonl", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const taskHtml = (status: string) =>
-        TEST_PAGE.replace(
-          "<h2>Plan</h2>",
-          `<h2>Plan</h2><lf-test-tasks id="work"><lf-test-task id="t-parser" status="${status}"><strong>Parser</strong></lf-test-task></lf-test-tasks>`,
-        );
-      const p = yield* makeTestPage({
-        prefix: "leaf-stamping-",
-        packages: ["default", "./tests/fixtures/packages/work"],
-        html: taskHtml("active"),
-      });
-
-      yield* Effect.gen(function* () {
-        const baseLock = yield* FileLock;
-        yield* cmdStamp(p.pageDir, "v1");
-        yield* p.writeHtml(taskHtml("review"));
-
-        const atCommit = yield* Deferred.make<void>();
-        const resumeCommit = yield* Deferred.make<void>();
-        const reportBlocked = yield* Deferred.make<void>();
-        const revsDir = pathService.join(p.pageDir, "revisions");
-
-        const stampFsLayer = wrapFs(fs, {
-          rename: (oldPath, newPath) =>
-            fs
-              .rename(oldPath, newPath)
-              .pipe(
-                Effect.tap(() =>
-                  newPath.startsWith(revsDir) && newPath.endsWith(".json")
-                    ? Deferred.succeed(atCommit, undefined).pipe(
-                        Effect.andThen(Deferred.await(resumeCommit)),
-                      )
-                    : Effect.void,
-                ),
-              ),
+  it.live(
+    "stamp and concurrent writer serialize on one log order under events.jsonl",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const taskHtml = (status: string) =>
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            `<h2>Plan</h2><lf-test-tasks id="work"><lf-test-task id="t-parser" status="${status}"><strong>Parser</strong></lf-test-task></lf-test-tasks>`,
+          );
+        const p = yield* makeTestPage({
+          prefix: "leaf-stamping-",
+          packages: ["default", "./tests/fixtures/packages/work"],
+          html: taskHtml("active"),
         });
-        const stampFiber = yield* cmdStamp(p.pageDir, "absorb").pipe(
-          Effect.provide(stampFsLayer),
-          Effect.forkChild,
-        );
-        yield* Deferred.await(atCommit);
-        assert.isTrue(
-          yield* baseLock.probeHeld(pathService.join(p.pageDir, EVENTS_FILE)),
-        );
 
-        const reportFiber = yield* cmdReport(p.pageDir, "t-parser", "status", [
-          "value=review",
-        ]).pipe(
-          Effect.provide(
-            wrapLockOnContended(
-              baseLock,
-              pathService.join(p.pageDir, EVENTS_FILE),
-              reportBlocked,
+        yield* Effect.gen(function* () {
+          const baseLock = yield* FileLock;
+          yield* cmdStamp(p.pageDir, "v1");
+          yield* p.writeHtml(taskHtml("review"));
+
+          const atCommit = yield* Deferred.make<void>();
+          const resumeCommit = yield* Deferred.make<void>();
+          const writerBlocked = yield* Deferred.make<void>();
+          const revsDir = pathService.join(p.pageDir, "revisions");
+
+          const stampFsLayer = wrapFs(fs, {
+            rename: (oldPath, newPath) =>
+              fs
+                .rename(oldPath, newPath)
+                .pipe(
+                  Effect.tap(() =>
+                    newPath.startsWith(revsDir) && newPath.endsWith(".json")
+                      ? Deferred.succeed(atCommit, undefined).pipe(
+                          Effect.andThen(Deferred.await(resumeCommit)),
+                        )
+                      : Effect.void,
+                  ),
+                ),
+          });
+          const stampFiber = yield* cmdStamp(p.pageDir, "updated").pipe(
+            Effect.provide(stampFsLayer),
+            Effect.forkChild,
+          );
+          yield* Deferred.await(atCommit);
+          assert.isTrue(
+            yield* baseLock.probeHeld(pathService.join(p.pageDir, EVENTS_FILE)),
+          );
+
+          const writerFiber = yield* withActivatedPage(p.pageDir, ({ tx }) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "agent",
+              revision: 2,
+              text: "Queued behind stamp.",
+            }),
+          ).pipe(
+            Effect.provide(
+              wrapLockOnContended(
+                baseLock,
+                pathService.join(p.pageDir, EVENTS_FILE),
+                writerBlocked,
+              ),
             ),
-          ),
-          Effect.forkChild,
-        );
-        yield* Deferred.await(reportBlocked);
-        yield* Deferred.succeed(resumeCommit, undefined);
-        yield* Fiber.join(stampFiber);
-        yield* Fiber.join(reportFiber);
+            Effect.forkChild,
+          );
+          yield* Deferred.await(writerBlocked);
+          yield* Deferred.succeed(resumeCommit, undefined);
+          yield* Fiber.join(stampFiber);
+          yield* Fiber.join(writerFiber);
 
-        const events = yield* readEvents(p.pageDir);
-        const v2 = events.filter((e) => e.kind === "version").at(-1)!;
-        const rep = events.filter((e) => e.kind === "report").at(-1)!;
-        assert.strictEqual(v2.version, 2);
-        assert.isUndefined(v2.settles);
-        assert.strictEqual(rep.revision, 2);
-      }).pipe(Effect.provide(makeTestAgentsLayer(p.stateHome)));
-    }).pipe(Effect.provide(BunServices.layer)),
+          const events = yield* readEvents(p.pageDir);
+          const v2 = events.filter((e) => e.kind === "version").at(-1)!;
+          const note = events.filter((e) => e.kind === "comment").at(-1)!;
+          assert.strictEqual(v2.version, 2);
+          assert.strictEqual(note.revision, 2);
+          assert.isAbove(note.seq, v2.seq);
+        }).pipe(Effect.provide(makeTestAgentsLayer(p.stateHome)));
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(

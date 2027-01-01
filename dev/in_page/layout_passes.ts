@@ -1,5 +1,5 @@
 /* A page's layout changing, and the margin's passes over it: `lf-layout`, with which a
-   widget or a page script says an element's layout changed (lib/widget-events.ts,
+   widget or a page script says an element's layout changed (shared/widget-events.ts,
    `LAYOUT`), and `marginLaidOut`, with which the margin says it has laid out its rows
    (annotations/page-geometry.ts). The module counts the margin's passes from its import,
    which the first call makes. */

@@ -29,12 +29,10 @@ import {
   Focus,
   Kept,
   LivePages,
-  RecordAction,
-  widgetProps,
+  widgetContract,
   withKeys,
 } from "/runtime/leaf.js";
-import { objectRef } from "/runtime/lib/effect-helpers.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import type { LfInbox } from "../registry.js";
 import {
   buttonAttributes,
   radioGroup,
@@ -86,10 +84,8 @@ const InboxModel = Schema.Struct({
 });
 type InboxModel = typeof InboxModel.Type;
 
-const InboxProps = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-inbox">>()),
-});
+const { props: inboxProps, RecordAction } = widgetContract<LfInbox>();
+const InboxProps = Schema.Struct(inboxProps);
 type InboxProps = typeof InboxProps.Type;
 
 const InboxMessage = UiSchema.TaggedEnum({

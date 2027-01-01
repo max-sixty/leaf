@@ -1,8 +1,9 @@
 /* The floating panel (runtime/panel/panel.js): Leaf's chrome, one box over the foot
    of the page, which keeps no room for it (base.css).
 
-   The panel stands on the page's own ground, set off by a hairline and the faintest
-   shadow, with 12px corners: part of the page rather than a widget laid on it. Its
+   The panel stands on the page's own ground, set off by the faintest shadow and a line
+   dark enough that an open view reads apart from the page it covers, which the
+   maintainer chose over a fainter one, with 12px corners. Its
    controls are set in the interface's compact font (`--lf-font-compact`, tokens.css), with
    the small font for what qualifies them, as every other list's ends and headings do,
    and what anyone wrote (questions, messages, a plan) in a thread's,
@@ -20,10 +21,7 @@
       var(--lf-paper),
       color-mix(in srgb, var(--lf-paper) 95%, var(--lf-ink))
     );
-    --lf-fp-ring: light-dark(
-      color-mix(in srgb, var(--lf-ink) 13%, transparent),
-      color-mix(in srgb, var(--lf-ink) 19%, transparent)
-    );
+    --lf-fp-ring: color-mix(in srgb, var(--lf-ink) 34%, transparent);
     --lf-fp-faint: color-mix(in srgb, var(--lf-ink) 8%, transparent);
     --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
     /* What the panel raises, its corner marks and attached pictures, meets its ground
@@ -324,7 +322,9 @@
       [data-lf-part="leaf"],
       [data-lf-part="blade"],
       [data-lf-part="lobe-left"],
-      [data-lf-part="lobe-right"]
+      [data-lf-part="lobe-right"],
+      [data-lf-part^="line-"],
+      [data-lf-part^="glint-line-"]
     ) {
       transform-box: view-box;
       transform-origin: 0px 0px;
@@ -334,12 +334,12 @@
         rotate var(--lf-motion-icon-pose) var(--lf-motion-ease),
         scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
-    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
-      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
-    }
-    :is([data-lf-part^="line-"], [data-lf-part^="glint-line-"]) {
-      transform-box: fill-box;
-      transform-origin: left center;
+    :is(
+      [data-lf-part="lobe-left"],
+      [data-lf-part="lobe-right"],
+      [data-lf-part^="line-"],
+      [data-lf-part^="glint-line-"]
+    ) {
       transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
   }
@@ -1523,11 +1523,12 @@
     --lf-top-covered: 0px;
     --lf-landing-room: 0px;
     --lf-rows-bleed: var(--lf-thread-pad);
+    --lf-fp-foot: 6px;
     grid-area: 1 / 1;
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
-    padding: 8px var(--lf-rows-bleed) 6px;
+    padding: 8px var(--lf-rows-bleed) var(--lf-fp-foot);
     box-sizing: border-box;
     scrollbar-width: thin;
   }
@@ -1816,6 +1817,14 @@
       margin-block-start: 8px;
     }
   }
+  /* The view's foot padding is room under a last row. A folded band that ends the view
+     takes it up, so the band meets the view's bottom edge as it does the sides. The
+     margin is the band's own, since a change to the view's padding as the band arrives
+     would suppress the scroll anchoring that holds the row being read (controls.css,
+     `.lf-rows-group`). */
+  .lf-fp-view .lf-rows-group:last-child > .lf-rows-head:last-child {
+    margin-block-end: calc(-1 * var(--lf-fp-foot));
+  }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }
@@ -1837,7 +1846,6 @@
     display: block;
   }
   .lf-fp-work-line {
-    align-content: center;
     grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
     /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
     @media (pointer: coarse) {

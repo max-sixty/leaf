@@ -129,7 +129,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -171,7 +170,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -213,7 +211,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -255,7 +252,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -421,7 +417,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -463,7 +458,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -505,7 +499,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -547,7 +540,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -699,7 +691,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -741,7 +732,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -783,7 +773,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -825,7 +814,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -991,7 +979,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1033,7 +1020,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1075,7 +1061,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1117,7 +1102,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1269,7 +1253,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1311,7 +1294,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1353,7 +1335,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1395,7 +1376,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1561,7 +1541,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1603,7 +1582,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1645,7 +1623,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;
@@ -1687,7 +1664,6 @@ export declare const workListsAtom: Atom.Atom<{
             readonly session: string | null;
             readonly failure: {
                 readonly id: string;
-                readonly attempt: string | null;
             } | null;
             readonly started_by: readonly {
                 readonly item: string;

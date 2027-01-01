@@ -73,11 +73,11 @@ const Standing = UiAtom.share(
   Atom.make((get) =>
     Object.fromEntries(
       readThreads(get).threads.map((thread) => [
-        thread.key,
+        thread.id,
         {
           place: placeOf(get, thread.anchor),
           name: thread.title ?? quotedInline(thread.turns[0].text ?? "", 60),
-          messages: thread.turns.map((turn) => [turn.key, turn.content_version]),
+          messages: thread.turns.map((turn) => [turn.id, turn.content_version]),
         },
       ]),
     ),
@@ -179,12 +179,12 @@ const Chat = Html.component({
           ? Message.Reached({ token: event.token, thread: event.thread })
           : Message.Showed({
               token: event.token,
-              main: event.threads.find((thread) => !thread.anchor)?.key ?? null,
+              main: event.threads.find((thread) => !thread.anchor)?.id ?? null,
               said: event.threads
                 .flatMap((thread) =>
                   spoken(thread.turns).map((turn) => ({
-                    thread: thread.key,
-                    message: turn.key,
+                    thread: thread.id,
+                    message: turn.id,
                     mine: turn.author === "user",
                     at: turn.ts ?? new Date().toISOString(),
                   })),

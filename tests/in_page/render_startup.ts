@@ -1,7 +1,7 @@
 /* What tests/e2e/journeys/render-startup.spec.ts draws inside the page. */
-import { textNodesUnder } from "/runtime/check-api.js";
+import { failureBox, textNodesUnder } from "/runtime/check-api.js";
 import { drawnByTheClock } from "../../dev/in_page/clock.js";
-import { failureBox, reportFailure } from "/runtime/lib/failure.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 let version = 0;

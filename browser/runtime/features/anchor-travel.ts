@@ -147,7 +147,7 @@ import { createStateAtom, readAtom } from "../base/state-atom.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
-import { inlineStyle } from "../lib/dom-diff.js";
+import { inlineStyle } from "../shared/dom-diff.js";
 import { ThreadDestinations, AnchorTravel } from "../records/app-services.js";
 
 // An earlier visible element in the same tree pointing at `target` through
@@ -442,7 +442,7 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
  *  has landed, for what the route hands on, until a newer navigation starts. While a
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
- *  (`travellingTo`). A run starts its route at once, so a card a press opens draws in the
+ *  (`travelingTo`). A run starts its route at once, so a card a press opens draws in the
  *  press's own task (Effect 4.2.2, `FiberHandle.ts`, `run`: the fiber "runs synchronously
  *  until it suspends, yields, or completes", and replacing it "requests interruption of
  *  the previous fiber without waiting for its cleanup"). Rejected: one `mode: "switch"` Command, which starts the
@@ -481,9 +481,10 @@ export const navigations = Effect.gen(function* () {
       if (returning === intent) reportTravel((returning = null));
     }
   };
-  // Whether a navigation, to the thread `id` names where given, may still land the user
-  // itself.
-  const travellingTo = (id?: string) =>
+  // Whether a navigation, to the thread `id` names where given, or a step Back or
+  // Forward's return, whatever it opens, may still land the user itself.
+  const travelingTo = (id?: string) =>
+    Boolean(returning?.()) ||
     Boolean(
       latest &&
       (id === undefined ||
@@ -491,14 +492,14 @@ export const navigations = Effect.gen(function* () {
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );
-  return { navigate, returnUnder, travellingTo };
+  return { navigate, returnUnder, travelingTo };
 });
 
 function createAnchorTravel({
   opening,
   navigate,
   returnUnder,
-  travellingTo,
+  travelingTo,
   notifications,
   history,
   scope,
@@ -648,7 +649,7 @@ function createAnchorTravel({
               // records the new entry, so the entry carries no stale `?thread=`.
               if (onFrame && mayArrive() && resolve()?.frame?.()) {
                 const card = drawnNow();
-                if (card?.at === "card") releaseThread(card.key);
+                if (card?.at === "card") releaseThread(card.id);
               }
             }),
           },
@@ -897,7 +898,7 @@ function createAnchorTravel({
 
   const threads = createThreadRoutes(opening, {
     navigate,
-    travellingTo,
+    travelingTo,
     arrive,
     revealThread: drawThread,
     scrollToThread,

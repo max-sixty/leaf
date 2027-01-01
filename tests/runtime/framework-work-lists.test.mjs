@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
+import { deriveEventId } from "../../browser/runtime/shared/event-id.js";
 import { itemEnding, itemOutcome } from "../../browser/runtime/state/work-lists.js";
 import { ownTaskWord } from "../../browser/runtime/records/thread/workflow.js";
 import { servedReading } from "../served.mjs";
@@ -115,11 +116,11 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
   );
   // The thread is owed one answer, for its newest turn, however many are sending.
   const answers = updates(published(app).tasks);
-  assert.deepEqual(kinds(answers), [["task", "pending:a5"]]);
+  assert.deepEqual(kinds(answers), [["task", deriveEventId("a5")]]);
   app.refuse("a5");
   // The answer falls back to the follow-up still sending, in the same thread.
   const left = updates(published(app).tasks);
-  assert.deepEqual(kinds(left), [["task", "pending:a3"]]);
+  assert.deepEqual(kinds(left), [["task", deriveEventId("a3")]]);
   assert.equal(left[0].thread, owed.thread);
   assert.equal(source(published(app).tasks.at(-1)), "task");
   app.refuse("a3");
@@ -147,24 +148,23 @@ test("words sent to a question leave it on the user until the log answers", () =
   // Whether the words answer the question is the server's reading; the send itself
   // is the agent's to answer at once.
   assert.ok(published(app).questions.some((item) => item.id === question.id));
-  assert.ok(published(app).tasks.some((item) => item.id === "pending:a4"));
+  assert.ok(published(app).tasks.some((item) => item.id === deriveEventId("a4")));
   app.refuse("a4");
   assert.ok(published(app).questions.some((item) => item.id === question.id));
-  assert.ok(!published(app).tasks.some((item) => item.id === "pending:a4"));
+  assert.ok(!published(app).tasks.some((item) => item.id === deriveEventId("a4")));
 });
 
 const record = (app, id) => app.peek().effective.work.byId.get(id);
 // What the page's registry and the capture of its options group `pick` or `ship` say.
 const CHOOSE = {
   unit: "widget",
-  writer: "user",
   record: { kind: "attribute", attr: "selected" },
 };
 const declaration = { question: "choose", verbs: { choose: CHOOSE } };
 const definition = { origin: "lf-options", unit: "widget", record: CHOOSE.record };
 const registry = {
   "lf-options": declaration,
-  $states: { "lf-options": { choose: { writer: "user", definition } } },
+  $states: { "lf-options": { choose: definition } },
 };
 const captured = (revision) => ({
   registry,

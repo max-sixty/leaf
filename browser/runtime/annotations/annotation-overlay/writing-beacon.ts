@@ -70,7 +70,7 @@ import {
   floatingLanding,
 } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
+import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
 import { offerAttributes } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { clamp } from "../../lib/rect.js";

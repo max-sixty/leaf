@@ -38,7 +38,8 @@
  */
 import { canvas2D } from "../lib/canvas.js";
 import { inFrameViewport } from "../dom/element-axes.js";
-import { contains, hasArea, intersect, overlaps } from "../lib/rect.js";
+import { hasArea } from "../lib/rect.js";
+import { contains, intersect, overlaps } from "../shared/rect.js";
 import { describeFailure } from "../lib/exception.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import type { Box } from "../base/box.js";

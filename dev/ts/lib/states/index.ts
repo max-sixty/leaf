@@ -310,8 +310,11 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("tasks-plan", "ship-review", panel.tasksPlan, { region: PANEL }),
   makeState("questions-done", "alert-review", panel.questionsDone, { region: PANEL }),
   makeState("tasks-done", "alert-review", panel.tasksDone, { region: PANEL }),
-  makeState("playground-choice", "notification-playground", widgets.playgroundChoice, {
+  makeState("playground-choice", "course-page", widgets.playgroundChoice, {
     region: "lf-playground label:has(> input:focus)",
+  }),
+  makeState("playground-info", "course-page", widgets.playgroundInfo, {
+    window: win(1440, 900),
   }),
   makeState("film-inspector", "wt-merge", widgets.filmInspector, {
     window: win(900, 900),
@@ -350,8 +353,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#pr-key-hunk .lf-diff-rows",
   }),
   makeState("diff-file-comment", "pr-walkthrough", diffCode.diffFileComment),
-  makeState("playground-text", "notification-playground", widgets.playgroundText, {
-    region: "lf-playground :has(> input[placeholder])",
+  makeState("playground-text", "release-query", widgets.playgroundText, {
+    region: "lf-playground label:has(> input:focus)",
   }),
   makeState("drawing-comment", "feature-gallery", widgets.drawingComment),
   makeState("drawing-comment-hover", "feature-gallery", widgets.drawingCommentHover),
@@ -498,21 +501,13 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("contents-marks-changes", "contents-map", widgets.contentsMarksChanges, {
     region: "#rotation-contents",
   }),
-  makeState(
-    "playground-controls",
-    "notification-playground",
-    widgets.playgroundControls,
-  ),
-  makeState(
-    "playground-explanation",
-    "notification-playground",
-    widgets.playgroundExplanation,
-  ),
+  makeState("playground-controls", "drawer", widgets.playgroundControls),
   makeState("playground-setting-aim", "playground", widgets.playgroundSettingAim),
   makeState("playground-option-tip", "playground", widgets.playgroundOptionTip),
   makeState("playground-preset-aimed", "playground", widgets.playgroundPresetAimed),
   makeState("playground-inline-end", "motion-playground", widgets.pageEnd),
   makeState("playground-sent", "release-query", widgets.playgroundSent),
+  makeState("playground-held-back", "p-values", widgets.playgroundHeldBack),
   makeState("playground-edited", "playground", widgets.playgroundEdited),
   makeState("playground-tall-stage", "alert-thresholds", widgets.playgroundTallStage),
   makeState("playground-short-window", "release-query", widgets.pageEnd, {

@@ -5,7 +5,9 @@ number colored past the page's thresholds, a bar or a sparkline.
 
 For readings that change while the page is open, such as latencies and rates, start a
 poller that keeps a `metrics` source current and draw the readings with `lf-metric`; its
-entry and the `metrics` contract it reads say how to write both.
+entry and the `metrics` contract it reads say how to write both. Where a widget on the
+page follows the system itself and publishes `metrics`, `lf-metric` draws its readings
+with no poller.
 
 Lead with the release's current state: what is live, what stopped it or what comes next,
 and any hold or escalation policy and deadline. Keep the supporting measurements, checks

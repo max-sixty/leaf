@@ -1021,8 +1021,10 @@ describe("render/check end-to-end (real browsers)", () => {
             { env },
           );
           assert.strictEqual(init.exitCode, 0, init.stdout + init.stderr);
+          const widgets = pathService.join(pkgDir, "widgets");
+          yield* fs.remove(pathService.join(widgets, "lf-output-proof.ts"));
           yield* fs.writeFileString(
-            pathService.join(pkgDir, "widgets", "lf-output-proof.js"),
+            pathService.join(widgets, "lf-output-proof.js"),
             outputProofSource,
           );
 

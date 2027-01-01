@@ -7,9 +7,9 @@ import {
   alignInlineText,
   alignText,
   sentenceUnits,
-} from "../../browser/runtime/lib/text-alignment.js";
+} from "../../browser/runtime/shared/text-alignment.js";
 
-/** @param {import("../../browser/runtime/lib/text-alignment.ts").TextRun[]} runs */
+/** @param {import("../../browser/runtime/shared/text-alignment.ts").TextRun[]} runs */
 const format = (runs) =>
   runs
     .map((run) =>

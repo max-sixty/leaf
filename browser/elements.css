@@ -443,7 +443,7 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
  * margin, since a grid item with one takes its width from what it holds. So a body
  * fills the pane's width (`stretch`), and its own `max-inline-size` and margins place
  * it there, as a block's do in flow. An element that draws (HTML's embedded content
- * less `picture` and `math`, the set `lib/shown-box.js` reads as `DRAWING`) holds no
+ * less `picture` and `math`, the set `shared/shown-box.js` reads as `DRAWING`) holds no
  * widget and takes its width from what it shows, which a container's inline size
  * ignores. So as a whole body it is no container and keeps its own size, up to the
  * pane's width less its inset. A form control needs no such answer: the grid stretches

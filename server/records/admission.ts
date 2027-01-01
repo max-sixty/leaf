@@ -18,6 +18,7 @@ import {
   Predicate,
   Result,
 } from "effect";
+import { deriveEventId } from "../../browser/runtime/shared/event-id";
 import { givesAnswer } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
@@ -47,14 +48,10 @@ import {
   clearsAnswer,
   detailSchema,
   elementDeclaration,
-  eventSpec,
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
   stateDefinition,
-  stateSpecs,
-  verbWriter,
-  verbWriters,
   visualParts,
 } from "../source/registry";
 import {
@@ -137,7 +134,7 @@ type AdmittableCommandMap = {
 };
 
 type AdmittableCommand = AdmittableCommandMap[keyof AdmittableCommandMap];
-type WidgetCommand = AdmittableCommandMap["action"] | AdmittableCommandMap["report"];
+type WidgetCommand = AdmittableCommandMap["action"];
 
 interface AdmittedMeaning {
   readonly scope: "page" | "thread";
@@ -526,11 +523,7 @@ const answerMeaning = (
   registry: ComposedRegistry,
 ): string | null | undefined => {
   const question = elementDeclaration(registry, record.tag)?.question;
-  if (
-    event.kind !== "action" ||
-    event.verb !== question ||
-    !givesAnswer(event.detail)
-  ) {
+  if (event.verb !== question || !givesAnswer(event.detail)) {
     return undefined;
   }
   // Turning a suggestion down leaves the thread it would have closed open.
@@ -761,21 +754,9 @@ const declaredEventError = (
   const tag = rec.tag;
   const entry = elementDeclaration(registry, tag);
   const named = { kind: event.kind, tag, verb: event.verb };
-  const spec = eventSpec(entry, event);
-  const writers = verbWriters();
+  const spec = entry?.verbs?.[event.verb] ?? null;
   if (spec === null) {
-    const other = entry?.verbs?.[event.verb];
-    if (other !== undefined) {
-      return makeFinding("foreign-verb", {
-        ...named,
-        writer: verbWriter(other),
-        sender: writers[event.kind],
-      });
-    }
-    const declared = stateSpecs(entry, writers[event.kind])
-      .map(([v]) => v)
-      .sort();
-    return makeFinding("undeclared-verb", { ...named, declared });
+    return makeFinding("undeclared-verb", named);
   }
   if (clearsAnswer(entry, event)) return null;
   const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
@@ -794,7 +775,6 @@ const declaredActionError = (
   const rec = pageById.get(event.widget) ?? threadById.get(event.widget);
   if (rec === undefined) {
     return makeFinding("unknown-sender", {
-      kind: event.kind,
       widget: event.widget,
       revision: event.revision,
     });
@@ -1130,22 +1110,6 @@ const unreadActionError = (
   return events.some(unread) ? makeFinding("unread-action", { widget }) : null;
 };
 
-const declaredReportError = (
-  event: AdmittableCommandMap["report"],
-  page: SourceDocument,
-  registry: ComposedRegistry,
-): AdmissionFinding | null => {
-  const rec = page.byId.get(event.widget);
-  if (rec === undefined) {
-    return makeFinding("unknown-sender", {
-      kind: event.kind,
-      widget: event.widget,
-      revision: event.revision,
-    });
-  }
-  return declaredEventError(event, rec, registry);
-};
-
 const gatesError = (
   blocks: ReadonlyArray<string> | undefined,
   work: WorkReading,
@@ -1267,20 +1231,6 @@ const revisionError = (
     });
   }
   return null;
-};
-
-const reportError = (
-  view: PageView,
-  event: AdmittableCommandMap["report"],
-  readings: AdmissionReadings,
-): AdmissionFinding | null => {
-  const registry = readings.registry;
-  const doc = view.document(event.revision);
-  const err = declaredReportError(event, doc, registry);
-  if (err !== null) return err;
-  const tag = doc.byId.get(event.widget)!.tag;
-  const spec = elementDeclaration(registry, tag)!.verbs![event.verb]!;
-  return recordContractError(view, event, spec, readings);
 };
 
 const anchoredCommentError = (
@@ -1409,8 +1359,6 @@ const kindGateError = (
   switch (event.kind) {
     case "action":
       return actionContractError(view, event, readings);
-    case "report":
-      return reportError(view, event, readings);
     case "comment":
       return anchoredCommentError(view, event, registry);
     case "reply":
@@ -1457,7 +1405,7 @@ const settledAttention = (
   event: EventRecord,
   contract: KernelEventKindSpec,
 ): boolean | null => {
-  if (event.kind === "report" || event.kind === "error") return true;
+  if (event.kind === "error") return true;
   if (event.kind === "render") {
     return event.findings.some((f) => f.severity === "error");
   }
@@ -1473,7 +1421,7 @@ const recordedFacts = (
   event: EventRecord,
   readings: AdmissionReadings,
 ): Record<string, unknown> => {
-  if (event.kind === "action" || event.kind === "report") {
+  if (event.kind === "action") {
     const received = acknowledged(readings.events);
     if (event.meaning.scope === "page") {
       const page = readings.page(event.revision);
@@ -1644,8 +1592,18 @@ export const admitEvent = (
 ): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
+  const attempt =
+    input["author"] === "user" &&
+    Predicate.isString(input["attempt"]) &&
+    input["attempt"].length > 0
+      ? input["attempt"]
+      : null;
   const envelope = {
-    id: Object.hasOwn(input, "id") ? String(input["id"]) : newEventId(events),
+    id: Object.hasOwn(input, "id")
+      ? String(input["id"])
+      : attempt !== null
+        ? deriveEventId(attempt)
+        : newEventId(events),
     ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : options.now,
     seq: nextSeq,
   };
@@ -1664,7 +1622,7 @@ export const admitEvent = (
 
   let event: EventRecord = toEventRecord(
     {
-      ...(command.kind === "action" || command.kind === "report"
+      ...(command.kind === "action"
         ? admitWidgetEvent(view.document(command.revision), command, readings)
         : command),
       attention: false,

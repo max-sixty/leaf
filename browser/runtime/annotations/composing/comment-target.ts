@@ -49,7 +49,7 @@ import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { DATUM, followFiling, followLayout } from "../../readings/passages.js";
-import { selectedPanel } from "../../lib/controls.js";
+import { selectedPanel } from "../../shared/controls.js";
 import { under } from "../../lib/composed-tree.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { selectionAtom } from "../../dom/native-selection.js";

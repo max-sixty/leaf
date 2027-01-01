@@ -1,4 +1,4 @@
-/* A local consumer exercises declaration-driven reports without shipping a task UI. */
+/* A local consumer exercises nested task rows and seated threads without shipping a task UI. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   renderHost,
@@ -64,8 +64,7 @@ const TestTask = Html.component({
     const attrs = h.props.attrs ?? {};
     const talk = Object.hasOwn(attrs, "talk");
     const { commentable, writing } = h.reads.threads;
-    const value = h.props.state?.status?.value;
-    const status = typeof value === "string" ? value : (attrs.status ?? null);
+    const status = attrs.status ?? null;
     const label = taskTitle(h.props.children) || attrs.label || undefined;
     return renderHost(h, (root) =>
       root

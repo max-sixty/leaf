@@ -12,8 +12,6 @@ import type {
   ServedThread,
   ServedVerb,
   ServedWorkflow,
-  WidgetKind,
-  WidgetVerbs,
 } from "./contract.js";
 export type { Event, BrowserCommand };
 import type { Immutable } from "../runtime/base/snapshot.js";
@@ -21,8 +19,6 @@ export type StateRecord = NonNullable<ServedVerb["record"]>;
 export interface ActionSpec {
   unit: string;
   record?: StateRecord;
-  writer?: "user" | "agent";
-  text?: boolean;
   words?: boolean;
   detail?: object | boolean;
 }
@@ -150,13 +146,13 @@ export interface Thread {
   unread: Readonly<Record<string, string>>;
   leading: Leading;
 }
-/** A resolution as this tab draws it before the log has it: under its pending id, with
- * the clock its gesture gave it. */
+/** A resolution as this tab draws it before the log has it: under its attempt-derived
+ * id, with the clock its gesture gave it. */
 type Resolution = Extract<Command, { kind: "resolve" | "reopen" }> & {
   id: string;
   ts: string;
 };
-type WidgetEvent = EventMap[WidgetKind];
+type WidgetEvent = EventMap["action"];
 type LocalAction = Extract<Command, { kind: "action" }> & {
   id: string;
   seq?: never;
@@ -176,7 +172,6 @@ export interface ProjectionEntry {
 }
 export interface ProjectionInput {
   entries?: readonly ProjectionEntry[];
-  desiredIds?: string[];
   pendingEntries?: readonly ProjectionEntry[];
   undone?: ReadonlyMap<string, unknown>;
 }
@@ -242,13 +237,27 @@ type VerbStateOf<Spec> = Spec extends { kind: "position" }
   : Spec extends { kind: "unit"; detail: infer D extends Record<string, unknown> }
     ? UnitVerbState<D>
     : Spec extends { detail: infer D extends Record<string, unknown> }
-      ? ActionVerbState<D extends { value: infer V } ? V : string | null, D>
+      ? ActionVerbState<
+          D extends { value: infer V } ? V : string | null,
+          CompleteUnion<D>
+        >
       : never;
 
-/** The `state` of a shipped widget, from the verbs its `registry.json` declares. */
-export type WidgetStateFor<Tag extends keyof WidgetVerbs> = {
-  readonly [Verb in keyof WidgetVerbs[Tag]]?: VerbStateOf<WidgetVerbs[Tag][Verb]>;
+/** The `state` of a widget whose verbs a generated type describes. */
+export type StateOf<Verbs> = {
+  readonly [Verb in keyof Verbs]?: VerbStateOf<Verbs[Verb]>;
 };
+/** What the user may record with those verbs. */
+export type ActionOf<Verbs> = {
+  [Verb in keyof Verbs]: Verbs[Verb] extends { action: infer D }
+    ? Readonly<{
+        verb: Verb;
+        detail: D;
+        summary?: string | undefined;
+        attempt?: string | undefined;
+      }>
+    : never;
+}[keyof Verbs];
 
 export interface Projection {
   desired: ReadonlyMap<string, ProjectionEntry>;

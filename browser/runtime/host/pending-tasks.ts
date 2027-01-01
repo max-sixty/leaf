@@ -22,8 +22,8 @@ import { Effect, Layer } from "/vendor/effect-ui.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
-import { failureBox, reportFailure } from "../lib/failure.js";
-import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
+import { failureBox, reportFailure } from "../shared/failure.js";
+import { PENDING_TASK, type PendingTaskEvent } from "../shared/pending-task.js";
 import { isElement } from "../shared/shadow-tree.js";
 import { declarationFor } from "../state/registry.js";
 import {

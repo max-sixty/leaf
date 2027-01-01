@@ -40,7 +40,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents, objectSchema } from "../lib/effect-helpers.js";
-import { overlaps, shifted } from "../lib/rect.js";
+import { shifted } from "../lib/rect.js";
+import { overlaps } from "../shared/rect.js";
 import type { Box } from "../base/box.js";
 import { inChrome } from "../base/ui-marks.js";
 import { builtIn } from "../shared/shadow-tree.js";

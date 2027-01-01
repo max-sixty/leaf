@@ -29,6 +29,14 @@ how it works and what you measured. A page or section that answers “Why does t
 fail?” opens “You drop in a 3 GB video and the bar stops at 99%”, and gives the cause
 after that. The reader doesn't know the names you have been working with.
 
+Choose each figure by what the reader will look for in it. Quantities they compare by
+length, position or slope, such as how long each step took, go in a chart widget. It
+draws the scale, which says what a length or a gap stands for, and the reader can point at
+a mark to read its value or comment on it. Bars you size yourself leave all of that to
+you. A table suits looking up exact figures, and a diagram package lays out a network.
+Draw a schematic whose layout carries the meaning in `svg.lf-drawing`, which follows the
+page’s theme.
+
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in

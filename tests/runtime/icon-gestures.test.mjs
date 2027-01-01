@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "./dom.mjs";
-import { setSymbol } from "/runtime/lib/symbols.js";
+import { setSymbol } from "/runtime/shared/symbols.js";
 
 describe("leaf anatomical symbol", () => {
   it("draws the anatomical parts inside the shared 16x16 viewBox with lf-tone on every filled shape", () => {
@@ -20,11 +20,9 @@ describe("leaf anatomical symbol", () => {
       "line-1",
       "line-2",
       "line-3",
-      "line-4",
       "glint-line-1",
       "glint-line-2",
       "glint-line-3",
-      "glint-line-4",
     ]) {
       assert.ok(svg.querySelector(`[data-lf-part="${part}"]`), `missing part ${part}`);
     }

@@ -1,6 +1,6 @@
 /* Safe echoed inline markup (`lib/inline.js`) and its upstream reading hubs
-   (`readings/passages.js`, `readings/addressable-names.js`, `widget-api.js`,
-   `effect-widget.js`): normalization, truncation, Source/DOM spacing parity,
+   (`readings/passages.js`, `readings/addressable-names.js`, `leaf.js`):
+   normalization, truncation, Source/DOM spacing parity,
    extraction from DOM/HTML/segments, and rendering into `.lf-phrasing` without
    leaking ids, interactive controls, or popovers. */
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ import {
   joinInline,
   normalizeInline,
   quotedInline,
-} from "/runtime/lib/inline.js";
+} from "/runtime/shared/inline.js";
 import {
   excerptInlineOf,
   inlineOfSegments,
@@ -33,7 +33,7 @@ import {
 } from "/runtime/readings/addressable-names.js";
 import { nameOf, sourceInline as publicSourceInline } from "/runtime/leaf.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { titleWhereCut } from "/runtime/lib/tooltip.js";
+import { titleWhereCut } from "/runtime/shared/tooltip.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
   openingLine,

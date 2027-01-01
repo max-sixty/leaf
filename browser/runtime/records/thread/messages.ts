@@ -25,7 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { tooltipFace } from "../../lib/tooltip.js";
+import { tooltipFace } from "../../shared/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
 import {
@@ -33,15 +33,9 @@ import {
   renderAuthoredMarkdown,
   renderMarkdown,
   replaceImagesWithAlt,
-} from "../../lib/markdown.js";
+} from "../../shared/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import {
-  deleted,
-  editable,
-  isReaction,
-  messageKey,
-  turns,
-} from "../../state/thread/model.js";
+import { deleted, editable, isReaction, turns } from "../../state/thread/model.js";
 import {
   renderInline,
   excerptInline,
@@ -49,7 +43,7 @@ import {
   inlineText,
   joinInline,
   type Inline,
-} from "../../lib/inline.js";
+} from "../../shared/inline.js";
 import { counted, excerptWords, labelWords } from "../../lib/text-format.js";
 import {
   isCanonicalMediaUrl,
@@ -154,7 +148,6 @@ type MessageRecord = Immutable<
   ReturnType<typeof readThreadRecords>[number]["msgs"][number]
 >;
 type ProseReading = {
-  id: string | undefined;
   edited: string | null;
   text: string;
   html: string;
@@ -275,16 +268,11 @@ const inertBox = (html: string): HTMLDivElement => {
 // retaining generated DOM.
 const renderedProse = new Map<string | undefined, ProseReading>();
 function proseReading(message: Parameters<typeof messageText>[0]): ProseReading {
-  const key = message.attempt ?? message.id;
+  const key = message.id;
   const edited = message.edited?.id ?? null;
   const text = message.text ?? "";
   let reading = renderedProse.get(key);
-  if (
-    !reading ||
-    reading.id !== message.id ||
-    reading.edited !== edited ||
-    reading.text !== text
-  ) {
+  if (!reading || reading.edited !== edited || reading.text !== text) {
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
     const links: string[] = [];
@@ -307,7 +295,6 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       mediaText = fragmentWords(media, false);
     }
     reading = Object.freeze({
-      id: message.id,
       edited,
       text,
       html,
@@ -331,7 +318,6 @@ export const DELETED = leafText("Deleted");
 
 export function messageText(message: {
   readonly id?: string;
-  readonly attempt?: string;
   readonly text?: string | undefined;
   readonly emoji?: string;
   readonly suggestion?: boolean;
@@ -344,9 +330,9 @@ export function messageText(message: {
 }
 
 const preparedAuthored = (
-  message: Pick<Parameters<typeof messageText>[0], "id" | "attempt" | "text">,
+  message: Pick<Parameters<typeof messageText>[0], "id" | "text">,
 ): PreparedAuthoredMessage | null => {
-  const key = message.attempt ?? message.id;
+  const key = message.id;
   return (
     (key !== undefined && authoredMessages.get(key)?.get(message.text ?? "")) ||
     (key !== undefined && adoptedMessages.get(key)) ||
@@ -475,7 +461,7 @@ export const threadHeadingNodes = <Msg>(
 /** What a thread's row wears in Threads and Page Map, for a view that draws it later
  *  (`threadRowParts`). */
 export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => ({
-  key: thread.key,
+  key: thread.id,
   heading: threadHeadingWords(get, thread),
   unread: isNews(thread),
   userTurn: threadTurn(thread)?.turn === "user",
@@ -718,7 +704,7 @@ export const draftWords = (draft: ListedDraft, get: AtomRead): Inline => {
   const text = reading && !reading.sending ? reading.text : "";
   const drawing = draft.part === "comment" ? draft.payload?.drawing : undefined;
   return messageWords({
-    attempt: `draft:${draft.context}`,
+    id: `draft:${draft.context}`,
     text: text.trim() || drawing ? text : (draft.held ?? ""),
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
     drawing,
@@ -770,7 +756,7 @@ export function authoredChange(entries: readonly MessagePreparation[]) {
   ][] = [];
   const retired: string[] = [];
   for (const { message, prepared } of entries) {
-    const key = messageKey(message);
+    const key = message.id;
     const prior = adoptedMessages.get(key) ?? null;
     if (prior === prepared) continue;
     changed.push([key, prior, prepared]);
@@ -835,10 +821,10 @@ const authoredFragment = (source: string): DocumentFragment =>
   })!;
 
 export function prepareAuthoredMessage(
-  message: { id: string; attempt?: string; text?: string },
+  message: { id: string; text?: string },
   thread: string,
 ): PreparedAuthoredMessage {
-  const key = messageKey(message);
+  const key = message.id;
   if (typeof thread !== "string" || !thread)
     throw new TypeError("an authored message needs its thread's id");
   const source = message.text ?? "";
@@ -898,14 +884,8 @@ export function prepareAuthoredMessage(
   return prepared;
 }
 // The prepared wording a drawing shows, keyed by its Markdown (`messageReading`).
-export const authoredMessage = (message: {
-  id: string;
-  attempt?: string | null;
-  markdown: string | null;
-}) => {
-  const prepared = authoredMessages
-    .get(messageKey(message))
-    ?.get(message.markdown ?? "");
+export const authoredMessage = (message: { id: string; markdown: string | null }) => {
+  const prepared = authoredMessages.get(message.id)?.get(message.markdown ?? "");
   if (!prepared)
     throw new Error("authored message presentation preceded semantic preparation");
   return prepared;
@@ -916,13 +896,12 @@ const NO_LINKS: readonly string[] = Object.freeze([]);
  *  hold them, one list for each rendering: none for an authored wording not yet
  *  prepared. */
 export const messageLinks = (message: {
-  key: string;
+  id: string;
   markdown: string | null;
   body: { authored: boolean; links: readonly string[] };
 }) =>
   message.body.authored
-    ? (authoredMessages.get(message.key)?.get(message.markdown ?? "")?.links ??
-      NO_LINKS)
+    ? (authoredMessages.get(message.id)?.get(message.markdown ?? "")?.links ?? NO_LINKS)
     : message.body.links;
 // What the message said before its last rewrite, as its mark's title says it, and when
 // it was rewritten.
@@ -961,7 +940,6 @@ export function messageReading(
   const prose = kind === "prose" && !authored ? proseReading(message) : null;
   const removal = message.withdrawn ?? message.edited;
   return Object.freeze({
-    key: messageKey(message),
     id: message.id,
     thread: message.thread,
     // The agent's progress message (`progress`): a step of work in hand, which the

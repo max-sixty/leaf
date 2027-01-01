@@ -79,7 +79,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
-import { titleWhereCut } from "../lib/tooltip.js";
+import { titleWhereCut } from "../shared/tooltip.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
 import { asReadingRegion } from "../readings/reading-regions.js";

@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { FileLock } from "../platform/file-lock";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   cmdReference,
   LAYER_FILE,
@@ -17,6 +18,7 @@ import {
   cmdPackageInstall,
   cmdPackageList,
   cmdPackageRun,
+  cmdPackageTypes,
   extractAuthorDescription,
   hasInlineScriptMetadata,
   resolveUvBinary,
@@ -33,6 +35,174 @@ const withStateHome = (stateHomeDir: string) =>
       ),
     ),
   );
+
+describe("package check on TypeScript widgets", () => {
+  const checkWidget = Effect.fnUntraced(function* (
+    files: Readonly<Record<string, string>>,
+  ) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const tmp = yield* fs.realPath(
+      yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-types-" }),
+    );
+    const root = pathService.join(tmp, "kit");
+    yield* cmdPackageInit(root, ["lf-kit"]).pipe(
+      Effect.provide(withStateHome(pathService.join(tmp, "state"))),
+    );
+    yield* fs.makeDirectory(pathService.join(root, "vendor"));
+    yield* Effect.forEach(Object.entries(files), ([rel, text]) =>
+      fs.writeFileString(pathService.join(root, rel), text),
+    );
+    const { findings, status } = yield* cmdPackageCheck(root);
+    return {
+      status,
+      found: findings.map(({ code, values }) => [
+        code,
+        pathService.relative(root, String(values?.["file"])),
+        ...(values?.["rule"] ? [values["line"], values["rule"]] : []),
+      ]),
+    };
+  });
+
+  it.live("names the line of each type error, and passes an import with no types", () =>
+    Effect.gen(function* () {
+      const faulty = [
+        'import { Draft, readAtom, noSuchName } from "/runtime/leaf.js";',
+        'import { gone } from "/runtime/lib/gone.js";',
+        "export const words = (rejected: boolean) => {",
+        '  const draft = rejected && readAtom(Draft.family({ id: "a", verb: "choose" }));',
+        "  return draft?.text.trim();",
+        "};",
+        "export const rest = [noSuchName, gone];",
+      ].join("\n");
+      assert.deepStrictEqual(yield* checkWidget({ "widgets/words.ts": faulty }), {
+        status: 1,
+        found: [
+          ["type-error", "widgets/words.ts", 1, "TS2305"],
+          ["type-error", "widgets/words.ts", 2, "TS2307"],
+          ["type-error", "widgets/words.ts", 5, "TS2339"],
+        ],
+      });
+
+      const untyped = [
+        'import { rows } from "./helper.js";',
+        'import { draw } from "../vendor/lib.js";',
+        'import { draw as served } from "/vendor/lib.js";',
+        'import Other from "/widgets/lf-other.js";',
+        'import { select } from "https://esm.sh/d3-selection@3";',
+        "rows.push(draw(1), served(2), Other, select);",
+      ].join("\n");
+      assert.deepStrictEqual(
+        yield* checkWidget({
+          "widgets/imports.ts": untyped,
+          "widgets/helper.js": "export const rows = [];\n",
+          "vendor/lib.js": "export const draw = (x) => x;\n",
+        }),
+        { status: 0, found: [] },
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses widgets whose types are older than registry.json", () =>
+    Effect.gen(function* () {
+      const declaration = starterElementDeclaration("lf-kit");
+      assert.deepStrictEqual(
+        yield* checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": declaration,
+            "lf-note": starterElementDeclaration("lf-note"),
+          }),
+          "widgets/lf-note.js": "export default {};\n",
+        }),
+        { status: 1, found: [["stale-types", "registry.d.ts"]] },
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("holds a widget to the types copied from the packages it reads", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-with-" }),
+      );
+      const [ci, gate] = [pathService.join(tmp, "ci"), pathService.join(tmp, "gate")];
+      const publish = (field: string) => {
+        const schema = { type: "object", properties: { [field]: {} } };
+        const builds = { description: "The newest build.", schema };
+        return writeJsonFile(pathService.join(ci, "registry.json"), {
+          $data: { contracts: { builds } },
+        });
+      };
+      const read = (...contracts: ReadonlyArray<string>) =>
+        writeJsonFile(pathService.join(gate, "registry.json"), {
+          "lf-gate": {
+            ...starterElementDeclaration("lf-gate"),
+            inputs: Object.fromEntries(
+              contracts.map((contract) => [contract, { contract, source: contract }]),
+            ),
+          },
+        });
+      const found = Effect.map(cmdPackageCheck(gate), ({ findings }) =>
+        findings.flatMap(({ code, severity, values }) =>
+          severity === "error" ? [values?.["rule"] ?? code] : [],
+        ),
+      );
+      yield* publish("state");
+      yield* cmdPackageInit(gate, ["lf-gate"]);
+      yield* read("builds", "metrics");
+      yield* fs.writeFileString(
+        pathService.join(gate, "widgets/words.ts"),
+        'import type { DataBuilds, DataMetrics } from "../registry.js";\n' +
+          "export const words = (b: DataBuilds, m: DataMetrics) => [b.state, m.at];\n",
+      );
+      assert.deepStrictEqual(yield* found, ["TS2305", "TS2305"]);
+
+      const ciPath = pathService.relative(process.cwd(), ci);
+      yield* cmdPackageTypes(gate, [ciPath, "monitoring"]);
+      assert.deepStrictEqual(yield* found, []);
+
+      // The copies outlast the package they came from.
+      yield* fs.rename(ci, `${ci}-away`);
+      assert.isFalse((yield* cmdPackageTypes(gate)).changed);
+      assert.deepStrictEqual(yield* found, []);
+
+      // Naming one package again renews its copies alone.
+      yield* fs.rename(`${ci}-away`, ci);
+      yield* publish("status");
+      yield* cmdPackageTypes(gate, [ciPath]);
+      assert.deepStrictEqual(yield* found, ["TS2339"]);
+
+      // A contract that no widget uses any more leaves with its input.
+      yield* read("builds");
+      assert.deepStrictEqual(yield* found, ["stale-types"]);
+      yield* cmdPackageTypes(gate);
+      assert.deepStrictEqual(yield* found, ["TS2305", "TS2339"]);
+      yield* cmdPackageInit(gate, ["lf-more"]);
+      assert.deepStrictEqual(yield* found, ["TS2305", "TS2339"]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+    ),
+  );
+
+  it.live("leaves a package's JavaScript unchecked", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-js-" });
+      yield* fs.makeDirectory(`${root}/widgets`);
+      yield* fs.writeFileString(
+        `${root}/widgets/helper.js`,
+        "export const words = () => false.text.trim();\nexport const n = (x) => x.y;\n",
+      );
+      assert.deepStrictEqual(yield* cmdPackageCheck(root), {
+        status: 0,
+        findings: [],
+        browser: null,
+      });
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});
 
 describe("pages/packages (pure helpers)", () => {
   it("detects PEP 723 inline script metadata blocks accurately", () => {
@@ -87,7 +257,10 @@ describe("pages/packages (pure helpers)", () => {
       example:
         '<lf-group id="risk-note-question"><h2>Go ahead?</h2><lf-risk-note id="risk-note"></lf-risk-note></lf-group>',
     });
-    assert.include(starterWidgetModule, "export default Choice;");
+    assert.include(
+      starterWidgetModule("lf-risk-note"),
+      "export default Choice satisfies WidgetComponent;",
+    );
     assert.strictEqual(
       starterWidgetStyles("lf-risk-note"),
       "lf-risk-note {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--lf-sp-2);\n}\n",
@@ -239,9 +412,14 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.deepStrictEqual(reg["lf-alpha"], starterElementDeclaration("lf-alpha"));
         assert.deepStrictEqual(reg["lf-beta"], starterElementDeclaration("lf-beta"));
         assert.strictEqual(
-          yield* fs.readFileString(pathService.join(fresh, "widgets", "lf-alpha.js")),
-          starterWidgetModule,
+          yield* fs.readFileString(pathService.join(fresh, "widgets", "lf-alpha.ts")),
+          starterWidgetModule("lf-alpha"),
         );
+        const generatedTypes = yield* fs.readFileString(
+          pathService.join(fresh, "registry.d.ts"),
+        );
+        assert.include(generatedTypes, "export type LfAlpha =");
+        assert.include(generatedTypes, "export type LfBeta =");
         const css = yield* fs.readFileString(pathService.join(fresh, "defaults.css"));
         assert.isTrue(css.startsWith(customCss.trimEnd()));
         assert.include(css, starterWidgetStyles("lf-alpha"));
@@ -335,9 +513,46 @@ describe("pages/packages (init, install, list, and run)", () => {
         // Nothing but the package's own files is left behind.
         assert.deepStrictEqual((yield* fs.readDirectory(shared)).sort(), [
           "defaults.css",
+          "registry.d.ts",
           "registry.json",
           "widgets",
         ]);
+
+        // `cmdPackageTypes` writes `registry.d.ts`, resolves layer data contracts,
+        // and tolerates typeless JSON Schema constraints (e.g. `{"minimum": 1}`).
+        const typesPkg = pathService.join(tmp, "types-pkg");
+        yield* fs.makeDirectory(typesPkg);
+        yield* fs.writeFileString(
+          pathService.join(typesPkg, "registry.json"),
+          JSON.stringify({
+            "lf-badge": {
+              description: "A badge.",
+              attributes: { properties: { tone: { enum: ["ok", "warn"] } } },
+              inputs: {
+                items: { contract: "file-list", source: "source", property: "items" },
+              },
+              outputs: {
+                text: { contract: "text-document" },
+              },
+              question: "mark",
+              verbs: {
+                mark: { record: { attr: "tone" } },
+                score: {
+                  detail: { properties: { n: { minimum: 1 } }, required: ["n"] },
+                },
+              },
+            },
+          }),
+        );
+        const firstGen = yield* cmdPackageTypes(typesPkg);
+        assert.isTrue(firstGen.changed);
+        const secondGen = yield* cmdPackageTypes(typesPkg);
+        assert.isFalse(secondGen.changed);
+        const dts = yield* fs.readFileString(firstGen.types);
+        assert.include(dts, "export type DataFileList =");
+        assert.include(dts, "export type DataTextDocument =");
+        assert.include(dts, "export type LfBadge =");
+        assert.include(dts, '"n": unknown;');
         const fresh2 = pathService.join(tmp, "fresh2");
         yield* Effect.all(
           [cmdPackageInit(fresh2, ["lf-a"]), cmdPackageInit(fresh2, ["lf-b"])],
@@ -464,18 +679,17 @@ describe("pages/packages (init, install, list, and run)", () => {
           pathService.join(source, "vendor", "lib", "x.js"),
           "export const x = 1;\n",
         );
-        // Replace starter .js with erasable .ts + .ts helper; non-contract files and .d.ts must NOT enter snapshot.
-        const starterJs = yield* fs.readFileString(
-          pathService.join(source, "widgets", "lf-callout.js"),
+        // Extend starter .ts with a .ts helper; non-contract files and .d.ts must NOT enter snapshot.
+        const starterTs = yield* fs.readFileString(
+          pathService.join(source, "widgets", "lf-callout.ts"),
         );
-        yield* fs.remove(pathService.join(source, "widgets", "lf-callout.js"));
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "helper.ts"),
           "export const tagLabel = (name: string): string => name;\n",
         );
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "lf-callout.ts"),
-          `import { tagLabel } from "./helper.js";\nconst kind: string = tagLabel("callout");\nvoid kind;\n${starterJs}`,
+          `import { tagLabel } from "./helper.js";\nconst kind: string = tagLabel("callout");\nvoid kind;\n${starterTs}`,
         );
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "types.d.ts"),
@@ -510,6 +724,9 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.isFalse(
           yield* fs.exists(pathService.join(first.package, "widgets", "types.d.ts")),
+        );
+        assert.isFalse(
+          yield* fs.exists(pathService.join(first.package, "registry.d.ts")),
         );
         const installedHelper = yield* fs.readFileString(
           pathService.join(first.package, "widgets", "helper.js"),

@@ -37,7 +37,7 @@ export function threadRouter(
   );
   const routes = createThreadRoutes(readings, {
     navigate,
-    travellingTo: () => false,
+    travelingTo: () => false,
     arrive: () => Effect.succeed(true),
     scrollToThread: () => Effect.succeed(true),
     revealThread: () => Effect.succeed(true),
@@ -78,7 +78,7 @@ export function threadRouter(
     // navigations.
     end() {
       const open = opening.drawn(readAtom);
-      if (open) opening.release(open.key);
+      if (open) opening.release(open.id);
       for (const end of ends.splice(0)) end();
       Effect.runFork(Scope.close(scope, Exit.void));
     },

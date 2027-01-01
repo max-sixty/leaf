@@ -98,7 +98,7 @@ import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-lay
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { onPaper } from "../../lib/paper.js";
+import { paper } from "../../lib/paper.js";
 import {
   marginColumn,
   marginLayout,
@@ -262,6 +262,13 @@ export class MarginOverlay extends Context.Service<
         entryPassage,
         threadIdsAt,
       } = annotationInventory;
+
+      const onPaper = Atom.make((get) => {
+        const changed = () => Atom.batch(() => get.setSelf(paper.matches));
+        paper.addEventListener("change", changed);
+        get.addFinalizer(() => paper.removeEventListener("change", changed));
+        return paper.matches;
+      });
 
       // The entries the rail draws a row for, in the inventory's order, and each entry by
       // its key, read through `get`. Paper takes every injected control out of the page, so
@@ -1463,7 +1470,7 @@ export class MarginOverlay extends Context.Service<
       const entryThread = (node: Element | null) => {
         if (under(node, preview()) && previewOpen()) {
           const selected = card.selection(readAtom);
-          if (selected) return selected.threadId;
+          if (selected) return selected.threadKey;
         }
         const mark = closestAcross(node, "[data-lf-thread-mark]");
         if (mark) {

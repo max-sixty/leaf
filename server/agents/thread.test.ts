@@ -10,7 +10,6 @@ import {
 } from "../commands/page-state";
 import { type EventMap, type EventRecord, readEvents } from "../records/events";
 import { actionSummary } from "../records/facts";
-import { cmdReport } from "../records/reports";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
 import { answerRef, startedItem } from "../records/tasks";
@@ -59,7 +58,7 @@ interface PageOptions {
   readonly agent?: string;
 }
 
-/** A page stamped as v1 by its session, with what the tests do to it. */
+/** A page published as v1 by its session, with what the tests do to it. */
 const makePage = Effect.fnUntraced(function* (options: PageOptions) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -249,10 +248,6 @@ describe("agents/thread", () => {
 
           yield* Effect.gen(function* () {
             const thread = yield* Thread;
-            const voice = yield* (yield* Harnesses).messageIdentity;
-            yield* cmdReport(pageDir, "t-parser", "status", ["value=review"], {
-              voice,
-            });
             yield* thread.postAnswer(answerRef(pageDir, parent, "hub"), {
               done: true,
               text: "The work is ready.",
@@ -264,11 +259,10 @@ describe("agents/thread", () => {
 
           assert.deepStrictEqual(
             (yield* events)
-              .filter((e) => ["version", "report", "reply"].includes(e.kind))
+              .filter((e) => ["version", "reply"].includes(e.kind))
               .map((e) => [e.kind, e["agent"], e["session"]]),
             [
               ["version", "Hub", "hub"],
-              ["report", "Indexer", "worker-1"],
               ["reply", "Indexer", "worker-1"],
               ["reply", "Crawler", "worker-2"],
             ],

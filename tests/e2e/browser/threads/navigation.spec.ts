@@ -48,7 +48,7 @@ const activeThreadId = (page: Page) =>
         ?.dataset["lfThread"] ?? null,
   );
 
-test("back returns from a thread the walk travelled to", async ({ page, serve }) => {
+test("back returns from a thread the walk traveled to", async ({ page, serve }) => {
   const filler = Array.from(
     { length: 60 },
     (_, n) => `<p>Filler paragraph ${n}.</p>`,

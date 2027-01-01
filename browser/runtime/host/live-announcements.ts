@@ -39,7 +39,6 @@ import { openingLine } from "../records/thread/messages.js";
 import { inlineText } from "../lib/inline.js";
 import { counted, excerptWords } from "../lib/text-format.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";
-import { messageKey } from "../state/thread/model.js";
 
 import type { PageAnnouncement } from "../../types/domain.js";
 import type { readApplication } from "../state/semantic-state.js";
@@ -98,7 +97,7 @@ const responseFailures = (workflows: AnnouncementReading["workflows"]) =>
   new Set(
     workflows.flatMap(
       ({ reason, failure }) =>
-        (reason === "delivery_failed" && failure && messageKey(failure)) || [],
+        (reason === "delivery_failed" && failure && failure.id) || [],
     ),
   );
 

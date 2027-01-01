@@ -251,7 +251,7 @@ class NpmDeclarationGraph {
   }
 }
 
-/** Rewrite a vendor bundle entry (`build/entries/<name>/entry.mjs`) and any relative
+/** Rewrite a vendor bundle entry (`build/entries/<name>/entry.{mjs,ts}`) and any relative
  *  helper `.mjs` files it re-exports into `.d.ts` files pointing at `deps/`. */
 async function buildVendorEntryOutputs(
   entryRel: string,

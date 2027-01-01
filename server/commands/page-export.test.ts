@@ -203,7 +203,7 @@ it.layer(PageExportLayer, {
         const { at, fs, leaf } = yield* workspace;
         const far = "https://cdn.example/far.js";
         const kit = at("kit");
-        const widget = `${kit}/widgets/lf-far.js`;
+        const widget = `${kit}/widgets/lf-far.ts`;
         yield* leaf("package", "init", kit, "--widget", "lf-far");
         yield* fs.writeFileString(
           widget,
@@ -801,7 +801,12 @@ it.layer(PageExportLayer, {
         assert.isNotNull(marker);
         const offlineState = JSON.parse(marker![1]!).state;
         const view2 = offlineState.browser.views["2"];
-        assert.deepStrictEqual(view2.document.projection.desired, [chosen.id]);
+        assert.deepStrictEqual(
+          view2.document.projection.entries
+            .filter((e: { in_force: boolean }) => e.in_force)
+            .map((e: { event: { id: string } }) => e.event.id),
+          [chosen.id],
+        );
         assert.deepStrictEqual(view2.thread.threads, []);
       }),
   );

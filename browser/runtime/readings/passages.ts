@@ -162,7 +162,7 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT } from "../shared/widget-events.js";
 import { afterScript } from "../base/rendering.js";
 import { objectIds } from "../base/ids.js";
 import { elementsIn } from "../base/elements-in.js";
@@ -200,7 +200,7 @@ import {
   safeInlineAttrs,
   type Inline,
   type InlineNode,
-} from "../lib/inline.js";
+} from "../shared/inline.js";
 import { isFormula } from "../lib/formulas.js";
 import { keptQuotes, spellingOf, type Landing } from "./quote-search.js";
 import type {
@@ -2232,7 +2232,7 @@ export const followDrawn = (get: AtomRead, node: Node) => {
   while (at && !isElement(at)) at = readingParent(at);
   if (at) followKeys(get, [at]);
 };
-// A widget's word that what it holds moved (`lf-layout`, lib/widget-events.js), heard
+// A widget's word that what it holds moved (`lf-layout`, shared/widget-events.js), heard
 // at the element it bubbles to.
 const laidOut = weakFamily((target: EventTarget) => eventInvalidation(target, LAYOUT));
 /** Follows through `get` each time a widget at or under `target` says what it holds

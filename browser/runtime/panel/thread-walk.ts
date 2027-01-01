@@ -80,7 +80,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
           .map((thread): ThreadStop => {
             const turn = threadTurn(thread);
             return {
-              key: thread.key,
+              key: thread.id,
               thread,
               place: resolveThreadPlace(get, thread),
               mark: {
@@ -112,7 +112,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
         get(stopsAtom).find(({ key, thread }) => !thread && standsAtDraft(key, get))
           ?.key;
       const stopOf = (get: AtomRead, id: string | null | undefined) => {
-        const key = id && threadNamed(id, get(threadStateAtom))?.key;
+        const key = id && threadNamed(id, get(threadStateAtom))?.id;
         return key && get(stopsAtom).some((stop) => stop.key === key) ? key : null;
       };
 

@@ -951,17 +951,18 @@ input[data-lf-voice="leaf"]::placeholder {
  * the browser ignores the float and places the mark like any other item.
  *
  * The words give the choice its baseline, so they align with a legend or another
- * choice whichever mark is checked. In a taller target, as under a finger, the
- * label centers its content. Using flex by default took the baseline from the
- * mark and moved the words when it was checked. A grid gave each inline element
- * its own cell, wrapping each part of a sentence separately. */
+ * choice whichever mark is checked. Block padding supplies the vertical target minimum,
+ * so a one-line choice sits centered in a touch target, a page's own padding sets its
+ * label's height, and a shorter card in a row keeps its words at the top. Using flex by
+ * default took the baseline from the mark and moved the words when it was checked. A
+ * grid gave each inline element its own cell, wrapping each part of a sentence
+ * separately. */
 /* #region Face: Choice */
 .lf-choice {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
   display: inline-block;
-  align-content: center;
-  padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-target-min);
+  padding: max(var(--lf-choice-pad), (var(--lf-target-min) - 1lh) / 2)
+    var(--lf-choice-pad);
   min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;
@@ -2549,7 +2550,16 @@ img[data-lf-media-zoom] {
    the row's variants (below): a thread's row lit with its passage under the pointer,
    a step still ahead muted, and a thread on the user's turn tinted. Rows meeting
    edge to edge leave no room outside one for its ring, so the ring stands inside its
-   edge (tokens.css, "Where it stands"). */
+   edge (tokens.css, "Where it stands").
+
+   A row whose words need less than its minimum height, such as the target minimum under
+   a finger, centers them in it. `align-content` does so in a block or a grid, and has no
+   effect in a one-line or column flex box, so a row that can be that short is a grid
+   when it lays out its own parts. */
+.lf-row,
+.lf-row-plain {
+  align-content: center;
+}
 .lf-row {
   position: relative;
   border: 0;
@@ -2699,10 +2709,11 @@ img[data-lf-media-zoom] {
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its
    end (`.lf-row-end`: a status, a time, a key, an arrow). The lead is muted and centered
    on the name's first line, its numbers ending together; the end is muted, in the small font
-   as every qualifier in the chrome is, on the first line's baseline. Every row has the same padding, at least 30px
-   tall, and reaches the target minimum under a finger. A row takes this layout by naming its
-   main part, so a way back or a command in the reference keeps its own; one that offers
-   nothing, such as a Page Map status, lays out as a row with `.lf-row-plain`.
+   as every qualifier in the chrome is, on the first line's baseline. The layout gives a
+   row its padding, makes it at least 30px tall, and has it reach the target minimum
+   under a finger. A row takes this layout by naming its main part, so a way back or a
+   command in the reference keeps its own; one that offers nothing, such as a Page Map
+   status, lays out as a row with `.lf-row-plain`.
 
    The rows of a list (`.lf-rows`) share its columns through subgrid, wrappers included,
    so names start and are cut on one edge, and rows meet edge to edge. The gaps are the

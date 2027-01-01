@@ -819,8 +819,7 @@ export const FileEditor = Html.component({
     FileChanged: ($, { binding }) => {
       const file = $.model.open;
       if (file.binding !== binding) return $;
-      const next = begin($.model, file, $.props, "read");
-      return $.set(next.model).run(...next.commands);
+      return step($, begin($.model, file, $.props, "read"));
     },
     VisibilityChanged: ($, { visible }) => {
       const model = { ...$.model, visible };
@@ -1428,7 +1427,10 @@ const FileEditorHost = Component.provide(
               bindings: bound.bindings,
               left: h.reads.place?.binding,
               labels: bound.labels,
-              writable: bound.writable,
+              // A read-only sample never takes the user's edits
+              // (records/widget-descriptors.ts), and a save isn't an action that
+              // the sample's read-only controller would refuse.
+              writable: bound.writable && !h.props.readonly,
               drafts: bound.drafts,
             },
           }),

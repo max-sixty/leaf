@@ -38,7 +38,7 @@
    holds the user's place around each of its own Effect UI flushes from a reading's
    adoption until the frame pass's `nextRender` callback closes the window
    (`ReadingPlace`): the flush reads the place before it writes and keeps it once it
-   has committed, a package's reader's parts among what it draws (threads.js,
+   has committed, a package's reader's parts among what it draws (annotations/thread-widgets.ts,
    `ThreadPart`). A callback registered after that one in the same frame pass draws
    outside the hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
@@ -143,8 +143,8 @@ import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
 import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { scrollLimit } from "../lib/scroll-range.js";
-import { SetByLeaf } from "../lib/widget-events.js";
+import { scrollLimit } from "../shared/scroll-range.js";
+import { SetByLeaf } from "../shared/widget-events.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
 // what it stands for is (features/aria-details-host.js). The first rule matching the node that

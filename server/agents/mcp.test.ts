@@ -9,7 +9,6 @@ import {
   Layer,
   Path,
   Queue,
-  Schedule,
   Schema,
   Sink,
   Stdio,
@@ -33,7 +32,13 @@ import {
   launcher,
 } from "../storage/files";
 import { McpConfig, mcpCommand, mcpRegistrationLayer, runMcpServer } from "./mcp";
-import { testWorkspaceLayer, waitForTestClockSleep, Workspace } from "./test-helpers";
+import {
+  testWorkspaceLayer,
+  waitForPidFile,
+  waitForTestClockSleep,
+  waitUntilDead,
+  Workspace,
+} from "./test-helpers";
 
 const testConfig = (
   overrides: Partial<McpConfig["Service"]> & { readonly launcher: string },
@@ -123,32 +128,6 @@ const writeStandIn = Effect.fn("test.writeStandIn")(function* (dir: string) {
   yield* fs.writeFileString(launcher, STAND_IN);
   yield* fs.chmod(launcher, 0o700);
   return launcher;
-});
-
-const waitForPidFile = Effect.fn("test.waitForPidFile")(function* (pidPath: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs.readFileString(pidPath).pipe(
-    Effect.filterOrFail(
-      (value) => value.trim().length > 0,
-      () => "empty" as const,
-    ),
-    Effect.retry(Schedule.spaced("10 millis")),
-  );
-  const pid = Number.parseInt(text.trim(), 10);
-  assert.isTrue(Number.isInteger(pid) && pid > 0, `invalid pid in ${pidPath}: ${text}`);
-  return pid;
-});
-
-const waitUntilDead = Effect.fn("test.waitUntilDead")(function* (pid: number) {
-  const procInfo = yield* ProcessInfo;
-  yield* procInfo.pidAlive(pid).pipe(
-    Effect.filterOrFail(
-      (alive) => !alive,
-      () => "still-alive" as const,
-    ),
-    Effect.retry(Schedule.spaced("10 millis")),
-  );
-  assert.isFalse(yield* procInfo.pidAlive(pid));
 });
 
 const spawnStdioMcpServer = Effect.fn("test.spawnStdioMcpServer")(function* (options: {

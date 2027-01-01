@@ -51,7 +51,7 @@ import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.j
 import { focused, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { isHint, nativeLayers } from "../layer-stack.js";
-import { selectedPanel } from "../../lib/controls.js";
+import { selectedPanel } from "../../shared/controls.js";
 import {
   nativeLayerHolding,
   nativeLayerKind,

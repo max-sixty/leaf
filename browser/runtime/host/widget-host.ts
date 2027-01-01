@@ -226,7 +226,6 @@ type BoundInputEntry = Readonly<{
 type UnitOriginMarks = Readonly<{
   readonly [PAGE_PAINT_ATTRIBUTE.invalidated]?: "1" | undefined;
   readonly [PAGE_PAINT_ATTRIBUTE.userOverride]?: "1" | undefined;
-  readonly [PAGE_PAINT_ATTRIBUTE.reported]?: "1" | undefined;
 }>;
 const EMPTY_ORIGIN_MARKS: UnitOriginMarks = Object.freeze({});
 const originPresentation = (
@@ -240,15 +239,9 @@ const originPresentation = (
     words.push("rewritten since the decision");
     marks[PAGE_PAINT_ATTRIBUTE.invalidated] = "1";
   }
-  if (surface === "page") {
-    if (origins.has("user")) {
-      words.push("my change");
-      marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
-    }
-    if (origins.has("reported")) {
-      words.push("agent’s change");
-      marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
-    }
+  if (surface === "page" && origins.has("user")) {
+    words.push("my change");
+    marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
   }
   return { quietWords: words.join(", "), originMarks: Object.freeze(marks) };
 };
@@ -1379,7 +1372,6 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.invalidated],
         [PAGE_PAINT_ATTRIBUTE.userOverride]:
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
-        [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
         ...(node.tag === SUGGESTION
           ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
           : {}),

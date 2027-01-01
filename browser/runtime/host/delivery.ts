@@ -29,8 +29,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/text-format.js";
 import { runtimeAtoms } from "../state/context.js";
+import { deriveEventId } from "../shared/event-id.js";
 import { applicationState, sendingAtom } from "../state/semantic-state.js";
-import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
 import {
   ServerClient,
@@ -117,7 +117,8 @@ const drawsReceipt = (
   { effective }: ReturnType<typeof applicationState.peek>,
   attempt: string,
 ) => {
-  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
+  const id = deriveEventId(attempt);
+  const send = effective.workflows.find((workflow) => workflow.id === id);
   return effective.thread.collection.threads.some((thread) =>
     turns(thread).some(({ id }) => id === send?.message),
   );
@@ -200,8 +201,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           retrying: ReturnType<ErrorsService["holdingError"]>,
         ): Effect.Effect<DeliveryResult, DeliveryRetry> =>
           Effect.gen(function* () {
-            const event = applicationState.nameEvents(entry.event);
-            if (!event) return { accepted: null };
+            const { event } = entry;
             const kind = eventKindWord(event);
             const waits = `${capitalized(kind)} not through yet — trying again…`;
             const answered = yield* serverClient.postEvent(event).pipe(

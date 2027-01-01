@@ -95,22 +95,26 @@ import {
   rewriteSameHostUrl,
   type HostBase,
 } from "/runtime/lib/same-host-url.js";
+import type { Atom } from "/vendor/effect-ui.js";
+import type { LivePages } from "/runtime/leaf.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
   DataFleetSessions,
-  ServedLivePage,
-} from "../../../browser/types/contract.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+} from "../registry.js";
+import type { FleetState } from "./lf-fleet.js";
 import {
   bySession,
   holder,
+  promptTitle,
   sessionStep,
   sessionWaiting,
   type Waiting,
   waitingChanged,
   waitingOn,
 } from "./listing.js";
+
+type ServedLivePage = NonNullable<Atom.Type<typeof LivePages.atom>>[number];
 
 export { buildPageTargetUrl, type HostBase };
 
@@ -902,19 +906,10 @@ export const unreadIn = (...pages: readonly FleetPage[]): Unread => ({
   ),
 });
 
-const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
-
-/** A launch's name: its prompt's first line of words. */
-const promptTitle = (prompt: string) =>
-  prompt
-    .split("\n")
-    .map((line) => line.trim())
-    .find((line) => line && !IMAGE_LINE.test(line)) ?? "New session";
-
 /** The user's requests whose answer stands unresolved or is still to come, and those that
  *  started a session among `unpaged`, the running ones that hold no page, newest first. */
 export function fleetRequests(
-  state: WidgetStateFor<"lf-fleet"> | undefined,
+  state: FleetState | undefined,
   data: DataFleetAnswers | null | undefined,
   threads: ThreadStatuses,
   unpaged: readonly FleetSession[] = [],

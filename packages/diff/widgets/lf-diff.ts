@@ -116,6 +116,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
@@ -196,13 +197,8 @@ import type {
   ParseDiffOptions,
   RowSpec,
 } from "@pierre/diffs";
-import type { View } from "effect/ui";
 import type { CreatePatchOptionsNonabortable } from "diff";
-import type {
-  DataFileList,
-  DataTextDocument,
-  DataUnifiedDiff,
-} from "../../../browser/types/contract.js";
+import type { DataFileList, DataTextDocument, DataUnifiedDiff } from "../registry.js";
 
 // ---------------------------------------------------------------------------
 // Sources: one list of per-file records for every form
@@ -1215,6 +1211,23 @@ async function highlight(file: ParsedFile, signal: AbortSignal) {
   if (!signal.aborted) ready.renderer.renderDiff(inLanguage(file, lang));
 }
 
+// A language whose colors failed to load fails the same way on every later draw, since
+// its load stays rejected, so it is reported once and its files draw plain from then on.
+// A failed draw concerns only its own file, so it is reported and never joins the set.
+const failedLanguages = new Set<string>();
+
+async function languageLoads(ready: PreparedFile, lang: string) {
+  if (failedLanguages.has(lang)) return false;
+  try {
+    await loadLanguage(ready, lang);
+    return true;
+  } catch (error) {
+    if (!failedLanguages.has(lang)) reportError(error);
+    failedLanguages.add(lang);
+    return false;
+  }
+}
+
 // A file whose colors fail stays readable in plain ink.
 async function renderFile(
   source: ParsedSource,
@@ -1223,9 +1236,8 @@ async function renderFile(
 ) {
   const lang = langForPath(source.file.name);
   const ready = await prepare(source.file);
-  if (colored && lang)
+  if (colored && lang && (await languageLoads(ready, lang)))
     try {
-      await loadLanguage(ready, lang);
       return drawRows(source, ready, lang, expanded, true);
     } catch (error) {
       reportError(error);
@@ -2992,26 +3004,34 @@ function view(h: H, props: DiffProps, model: DiffModel) {
       : !ready
         ? // Keep the body mounted while its `Tell`s wait for the first open files.
           body
-        : records && derived.entries.length === 0
-          ? // Two compared texts that are the same have no files, and say so where
-            // the files would stand.
+        : !records
+          ? // A bound source that holds no value yet says so, where the files will stand.
             body.children(
               h.p
-                .key("empty")
+                .key("unset")
                 .attrs(offerAttributes("p", "lf-rows-empty"))
-                .children("No changes."),
-              files(h, props, model, derived, places),
+                .children("No data yet."),
             )
-          : body.children(
-              derived.tools ? tools(h, derived, model.query, keys) : null,
-              derived.tools && derived.shown.length === 0
-                ? h.p
-                    .key("unmatched")
-                    .attrs(offerAttributes("p", "lf-rows-empty"))
-                    .children("Nothing matches.")
-                : null,
-              files(h, props, model, derived, places),
-            );
+          : derived.entries.length === 0
+            ? // Two compared texts that are the same have no files, and say so where
+              // the files would stand.
+              body.children(
+                h.p
+                  .key("empty")
+                  .attrs(offerAttributes("p", "lf-rows-empty"))
+                  .children("No changes."),
+                files(h, props, model, derived, places),
+              )
+            : body.children(
+                derived.tools ? tools(h, derived, model.query, keys) : null,
+                derived.tools && derived.shown.length === 0
+                  ? h.p
+                      .key("unmatched")
+                      .attrs(offerAttributes("p", "lf-rows-empty"))
+                      .children("Nothing matches.")
+                  : null,
+                files(h, props, model, derived, places),
+              );
   return renderHost(h, (root) =>
     root
       .ref(DiffRoot)

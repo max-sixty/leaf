@@ -1,7 +1,7 @@
 /* The anchored comment box, drawn where it stands (`AnchoredCommentBox`): floating over
    the page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row
    on a page that draws its own annotations (panel/panel-view.ts), or in the outlet a
-   widget offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
+   widget offers for its target (annotations/thread-widgets.ts, `ThreadCards`), which the comment's seat names
    (box.js, `commentOfferAtom`). One surface draws the box at a time, and a surface the box
    comes to draws it afresh: Effect UI places a node only in the view that draws it, and a
    widget draws its own outlet (the maintainer's pick).
@@ -58,7 +58,7 @@ import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
-import { actionSvg } from "../../lib/symbols.js";
+import { actionSvg } from "../../shared/symbols.js";
 import { inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";

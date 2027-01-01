@@ -2,7 +2,7 @@
    floating panel's, that draws threads, or parts of them (records/thread/destination.js,
    `attachPrimary`, `attachChromePrimary`). Each draws its threads in its own view, in
    the document's tree: the floating panel its card of the open thread (panel/thread.js),
-   and a package's reader each part its view draws a `ThreadPart` for (threads.js), which
+   and a package's reader each part its view draws a `ThreadPart` for (annotations/thread-widgets.ts), which
    draws the part as an ordinary child of the view (`ReaderPart`). Where a route lands in
    either is read from what the view drew (`readerAt`).
 
@@ -34,7 +34,7 @@
    The reader's card of a thread and its parts of it are each a place of the thread
    (deferred-updates.ts, `READER` and `PARTS`), which holds back news that would move what the
    reader reads. The card measures for itself; the reader measures its parts across
-   them (message-part.ts, `measuringParts`, run by threads.js, `PrimaryThreadView`). The view
+   them (message-part.ts, `measuringParts`, run by annotations/thread-widgets.ts, `PrimaryThreadView`). The view
    is told each thread as its card or its parts show it (`heldThreadsAtom`), so it lays
    out the turns the parts draw. The notice of what the parts hold stands at the end of
    the head of the part that draws the thread's earliest message, in room every such
@@ -55,7 +55,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
@@ -146,12 +145,11 @@ export const readerPartsAtom = Atom.family((widget: string) =>
     const notice = new Map<string, string>();
     if (parted.size)
       for (const thread of get(threadCollectionAtom).threads) {
-        const key = threadKey(thread);
-        const own = parted.get(key);
+        const own = parted.get(thread.id);
         if (!own) continue;
-        const first = thread.turns.find(({ key }) => own.has(key));
-        const at = first ? own.get(first.key) : replyAt.get(key);
-        if (at) notice.set(key, at);
+        const first = thread.turns.find(({ id }) => own.has(id));
+        const at = first ? own.get(first.id) : replyAt.get(thread.id);
+        if (at) notice.set(thread.id, at);
       }
     return { idle, whole, parted, replies, notice };
   }).pipe(Atom.withEquality(Equal.equals)),
@@ -182,9 +180,12 @@ export const heldThreadsAtom = Atom.family((widget: string) =>
     return {
       phase,
       threads: threads.map((thread) => {
-        const key = threadKey(thread);
-        const place = whole.has(key) ? READER : parted.has(key) ? PARTS : null;
-        return (place && shownIn(get(placesAtom(key)), place)?.source) || thread;
+        const place = whole.has(thread.id)
+          ? READER
+          : parted.has(thread.id)
+            ? PARTS
+            : null;
+        return (place && shownIn(get(placesAtom(thread.id)), place)?.source) || thread;
       }),
     };
   }).pipe(Atom.withEquality(Equal.equals)),
@@ -192,7 +193,7 @@ export const heldThreadsAtom = Atom.family((widget: string) =>
 
 /** Shows what the places of each thread a reader draws (`ReaderParts`) hold, its
  *  card's and its parts' (deferred-updates.ts, `showHeld`), as its view asks
- *  (threads.js, `PrimaryThreadView`'s `release`). A seat drawing the same thread keeps what
+ *  (annotations/thread-widgets.ts, `PrimaryThreadView`'s `release`). A seat drawing the same thread keeps what
  *  it holds back, so its words stay where the user reads them. */
 export const showReaderHeld = ({ whole, parted }: ReaderParts) => {
   for (const key of [...whole, ...parted.keys()]) showHeld(key, [READER, PARTS]);
@@ -205,7 +206,7 @@ const laidOutAtom = Atom.family((_widget: string) =>
   Atom.make(true).pipe(Atom.keepAlive),
 );
 /** The reader's Mount says whether the view of the reader whose widget's id is `widget`
- *  has laid out the threads it last told it of (threads.js, `PrimaryThreadView`). */
+ *  has laid out the threads it last told it of (annotations/thread-widgets.ts, `PrimaryThreadView`). */
 export const standLaidOut = (widget: string, laidOut: boolean) =>
   documentRuntime.registry.set(laidOutAtom(widget), laidOut);
 const LaidOut = UiAtom.family(laidOutAtom, { name: "ThreadPart.laidOut" });
@@ -225,12 +226,12 @@ const previousEditAtom = Atom.family(
       const shown = get(partsShownAtom(key));
       const drawn = get(drawnMessagesAtom([widget, key]));
       const messages = (shown?.messages ?? []).filter(
-        (item) => drawn?.has(item.key) && !item.progress,
+        (item) => drawn?.has(item.id) && !item.progress,
       );
       const previous = previousEditableMessage(messages, message);
-      const outlet = previous && drawn?.get(previous.key);
+      const outlet = previous && drawn?.get(previous.id);
       return previous && outlet
-        ? { key: previous.key, drawing: threadScopes(outlet).messages }
+        ? { key: previous.id, drawing: threadScopes(outlet).messages }
         : null;
     }).pipe(Atom.withEquality(Equal.equals)),
 );
@@ -341,7 +342,6 @@ const ReplyPartNoDeps = Html.component({
       .attr("tabindex", "-1")
       .attr("data-lf-offer", "")
       .attr("data-lf-thread", shown.id)
-      .attr("data-lf-attempt", shown.source.root.attempt ?? undefined)
       .onMount(LandsSend({ thread, sent: model.sent, answer, laidOut }))
       .children(
         ReplyBox(h, {
@@ -405,7 +405,7 @@ const ReaderMessage = Html.component({
   },
 });
 
-/** The part of a thread a package reader's view draws where it offers it (threads.js,
+/** The part of a thread a package reader's view draws where it offers it (annotations/thread-widgets.ts,
  *  `ThreadPart`): `widget` the reader's widget's id, `outlet` the id the part reports
  *  its offer under, `kind` the part, `thread` the thread's key and `message` the turn's
  *  key for a message part. It draws nothing where the reader draws the part elsewhere
@@ -466,9 +466,6 @@ export const ReaderPart = Html.component({
 /** What a route asks to land on in a thread: the message `message` names, the thread
  *  whole (`part: "thread"`), or else its reply box. */
 type Landing = { message?: string | null; part?: ThreadPart };
-// The id of the message `message` names in `thread`, null where it names none.
-const messageId = (thread: Pick<ThreadRecord, "msgs">, message: string | null) =>
-  (message && thread.msgs.find((item) => item.key === message)?.id) || null;
 // A thread's card, which a reader's message and reply parts don't count as, though they
 // wear a card's marks.
 const CARD = ".lf-page-thread[data-lf-thread]:not(.lf-primary-part)";
@@ -493,10 +490,11 @@ export function readerAt(owner: Element) {
   return Object.freeze({
     owner,
     destination: (
-      thread: Pick<ThreadRecord, "key" | "id" | "msgs">,
+      thread: Pick<ThreadRecord, "id" | "msgs">,
       { message = null, part = null }: Landing = {},
     ) => {
-      const id = messageId(thread, message);
+      const id =
+        message && thread.msgs.some((item) => item.id === message) ? message : null;
       if (message && !id) return null;
       const card = cardOf(thread.id);
       if (card) {
@@ -505,7 +503,7 @@ export function readerAt(owner: Element) {
         if (message || part === "thread") return wholeThread(card);
         return threadReplyInput(card) ?? wholeThread(card);
       }
-      const parts = drawnParts(owner, thread.key);
+      const parts = drawnParts(owner, thread.id);
       if (id)
         for (const box of parts) {
           const node = box.querySelector(messageWithId(id));
@@ -513,7 +511,7 @@ export function readerAt(owner: Element) {
         }
       const first = parts[0]?.querySelector(":scope > .lf-primary-part") ?? null;
       if (message || part === "thread") return first;
-      return partsReply(owner, thread.key) ?? first;
+      return partsReply(owner, thread.id) ?? first;
     },
     ownsDestination: (node: Element) =>
       cards().some(

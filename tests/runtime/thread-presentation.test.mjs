@@ -70,7 +70,7 @@ test("a thread resolved while its reply is written in a seat stays open, and fol
   const page = await seatOn("session-seat");
   const root = said("ss1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
-  const { key } = threadNamed(root.id, readAtom(threadStateAtom));
+  const { id: key } = threadNamed(root.id, readAtom(threadStateAtom));
   const folded = () =>
     Boolean(page.owner.querySelector('[data-lf-thread="ss1"]')?.closest("details"));
   const begin = () => beginReplyAt(page.owner.querySelector("leaf-text"));
@@ -101,7 +101,7 @@ test("a reply's saved words place nothing again, a comment draft's are placed, a
   const page = await seatOn("saved-words-seat");
   const root = said("sv1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [root])]);
-  const { key } = threadNamed(root.id, readAtom(threadStateAtom));
+  const { id: key } = threadNamed(root.id, readAtom(threadStateAtom));
   const reply = replyContext(key);
   const comment = commentContext("saved-words");
   t.after(() => {
@@ -237,13 +237,13 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
       ownsDestination: () => false,
     },
   };
-  let travelled = 0;
+  let traveled = 0;
   const destinations = threadRouter(
     { placedAt: () => ({ place: host }) },
     {
       scrollToThread: () =>
         Effect.sync(() => {
-          travelled += 1;
+          traveled += 1;
           // A later gesture supersedes the walk while travel waits, before `open` runs.
           live = false;
           return false;
@@ -261,7 +261,7 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
     intent,
   });
   assert.equal(landed, null);
-  assert.equal(travelled, 1);
+  assert.equal(traveled, 1);
   assert.deepEqual(primaryRequests, []);
 });
 

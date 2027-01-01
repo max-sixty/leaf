@@ -21,25 +21,19 @@ test("a summary arriving asks only the messages it folds, however long the threa
   });
   // A card's transcript of `length` messages, as its view draws them.
   const ask = (length) => {
-    const messages = Array.from({ length }, (_, index) => ({
-      id: `m${index}`,
-      key: `m${index}`,
-    }));
     const card = document.createElement("div");
     const transcript = document.createElement("div");
     transcript.className = "lf-thread-transcript";
-    for (const { key } of messages) {
+    for (let index = 0; index < length; index += 1) {
       const message = document.createElement("div");
       message.className = "lf-msg";
-      message.dataset.lfMessage = key;
+      message.dataset.lfMessage = `m${index}`;
       transcript.append(message);
     }
     card.append(transcript);
     document.body.replaceChildren(card);
     asked = 0;
-    keptOpenSummaries(card, messages, [
-      { id: "s1", covers: ["m1", "m2"], text: "Two replies" },
-    ]);
+    keptOpenSummaries(card, [{ id: "s1", covers: ["m1", "m2"], text: "Two replies" }]);
     return asked;
   };
   assert.deepEqual([ask(32), ask(128)], [2, 2]);

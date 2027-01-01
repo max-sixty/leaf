@@ -63,13 +63,11 @@ function newestAct(
   const logged = [view?.document.projection, view?.thread.projection].flatMap(
     (projection) =>
       projection?.entries
-        .map(({ event }) => event)
         .filter(
-          (event) =>
-            event.widget === widget &&
-            event.verb === verb &&
-            projection.desired.includes(event.id),
-        ) ?? [],
+          ({ event, in_force }) =>
+            in_force && event.widget === widget && event.verb === verb,
+        )
+        .map(({ event }) => event) ?? [],
   );
   const order = ({ seq }: { seq?: number }) => seq ?? Infinity;
   return [...logged, ...shown]
@@ -90,22 +88,18 @@ export const makeCommandDispatch = Effect.gen(function* () {
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
         .flatMap(({ undo }) => undo)
-        .find(
-          (event) =>
-            ("attempt" in event && event.attempt === command.target) ||
-            event.id === command.target,
-        );
+        .find((event) => event.id === command.target);
       return candidate ? withdraw(candidate) : null;
     }
     const { authoritative, document } = readApplication();
     const { revision } = document;
     if (revision === null) return null;
-    // An adopted document lists every verb the user sends from this widget; any other,
-    // a misspelling or an agent's verb, would otherwise be dropped without a word.
+    // An adopted document lists every verb this widget declares; any other, such as a
+    // misspelling, would otherwise be dropped without a word.
     const action = reading.actions[command.verb];
     if (!action)
       throw new Error(
-        `<${descriptor.tag} id="${descriptor.id}"> cannot dispatch ${JSON.stringify(command.verb)}; its user verbs are: ${Object.keys(reading.actions).join(", ") || "none"}`,
+        `<${descriptor.tag} id="${descriptor.id}"> cannot dispatch ${JSON.stringify(command.verb)}; its verbs are: ${Object.keys(reading.actions).join(", ") || "none"}`,
       );
     if (!action.available) return null;
     // Words an act takes off the widget go back to the field they were written in, ahead of

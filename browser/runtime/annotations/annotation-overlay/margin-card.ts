@@ -11,9 +11,9 @@
    card across conversation changes and stops when the card finishes fading out, and the
    placement of the thread it draws (`PlacementSession`) starts afresh with each thread
    and forgets its side with each row or opener of its own. Keying the card's section by
-   `threadKey` keeps the same thread card (records/thread/card.js, `ThreadCard`),
-   transcript scroll position, and DOM focus across pending -> canonical server ID
-   upgrades and across revisions that move a quoted thread to another margin row.
+   `threadKey` (the thread's constant event id) keeps the same thread card
+   (records/thread/card.js, `ThreadCard`), transcript scroll position, and DOM focus
+   across admission and across revisions that move a quoted thread to another margin row.
    Switching to a different `threadKey` replaces the section cleanly; a margin move that
    lands on the card puts the user on the new thread as the card draws it
    (`setIntent`, `land`). A route that opens the card waits for its placement to stand it
@@ -194,7 +194,7 @@ import {
 import { scrollDrawn } from "../../dom/arrivals.js";
 import { roomChanged } from "../page-geometry.js";
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
-import { scrollLimit } from "../../lib/scroll-range.js";
+import { scrollLimit } from "../../shared/scroll-range.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -211,9 +211,9 @@ import {
   deliveringSizes,
   nextRender,
   sizeObserver,
-} from "../../lib/frame-pass.js";
+} from "../../shared/frame-pass.js";
 import { tweenMotion } from "../../dom/motion.js";
-import { motionEasing, motionTime } from "../../lib/motion-timing.js";
+import { motionEasing, motionTime } from "../../shared/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/text-format.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
@@ -554,7 +554,7 @@ export function createMarginCard({
   const placed = (get: AtomRead) => {
     const at = drawn(get);
     const { place } = get(cardPlace.atom);
-    return at?.at === "card" && place?.threadKey === at.key ? place : null;
+    return at?.at === "card" && place?.threadKey === at.id ? place : null;
   };
   const shownCardAtom: Atom.Atom<ResolvedCard | null> = Atom.make((get) => {
     const place = placed(get);
@@ -1681,7 +1681,7 @@ export function createMarginCard({
       items.findIndex((item) => item.id === threadItem),
     );
     const selected = items[selectedIndex] ?? items[0];
-    const selectedKey = selected.thread.key;
+    const selectedKey = selected.thread.id;
     const prevIntent = ownPlace();
     const control = () => controlFor(readAtom, entry, accompanies);
     const beforeControl = openerControl(readAtom) ?? control();
@@ -1810,7 +1810,7 @@ export function createMarginCard({
       get(cardDrawn);
       get(cardsDrawnAtom);
       return (
-        [...drawnThreadsWithId(list, shown.threadId)].find(
+        [...drawnThreadsWithId(list, shown.threadKey)].find(
           (thread) => thread.getBoundingClientRect().height > 0,
         ) ?? null
       );

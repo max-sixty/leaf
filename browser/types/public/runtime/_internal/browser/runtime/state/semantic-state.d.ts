@@ -218,7 +218,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly verb: string;
             readonly form: "verb";
         };
-        readonly value?: unknown;
         readonly version?: number;
         readonly kind: "comment";
     } | {
@@ -435,7 +434,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly verb: string;
             readonly form: "verb";
         };
-        readonly value?: unknown;
         readonly version?: number;
         readonly kind: "reply" | "edit" | "resolve" | "reopen";
     } | {
@@ -652,226 +650,8 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly verb: string;
             readonly form: "verb";
         };
-        readonly value?: unknown;
         readonly version?: number;
         readonly kind: "action";
-    } | {
-        readonly id: string;
-        readonly ts: string;
-        readonly author: string;
-        readonly agent: string | null;
-        readonly withdrawn: boolean;
-        readonly thread?: {
-            readonly id: string;
-        } | null;
-        readonly anchor?: {
-            readonly element: string;
-            readonly quote?: string;
-            readonly item?: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element?: string | null;
-            readonly quote: string;
-            readonly item?: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element?: string | null;
-            readonly quote?: string;
-            readonly item: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element: string;
-            readonly quote?: string;
-            readonly item?: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element?: string | null;
-            readonly quote: string;
-            readonly item?: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element?: string | null;
-            readonly quote?: string;
-            readonly item: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element: string;
-            readonly quote?: string;
-            readonly item?: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element?: string | null;
-            readonly quote: string;
-            readonly item?: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | {
-            readonly element?: string | null;
-            readonly quote?: string;
-            readonly item: string;
-            readonly from?: string;
-            readonly source?: string;
-            readonly source_revision?: string;
-            readonly value?: string;
-            readonly identity?: string;
-            readonly part?: string;
-            readonly prefix?: string;
-            readonly suffix?: string;
-            readonly detached?: true;
-            readonly name?: string;
-            readonly shown?: {
-                readonly label?: string;
-                readonly excerpt?: string;
-            };
-        } | null;
-        readonly about?: Exclude<import("../../types/kernel.js").EventMap["comment"]["about"], undefined> | null;
-        readonly emoji?: string;
-        readonly holds?: Exclude<import("../../types/kernel.js").EventMap["comment"]["holds"], undefined> | null;
-        readonly drawing?: boolean;
-        readonly excerpt: string | null;
-        readonly widget: string;
-        readonly action?: {
-            readonly chosen: ReadonlyArray<string>;
-            readonly unit?: string;
-            readonly to?: string;
-            readonly value?: unknown;
-            readonly verb?: string;
-            readonly form: "choice";
-        } | {
-            readonly chosen?: ReadonlyArray<string>;
-            readonly unit: string;
-            readonly to?: string;
-            readonly value?: unknown;
-            readonly verb?: string;
-            readonly form: "move";
-        } | {
-            readonly chosen?: ReadonlyArray<string>;
-            readonly unit?: string;
-            readonly to?: string;
-            readonly value?: unknown;
-            readonly verb?: string;
-            readonly form: "edit";
-        } | {
-            readonly chosen?: ReadonlyArray<string>;
-            readonly unit?: string;
-            readonly to?: string;
-            readonly value: unknown;
-            readonly verb?: string;
-            readonly form: "set";
-        } | {
-            readonly chosen?: ReadonlyArray<string>;
-            readonly unit?: string;
-            readonly to?: string;
-            readonly value?: unknown;
-            readonly verb: string;
-            readonly form: "verb";
-        };
-        readonly value: unknown;
-        readonly version?: number;
-        readonly kind: "report";
     } | {
         readonly id: string;
         readonly ts: string;
@@ -1086,7 +866,6 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
             readonly verb: string;
             readonly form: "verb";
         };
-        readonly value?: unknown;
         readonly version: number;
         readonly kind: "version";
     })[];

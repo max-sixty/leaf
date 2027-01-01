@@ -29,7 +29,7 @@
  *   `askWidget(..., null)`).
  *
  * Effect UI anti-idioms:
- * - `ref-escape`: `strictRef`, `elementRef`, or `callbackRef`, smuggling live DOM handles
+ * - `ref-escape`: `strictRef` or `elementRef`, smuggling live DOM handles
  *   or callbacks through Schema-checked component/Mount data.
  * - `headless-mount`: `Mount.make` or `Mount.makeStream` whose callback ignores the
  *   element it stands on (a lifecycle parked on an unrelated sibling node instead of a
@@ -111,7 +111,7 @@ const REGISTRY_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer|Effect\.(gen|fn|map|flatMap|andThen|tap))$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;
-const REF_ESCAPES = new Set(["strictRef", "elementRef", "callbackRef"]);
+const REF_ESCAPES = new Set(["strictRef", "elementRef"]);
 const MOUNTS = /^Mount\.make(Stream)?$/;
 const REGISTRY = /^(documentRuntime|documentRuntimeFor\(.*\))\.registry$/s;
 const SELECTIONS = /^(applicationState\.select|selectPart)$/;

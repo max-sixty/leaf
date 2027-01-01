@@ -38,10 +38,6 @@ export const objectSchema = <T extends object = object>() =>
 export const objectRef = <T extends object>() =>
   strictRef<T>((value): value is T => isObject(value));
 
-/** Strict-reference schema for callback props and Mount/Command args. */
-export const callbackRef = <T extends (...args: never[]) => unknown>() =>
-  strictRef<T>((value): value is T => typeof value === "function");
-
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting
  *  an observer or cancelling a scheduled render). */

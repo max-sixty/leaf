@@ -90,7 +90,7 @@ import {
   nextFrame,
   nextRender,
   observeRenderingWork,
-} from "../lib/frame-pass.js";
+} from "../shared/frame-pass.js";
 import { enqueueWork, runWork } from "../shared/queued-work.js";
 import { onFrameVisibility, pageShows } from "./frame-visibility.js";
 import { createStateAtom } from "./state-atom.js";

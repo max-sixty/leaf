@@ -124,7 +124,7 @@ test("travel to a question draws its own message in a reader that shows one at a
   await expect(reader.locator('.lf-msg[data-lf-event="root"]')).toBeVisible();
   await expect(reader.locator("#channel")).toHaveCount(0);
   await goToWork(page, "Selective message reader", "widget:channel");
-  await expect(reader).toHaveAttribute("data-message", "key-middle");
+  await expect(reader).toHaveAttribute("data-message", "middle");
   await expect(reader.locator('.lf-msg[data-lf-event="middle"]')).toBeVisible();
   const email = reader.locator("#email");
   await expect(email).toBeInViewport();

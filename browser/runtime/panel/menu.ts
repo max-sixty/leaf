@@ -154,10 +154,10 @@ export function createMenu(panel: PanelStoreService) {
       ...get(threadStateAtom)
         .collection.threads.filter((thread) => threadHolds(get, thread, words))
         .map((thread) => ({
-          key: `thread:${thread.key}`,
+          key: `thread:${thread.id}`,
           label: threadName(thread),
           value: "Thread",
-          press: PanelEvents.PressedThread({ key: thread.key }),
+          press: PanelEvents.PressedThread({ key: thread.id }),
         })),
       ...get(versionsAtom)
         .rows.filter((entry) => holds(`${entry.name} ${entry.note ?? ""}`))

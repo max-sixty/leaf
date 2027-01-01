@@ -20,8 +20,8 @@
    row and never moves a comment from one margin row to another.
 
    A point belongs to one comment. The composing surface holds a draft's point while the
-   box is up; a send hands its point over under its thread's key (`threadKey`, the
-   attempt that survives the log's answer), with the row's words as a passage
+   box is up; a send hands its point over under its thread's id (derived from the attempt
+   before the log answers), with the row's words as a passage
    (`anchorForRange`), the identity the page already resolves quotes by. Comments pointed at
    one row share that row's key, the first one's, so they stand as one margin row.
 

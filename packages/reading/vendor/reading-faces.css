@@ -1,5 +1,4 @@
 /* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.ts. */
-@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes, and of its label: Leaf's ui
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
  * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
@@ -92,14 +91,13 @@
 /* Region "Face: Choice" */
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
-  padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-target-min);
+  padding: max(var(--lf-choice-pad), (var(--lf-target-min) - 1lh) / 2)
+    var(--lf-choice-pad);
   min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;
   font: var(--lf-font-ui);
   --lf-ring-at: var(--lf-focus-ring-inset);
-  align-content: center;
   display: inline-block;
 }
 
@@ -345,9 +343,7 @@
   opacity: 1;
 }
 
-}
 @layer lf-reading-face {
-@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
  * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
@@ -872,5 +868,4 @@ hgroup > p:first-child {
   font-variant-numeric: tabular-nums;
 }
 
-}
 }

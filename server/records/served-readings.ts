@@ -387,7 +387,7 @@ const WorkflowBase = {
   session: NullableString,
   failure: Schema.NullOr(
     doc(
-      Schema.Struct({ id: Schema.String, attempt: NullableString }),
+      Schema.Struct({ id: Schema.String }),
       "The failure record that answered the update, which the browser's news names it by.",
     ),
   ),
@@ -512,7 +512,6 @@ const HistoryRowBase = {
   excerpt: Schema.optionalKey(NullableString),
   widget: Schema.optionalKey(Schema.String),
   action: Schema.optionalKey(ServedActionWords),
-  value: Schema.optionalKey(Schema.Unknown),
   version: Schema.optionalKey(Schema.Int),
 };
 
@@ -535,13 +534,6 @@ export const ServedHistoryRow = named(
       kind: Schema.Literal("action"),
       widget: Schema.String,
       action: ServedActionWords,
-    }),
-    Schema.Struct({
-      ...HistoryRowBase,
-      kind: Schema.Literal("report"),
-      widget: Schema.String,
-      value: Schema.Unknown,
-      excerpt: NullableString,
     }),
     Schema.Struct({
       ...HistoryRowBase,

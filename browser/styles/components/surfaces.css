@@ -432,17 +432,18 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
    capped at the window's height would crush its .lf-btn rows to the floor rather than
    scrolling. A control that stands in such a container states its block floor as
    padding instead, max(its padding, (the floor - 1lh) / 2), less its border, in the
-   rule that gives it its padding, as the version menu's rows and Compare do
-   (floating-panel.css), or meets it with a reach (below), as a button does. A one-line
-   control rests at the same height either way, and one whose words run longer keeps
-   them. The members left on min-height stand in rows or in
-   flow, or state their own height.
+   rule that gives it its padding, as a choice does (controls.css, `Face: Choice`), or
+   meets it with a reach (below), as a button does. A one-line control rests at the same
+   height either way, and one whose words run longer keeps them. The members left on
+   min-height stand in rows or in flow, or state their own height. A list's row stays on
+   min-height: its list sizes it from its content, and it centers its words in the height
+   the floor adds (controls.css, `.lf-row`).
 
    Declared pressables join by their offer, rather than by adding their class here.
    A proxy takes no pointer and shows nothing, so it takes no aim size (controls.css).
    Native and selectable choice marks keep their enclosing labeled target; a button's
-   face takes its reach (below) and version rows the padding floor described above. Inline offered words
-   remain inline: like links in prose, their words determine their target.
+   face takes its reach (below). Inline offered words remain inline: like links in prose,
+   their words determine their target.
 
    Whether the face or a reach meets the block floor is one fact about a control: its
    place in the reach's list (below), which sets --lf-face-floor to auto for the floor
@@ -589,7 +590,7 @@ summary {
    thread differently in each widget; a card painted in the page's paper on a diff's
    code canvas; and a frameless band across the host, which no longer read as the margin
    card. */
-/* The row the comment box stands in after an outlet's threads (threads.ts,
+/* The row the comment box stands in after an outlet's threads (annotations/thread-widgets.ts,
    `ThreadCards`) lays out as what it holds. */
 [data-lf-anchored-comment-box-row] {
   display: contents;

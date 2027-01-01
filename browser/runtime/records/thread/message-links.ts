@@ -21,7 +21,7 @@ import { elementByIdWith, settledAway } from "../../readings/passages.js";
 import { pageUrl } from "../../state/context.js";
 import { pageLinks } from "../page-markdown.js";
 import type { ThreadRecord } from "./thread-card.js";
-import type { MarkdownLinks } from "../../lib/markdown.js";
+import type { MarkdownLinks } from "../../shared/markdown.js";
 import {
   sealed,
   type SourceElement,

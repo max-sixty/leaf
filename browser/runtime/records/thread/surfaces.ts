@@ -1,4 +1,4 @@
-/* Threads drawn in the outlets widgets offer (`ThreadCards` in `runtime/threads.js`).
+/* Threads drawn in the outlets widgets offer (`ThreadCards` in `annotations/thread-widgets.ts`).
 
    Which outlet draws a thread is state (outlets.js): each widget's seat holds the outlets
    its view draws, and a thread stands in the one that offers its target where placement

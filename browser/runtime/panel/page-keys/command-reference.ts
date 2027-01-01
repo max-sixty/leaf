@@ -108,7 +108,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
-import { plainKey } from "../../lib/keys.js";
+import { plainKey } from "../../shared/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { contents, noop, registered } from "../../lib/effect-helpers.js";

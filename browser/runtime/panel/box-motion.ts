@@ -53,7 +53,7 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { createHeightTransition, tweenMotion, playMotion } from "../dom/motion.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision } from "../lib/dom-diff.js";
-import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { motionEasing, motionTime } from "../shared/motion-timing.js";
 import { union } from "../lib/rect.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { drawnNow } from "../records/thread/destination.js";

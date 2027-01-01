@@ -54,7 +54,6 @@ const applicationState = [
   "state/pending/model.ts",
   "state/projection/model.ts",
   "state/thread/model.ts",
-  "state/thread/identity.ts",
   "state/kernel-facts.ts",
   "state/unclaimed.ts",
   "state/registry-contract.ts",
@@ -79,10 +78,10 @@ const exactClosures = {
   ],
   "state/projection/model.ts": [],
   "records/projection/state.ts": applicationState,
-  "state/thread/model.ts": ["base/anchor-coordinate.ts", "state/thread/identity.ts"],
+  "state/thread/model.ts": ["base/anchor-coordinate.ts"],
   "records/thread/state.ts": applicationState,
   "records/thread/workflow.ts": ["base/sample-port.ts", "base/voice.ts"],
-  "state/pending/model.ts": ["state/thread/identity.ts", "state/kernel-facts.ts"],
+  "state/pending/model.ts": ["state/kernel-facts.ts"],
 };
 
 const applicationOwners = [

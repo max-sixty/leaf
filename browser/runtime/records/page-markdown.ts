@@ -8,10 +8,10 @@ import { offerContentElement } from "../base/element-markers.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 import { reviseSource } from "./source-revision.js";
-import { markdownBodyFragment, type MarkdownLinks } from "../lib/markdown.js";
+import { markdownBodyFragment, type MarkdownLinks } from "../shared/markdown.js";
 import type { SourceNode } from "../state/page-source.js";
 
-/** The page's links and pictures (`MarkdownLinks` in lib/markdown.js), which every
+/** The page's links and pictures (`MarkdownLinks` in shared/markdown.js), which every
  * rendering on a Leaf page applies. The page's own media answers at the page's address
  * (media.js, `scopedMediaUrl`), and its picture is a press that opens the media viewer.
  * Markdown can't say where a link opens, so a link that leaves the page opens in a new

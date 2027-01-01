@@ -55,7 +55,7 @@ import {
 import { onPress } from "../dom/press.js";
 import { markedParts, overCharacter, readMarkRoom } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { syncAttrMap, trackSingleAttr } from "../lib/dom-diff.js";
+import { syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import {
   readingOrder,
   readingPlace,
@@ -96,7 +96,7 @@ import {
   invalidation,
   readAtom,
 } from "../base/state-atom.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT } from "../shared/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -406,7 +406,7 @@ const rowThread = (under: Element | null) => {
   return key ? (threadNamed(key, readAtom(threadStateAtom))?.id ?? null) : null;
 };
 const threadRow = (id: string) => {
-  const key = threadNamed(id, readAtom(threadStateAtom))?.key;
+  const key = threadNamed(id, readAtom(threadStateAtom))?.id;
   return key
     ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
     : null;

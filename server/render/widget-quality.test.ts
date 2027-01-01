@@ -184,18 +184,18 @@ describe("render/widget-quality (`package check --render`)", () => {
       );
       assert.strictEqual(init.exitCode, 0, init.stderr || init.stdout);
 
-      const verdictPath = pathService.join(pkg, "widgets", "lf-verdict.js");
+      const verdictPath = pathService.join(pkg, "widgets", "lf-verdict.ts");
       const verdictSource = yield* fs.readFileString(verdictPath);
       yield* fs.writeFileString(
         verdictPath,
         verdictSource.replace("RecordAction.make(", "RecordAction.record("),
       );
       yield* fs.writeFileString(
-        pathService.join(pkg, "widgets", "lf-deletion.js"),
+        pathService.join(pkg, "widgets", "lf-deletion.ts"),
         yield* readWidgetFixture("reasonless-deletion"),
       );
       yield* fs.writeFileString(
-        pathService.join(pkg, "widgets", "lf-leaving.js"),
+        pathService.join(pkg, "widgets", "lf-leaving.ts"),
         yield* readWidgetFixture("page-leaving-controls"),
       );
 
@@ -208,6 +208,8 @@ describe("render/widget-quality (`package check --render`)", () => {
         [
           "press-threw|<lf-deletion id=deletion>|Reason",
           "press-threw|<lf-verdict id=verdict>|Yes",
+          // The types name the same fault, and the widgets are still drawn and pressed.
+          "type-error||",
         ],
         JSON.stringify(findings),
       );

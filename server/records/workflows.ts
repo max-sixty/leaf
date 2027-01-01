@@ -10,7 +10,7 @@ import { collection } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
-import { type ComposedRegistry, verbWriters } from "../source/registry";
+import type { ComposedRegistry } from "../source/registry";
 import { type EventMap, type EventRecord, knownInput } from "./events";
 import { goalSteps } from "./goals";
 import {
@@ -170,7 +170,6 @@ const handedOver = (params: {
   const holdingMessage = threadReading?.structure.messageByWidget;
   const records = new Map<string, UpdateTaskRecord>();
   const workflows: Array<WorkflowEvidence> = [];
-  const writers = verbWriters();
 
   const subjectOf = (
     source: EventRecord,
@@ -178,8 +177,7 @@ const handedOver = (params: {
   ):
     | { readonly kind: "widget"; readonly id: string }
     | { readonly kind: "thread"; readonly id: string } =>
-    Object.hasOwn(writers, source.kind) &&
-    (source.kind === "action" || source.kind === "report")
+    source.kind === "action"
       ? { kind: "widget", id: source.widget }
       : { kind: "thread", id: thread ?? "" };
 
@@ -250,8 +248,7 @@ const handedOver = (params: {
       message: target.kind === "thread" ? turnMessage(source) : null,
       seq: source.seq,
       coordinate:
-        target.kind === "widget" &&
-        (source.kind === "action" || source.kind === "report")
+        target.kind === "widget" && source.kind === "action"
           ? [...eventCoordinate(source)]
           : ["thread", thread ?? ""],
       task,
@@ -268,8 +265,7 @@ const handedOver = (params: {
       handed_seq: handed?.seq ?? null,
       agent: authorRec?.agent ?? null,
       session: authorRec?.session ?? null,
-      failure:
-        failure !== null ? { id: failure.id, attempt: failure.attempt ?? null } : null,
+      failure: failure !== null ? { id: failure.id } : null,
       delivery_failed: failure !== null,
       start,
       started_by:

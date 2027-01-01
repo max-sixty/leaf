@@ -6,7 +6,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import { openLayer } from "./open-layer.mjs";
 import { coreServicesLayer } from "/runtime/document-root.js";
 import { spell } from "/runtime/dom/keyboard/bindings.js";
-import { TooltipReading } from "/runtime/lib/tooltip.js";
+import { TooltipReading } from "/runtime/shared/tooltip.js";
 import { hostKeyboard, offerKeys, scopeOn } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 

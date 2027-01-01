@@ -119,7 +119,7 @@ test("render checks name the import a package module fails to link", async ({
     isolatedSession.env,
   );
   fs.writeFileSync(
-    path.join(pkg, "widgets", "lf-unlinked.js"),
+    path.join(pkg, "widgets", "lf-unlinked.ts"),
     UNLINKED_MODULE,
     "utf8",
   );

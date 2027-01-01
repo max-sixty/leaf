@@ -43,6 +43,7 @@ import { markControl, markOf, outletsOf } from "/runtime/records/thread/outlets.
 import { readAtom } from "/runtime/base/state-atom.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
+import { deriveEventId } from "/runtime/shared/event-id.js";
 import {
   applicationPresented,
   applicationState,
@@ -480,8 +481,8 @@ const readerView = (seen, { holds = false } = {}) =>
           ? $.evolve({ ...echo, selected: event.thread })
           : $.evolve({
               ...echo,
-              threads: event.threads.map((thread) => thread.key),
-              selected: $.model.selected ?? event.threads[0]?.key ?? null,
+              threads: event.threads.map((thread) => thread.id),
+              selected: $.model.selected ?? event.threads[0]?.id ?? null,
             });
       },
       Ack: ($) =>
@@ -553,7 +554,7 @@ test("PrimaryThreadView tells its view each thread, and an open lands once the v
       assert.ok(card("rp1"), "the view's ThreadPart draws the thread's card");
       // The open resolves once the view has laid out the thread it asked for, in the
       // flush that drew its card.
-      await reveal(registered[0], told.threads[1].key);
+      await reveal(registered[0], told.threads[1].id);
       assert.ok(card("rp2"));
       assert.equal(card("rp1"), null);
     } finally {
@@ -574,7 +575,7 @@ test("PrimaryThreadView holds an open until the view echoes its token, and tells
     try {
       await settled();
       let opened = false;
-      const open = reveal(registered[0], thread.key).then(() => {
+      const open = reveal(registered[0], thread.id).then(() => {
         opened = true;
       });
       await settled();
@@ -661,7 +662,8 @@ test("readThreads exposes deeply frozen threads, message bodies, and keys that o
   });
   assert.equal(collection.threads[0].msgs[1].body.text.includes("North"), true);
 
-  // A pending comment keeps its stable thread and root key once admitted under a server id.
+  // A pending comment already carries its durable attempt-derived id before admission.
+  const expectedId = deriveEventId("pending-key-survives");
   applicationState.enqueue(
     {
       kind: "comment",
@@ -674,12 +676,11 @@ test("readThreads exposes deeply frozen threads, message bodies, and keys that o
   );
   const pending = readThreads(readAtom).threads.find((t) => t.root.pending);
   assert.ok(pending);
-  assert.ok(pending.id.startsWith("pending:"));
-  const pendingKey = pending.key;
-  const pendingRootKey = pending.root.key;
+  assert.equal(pending.id, expectedId);
+  assert.equal(pending.root.id, expectedId);
 
   const admittedMsg = {
-    id: "admitted-thread-id",
+    id: expectedId,
     attempt: "pending-key-survives",
     kind: "comment",
     author: "user",
@@ -702,11 +703,11 @@ test("readThreads exposes deeply frozen threads, message bodies, and keys that o
       },
     }),
   );
-  const admitted = readThreads(readAtom).threads.find((t) => t.key === pendingKey);
+  const admitted = readThreads(readAtom).threads.find((t) => t.id === expectedId);
   assert.ok(admitted);
-  assert.equal(admitted.root.key, pendingRootKey);
-  assert.notEqual(admitted.id, pending.id);
-  assert.equal(admitted.id, "admitted-thread-id");
+  assert.equal(admitted.root.id, pending.root.id);
+  assert.equal(admitted.id, pending.id);
+  assert.equal(Boolean(admitted.root.pending), false);
 });
 
 test("makeThreadActs guards no-op actions, propagates attempts, withdraws reactions, and separates regions", async () => {
@@ -946,9 +947,9 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
         return event._tag === "Threads"
           ? $.evolve({
               ready,
-              threads: event.threads.map(({ key, turns }) => ({
-                key,
-                turns: turns.map((turn) => turn.key),
+              threads: event.threads.map(({ id, turns }) => ({
+                key: id,
+                turns: turns.map((turn) => turn.id),
               })),
             })
           : $.evolve({ ready });
@@ -1004,7 +1005,8 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
         false,
       );
 
-      // 2. Pending message keeps the exact same .lf-msg DOM node once admitted.
+      // 2. Pending message keeps the exact same .lf-msg DOM node and id once admitted.
+      const expectedTurnId = deriveEventId("retain-node-attempt");
       applicationState.enqueue(
         {
           kind: "comment",
@@ -1019,15 +1021,13 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
       await settled();
       const pendingNode = mounted
         .el()
-        .querySelector('.lf-msg[data-lf-attempt="retain-node-attempt"]');
+        .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
       assert.ok(pendingNode);
-      assert.equal(
-        pendingNode.getAttribute("data-lf-event")?.startsWith("pending:"),
-        true,
-      );
+      assert.equal(pendingNode.getAttribute("data-lf-event"), expectedTurnId);
+      assert.equal(pendingNode.getAttribute("aria-busy"), "true");
 
       const admitted = {
-        id: "admitted-turn-id",
+        id: expectedTurnId,
         attempt: "retain-node-attempt",
         kind: "comment",
         author: "user",
@@ -1058,10 +1058,11 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
       await settled();
       const afterNode = mounted
         .el()
-        .querySelector('.lf-msg[data-lf-attempt="retain-node-attempt"]');
+        .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
       assert.equal(afterNode, pendingNode);
       assert.equal(afterNode?.isConnected, true);
-      assert.equal(afterNode?.getAttribute("data-lf-event"), "admitted-turn-id");
+      assert.equal(afterNode?.getAttribute("data-lf-event"), expectedTurnId);
+      assert.equal(afterNode?.getAttribute("aria-busy"), null);
 
       // 3. A newly arriving thread holds applicationPresented() until the reader lays out its parts.
       const fresh = said("fresh-part-id", "feed-notes", {

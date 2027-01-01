@@ -14,7 +14,7 @@ import { parentFocusAtom, type FocusEmbedMessage } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
-import { setAttrIfChanged, syncAttrMap, trackSingleAttr } from "../lib/dom-diff.js";
+import { setAttrIfChanged, syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import { isTask } from "../shared/work-status.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { threadList } from "../records/thread/state.js";

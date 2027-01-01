@@ -1,14 +1,16 @@
 /* Pure decision-flattening, filtering, park-signature, URL-building, and prefetch
- * rules for `<lf-inbox>`. Reads `ServedLivePage` entries from `readLivePages` directly
- * (no DOM globals, no extra server endpoint). */
+ * rules for `<lf-inbox>`. Reads `LivePages` entries directly (no DOM globals, no extra
+ * server endpoint). */
 import type { ParkedMap } from "/runtime/lib/parked.js";
 import {
   buildPageTargetUrl,
   rewriteSameHostUrl,
   type HostBase,
 } from "/runtime/lib/same-host-url.js";
-import { Schema } from "/vendor/effect-ui.js";
-import type { ServedLivePage } from "../../../browser/types/contract.js";
+import { type Atom, Schema } from "/vendor/effect-ui.js";
+import type { LivePages } from "/runtime/leaf.js";
+
+type ServedLivePage = NonNullable<Atom.Type<typeof LivePages.atom>>[number];
 
 export const InboxDecision = Schema.Struct({
   key: Schema.String,

@@ -12,7 +12,7 @@
  * their boxes through their own optional painter. */
 
 import { nextRender } from "../lib/frame-pass.js";
-import { syncAttrMap } from "../lib/dom-diff.js";
+import { syncAttrMap } from "../shared/dom-diff.js";
 import { markedParts, readMarkRoom, shownParts } from "../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { placement } from "./target-paint-geometry.js";

@@ -131,18 +131,10 @@
       },
       "required": ["id", "status"]
     },
-    "owners": ["lf-atlas-plan", "lf-atlas-task"],
-    "verbs": {
-      "status": {
-        "writer": "agent",
-        "record": {
-          "attr": "status"
-        }
-      }
-    }
+    "owners": ["lf-atlas-plan", "lf-atlas-task"]
   },
   "lf-atlas-worker": {
-    "description": "One worker’s identity, durable remit, current state, and reported activity. Give the worker’s name in <strong slot=\"name\">, followed by a <div> holding the remit and evidence. An empty name slot uses the worker’s id.",
+    "description": "One worker’s identity, durable remit, and current state. Give the worker’s name in <strong slot=\"name\">, followed by a <div> holding the remit and evidence. An empty name slot uses the worker’s id.",
     "attributes": {
       "properties": {
         "state": {
@@ -155,15 +147,6 @@
     "owners": ["lf-atlas-plan", "lf-atlas-task"],
     "refers": {
       "on": {}
-    },
-    "verbs": {
-      "state": {
-        "writer": "agent",
-        "text": true,
-        "record": {
-          "attr": "state"
-        }
-      }
     }
   },
   "lf-atlas-tree": {

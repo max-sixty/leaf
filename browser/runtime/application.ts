@@ -23,6 +23,7 @@
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
+import { deriveEventId } from "./shared/event-id.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
 import { draftAtom, draftsAtom, draftsOfWidget, loadDraft } from "./records/drafts.js";
@@ -206,7 +207,7 @@ const readActiveComposition = (
     exact: pending?.status === "exact",
   });
 };
-// A widget's reading of the threads (threads.js, `readThreads`), made anew at each
+// A widget's reading of the threads (annotations/thread-widgets.ts, `readThreads`), made anew at each
 // read. Its lazy getters read through the `get` it was made with, so a widget's
 // `inputs` follows only what it reads of them.
 function readThreadsWithComposing(get: AtomRead): PageThreadsReading;
@@ -233,7 +234,7 @@ function readThreadsWithComposing(
         return words;
       },
       get open() {
-        return drawn(get)?.key ?? null;
+        return drawn(get)?.id ?? null;
       },
       get composing() {
         return readActiveComposition(get);
@@ -417,7 +418,7 @@ export function applicationLayer({
             undo.retainGesture(attempt, {
               wrote: { ctx: from, text: command.text ?? "" },
             });
-          void acts.open(attempt, {
+          void acts.open(deriveEventId(attempt), {
             part: "thread",
             travel: false,
             focus: !keepsWriter(get, focused(get)),

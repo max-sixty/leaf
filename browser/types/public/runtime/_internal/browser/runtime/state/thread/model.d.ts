@@ -21,7 +21,6 @@ type BasePublishedMessage = Omit<Message, "html" | "plainText" | "attention" | "
 interface PublishedMessage extends BasePublishedMessage {
     thread: string;
     unread: boolean;
-    key: string;
     body: ThreadMessageBody;
     workflows: readonly Workflow[];
     text?: Message["text"];
@@ -43,7 +42,6 @@ interface ThreadMessage extends PublishedMessage {
 }
 export interface ThreadRecord {
     id: string;
-    key: string;
     title: Thread["title"];
     msgs: ThreadMessage[];
     root: ThreadMessage;

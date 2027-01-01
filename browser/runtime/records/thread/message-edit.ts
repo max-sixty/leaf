@@ -4,11 +4,12 @@
    is a turn the agent answers (events.md, `edit`). Two facts make up a rewrite, each
    with the owner its kind has elsewhere:
 
-   - Its words are a draft under `rewrite:<message key>` (records/drafts.js), once the
+   - Its words are a draft under `rewrite:<message id>` (records/drafts.js), once the
      user changes them, so they survive a reload, reach every tab, and come back on a
-     refusal. The key (`messageKey`) stays as the log names the message, so an edit begun
-     while the message is sending goes on once it is sent. Discard and Save settle them;
-     words left by Escape, Back, a reload, or a refusal the user has acted since wait in
+     refusal. Because a user message's id is derived from its attempt before admission,
+     an edit begun while the message is sending stays under the same id once it is sent.
+     Discard and Save settle them; words left by Escape, Back, a reload, or a refusal the
+     user has acted since wait in
      the draft, the message saying it holds them (`KeptRewrite`), and opening the
      rewrite again finds them. An edit that leaves the words exactly as the message says
      them clears the draft, even while the box stands open. Those words, and no words at
@@ -132,7 +133,6 @@ import { showHeld } from "./deferred-updates.js";
 import { openFoldOver } from "./summary-ranges.js";
 import { messageAround } from "./thread-keys.js";
 import { dismissReply } from "./replies.js";
-import { PENDING } from "../../state/thread/identity.js";
 import type { NotificationsService } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
@@ -291,7 +291,7 @@ export function previousEditableMessage(
   messages: readonly MessageReading[],
   before: string,
 ) {
-  const end = messages.findIndex(({ key }) => key === before);
+  const end = messages.findIndex(({ id }) => id === before);
   const message = messages.slice(0, Math.max(end, 0)).findLast(hasUserWords);
   return message?.editable ? message : null;
 }
@@ -399,10 +399,9 @@ const rewriteBase = (id: string, base: string) => {
 
 /** The rewrite of message `id` opens on words kept from an earlier opening: where the
  *  message has changed since they were written, the user is told what it says now,
- *  and the kept words go over it, the revision they are written over now. Words kept
- *  over the user's own edit still sending name it by its pending id, which is no
- *  change of anyone else's. An emptied rewrite keeps no words, so it opens on the
- *  message's own rather than an empty box in its place. */
+ *  and the kept words go over it, the revision they are written over now. An emptied
+ *  rewrite keeps no words, so it opens on the message's own rather than an empty box in
+ *  its place. */
 export function openedRewrite(
   id: string,
   said: string,
@@ -417,10 +416,9 @@ export function openedRewrite(
   }
   const over = rewriteBase(id, base);
   if (!kept || over === base) return;
-  if (!over.startsWith(PENDING))
-    errors.raiseError(
-      `This message changed since this edit began. It now says: “${said}”`,
-    );
+  errors.raiseError(
+    `This message changed since this edit began. It now says: “${said}”`,
+  );
   saveDraft(ctx, kept.text, { over: base });
 }
 

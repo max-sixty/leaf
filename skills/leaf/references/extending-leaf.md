@@ -14,7 +14,8 @@ check tells you. The rest is in the code under `leaf --root`:
   and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
   exports `says`, `itemLabel`, `standIn`, `select`).
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
-  `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
+  `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
+  as `controls.ts` and `digest.ts`.
 - **Styling names**: `$public-styling` in `browser/runtime/kernel-registry.json`
   (tokens, classes, and `data-lf-*` attributes, alongside `$marks` and
   `browser/registry.json` idioms), with token values in `browser/styles/tokens.css` and
@@ -22,17 +23,28 @@ check tells you. The rest is in the code under `leaf --root`:
 - **Widgets to start from**, in `packages/`: copy `lf-metric.ts` for a self-contained
   example, or read `lf-options.ts` (a choice and typed words) and `lf-diff.ts` (many rows
   that take comments) for larger patterns. A module in your package's `widgets/` or in
-  `page/widgets/` may be erasable TypeScript; Leaf strips its types without checking
-  them. Import `helper.ts` as `./helper.js`, and use `import type` for type-only imports.
-  To type-check a package with `tsc --noEmit`, point an uncommitted `.leaf` symlink at
-  the installed copy (`ln -sfn "$(leaf --root)" .leaf`), add a `tsconfig.json` that
-  extends `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`,
-  and import any library in your package's `vendor/` as `../vendor/lib.js` beside a
-  `lib.d.ts` so `tsc` resolves it without replacing Leaf's `paths`.
+  `page/widgets/` may be erasable TypeScript. Import `helper.ts` as `./helper.js`, and use
+  `import type` for type-only imports. `leaf package check` type-checks a package's `.ts`
+  modules, which catches misspelled props and message fields that rendering can miss. For
+  `page/widgets`, run
+  `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
+  Run `leaf package types <package>` after editing `registry.json` to update
+  `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
+  It also types each data contract your widgets use, as in
+  `import type { DataFileList } from "../registry.js"`. Where another package declares
+  the contract, add `--with OTHER`, that package's name or a path such as `./other`. That
+  copies the type, so run it again when the other package changes.
+  An import with no types, such as one by URL, is `any`: for a library in your package's
+  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For
+  editor diagnostics and completions, point an uncommitted `.leaf` symlink at
+  `leaf --root` (`ln -sfn "$(leaf --root)" .leaf`) and add a `tsconfig.json` that extends
+  `./.leaf/browser/types/tsconfig.package.json`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
-`browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
-widget module, can change or go in any Leaf update, and no check reports the import.
+`browser/runtime/kernel-registry.json` lists, and the names a bundled package's
+instructions tell you to import, such as `motion`'s `MotionClock`. Anything else, such as
+another name in a bundled package's widget module, can change or go in any Leaf update,
+and a check may not report the import.
 
 ## Interface goals
 
@@ -62,6 +74,7 @@ build step. Every part is optional:
 | File                         | Holds                                                         |
 | ---------------------------- | ------------------------------------------------------------- |
 | `registry.json`              | the declaration of each tag, and data contracts under `$data` |
+| `registry.d.ts`              | generated verb and data-contract types (`leaf package types`) |
 | `widgets/<tag>.js` or `.ts`  | the module of a widget that draws                             |
 | `theme.css`                  | how the author's own headings, text and tables look           |
 | `defaults.css`               | how the package's widgets look                                |
@@ -89,7 +102,10 @@ and CSS.
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
 it refuses what the presses record. So try whatever appears only after an answer with
-`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` warnings too.
+`leaf page try`, on a page that uses the widget. Its script can fetch `/api/events` to
+test what wakes the agent: the event of an act that answers the question has
+`attention: true`, and that of a mark before it `attention: false`. Fix the check's
+`css-` and `js-` warnings too.
 
 ## Widget components and lifecycle
 
@@ -156,7 +172,7 @@ rest in the tab.
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
-| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                        |
+| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
@@ -181,7 +197,10 @@ For other words that time changes, read `Clock` under `reads`.
 Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
 outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
 with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. An output whose
-name isn't declared is published to nobody, without a finding.
+name isn't declared is published to nobody, without a finding. Give an input both
+`"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one could
+supply it. The page's author then binds it to data the agent sends or to any widget that
+publishes its contract.
 
 A button works another widget with `commandfor` and `command="--name"`, and nothing
 checks that the widget handles that name. Leaf catches the invoker command on the widget's
@@ -200,9 +219,17 @@ reads: {
 },
 ```
 
-A widget and those inside it share state by Effect UI's `shares` and `reads`: the inner
-one imports the key from the outer one's `/widgets/<tag>.js`. Each widget records only
-its own verbs.
+A widget and those inside it share state by Effect UI's `shares` and `reads`. What any
+widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work` is:
+`export const Builds = UiAtom.share(Atom.make(stream), { name: "live/Builds" });` runs its
+stream once in a tab, however many widgets read it. For either, the reader imports the key
+from the module that exports it, as `./<tag>.js` in the same package and
+`/widgets/<tag>.js` in another, and names it as a `provider` under `reads`. Another
+package's key comes untyped, and `package check` refuses a `.ts` component that reads it
+so, so give it its type first, as in
+`const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
+or `UiAtom.Shared<name, value>` for a `UiAtom`.
+Each widget records only its own verbs.
 
 ## Reading the page and content helpers
 
@@ -307,7 +334,7 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`).
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a
-`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
+`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its id,
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 a `Threads` event with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
@@ -317,7 +344,7 @@ that only hides its conversations, as behind a switch, passes `hidden: true` whi
 does. For a chat, pass `keeps: true`: a send then leaves the user in its box, the last text
 field it draws, and `c` puts them there from anywhere that isn't something to comment on.
 The widget needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
-key of the thread that stands open, and goes to null when Back closes it, so the list
+id of the thread that stands open, and goes to null when Back closes it, so the list
 returns then. `drafted` holds the reply the user hasn't sent in each thread, by its id. A
 whole thread draws its own Resolve on its first message, which `resolves: false` leaves to
 the view's own head. `hint` is what an empty `"reply"` part says.

@@ -1,7 +1,7 @@
 /* The vocabulary's query doors, which is how the layer stays open.
 
    `elementDeclarations` and `tagsDeclaring` are the general iteration doors. `stateSpecs` is
-   the one traversal of every tag's `verbs`, whichever side writes each verb. New code
+   the one traversal of every tag's `verbs`. New code
    that loops over tag names or repeats that traversal is a closed list in another form. CSS selectors
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
@@ -29,8 +29,7 @@ export const registry = {} as SemanticDocument["registry"] & Record<string, any>
 export const elementDeclarations = (): readonly [string, WidgetDeclaration][] =>
   Object.entries(registry).filter(([tag]) => isElementName(tag));
 
-// Take in the fetched vocabulary. A verb's writer is read from `$states`
-// (`registry-contract.js`), where composition stamped it.
+// Take in the fetched vocabulary.
 // The layer-wide `$` declarations are frozen as they arrive, so every reader shares the
 // registry's own value and none can write it.
 export function adoptRegistry(declarations: typeof registry) {

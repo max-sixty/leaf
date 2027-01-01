@@ -51,7 +51,7 @@ import type { StoredData } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import { elementMarkup } from "../source/html";
 import type { SourceReading } from "../source/reading";
-import { kindsDeclaring, verbWriters } from "../source/registry";
+import { kindsDeclaring } from "../source/registry";
 import {
   type LoadedRevision,
   revisionDescriptor,
@@ -90,17 +90,17 @@ const namedEvent = <T extends EventRecord>(event: T): T & { agent?: string } => 
 };
 
 /**
- * The events of `events` a browser tab reads: widget writers, `undo`, and
+ * The events of `events` a browser tab reads: widget actions, `undo`, and
  * user-authored attempts.
  */
 export const tabEvents = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyArray<ServedEvent> => {
-  const counted = new Set([...Object.keys(verbWriters()), "undo"]);
   const out: Array<ServedEvent> = [];
   for (const event of events) {
     if (
-      counted.has(event.kind) ||
+      event.kind === "action" ||
+      event.kind === "undo" ||
       (event.attempt !== undefined && event.author !== "agent")
     ) {
       out.push(servedEvent(event));
@@ -124,31 +124,24 @@ const browserProjection = (
   const entries: Array<ServedProjection["entries"][number]> = [];
   for (const { event, spec } of projection.classified.values()) {
     const standing = projection.inForce.get(event.id) ?? event;
-    const entryEvent: EventMap["action"] | EventMap["report"] =
-      event.kind === "action"
-        ? servedEvent({
-            ...event,
-            detail: standing.detail,
-            // Whether it still answers its question, which a revision that asks again ends.
-            meaning: (standing as EventMap["action"]).meaning,
-          })
-        : servedEvent({ ...event, detail: standing.detail });
+    const entryEvent: EventMap["action"] = servedEvent({
+      ...event,
+      detail: standing.detail,
+      // Whether it still answers its question, which a revision that asks again ends.
+      meaning: standing.meaning,
+    });
     entries.push({
       event: entryEvent,
       coordinate: eventCoordinate(event),
       spec: spec as ServedVerb,
       value: spec.record !== undefined ? foldedValue(standing, spec) : null,
       scope: options.scope,
-      invalidated:
-        event.kind === "action" ? invalidatedUnder(event, options.floors, inside) : [],
+      invalidated: invalidatedUnder(event, options.floors, inside),
       rank: projection.ranks.get(event.id) ?? null,
       in_force: projection.inForce.has(event.id),
     });
   }
-  return {
-    entries,
-    desired: [...projection.desired.values()].map((e) => e.event.id),
-  };
+  return { entries };
 };
 
 /**

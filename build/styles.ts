@@ -127,15 +127,14 @@ function partitionRegions(
 /** Package-scoped theme face sheets built from the canonical kernel component sheets so
  * each bundled theme package stays self-contained (`expandCssSheet` in
  * `server/source/layer-sheets.ts` refuses an `@import` of another package's file) while
- * sharing one maintained source per rule. Theme scopes stop at `.lf-markdown-body` as
- * well, whose face is Leaf's whatever the theme (`DRAWN_TEXT`,
- * `server/source/layer-sheets.ts`), matching what a draft's editor draws. */
-const PAGE_SCOPE = ":root, [data-lf-authored]:not(.lf-markdown-body)";
+ * sharing one maintained source per rule. Layer composition wraps every package's
+ * `theme.css` in `THEME_SCOPE` (`server/source/layer-sheets.ts`), keeping theme rules
+ * off Leaf's chrome, generated controls, and `.lf-markdown-body` (whose face is Leaf's
+ * via `DRAWN_TEXT`), so only narrower scopes belong here. */
 const PROSE_SCOPE =
   ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";
 /** A playground's form, whose fields wear the face on a page with no theme too. */
 const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
-const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 
 const CONTROLS = "browser/styles/components/controls.css";
 /** The faces of a page's own controls: the regions of controls.css that draw the faces
@@ -186,17 +185,17 @@ export async function styleOutputs(): Promise<Map<string, Buffer>> {
   );
   const header =
     "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.ts. */\n";
-  const scopedControls = `@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${pageControlFace}\n${pageControls}\n}\n`;
+  const controls = `${pageControlFace}\n${pageControls}\n`;
   outputs.set(
     "packages/ui/vendor/ui-faces.css",
     Buffer.from(
-      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${inlineFace}\n${uiCodeFace}\n${flowFace}\n${uiFlow.trim()}\n}\n@scope (${PROSE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${editorialFace}\n}\n}\n`,
+      `${header}${controls}@layer lf-reading-face {\n${inlineFace}\n${uiCodeFace}\n${flowFace}\n${uiFlow.trim()}\n@scope (${PROSE_SCOPE}) {\n${codeFace}\n${editorialFace}\n}\n}\n`,
     ),
   );
   outputs.set(
     "packages/reading/vendor/reading-faces.css",
     Buffer.from(
-      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${inlineFace}\n${codeFace}\n${proseFace}\n}\n}\n`,
+      `${header}${controls}@layer lf-reading-face {\n${inlineFace}\n${codeFace}\n${proseFace}\n}\n`,
     ),
   );
   outputs.set(

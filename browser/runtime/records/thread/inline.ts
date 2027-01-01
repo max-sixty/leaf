@@ -1,4 +1,4 @@
-/* A seat's threads: the cards a widget's outlet draws (`ThreadCards`, threads.ts), each
+/* A seat's threads: the cards a widget's outlet draws (`ThreadCards`, annotations/thread-widgets.ts), each
    a `ThreadCard` (card.ts) bound by its thread, its open threads in order and then its
    Resolved disclosure.
 
@@ -44,7 +44,6 @@ import { focusDestination, focused, lastPlace } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
 import { threadCollectionAtom } from "./state.js";
-import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
 import {
   renderInline,
@@ -52,16 +51,14 @@ import {
   joinInline,
   normalizeInline,
   type Inline,
-} from "../../lib/inline.js";
+} from "../../shared/inline.js";
 import { heldRepliesAtom, repliesTo } from "./replies.js";
 import { outletThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 
-/** A thread a seat draws: its key, its logged id, its name and whether the log has it
- *  resolved. */
+/** A thread a seat draws: its id, its name and whether the log has it resolved. */
 const SeatedThread = Schema.Struct({
-  key: Schema.String,
   id: Schema.String,
   name: InlineSchema,
   resolved: Schema.Boolean,
@@ -93,10 +90,9 @@ const seatsAtom = Atom.make((get) => {
     if (!outlets) byDatum.set(datum, (outlets = new Map()));
     let seat = outlets.get(offer.outlet);
     if (!seat) outlets.set(offer.outlet, (seat = { threads: [], editing: [] }));
-    const key = threadKey(thread);
     const resolved = Boolean(thread.resolved);
-    seat.threads.push({ key, id: thread.id, name: threadName(thread), resolved });
-    if (repliesTo(replies, key)) seat.editing.push(key);
+    seat.threads.push({ id: thread.id, name: threadName(thread), resolved });
+    if (repliesTo(replies, thread.id)) seat.editing.push(thread.id);
   }
   return byDatum as ReadonlyMap<string, ReadonlyMap<string, SeatReading>>;
 });
@@ -135,13 +131,10 @@ type OutletProps = {
 // Whether the seat draws `thread` in its Resolved disclosure: as its card shows it
 // resolved, unless the user is in its reply outside the disclosure.
 const folds = (model: OutletModel, props: OutletProps, thread: SeatedThread) =>
-  (model.shown[thread.key] ?? thread.resolved) &&
-  (!props.editing.includes(thread.key) || model.folded.includes(thread.key));
+  (model.shown[thread.id] ?? thread.resolved) &&
+  (!props.editing.includes(thread.id) || model.folded.includes(thread.id));
 const foldedIn = (model: OutletModel, props: OutletProps) =>
-  props.threads.filter((thread) => folds(model, props, thread)).map(({ key }) => key);
-// The ids of the threads `keys` names.
-const idsOf = (props: OutletProps, keys: readonly string[]) =>
-  props.threads.filter(({ key }) => keys.includes(key)).map(({ id }) => id);
+  props.threads.filter((thread) => folds(model, props, thread)).map(({ id }) => id);
 // `model` with what the disclosure holds read again, and the handoff a change from
 // what it held in `was` asks for (`HandOn`), else null.
 const placing = (
@@ -151,14 +144,11 @@ const placing = (
   reveal: boolean,
 ) => {
   const folded = foldedIn(model, props);
-  const into = idsOf(
-    props,
-    folded.filter((key) => !was.folded.includes(key)),
-  );
+  const into = folded.filter((id) => !was.folded.includes(id));
   // The thread the disclosure's going leaves standing outside it.
   const reopened = folded.length
     ? null
-    : (props.threads.find((thread) => was.folded.includes(thread.key))?.id ?? null);
+    : (props.threads.find((thread) => was.folded.includes(thread.id))?.id ?? null);
   return {
     model: { ...model, folded },
     hand:
@@ -232,7 +222,7 @@ const HandOn = Command.make(
  *  class, threads, editing }, slots: { anchoredCommentBox } })`, `outlet` the id its element
  *  wears, `threads` the threads it draws in order and `editing` the keys of those the
  *  user is in the reply of. It draws the threads, then the row the comment box stands in,
- *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; threads.ts,
+ *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; annotations/thread-widgets.ts,
  *  `ThreadCards`). */
 export const OutletThreads = Html.component({
   name: "leaf/OutletThreads",
@@ -251,11 +241,11 @@ export const OutletThreads = Html.component({
   slots: ["anchoredCommentBox"],
   children: ($) => ({
     cards: Component.childMany(ThreadCard, {
-      keys: $.props.threads.map(({ key }) => key),
-      props: (key) => {
-        const thread = $.props.threads.find((each) => each.key === key);
+      keys: $.props.threads.map(({ id }) => id),
+      props: (id) => {
+        const thread = $.props.threads.find((each) => each.id === id);
         return {
-          thread: key,
+          thread: id,
           surface: "outlet",
           folded: Boolean(thread && folds($.model, $.props, thread) && !$.model.open),
         };
@@ -310,7 +300,7 @@ export const OutletThreads = Html.component({
       .attr("class", props.class)
       .attr("data-lf-thread-surface", "")
       .children(
-        open.map(({ key }) => h.children.cards(key)),
+        open.map(({ id }) => h.children.cards(id)),
         settled.length
           ? h.details
               .key("resolved")
@@ -331,7 +321,7 @@ export const OutletThreads = Html.component({
                     settled.length > 1 ? `${settled.length} · ` : "",
                     renderInline(h, names),
                   ),
-                settled.map(({ key }) => h.children.cards(key)),
+                settled.map(({ id }) => h.children.cards(id)),
               )
           : null,
         h.div

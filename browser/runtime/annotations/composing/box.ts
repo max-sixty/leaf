@@ -68,6 +68,7 @@ import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { elementById } from "../../readings/passages.js";
 import { commitPoint, livePoint } from "../../readings/anchor-line.js";
+import { deriveEventId } from "../../shared/event-id.js";
 import {
   targetElement,
   targetPlace,
@@ -673,7 +674,7 @@ const make = Effect.gen(function* () {
   };
   /** Every explicit target gesture ends here: the box opens on the target's own draft with
    *  the user in its field. Any visible part of the subject is enough, since the box owns
-   *  its attachment; one wholly out of view, as from a stale location, is travelled to
+   *  its attachment; one wholly out of view, as from a stale location, is traveled to
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
@@ -843,9 +844,9 @@ const make = Effect.gen(function* () {
       ctx,
       () => draftNow(get)?.text === raw,
       (attempt) => {
-        // Kept under the attempt, which names the thread before and after the log answers
-        // (`threadKey`), with the words that find the row again.
-        if (point) commitPoint(attempt, point, wordsOf(point));
+        // Kept under the thread's derived event id, which stays the same before and after
+        // the log answers, with the words that find the row again.
+        if (point) commitPoint(deriveEventId(attempt), point, wordsOf(point));
         return (
           threads.create({
             ...(drawing ? { drawing, ...(raw && { text: raw }) } : { text: raw }),

@@ -87,14 +87,14 @@ import {
 } from "/vendor/effect-ui.js";
 import { Faults } from "../base/effect-runtime.js";
 import { midUse } from "../dom/focus.js";
-import { describeFailure, exceptionSite, exceptionText } from "../lib/exception.js";
+import { describeFailure, exceptionSite, exceptionText } from "../shared/exception.js";
 import { Traffic } from "./traffic.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
 import { Errors } from "./errors.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
-import { failureContext, failureOf } from "../lib/failure.js";
+import { failureContext, failureOf } from "../shared/failure.js";
 import { inSample } from "../base/sample-port.js";
 import { leafHttp, type LeafHttp } from "./leaf-http.js";
 import type {

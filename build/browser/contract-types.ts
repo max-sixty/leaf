@@ -1,10 +1,8 @@
 /** Derive structural TypeScript records from the kernel's admission schema for each
  * event record (`$events.kinds` in browser/runtime/kernel-registry.json), which the page
  * protocol holds, and the state the server serves the runtime
- * (`server/serving/served-state.ts`), which it doesn't; the values of each page-wide
- * declaration an author writes (`$authored`); and the data contracts (`$data.contracts`)
- * and widget verbs (`verbs`) that `browser/registry.json` and each package's
- * `registry.json` declare. The kernel's types go
+ * (`server/serving/served-state.ts`), which it doesn't; and the values of each page-wide
+ * declaration an author writes (`$authored`). The kernel's types go
  * in `browser/types/kernel.ts`, which `server/` reads, and the rest in `contract.ts`.
  * Value constraints (patterns, ranges, and conditional clauses) stay with the schemas'
  * readers. Kernel event detail stays open: each widget's registry owns its verb detail.
@@ -21,54 +19,19 @@
  * types are generated from it, and `protocol.ts` compares logged events and `layer.json`
  * with the baseline.
  */
-import { glob, readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import {
-  completeDeclarations,
-  detailSchema,
-  elementDeclaration,
-  type ElementDeclaration,
-  type VerbSpec,
-} from "../../server/source/registry.ts";
+  type JsonSchema,
+  type JsonSchemaObject,
+  typeOf,
+} from "../../server/source/registry-types.ts";
 import { readServerSchemas, type ServerSchemas } from "./server-schemas.ts";
-
-export const ANNOTATIONS = new Set([
-  "description",
-  "title",
-  "$schema",
-  "$id",
-  "$comment",
-]);
-
-interface JsonSchemaObject {
-  readonly $ref?: string;
-  readonly $defs?: Readonly<Record<string, JsonSchema>>;
-  readonly const?: unknown;
-  readonly enum?: readonly unknown[];
-  readonly allOf?: readonly JsonSchemaObject[];
-  readonly anyOf?: readonly JsonSchemaObject[];
-  readonly oneOf?: readonly JsonSchemaObject[];
-  readonly not?: JsonSchemaObject;
-  readonly type?: string | readonly string[];
-  readonly prefixItems?: readonly JsonSchema[];
-  readonly items?: JsonSchema;
-  readonly maxItems?: number;
-  readonly properties?: Readonly<Record<string, JsonSchema>>;
-  readonly required?: readonly string[];
-  readonly additionalProperties?: JsonSchema;
-  readonly unevaluatedProperties?: boolean;
-  readonly maxProperties?: number;
-  readonly [key: string]: unknown;
-}
-
-type JsonSchema = boolean | JsonSchemaObject;
 
 interface EventContract {
   readonly record: JsonSchemaObject;
   readonly browser?: JsonSchemaObject;
   readonly message?: boolean;
   readonly undoable?: boolean;
-  readonly verb_writer?: boolean;
   readonly [key: string]: unknown;
 }
 
@@ -95,117 +58,6 @@ export interface ProtocolSchemas {
 interface KernelRegistryFile {
   readonly $events: EventsSection & { readonly protocol: number };
   readonly $authored: AuthoredSection;
-}
-
-interface PackageRegistryFile {
-  readonly $data?: {
-    readonly contracts?: Readonly<
-      Record<string, { readonly schema: JsonSchemaObject }>
-    >;
-  };
-  readonly [key: string]: unknown;
-}
-
-function reference(ref: string): string {
-  const [uri = "", pointer = ""] = ref.split("#");
-  if (!uri) {
-    if (pointer.startsWith("/$api/")) return `Api${pointer.slice("/$api/".length)}`;
-    const [name, ...fields] = pointer.replace("/$defs/", "").split("/properties/");
-    return `Served${name || "State"}${fields.map((field) => `[${JSON.stringify(field)}]`).join("")}`;
-  }
-  if (uri === "leaf:browser-command") return "BrowserCommand";
-  const named =
-    uri === "leaf:event"
-      ? "Event"
-      : `EventMap[${JSON.stringify(uri.replace(/^leaf:(event|message)\//, ""))}]`;
-  const field = pointer.replace("/properties/", "");
-  return field ? `Exclude<${named}[${JSON.stringify(field)}], undefined>` : named;
-}
-
-function typeOf(
-  input: JsonSchema,
-  referenceName: (ref: string) => string = reference,
-): string {
-  if (input === false) return "never";
-  if (input === true) return "unknown";
-  const schema = Object.fromEntries(
-    Object.entries(input).filter(([key]) => !ANNOTATIONS.has(key)),
-  ) as JsonSchemaObject;
-  if (Object.keys(schema).length === 0) return "unknown";
-  if ("const" in schema) return JSON.stringify(schema.const);
-  if (schema.enum) return schema.enum.map((item) => JSON.stringify(item)).join(" | ");
-  if (schema.allOf) {
-    const { allOf, ...rest } = schema;
-    return typeOf(Object.assign(rest, ...allOf), referenceName);
-  }
-  if (schema.anyOf || schema.oneOf) {
-    const { anyOf, oneOf, ...base } = schema;
-    return (anyOf ?? oneOf ?? [])
-      .map((branch) =>
-        typeOf(
-          {
-            ...base,
-            ...branch,
-            properties: { ...base.properties, ...branch.properties },
-            required: [...(base.required ?? []), ...(branch.required ?? [])],
-          },
-          referenceName,
-        ),
-      )
-      .join(" | ");
-  }
-  if (schema.$ref) {
-    const { $ref, ...rest } = schema;
-    const named = referenceName($ref);
-    return Object.keys(rest.properties ?? {}).length
-      ? `${named} & ${typeOf({ type: "object", unevaluatedProperties: false, ...rest }, referenceName)}`
-      : named;
-  }
-  if (Array.isArray(schema.type))
-    return schema.type
-      .map((type) => typeOf({ ...schema, type }, referenceName))
-      .join(" | ");
-  switch (schema.type) {
-    case "string":
-      return "string";
-    case "integer":
-    case "number":
-      return "number";
-    case "boolean":
-      return "boolean";
-    case "null":
-      return "null";
-    case "array":
-      if (schema.prefixItems) {
-        const tuple = schema.prefixItems.map((item) => typeOf(item, referenceName));
-        if (schema.items !== false && schema.maxItems !== schema.prefixItems.length)
-          tuple.push(`...(${typeOf(schema.items ?? {}, referenceName)})[]`);
-        return `readonly [${tuple.join(", ")}]`;
-      }
-      return `ReadonlyArray<${typeOf(schema.items ?? {}, referenceName)}>`;
-    case "object": {
-      const fields = Object.entries(schema.properties ?? {}).map(
-        ([name, value]) =>
-          `${JSON.stringify(name)}${schema.required?.includes(name) ? "" : "?"}: ${typeOf(value, referenceName)};`,
-      );
-      // An object naming its fields reads as those fields: one left open for a
-      // reference to extend, or for fields another Leaf writes, still has no others
-      // this reader knows.
-      if (
-        schema.additionalProperties === undefined
-          ? !schema.properties &&
-            schema.unevaluatedProperties !== false &&
-            schema.maxProperties !== 0
-          : schema.additionalProperties !== false
-      )
-        fields.push(
-          `[key: string]: ${typeOf(schema.additionalProperties ?? {}, referenceName)};`,
-        );
-      return `{ ${fields.join(" ")} }`;
-    }
-    default:
-      throw new Error(`Unsupported structural schema: ${JSON.stringify(schema)}`);
-  }
 }
 
 function eventTypes(events: EventsSection): string {
@@ -264,7 +116,6 @@ function eventTypes(events: EventsSection): string {
   const classifications = [
     ["MessageKind", "message"],
     ["UndoableKind", "undoable"],
-    ["WidgetKind", "verb_writer"],
   ] as const;
   const classified = classifications.map(
     ([type, flag]) =>
@@ -335,92 +186,6 @@ export async function protocolSchemas(): Promise<ProtocolSchemas> {
   };
 }
 
-// The detail a verb's state holds: a verb with no record holds none until the user acts,
-// a recorded verb holds only `{ value }` before an action (without `text` when declared),
-// and a value record or question verb may hold `{ value: null }` when absent or cleared.
-function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): string {
-  const schema = detailSchema(entry, spec) as JsonSchemaObject;
-  const detail = typeOf(schema);
-  if (spec.record?.kind === "position")
-    return `{ kind: "position"; detail: ${detail}; }`;
-  if (spec.unit !== "widget") return `{ kind: "unit"; detail: ${detail}; }`;
-  const isQuestion = entry.question === verb;
-  if (!spec.record) {
-    const held = isQuestion
-      ? `CompleteUnion<Partial<${detail}> | { "value": null; }>`
-      : `Partial<${detail}>`;
-    return `{ kind: "widget"; detail: ${held}; }`;
-  }
-  const extras: string[] = [];
-  if (spec.text)
-    extras.push(`{ "value": ${typeOf(schema.properties?.["value"] ?? {})}; }`);
-  if (isQuestion || spec.record.kind === "value") extras.push('{ "value": null; }');
-  const held = extras.length
-    ? `CompleteUnion<${[detail, ...extras].join(" | ")}>`
-    : detail;
-  return `{ kind: "widget"; detail: ${held}; }`;
-}
-
-/** `WidgetVerbs` property lines for every element declaring verbs in `registry`. */
-export function widgetVerbEntries(registry: Record<string, unknown>): string[] {
-  const completed = completeDeclarations(registry);
-  const entries: string[] = [];
-  for (const tag of Object.keys(completed)) {
-    const entry = elementDeclaration(completed, tag);
-    const verbEntries = Object.entries(entry?.verbs ?? {});
-    if (entry && verbEntries.length > 0) {
-      const verbs = verbEntries.map(
-        ([verb, spec]) => `${JSON.stringify(verb)}: ${verbType(entry, verb, spec)};`,
-      );
-      entries.push(`${JSON.stringify(tag)}: { ${verbs.join(" ")} };`);
-    }
-  }
-  return entries;
-}
-
-// Package data contracts and widget verbs. Local `$defs` on a
-// data contract retain that contract's namespace, so two packages can call a definition
-// "node" without creating a second browser vocabulary for either.
-async function registryContractTypes(): Promise<string> {
-  const typeName = (name: string) =>
-    name
-      .split(/[^a-zA-Z0-9]+/)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join("");
-  const packageFiles: string[] = [];
-  for await (const file of glob("packages/*/registry.json", {
-    cwd: fileURLToPath(rootURL),
-  }))
-    packageFiles.push(file);
-  const files = ["browser/registry.json", ...packageFiles.sort()];
-  const declarations: string[] = [];
-  const contracts: string[] = [];
-  const widgetVerbs: string[] = [];
-  for (const file of files) {
-    const registry = JSON.parse(
-      await readFile(new URL(file, rootURL), "utf8"),
-    ) as PackageRegistryFile;
-    for (const [contract, { schema }] of Object.entries(
-      registry.$data?.contracts ?? {},
-    )) {
-      const name = `Data${typeName(contract)}`;
-      const names = new Map<string, string>([["#", name]]);
-      for (const key of Object.keys(schema.$defs ?? {}))
-        names.set(`#/$defs/${key}`, `${name}${typeName(key)}`);
-      const named = (ref: string) => names.get(ref) ?? reference(ref);
-      for (const [key, definition] of Object.entries(schema.$defs ?? {}))
-        declarations.push(
-          `export type ${names.get(`#/$defs/${key}`)} = ${typeOf(definition, named)};`,
-        );
-      const { $defs: _, ...value } = schema;
-      declarations.push(`export type ${name} = ${typeOf(value, named)};`);
-      contracts.push(`${JSON.stringify(contract)}: ${name};`);
-    }
-    widgetVerbs.push(...widgetVerbEntries(registry));
-  }
-  return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\nexport interface WidgetVerbs { ${widgetVerbs.join(" ")} }\n`;
-}
-
 /** The event records, browser commands and authored declarations, which the kernel
  * registry alone states, so `server/` can type its own schemas by them. */
 export function kernelTypes({
@@ -431,11 +196,11 @@ export function kernelTypes({
 }
 
 /** The types the browser reads: the kernel's, and those of the served state, HTTP API
- * contracts, a widget declaration, package data and shipped widgets' verbs. */
-export async function contractTypes({
+ * contracts and a widget declaration. */
+export function contractTypes({
   served,
   api,
   widget,
-}: Pick<ProtocolSchemas, "served" | "api" | "widget">): Promise<string> {
-  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, CompleteUnion, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await registryContractTypes()}`;
+}: Pick<ProtocolSchemas, "served" | "api" | "widget">): string {
+  return `/* Generated from served-state.ts, api-schemas.ts and VerbSpecSchema by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n`;
 }

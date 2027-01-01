@@ -469,7 +469,7 @@ const currentState = (
   const about = (event: EventRecord): ReadonlySet<string> => {
     const acted = event.kind === "undo" ? (byId.get(event.undoes) ?? event) : event;
     const set = new Set<string>(work.durable.memberships.get(event.id) ?? []);
-    if (acted.kind === "action" || acted.kind === "report") set.add(acted.widget);
+    if (acted.kind === "action") set.add(acted.widget);
     return set;
   };
 

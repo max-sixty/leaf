@@ -2190,7 +2190,7 @@ it.layer(ProcessContractsLayer, {
         expect(batch.every(([st]) => st === 200)).toBe(true);
         const ids = new Set(batch.map(([, b]) => (b["event"] as { id: string }).id));
         expect(ids.size).toBe(1);
-        expect([...ids][0]).toMatch(/^[0-9a-f]{8}$/);
+        expect([...ids][0]).toMatch(/^[\w-]{16}$/);
         expect((yield* postEv({ ...concurrentEv, text: "Changed" }))[0]).toBe(409);
         expect(
           (yield* postEv({ ...concurrentEv, attempt: "attempt_concurrent_2" }))[0],
@@ -2279,7 +2279,7 @@ it.layer(ProcessContractsLayer, {
           meaning: { depends: string[] };
         };
         expect([owSt, owEv.meaning.depends]).toEqual([200, ["delivery"]]);
-        expect(owEv.id).toMatch(/^[0-9a-f]{8}$/);
+        expect(owEv.id).toMatch(/^[\w-]{16}$/);
         expect(((yield* postEv(ownWordsCmd))[1]["event"] as { id: string }).id).toBe(
           owEv.id,
         );
@@ -2340,10 +2340,12 @@ it.layer(ProcessContractsLayer, {
         });
 
         const compView = yield* c.json<{
-          document: { projection: { desired: string[] } };
+          document: { projection: { entries: ReadonlyArray<{ in_force: boolean }> } };
         }>("/api/view?revision=1");
         // Both picks came after the stamp.
-        expect(compView.document.projection.desired).toEqual([]);
+        expect(compView.document.projection.entries.filter((e) => e.in_force)).toEqual(
+          [],
+        );
 
         // 6. Line separators stay on one JSONL line; kind:"error" stamps author:"page" with user_unacknowledged=0.
         const sepText = "one\u2028two\u2029three\u0085four";

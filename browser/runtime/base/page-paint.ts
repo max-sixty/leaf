@@ -21,7 +21,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   drawnValue: "data-lf-value",
   userOverride: "data-lf-user-override",
   presented: "data-lf-presented",
-  reported: "data-lf-reported",
   upgraded: "data-lf-upgraded",
   // A box the runtime or a module opts into scroll reach (dom/reach.js), as the page's
   // `scroll` class does for its own boxes. A value names the box a reading region,
@@ -68,7 +67,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // it by and the margin likewise does not hear.
   block: "data-lf-block",
   // A typeset formula's `<code>`, `inline` or `display`, whose rules stop drawing
-  // code's face round it and round a display formula's `<pre>` (lib/formulas.js).
+  // code's face round it and round a display formula's `<pre>` (shared/formulas.js).
   formula: "data-lf-formula",
   // The language a code block's `<code>` is colored as (readings/syntax.js).
   syntax: "data-lf-syntax",
@@ -76,7 +75,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // name (annotations/comment-marks.js, `paintHolders`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
-  // rules name (lib/dom-diff.js, `syncAttrMap`; marks.css).
+  // rules name (shared/dom-diff.js, `syncAttrMap`; marks.css).
   searchWords: "data-lf-search-words",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
   // draws it, so no transition answers the restore (records/native-content.js,

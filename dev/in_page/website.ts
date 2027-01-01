@@ -296,7 +296,6 @@ type Shown = {
         messages: [...document.querySelectorAll(".lf-msg")].map((node) => ({
           classes: [...node.classList],
           mid: node.getAttribute("data-lf-event"),
-          attempt: node.getAttribute("data-lf-attempt"),
           busy: node.hasAttribute("aria-busy"),
           hasText: Boolean(node.querySelector(".lf-msg-text")?.textContent.trim()),
           visible: node.checkVisibility(),

@@ -622,13 +622,13 @@ export const ThreadInbox = Html.component({
 
 /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
 const projectThread = (thread) => {
-  const title = thread.root.body.text.trim() || thread.root.text.trim() || thread.key;
+  const title = thread.root.body.text.trim() || thread.root.text.trim() || thread.id;
   return {
-    key: thread.key,
+    key: thread.id,
     title,
     resolved: thread.resolved,
     turns: thread.turns.map((turn) => ({
-      key: turn.key,
+      key: turn.id,
       author: turn.author,
       label: turn.author === "user" ? "You" : (turn.agent ?? "Agent"),
       text: turn.body.text.trim() || turn.text,

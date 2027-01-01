@@ -1,7 +1,7 @@
 /* `<lf-held-fold>`: a widget that folds its authored children until found and draws
  * what it opens later, as a diff highlights a file it opens. A reveal's `beforematch`
  * opens the fold, and the widget stands busy, drawing a tall stand-in above the
- * children, until the page calls `window.__drawFold()` (effect-widget.js, `Tell`). */
+ * children, until the page calls `window.__drawFold()` (leaf.ts, `Tell`). */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   type WidgetComponent,

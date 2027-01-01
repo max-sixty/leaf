@@ -1171,15 +1171,15 @@ const PLAYGROUND_REGISTRY = {
   $modules: { "lf-playground": true },
   $states: {
     "lf-playground": {
-      tune: { writer: "user", definition: {} },
-      choose: { writer: "user", definition: {} },
+      tune: {},
+      choose: {},
     },
   },
   "lf-playground": {
     question: "choose",
     verbs: {
-      tune: { ...PLAYGROUND_SPEC, writer: "user" },
-      choose: { ...PLAYGROUND_SPEC, writer: "user" },
+      tune: PLAYGROUND_SPEC,
+      choose: PLAYGROUND_SPEC,
     },
   },
   "lf-sample": {},
@@ -1239,7 +1239,6 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
     const live = events.filter((e) => !withdrawn.has(e.id));
     const latest = new Map();
     for (const e of live) latest.set(`${e.widget}\0${e.verb}`, e.id);
-    const desired = [...latest.values()];
     const throughSeq = ++logSeq;
     applicationState.adopt(
       servedState({
@@ -1265,7 +1264,6 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
                     rank: null,
                     in_force: latest.get(`${event.widget}\0${event.verb}`) === event.id,
                   })),
-                  desired,
                 },
               },
             },

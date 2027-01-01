@@ -476,7 +476,7 @@ test("refusing a sending message carries its queued or unsent rewrite into its o
     () => Promise.resolve(null),
   );
   assert.ok(first);
-  const rewriteCtx = `rewrite:${first.attempt}`;
+  const rewriteCtx = `rewrite:${first.id}`;
   saveDraft(rewriteCtx, "Revised words.", { over: first.id });
   let queuedAttempt = "";
   sendDraft(
@@ -504,10 +504,10 @@ test("refusing a sending message carries its queued or unsent rewrite into its o
   );
   assert.ok(second);
   saveDraft("reply:t1", "Later reply.");
-  saveDraft(`rewrite:${second.attempt}`, "Edited reply.", { over: second.id });
+  saveDraft(`rewrite:${second.id}`, "Edited reply.", { over: second.id });
   keepRefusedWords([second.attempt]);
   assert.equal(loadDraft("reply:t1")?.text, "Edited reply.\n\nLater reply.");
-  assert.equal(loadDraft(`rewrite:${second.attempt}`), null);
+  assert.equal(loadDraft(`rewrite:${second.id}`), null);
   clearDraft("reply:t1");
   await writesSettled();
 });

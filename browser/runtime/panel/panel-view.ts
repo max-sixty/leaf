@@ -71,7 +71,7 @@ import type { View } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered, type VersionsReading } from "../features/version-picker.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
-import { overlaps } from "../lib/rect.js";
+import { overlaps } from "../shared/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
 import { focusDestination, keysStartAt, lastPlace } from "../dom/focus.js";
@@ -89,8 +89,8 @@ import {
   Press,
   registered,
 } from "../lib/effect-helpers.js";
-import { plainKey } from "../lib/keys.js";
-import { tooltipFace } from "../lib/tooltip.js";
+import { plainKey } from "../shared/keys.js";
+import { tooltipFace } from "../shared/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
@@ -98,7 +98,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PANEL_THREAD_SCOPE, PANEL_THREAD_SCOPES } from "../records/thread/landing.js";
 import { OpenFirstUnread, type ReadTracking } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionName, symbolSvg } from "../lib/symbols.js";
+import { actionName, symbolSvg } from "../shared/symbols.js";
 import { isHTML } from "../shared/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
@@ -850,7 +850,7 @@ const headView = (
               .children(
                 controls?.news
                   ? headNoticeView(h, controls.news, asked("thread.news"), {
-                      key: `news:${thread.key}`,
+                      key: `news:${thread.id}`,
                     })
                   : null,
               )
@@ -867,8 +867,8 @@ const headView = (
               ? nextUnreadView(
                   h,
                   controls?.unread ?? null,
-                  FloatingPanelMessage.PressedNextUnread({ thread: thread.key }),
-                  `unread:${thread.key}`,
+                  FloatingPanelMessage.PressedNextUnread({ thread: thread.id }),
+                  `unread:${thread.id}`,
                 )
               : null,
             thread
@@ -913,7 +913,7 @@ const headView = (
               : null,
             thread && controls?.resolution
               ? Resolution(h, {
-                  key: `resolution:${thread.key}`,
+                  key: `resolution:${thread.id}`,
                   props: {
                     ...controls.resolution,
                     at: { scope: PANEL_THREAD_SCOPE, of: thread.id },
@@ -1366,7 +1366,6 @@ const resolutionPress = (thread: OpenThread, reopen: boolean) =>
   !thread
     ? null
     : ResolutionPress.make({
-        key: thread.key,
         id: thread.id,
         reopen,
         surface: PANEL,

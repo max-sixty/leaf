@@ -102,9 +102,16 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           },
         );
         assert.strictEqual(
-          yield* fs.readFileString(pathService.join(kit, "widgets", "lf-alpha.js")),
-          starterWidgetModule,
+          yield* fs.readFileString(pathService.join(kit, "widgets", "lf-alpha.ts")),
+          starterWidgetModule("lf-alpha"),
         );
+        assert.include(
+          yield* fs.readFileString(pathService.join(kit, "registry.d.ts")),
+          "export type LfAlpha =",
+        );
+        const typesRun = yield* runMainCli(["package", "types", kit], { env });
+        assert.strictEqual(typesRun.exitCode, 0, typesRun.stderr);
+        assert.strictEqual(JSON.parse(typesRun.stdout.trim()).changed, false);
         assert.strictEqual(
           yield* fs.readFileString(pathService.join(kit, "defaults.css")),
           `${starterWidgetStyles("lf-alpha").trimEnd()}\n\n${starterWidgetStyles("lf-beta")}`,
@@ -408,7 +415,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
             .exitCode,
           0,
         );
-        const made = yield* fs.stat(pathService.join(dirty, "widgets", "lf-choice.js"));
+        const made = yield* fs.stat(pathService.join(dirty, "widgets", "lf-choice.ts"));
         assert.strictEqual(made.mode & 0o777, 0o644);
         const clean = yield* runMainCli(["package", "check", dirty]);
         assert.strictEqual(clean.exitCode, 0, clean.stderr);
@@ -423,8 +430,9 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           "@media (max-width: 600px) { lf-choice { color red; z-index: 99; background: var(--nonexistent); } }\n",
         );
         yield* fs.writeFileString(
-          pathService.join(dirty, "widgets", "lf-choice.js"),
+          pathService.join(dirty, "widgets", "lf-choice.ts"),
           [
+            "declare class LeafElement {}",
             "class Choice extends LeafElement {}",
             'localStorage.setItem("x", "1");',
             'window.addEventListener("keydown", () => {});',
@@ -519,9 +527,10 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.strictEqual(badRegJson.findings[0]?.at, "<lf-bad>");
         assert.include(badRegJson.findings[0]!.text, "refused so that");
 
-        // 5. Bare JS imports in package widgets are allowed (#11297).
+        // 5. Bare imports in a package's JavaScript are left to the browser (#11297).
         const barePkg = pathService.join(tmp, "bare-pkg");
         yield* runMainCli(["package", "init", barePkg, "--widget", "lf-bare"]);
+        yield* fs.remove(pathService.join(barePkg, "widgets", "lf-bare.ts"));
         yield* fs.writeFileString(
           pathService.join(barePkg, "widgets", "lf-bare.js"),
           'import "some-bare-pkg";\nexport default {};\n',
@@ -533,7 +542,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         const badJsPkg = pathService.join(tmp, "bad-js-pkg");
         yield* runMainCli(["package", "init", badJsPkg, "--widget", "lf-broken"]);
         yield* fs.writeFileString(
-          pathService.join(badJsPkg, "widgets", "lf-broken.js"),
+          pathService.join(badJsPkg, "widgets", "lf-broken.ts"),
           "h.div.children(...items);\nexport const broken = ;\n",
         );
         const badJsRes = yield* runMainCli(["package", "check", badJsPkg]);
@@ -583,8 +592,8 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
           "@media (max-width: 600px) { lf-chip { display: block; } }\n",
         );
         yield* write(
-          "demo-kit/widgets/lf-chip.js",
-          `${starterWidgetModule}\nexport const render = (h, items) => h.div.children(...items);\n`,
+          "demo-kit/widgets/lf-chip.ts",
+          `${starterWidgetModule("lf-chip")}\nexport const render = (h: any, items: any[]) => h.div.children(...items);\n`,
         );
 
         const pageDir = pathService.join(tmp, "demo-page");

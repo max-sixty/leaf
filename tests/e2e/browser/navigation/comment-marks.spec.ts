@@ -732,13 +732,38 @@ for (const colorScheme of ["light", "dark"] as const) {
   );
 }
 
+// The theme can arrive after the runtime's module has run, as in WebKit on a loaded
+// machine, and a mark's ground is read as its words are first marked.
+test(
+  "marked words read their ground against a theme that arrives late",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.route("**/theme.css", async (route) => {
+      const response = await route.fetch();
+      await new Promise((settle) => setTimeout(settle, 1500));
+      await route.fulfill({ response });
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    const passages = Object.values(OWN_GROUNDS);
+    const served = await serve(MARKED_PAGE, { events: passages.map(commentOn) });
+    await openPage(page, served.url);
+    await marksPainted(page, passages.length);
+    const grounds = await page.evaluate(() =>
+      ["band", "card"].map((id) =>
+        document.getElementById(id)!.getAttribute("data-lf-marked-words"),
+      ),
+    );
+    expect(grounds).toEqual(["", "light"]);
+  },
+);
+
 const BAND_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>band</title><style>.band { ${DARK} }</style></head><body><main><h1>Band</h1><section class="band" style="padding: 20px"><p id="band">Light words in a band the author made dark.</p></section></main></body></html>`;
 
 for (const [where, dark] of [
   ["style attribute", "padding: 20px"],
   ["stylesheet", DARK],
 ] as const) {
-  test(`marked words follow a revision that recolours their ground (${where})`, async ({
+  test(`marked words follow a revision that recolors their ground (${where})`, async ({
     page,
     serve,
   }) => {
@@ -768,7 +793,7 @@ const STEPS = [
   'message = "resend now"',
   "another = 'resend now'",
 ].join("\n");
-const OWN_COLOURS_PAGE = leafPage(
+const OWN_COLORS_PAGE = leafPage(
   "own colors",
   `<h1 id="t">Own colors</h1>
 <p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
@@ -784,7 +809,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     `hiding annotations gives marked words their own colors back in ${colorScheme}`,
     { tag: colorScheme === "dark" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
-      const served = await serve(OWN_COLOURS_PAGE, {
+      const served = await serve(OWN_COLORS_PAGE, {
         events: [
           commentOn(MARKED.mark),
           commentOn(["snippet", "return"]),

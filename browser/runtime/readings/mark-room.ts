@@ -20,7 +20,7 @@
 
 import { focusBox } from "../dom/focus-box.js";
 import { markedBox } from "../dom/geometry.js";
-import { BOX_EDGES } from "../lib/rect.js";
+import { BOX_EDGES } from "../shared/rect.js";
 import { renderedParent } from "../shared/shadow-tree.js";
 import { isAddressable } from "./anchor-resolution.js";
 import type { Box } from "../base/box.js";

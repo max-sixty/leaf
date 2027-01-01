@@ -107,7 +107,10 @@ const setPatch = async (
 
 async function openUnupgraded(page: Page, url: string): Promise<Page> {
   await confirmingResizeNotices(page, async () => {
-    await page.goto(url, { waitUntil: "load", timeout: HANDOVER_DEADLINE_MS });
+    await page.goto(url, {
+      waitUntil: "domcontentloaded",
+      timeout: HANDOVER_DEADLINE_MS,
+    });
     await page.waitForFunction(
       () => document.querySelector(".lf-floating-panel") !== null,
       undefined,

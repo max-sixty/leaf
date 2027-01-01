@@ -652,8 +652,15 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     const projs = states.map(
       (s, i) => viewOf(s, i === 7 ? 1 : s.active!.revision).document.projection,
     );
+    const desiredIds = (p: (typeof projs)[number]) => [
+      ...new Map(
+        p.entries
+          .filter((e) => e.in_force)
+          .map((e) => [JSON.stringify(e.coordinate), e.event.id]),
+      ).values(),
+    ];
     const expected = [[], ["e1"], ["e2"], ["e3"], ["e2"], [], [], ["e2"]];
-    expect(projs.map((p) => p.desired)).toEqual(expected);
+    expect(projs.map(desiredIds)).toEqual(expected);
     expect(
       Object.fromEntries(projs[4]!.entries.map((e) => [e.event.id, e.in_force])),
     ).toEqual({

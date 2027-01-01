@@ -1,6 +1,6 @@
 /* Widget projection & settlement invariants running on Leaf's Effect UI Seat backed by
    live server `foldPage`:
-   - independent user + agent verbs folding on one widget and undo keeping DOM identity
+   - independent verbs folding on one widget and undo keeping DOM identity
    - parent `move` ordering before destination `choose` selection clearing moved member
    - container and part widgets keeping same-named verbs independent
    - pre-logged suggestion decisions retiring prose slots & nested settled labels at load
@@ -54,7 +54,7 @@ const OWNED_PARTS = {
 const verbStateOf = (widgetId) =>
   readWidget(document.getElementById(widgetId), readAtom).state;
 
-test("a user verb and an agent verb fold independently on one widget and undo restores authored state in place", async (t) => {
+test("two verbs fold independently on one widget and undo restores authored state in place", async (t) => {
   const html =
     '<main><h1 id="tally-title">Squirrel baffles</h1>' +
     '<lf-tally-probe id="tally-fitted" count="2"><pre>Baffles fitted.</pre></lf-tally-probe>' +
@@ -63,14 +63,13 @@ test("a user verb and an agent verb fold independently on one widget and undo re
   const page = createProjectedPage({
     declarations: {
       "lf-tally-probe": {
-        description: "A test widget with independent user and agent value verbs.",
+        description: "A test widget with independent value verbs.",
         attributes: { properties: { count, seen: count }, required: ["id"] },
         content: "markup",
         verbatim: true,
         verbs: {
           set: { unit: "widget", record: { kind: "value", attr: "count" } },
           observe: {
-            writer: "agent",
             unit: "widget",
             record: { kind: "value", attr: "seen" },
           },
@@ -82,7 +81,7 @@ test("a user verb and an agent verb fold independently on one widget and undo re
   defineTestWidget("lf-tally-probe", makeAuthoredWrapper("TallyProbe"));
 
   page.action("tally-fitted", "set", { value: "7" });
-  page.report("tally-fitted", "observe", { value: "9" });
+  page.action("tally-fitted", "observe", { value: "9" });
   const seenSet = page.action("tally-seen", "set", { value: "5" });
   page.adopt();
 

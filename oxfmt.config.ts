@@ -15,6 +15,7 @@ export default {
     "browser/styles/vendor/",
     "browser/types/public/",
     "browser/types/{contract,kernel}.ts",
+    "{browser,packages/*}/registry.d.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",
     // Padding the glossary's table cells would take the file past the harness's

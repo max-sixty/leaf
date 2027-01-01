@@ -1,6 +1,6 @@
 /**
  * Anchor, thread-projection, bound-file quote, reload-digest, board-order,
- * report settlement, data-source reuse, aim advice, revision-bundle read cost,
+ * data-source reuse, aim advice, revision-bundle read cost,
  * and plain-text script body journey tests.
  */
 import { Effect, FileSystem, Layer, Result } from "effect";
@@ -18,7 +18,6 @@ import {
 import { makeServingTestLayer } from "../records/contract-test-helpers";
 import { type EventRecord, toEventRecord } from "../records/events";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
-import { cmdReport } from "../records/reports";
 import { buildThreads, sampleEvents } from "../records/threads";
 import { readData, sourceFilePath } from "../source/data";
 import { bindFile } from "../source/file-bindings";
@@ -70,11 +69,6 @@ const todoOrder = (p: string) =>
     const el = s.elements.find((e) => e.id === "b1" && e.thread === null);
     return el?.order?.["move"]?.["c-todo"] ?? [];
   });
-
-const tasksHtml = (st: string, extra = "") =>
-  J.inPlan(
-    `<lf-test-tasks id="tree"><lf-test-task id="t-parser" status="${st}"${extra}><strong>Parser</strong></lf-test-task></lf-test-tasks>`,
-  );
 
 type CmtOpts = { element?: string; part?: string; quote?: string; title?: string };
 const cmt = (c: J.JourneyPageCtx, text: string, opts: CmtOpts = {}) =>
@@ -820,50 +814,6 @@ describe("Static document, version, and page-state journeys", () => {
         yield* c.act("sug-refill", "decide", { outcome: "reject" }, a2);
         yield* okCheck(c);
         yield* okCheck(c, TEST_PAGE);
-      }),
-    ));
-
-  it("records typed settlements for provisional agent reports across revisions", () =>
-    J.withJourneyPage("leaf-settlements-", (c) =>
-      Effect.gen(function* () {
-        const board =
-          '<lf-board id="rollout"><lf-column id="now" label="Now"><lf-card id="rollout-card" label="Ship"><strong>Ship</strong></lf-card></lf-column></lf-board></section>';
-        const writeSt = (st: string, ex = "") =>
-          c.writeHtml(tasksHtml(st, ex).replace("</section>", board));
-        yield* writeSt("active");
-        yield* c.stamp("cut");
-        const rep = yield* cmdReport(c.pageDir, "t-parser", "status", ["value=review"]);
-        const tArgs = ["task", "create", c.pageDir, "rollout-card", "--title", "Check"];
-        const task = yield* c.json(tArgs);
-        yield* writeSt("review");
-        yield* c.stamp("absorb");
-        const v2 = (yield* c.events()).filter((e) => e.kind === "version").at(-1);
-        expect(v2?.settles).toEqual([rep.id]);
-        yield* c.ok(["task", "status", c.pageDir, task.id, "done"]);
-        for (const ex of ["", " superseded"]) {
-          yield* writeSt("done", ex);
-          yield* okCheck(c);
-        }
-        const fut = yield* cmdReport(c.pageDir, "t-parser", "status", ["value=review"]);
-        const v3Html = tasksHtml("review")
-          .replace("</section>", board)
-          .replace("<title>t</title>", "<title>t · r</title>");
-        yield* c.writeHtml(v3Html);
-        yield* c.stamp("reissued");
-        const note = (yield* c.events()).filter((e) => e.kind === "version").at(-1)!;
-        expect(note.kind === "version" && note.version).toBe(3);
-        expect(note.settles?.includes(fut.id)).toBe(true);
-      }),
-    ));
-
-  it("keeps provisional report absorption strictly by id", () =>
-    J.withJourneyPage("leaf-absorb-id-", (c) =>
-      Effect.gen(function* () {
-        yield* c.writeHtml(tasksHtml("review"));
-        yield* c.stamp();
-        yield* cmdReport(c.pageDir, "t-parser", "status", ["value=review"]);
-        yield* okCheck(c, tasksHtml("done"));
-        expect((yield* stateOf(c.pageDir)).reports[0]?.disposition).toBe("effective");
       }),
     ));
 

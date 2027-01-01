@@ -19,7 +19,7 @@ import { DIRECT_PRESSES, PRESSES, TAB_STOP } from "../../dom/control-selectors.j
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { focusBox } from "../../dom/focus-box.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
-import { DRAWING, contentsRects, eachShownPart } from "../../lib/shown-box.js";
+import { DRAWING, contentsRects, eachShownPart } from "../../shared/shown-box.js";
 import {
   clippedContents,
   clippedRect,
@@ -44,7 +44,8 @@ import {
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, placeRow, candidatesBy } from "./margin-placement.js";
-import { hasArea, overlaps, shifted, union } from "../../lib/rect.js";
+import { hasArea, shifted, union } from "../../lib/rect.js";
+import { overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
@@ -115,7 +116,7 @@ function partsOf(target: Element) {
 // as `.lf-quiet` is, covers nothing), each box that paints what no text node says, and
 // every control, which `controls` also lists, since a pin with no clear seat may stand
 // over words but not over a control a press would then miss. A box paints what no text
-// node says where it is a drawing (lib/shown-box.js `DRAWING`), a widget's shadow tree,
+// node says where it is a drawing (shared/shown-box.js `DRAWING`), a widget's shadow tree,
 // read whole while the words in it still count as words (`words`), as a formula's do,
 // or a box that draws (`paints`) round no words the browser draws and no controls the
 // walk reads in it, as a meter's track does; the walk reaches the drawings and words a

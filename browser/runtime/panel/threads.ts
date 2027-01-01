@@ -128,7 +128,7 @@ export const createThreads = Effect.gen(function* () {
     const joined: { thread: ThreadRecord; was: string | null; now: string }[] = [];
     for (const thread of shownThreads(get)) {
       const now = threadSection(thread, searched);
-      const held = drawn?.get(thread.key);
+      const held = drawn?.get(thread.id);
       const was = drawn ? (held?.section ?? null) : now;
       const acted = gestured.includes(thread.id);
       const at = held && !acted ? held.at : lastChange(thread);
@@ -223,7 +223,7 @@ export const createThreads = Effect.gen(function* () {
       key,
       rows: new Map(
         shownThreads(read).map((thread) => [
-          thread.key,
+          thread.id,
           { section: threadSection(thread, searched), at: lastChange(thread) },
         ]),
       ),
@@ -254,9 +254,9 @@ export const createThreads = Effect.gen(function* () {
             section: threadSection(thread, searched),
             at: lastChange(thread),
           };
-          const held = prev.rows.get(thread.key);
+          const held = prev.rows.get(thread.id);
           if (held?.section !== entry.section || held?.at !== entry.at)
-            (nextRows ??= new Map(prev.rows)).set(thread.key, entry);
+            (nextRows ??= new Map(prev.rows)).set(thread.id, entry);
         }
       }
       const live = new Set(saved.map((draft) => `draft:${draft.context}`));
@@ -320,10 +320,7 @@ export const createThreads = Effect.gen(function* () {
     return {
       text: heldCount(joined.length + drafts.length),
       label: facts.join(" · "),
-      keys: [
-        ...drafts.map(({ key }) => key),
-        ...joined.map(({ thread }) => thread.key),
-      ],
+      keys: [...drafts.map(({ key }) => key), ...joined.map(({ thread }) => thread.id)],
       inResolved: !drafts.length && joined.every(({ now }) => now === "resolved"),
     };
   }
@@ -352,7 +349,7 @@ export const createThreads = Effect.gen(function* () {
     const inSection = (resolved: boolean) =>
       rows
         .filter(({ section }) => (section === "resolved") === resolved)
-        .flatMap(({ thread }) => get(rowAtom(thread.key)) ?? []);
+        .flatMap(({ thread }) => get(rowAtom(thread.id)) ?? []);
     const open = inSection(false);
     const resolved = inSection(true);
     const resolvedOpen = get(panel.atom).unfolded.has("resolved");

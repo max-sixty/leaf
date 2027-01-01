@@ -187,14 +187,11 @@ export async function playgroundText(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  const field = page.getByRole("textbox", {
-    name: "Notification title",
-    exact: true,
-  });
+  const field = page.getByRole("textbox", { name: "Value" }).last();
   await field.scrollIntoViewIfNeeded();
   await page.keyboard.press("Tab");
-  await field.fill("Deployment ready");
-  await ctx.expect(field).toHaveValue("Deployment ready");
+  await field.fill("80");
+  await ctx.expect(field).toHaveValue("80");
 }
 
 export async function playgroundChoice(page: Playwright.Page): Promise<void> {
@@ -202,6 +199,18 @@ export async function playgroundChoice(page: Playwright.Page): Promise<void> {
   const radio = page.locator("lf-playground input[type=radio]").first();
   await radio.scrollIntoViewIfNeeded();
   await radio.focus();
+}
+
+export async function playgroundInfo(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const info = page.locator("#look-evenings .lf-playground-info").nth(1);
+  await info.scrollIntoViewIfNeeded();
+  await info.hover();
+  await ctx
+    .expect(page.locator(".lf-playground-pictures[data-lf-playground-drawn]"))
+    .toBeVisible();
 }
 
 export async function motionControls(page: Playwright.Page): Promise<void> {
@@ -900,21 +909,9 @@ export async function draftAim(
 
 export async function playgroundControls(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("Tab");
-  const control = page.getByRole("slider", { name: "Concurrent release events" });
-  await control.focus();
-  await control.press("ArrowRight");
-  await page.locator("#notification-playground > form").scrollIntoViewIfNeeded();
-}
-
-export async function playgroundExplanation(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
-  await page.keyboard.press("Tab");
-  await page.locator("#tone legend").getByRole("button").focus();
-  await page.keyboard.press("Enter");
-  await ctx.expect(page.locator("#tone :popover-open")).toBeVisible();
-  await settle(page);
+  // A changed setting makes drawer.js replay the drawer, so the still only focuses it.
+  await page.getByRole("slider", { name: "Opening time" }).focus();
+  await page.locator("#feel > form").first().scrollIntoViewIfNeeded();
 }
 
 /** The aim on a setting, by its legend, which its fill reaches over. */
@@ -955,6 +952,19 @@ export async function playgroundSent(
     .expect(page.locator("lf-playground"))
     .toHaveAttribute("data-lf-playground-chosen", /./);
   await ctx.expect(page.locator(".lf-fp-badge[data-lf-shown]")).toBeVisible();
+}
+
+/** A press that sends nothing, since one of the form's settings has no answer. */
+export async function playgroundHeldBack(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const quiz = page.locator("#quiz");
+  await quiz.getByLabel("False").first().check();
+  await quiz.locator("button").last().click();
+  await ctx.expect(page.locator(".lf-preview")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await settle(page);
 }
 
 /** A playground sent on one preset and then reset, showing the edited button's ringed

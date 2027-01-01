@@ -10,7 +10,7 @@
  * stand on their element as a fallback, or nowhere without one.
  */
 
-import { excerptWords, labelWords, lastWords } from "../lib/text-format.js";
+import { excerptWords, labelWords, lastWords } from "../shared/text-format.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
@@ -21,8 +21,8 @@ import {
   targetElement,
   passageGeometry,
 } from "./resolved-target.js";
-import { overlaps } from "../lib/rect.js";
-import { DRAWING } from "../lib/shown-box.js";
+import { overlaps } from "../shared/rect.js";
+import { DRAWING } from "../shared/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
@@ -86,7 +86,7 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
+import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -318,7 +318,7 @@ export const addressedFocus = (source: Element, key: string) =>
 // once its pixels commit.
 export function revealAddressed(
   source: Element,
-  widget: TravelledWidget,
+  widget: TraveledWidget,
   key: string,
   mayReveal: () => boolean,
 ): Promise<void> | null {
@@ -394,7 +394,7 @@ const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
 
 // The selector of the elements that may be pictures: a widget that declares `visual`, or
-// a native drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a
+// a native drawing (shared/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a
 // table as readily as a drawing, so the drawing inside it is the picture. It leaves out
 // what `visualAt` gives to an element around it in the same tree: anything inside a
 // declared widget, which owns every hit inside it, and a drawing inside another drawing.

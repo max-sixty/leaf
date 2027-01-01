@@ -206,6 +206,42 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
   });
 });
 
+test("on a phone a row centers its words in its height, and a folded band ends at the panel's edge", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 2 });
+  const closed = await appendComment(served, "Is the window long enough?");
+  await served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  const page = await openTouchPage(browser, served.url);
+  // How far each one-line row's name stands from the middle of its row.
+  const offCenter = (rows: Locator) =>
+    rows.evaluateAll((list) =>
+      list.map((row) => {
+        const [box, name] = [row, row.querySelector(".lf-row-main")!].map((part) =>
+          part.getBoundingClientRect(),
+        );
+        return Math.abs((name!.top + name!.bottom - box!.top - box!.bottom) / 2);
+      }),
+    );
+
+  await openThreads(page);
+  const threads = viewOf(page, "threads");
+  await expect(threads.locator(".lf-fp-thread")).toHaveCount(2);
+  const resolved = threads.locator(".lf-fp-settled");
+  await expect(resolved).toHaveAttribute("aria-expanded", "false");
+  await settled(page);
+  for (const off of await offCenter(threads.locator(".lf-fp-thread")))
+    expect(off).toBeLessThan(1);
+  const [view, band] = [await boxOf(threads), await boxOf(resolved)];
+  expectNear(band.y + band.height, view.y + view.height, 0.5);
+
+  const about = (await phoneMenu(page)).locator('.lf-fp-item[data-lf-row="about"]');
+  await expect(about).toBeVisible();
+  await settled(page);
+  for (const off of await offCenter(about)) expect(off).toBeLessThan(1);
+});
+
 for (const width of [260, 402] as const) {
   test(`on a phone a thread head keeps presses aligned beside Next unread (width=${width})`, async ({
     browser,
@@ -619,6 +655,11 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await expectRest(page, "mark");
     await leafBtn(page).tap();
     await field(page).tap();
+    // On an iPhone or iPad, which a touch page on a Mac reads as, a tap holds the field
+    // it focuses pressed flat near the window's top until the next frame
+    // (dom/on-screen-keyboard.ts, `holdPage`). A person's keyboard rises before they can
+    // type, so let that frame draw: a key before it finds the field where it never shows.
+    await rendered(page);
     await page.keyboard.type("Ask about the tide");
     await pressKeys(page, "Escape");
     await expectRest(page, "mark");

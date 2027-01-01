@@ -1,7 +1,7 @@
 /* What editor-text browser tests read inside the page: the text an editor
    publishes for the widgets beside it (state/widget-output.ts). */
 import { readAtom, readWidgetOutput } from "/runtime/check-api.js";
-import type { DataTextDocument } from "../../browser/types/contract.js";
+import type { DataTextDocument } from "../../packages/default/registry.js";
 
 /** The text the page-level editor `id` publishes as its `text` output (the
  *  `text-document` contract), or null before it publishes one. */

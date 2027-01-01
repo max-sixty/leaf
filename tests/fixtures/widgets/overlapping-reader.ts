@@ -47,15 +47,15 @@ const OverlappingReader = Html.component({
           const whole = (at: string) =>
             ThreadPart(h, {
               key: `whole-${at}`,
-              props: { kind: "thread", thread: thread.key, class: `slot-${at}` },
+              props: { kind: "thread", thread: thread.id, class: `slot-${at}` },
             });
           const message = (at: string) =>
             ThreadPart(h, {
               key: `message-${at}`,
               props: {
                 kind: "message",
-                thread: thread.key,
-                message: thread.root.key,
+                thread: thread.id,
+                message: thread.root.id,
                 class: `slot-${at}`,
               },
             });

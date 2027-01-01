@@ -100,7 +100,7 @@ import {
   ReactionKeys,
 } from "./annotations/reactions.js";
 import { VisualActions } from "./annotations/visual-actions.js";
-import { TooltipReading } from "./lib/tooltip.js";
+import { TooltipReading } from "./shared/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading, reachOf } from "./dom/keyboard/shown-keys.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";

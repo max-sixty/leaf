@@ -268,9 +268,9 @@ export const ConversationWorkspace = Html.component({
                   })
                 : WorkspaceMessage.ShownThreads({
                     token: event.token,
-                    threads: event.threads.map(({ key, turns }) => ({
-                      key,
-                      turns: turns.map((turn) => turn.key),
+                    threads: event.threads.map(({ id, turns }) => ({
+                      key: id,
+                      turns: turns.map((turn) => turn.id),
                     })),
                   }),
             ),
@@ -418,7 +418,7 @@ function indexReading(get) {
   const listRows = (items) =>
     items.map((item) => ({ key: item.id, label: `Open ${nameOf(get, item)}` }));
   return {
-    threads: threads.map((thread) => ({ key: thread.key, label: nameOf(get, thread) })),
+    threads: threads.map((thread) => ({ key: thread.id, label: nameOf(get, thread) })),
     lists: {
       questions: listRows(all.filter((item) => item.next_actor === "user")),
       tasks: listRows(all.filter((item) => item.next_actor === "agent")),

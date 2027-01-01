@@ -155,7 +155,7 @@ import {
   pressCopy,
 } from "./copy-mark.js";
 import { inlineTabs, tabPanelAttrs } from "./lf-tabs.js";
-import type { DataTextDocument as DocumentValue } from "../../../browser/types/contract.js";
+import type { DataTextDocument as DocumentValue } from "../registry.js";
 
 // A fragment's words, as a heading's address spells them (`headingSlugs`).
 const slugWords = (fragment: string) => {

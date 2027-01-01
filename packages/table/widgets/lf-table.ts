@@ -45,20 +45,19 @@ import {
   type RenderedKeys,
   renderHost,
   renderSource,
-  RecordAction,
   type SourceElement,
   type SourceNode,
   sourceText,
   Focus,
   scrollIntoView,
+  widgetContract,
   type WidgetKeys,
-  widgetProps,
   withKeys,
   rowWalk,
 } from "/runtime/leaf.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import type { LfTable } from "../registry.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
@@ -70,10 +69,8 @@ import { labelWords } from "/runtime/lib/text-format.js";
 
 type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
 
-const TableProps = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-table">>()),
-});
+const { props, RecordAction } = widgetContract<LfTable>();
+const TableProps = Schema.Struct(props);
 type TableProps = typeof TableProps.Type;
 
 const elements = (

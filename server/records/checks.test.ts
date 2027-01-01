@@ -24,7 +24,6 @@ import {
   textMediaErrors,
 } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { makeTestPage } from "./contract-test-helpers";
 import { TEST_PAGE, TEST_PAGE_GROUP } from "./test-helpers";
 
 const runScoped = <A, E>(
@@ -746,14 +745,6 @@ describe("records/markup-checks & records/source-checks", () => {
             Effect.provide(FileLock.layer),
           );
         }
-        const taskPage = yield* makeTestPage({
-          packages: ["default", "./tests/fixtures/packages/work"],
-          html: TEST_PAGE.replace(
-            "<h2>Plan</h2>",
-            '<h2>Plan</h2><lf-test-tasks id="work"><lf-test-task id="t1" status="active" superseded><strong>T</strong></lf-test-task></lf-test-tasks>',
-          ),
-        });
-        expect((yield* checkSource(taskPage.pageDir, [])).errors).toEqual([]);
       }),
     );
   });

@@ -77,7 +77,8 @@ import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
-import { differing } from "../lib/text-alignment.js";
+import { deriveEventId } from "../shared/event-id.js";
+import { differing } from "../shared/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
@@ -979,9 +980,8 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 //   (`pageDraftContext`, listed under Drafts);
 // - `comment`: a comment on a passage or element, under its anchor's key
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
-// - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
-//   message's attempt until the log names the thread);
-// - `rewrite`: a rewrite of a message, under that message's key (thread/message-edit.js).
+// - `reply`: a thread's reply box, under the thread's id;
+// - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
 //   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX: Record<DraftPart, string> = {
@@ -1293,6 +1293,16 @@ const holdsWork = (record: ActiveDraft | null) =>
   !isQuoteAlone(record) &&
   Boolean(record?.text.trim() || draftDrawing(record?.payload) || record?.held);
 export const draftHoldsWork = (ctx: string) => holdsWork(unsettledDraftRecord(ctx));
+/** Whether an unsettled draft (or any joined part of one) holds the attempt whose derived
+ *  event id is `id`, such as a comment that came back unsent on reload (`address.ts`). */
+export const hasDraftForEvent = (id: string): boolean => {
+  for (const { record } of readAtom(copies).values()) {
+    if (record.settled) continue;
+    if (deriveEventId(record.attempt) === id) return true;
+    if (record.parts?.some(({ attempt }) => deriveEventId(attempt) === id)) return true;
+  }
+  return false;
+};
 // Where on the page a listed draft is about, as an anchor: a comment's. A page comment,
 // reply, or rewrite has none of its own.
 export const draftAnchor = (draft: ListedDraft): Anchor | null =>

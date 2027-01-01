@@ -1,7 +1,7 @@
 /**
  * Recorded and visible first feedback on a Leaf page, read from its logs: each
  * input's milestones (`pageTimings`) and their spread over many inputs
- * (`distribution`). `leaf-dev logs response-times` summarises pages by it, and
+ * (`distribution`). `leaf-dev logs response-times` summarizes pages by it, and
  * `leaf-dev journey run` and the delivery eval time their inputs by it.
  *
  * Each attention-bearing user message version is an input. Pickup, work starts and

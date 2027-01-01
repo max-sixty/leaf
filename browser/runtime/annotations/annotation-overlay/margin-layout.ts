@@ -123,7 +123,7 @@ import {
   shiftedPin,
 } from "./margin-placement.js";
 import { clamp, shifted, union } from "../../lib/rect.js";
-import { DRAWING } from "../../lib/shown-box.js";
+import { DRAWING } from "../../shared/shown-box.js";
 import {
   passageBoxes,
   rangeContext,
@@ -132,9 +132,9 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
+import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
-import { LAYOUT } from "../../lib/widget-events.js";
+import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
@@ -213,6 +213,8 @@ type Seating = {
   band: Band;
   pass: number;
   moved: Move | null;
+  // Where the rail stood when the row was read, or null where none stood (`railAt`).
+  rail: number | null;
 };
 type PlacedRow = {
   key: HTMLElement;
@@ -253,6 +255,12 @@ type PassContext = {
 };
 
 const shownRead = (read: Read): read is ShownRead => read.shown;
+
+// The rail's inner edge in a pass where it stands, or null where it doesn't. Every row's
+// posture and a rail row's seat depend on it, so a record read under another rail is no
+// seat to carry. It can change with no row near the window, as when WebKit runs the
+// first pass before the theme's sheet applies.
+const railAt = ({ stands, railInner }: PassContext) => (stands ? railInner : null);
 
 const onSurface = (node: Node) => Boolean(closestAcross(node, SURFACES));
 // A row the user holds, which packing seats before every other (`packRow`): one under
@@ -1195,6 +1203,7 @@ function standLayout(
   function keptSeating(row: HTMLElement, options: RowOptions, context: PassContext) {
     const { holding, windowX, windowY, outsideWindow } = context;
     const seating = holding.has(row) ? null : seatings.get(row);
+    if (seating && seating.rail !== railAt(context)) return null;
     if (!seating || seating.pass > pageMoved) return seating;
     const { read, frame } = seating;
     const subject = read.point ?? read.anchor;
@@ -1263,7 +1272,7 @@ function standLayout(
     );
     const parents = new Set<ParentNode>();
     // What a picture draws (a tag declaring `visual`) is the picture's to report as it
-    // moves (lib/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
+    // moves (shared/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
     // size delivery (lf-chart.js), where a box the layer watched leaving the page is a
     // ResizeObserver loop error. So a row standing by a part of a picture has the
     // picture's box watched, and those around it, never a box the picture draws.
@@ -1579,6 +1588,7 @@ function standLayout(
           band: entry.band!,
           pass,
           moved: null,
+          rail: railAt(context),
         });
     };
     const seated = placed.map((entry) => {

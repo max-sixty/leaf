@@ -95,7 +95,6 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
       expect(res.stdout).toContain("WidgetPageState: object");
       expect(res.stdout).toContain("ThreadPageState: object");
       expect(res.stdout).toContain("WidgetAction: object");
-      expect(res.stdout).toContain("WidgetReport: object");
       expect(res.stdout).toContain("WorkRecord: object");
       expect(res.stdout).toContain("Workflow: object");
       expect(res.stdout).toContain("ThreadMessage: object");
@@ -616,7 +615,6 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         ]);
         expect(workflow!.failure).toEqual({
           id: failure!.id,
-          attempt: "response-attempt",
         });
       }),
   );
@@ -1268,106 +1266,48 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
       }),
   );
 
-  it.effect(
-    "handles work-fixture task rollups, report settlement & clock-tie ordering, and quoted samples",
-    () =>
-      Effect.gen(function* () {
-        const workPkgs = ["default", "./tests/fixtures/packages/work"];
+  it.effect("handles work-fixture task rollups and quoted samples", () =>
+    Effect.gen(function* () {
+      const workPkgs = ["default", "./tests/fixtures/packages/work"];
 
-        // 1. Task rollups
-        const tasksHtml =
-          '<lf-test-tasks id="work">' +
-          '<lf-test-task id="vendor" status="blocked"><strong>Vendor fix</strong></lf-test-task>' +
-          '<lf-test-task id="copy" status="review"><strong>Copy review</strong></lf-test-task>' +
-          '<lf-test-task id="future" status="active"><strong>Future review</strong>' +
-          '<lf-group id="future-decision" label="Review it now?"><h3 id="future-decision-h">Review it now?</h3>' +
-          '<lf-options id="future-review"><lf-option id="future-yes">Yes</lf-option><lf-option id="future-no">No</lf-option></lf-options></lf-group></lf-test-task>' +
-          '<lf-test-task id="decision" status="blocked"><strong>User decision</strong>' +
-          '<lf-group id="decision-decision" label="Which way out?"><h3 id="decision-decision-h">Which way out?</h3>' +
-          '<lf-options id="decision-options"><lf-option id="decision-a">A</lf-option><lf-option id="decision-b">B</lf-option></lf-options></lf-group></lf-test-task>' +
-          '<lf-test-task id="release" status="review"><strong>Release review</strong>' +
-          '<lf-test-task id="release-build" status="done"><strong>Build release</strong></lf-test-task></lf-test-task></lf-test-tasks>';
-        const rollup = yield* openPage(
-          TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasksHtml),
-          { packages: workPkgs },
-        );
-        yield* rollup.stamp("v1");
-        expect(userQuestions(yield* rollup.state())).toEqual([
-          qEntry("future-review"),
-          qEntry("decision-options"),
-        ]);
+      // 1. Task rollups
+      const tasksHtml =
+        '<lf-test-tasks id="work">' +
+        '<lf-test-task id="vendor" status="blocked"><strong>Vendor fix</strong></lf-test-task>' +
+        '<lf-test-task id="copy" status="review"><strong>Copy review</strong></lf-test-task>' +
+        '<lf-test-task id="future" status="active"><strong>Future review</strong>' +
+        '<lf-group id="future-decision" label="Review it now?"><h3 id="future-decision-h">Review it now?</h3>' +
+        '<lf-options id="future-review"><lf-option id="future-yes">Yes</lf-option><lf-option id="future-no">No</lf-option></lf-options></lf-group></lf-test-task>' +
+        '<lf-test-task id="decision" status="blocked"><strong>User decision</strong>' +
+        '<lf-group id="decision-decision" label="Which way out?"><h3 id="decision-decision-h">Which way out?</h3>' +
+        '<lf-options id="decision-options"><lf-option id="decision-a">A</lf-option><lf-option id="decision-b">B</lf-option></lf-options></lf-group></lf-test-task>' +
+        '<lf-test-task id="release" status="review"><strong>Release review</strong>' +
+        '<lf-test-task id="release-build" status="done"><strong>Build release</strong></lf-test-task></lf-test-task></lf-test-tasks>';
+      const rollup = yield* openPage(
+        TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasksHtml),
+        { packages: workPkgs },
+      );
+      yield* rollup.stamp("v1");
+      expect(userQuestions(yield* rollup.state())).toEqual([
+        qEntry("future-review"),
+        qEntry("decision-options"),
+      ]);
 
-        // 2. Report lifecycle & clock-tie causal ordering
-        const oneTask =
-          '<lf-test-tasks id="work"><lf-test-task id="t-parser" status="review">' +
-          "<strong>Parser</strong> Ready for eyes.</lf-test-task></lf-test-tasks>";
-        const rep = yield* openPage(
-          TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + oneTask),
-          { packages: workPkgs },
-        );
-        yield* rep.stamp("v1");
-        const tiedTs = "2026-08-24T12:00:00-07:00";
-        const reportBody = {
-          kind: "report",
-          author: "agent",
-          agent: "worker",
-          ts: tiedTs,
-          revision: 1,
-          widget: "t-parser",
-          verb: "status",
-          detail: { value: "done" },
-        };
-        const rep1 = yield* rep.post(reportBody);
-        const repS0 = yield* rep.state();
-        expect(userQuestions(repS0)).toEqual([]);
-        expect(repS0.reports).toEqual([
-          {
-            id: rep1.id,
-            target: { kind: "widget", id: "t-parser" },
-            source: "report",
-            verb: "status",
-            detail: { value: "done" },
-            text: null,
-            ts: tiedTs,
-            revision: 1,
-            seq: 2,
-            agent: "worker",
-            session: null,
-            disposition: "effective",
-          },
-        ]);
-        const rep2 = yield* rep.post(reportBody);
-        expect((yield* rep.state()).reports.map((r) => [r.source, r.id])).toEqual([
-          ["report", rep1.id],
-          ["report", rep2.id],
-        ]);
-        yield* rep.write(
-          TEST_PAGE.replace(
-            "<h2>Plan</h2>",
-            "<h2>Plan</h2>" + oneTask.replace('"review"', '"done"'),
-          ),
-        );
-        yield* rep.stamp("absorbed");
-        const repS2 = yield* rep.state();
-        expect([repS2.reports.map((r) => r.disposition), userQuestions(repS2)]).toEqual(
-          [["settled", "settled"], []],
-        );
-
-        // 3. Quoted sample doesn't hide real sibling question
-        const quoted = yield* openPage(
-          TEST_PAGE.replace(
-            "</section>",
-            '<lf-test-plan id="hub"><lf-test-task id="goal" status="blocked"><strong>Blocked goal</strong>' +
-              '<lf-sample id="sample"><lf-options id="example"><lf-option id="example-a" label="Example only"><strong>Example only</strong></lf-option></lf-options></lf-sample>' +
-              '<lf-group id="real-decision" label="What next?"><h3 id="real-decision-h">What next?</h3>' +
-              '<lf-options id="real"><lf-option id="real-a">A</lf-option><lf-option id="real-b">B</lf-option></lf-options></lf-group>' +
-              "</lf-test-task></lf-test-plan></section>",
-          ),
-          { packages: workPkgs },
-        );
-        yield* quoted.stamp("v1");
-        expect(userQuestions(yield* quoted.state())).toEqual([qEntry("real")]);
-      }),
+      // 2. Quoted sample doesn't hide real sibling question
+      const quoted = yield* openPage(
+        TEST_PAGE.replace(
+          "</section>",
+          '<lf-test-plan id="hub"><lf-test-task id="goal" status="blocked"><strong>Blocked goal</strong>' +
+            '<lf-sample id="sample"><lf-options id="example"><lf-option id="example-a" label="Example only"><strong>Example only</strong></lf-option></lf-options></lf-sample>' +
+            '<lf-group id="real-decision" label="What next?"><h3 id="real-decision-h">What next?</h3>' +
+            '<lf-options id="real"><lf-option id="real-a">A</lf-option><lf-option id="real-b">B</lf-option></lf-options></lf-group>' +
+            "</lf-test-task></lf-test-plan></section>",
+        ),
+        { packages: workPkgs },
+      );
+      yield* quoted.stamp("v1");
+      expect(userQuestions(yield* quoted.state())).toEqual([qEntry("real")]);
+    }),
   );
 
   it.effect(

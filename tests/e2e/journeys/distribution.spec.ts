@@ -107,7 +107,7 @@ test("prepared install authors custom packages, checks, serves, and exports with
     'export * from "/runtime/leaf.js";\n',
     "utf8",
   );
-  const widgetPath = path.join(custom, "widgets", "lf-risk-note.js");
+  const widgetPath = path.join(custom, "widgets", "lf-risk-note.ts");
   fs.writeFileSync(
     widgetPath,
     `import "/widgets/helpers/État+v1.mjs";\n${fs.readFileSync(widgetPath, "utf8")}`,

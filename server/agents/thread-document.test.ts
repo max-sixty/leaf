@@ -7,7 +7,6 @@ import { Effect } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
-import { cmdReport } from "../records/reports";
 import { answerRef } from "../records/tasks";
 import { makeTestAgentsLayer, makeTestPage } from "../records/contract-test-helpers";
 import { TEST_PAGE, appendEvent } from "../records/test-helpers";
@@ -262,7 +261,7 @@ describe("agents/thread", () => {
   );
 
   it.live(
-    "admits CLI reply and report writes through the same browser-door schema and event contracts",
+    "admits CLI reply writes through the same browser-door schema and event contracts",
     () =>
       Effect.gen(function* () {
         const p = yield* openThreadPage();
@@ -291,20 +290,6 @@ describe("agents/thread", () => {
           );
         }
 
-        const unknownWidget = yield* cmdReport(
-          p.pageDir,
-          "no-such-widget",
-          "status",
-          [],
-        ).pipe(Effect.flip, Effect.provide(p.layer));
-        assert.strictEqual(unknownWidget._tag, "RefusedError");
-        if (unknownWidget._tag === "RefusedError") {
-          assert.deepStrictEqual(unknownWidget.findings![0]!.values, {
-            kind: "report",
-            widget: "no-such-widget",
-            revision: 1,
-          });
-        }
         assert.deepStrictEqual(
           (yield* readEvents(p.pageDir)).map((e) => e.kind),
           ["version", "comment"],

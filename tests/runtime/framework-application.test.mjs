@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
+import { deriveEventId } from "../../browser/runtime/shared/event-id.js";
 import { editable } from "../../browser/runtime/state/thread/model.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -24,7 +25,7 @@ const definition = (tag, spec) => ({
   record: spec.record ?? null,
   detail: spec.detail ?? null,
 });
-// A registry with `$states` stamped from its declarations, each verb's writer as stated.
+// A registry with `$states` stamped from its declarations.
 const stamped = (registry) => ({
   ...registry,
   $states: Object.fromEntries(
@@ -35,7 +36,7 @@ const stamped = (registry) => ({
         Object.fromEntries(
           Object.entries(entry.verbs ?? {}).map(([verb, verbSpec]) => [
             verb,
-            { writer: verbSpec.writer, definition: definition(tag, verbSpec) },
+            definition(tag, verbSpec),
           ]),
         ),
       ]),
@@ -55,7 +56,7 @@ const descriptor = {
   tag: "lf-choice",
   document: { kind: "page", revision: 1 },
   declaration: {
-    verbs: { decide: { ...spec, writer: "user" } },
+    verbs: { decide: spec },
   },
   quoted: false,
 };
@@ -157,7 +158,6 @@ const state = (taken, events = [], changes = {}) =>
                 rank: null,
                 in_force: true,
               })),
-              desired: events.slice(-1).map((event) => event.id),
             },
           },
         },
@@ -186,7 +186,7 @@ const capture = (extraDescriptors = [], extraAuthored = []) => {
         [
           "lf-choice",
           {
-            verbs: { decide: { ...spec, writer: "user" } },
+            verbs: { decide: spec },
           },
         ],
         ...extraDescriptors.map(([, captured]) => [captured.tag, captured.declaration]),
@@ -318,7 +318,7 @@ test("a gesture on one widget notifies that widget's selection alone, and droppi
     revApp.captureDocument({
       ...revApp.peek().document,
       registry: stamped({
-        "lf-choice": { verbs: { decide: { ...spec, writer: "user" } } },
+        "lf-choice": { verbs: { decide: spec } },
       }),
       authored: new Map(authored),
       descriptors: new Map(),
@@ -649,12 +649,13 @@ test("one publication keeps per-input workflows and the user-first record leadin
   // The user's own send shows on its message at once; whose turn the thread is then
   // waits for the log's reading of it.
   const sent = app.peek().effective.thread.collection.threads[0];
+  const localId = deriveEventId("local");
   assert.deepEqual(
     sent.msgs.map((message) => [message.id, message.workflows[0]?.id]),
     [
       ["root", "first-work"],
       ["newer", "second-work"],
-      ["pending:local", "pending:local"],
+      [localId, localId],
     ],
   );
   assert.equal(sent.msgs[2].workflows[0].local, true);
@@ -689,7 +690,11 @@ test("every thread gesture the ledger holds names the thread it stands in", () =
   ])
     assert.deepEqual(gestured(gesture), ["root"], gesture.kind);
   assert.deepEqual(
-    gestured(reaction, { kind: "undo", undoes: "pending:mark", attempt: "unmark" }),
+    gestured(reaction, {
+      kind: "undo",
+      undoes: deriveEventId("mark"),
+      attempt: "unmark",
+    }),
     ["root"],
   );
   assert.deepEqual(gestured(action("move")), []);
@@ -765,15 +770,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
     { kind: "comment", attempt: "send", text: "Please check", revision: 1 },
     "now",
   );
+  const sendId = deriveEventId("send");
   const [send] = app.peek().effective.workflows;
   assert.deepEqual(
     [send.subject, send.thread, send.task, send.coordinate],
-    [
-      { kind: "thread", id: "pending:send" },
-      "pending:send",
-      "pending:send",
-      ["thread", "pending:send"],
-    ],
+    [{ kind: "thread", id: sendId }, sendId, sendId, ["thread", sendId]],
   );
   // Every field the server sends, and what only the tab knows: that the send is its
   // own, whether it had to launch the agent, whether no session holds the page, and
@@ -809,7 +810,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ]),
     [
       ["w-served", true, false],
-      ["pending:send", true, false],
+      [sendId, true, false],
     ],
   );
   app.adopt(
@@ -828,7 +829,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ]),
     [
       ["w-served", false, true],
-      ["pending:send", false, true],
+      [sendId, false, true],
     ],
   );
   app.adopt(
@@ -847,7 +848,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ]),
     [
       ["w-served", false, false],
-      ["pending:send", false, false],
+      [sendId, false, false],
     ],
   );
   for (const [taken, presence] of [
@@ -871,7 +872,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
         ]),
       [
         ["w-served", false, false],
-        ["pending:send", false, false],
+        [sendId, false, false],
       ],
       presence,
     );
@@ -1118,14 +1119,14 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
   }
 });
 
-test("an undo of an action that has left the ledger names it by the log's id", () => {
+test("an undo of an action carries its durable attempt-derived id from enqueue through admission", () => {
   const app = setup();
   const first = app.enqueue(action("first"), "now");
+  assert.equal(first.localId, deriveEventId("first"));
   app.enqueue({ kind: "undo", undoes: first.localId, attempt: "undo" }, "now");
   assert.equal(decision(app), null);
-  // Until the log takes the action, the undo would take back nothing it knows.
-  assert.equal(app.nameEvents(app.entry("undo").event), null);
-  const accepted = { ...action("first"), id: "e1", seq: 1 };
+  assert.equal(app.entry("undo").event.undoes, first.localId);
+  const accepted = { ...action("first"), id: first.localId, seq: 1 };
   app.adopt(state(2, [accepted]));
   app.accept("first", accepted);
   assert.deepEqual(
@@ -1133,15 +1134,13 @@ test("an undo of an action that has left the ledger names it by the log's id", (
     ["undo"],
   );
   assert.equal(decision(app), null);
-  // The undo goes naming the action by the id the log gave it, read from the log.
-  assert.equal(app.nameEvents(app.entry("undo").event)?.undoes, "e1");
-  assert.equal(app.entry("undo").event.undoes, "e1");
+  assert.equal(app.entry("undo").event.undoes, accepted.id);
 });
 
 test("an undo of an action the log has answered but no reading holds withdraws it at once", () => {
   const app = setup();
   const first = app.enqueue(action("first"), "now");
-  app.accept("first", { ...action("first"), id: "e1", seq: 1 });
+  app.accept("first", { ...action("first"), id: first.localId, seq: 1 });
   assert.equal(app.entry("first").state, "accepted");
   assert.equal(decision(app), "accept");
   app.enqueue({ kind: "undo", undoes: first.localId, attempt: "undo" }, "now");
@@ -1196,20 +1195,29 @@ const lifecycle = [
 for (const { name, event, steps } of lifecycle)
   test(`the ledger carries ${name} through one lifecycle`, () => {
     const app = setup();
-    const logged = { ...event, id: "e1", seq: 1, author: "user", ts: "now" };
+    const logged = {
+      ...event,
+      id: deriveEventId(event.attempt),
+      seq: 1,
+      author: "user",
+      ts: "now",
+    };
     const reading = state(2, event.kind === "action" ? [logged] : []);
     reading.events = [logged];
     if (event.kind === "comment")
       reading.browser.views[1].thread.threads = [servedThread([logged])];
     // Where the page draws the gesture from: its own entry, the log, or nowhere.
     const drawn = () => {
-      if (event.kind === "action")
-        return app.peek().effective.projection.desired.get(JSON.stringify(coordinate))
-          ?.e.id === "e1"
+      if (event.kind === "action") {
+        const current = app
+          .peek()
+          .effective.projection.desired.get(JSON.stringify(coordinate))?.e;
+        return Number.isInteger(current?.seq)
           ? "log"
           : decision(app) === "accept"
             ? "gesture"
             : null;
+      }
       const [thread] = app.peek().effective.thread.collection.threads;
       return !thread ? null : thread.workflows.some((w) => w.local) ? "gesture" : "log";
     };
@@ -1270,9 +1278,9 @@ test("a reply sent on goes on naming its thread, before and after a reading hold
     const { named, collection } = app.peek().effective.thread;
     return collection.threads[named.get(app.entry("reply").event.parent)];
   };
-  const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
+  const accepted = { ...comment, id: localId, author: "user", ts: "now" };
   app.accept("comment", accepted);
-  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+  assert.equal(app.entry("reply").event.parent, localId);
   assert.deepEqual(
     threadNamed()?.msgs.map(({ text }) => text),
     ["Note", "More"],
@@ -1285,10 +1293,10 @@ test("a reply sent on goes on naming its thread, before and after a reading hold
     threadNamed()?.msgs.map(({ text }) => text),
     ["Note", "More"],
   );
-  assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+  assert.equal(app.entry("reply").event.parent, accepted.id);
 });
 
-test("an accepted thread message stands under its logged id before any reading adopts it", () => {
+test("an accepted thread message clears pending under its constant attempt-derived id before any reading adopts it", () => {
   const app = setup();
   const root = {
     id: "root",
@@ -1308,61 +1316,59 @@ test("an accepted thread message stands under its logged id before any reading a
     text: "First draft",
     revision: 1,
   };
+  const replyId = deriveEventId("r1");
   app.enqueue(reply, "2026-09-22T10:01:00Z");
   const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
-  assert.equal(last().id, "pending:r1");
+  assert.equal(last().id, replyId);
+  assert.equal(last().pending, true);
   assert.equal(editable(last()), true);
 
   const acceptedReply = {
     ...reply,
-    id: "e-reply",
+    id: replyId,
     seq: 2,
     author: "user",
     ts: "2026-09-22T10:01:01Z",
   };
   app.accept("r1", acceptedReply);
-  assert.equal(last().id, "e-reply");
-  assert.equal(last().content_version, "e-reply");
+  assert.equal(last().id, replyId);
+  assert.equal(last().pending, false);
+  assert.equal(last().content_version, replyId);
   assert.equal(editable(last()), true);
   assert.equal(last().workflows[0]?.local, true);
-  assert.equal(last().workflows[0]?.message, "e-reply");
+  assert.equal(last().workflows[0]?.message, replyId);
 
   // Rewriting the accepted reply before any reading logs it folds in place.
   const edit = {
     kind: "edit",
-    message: "e-reply",
-    base: "e-reply",
+    message: replyId,
+    base: replyId,
     text: "Revised",
     attempt: "e1",
   };
+  const editId = deriveEventId("e1");
   app.enqueue(edit, "2026-09-22T10:02:00Z");
   assert.equal(last().text, "Revised");
-  assert.equal(last().content_version, "pending:e1");
+  assert.equal(last().content_version, editId);
 
   const acceptedEdit = {
     ...edit,
-    id: "e-edit",
+    id: editId,
     seq: 3,
     author: "user",
     ts: "2026-09-22T10:02:01Z",
   };
   app.accept("e1", acceptedEdit);
-  assert.equal(last().content_version, "e-edit");
-  assert.equal(last().edited?.id, "e-edit");
+  assert.equal(last().content_version, editId);
+  assert.equal(last().edited?.id, editId);
 
-  // Undoing by the accepted ids withdraws the edit and then the reply at once.
-  app.enqueue(
-    { kind: "undo", undoes: "e-edit", attempt: "u1" },
-    "2026-09-22T10:03:00Z",
-  );
+  // Undoing by the derived ids withdraws the edit and then the reply at once.
+  app.enqueue({ kind: "undo", undoes: editId, attempt: "u1" }, "2026-09-22T10:03:00Z");
   assert.equal(last().text, "First draft");
-  assert.equal(last().content_version, "e-reply");
+  assert.equal(last().content_version, replyId);
   assert.equal(last().edited, undefined);
 
-  app.enqueue(
-    { kind: "undo", undoes: "e-reply", attempt: "u2" },
-    "2026-09-22T10:03:01Z",
-  );
+  app.enqueue({ kind: "undo", undoes: replyId, attempt: "u2" }, "2026-09-22T10:03:01Z");
   assert.deepEqual(
     app.peek().effective.thread.collection.threads[0].msgs.map(({ id }) => id),
     ["root"],
@@ -1378,7 +1384,7 @@ test("an accepted thread message stands under its logged id before any reading a
     kind: "resolve",
     thread: "root",
     attempt: "res1",
-    id: "e-res",
+    id: deriveEventId("res1"),
     seq: 4,
     author: "user",
     ts: "2026-09-22T10:04:01Z",
@@ -1389,7 +1395,7 @@ test("an accepted thread message stands under its logged id before any reading a
   );
 });
 
-test("rewrites queued behind a sending reply stay folded and resolve ids across admission", () => {
+test("rewrites queued behind a sending reply stay folded under constant attempt-derived ids across admission", () => {
   const app = setup();
   const root = {
     id: "root",
@@ -1409,46 +1415,46 @@ test("rewrites queued behind a sending reply stay folded and resolve ids across 
     text: "Original",
     revision: 1,
   };
-  const { localId: replyPending } = app.enqueue(reply, "2026-09-22T10:01:00Z");
-  // The message's stable attempt key indexes its thread as well as its pending id.
-  assert.equal(app.peek().effective.thread.named.get("r1"), 0);
+  const { localId: replyId } = app.enqueue(reply, "2026-09-22T10:01:00Z");
+  assert.equal(replyId, deriveEventId("r1"));
+  assert.equal(app.peek().effective.thread.named.get(replyId), 0);
 
   const firstEdit = {
     kind: "edit",
-    message: replyPending,
-    base: replyPending,
+    message: replyId,
+    base: replyId,
     text: "First revision",
     attempt: "e1",
   };
-  const { localId: firstPending } = app.enqueue(firstEdit, "2026-09-22T10:01:05Z");
+  const { localId: firstEditId } = app.enqueue(firstEdit, "2026-09-22T10:01:05Z");
   const secondEdit = {
     kind: "edit",
-    message: replyPending,
-    base: firstPending,
+    message: replyId,
+    base: firstEditId,
     text: "Second revision",
     attempt: "e2",
   };
-  const { localId: secondPending } = app.enqueue(secondEdit, "2026-09-22T10:01:10Z");
+  const { localId: secondEditId } = app.enqueue(secondEdit, "2026-09-22T10:01:10Z");
   const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
   assert.equal(last().text, "Second revision");
-  assert.equal(last().content_version, secondPending);
-  assert.equal(last().workflows.at(-1)?.message, replyPending);
+  assert.equal(last().content_version, secondEditId);
+  assert.equal(last().workflows.at(-1)?.message, replyId);
 
-  // Accepting the reply promotes it to its logged id while both queued edits stay folded
-  // and keep their workflows attached to that logged id.
+  // Accepting the reply clears pending while both queued edits stay folded and already
+  // reference the durable reply id with no client-side rename.
   const acceptedReply = {
     ...reply,
-    id: "m1",
+    id: replyId,
     seq: 2,
     author: "user",
     ts: "2026-09-22T10:01:01Z",
   };
   app.accept("r1", acceptedReply);
-  assert.equal(last().id, "m1");
+  assert.equal(last().id, replyId);
   assert.equal(last().text, "Second revision");
-  assert.equal(last().workflows.at(-1)?.message, "m1");
-  assert.equal(app.nameEvents(app.entry("e1").event).message, "m1");
-  assert.equal(app.nameEvents(app.entry("e1").event).base, "m1");
+  assert.equal(last().workflows.at(-1)?.message, replyId);
+  assert.equal(app.entry("e1").event.message, replyId);
+  assert.equal(app.entry("e1").event.base, replyId);
 
   // Adopting a reading that logs the reply before either edit lands keeps both edits folded.
   const afterReply = state(3);
@@ -1456,21 +1462,18 @@ test("rewrites queued behind a sending reply stay folded and resolve ids across 
   afterReply.browser.views[1].thread.threads = [servedThread([root, acceptedReply])];
   app.adopt(afterReply);
   assert.equal(last().text, "Second revision");
-  assert.equal(last().workflows.at(-1)?.message, "m1");
+  assert.equal(last().workflows.at(-1)?.message, replyId);
 
   const acceptedFirst = {
     ...firstEdit,
-    message: "m1",
-    base: "m1",
-    id: "em1",
+    id: firstEditId,
     seq: 3,
     author: "user",
     ts: "2026-09-22T10:01:06Z",
   };
   app.accept("e1", acceptedFirst);
-  const namedSecond = app.nameEvents(app.entry("e2").event);
-  assert.equal(namedSecond.message, "m1");
-  assert.equal(namedSecond.base, "em1");
+  assert.equal(app.entry("e2").event.message, replyId);
+  assert.equal(app.entry("e2").event.base, firstEditId);
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {
@@ -1481,7 +1484,7 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
     text: "Keep this",
     revision: 1,
   };
-  app.enqueue(comment, "now");
+  const { localId } = app.enqueue(comment, "now");
   assert.equal(app.peek().effective.phase, "offline");
   assert.equal(
     app.peek().effective.thread.collection.threads[0].root.text,
@@ -1489,7 +1492,7 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
   );
   assert.equal(app.peek().effective.thread.collection.phase, "offline");
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
-  const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
+  const accepted = { ...comment, id: localId, author: "user", ts: "now" };
   const read = state(2);
   read.events = [accepted];
   read.browser.views[1].thread.threads = [servedThread([accepted])];
@@ -1499,14 +1502,14 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
   app.accept("comment", accepted);
   assert.equal(app.peek().unresolved.length, 0);
   assert.equal(app.peek().effective.thread.collection.threads.length, 1);
-  assert.equal(app.peek().effective.thread.collection.threads[0].root.id, "e1");
+  assert.equal(app.peek().effective.thread.collection.threads[0].root.id, localId);
 });
 
 test("the reading that logs an accepted comment retires it in its own publication", () => {
   const app = setup();
   const comment = { kind: "comment", attempt: "note", text: "Note", revision: 1 };
-  app.enqueue(comment, "now");
-  const logged = { ...comment, id: "e1", seq: 1, author: "user", ts: "now" };
+  const { localId } = app.enqueue(comment, "now");
+  const logged = { ...comment, id: localId, seq: 1, author: "user", ts: "now" };
   app.accept("note", logged);
   const reading = state(2);
   reading.events = [logged];
@@ -1515,7 +1518,7 @@ test("the reading that logs an accepted comment retires it in its own publicatio
   assert.deepEqual(app.peek().unresolved, []);
   // The pass drawing that reading still reads the thread as the user's gesture, and
   // its proof moves nothing a paint reads.
-  assert.deepEqual(app.peek().effective.thread.gestured, ["e1"]);
+  assert.deepEqual(app.peek().effective.thread.gestured, [localId]);
   const adopted = app.peek();
   app.markDrawn([logged.attempt]);
   assert.equal(app.peek(), adopted);
@@ -1804,64 +1807,6 @@ test("the publisher carries the server's question reading, page questions before
   assert.equal(decision(app), "accept");
 });
 
-test("an unsettled report supplies desired widget state", () => {
-  const valueSpec = {
-    unit: "widget",
-    record: { kind: "value", attr: "choice" },
-  };
-  const source = {
-    ...descriptor,
-    declaration: {
-      attributes: {
-        properties: { choice: { type: "string" } },
-      },
-      verbs: { preview: { ...valueSpec, writer: "agent" } },
-    },
-  };
-  const app = setup([[source.id, source]]);
-  const accepted = state(2);
-  const report = {
-    kind: "report",
-    widget: source.id,
-    verb: "preview",
-    detail: { value: "reported" },
-    revision: 1,
-    id: "report-1",
-    seq: 1,
-  };
-  report.meaning = {
-    state: definition(source.tag, valueSpec),
-  };
-  accepted.events = [report];
-  accepted.browser.basis.through_seq = 1;
-  accepted.browser.views[1].basis.through_seq = 1;
-  accepted.browser.views[1].document.projection = {
-    entries: [
-      {
-        event: report,
-        coordinate: [source.id, source.id, "preview"],
-        spec: valueSpec,
-        scope: "page",
-        value: "reported",
-        invalidated: [],
-        rank: null,
-        in_force: false,
-      },
-    ],
-    desired: [report.id],
-  };
-
-  app.adopt(accepted);
-  assert.equal(
-    app.peek().effective.widgets.get(source.id).state.preview.action,
-    "preview",
-  );
-  assert.equal(
-    app.peek().effective.widgets.get(source.id).state.preview.value,
-    "reported",
-  );
-});
-
 test("a reaction root is not a spoken turn awaiting the user", () => {
   const app = setup();
   const root = {
@@ -1887,7 +1832,6 @@ test("a revision preserves pending delivery while replacing incompatible specula
   document.revision = 2;
   const revisedSpec = {
     ...spec,
-    writer: "user",
     record: { kind: "value", attr: "status" },
   };
   const declaration = {
@@ -1928,16 +1872,21 @@ test("a gesture taken back leaves Questions where its task came to need the user
     "now",
   );
   app.enqueue({ kind: "undo", undoes: localId, attempt: "undo" }, "now");
-  // The reading that logs the comment, before the log has its undo.
-  const reading = servedReading("work lists on both sides");
+  // The reading that logs the comment under its attempt-derived id, before the log has its undo.
+  const reading = JSON.parse(
+    JSON.stringify(servedReading("work lists on both sides")).replaceAll(
+      '"e8"',
+      JSON.stringify(localId),
+    ),
+  );
   const { work_lists } = reading.browser.views["1"];
-  assert.ok(work_lists.questions.some(({ id }) => id === "e8"));
-  reading.events.find(({ id }) => id === "e8").attempt = "late";
+  assert.ok(work_lists.questions.some(({ id }) => id === localId));
+  reading.events.find(({ id }) => id === localId).attempt = "late";
   assert.equal(app.adopt(reading), true);
   const { questions } = app.peek().effective.work_lists;
   assert.deepEqual(
     questions.map(({ id }) => id),
-    work_lists.questions.map(({ id }) => id).filter((id) => id !== "e8"),
+    work_lists.questions.map(({ id }) => id).filter((id) => id !== localId),
   );
 });
 
@@ -1953,7 +1902,6 @@ test("a pending undo keeps withdrawing its target once the log admits it under a
   // definition this tab recorded no longer equals the shown one.
   const broadened = {
     ...spec,
-    writer: "user",
     detail: {
       ...spec.detail,
       properties: { outcome: { enum: ["accept", "reject", "defer"] } },
@@ -1972,38 +1920,12 @@ test("a pending undo keeps withdrawing its target once the log admits it under a
     declaration: document.registry["lf-choice"],
     document: { kind: "page", revision: 2 },
   });
-  const reading = state(2, [{ ...action("decided"), id: "e1", seq: 1 }]);
+  const reading = state(2, [{ ...action("decided"), id: pending.localId, seq: 1 }]);
   reading.active.revision = 2;
   reading.browser.views[2] = reading.browser.views[1];
   reading.browser.views[2].basis.revision = 2;
   assert.equal(app.adopt(reading, document), true);
   assert.equal(decision(app), null);
-});
-
-test("a revision changing a verb's writer retains delivery without drawing the old user gesture", () => {
-  const app = setup();
-  app.enqueue(action("old-user"), "now");
-  assert.equal(decision(app), "accept");
-  const document = structuredClone(app.peek().document);
-  document.revision = 2;
-  const agentSpec = { ...spec, writer: "agent" };
-  const declaration = {
-    verbs: { decide: agentSpec },
-  };
-  document.registry = stamped({ ...document.registry, "lf-choice": declaration });
-  document.descriptors.set("choice", {
-    ...descriptor,
-    declaration,
-    document: { kind: "page", revision: 2 },
-  });
-  document.authored.get("choice").specs.set("decide", agentSpec);
-  const reading = state(2);
-  reading.active.revision = 2;
-  reading.browser.views[2] = reading.browser.views[1];
-  reading.browser.views[2].basis.revision = 2;
-  assert.equal(app.adopt(reading, document), true);
-  assert.equal(decision(app), null);
-  assert.equal(app.peek().unresolved.length, 1);
 });
 
 // The question of a widget that declares `decide` answers it, on a page holding `events`,
@@ -2126,7 +2048,6 @@ test("a refused press returns its question to the user", () => {
 test("empty completed answer and wrapper changes preserve question identity", () => {
   const choose = {
     unit: "widget",
-    writer: "user",
     record: { kind: "attribute", attr: "selected" },
   };
   const declared = {
@@ -2174,7 +2095,7 @@ test("a pending undo of an empty answer asks again, and its refusal restores the
     [{ kind: "attribute", attr: "selected" }, []],
     [{ kind: "body" }, ""],
   ]) {
-    const choose = { unit: "widget", writer: "user", record };
+    const choose = { unit: "widget", record };
     const declared = {
       ...descriptor,
       declaration: { verbs: { choose }, question: "choose" },

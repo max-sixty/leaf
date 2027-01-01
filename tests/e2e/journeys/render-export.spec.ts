@@ -161,11 +161,7 @@ test("authored video and audio play, seek, and export offline", async ({
   expect(audioSrc?.startsWith("blob:")).toBe(true);
 });
 
-for (const stem of [
-  "notification-playground",
-  "release-query",
-  "code-comparison",
-] as const) {
+for (const stem of ["course-page", "release-query", "code-comparison"] as const) {
   test(`playground examples keep their offline interaction mode (${stem})`, async ({
     browser,
     isolatedSession: session,
@@ -176,9 +172,9 @@ for (const stem of [
     const playground = live.locator("lf-playground");
 
     let submit;
-    if (stem === "notification-playground") {
-      await playground.getByRole("button", { name: "Needs attention" }).click();
-      submit = playground.getByRole("button", { name: "Create notification" });
+    if (stem === "course-page") {
+      await playground.getByRole("button", { name: "Handbill" }).click();
+      submit = playground.getByRole("button", { name: "Use this design" });
     } else if (stem === "release-query") {
       await live.locator('.query-row[data-filter-id="filter-2"] input').fill("80");
       submit = playground.getByRole("button", { name: "Build query" });
@@ -221,13 +217,14 @@ for (const stem of [
       "true",
     );
 
-    if (stem === "notification-playground") {
-      const pressure = offline.getByRole("slider", {
-        name: "Concurrent release events",
-      });
-      await pressure.press("Home");
-      await pressure.press("ArrowRight");
-      await expect(offline.locator(".notification-demo-card-banner")).toHaveCount(2);
+    if (stem === "course-page") {
+      // The page's own script prints the picture again in the chosen inks.
+      const picture = offline.locator("#lemons");
+      const printed = () =>
+        picture.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+      const before = await printed();
+      await offline.locator("#inks-cobalt").click();
+      await expect.poll(printed).not.toBe(before);
     } else if (stem === "release-query") {
       await offline.getByRole("button", { name: "Add filter" }).click();
       await expect(offline.locator(".query-row")).toHaveCount(3);

@@ -74,7 +74,7 @@ import {
   renderedParent,
   renderedUnder,
 } from "../shared/shadow-tree.js";
-import { userScrolls } from "../lib/scroll-range.js";
+import { userScrolls } from "../shared/scroll-range.js";
 import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";

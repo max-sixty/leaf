@@ -45,11 +45,7 @@ import { objectRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
 import { counted, signedCount } from "/runtime/lib/text-format.js";
-import type {
-  DataCalldiff,
-  DataCalldiffNode,
-  DataUnifiedDiff,
-} from "../../../browser/types/contract.js";
+import type { DataCalldiff, DataCalldiffNode, DataUnifiedDiff } from "../registry.js";
 
 import { diffLocationKey } from "./diff-coordinates.js";
 import { patchHolds } from "./lf-diff.js";

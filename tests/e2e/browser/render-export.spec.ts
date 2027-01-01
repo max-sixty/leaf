@@ -132,14 +132,14 @@ test("interactive export with a question reaches application presentation", asyn
   isolatedSession: session,
   serve,
 }) => {
-  const served = await serve.authored("notification-playground");
+  const served = await serve.authored("course-page");
   const page = await browser.newPage();
   await openExport(page, session, served.pageDir, "ask.html", { missingBrowser: true });
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
     "content",
     "width=device-width, initial-scale=1, viewport-fit=cover",
   );
-  await expect(page).toHaveTitle("Stress-test a deployment notification");
+  await expect(page).toHaveTitle("Course page design");
   await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 

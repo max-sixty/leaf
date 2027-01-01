@@ -41,9 +41,9 @@ import type * as Checks from "/runtime/check-api.js";
   // still on the wire; `pending` alone returns before the server has it. And the page
   // adopts the server's reading of a gesture after its attempt leaves `pending`, once
   // the frame painting the gesture has drawn (host/state-application.ts), so a read
-  // straight after delivery alone finds the tab's own copy: a pending thread id, an Undo
-  // not yet offered. A test that holds requests on a route must release every one, that
-  // report included.
+  // straight after delivery alone finds the tab's own copy: an Undo not yet offered, or
+  // server-owned fields not yet adopted. A test that holds requests on a route must
+  // release every one, that report included.
   const answered = acked === sends && !pending.length;
   return {
     // The paint itself, null where there is none yet, which a wait watches for a change.

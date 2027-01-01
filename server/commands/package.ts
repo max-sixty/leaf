@@ -11,10 +11,12 @@ import {
   cmdPackageInstall,
   cmdPackageList,
   cmdPackageRun,
+  cmdPackageTypes,
   PackageCheckResultSchema,
   PackageInitResultSchema,
   PackageInstallResultSchema,
   PackageListResultSchema,
+  PackageTypesResultSchema,
 } from "../pages/packages";
 import { passthroughArgs, printsItself } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
@@ -77,10 +79,11 @@ const packageCheckCommand = resultCommand(
   { exitCode: (report) => report.status },
 ).pipe(
   Command.withDescription(
-    "Check a package on the layer a page would compose it into. " +
-      "Prints what `leaf page check` prints and exits 1 on an error. With --render, " +
-      "a finding is a warning for the widgets' author unless a widget fails, as where a " +
-      "press throws, and `browser.screenshots` names the screenshots saved of each widget.",
+    "Check a package on the layer a page would compose it into, and the types of its " +
+      "TypeScript widgets. Prints what `leaf page check` prints and exits 1 on an error. " +
+      "What --render adds is a warning for the widgets' author unless a widget fails, as " +
+      "where a press throws, and `browser.screenshots` names the screenshots saved of each " +
+      "widget.",
   ),
   Command.withShortDescription("Check a package as one unit."),
 );
@@ -135,6 +138,33 @@ const packageRunCommand = Command.make(
   Command.withShortDescription("Run one of a package's scripts."),
 );
 
+const packageTypesCommand = resultCommand(
+  "types",
+  {
+    packagePath: Argument.String("package").pipe(
+      Argument.withDescription("Package directory to generate registry.d.ts for."),
+    ),
+    suppliers: Flag.String("with").pipe(
+      Flag.withMetavar("PACKAGE"),
+      Flag.atLeast(0),
+      Flag.withDescription(
+        "copy the type of each data contract that this package's widgets use and PACKAGE " +
+          "declares; a name from `leaf package list`, or a path written ./dir or ~/dir; " +
+          "repeat for more. A copy stays as it is until PACKAGE is named again",
+      ),
+    ),
+  },
+  PackageTypesResultSchema,
+  ({ packagePath, suppliers }) =>
+    cmdPackageTypes(packagePath, suppliers).pipe(Effect.provide(FileLock.layer)),
+).pipe(
+  Command.withDescription(
+    "Generate registry.d.ts from a package's registry.json declarations so its TypeScript " +
+      "widgets type-check state, RecordAction, and data contracts.",
+  ),
+  Command.withShortDescription("Generate TypeScript contracts from registry.json."),
+);
+
 export const packageCommand = Command.make("package").pipe(
   Command.withDescription("Create, check, install, and run packages."),
   Command.withSubcommands([
@@ -143,5 +173,6 @@ export const packageCommand = Command.make("package").pipe(
     packageInstallCommand,
     packageListCommand,
     packageRunCommand,
+    packageTypesCommand,
   ]),
 );

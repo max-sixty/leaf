@@ -64,7 +64,7 @@ export default {
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "build/**/*.test.ts",
-    "build/entries/**/*.mjs",
+    "build/entries/**/*.{mjs,ts}",
     ".github/scripts/*.mjs",
     "dev/**/*.{js,mjs,cjs}",
     "evals/**/*.{js,cjs}",
@@ -84,7 +84,7 @@ export default {
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**", "!browser/types/public/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
-  ignore: ["browser/types/{contract,kernel}.ts"],
+  ignore: ["browser/types/{contract,kernel}.ts", "{browser,packages/*}/registry.d.ts"],
   paths: {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),

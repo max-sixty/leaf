@@ -55,7 +55,7 @@ import {
 } from "../comment-placement.js";
 import { pageMoved, roomChanged } from "../../page-geometry.js";
 import { pointBand } from "../../../readings/anchor-line.js";
-import { setAttrIfChanged, roomPx } from "../../../lib/dom-diff.js";
+import { setAttrIfChanged, roomPx } from "../../../shared/dom-diff.js";
 import { pageScroller } from "../../../dom/scrolling.js";
 import {
   scrollToElement,

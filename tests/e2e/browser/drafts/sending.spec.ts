@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
+import { deriveEventId } from "../../../../browser/runtime/shared/event-id.ts";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
@@ -415,11 +416,7 @@ test("a reply under a refused parent comes back with it (sent, edited)", async (
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const seenPayloads: string[] = [];
-  const held = await holdMatching(page, (req) => {
-    seenPayloads.push(req.postData() ?? "");
-    return true;
-  });
+  const held = await holdMatching(page, () => true);
   await openPage(page, served.url);
   const parent = "The parent the server will refuse.";
   await writeField(await pageComment(page), parent);
@@ -427,9 +424,10 @@ test("a reply under a refused parent comes back with it (sent, edited)", async (
   const parentRoute = await held.next();
 
   const attempt = (parentRoute.request().postDataJSON() as { attempt: string }).attempt;
-  const card = panelThread(page, `pending:${attempt}`);
+  const threadId = deriveEventId(attempt);
+  const card = panelThread(page, threadId);
   await expect(card).toBeVisible();
-  expect(await threadReading.call("threadRow", page, attempt)).not.toBeNull();
+  expect(await threadReading.call("threadRow", page, threadId)).not.toBeNull();
   const reply = "A reply written while the parent was in flight.";
   await writeField(page.locator(PANEL_REPLY), reply);
   await page.locator(FIELD_SEND).click();
@@ -443,9 +441,8 @@ test("a reply under a refused parent comes back with it (sent, edited)", async (
       "Reply kept — it comes back once its comment is saved",
   );
   await expect(card).toHaveCount(0);
-  expect(await threadReading.call("threadRow", page, attempt)).toBeNull();
-  expect(seenPayloads.filter((body) => body.includes("pending:"))).toEqual([]);
-  expect(await storedDraftText(page, `reply:${attempt}`)).toBeNull();
+  expect(await threadReading.call("threadRow", page, threadId)).toBeNull();
+  expect(await storedDraftText(page, `reply:${threadId}`)).toBeNull();
   expect((await storedDraft(page, "general"))?.held).toBe(reply);
 
   const cover = page.locator(".lf-fp-field .lf-compose-error");

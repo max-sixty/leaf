@@ -1,4 +1,4 @@
-/* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
+/* An Effect UI component on the single-tree Seat and widget runtime (runtime/leaf.js,
    runtime/host/widget-host.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `Leaf`,
    `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
@@ -151,7 +151,7 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
   registrySnapshot[tag] = decl;
   if (decl.verbs) {
     registrySnapshot.$states[tag] = Object.fromEntries(
-      Object.keys(decl.verbs).map((verb) => [verb, { writer: "user", definition: {} }]),
+      Object.keys(decl.verbs).map((verb) => [verb, {}]),
     );
   }
   adoptRegistry(snapshotRegistry());
@@ -188,7 +188,6 @@ function pushWidgetState(updates, questions = []) {
   const events = stateEntries.map((entry) => entry.event);
   const latestByWidget = new Map();
   for (const entry of stateEntries) latestByWidget.set(entry.widget, entry.event.id);
-  const desired = [...latestByWidget.values()];
   applicationState.adopt(
     servedState({
       taken: ++stateTaken,
@@ -212,7 +211,6 @@ function pushWidgetState(updates, questions = []) {
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
-                desired,
               },
             },
           },
@@ -313,7 +311,7 @@ function outputParts(/** @type {HTMLElement} */ el) {
 test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
-      verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
+      verbs: { decide: DECIDE_SPEC },
       visual: { prefixes: ["output:"] },
     },
   });
@@ -347,7 +345,7 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
 // equal one back before anything draws, so Effect UI draws the widget nothing new.
 test("a widget whose reading comes back to what it shows before it draws owes the page nothing", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+    decl: { verbs: { decide: DECIDE_SPEC } },
   });
   const id = `verdict-${tags}`;
   pushWidgetState({ [id]: "hold" });
@@ -494,7 +492,7 @@ const Held = Html.component({
 test("Leaf publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
-      verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
+      verbs: { decide: DECIDE_SPEC },
       outputs: {
         decision: { contract: "decision/v1" },
         count: { contract: "count/v1" },
@@ -537,7 +535,7 @@ test("Leaf deduplicates equal outputs across redraws, preserves object identity,
   const big = "x".repeat(20_000);
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
-      verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
+      verbs: { decide: DECIDE_SPEC },
       outputs: {
         decision: { contract: "decision/v1" },
         count: { contract: "count/v1" },
@@ -656,7 +654,7 @@ test("a producer a decision took off the page publishes nothing until the decisi
         root.children(h.div.children(renderSource(h, h.props.children ?? []))),
       ),
   });
-  const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
+  const decides = { verbs: { decide: DECIDE_SPEC } };
   const outputs = { decision: { contract: "decision/v1" } };
   const holder = registerWidget("lf-suggestion", Holder, {
     decl: { ...decides, outputs },
@@ -852,7 +850,7 @@ test("a widget whose module fails to load stays failed, reported once, and leave
   const tag = registerWidget(
     `lf-effect-${++tags}`,
     'throw new Error("module failed to load");',
-    { decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } } },
+    { decl: { verbs: { decide: DECIDE_SPEC } } },
   );
   const id = `unloadable-${tags}`;
   const errors = [];
@@ -4959,7 +4957,7 @@ test("the render check's replay draws every widget's state again and waits for w
       ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, Slow, {
-    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+    decl: { verbs: { decide: DECIDE_SPEC } },
   });
   const id = `replayed-${tags}`;
   pushWidgetState({ [id]: "ship" });
@@ -5038,7 +5036,7 @@ for (const count of [1, 60])
         ),
     });
     const tag = registerWidget(`lf-effect-${++tags}`, Late, {
-      decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+      decl: { verbs: { decide: DECIDE_SPEC } },
     });
     const ids = Array.from({ length: count }, (_, at) => `late-${tags}-${at}`);
     pushWidgetState(Object.fromEntries(ids.map((id) => [id, "ship"])));
@@ -5794,14 +5792,13 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
       verbs: {
         choose: {
           unit: "widget",
-          writer: "user",
           record: { kind: "value", attr: "choice" },
         },
       },
     },
   });
   const otherTag = registerWidget(`lf-sibling-${++tags}`, Verdict, {
-    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+    decl: { verbs: { decide: DECIDE_SPEC } },
   });
 
   /** @type {Array<{ event: any, answer: Promise<any>, resolve: (v: any) => void }>} */
@@ -5899,7 +5896,6 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
                 document: {
                   projection: {
                     entries,
-                    desired: entries.map(({ event }) => event.id),
                   },
                 },
               },
@@ -5953,9 +5949,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     local.id = localId;
 
     // 4. Undo draws in its own task, sends once, and a refusal restores "chosen".
-    const [target] = readWidget(local).actions.choose.undo.map((c) =>
-      "attempt" in c ? (c.attempt ?? c.id) : c.id,
-    );
+    const [target] = readWidget(local).actions.choose.undo.map((c) => c.id);
     const beforeUndos = sent.length;
     const firstUndo = dispatchWidget(local, { kind: "undo", target });
     const secondUndo = dispatchWidget(local, { kind: "undo", target });
@@ -6017,7 +6011,7 @@ test("a light widget owns its PendingTaskEvent region, gives up work on leave, a
     },
   });
   const tag = registerWidget(`lf-life-${++tags}`, Tracked, {
-    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+    decl: { verbs: { decide: DECIDE_SPEC } },
   });
   const id = `life-${tags}`;
   const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
@@ -6094,7 +6088,6 @@ test("a light widget owns its PendingTaskEvent region, gives up work on leave, a
                         in_force: true,
                       },
                     ],
-                    desired: [ev.id],
                   },
                 },
               },

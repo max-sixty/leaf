@@ -56,7 +56,6 @@ const runtimePrimitives = [
   "dom/arrivals.js",
   "dom/layer-stack.js",
   "state/root-state.js",
-  "state/thread/identity.js",
   "base/ui-marks.js",
 ];
 
@@ -414,6 +413,17 @@ const statelessSpecifier =
   "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./(?:lib|shared))/[^/\\\\%]+$)";
 const STATELESS_MESSAGE =
   "Modules in lib/ and shared/ import only /vendor/ bundles and modules of the two (browser/runtime/AGENTS.md, “The public library”): code that needs a runtime owner does not belong in either directory.";
+const statelessImportSyntax = [
+  ...ownerRuntimeSyntax,
+  {
+    selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+    message: STATELESS_MESSAGE,
+  },
+  {
+    selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+    message: STATELESS_MESSAGE,
+  },
+];
 
 const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -1653,6 +1663,7 @@ export default [
             ...inPageEntries,
             "dom/control-selectors.js",
             "dom/element-axes.js",
+            "shared/rect.js",
             "shared/shadow-tree.js",
           ]),
         ),
@@ -1867,34 +1878,35 @@ export default [
     };
   }),
   {
-    // The public library (`lib/`) and internal pure helpers (`shared/`) hold none of the
-    // page's state and reach no runtime owner (browser/runtime/AGENTS.md, "The public
-    // library"), so a module in either names only a /vendor/ bundle or a module in the
-    // two, whether imported statically or lazily. That keeps out the runtime, and with
-    // it the kernel registry, which is not in the graph the import graph's check reads.
-    // A module holds one concern, so none gathers the others' exports. Type-only imports
-    // erase at compile time and load nothing in the browser.
+    // Public library (`browser/runtime/AGENTS.md`, "The public library").
+    files: ["browser/runtime/lib/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...statelessImportSyntax,
+        {
+          selector:
+            "ExportAllDeclaration, ExportNamedDeclaration[source]:not([source.value=/^\\.\\.\\/shared\\/[^\\/\\\\%]+\\.js$/])",
+          message:
+            "Modules in lib/ re-export only named symbols from `../shared/*.js`.",
+        },
+      ],
+    },
+  },
+  {
+    // Internal pure helpers (`browser/runtime/AGENTS.md`, "The public library").
     files: [
-      "browser/runtime/lib/**/*.ts",
       "browser/runtime/shared/**/*.ts",
       "browser/runtime/shared/syntax-languages.js",
     ],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...ownerRuntimeSyntax,
-        {
-          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
-          message: STATELESS_MESSAGE,
-        },
-        {
-          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
-          message: STATELESS_MESSAGE,
-        },
+        ...statelessImportSyntax,
         {
           selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
           message:
-            "Modules in lib/ and shared/ re-export nothing: each importer names the module that holds what it needs.",
+            "Modules in shared/ re-export nothing: each importer names the module that holds what it needs.",
         },
       ],
     },
@@ -1916,7 +1928,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:event-id|question|thread-readings))\\.js$|\\.\\.\\/kernel-facts\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {
@@ -1950,9 +1962,24 @@ export default [
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
     // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
+    //
+    // Bundled packages also keep the external package typing boundary: no bare `effect`
+    // imports (which packages without `node_modules` cannot resolve) and no relative
+    // imports reaching `browser/` (use `/runtime/leaf.js`, `/runtime/lib/*.js`,
+    // `/vendor/effect-ui.js`, or generated `../registry.js`).
     files: ["packages/*/**/*.ts"],
     ignores: ["packages/*/scripts/**/*.ts"],
     rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...publicRuntimeSyntax,
+        {
+          selector:
+            ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression, TSImportType)[source.value=/^effect(?:$|\\x2F)|^\\.{1,2}\\x2F(?:.*\\x2F)?browser\\x2F/]",
+          message:
+            "Packages use only the public interface (/runtime/leaf.js, /runtime/lib/*.js, /vendor/effect-ui.js) or generated ../registry.js.",
+        },
+      ],
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",
       "architecture/native-layers": "off",

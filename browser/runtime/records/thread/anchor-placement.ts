@@ -102,15 +102,15 @@ import { rangeOf, segmentBounds } from "../../readings/passage-geometry.js";
 import { afterScript } from "../../base/rendering.js";
 import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/anchor-line.js";
-import { threadKey, threadNames } from "../../state/thread/model.js";
+import { threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
-import { threadList, threadNamed, threadStateAtom } from "./state.js";
+import { threadList } from "./state.js";
 import { draftAnchor, draftsAtom } from "../drafts.js";
 import { alike, sameFields } from "../../base/snapshot.js";
 import { syncScheduler } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys, type AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { LAYOUT } from "../../lib/widget-events.js";
+import { LAYOUT } from "../../shared/widget-events.js";
 
 import type { CompleteUnion } from "../../../types/contract.js";
 import type { Anchor } from "../../../types/domain.js";
@@ -304,9 +304,13 @@ function createAnchorPlacement(
       const target = targetElement(placement) ?? placement.place;
       placed.set(thread.id, placement);
       if (!thread.resolved && !thread.anchor.part && target)
-        pointable.push({ key: threadKey(thread), target, placement });
+        pointable.push({ key: thread.id, target, placement });
     }
-    const pointed = placePoints(pointable, new Set(all.map(threadKey)), pass);
+    const pointed = placePoints(
+      pointable,
+      new Set(all.map((thread) => thread.id)),
+      pass,
+    );
     for (const { placement, key } of pointable) {
       const point = pointed.get(key);
       if (point)
@@ -389,11 +393,7 @@ function createAnchorPlacement(
     // placement has yet to read too, which it then hears placed.
     placedAt(get: AtomRead, id: string | null | undefined) {
       if (id == null) return undefined;
-      // A thread the log has answered since the last read stands where it stood under
-      // its pending name until placement reads it again, found by its key, which the
-      // answer doesn't change.
-      const answered = names.has(id) ? null : threadNamed(id, get(threadStateAtom));
-      const key = names.get(id)?.id ?? (answered && names.get(answered.key)?.id) ?? id;
+      const key = names.get(id)?.id ?? id;
       followKeys(get, [placedKey(key)]);
       return placed.get(key);
     },

@@ -45,7 +45,7 @@ import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
 import { clamp } from "../lib/rect.js";
-import { fromEnd, scrollLimit } from "../lib/scroll-range.js";
+import { fromEnd, scrollLimit } from "../shared/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -217,9 +217,15 @@ export function aimScroll(box: Element, event: Event) {
   if (scrollKeyLast) keyScrolled.add(box);
   else keyScrolled.delete(box);
   const was = readerScrolls(box) ? asked.get(box) : undefined;
+  // A key owes the box a move unless the box stands at the edge it heads for.
+  const up =
+    event instanceof KeyboardEvent &&
+    (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey));
+  const room = up ? box.scrollTop > SCROLL_SLACK : !atScrollEnd(box);
   const { top } = startReaderScroll(
     box,
     event instanceof WheelEvent ? event : undefined,
+    event instanceof KeyboardEvent && room ? event : undefined,
   );
   // A wheel heads down or up where it moves along that axis (arrivals.js, `wheelAxis`),
   // as a trackpad's scroll down does though it drifts across a little. The keeper's write
@@ -228,10 +234,7 @@ export function aimScroll(box: Element, event: Event) {
   let heads: ReaderScroll["heads"] = "across";
   if (event instanceof WheelEvent) {
     if (wheelAxis(event) === "top") heads = event.deltaY > 0 ? "down" : "up";
-  } else if (event instanceof KeyboardEvent) {
-    const shifted = event.key === " " && event.shiftKey;
-    heads = UP_KEYS.has(event.key) || shifted ? "up" : "down";
-  }
+  } else if (event instanceof KeyboardEvent) heads = up ? "up" : "down";
   if (was && HEADINGS.indexOf(was.heads) >= HEADINGS.indexOf(heads)) return;
   const fromEnd = scrollLimit(box) - top;
   const leaf = starts.get(box) ?? 0;
@@ -265,7 +268,7 @@ export function placeKept(...boxes: Element[]) {
 watchScrollEnds((box) => {
   if (box.getRootNode() !== document) return;
   const leafStarted = started.delete(box);
-  const travelled = leafStarted || (scrollSteps.get(box) ?? 0) > 1;
+  const traveled = leafStarted || (scrollSteps.get(box) ?? 0) > 1;
   scrollSteps.delete(box);
   if (skipped(box)) return;
   const top = box.scrollTop;
@@ -276,9 +279,9 @@ watchScrollEnds((box) => {
     from !== undefined &&
     ((top < from && top >= scrollLimit(box) - 1) || widths.get(box) !== width);
   widths.set(box, width);
-  if ((travelled || (from !== top && !laidOut)) && kept.get(box) !== top) {
+  if ((traveled || (from !== top && !laidOut)) && kept.get(box) !== top) {
     chooseScroll(box);
-    if (travelled && !leafStarted) steered.set(choices);
+    if (traveled && !leafStarted) steered.set(choices);
   }
   ended.set(box, top);
   kept.delete(box);
@@ -513,7 +516,7 @@ export type EndKeeper = {
 // stood at flattened the rubber band of every flick into it. Content the reader opens in
 // the box is no news at its end: a reading that finds content shown since the last one
 // (it lost its `hidden`, or a disclosure opened) after the reader pressed a disclosure
-// in the box (a `<summary>`, or a button with `aria-expanded`), or travelled into hidden content there (`beforematch`, which
+// in the box (a `<summary>`, or a button with `aria-expanded`), or traveled into hidden content there (`beforematch`, which
 // Leaf's travel and the browser's find fire), leaves the reader where they stand. A
 // summary's fold opens so in a card's transcript, and following its growth carried the
 // reader past the press or the message they had gone to. Content shown otherwise, as

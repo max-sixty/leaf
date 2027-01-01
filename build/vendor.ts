@@ -394,7 +394,7 @@ const bundles = {
   //   edits read a pointer past an edge as on it. Removed by Effect doing so (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
-    entryPoints: [input("entries/effect-ui/entry.mjs")],
+    entryPoints: [input("entries/effect-ui/entry.ts")],
     conditions: ["production"],
     adapt: [
       {
@@ -801,7 +801,7 @@ const bundles = {
   }),
 
   // Temml typesets the LaTeX in a page's `<code class="language-math">` as MathML the
-  // browser draws itself (`runtime/lib/formulas.js`). Its sheet travels in the module as
+  // browser draws itself (`runtime/shared/formulas.js`). Its sheet travels in the module as
   // text, as PhotoSwipe's does, so only a page that shows a formula loads it, and the
   // font that sheet names for primes and script capitals travels inside the sheet, so
   // an export needs no file beside the module. The font is one made from KaTeX's, as its

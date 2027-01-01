@@ -27,8 +27,8 @@ import {
   Stream,
   UiAtom,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
-import type { View } from "effect/ui";
 import {
   backgroundFlash,
   comparisonChanges,

@@ -23,6 +23,7 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { Delivery, sendingLayer } = await import("/runtime/host/delivery.js");
+const { deriveEventId } = await import("/runtime/shared/event-id.js");
 const { Sending } = await import("/runtime/records/app-services.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
@@ -179,7 +180,6 @@ const okResponse = (body, events = []) => {
               document: {
                 projection: {
                   entries,
-                  desired: entries.map(({ event: e }) => e.id),
                 },
               },
             },
@@ -488,7 +488,7 @@ effectTest(
             views: {
               1: {
                 undo: [],
-                document: { projection: { entries: [], desired: [] } },
+                document: { projection: { entries: [] } },
               },
             },
           },
@@ -627,7 +627,8 @@ effectTest(
           },
         });
 
-      // 1. Queued second edit rewrites its `base` to the admitted first edit's id.
+      // 1. Queued second edit names the first edit by its attempt-derived id, matching
+      //    the admitted first edit's id without any client-side rewrite.
       const posted = [];
       const gate = Promise.withResolvers();
       const { delivery } = mountFixture(t, async (_url, init) => {
@@ -635,8 +636,8 @@ effectTest(
         posted.push(body);
         if (posted.length === 1) await gate.promise;
         const ev = {
-          id: `ed-${++seq}`,
-          seq,
+          id: deriveEventId(body.attempt),
+          seq: ++seq,
           revision: 1,
           ts: "2026-12-01T00:00:01Z",
           ...body,
@@ -661,7 +662,7 @@ effectTest(
         kind: "edit",
         message: "e-root",
         text: "Second rewrite.",
-        base: `pending:${first.event.attempt}`,
+        base: deriveEventId(first.event.attempt),
         revision: 1,
       });
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
@@ -697,14 +698,14 @@ effectTest(
         kind: "edit",
         message: "e-root",
         text: "Second.",
-        base: `pending:${e1.event.attempt}`,
+        base: deriveEventId(e1.event.attempt),
         revision: 1,
       });
       const e3 = d2.enqueue({
         kind: "edit",
         message: "e-root",
         text: "Third.",
-        base: `pending:${e2.event.attempt}`,
+        base: deriveEventId(e2.event.attempt),
         revision: 1,
       });
       const f2 = yield* Effect.forkChild(d2.drainEffect);
@@ -952,7 +953,6 @@ const threadStateAt = (events = [], entries = [], answered = false) => {
           document: {
             projection: {
               entries,
-              desired: entries.filter((e) => e.in_force).map(({ event }) => event.id),
             },
           },
         },

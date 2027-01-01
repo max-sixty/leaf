@@ -95,7 +95,7 @@ const boardHtml = (
   );
 };
 
-const ANSWER_REF_RE = /^([0-9a-f]{8}):([0-9a-f]{8}):(.+)$/;
+const ANSWER_REF_RE = /^([0-9a-f]{8}|[0-9a-f]{16}):([0-9a-f]{8}):(.+)$/;
 const idsOf = (xs: ReadonlyArray<Rec>) => xs.map((x) => x["id"]);
 const threadMsgs = (t: Rec) => t["messages"] as ReadonlyArray<Rec>;
 const threadActs = (t: Rec) => t["actions"] as ReadonlyArray<Rec>;
@@ -963,59 +963,18 @@ describe("delivery contracts — attention & eligibility rules", () => {
     ),
   );
 
-  it.live("keeps widget actions, withdrawals, reports, and errors deliverable", () =>
+  it.live("keeps widget actions, withdrawals, and errors deliverable", () =>
     withPage({ stamp: false }, (p) =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        yield* fs.makeDirectory(pathService.join(p.pageDir, "page", "widgets"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(p.pageDir, "page", "widgets", "lf-test-task.js"),
-          "export function upgrade() {}\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(p.pageDir, "page", "registry.json"),
-          JSON.stringify({
-            "lf-test-task": {
-              description: "Task widget.",
-              attributes: {
-                properties: {
-                  id: { type: "string" },
-                  status: { type: "string" },
-                },
-                required: ["id"],
-              },
-              verbs: {
-                status: {
-                  unit: "widget",
-                  writer: "agent",
-                  record: { kind: "value", attr: "status" },
-                },
-              },
-              example: '<lf-test-task id="task">Check</lf-test-task>',
-            },
-          }),
-        );
         yield* p.writeHtml(
           PAGE.replace(
             "</section>",
-            '<lf-options id="permit"><lf-option id="publish">Publish</lf-option><lf-option id="hold">Hold</lf-option></lf-options>' +
-              '<lf-test-task id="task">Check</lf-test-task></section>',
+            '<lf-options id="permit"><lf-option id="publish">Publish</lf-option><lf-option id="hold">Hold</lf-option></lf-options></section>',
           ),
         );
         yield* p.stamp("rev1");
         const done = yield* p.act("permit", "choose", { value: ["publish"] });
         const undone = yield* p.undo(done.id);
-        const report = yield* p.post({
-          kind: "report",
-          author: "agent",
-          revision: 1,
-          widget: "task",
-          verb: "status",
-          detail: { value: "done" },
-        });
         const error = yield* p.post({
           kind: "error",
           author: "page",
@@ -1023,10 +982,10 @@ describe("delivery contracts — attention & eligibility rules", () => {
           text: "The task view failed.",
         });
         const pending = unacknowledged(yield* readEvents(p.pageDir), 0);
-        assert.isTrue([done, undone, report, error].every((e) => e.attention));
+        assert.isTrue([done, undone, error].every((e) => e.attention));
         assert.deepStrictEqual(
           pending.map((e) => e.id),
-          [undone.id, report.id, error.id],
+          [undone.id, error.id],
         );
         assert.strictEqual(pending.filter((e) => e.author === "user").length, 1);
       }),

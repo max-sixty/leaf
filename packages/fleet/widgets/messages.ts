@@ -124,7 +124,7 @@ const chatThreadsAtom = Atom.make((get): Reading => {
               ),
             ];
         return {
-          key: thread.key,
+          key: thread.id,
           name: inlineText(nameOf(get, thread)),
           settled: settled !== null,
           resolved: Boolean(resolved),

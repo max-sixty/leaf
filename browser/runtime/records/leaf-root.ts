@@ -32,7 +32,7 @@ import { stillAsks } from "../shared/question.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
-import { dataBody } from "../lib/data-body.js";
+import { dataBody } from "../shared/data-body.js";
 import { scriptKind } from "../shared/script-kind.js";
 import { composedParentNode } from "../shared/shadow-tree.js";
 import { markdownSource } from "./page-markdown.js";
@@ -168,11 +168,19 @@ export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   await whenApplicationPresented();
   if (scripts.length) {
     const releaseHold = holdRendering();
+    // A document's `load` waits for its frames, and a frame whose document is open never
+    // finishes, so a `load` still to come can't land among the scripts, as Firefox's does
+    // while an `import()` started before it is fetching. A document without an origin,
+    // such as a sample's or an exported file's, can't open its frame's.
+    const frame = window.origin === "null" ? null : document.createElement("iframe");
+    if (frame) document.head.append(frame);
+    frame?.contentDocument?.open();
     try {
       for (const [at, spec] of scripts.entries()) await runOneScript(spec, at + 1);
       document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
       if (document.readyState === "complete") window.dispatchEvent(new Event("load"));
     } finally {
+      frame?.remove();
       releaseHold("settle");
     }
   }

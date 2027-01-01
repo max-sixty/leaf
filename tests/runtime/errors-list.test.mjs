@@ -54,7 +54,7 @@ test("each error says what failed and when, with its presses named by it", () =>
     for (const id of [3, 2]) {
       s.expectMount(
         HtmlLocator.role("button", {
-          name: `Copy with page details: Error ${id}, ${said}`,
+          name: `Copy with diagnostics: Error ${id}, ${said}`,
         }),
         PresentCopy,
       );
@@ -72,7 +72,7 @@ test("each error says what failed and when, with its presses named by it", () =>
     s.emitted({ _tag: "DismissedError", id: null });
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("each error's Copy control produces 5-line page details for that error alone", async (t) => {
+test("each error's Copy control produces 5-line diagnostics for that error alone", async (t) => {
   /** @type {string[]} */
   const copied = [];
   const origClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -103,7 +103,7 @@ test("each error's Copy control produces 5-line page details for that error alon
   });
   await settled();
   const copy3 = host.querySelector(
-    `button[aria-label="Copy with page details: Error 3, ${said}"]`,
+    `button[aria-label="Copy with diagnostics: Error 3, ${said}"]`,
   );
   assert.ok(copy3, "Error 3 Copy button is rendered");
   copy3.click();

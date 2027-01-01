@@ -16,7 +16,6 @@ type PooledFrame = {
     /** The latest directive for the page, `land` standing until the page has heard it. */
     focus: EmbedFocusPayload | null;
 };
-export declare function stripToken(url: string): string;
 type EmbedStagePoolOptions = Readonly<{
     readonly container: HTMLElement;
     readonly frameClass: string;

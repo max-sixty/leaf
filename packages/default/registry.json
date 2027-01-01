@@ -4,7 +4,7 @@
       "choice": {
         "description": "A pick among options, shaped like a `<select>`'s. `value` is the value of the picked option, the one value every picked option carries where the pick holds several, and the empty string where the pick is empty or its options carry different values. `options` lists each option in order, with the `value` it answers with and the `label` that names it. `disabled` is true while the user can't change the pick.",
         "instructions": {
-          "producer": "Take the invoker command `--choose`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, make the pick that option, or empty it, and record it as the user's change, named by the button's words. Take no other request: a value two options carry doesn't say which the user picks. Move `choice` and say `change` in the task that takes the request, and whenever else the published value changes."
+          "producer": "Take the invoker command `--choose`, whose button's `value` is an option's value, or the empty string for the empty pick. Where `disabled` is false and exactly one option carries that value, make the pick that option, or empty it, and record it as the user's change, named by the button's words. Take no other request: a value two options carry doesn't say which the user picks. Publish the new `choice` in the task that takes the request, and whenever else its value changes."
         },
         "schema": {
           "type": "object",
@@ -78,7 +78,7 @@
       "text-document": {
         "description": "UTF-8 text from a file, a selected line range or an editor: the text, or the text with the file's `name` where one document shows several files in turn, such as the one an editor has open, a `key` that names the file however its name changes, and an opaque `revision` naming the version of the file the text is, such as the one a save to a file the page binds names.",
         "instructions": {
-          "producer": "Where the value names its file by `key`, reveal the address `<key>:<line>`, which `Navigate` or a link to `#<id>:<key>:<line>` asks for: show that file with the caret at the start of its 1-based line, and `<key>` alone shows the file.\n\nA widget the user edits the text in holds the text as they have it, saved or not. Set the output and say `change` once their typing has paused for about half a second, never at each key, since a reader draws from the whole text; say it at once for any other change."
+          "producer": "Where the value names its file by `key`, reveal the address `<key>:<line>`, which `Navigate` or a link to `#<id>:<key>:<line>` asks for: show that file with the caret at the start of its 1-based line, and `<key>` alone shows the file.\n\nA widget the user edits the text in holds the text as they have it, saved or not. Publish it once their typing has paused for about half a second, never at each key, since a reader draws from the whole text, and at once for any other change."
         },
         "schema": {
           "type": ["string", "object"],
@@ -95,7 +95,7 @@
       "source-lines": {
         "description": "The lines of a source file a widget is at, such as the ones an animation's current step runs, as line numbers in lf-code's range grammar: 1569,1571 or 1505-1507.",
         "instructions": {
-          "producer": "Hold the numbers the source file gives the lines the widget is at, which are the numbers an lf-code excerpt's `lines` gives what it quotes, or null while it is at none, and say `change` each time they change. One value may name lines that several excerpts of the file quote: each marks the ones it quotes."
+          "producer": "Hold the numbers the source file gives the lines the widget is at, which are the numbers an lf-code excerpt's `lines` gives what it quotes, or null while it is at none. One value may name lines that several excerpts of the file quote: each marks the ones it quotes."
         },
         "schema": {
           "type": "string",
@@ -167,7 +167,7 @@
     "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p><h3>Check capacity</h3><p>Leave headroom for the copy.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
   },
   "lf-activity": {
-    "description": "A newest-first feed of the page\u2019s comments, actions, reports, and published versions.",
+    "description": "A newest-first feed of the page\u2019s comments, actions, and published versions.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "scrollable": "start",
@@ -318,7 +318,7 @@
     "instructions": "Set at to the line number as the parent numbers it: 1-based by default, or the source number declared in lines. The note stands under that line, so a note about a key, field or definition names the line it starts on."
   },
   "lf-chart": {
-    "description": "An Observable Plot chart authored with Plot\u2019s API and sized to its place in the page.",
+    "description": "Quantities on a scale, drawn with Observable Plot: bars, lines, areas, dots or cells whose values the reader can point at and comment on.",
     "attributes": {
       "properties": {
         "data-height": {

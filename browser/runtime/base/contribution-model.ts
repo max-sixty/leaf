@@ -167,12 +167,6 @@ const kinds = {
     priority: 4,
     indication: true,
   },
-  reported: {
-    label: "Agent’s change",
-    symbol: "activity",
-    priority: 4,
-    indication: true,
-  },
   activity: {
     label: "Working",
     plural: "Working",
@@ -189,14 +183,10 @@ export type KindFace = {
   indication?: boolean;
   voice?: Voice;
 };
-const COUNT_WORDS = new Map<KindFace, string>([
-  [kinds.user, "of my changes"],
-  [kinds.reported, "of the agent’s changes"],
-]);
 export const pluralKind = (face: KindFace) => face.plural ?? `${face.label}s`;
 export function countedKind(face: KindFace, count: number) {
   if (count <= 1) return face.label;
-  return `${count} ${COUNT_WORDS.get(face) ?? pluralKind(face).toLowerCase()}`;
+  return `${count} ${face === kinds.user ? "of my changes" : pluralKind(face).toLowerCase()}`;
 }
 export const KINDS: { readonly [K in keyof typeof kinds]: Readonly<KindFace> } =
   Object.freeze(kinds);

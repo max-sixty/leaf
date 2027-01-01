@@ -193,6 +193,15 @@ label[data-lf-playground-sent]:where(
 [data-lf-playground-left-out] {
   opacity: 0.35;
 }
+/* What a press of the form's button found missing or wrong, until it is put right
+ * (`HeldBack`, lf-playground.ts): the edge of the field, of a radio's own circle, or
+ * of the track that radios drawn as one control stand on. */
+lf-playground :is(input, select, textarea):user-invalid {
+  border-color: var(--lf-danger);
+}
+lf-playground fieldset:has(> label > [type="radio"]:user-invalid)::before {
+  box-shadow: 0 0 0 1px var(--lf-danger);
+}
 /* A text box grows with its words, so a condition is sent and read whole. No rule can
  * read a box's sizing or its padding, so each size leaves room for the padding and border
  * of Leaf's field face, a `border-box`. */
@@ -391,8 +400,18 @@ lf-playground[controls="rail"] {
     }
   }
   :where(fieldset:has(> button)) {
-    align-items: center;
     row-gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height));
+  }
+  /* As tall as the fields and options beside it, so its words stand level with theirs. */
+  :where(fieldset ~ button),
+  :where(label:not(:has([type="checkbox"], [type="radio"])) ~ button),
+  :where(
+    button[type]:has(
+        ~ fieldset,
+        ~ label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+      )
+  ) {
+    min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -451,32 +470,76 @@ lf-playground[controls="rail"] {
   :where(output) {
     font-variant-numeric: tabular-nums;
   }
-  /* What an option means shows as the user points at it (`tipping`, lf-playground.ts),
-   * and under its name on a screen nobody points at. */
   :where(small) {
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
-  @media screen and (hover: hover) {
-    :where(fieldset > label > input[type="radio"] ~ small) {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+  /* What an option means stands in the line under its setting (`drawWords`,
+   * lf-playground.ts), and in its label only for the option's accessible name. */
+  :where(fieldset:has(> .lf-playground-info)) {
+    --lf-playground-info: 1.5rem;
+    --lf-playground-info-pad: 1em;
+    --lf-playground-gap: var(--lf-sp-1);
+    column-gap: var(--lf-playground-gap);
+  }
+  :where(fieldset:has(> [command="--set"] + .lf-playground-info)) {
+    --lf-playground-gap: 14px;
+  }
+  :where(fieldset[data-lf-playground-worded] > label > small),
+  :where(fieldset[data-lf-playground-worded] > button > small) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lf-playground-words {
+    flex: 1 0 100%;
+    /* The setting's options set its width, not the longest words, which wrap. */
+    inline-size: 0;
+    min-inline-size: 100%;
+    display: grid;
+    margin: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    anchor-name: --lf-playground-words;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+    & > :not([data-lf-playground-shown]) {
+      visibility: hidden;
     }
   }
-  @media print, (hover: none) {
-    :where(fieldset > label:has(> input[type="radio"]):has(> small)) {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-    }
-    /* Two lines stand taller than a finger's floor, so no reach needs room between. */
-    :where(fieldset:has(> label > input[type="radio"] ~ small)) {
-      row-gap: var(--lf-sp-1);
-    }
+  /* The radios' track ends over the line. */
+  :where(fieldset[data-lf-playground-worded])::before {
+    inset-block-end: anchor(--lf-playground-words top, 0px);
+  }
+  /* The ⓘ stands in its option's box, after the name. Its margins take back its width
+   * and the gap before it, so it takes no room in the row and never wraps apart from the
+   * option, which keeps the room for it. */
+  :where(fieldset > label:has(+ .lf-playground-info)),
+  :where(fieldset > button:has(+ .lf-playground-info)) {
+    padding-inline-end: calc(var(--lf-playground-info-pad) + var(--lf-playground-info));
+  }
+  .lf-playground-info {
+    z-index: 1;
+    align-self: center;
+    box-sizing: border-box;
+    inline-size: var(--lf-playground-info);
+    min-inline-size: 0;
+    block-size: var(--lf-playground-info);
+    min-block-size: 0;
+    margin-inline-start: calc(
+      -1 *
+        (
+          var(--lf-playground-info) + var(--lf-playground-info-pad) / 2 +
+            var(--lf-playground-gap)
+        )
+    );
+    margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
+    padding: 0;
   }
   /* The buttons. */
   :where(footer) {
@@ -935,14 +998,15 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* ---------- pictures of a setting's options (pictures.ts) ----------
+/* ---------- the picture of an option (pictures.ts) ----------
  *
- * They hang clear of the settings, over the edge of the preview: under the choices bar
- * (`top`), or beside a rail. An option or preset shows alone unless its `<legend>` is
- * aimed at or `data-pictures="all"` is set, when all hang in a row. There the one aimed
- * at wears a frame in the accent, and the one that is on has its name in it. */
+ * It opens from the option's ⓘ and hangs clear of the settings, over the edge of the
+ * preview: under the choices bar (`top`), or beside a rail. It is sized by the browser to
+ * its preview and the free space (the live preview holds the currently selected option),
+ * and shows the picture alone, as the ⓘ beside the option's name says whose it is. The
+ * other options' pictures wait behind it, so moving to another keeps the open frames. */
 lf-playground {
-  anchor-scope: --lf-playground-setting, --lf-playground-form;
+  anchor-scope: --lf-playground-setting, --lf-playground-form, --lf-playground-info;
 }
 lf-playground[controls] {
   & form {
@@ -951,7 +1015,10 @@ lf-playground[controls] {
   & form fieldset {
     anchor-name: --lf-playground-setting;
   }
-  /* The pictures find only the setting aimed at and its form. */
+  & .lf-playground-info[data-lf-pointed] {
+    anchor-name: --lf-playground-info;
+  }
+  /* The picture finds only the setting aimed at and its form. */
   &
     :is(fieldset, form):not(
       [data-lf-playground-aimed-at],
@@ -961,51 +1028,14 @@ lf-playground[controls] {
   }
 }
 lf-playground[controls] > .lf-playground-pictures {
-  --lf-playground-wide: min(
-    var(--lf-playground-pictures) * 17rem,
-    100dvw - 2 * var(--lf-sp-2)
-  );
-  --lf-playground-column: minmax(0, 17rem);
-  position: fixed;
-  position-anchor: --lf-playground-form;
-  inset: anchor(--lf-playground-form bottom) auto auto
-    min(
-      anchor(--lf-playground-setting left),
-      100dvw - var(--lf-playground-wide) - var(--lf-sp-2)
-    );
-  position-try-fallbacks: flip-block;
-  inline-size: var(--lf-playground-wide);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--lf-sp-2);
-  margin: var(--lf-sp-1) 0;
-  padding: var(--lf-sp-2);
-  border: 0;
-  border-radius: calc(var(--lf-r) + var(--lf-sp-2));
-  background: var(--lf-card);
-  color: var(--lf-ink);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-2);
-  font: var(--lf-font-small);
-  overflow: clip;
-  pointer-events: none;
-
-  &:not([data-lf-playground-drawn]) {
-    visibility: hidden;
-  }
-}
-/* The option aimed at, sized by the browser to its preview and the free space (the live
- * preview holds the currently selected option). It wears no frame, as no other picture
- * shows to tell it from. The others wait behind it so switching options keeps the open
- * iframes. */
-lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
+  /* Small, so that it covers little of the preview and the option it is of stays in view. */
   --lf-playground-wide: min(
     var(--lf-playground-fit, 100dvw),
+    24rem,
     100dvw - 2 * var(--lf-sp-2)
   );
-  --lf-playground-column: minmax(0, var(--lf-playground-fit, 100%));
+  position: fixed;
+  position-anchor: --lf-playground-form;
   inset: auto auto auto
     min(
       anchor(--lf-playground-setting left),
@@ -1015,11 +1045,23 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   position-try:
     most-block-size flip-block,
     flip-block;
-  inline-size: var(--lf-playground-wide);
-  max-block-size: calc(100% - 2 * var(--lf-sp-1));
   box-sizing: border-box;
+  inline-size: var(--lf-playground-wide);
+  max-block-size: min(15rem, 100% - 2 * var(--lf-sp-1));
+  display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  margin: var(--lf-sp-1) 0;
+  padding: var(--lf-sp-2);
+  border: 0;
+  border-radius: calc(var(--lf-r) + var(--lf-sp-2));
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  box-shadow:
+    0 0 0 1px var(--lf-rule),
+    var(--lf-raise-2);
+  overflow: clip;
+  pointer-events: none;
 
   & > .lf-playground-outcome {
     grid-area: 1 / 1;
@@ -1027,17 +1069,12 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     flex-direction: column;
     min-block-size: 0;
 
-    & > .lf-playground-picture {
-      flex: 1 1 auto;
-      min-block-size: 0;
-      border: 0;
-    }
-
     &:not([data-lf-pointed]) {
       visibility: hidden;
     }
   }
   &:not([data-lf-playground-drawn]) {
+    visibility: hidden;
     block-size: 100dvh;
   }
 }
@@ -1045,19 +1082,13 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   lf-playground[controls="rail"]
     > form:first-of-type:has([data-lf-playground-aimed-at])
     ~ .lf-playground-pictures {
-    position-anchor: --lf-playground-setting;
-    inset: anchor(--lf-playground-setting top) anchor(--lf-playground-form left) auto
-      var(--lf-sp-2);
+    position-anchor: --lf-playground-info;
+    inset: auto anchor(--lf-playground-form left) auto var(--lf-sp-2);
+    position-area: span-block-end span-all;
     justify-self: end;
-    inline-size: fit-content;
-    grid-auto-columns: var(--lf-playground-column);
+    inline-size: var(--lf-playground-wide);
+    max-block-size: min(15rem, 100%);
     margin: 0 var(--lf-sp-2);
-
-    &[data-lf-playground-one] {
-      inset: auto anchor(--lf-playground-form left) auto var(--lf-sp-2);
-      position-area: span-block-end span-all;
-      max-block-size: 100%;
-    }
   }
 }
 .lf-playground-live {
@@ -1067,24 +1098,12 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   visibility: hidden;
   pointer-events: none;
 }
-.lf-playground-outcome {
-  color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
-
-  & > b {
-    display: block;
-    color: var(--lf-ink);
-    font-weight: 600;
-  }
-  &[data-lf-playground-selected] > b {
-    color: var(--lf-accent);
-  }
-}
 .lf-playground-picture {
   position: relative;
+  flex: 1 1 auto;
   box-sizing: content-box;
-  margin-block-end: 6px;
+  min-block-size: 0;
   overflow: clip;
-  border: 2px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-surface: var(--lf-paper);
   background: var(--lf-surface);
@@ -1095,8 +1114,5 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     max-inline-size: none;
     border: 0;
     transform-origin: 0 0;
-  }
-  [data-lf-pointed] > & {
-    border-color: var(--lf-accent);
   }
 }

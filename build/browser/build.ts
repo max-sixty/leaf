@@ -12,7 +12,8 @@
  * and the baseline its schemas are held to (`protocol.ts`), Leaf's mark
  * (`browser/icon.svg`, from the panel icon's shapes in
  * `browser/runtime/shared/svg-shapes.ts`), the shipped package
- * interface declarations under `browser/types/public/` (`public-types.ts`), and the
+ * interface declarations under `browser/types/public/` (`public-types.ts`), the
+ * `registry.d.ts` of the layer and of each bundled package (`server/source/registry-types.ts`), and the
  * third-party bundles and the runtime's table of their grammars (`build/vendor.ts`).
  * The layer's `vendor/`, each package's, `server/vendor/`, and `browser/types/public/`
  * hold nothing else, so a file there that no build writes is stale. Leaf installation,
@@ -29,6 +30,8 @@ import { readFile, readdir, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import type { RegistryObject } from "../../server/source/registry.ts";
+import { generatePackageTypes } from "../../server/source/registry-types.ts";
 import { contractTypes, kernelTypes, protocolSchemas } from "./contract-types.ts";
 import { baselineSchemas, protocolBreaks, type BaselineSchemas } from "./protocol.ts";
 import {
@@ -144,9 +147,29 @@ async function protocolOutputs(): Promise<{
     );
   return {
     kernel: kernelTypes(schemas),
-    contract: await contractTypes(schemas),
+    contract: contractTypes(schemas),
     baseline: `${layout(held, 3)}\n`,
   };
+}
+
+/** Generate fresh `registry.d.ts` bytes for the layer and each bundled package that keeps one. */
+async function packageTypeOutputs(): Promise<Map<string, Buffer>> {
+  const outputs = new Map<string, Buffer>();
+  const defaultRaw = await readOutput(
+    path.join(root, "packages/default/registry.json"),
+  );
+  const sharedLayer = defaultRaw
+    ? (JSON.parse(defaultRaw.toString("utf8")) as RegistryObject)
+    : undefined;
+  for (const base of await sourceRoots(root)) {
+    const dts = `${base}/registry.d.ts`;
+    if (!(await readOutput(path.join(root, dts)))) continue;
+    const raw = await readOutput(path.join(root, `${base}/registry.json`));
+    if (!raw) continue;
+    const pkgRegistry = JSON.parse(raw.toString("utf8")) as RegistryObject;
+    outputs.set(dts, Buffer.from(generatePackageTypes(pkgRegistry, sharedLayer)));
+  }
+  return outputs;
 }
 
 // One strict program checks all maintained browser modules, including modules no
@@ -233,6 +256,7 @@ async function main(args: readonly string[]): Promise<void> {
     [COMPILER_PATHS, await compilerPaths()],
     [`${typeRoot}/kernel.ts`, Buffer.from(kernel)],
     [`${typeRoot}/contract.ts`, Buffer.from(contract)],
+    ...(await packageTypeOutputs()),
   ]);
   if (check) await checkGeneratedFiles(inputs, root, staleMessage);
   else {

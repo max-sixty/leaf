@@ -1046,6 +1046,16 @@ export class History extends Context.Service<History, HistoryService>()(
                   await applied;
                   if (!mayReturn()) return;
                   holdPlace();
+                  // WebKit scrolls to the element once more, in a task the placement above queued
+                  // (WebKit 27.2), so the frame that undoes it comes after a later task. The user's
+                  // return, next, can end this intent as it lands them in the thread or list.
+                  if (record) {
+                    await new Promise<void>((resolve) =>
+                      setTimeout(() => nextFrame(() => resolve())),
+                    );
+                    if (!mayReturn()) return;
+                    holdPlace();
+                  }
                   // The thread view opens or goes once the page stands where the entry left it, so a
                   // card takes its side against the page the user returns to: opened against the page
                   // they leave, it stood below its words and over them once the page moved back.
@@ -1053,13 +1063,6 @@ export class History extends Context.Service<History, HistoryService>()(
                   // revealing the fragment can put away the panel's view of the very thread the
                   // entry names.
                   await claimAndReturn(url, record, mayReturn);
-                  if (!mayReturn() || !record) return;
-                  // WebKit scrolls to the element once more, in a task the placement above queued
-                  // (WebKit 27.2), so the frame that undoes it comes after a later task.
-                  await new Promise<void>((resolve) =>
-                    setTimeout(() => nextFrame(() => resolve())),
-                  );
-                  if (mayReturn()) holdPlace();
                 };
                 // The return reads the user's intent once the step has committed, from where
                 // that leaves them: a layer that belongs to the place the step leaves closes as

@@ -627,9 +627,7 @@ const Triage = Html.component({
                 [
                   each.was === null
                     ? h.p.key("new").children(h.ins.children(each.now))
-                    : isEdit(each.was, each.now)
-                      ? h.p.key("edit").children(marks(runsOf(each.was, each.now)))
-                      : swap("edit", each.was, each.now),
+                    : swap("edit", each.was, each.now),
                 ],
               ),
             ),

@@ -71,8 +71,7 @@ lf-triage {
   grid-template:
     fit-content(55%) minmax(0, 1fr)
     / 17rem minmax(21rem, 27rem) minmax(0, 1fr);
-  height: 100dvh;
-  --lf-holds-height: 1;
+  height: calc(100dvh - var(--lf-top, 0px));
   outline: none;
 }
 @media (width < 75rem) {
@@ -84,6 +83,8 @@ lf-triage {
   }
 }
 lf-triage :is(.side, .rows, .open-mail, .changes ul) {
+  /* Each keeps the window's height. */
+  --lf-holds-height: 1;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }

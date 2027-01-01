@@ -87,6 +87,7 @@ import {
   faultFields,
   hostedPageRequest,
   logAgent,
+  pageDirectories,
   publishedRevisionRoot,
   readSiteManifest,
   serverIdOf,
@@ -319,25 +320,6 @@ const chunkBytes = (
   }
   return { chunks };
 };
-
-const pageDirectory = Effect.fnUntraced(function* (
-  canonicalSiteRoot: string,
-  manifest: SiteManifest,
-  root: string,
-) {
-  const pathService = yield* Path.Path;
-  const entry = manifest.pages[root];
-  if (entry === undefined) {
-    return yield* new RefusedError({ reason: `unknown site page root ${root}` });
-  }
-  const resolved = pathService.resolve(canonicalSiteRoot, entry.directory);
-  if (!isWithinDir(resolved, canonicalSiteRoot)) {
-    return yield* new RefusedError({
-      reason: "stored page directory escapes site root",
-    });
-  }
-  return resolved;
-});
 
 const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
   store: StoreClient,
@@ -691,8 +673,7 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
   const store = makeStoreClient(baseClient, storeUrl, manifest.release, requestTimeout);
 
   const rootsByDir = new Map<string, string>();
-  for (const root of Object.keys(manifest.pages)) {
-    const dir = yield* pageDirectory(canonicalSiteRoot, manifest, root);
+  for (const [root, dir] of yield* pageDirectories(canonicalSiteRoot, manifest.pages)) {
     const canonicalDir = yield* canonicalPath(dir).pipe(
       Effect.catchIf(isAbsentError, () => Effect.succeed(dir)),
     );
@@ -966,13 +947,14 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
     }),
   );
 
+  const directories = yield* pageDirectories(canonicalSiteRoot, manifest.pages);
   const restoredRoots = new Set<string>();
   let fileCount = 0;
 
   for (const [root, record] of Object.entries(snapshot.records)) {
     if (!(root in manifest.pages)) continue;
     restoredRoots.add(root);
-    const directory = yield* pageDirectory(canonicalSiteRoot, manifest, root);
+    const directory = directories.get(root)!;
     const targets: Array<{
       readonly content: PagePublication["record"][string];
       readonly target: string;
@@ -1000,7 +982,7 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
 
   for (const [root, drafts] of Object.entries(snapshot.drafts)) {
     if (!(root in manifest.pages)) continue;
-    const directory = yield* pageDirectory(canonicalSiteRoot, manifest, root);
+    const directory = directories.get(root)!;
     yield* DRAFTS_RECORD.write(pathService.join(directory, DRAFTS_FILE), drafts);
   }
 

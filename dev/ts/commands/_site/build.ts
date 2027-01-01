@@ -17,11 +17,6 @@ import { ExitStatusError } from "../../../../server/platform/refusals.ts";
 import { readEnv, sortJsonValue } from "../../../../server/platform/util.ts";
 import { readEvents } from "../../../../server/records/events.ts";
 import {
-  BROWSER_DIRS,
-  LAYER_TOP_FILES,
-  RENDER_PROBES_DIR,
-} from "../../../../server/serving/runtime.ts";
-import {
   attributeReferences,
   elementAttrs,
   htmlElements,
@@ -30,19 +25,17 @@ import {
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
 import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
-import { MEDIA_DIR } from "../../../../server/source/urls.ts";
 import { DATA_DIR, PAGE_STATE_FILES } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
 import {
-  pageRoutes,
-  publishedPage,
+  PAGE_ROUTES,
   readSiteManifest,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
 import {
-  releasedPath,
+  releaseAssetRoute,
   type SiteManifest,
   type SitePage,
 } from "../../../../worker/server/protocol.ts";
@@ -84,12 +77,6 @@ import { prepareDistribution } from "./distribution.ts";
 
 const BUNDLE_RUNTIME = path.join(REPO_ROOT, "worker", "bundle-runtime.mjs");
 const STORE_FORMAT = path.join(REPO_ROOT, "worker", "src", "store-format.json");
-const SESSION_ROUTE_DIRS = [
-  MEDIA_DIR,
-  "revisions",
-  "versions",
-  RENDER_PROBES_DIR,
-] as const;
 const MUTABLE_PAGE_NAMES = new Set(["index.html", DATA_DIR, ...PAGE_STATE_FILES]);
 
 const safeDecode = (value: string): string => {
@@ -261,21 +248,10 @@ const localTargets = (html: string): Array<string> => {
 export const checkLinks = Effect.fn("site.build.checkLinks")(function* (out: string) {
   const assets = assetSite(out);
   const manifest = yield* readSiteManifest(out).pipe(Effect.mapError(asUserError));
-  const routes = yield* pageRoutes(out, manifest.pages).pipe(
-    Effect.mapError(asUserError),
-  );
 
   const resolves = (rawUrl: string): boolean => {
     let urlPath = safeDecode(rawUrl.split("#", 1)[0]!.split("?", 1)[0]!);
-    const mapped = releasedPath(manifest.pages, urlPath)?.pathname ?? null;
-    if (mapped !== null) {
-      const matched = publishedPage(routes, mapped);
-      if (matched === null) return false;
-      const [, , inside] = matched;
-      if (inside === "/" || inside === "/api" || inside.startsWith("/api/"))
-        return false;
-      urlPath = mapped;
-    }
+    urlPath = releaseAssetRoute(urlPath, manifest)?.pathname ?? urlPath;
     if (urlPath === "/_leaf" || urlPath.includes("/_leaf/")) return false;
     let target = path.join(assets, ...urlPath.replace(/^\/+/, "").split("/"));
     if (isDir(target)) target = path.join(target, "index.html");
@@ -420,11 +396,7 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   const manifest: SiteManifest = {
     release,
     scope: `${KERNEL_PROTOCOL}.${storeFormat}`,
-    routes: {
-      layer: [...BROWSER_DIRS],
-      session: [...SESSION_ROUTE_DIRS],
-      files: [...LAYER_TOP_FILES],
-    },
+    routes: PAGE_ROUTES,
     pages: manifestPages,
   };
 

@@ -1,5 +1,5 @@
 /**
- * Reading the site manifest, public route resolution, social link-card metadata,
+ * Reading the site manifest, a page's namespace and directory, social link-card metadata,
  * hosted page request contexts, and structured `leaf-agent` logging for the hosted
  * website server.
  */
@@ -13,11 +13,16 @@ import {
 import type { PageRequestContext } from "../../server/serving/context";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
-import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
-import { canonicalPath } from "../../server/storage/files";
+import {
+  BROWSER_DIRS,
+  LAYER_TOP_FILES,
+  RENDER_PROBES_DIR,
+} from "../../server/serving/runtime";
+import { MEDIA_DIR } from "../../server/source/urls";
+import { isWithinDir } from "../../server/storage/files";
 import { SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
 import {
-  AGENT_ROOT,
+  type PageRoutes,
   type SiteManifest,
   SiteManifestSchema,
   type SitePage,
@@ -51,47 +56,31 @@ export const readSiteManifest = Effect.fn("manifest.readSiteManifest")(function*
 
 export const serverIdOf = ({ release }: SiteManifest): string => `website-${release}`;
 
-/** One published route: URL root (`""` for `/`) paired with its canonical directory. */
-type PageRoute = readonly [pageRoot: string, pageDir: string];
+/** A page's URL namespace, as this release's server answers it. */
+export const PAGE_ROUTES: PageRoutes = {
+  layer: BROWSER_DIRS,
+  session: [MEDIA_DIR, "revisions", "versions", RENDER_PROBES_DIR],
+  files: LAYER_TOP_FILES,
+};
 
-/** Sort manifest page entries longest URL root first and resolve their directories. */
-export const pageRoutes = Effect.fn("manifest.pageRoutes")(function* (
-  siteRoot: string,
-  pages: Readonly<Record<string, SitePage>>,
+/** Each page's directory in the container's site, by public root. */
+export const pageDirectories = Effect.fn("manifest.pageDirectories")(function* (
+  canonicalSiteRoot: string,
+  pages: SiteManifest["pages"],
 ) {
   const pathService = yield* Path.Path;
-  const sorted = Object.entries(pages).sort(([a], [b]) => b.length - a.length);
-  const out: Array<PageRoute> = [];
-  for (const [publicRoot, page] of sorted) {
-    const resolved = yield* canonicalPath(
-      pathService.resolve(siteRoot, page.directory),
-    );
-    out.push([publicRoot === "/" ? "" : publicRoot, resolved]);
-  }
-  return out as ReadonlyArray<PageRoute>;
-});
-
-/** Resolve a public URL pathname to `[pageDir, pageRoot, innerPath]`, or `null`. */
-export const publishedPage = (
-  routes: ReadonlyArray<PageRoute>,
-  pathname: string,
-): readonly [pageDir: string, pageRoot: string, inside: string] | null => {
-  for (const [pageRoot, pageDir] of routes) {
-    let inside: string;
-    if (pathname === pageRoot || pathname === `${pageRoot}/`) {
-      inside = "/";
-    } else if (pathname.startsWith(`${pageRoot}/`)) {
-      inside = pathname.slice(pageRoot.length);
-      if (!PAGE_RESOURCE_RE.test(inside) && !inside.startsWith(AGENT_ROOT)) {
-        continue;
-      }
-    } else {
-      continue;
+  const directories = new Map<string, string>();
+  for (const [root, { directory }] of Object.entries(pages)) {
+    const resolved = pathService.resolve(canonicalSiteRoot, directory);
+    if (!isWithinDir(resolved, canonicalSiteRoot)) {
+      return yield* new RefusedError({
+        reason: `${root}'s page directory escapes the site root`,
+      });
     }
-    return [pageDir, pageRoot, inside];
+    directories.set(root, resolved);
   }
-  return null;
-};
+  return directories as ReadonlyMap<string, string>;
+});
 
 // `publishedRevisionRoot` matches only revisions with the same execution identity,
 // which already hashes every `page/` and `vendor/` resource, so only HTML can differ

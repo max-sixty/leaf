@@ -63,17 +63,19 @@ import {
   faultFields,
   hostedPageRequest,
   logAgent,
-  pageRoutes,
-  publishedPage,
+  PAGE_ROUTES,
+  pageDirectories,
   readSiteManifest,
   serverIdOf,
 } from "./manifest";
 import {
   AGENT_PATHS,
+  AGENT_ROOT,
   type AgentAnswer,
   AgentFailSchema,
   AgentStartSchema,
   HEALTH_PATH,
+  pageRoute,
   type SiteManifest,
 } from "./protocol";
 import { Publications } from "./storage";
@@ -85,6 +87,22 @@ interface BoundPageHolder {
   readonly source: PageSource;
   readonly liveSamples: SampleRegistry;
 }
+
+/** The page that `pathname` asks, by its public root, and what it asks there: one of a
+ * page's own routes or of its agent's. */
+const askedPage = (pages: SiteManifest["pages"], pathname: string) => {
+  const agentAt = pathname.indexOf(AGENT_ROOT);
+  const ofAgent = agentAt >= 0;
+  const route = pageRoute(ofAgent ? pathname.slice(0, agentAt) || "/" : pathname, {
+    pages,
+    routes: PAGE_ROUTES,
+  });
+  if (route === null || (ofAgent && route.inside !== "")) return null;
+  return {
+    root: route.root,
+    inside: ofAgent ? pathname.slice(agentAt) : `/${route.inside}`,
+  };
+};
 
 const agentAnswer = (answer: AgentAnswer) => jsonOk(answer);
 
@@ -182,7 +200,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
 
     const canonicalSiteRoot = yield* canonicalPath(options.siteRoot);
     const manifest = options.manifest ?? (yield* readSiteManifest(canonicalSiteRoot));
-    const routes = yield* pageRoutes(canonicalSiteRoot, manifest.pages);
+    const directories = yield* pageDirectories(canonicalSiteRoot, manifest.pages);
     const publications = Option.getOrNull(yield* Effect.serviceOption(Publications));
     const agentHarness = Option.getOrNull(
       yield* Effect.serviceOption(WebsiteCodexHarness),
@@ -224,10 +242,10 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const method = request.method;
       const rawPathname = rawUrl.pathname;
       const isHealth = method === "GET" && rawPathname === HEALTH_PATH;
-      const selected = isHealth ? null : publishedPage(routes, rawPathname);
+      const asked = isHealth ? null : askedPage(manifest.pages, rawPathname);
       const decodedInside =
-        selected !== null ? safeUnquote(selected[2]) : safeUnquote(rawPathname);
-      const isSample = selected !== null && isSamplePath(selected[2]);
+        asked !== null ? safeUnquote(asked.inside) : safeUnquote(rawPathname);
+      const isSample = asked !== null && isSamplePath(asked.inside);
 
       let boundHolder: BoundPageHolder | undefined;
       let eventFindingCodes: ReadonlyArray<string> | undefined;
@@ -239,10 +257,10 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             contentType: "text/plain; charset=utf-8",
           });
         }
-        if (selected === null) return yield* notFound;
+        if (asked === null) return yield* notFound;
 
-        const [pageDir, pageRoot, encodedInside] = selected;
-        const routeLabel = pageRoot || "/";
+        const { root } = asked;
+        const pageDir = directories.get(root)!;
 
         if (!isSupportedPageMethod(method)) {
           return yield* jsonError(`unsupported method ${method}`, 501, true);
@@ -250,7 +268,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
 
         const recordFault = (error: unknown): Effect.Effect<void> =>
           logAgent("page_fault", {
-            route: routeLabel,
+            route: root,
             method,
             path: decodedInside,
             ...faultFields(error),
@@ -261,7 +279,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           boundHolder = holder;
 
           const executeRoute = () => {
-            const ctx = hostedPageRequest(manifest, routeLabel, {
+            const ctx = hostedPageRequest(manifest, root, {
               atEdge: publications !== null,
               source: holder.source,
               liveSamples: holder.liveSamples,
@@ -276,7 +294,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             });
             return dispatch(
               ctx,
-              request.modify({ url: `${encodedInside}${rawUrl.search}` }),
+              request.modify({ url: `${asked.inside}${rawUrl.search}` }),
             );
           };
 

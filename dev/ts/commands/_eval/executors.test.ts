@@ -677,6 +677,7 @@ describe("website", () => {
     const root = fresh("website");
     const work = path.join(root, "work");
     const bin = path.join(root, "bin");
+    const shots = path.join(root, "shots");
     const stub = path.join(root, "hosted.mjs");
     fs.mkdirSync(work);
     fs.mkdirSync(bin);
@@ -692,7 +693,7 @@ describe("website", () => {
       CODEX_HOME: root,
     });
     const response = await run(
-      executeScenario("question", REPO_ROOT, work).pipe(
+      executeScenario("question", REPO_ROOT, work, { shots }).pipe(
         Effect.provide(ConfigProvider.layer(host)),
       ),
     );
@@ -720,7 +721,7 @@ describe("website", () => {
     const kept = (name: string) => fs.readFileSync(path.join(work, name), "utf8");
     const asked = kept("events.jsonl")
       .split("\n")
-      .find((line) => line.includes('"asked"'));
+      .find((line) => line.includes('"id":"asked"'));
     expect(asked).toContain("Each backup keeps a copy for 35 days.");
     expect(kept("observations.jsonl")).toContain("turn_following_ended");
     expect(JSON.parse(kept("runtime.json"))).toMatchObject({ leaf_root: REPO_ROOT });

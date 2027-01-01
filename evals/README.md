@@ -17,7 +17,7 @@ cases.
 pnpm install --frozen-lockfile
 dev/leaf-dev eval run page-reads-at-every-width --harness claude-code
 dev/leaf-dev eval run reading usability/resume --harness codex
-dev/leaf-dev eval run 'website-replies*' --harness codex --base -j 1
+dev/leaf-dev eval run 'website-replies/visit-*' --harness codex --base -j 8
 dev/leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
 dev/leaf-dev eval run prompts/patch-review --harness antigravity --condition both
 pnpm run eval:view
@@ -155,7 +155,8 @@ A complete task names `metadata.executor` (`arrangement`, `bun`, `delivery`, `fo
 `usability` or `website`; `dev/ts/commands/_eval/scenario-provider.ts` maps each to the
 module whose header says what it runs) and `metadata.scenario`, a case in
 `workflows/<executor>_eval.yaml`. That YAML owns the authored prompts, scenario inputs and
-native Promptfoo `assert` blocks.
+native Promptfoo `assert` blocks. A `case.yaml` that names no scenario takes every one in
+it, each under its own name, as `website-replies` does.
 
 Authoring cases and complete tasks run on the real clock. Once a calendar date that the task's work must meet or
 schedule around has passed, such as a booking or a deadline, the agent stops to ask

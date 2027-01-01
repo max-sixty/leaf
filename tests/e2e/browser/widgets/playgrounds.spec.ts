@@ -4986,6 +4986,27 @@ test("a picture a press keeps stays as the pointer crosses another ⓘ, at most 
   await expect(shown).toHaveCount(0);
 });
 
+test("a second press of the ⓘ that kept a picture closes it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+  await openPage(page, served.url);
+  const shown = page.locator(SHOWN);
+  const loud = infoOf(page, "loud");
+  await loud.click();
+  await expect(shown).toBeVisible();
+  await loud.click();
+  // The ⓘ whose picture stands, or opens, is the pointed one.
+  await expect(loud).not.toHaveAttribute("data-lf-pointed");
+  await expect(shown).toHaveCount(0);
+  await loud.click();
+  await expect(shown).toBeVisible();
+  await loud.press("Enter");
+  await expect(loud).not.toHaveAttribute("data-lf-pointed");
+  await expect(shown).toHaveCount(0);
+});
+
 test("an option's long words wrap under a setting in a bar, rather than widen it", async ({
   page,
   serve,

@@ -1439,9 +1439,13 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     option: Schema.NullOr(Schema.String),
     setting: Schema.NullOr(Schema.String),
   },
-  /** The pointer or the keys reached an option's ⓘ, or left it. */
-  AimedInfo: { tip: Schema.NullOr(Tip) },
-  /** A press on an ⓘ, which keeps its picture open. */
+  /** A mouse, a finger or the keys reached an option's ⓘ, or left it. A finger aims at
+   *  none, so opens no picture. */
+  AimedInfo: {
+    tip: Schema.NullOr(Tip),
+    by: Schema.Literals(["mouse", "touch", "keys"]),
+  },
+  /** A press on an ⓘ, which keeps its picture open, or closes the one it kept. */
   PressedInfo: { tip: Tip },
   /** Escape, a press or another tooltip puts away one whose turn is before `below`. */
   PutAway: { below: Schema.Number },
@@ -1489,9 +1493,12 @@ const Model = Schema.Struct({
   /** The ⓘ whose frames are open, and how its picture stands: while the pointer or the
    *  keys are on it (`aimed`), kept by a press (`pinned`), hidden once they left it but
    *  kept for the setting's next ⓘ while they are on its options (`left`), or put away by
-   *  Escape or a press elsewhere while they are still on it (`away`). */
+   *  Escape or a press elsewhere while they are still on it (`away`), or closed by a
+   *  press of the ⓘ that kept it, until that press's click (`shut`). */
   tip: Schema.NullOr(Tip),
-  held: Schema.Literals(["aimed", "pinned", "left", "away"]),
+  held: Schema.Literals(["aimed", "pinned", "left", "away", "shut"]),
+  /** The option whose ⓘ a mouse or a finger is on. */
+  under: Schema.NullOr(Schema.String),
   /** Outcome of picturing the setting aimed at, once drawn. */
   pictured: Schema.NullOr(PictureState),
   /** How many pictures of the preview can open at once, or null until it is measured. A
@@ -1750,6 +1757,7 @@ export const Playground = Html.component({
       near: null,
       tip: null,
       held: "left",
+      under: null,
       pictured: null,
       room: null,
       deck: null,
@@ -1877,21 +1885,38 @@ export const Playground = Html.component({
     // A picture that a press keeps stays until Escape or a press elsewhere, though the
     // pointer crosses another ⓘ on its way. One put away stays so while the user is still
     // on its ⓘ.
-    AimedInfo: ($, { tip }) => {
-      const { held } = $.model;
-      if (held === "pinned") return $;
-      if (!tip) return $.evolve({ held: "left" });
-      if (tip.option === $.model.tip?.option && held === "away") return $;
-      return $.evolve(opening($.model, tip, "aimed"));
+    AimedInfo: ($, { tip, by }) => {
+      const model =
+        by === "keys" ? $.model : { ...$.model, under: tip?.option ?? null };
+      const { held, under } = model;
+      if (by === "touch" || held === "pinned" || (held === "shut" && !tip))
+        return $.evolve({ under });
+      if (!tip) return $.evolve({ under, held: "left" });
+      if (tip.option === model.tip?.option && held === "away")
+        return $.evolve({ under });
+      return $.evolve({ under, ...opening(model, tip, "aimed") });
     },
-    PressedInfo: ($, { tip }) => $.evolve(opening($.model, tip, "pinned")),
-    // One a press kept may be far from the pointer, so it closes.
-    PutAway: ($, { below }) => {
-      const { tip, held } = $.model;
-      if (!tip || !stands(held) || tip.turn >= below) return $;
-      return held === "pinned"
+    // A second press of the ⓘ that kept a picture closes it, by pointer (`PutAway`, then
+    // `shut`) or by keys.
+    PressedInfo: ($, { tip }) => {
+      const { held } = $.model;
+      if (held === "shut") return $.evolve({ held: "left" });
+      return held === "pinned" && tip.option === $.model.tip?.option
         ? $.evolve({ tip: null, held: "left", pictured: null })
-        : $.evolve({ held: "away" });
+        : $.evolve(opening($.model, tip, "pinned"));
+    },
+    // One a press kept may be far from the pointer, so it closes. The press off every
+    // tooltip reaches this widget before the ⓘ hears its own, so a press on the ⓘ that
+    // kept it is told by the pointer standing there, and its click leaves it shut.
+    PutAway: ($, { below }) => {
+      const { tip, held, under } = $.model;
+      if (!tip || !stands(held) || tip.turn >= below) return $;
+      if (held === "aimed") return $.evolve({ held: "away" });
+      return $.evolve({
+        tip: null,
+        held: under === tip.option ? "shut" : "left",
+        pictured: null,
+      });
     },
     Pictured: ($, { state }) => $.evolve({ pictured: state }),
     MeasuredRoom: ($, { room }) => $.evolve({ room }),
@@ -2194,13 +2219,21 @@ export const Playground = Html.component({
         })
         .children(symbolSvg(h, actionSymbol("preview"), "lf-action-symbol"))
         .on("pointerenter", ({ pointerType }) =>
-          pointerType === "touch" ? undefined : Message.AimedInfo({ tip: aim() }),
+          Message.AimedInfo({
+            tip: aim(),
+            by: pointerType === "touch" ? "touch" : "mouse",
+          }),
         )
-        .on("pointerleave", () => Message.AimedInfo({ tip: null }))
+        .on("pointerleave", ({ pointerType }) =>
+          Message.AimedInfo({
+            tip: null,
+            by: pointerType === "touch" ? "touch" : "mouse",
+          }),
+        )
         .on("focus", ({ focusVisible }) =>
-          focusVisible ? Message.AimedInfo({ tip: aim() }) : undefined,
+          focusVisible ? Message.AimedInfo({ tip: aim(), by: "keys" }) : undefined,
         )
-        .on("blur", () => Message.AimedInfo({ tip: null }))
+        .on("blur", () => Message.AimedInfo({ tip: null, by: "keys" }))
         .on("click", () => Message.PressedInfo({ tip: aim() }));
     };
     // One line under a setting, with the words of the option the user aims at, or else of

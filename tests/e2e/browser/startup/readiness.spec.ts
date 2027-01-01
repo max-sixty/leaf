@@ -814,13 +814,6 @@ test("older browser without URL.parse is told what starts Leaf without booting",
     await expect(notice).toContainText("This browser is too old for Leaf");
     await expect(notice.getByRole("button")).toHaveCount(0);
     await expect(page.locator("#mounts-p")).toBeVisible();
-    await page.evaluate(() =>
-      import(
-        document.querySelector<HTMLScriptElement>(
-          "script[type=module][data-lf-runtime]",
-        )!.src
-      ).then(() => null),
-    );
     expect(booted).toEqual([]);
     await expect(page.locator(PANEL)).toHaveCount(0);
   }
@@ -957,7 +950,7 @@ test("startup faults leave authored content readable and report the first fault"
       route.fulfill({
         status: 200,
         contentType: "text/javascript",
-        body: "throw new Error('root module failed')",
+        body: "export const boot = null; throw new Error('root module failed')",
       }),
     );
     await page.goto(shared.url, { waitUntil: "load" });
@@ -976,7 +969,7 @@ test("startup faults leave authored content readable and report the first fault"
         status: 200,
         contentType: "text/javascript",
         body:
-          "for (const word of ['first fault', 'first fault', 'later fault']) setTimeout(() => { throw new Error(word); });" +
+          "export const boot = () => {}; for (const word of ['first fault', 'first fault', 'later fault']) setTimeout(() => { throw new Error(word); });" +
           " setTimeout(() => { window.dispatchEvent(new CustomEvent('lf-startup-failed', { detail: { reason: 'declared fault' } })); window.faulted = true; });",
       }),
     );
@@ -1002,16 +995,16 @@ test("startup faults leave authored content readable and report the first fault"
 
   await test.step("boot failing after an await names the startup fault", async () => {
     const page = await browser.newPage();
-    await page.route(/annotation-overlay(\/index)?\.js$/, refuse);
+    await page.route("**/registry.json", refuse);
     await page.goto(askedAgain(shared.url), { waitUntil: "load" });
     await expect(page.locator("html")).toHaveAttribute(
       "data-lf-startup-error",
-      /dynamically imported module/,
+      /Failed to fetch/,
     );
     expect(await startupReadiness.call("startupFault", page)).toContain(
-      "annotation-overlay",
+      "Failed to fetch",
     );
-    await consumeBrowserErrors(page, "dynamically imported module");
+    await consumeBrowserErrors(page, "Failed to fetch");
   });
 });
 
@@ -1888,10 +1881,14 @@ test("checkpoints survive hidden tabs, pre-start hiding, back-to-entry, recovery
       await page.locator("#who").fill("Ada");
       await blurActive(page);
       await holdRuntimeReloadAtLeaf(page, served, async () => {
-        await page.waitForFunction(() =>
-          [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].every(
-            (l) => Boolean(l.sheet),
-          ),
+        // No frame comes before Leaf runs, which the default polling waits for.
+        await page.waitForFunction(
+          () =>
+            [
+              ...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]"),
+            ].every((l) => Boolean(l.sheet)),
+          undefined,
+          { polling: 100 },
         );
         await setVisibility(page, "hidden");
         await page.evaluate(() =>

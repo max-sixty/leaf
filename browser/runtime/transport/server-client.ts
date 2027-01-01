@@ -710,9 +710,13 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         const links = next.querySelectorAll<HTMLLinkElement>(
           "link[data-lf-runtime]:is([rel=modulepreload], [rel=stylesheet])",
         );
+        // What prepaint.js fetches.
+        const reads = JSON.parse(
+          next.querySelector("script[data-lf-preload-urls]")?.textContent || "[]",
+        ) as [string, string][];
         return Effect.forEach(
-          links,
-          ({ href }) =>
+          [...Array.from(links, ({ href }) => href), ...reads.map(([, href]) => href)],
+          (href) =>
             Effect.scoped(
               pageHttp.get(href).pipe(Effect.flatMap((response) => response.text)),
             ).pipe(Effect.ignore),

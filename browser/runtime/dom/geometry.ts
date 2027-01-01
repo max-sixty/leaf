@@ -987,7 +987,7 @@ export function readMarkRoom(boxes: Element[]) {
     return {
       box,
       side: left ? "left" : right ? "right" : null,
-      flush: flushAt(box, clips, Boolean(left || right)),
+      flush: flushAt(box, clips),
     };
   });
   return () =>
@@ -997,15 +997,15 @@ export function readMarkRoom(boxes: Element[]) {
     });
 }
 // Where the marks on `box` stand when they have no room at the gap its kind gives them,
-// or null where they have: `inside` its edge where a clip would cut them (`clipsMarks`),
-// or on its edge where they would cover the box before or after it (`neighborWithin`), as
+// or null where they have: `inside` its edge where its kind stands them there or a clip
+// would cut them (`clipsMarks`), or on its edge where they would cover the box before or after it (`neighborWithin`), as
 // between rows. Words that start at the box's edge, with no padding or frame between,
 // would touch marks standing on it, so there (`words`) the marks keep their gap at the
 // sides, where no neighbor stands. The start side says it for both, since words line up
 // at the start and end anywhere.
-function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
+function flushAt(box: Element, clips: ClipCache) {
   const room = bandRoom(box);
-  if (room <= 0 && !reaches) return null;
+  if (room <= 0) return "inside";
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
   if (clipsMarks(box, marked, scale, clips)) return "inside";
@@ -1075,8 +1075,6 @@ function neighborWithin(box: Element, marked: Box) {
 // stands at the window's edge, as a full-height workspace's body, says where its marks
 // stand (layouts.css). Read half a pixel of the box's own short, for the whole pixels
 // of a scroll size.
-// A box whose kind stands its marks inside takes the stamp only to stop reaching over a
-// list marker, since the stamp stands them no further in.
 function clipsMarks(
   box: Element,
   marked: Box,

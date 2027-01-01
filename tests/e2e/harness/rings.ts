@@ -199,20 +199,29 @@ export interface ElementMark {
   readonly brackets: boolean;
 }
 
-/** Read computed outline mark geometry off a box (`element-marks.css`). */
+/** Read the mark a box draws, as its outline or its border image (`element-marks.css`). */
 export function readMark(locator: Locator): Promise<ElementMark | null> {
   return locator.evaluate((box) => {
     const s = getComputedStyle(box);
-    if (s.outlineStyle === "none") return null;
-    const width = Number.parseFloat(s.outlineWidth) || 0;
-    const offset = Number.parseFloat(s.outlineOffset) || 0;
+    const clipped = s.clipPath !== "none";
+    if (s.outlineStyle !== "none")
+      return {
+        style: s.outlineStyle,
+        width: Number.parseFloat(s.outlineWidth) || 0,
+        offset: Number.parseFloat(s.outlineOffset) || 0,
+        color: s.outlineColor,
+        brackets: clipped,
+      };
+    if (s.borderImageSource === "none") return null;
+    // A gradient in one color, or in the ink at its ends and another color between.
+    const inks = s.borderImageSource.match(/[a-z]+\([^()]*\)/g)!;
+    const width = Number.parseFloat(s.borderImageWidth);
     return {
-      style: s.outlineStyle,
+      style: "solid",
       width,
-      offset,
-      color: s.outlineColor,
-      // The clip opens only a band that ends outside the box.
-      brackets: s.clipPath !== "none" && offset + width > 0,
+      offset: Number.parseFloat(s.borderImageOutset) - width,
+      color: inks[0]!,
+      brackets: clipped || new Set(inks).size > 1,
     };
   });
 }

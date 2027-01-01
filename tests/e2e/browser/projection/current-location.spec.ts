@@ -17,7 +17,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { tokenColor } from "../../harness/rings.ts";
+import { readMark, tokenColor } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -717,17 +717,17 @@ test("focus ring tracks current location across questions, options, suggestion t
   await page.keyboard.press("Tab");
   await rendered(page);
   await expect(suggestion).toHaveAttribute("data-lf-traced", "");
-  const trace = await readRing(suggestion);
-  expect(trace[0]).toBe("solid");
-  expect(["1px", "1.5px"]).toContain(trace[1]);
-  expect(trace[2]).toBe(traceInk);
+  const trace = (await readMark(suggestion))!;
+  expect([1, 1.5]).toContain(trace.width);
+  expect(trace.color).toBe(traceInk);
+  expect(trace.brackets).toBe(true);
   await expect(accept).toHaveCount(1);
 
   await page.keyboard.press("Shift+Tab");
   await expect(accept).toBeFocused();
   await rendered(page);
   expect(await readRing(accept)).toEqual(rowRing);
-  expect(await readRing(suggestion)).toEqual(trace);
+  expect(await readMark(suggestion)).toEqual(trace);
 
   await page.locator("#h").click();
   await expect(page.locator("[data-lf-in-question]")).toHaveCount(0);

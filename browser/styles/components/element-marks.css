@@ -121,15 +121,15 @@
   outline-offset: var(--lf-band-gap);
 }
 /* Every runtime mark on a box is drawn by the box itself, as its outline, as its border
-   image beside a list marker, or by its last cell in a row a clip meets (both below), so
+   image beside a list marker or inside its edge, or by its last cell in a row a clip
+   meets (all below), so
    it moves with the box through every scroll, transform and layout change in every engine
    and passes under what the page stacks over the box as the box's own words do.
 
    Tier 2 — About this (subordinate reference marks): open 1.5px brackets (`8px` lips on
    top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
    unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
-   Forced Colors alike. Inside a box's edge the mark is closed (below), and its width and
-   ink tell it from the ring.
+   Forced Colors alike.
    - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
      targets (`[data-lf-mark="action"]`): quiet warm-gray (`--lf-target-trace-ink`,
      1.5px brackets).
@@ -227,12 +227,11 @@
     calc(var(--lf-band-edge) + var(--lf-band-reach-right)) var(--lf-band-edge)
     calc(var(--lf-band-edge) + var(--lf-band-reach-left)) !important;
 }
-/* A box a clip round it would cut its marks on (dom/geometry.js, `clipsMarks`), as a
-   table filling a scroll area or a column at a board's edge, stands them one band inside
-   its edge, ahead of what its kind says (tokens.css, "Where it stands"), and reaches over
-   no list marker beside it, which the clip cuts too. Only while a mark shows, so the
-   box's own outline keeps its place and a stamp left on a box no longer marked does
-   nothing. */
+/* A box whose kind stands its marks inside its edge (tokens.css, "Where it stands"), or
+   that a clip round it would cut them on (dom/geometry.js, `clipsMarks`), as a table
+   filling a scroll area or a column at a board's edge, stands them one band inside, and
+   reaches over no list marker beside it. Only while a mark shows, so the box's own
+   outline keeps its place and a stamp left on a box no longer marked does nothing. */
 :where([data-lf-flush="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
@@ -262,10 +261,6 @@
    much of that as the veil's shift doesn't use. It cuts half a pixel past the band,
    since the browser rounds an outline to whole device pixels. A Tier 1 focused, proxied,
    or focused-face box clears this clip below and draws its 2px ring whole.
-
-   A clip takes everything the box paints where it cuts, so it opens no band that stands
-   inside the box (`--lf-band-cut`): the page would show through the box's own ground as
-   a pale line from lip to lip. That mark stays closed.
 
    The browser draws the veil round what a box paints, which can stop short of the box
    its brackets stand round. Where the brackets reach past the box's sides, as beside a
@@ -300,10 +295,6 @@
 ) {
   --lf-band-from: calc(-1 * var(--lf-band-edge) - var(--lf-band-reach-left));
   --lf-band-to: calc(100% + var(--lf-band-edge) + var(--lf-band-reach-right));
-  /* How deep the cut is: the band and half a pixel each side, or nothing where the band
-     stands inside the box. Ending it at the box's edge instead would leave ink between
-     the lips round a box on a fraction of a pixel, whose outline Chromium rounds inward. */
-  --lf-band-cut: clamp(0px, 9999 * var(--lf-band-edge), 1px + var(--lf-band-w, 1.5px));
   --lf-band-aside: calc(
     0.5px + var(--lf-band-over) -
       max(var(--lf-aim-veil-shift), -1 * var(--lf-aim-veil-shift))
@@ -317,19 +308,20 @@
     -9999px -9999px,
     calc(var(--lf-band-from) + 8px) calc(-0.5px - var(--lf-band-edge)),
     calc(var(--lf-band-to) - 8px) calc(-0.5px - var(--lf-band-edge)),
-    calc(var(--lf-band-to) - 8px) calc(var(--lf-band-cut) - 0.5px - var(--lf-band-edge)),
+    calc(var(--lf-band-to) - 8px)
+      calc(0.5px + var(--lf-band-w, 1.5px) - var(--lf-band-edge)),
     calc(var(--lf-band-from) + 8px)
-      calc(var(--lf-band-cut) - 0.5px - var(--lf-band-edge)),
+      calc(0.5px + var(--lf-band-w, 1.5px) - var(--lf-band-edge)),
     calc(var(--lf-band-from) + 8px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px,
     calc(var(--lf-band-from) + 8px)
-      calc(100% + var(--lf-band-edge) + 0.5px - var(--lf-band-cut)),
+      calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
     calc(var(--lf-band-to) - 8px)
-      calc(100% + var(--lf-band-edge) + 0.5px - var(--lf-band-cut)),
+      calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
     calc(var(--lf-band-to) - 8px) calc(100% + var(--lf-band-edge) + 0.5px),
     calc(var(--lf-band-from) + 8px) calc(100% + var(--lf-band-edge) + 0.5px),
     calc(var(--lf-band-from) + 8px)
-      calc(100% + var(--lf-band-edge) + 0.5px - var(--lf-band-cut)),
+      calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
     -9999px -9999px,
     calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
@@ -357,6 +349,32 @@
   }
   &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
     --lf-band-over: 100vmax;
+  }
+  /* Inside the box the clip would cut the box's own ground with the band, and what is
+     behind it would show from lip to lip as a pale line. So these brackets are a border
+     image on the box's edge, clear between its lips, where the aim's veil, which starts
+     inside any border, goes on. The image takes the place of the box's border while the
+     mark shows, and the box's contents paint over it. A picture's contents always cover
+     its edge, and CSS draws no such image on a table's parts, so those keep the outline
+     whole. */
+  &:where([data-lf-flush="inside"]) {
+    clip-path: none;
+    &:where(
+      :not(table, thead, tbody, tfoot, tr, th, td, img, video, canvas, iframe, svg)
+    ) {
+      --lf-band-between: #0000;
+      outline-style: none !important;
+      border-image: linear-gradient(
+          to right,
+          var(--lf-band-ink) 8px,
+          var(--lf-band-between) 8px calc(100% - 8px),
+          var(--lf-band-ink) calc(100% - 8px)
+        )
+        1 / var(--lf-band-w) !important;
+    }
+    &:where([data-lf-aimed]) {
+      --lf-band-between: var(--lf-mark);
+    }
   }
 }
 /* Tier 1 — Here outranks every Tier 2 mark on a shared box: closed 2px solid `--lf-ok`. */
@@ -386,10 +404,11 @@
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
+  --lf-band-between: var(--lf-ok);
   --lf-band-over: 0px;
 }
 /* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from
-   Tier 2 (1.5px, and open outside a box's edge) by stroke width and shape. */
+   Tier 2 (open 1.5px brackets) by both shape and stroke width. */
 @media (forced-colors: active) {
   :where([data-lf-aimed]),
   :where([data-lf-traced]),
@@ -429,7 +448,6 @@
     :not([data-lf-proxied], [data-lf-mark~="focus"], :focus-visible, leaf-text:focus)
   ) {
     outline-style: none !important;
-    clip-path: none;
   }
   > :where(th, td):last-child::after {
     content: "";

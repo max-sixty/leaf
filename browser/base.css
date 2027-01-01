@@ -224,7 +224,7 @@
   syntax: "*";
   inherits: false;
 }
-@property --lf-band-cut {
+@property --lf-band-between {
   syntax: "*";
   inherits: false;
 }

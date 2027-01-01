@@ -899,7 +899,9 @@ test(
         await page.keyboard.down("Alt");
         await expect(box).toHaveAttribute("data-lf-aimed", "");
         await rendered(page);
-        expect((await readMark(box))!.offset).toBeLessThan(0);
+        const mark = (await readMark(box))!;
+        expect(mark.offset).toBeLessThan(0);
+        expect(mark.brackets).toBe(true);
         // Down the box between its ends, where the page would show through a cut.
         const { x, y, width, height } = (await box.boundingBox())!;
         const top = Math.ceil(y);

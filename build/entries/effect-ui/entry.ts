@@ -67,6 +67,7 @@ export {
   RadioGroup,
   Slider,
   Sortable,
+  Tabs,
   Tooltip,
 } from "effect/ui/kit";
 // Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in

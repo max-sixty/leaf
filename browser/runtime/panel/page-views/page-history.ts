@@ -7,8 +7,9 @@
  * last. A view draws what has come and says how far that is. Once it is whole, a new
  * revision leaves it standing until the history with that revision in it is whole too.
  *
- * `historyAtom` is read while a view draws it and for a minute after, so turning to
- * another view, or opening the window again, reads it once. */
+ * What happened around each revision is in the page's log (`logAtom`), which is read
+ * again each time it grows. Both are read while a view draws them and for a minute after,
+ * so the views share one reading, as does the window opened again. */
 import {
   AsyncResult,
   Atom,
@@ -74,8 +75,8 @@ const DRAWN_EVERY = "250 millis";
 const readHistory = (
   { pageHttp }: ServerClientService,
   shown: number | null,
-): Stream.Stream<PageHistory, unknown> => {
-  const revisions = Stream.unwrap(
+): Stream.Stream<PageHistory, unknown> =>
+  Stream.unwrap(
     pageHttp.get(pageUrl("api/history")).pipe(
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.map(({ stream }) => stream),
@@ -85,28 +86,20 @@ const readHistory = (
     Stream.splitLines,
     Stream.map((line) => JSON.parse(line) as ServedHistoryRevision),
     Stream.takeWhile(({ revision }) => shown === null || revision <= shown),
-    Stream.mapAccum(
-      () => [] as readonly ServedHistoryPassage[],
-      (before, line) => {
-        const next = nextRevision(before, line);
-        return [next.passages, [next]] as const;
-      },
-    ),
-  );
-  return revisions.pipe(
     Stream.groupedWithin(Number.MAX_SAFE_INTEGER, DRAWN_EVERY),
-    Stream.map((come) => ({ come, whole: false })),
-    Stream.concat(Stream.make({ come: [], whole: true })),
+    Stream.concat(Stream.make("whole" as const)),
     Stream.scan(
       (): PageHistory => ({ revisions: [], whole: false }),
-      (read, { come, whole }) => ({
-        revisions: [...read.revisions, ...come],
-        whole,
-      }),
+      ({ revisions }, come) => {
+        if (come === "whole") return { revisions, whole: true };
+        const read = [...revisions];
+        for (const line of come)
+          read.push(nextRevision(read.at(-1)?.passages ?? [], line));
+        return { revisions: read, whole: false };
+      },
     ),
     Stream.drop(1),
   );
-};
 
 export const historyAtom: Atom.Atom<AsyncResult.AsyncResult<PageHistory, unknown>> =
   Atom.make((get) => {
@@ -119,3 +112,11 @@ export const historyAtom: Atom.Atom<AsyncResult.AsyncResult<PageHistory, unknown
       Stream.filter(({ whole }) => whole || !stands),
     );
   }).pipe(Atom.setIdleTTL("1 minute"));
+
+/** The page's whole log, oldest first. */
+export const logAtom = Atom.make((get) => {
+  get(runtimeAtoms.seq);
+  return get(pageServerAtom)!.requestJson("GET /api/events", {
+    what: "the page’s log",
+  });
+}).pipe(Atom.setIdleTTL("1 minute"));

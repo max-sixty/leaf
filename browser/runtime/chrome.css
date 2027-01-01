@@ -1035,6 +1035,11 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: flex;
     flex-wrap: wrap;
     gap: var(--lf-sp-1) var(--lf-sp-3);
+    /* Each stands as tall as a finger's reach, so no name's reach covers the next line's. */
+    & > button {
+      min-block-size: var(--lf-target-min);
+      text-align: start;
+    }
   }
   /* The window of the page's views (panel/page-views/dialog.ts), and its views. */
   .lf-page-views {
@@ -1044,10 +1049,20 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     max-height: none;
     gap: var(--lf-sp-2);
   }
+  .lf-page-views-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+  }
   .lf-page-views-stage {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    &[hidden] {
+      display: none;
+    }
   }
   .lf-page-views-tabs {
     flex: none;
@@ -1377,6 +1392,16 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
     }
   }
+  /* The name of a part the picture doesn't show, where the picture would show it. */
+  .lf-place-unseen {
+    display: block;
+    overflow: hidden;
+    color: var(--lf-ink);
+    font: var(--lf-font-fine);
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .lf-place-story {
     grid-area: 1 / 2 / 3;
     overflow: auto;
@@ -1391,9 +1416,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       color: inherit;
       text-decoration-color: var(--lf-link-underline);
       text-underline-offset: var(--lf-link-underline-offset);
-    }
-    & del:has(+ ins) {
-      margin-inline-end: 0.28em;
     }
     & .lf-place-time {
       float: inline-end;
@@ -1628,9 +1650,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     pointer-events: auto;
     & p {
       margin: 0;
-    }
-    & del:has(+ ins) {
-      margin-inline-end: 0.28em;
     }
   }
   .lf-change-card-head {

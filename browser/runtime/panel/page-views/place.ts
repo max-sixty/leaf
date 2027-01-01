@@ -11,7 +11,6 @@
  * page of one part, such as an app, is its story alone. */
 import {
   AsyncResult,
-  Component,
   Effect,
   Html,
   HtmlCommand,
@@ -49,7 +48,7 @@ const PartRef = Html.ref("PagePlace.part", "button");
 
 const Message = UiSchema.TaggedEnum({
   Sized: { width: Schema.Number, height: Schema.Number },
-  Picked: { part: Schema.Number },
+  Picked: { key: Schema.String },
   Pressed: { binding: Schema.NullOr(Schema.String) },
   Went: { to: Destination },
 });
@@ -176,21 +175,25 @@ const laneOf = (
 
 const nameOf = ({ name }: PlacePart) => excerptWords(name, 80).replace(/\W+…$/, "…");
 
-/** Scrolls the map to the part whose story shows before the user has picked one. */
-const ComeIntoView = Mount.make("PagePlace.comeIntoView", {}, (part: Element) =>
-  Effect.sync(() => {
-    scrollIntoView(part, { block: "nearest" });
-    return Component.noop;
-  }),
+/** Scrolls the map to the part whose story shows where the user has picked none, and
+ *  makes it the pick, so that what happens later leaves them reading it. */
+const ComeIntoView = Mount.make(
+  "PagePlace.comeIntoView",
+  { args: { key: Schema.String } },
+  (part: Element, { key }) =>
+    Effect.sync(() => {
+      scrollIntoView(part, { block: "nearest" });
+      return Message.Picked({ key });
+    }),
 );
 
 const mapOf = (
   h: H,
   place: Place,
   { width, height }: { width: number; height: number },
-  picked: number | null,
+  shown: PlacePart | null,
+  settled: boolean,
 ) => {
-  const shown = picked ?? (place.whole ? mostWorn(place.parts) : null);
   const { scale, lane, columns } = layOut(place, width, height);
   const { area, picture, parts } = place;
   const px = (length: number) => `${length * scale}px`;
@@ -208,25 +211,34 @@ const mapOf = (
       .children(
         laneOf(h, place, column, scale, lane - LANE.inset),
         column.parts.map((i) => {
-          const { box } = parts[i]!;
+          const part = parts[i]!;
+          const { box, key } = part;
           const press = h.button
             .attrs(buttonAttributes("inline", "lf-place-part"))
-            .key(String(i))
-            .ref(PartRef.at(String(i)))
+            .key(key)
+            .ref(PartRef.at(key))
             .attrs({
               "data-lf-bare": "",
-              tabindex: i === (shown ?? 0) ? "0" : "-1",
-              "aria-pressed": `${i === shown}`,
-              "aria-label": nameOf(parts[i]!),
+              tabindex: part === (shown ?? parts[0]) ? "0" : "-1",
+              "aria-pressed": `${part === shown}`,
+              "aria-label": nameOf(part),
             })
             .style({
               top: px(box.y - column.from),
               left: px(box.x - area.x),
               height: px(box.height),
             })
-            .on("click", Message.Picked({ part: i }));
-          return i === shown && picked === null
-            ? press.onMount(ComeIntoView({}))
+            .on("click", Message.Picked({ key }))
+            .children(
+              part.seen
+                ? null
+                : h.span
+                    .class("lf-place-unseen")
+                    .style({ width: px(box.width) })
+                    .children(nameOf(part)),
+            );
+          return part === shown && !settled
+            ? press.onMount(ComeIntoView({ key }))
             : press;
         }),
       ),
@@ -243,44 +255,34 @@ const trimmed = (runs: readonly TextRun[]) =>
     return { ...run, text: `${head}…${tail}` };
   });
 
-// How many of a writing's rewritten passages it shows, as where a table is filled anew.
-const EDITS_SHOWN = 8;
 /** What a writing did: the words it changed, or when it had said the same before. */
 const wrote = (h: H, { at, edits }: Writing) => {
   const line = h.p.class("lf-redline");
   if (!edits.length) return [line.children("Written")];
-  const more = edits.length - EDITS_SHOWN;
-  return [
-    ...edits
-      .slice(0, EDITS_SHOWN)
-      .map(({ was, is, again }) =>
-        again === null
-          ? line.children(
-              trimmed(alignInlineText(was, is)).map(({ kind, text }) =>
-                kind === "same"
-                  ? text
-                  : (kind === "delete" ? h.del : h.ins).children(text),
-              ),
-            )
-          : line.children(
-              `Back to its words of ${DAY.format(again) === DAY.format(at) ? "" : `${DAY.format(again)}, `}${TIME.format(again)}`,
-            ),
-      ),
-    more > 0
-      ? h.p.class("lf-place-quiet").children(counted(more, "more change"))
-      : null,
-  ];
+  return edits.map(({ was, is, again }) =>
+    again === null
+      ? line.children(
+          trimmed(alignInlineText(was, is)).map(({ kind, text }) =>
+            kind === "same" ? text : (kind === "delete" ? h.del : h.ins).children(text),
+          ),
+        )
+      : line.children(
+          `Back to its words of ${DAY.format(again) === DAY.format(at) ? "" : `${DAY.format(again)}, `}${TIME.format(again)}`,
+        ),
+  );
 };
-const quoted = (h: H, { words, thread }: Pick<Said, "words" | "thread">) =>
-  thread
+const quoted = (h: H, { words, thread }: Pick<Said, "words" | "thread">) => {
+  const quote = `“${excerptWords(words, 90)}”`;
+  return thread
     ? h.a
         .attr("href", messageLink(thread))
         .on("click", Message.Went({ to: thread }), { preventDefault: "always" })
-        .children(`“${excerptWords(words, 90)}”`)
-    : excerptWords(words, 90);
+        .children(quote)
+    : quote;
+};
 
-/** One line of a story. The same choice made several times in a row is one, from `first`
- *  to `at`. */
+/** One line of a story. The same choice made several times in a row in one day is one,
+ *  from `first` to `at`. */
 type Told = {
   at: number;
   first: number;
@@ -288,23 +290,25 @@ type Told = {
   what: { writing: Writing } | { said: Said };
 };
 const sameAs = (one: Told["what"]) =>
-  "said" in one
-    ? (one.said.thread ?? `chose ${one.said.words}`)
-    : one.writing.activation;
+  "said" in one ? (one.said.thread ?? one.said.words) : one.writing.activation;
 /** What happened to a part, newest first. */
-function storyOf({ writings, said }: PlacePart) {
-  const answered = new Set(writings.map(({ cause }) => cause?.thread));
+export function storyOf({ writings, said }: Pick<PlacePart, "writings" | "said">) {
+  const named = new Set(writings.map(({ cause }) => cause?.thread));
   const events = [
-    // Words that led to a writing are said there.
+    // Words that a writing names are said there.
     ...said
-      .filter(({ thread }) => !thread || !answered.has(thread))
+      .filter(({ thread }) => !thread || !named.has(thread))
       .map((one) => ({ at: one.at, what: { said: one } })),
     ...writings.map((writing) => ({ at: writing.at, what: { writing } })),
   ].sort((a, b) => b.at - a.at);
   const told: Told[] = [];
   for (const { at, what } of events) {
     const last = told.at(-1);
-    if (last && sameAs(last.what) === sameAs(what)) {
+    if (
+      last &&
+      sameAs(last.what) === sameAs(what) &&
+      DAY.format(last.at) === DAY.format(at)
+    ) {
       last.first = at;
       last.times += 1;
     } else told.push({ at, first: at, times: 1, what });
@@ -318,11 +322,7 @@ const toldView = (h: H, { at, first, times, what }: Told) => {
   if ("said" in what)
     return [
       time,
-      h.p.children(
-        what.said.thread ? null : what.said.words ? "Chose " : "Made a choice",
-        quoted(h, what.said),
-        count,
-      ),
+      h.p.children(what.said.thread ? quoted(h, what.said) : what.said.words, count),
     ];
   const { activation, cause } = what.writing;
   return [
@@ -334,7 +334,7 @@ const toldView = (h: H, { at, first, times, what }: Told) => {
     cause
       ? h.p
           .class("lf-place-quiet")
-          .children(cause.thread ? "Answering " : "During ", quoted(h, cause))
+          .children(cause.answers ? "Answering " : "During ", quoted(h, cause))
       : null,
   ];
 };
@@ -347,49 +347,62 @@ const storyView = (h: H, part: PlacePart) => {
     ({ edits }) => edits.length && edits.every(({ again }) => again !== null),
   ).length;
   const told = storyOf(part);
-  return h.section
-    .class("lf-place-story")
-    .attr("aria-label", "Its story")
-    .children(
-      h.p.class("lf-place-name").children(nameOf(part)),
-      h.p
-        .class("lf-place-quiet")
-        .children(
-          rewrites > 0 ? `Rewritten ${times(rewrites)}` : "Never rewritten",
-          returns ? `, ${times(returns)} back to earlier words` : null,
+  return (
+    h.section
+      // Another part's story starts at its top.
+      .key(`story:${part.key}`)
+      .class("lf-place-story")
+      .attr("aria-label", "Its story")
+      .children(
+        h.p.class("lf-place-name").children(nameOf(part)),
+        h.p
+          .class("lf-place-quiet")
+          .children(
+            rewrites > 0 ? `Rewritten ${times(rewrites)}` : "Never rewritten",
+            returns ? `, ${times(returns)} back to earlier words` : null,
+          ),
+        actionPress(h, "word", "lf-place-show", undefined, {}, (press) =>
+          press.on("click", Message.Went({ to: part.live })).children("Show on page"),
         ),
-      actionPress(h, "word", "lf-place-show", undefined, {}, (press) =>
-        press.on("click", Message.Went({ to: part.live })).children("Show on page"),
-      ),
-      h.ol.children(
-        told.map((one, i) =>
-          h.li.children(
-            i && DAY.format(told[i - 1]!.at) === DAY.format(one.at)
-              ? null
-              : h.p.class("lf-place-date").children(DAY.format(one.at)),
-            toldView(h, one),
+        h.ol.children(
+          told.map((one, i) =>
+            h.li.children(
+              i && DAY.format(told[i - 1]!.at) === DAY.format(one.at)
+                ? null
+                : h.p.class("lf-place-date").children(DAY.format(one.at)),
+              toldView(h, one),
+            ),
           ),
         ),
-      ),
-    );
+      )
+  );
 };
 
 const summaryOf = ({ revisions, read, moments, parts, whole }: Place) => {
   if (!whole) return `Read ${read} of ${counted(revisions, "revision")}`;
   const since = `${counted(revisions, "revision")} since ${DAY.format(moments[0])}`;
+  if (!parts.length) return `This page has nothing to show. ${since}`;
   if (parts.length === 1) return `This page is one part, so it has no map. ${since}`;
   const rewritten = parts.filter(({ writings }) => writings.length > 1).length;
   return `${rewritten || "None"} of ${parts.length} parts rewritten, in ${since}`;
 };
 
-/** The part whose story shows before the user picks one: the most worked over. */
-const mostWorn = (parts: readonly PlacePart[]) => {
-  const wear = parts.map(({ writings, said }) => writings.length * 2 + said.length);
-  return wear.indexOf(Math.max(...wear));
+/** The part whose story shows: the one the user picked, or where there is none, the most
+ *  worked over once the history is whole. */
+const shownPart = ({ parts, whole }: Place, picked: string | null) => {
+  const wear = ({ writings, said }: PlacePart) => writings.length * 2 + said.length;
+  const most = Math.max(...parts.map(wear));
+  return (
+    parts.find(({ key }) => key === picked) ??
+    (whole ? parts.find((part) => wear(part) === most) : null) ??
+    null
+  );
 };
 
 const ReadSize = Mount.makeStream("PagePlace.size", {}, (node: Element) =>
   observeSize(node).pipe(
+    // Hidden behind another view, the map keeps what it drew, and so its scroll.
+    Stream.filter(() => node.clientWidth > 0),
     Stream.map(() =>
       Message.Sized({ width: node.clientWidth, height: node.clientHeight - HEAD }),
     ),
@@ -415,7 +428,8 @@ export const PagePlace = Html.component({
   model: Schema.Struct({
     width: Schema.Number,
     height: Schema.Number,
-    picked: Schema.NullOr(Schema.Number),
+    /** The picked part's key. */
+    picked: Schema.NullOr(Schema.String),
   }),
   message: Message,
   events: ViewEvents,
@@ -424,22 +438,22 @@ export const PagePlace = Html.component({
   init: () => ({ width: 0, height: 0, picked: null }),
   update: {
     Sized: ($, { width, height }) => $.evolve({ width, height }),
-    Picked: ($, { part }) => $.evolve({ picked: part }),
+    Picked: ($, { key }) => $.evolve({ picked: key }),
     Pressed: ($, { binding }) => {
-      const parts = Option.getOrNull(AsyncResult.value($.reads.place))?.parts;
-      if (!parts || !binding) return $.model;
-      const at = $.model.picked ?? mostWorn(parts);
-      const last = parts.length - 1;
-      const part = ListNavigation.target(binding, { at, last, loop: "none" }) ?? at;
-      return $.evolve({ picked: part }).run(
-        HtmlCommand.focus(PartRef.at(String(part)), noop),
-      );
+      const place = Option.getOrNull(AsyncResult.value($.reads.place));
+      if (!place?.parts.length || !binding) return $.model;
+      const shown = shownPart(place, $.model.picked);
+      const at = shown ? place.parts.indexOf(shown) : 0;
+      const last = place.parts.length - 1;
+      const to = ListNavigation.target(binding, { at, last, loop: "none" }) ?? at;
+      const { key } = place.parts[to]!;
+      return $.evolve({ picked: key }).run(HtmlCommand.focus(PartRef.at(key), noop));
     },
     Went: ($, { to }) => $.emit(ViewEvents.Left({ to })),
   },
   view: (h, { width, height, picked }) => {
     const place = Option.getOrNull(AsyncResult.value(h.reads.place));
-    const shown = place && (picked ?? (place.whole ? mostWorn(place.parts) : null));
+    const shown = place && shownPart(place, picked);
     return h.div.class("lf-place").children(
       KeyScopeRows(h, {
         key: "keys",
@@ -463,9 +477,11 @@ export const PagePlace = Html.component({
             .attr(KEY_SCOPE, KEYS.scope)
             .onMount(ReadSize({}))
             .children(
-              place && width ? mapOf(h, place, { width, height }, picked) : null,
+              place && width
+                ? mapOf(h, place, { width, height }, shown, shown?.key === picked)
+                : null,
             ),
-      place && shown !== null ? storyView(h, place.parts[shown]!) : null,
+      shown ? storyView(h, shown) : null,
     );
   },
 });

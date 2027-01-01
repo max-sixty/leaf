@@ -272,7 +272,7 @@ page's own boxes.
 | **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
 | **Page views** | The window of ways to look at the page as a whole, a tab for each, opened from About this page; not a floating panel's **view** | `panel/page-views/dialog.ts` (`VIEWS`); “This page”, “Views” |
 | **Place** | The page view that shows the page in miniature, with the life of each part beside it | `panel/page-views/place.ts`; “Place” |
-| **Part** (of the page) | In Place, an element the author named with an id, or a block in none, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
+| **Part** (of the page) | In Place, an element the author named with an id, a block in none, or a table's row, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
 | **Time** | The page view of its life as work between the user and the agent, along a line | “Time”; `PageTime`, `panel/page-views/time.ts` |
 | **Sitting** | A run of the user's acts, the agent's answers and time the page was on screen, with no pause of 30 minutes | “3 h in 7 sittings”; `time-history.ts` |
 | **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |

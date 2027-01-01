@@ -1,21 +1,15 @@
-/**
- * Hosted website container entrypoint and static build CLI
- * (`bun worker/server/main.ts serve|live-shell|initial-state`).
- */
+/** The server that each visitor's container runs for leaf.page (`worker/Dockerfile`). */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { LiveServingLayer } from "../../server/serving-layer";
 import { runLeafCliMain } from "../../server/platform/cli-presenter";
-import { writeFdLine } from "../../server/platform/fs-ops";
-import { RefusedError } from "../../server/platform/refusals";
 import { SignalExit } from "../../server/platform/run-main";
 import { readEnv } from "../../server/platform/util";
 import { WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
 import { PORT } from "./constants";
 import { startWebsiteServer } from "./http";
-import { initialState, writeLiveShell } from "./live-shell";
-import { logAgent, readSiteManifest, siteMetadata } from "./manifest";
+import { logAgent, readSiteManifest } from "./manifest";
 import { watchStalls } from "./stalls";
 import {
   Publications,
@@ -29,8 +23,8 @@ const WebsiteRuntimeLayer = Layer.mergeAll(
   pageStoreHttpClientLayer,
 ).pipe(Layer.provideMerge(BunServices.layer));
 
-const serveCommand = Command.make(
-  "serve",
+const serve = Command.make(
+  "leaf-website",
   {
     port: Flag.Int("port").pipe(
       Flag.withDescription("HTTP port; 0 lets the OS choose a private local listener."),
@@ -87,140 +81,4 @@ const serveCommand = Command.make(
     ).pipe(Effect.provide(WebsiteRuntimeLayer)),
 ).pipe(Command.withDescription("Serve leaf.page as the website container does."));
 
-const ReadingsMapSchema = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Unknown),
-);
-
-const SiteMetadataJsonSchema = Schema.fromJsonString(
-  Schema.Struct({
-    title: Schema.String,
-    description: Schema.String,
-    image: Schema.String,
-  }),
-);
-
-const liveShellCommand = Command.make(
-  "live-shell",
-  {
-    pageDir: Flag.String("page-dir").pipe(
-      Flag.withDescription("Source page directory."),
-    ),
-    destination: Flag.String("destination").pipe(
-      Flag.withDescription("Output directory for static live shell files."),
-    ),
-    readingsFile: Flag.String("readings-file").pipe(
-      Flag.withDescription(
-        "JSON file mapping revision numbers to initial state objects.",
-      ),
-    ),
-    pageRoot: Flag.String("page-root").pipe(
-      Flag.withDescription("Public page root prefix (empty for site root)."),
-      Flag.withDefault(""),
-    ),
-    serverId: Flag.String("server-id").pipe(
-      Flag.withDescription("Published server id."),
-      Flag.withDefault("published"),
-    ),
-    releaseId: Flag.String("release-id").pipe(
-      Flag.withDescription("Site release id."),
-      Flag.optional,
-    ),
-    assetRoot: Flag.String("asset-root").pipe(
-      Flag.withDescription("Release-addressed static asset root."),
-      Flag.optional,
-    ),
-    headFile: Flag.String("head-file").pipe(
-      Flag.withDescription("Optional file holding extra <head> metadata HTML."),
-      Flag.optional,
-    ),
-    metadataJson: Flag.String("metadata-json").pipe(
-      Flag.withDescription(
-        "Optional JSON {title,description,image} for social link cards.",
-      ),
-      Flag.optional,
-    ),
-  },
-  (args) =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const decoded = yield* Schema.decodeEffect(ReadingsMapSchema)(
-        yield* fs.readFileString(args.readingsFile),
-      ).pipe(
-        Effect.mapError(
-          (err) =>
-            new RefusedError({ reason: `invalid readings file: ${err.message}` }),
-        ),
-      );
-      const readings = new Map<number, unknown>();
-      for (const [revKey, state] of Object.entries(decoded)) {
-        const rev = Number.parseInt(revKey, 10);
-        if (Number.isInteger(rev) && rev > 0) readings.set(rev, state);
-      }
-      let head = Option.isSome(args.headFile)
-        ? yield* fs.readFileString(args.headFile.value)
-        : "";
-      if (Option.isSome(args.metadataJson)) {
-        const meta = yield* Schema.decodeEffect(SiteMetadataJsonSchema)(
-          args.metadataJson.value,
-        ).pipe(
-          Effect.mapError(
-            (err) =>
-              new RefusedError({ reason: `invalid metadata json: ${err.message}` }),
-          ),
-        );
-        head = siteMetadata(args.pageRoot, meta) + head;
-      }
-      yield* writeLiveShell({
-        pageDir: args.pageDir,
-        destination: args.destination,
-        readings,
-        pageRoot: args.pageRoot,
-        serverId: args.serverId,
-        releaseId: Option.getOrUndefined(args.releaseId),
-        assetRoot: Option.getOrUndefined(args.assetRoot),
-        head,
-      });
-    }).pipe(Effect.provide(WebsiteRuntimeLayer)),
-).pipe(
-  Command.withDescription("Materialize the immutable HTTP live shell of one page."),
-);
-
-const initialStateCommand = Command.make(
-  "initial-state",
-  {
-    pageDir: Flag.String("page-dir").pipe(
-      Flag.withDescription("Source page directory."),
-    ),
-    release: Flag.String("release").pipe(Flag.withDescription("Site release id.")),
-    revision: Flag.Int("revision").pipe(
-      Flag.withDescription("Optional view revision number."),
-      Flag.optional,
-    ),
-  },
-  (args) =>
-    Effect.gen(function* () {
-      const state = yield* initialState(
-        args.pageDir,
-        args.release,
-        Option.getOrUndefined(args.revision),
-      );
-      yield* writeFdLine(1, JSON.stringify(state)).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-      );
-    }).pipe(Effect.provide(WebsiteRuntimeLayer)),
-).pipe(
-  Command.withDescription(
-    "Print the canonical initial ServedState JSON for one published page.",
-  ),
-);
-
-const rootCommand = Command.make("leaf-website").pipe(
-  Command.withDescription("Hosted website container server and build tools."),
-  Command.withSubcommands([serveCommand, liveShellCommand, initialStateCommand]),
-);
-
-const rawArgs = process.argv.slice(2);
-const effectiveArgs =
-  rawArgs.length === 0 || rawArgs[0]!.startsWith("-") ? ["serve", ...rawArgs] : rawArgs;
-
-runLeafCliMain(rootCommand, effectiveArgs);
+runLeafCliMain(serve, process.argv.slice(2));

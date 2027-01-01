@@ -1132,16 +1132,25 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     rawPage(POLES, "Fit the baffles", { questions: ["Which ladder?"] }),
     rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
   );
-  const pages3 = fleetPages(
-    rawPage(POLES, "Fit the baffles", { questions: ["Which ladder?"] }),
-    rawPage(CENSUS, "Winter visitors"),
+  const pages0 = fleetPages(
+    rawPage(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
+    rawPage(CENSUS, "Winter visitors", { state: "running", detail: "counting" }),
   );
 
-  // 1. Sidebar groups by goals, and switching to Attention persists via Kept.
+  // 1. Sidebar groups by goals, which hold their order under the pointer as a question
+  //    comes, and switching to Attention persists via Kept.
   sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages1 });
+    setupFleetScene(s, { pages: pages0 });
     const labels = () =>
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n));
+    const rail = Locator.className("lf-fleet-rail");
+    assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+    s.shared(FleetLivePages, pages1);
+    assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
+    s.fire(Locator.className("lf-fleet-shell"), "pointerleave", {
+      pointerType: "mouse",
+    });
     assert.deepEqual(labels(), [SURVEY.title, SQUIRRELS.title]);
   });
   sceneTest(Fleet, fleetProps({ order }), (s) => {
@@ -1202,17 +1211,6 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     // An answer the server refused lets the rows catch up under the reader.
     s.send({ _tag: "Settle" }).expectNone();
     assert.deepEqual(goals(), [back[0], ["squirrels", ["Which ladder?"]]]);
-
-    // A goal whose last question is answered holds its place, and joins those with
-    // nothing to decide once the reader has looked away.
-    s.shared(FleetLivePages, pages3);
-    assert.deepEqual(goals(), [back[0], ["squirrels", ["Which ladder?"]]]);
-    s.send({ _tag: "LookedAway", away: true }).expectNone();
-    s.send({ _tag: "LookedAway", away: false }).expectNone();
-    assert.deepEqual(goals(), [
-      ["squirrels", ["Which ladder?"]],
-      ["survey", []],
-    ]);
   });
 
   // 3. Focus in the summary holds it with the pointer elsewhere, until focus leaves.

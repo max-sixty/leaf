@@ -99,7 +99,7 @@ own words for a goal win over yours. Each has:
   the goal's title otherwise. Its questions show beside it, so leave them out.
 
 Give each session the id of its "goal", or null for a session that serves none. Fleet
-puts the goals whose sessions need the user first, in the order you rank those.
+puts the goals with a question first, in the order you rank the sessions asking.
 
 Return every session exactly once.`;
 
@@ -261,7 +261,8 @@ function orderRequest(
         "whole order as it should stand now. Write a why for the marked sessions, and " +
         "for any other whose reason no longer holds: a session you give none keeps " +
         "your last one, unless it is marked. A session keeps its last goal. Give every " +
-        "goal again, since what it says is written anew from its sessions each time.",
+        "goal again, with what it says written anew from its sessions. One that no " +
+        'session serves now keeps its last words: leave its "says" out.',
       "",
       "Your last goals:",
       // Without the last words, which each order would otherwise add to.
@@ -346,14 +347,21 @@ async function set(page: string): Promise<void> {
       "No sessions listed yet: run `order.ts rows` first and number the answer by it",
     );
   const answer = (await Bun.stdin.json()) as {
-    goals?: DataFleetOrder["goals"];
+    goals?: readonly (Partial<DataFleetOrder["goals"][number]> & { id: string })[];
     order: readonly { row?: unknown; why?: unknown; goal?: unknown }[];
   };
   const last = await pageData<DataFleetOrder>(
     fleetListing(page).own.url,
     "fleet-order",
   );
-  const goals = answer.goals ?? last?.goals ?? [];
+  // What the agent leaves out of a goal stands as it was.
+  const goals =
+    answer.goals?.map((goal) => ({
+      ...last?.goals.find(({ id }) => id === goal.id),
+      ...goal,
+    })) ??
+    last?.goals ??
+    [];
   if (new Set(goals.map(({ id }) => id)).size < goals.length)
     throw new FleetError("Two goals have one id: give each its own");
   const placed = new Set<string>();

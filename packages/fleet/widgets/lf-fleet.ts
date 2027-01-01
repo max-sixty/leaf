@@ -205,6 +205,7 @@ import {
   sessionPlace,
   steppingOrder,
   SUMMARY,
+  goalsByNeed,
   heldGoals,
   summaryGoals,
   sweepStops,
@@ -274,7 +275,7 @@ const AgentPlaceSchema = Schema.Struct({
 const GoalSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
-  says: Schema.String,
+  says: Schema.NullOr(Schema.String),
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
@@ -664,10 +665,13 @@ function resolveSelectedKey(
   return arrival?.page_key ?? null;
 }
 
+/** Whether any of `goals` is the agent's, and not the one for the entries that serve none. */
+const givesGoals = (goals: readonly Goal[]) => goals.length > 1;
+
 /** What the sidebar groups by: what the user picked, or else the agent's goals once it has
  *  given any. */
 const groupOf = (kept: FleetKeptState, goals: readonly Goal[]): RailGroup =>
-  goals.length > 0
+  givesGoals(goals)
     ? (kept.railGroup ?? "goal")
     : kept.railGroup === "repo"
       ? "repo"
@@ -715,27 +719,26 @@ function railOf(
     held !== null,
   );
   const ranks = held?.order ?? agentOrder(props.order?.value);
-  const goals = held?.goals ?? agentGoals(props.order?.value);
+  const goals =
+    held?.goals ?? goalsByNeed(entries, parked, agentGoals(props.order?.value), ranks);
   const { kept } = reads;
   const group = groupOf(kept, goals);
-  const sectionsBy = (group: RailGroup, search: string) =>
-    buildRailSections(entries, {
-      group,
-      search,
-      parked,
-      railOrder: synced.order,
-      agentOrder: ranks,
-      goals,
-      requests,
-      heldRequests: held?.requests ?? null,
-      quietOpen: kept.quietOpen,
-      strandedOpen: kept.strandedOpen,
-      parkedOpen: kept.parkedOpen,
-      sessions,
-      agent,
-      sessionsOpen: kept.sessionsOpen,
-    });
-  const sections = sectionsBy(group, model.search);
+  const sections = buildRailSections(entries, {
+    group,
+    search: model.search,
+    parked,
+    railOrder: synced.order,
+    agentOrder: ranks,
+    goals,
+    requests,
+    heldRequests: held?.requests ?? null,
+    quietOpen: kept.quietOpen,
+    strandedOpen: kept.strandedOpen,
+    parkedOpen: kept.parkedOpen,
+    sessions,
+    agent,
+    sessionsOpen: kept.sessionsOpen,
+  });
   const visible = visiblePagesInSections(sections);
   return {
     ...synced,
@@ -754,7 +757,7 @@ function railOf(
     rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
     summary: () => {
-      const now = summaryGoals(sectionsBy("attention", ""), goals, ranks);
+      const now = summaryGoals(entries, parked, goals, ranks);
       return held?.asked ? heldGoals(held.asked, now) : now;
     },
   };
@@ -2493,7 +2496,7 @@ export const Fleet = Html.component({
             radioGroup(h, {
               className: "lf-fleet-group",
               label: "Group pages",
-              items: goals.length
+              items: givesGoals(goals)
                 ? GROUP_ITEMS
                 : GROUP_ITEMS.filter(({ id }) => id !== "goal"),
               optionClass: "lf-fleet-group-btn",

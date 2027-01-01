@@ -231,8 +231,15 @@ describe("packages/fleet/scripts/order.ts", () => {
         kept.value.order.map(({ goal }) => goal),
         ["launch", undefined, undefined],
       );
-      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1, "goal": null}]}');
+      // A goal given without its words keeps the last ones, as one no session serves does.
+      yield* runOrder(
+        fleet,
+        "set",
+        [],
+        '{"goals": [{"id": "launch"}], "order": [{"row": 1, "goal": null}]}',
+      );
       const left = (yield* fleet.readSources)["fleet-order"] as typeof kept;
+      assert.deepStrictEqual(left.value.goals, [GOAL]);
       assert.isUndefined(left.value.order[0]!["goal"]);
     },
   );

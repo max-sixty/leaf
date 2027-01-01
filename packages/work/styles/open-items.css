@@ -164,6 +164,10 @@ lf-open-items .lf-oi-row-btn {
   text-align: start;
 }
 
+.lf-oi-row-btn > :is(.lf-oi-head, .lf-oi-actions) {
+  align-self: baseline;
+}
+
 .lf-oi-row,
 lf-open-item {
   transition: background var(--lf-motion-disclosure) ease-out;
@@ -337,9 +341,6 @@ lf-open-items [data-lf-tone="failed"] .lf-oi-status {
   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
     var(--lf-sp-1);
   align-self: start;
-  /* Centers its words on the title's line. */
-  min-block-size: 1lh;
-  font: var(--lf-font-ui);
 }
 
 .lf-oi-cue {

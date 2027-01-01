@@ -665,8 +665,6 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       const spans = placement.markers.map(([a, b]) => [at(a), at(b)] as const);
       const cells = spans.slice(0, aligns.length);
       const pipe = (at: number) => state.sliceDoc(at, at + 1) === "|";
-      const start = after(row.from, level);
-      const words = start + indentation(state.sliceDoc(start, row.to));
       if (row.from < row.to && reveals(state, row.from, row.to)) {
         out.push(line(`lf-md-table-row lf-md-shows-source${head}`).range(row.from));
         out.push(
@@ -691,6 +689,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // A row short of cells has none in the last column, whose cells end at the
       // table's edge.
       const short = spans.length < aligns.length ? " lf-md-table-short" : "";
+      const start = after(row.from, level);
       out.push(line(`lf-md-table-row${head}${short}`).range(row.from));
       if (!cells.length && row.from < row.to) {
         runs.push(cellFaces.start.range(row.from, row.to));
@@ -705,7 +704,8 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           runs.push(cellFaces[alignment(aligns[column])].range(cellFrom, cellTo));
         // White space the parser trims from the row's ends that the spaces the field
         // hides (`leads`) leave, such as a non-breaking space.
-        if (column === 0) add(words, opens, hide);
+        if (column === 0)
+          add(start + indentation(state.sliceDoc(start, opens)), opens, hide);
         const text = state.sliceDoc(a, b);
         const from = a + text.length - text.trimStart().length;
         add(opens, from, opens < a ? unseenPipe : hide);

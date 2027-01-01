@@ -612,11 +612,16 @@ lf-playground[controls="rail"] {
 
     /* A finger's reach ends with its own option, short of the next. */
     &::after {
-      translate: min(
+      --lf-playground-over: max(
         0px,
-        var(--lf-playground-info-pad) / 2 -
-          (var(--lf-target-min) - var(--lf-playground-info)) / 2
+        (
+            var(--lf-target-min) - var(--lf-playground-info) -
+              var(--lf-playground-info-pad)
+          ) /
+          2
       );
+      inset-inline: calc((100% - var(--lf-target-min)) / 2 - var(--lf-playground-over))
+        calc((100% - var(--lf-target-min)) / 2 + var(--lf-playground-over));
     }
   }
   /* The buttons. */

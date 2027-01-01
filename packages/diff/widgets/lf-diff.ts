@@ -2988,26 +2988,34 @@ function view(h: H, props: DiffProps, model: DiffModel) {
       : !ready
         ? // Keep the body mounted while its `Tell`s wait for the first open files.
           body
-        : records && derived.entries.length === 0
-          ? // Two compared texts that are the same have no files, and say so where
-            // the files would stand.
+        : !records
+          ? // A bound source that holds no value yet says so, where the files will stand.
             body.children(
               h.p
-                .key("empty")
+                .key("unset")
                 .attrs(offerAttributes("p", "lf-rows-empty"))
-                .children("No changes."),
-              files(h, props, model, derived, places),
+                .children("No data yet."),
             )
-          : body.children(
-              derived.tools ? tools(h, derived, model.query, keys) : null,
-              derived.tools && derived.shown.length === 0
-                ? h.p
-                    .key("unmatched")
-                    .attrs(offerAttributes("p", "lf-rows-empty"))
-                    .children("Nothing matches.")
-                : null,
-              files(h, props, model, derived, places),
-            );
+          : derived.entries.length === 0
+            ? // Two compared texts that are the same have no files, and say so where
+              // the files would stand.
+              body.children(
+                h.p
+                  .key("empty")
+                  .attrs(offerAttributes("p", "lf-rows-empty"))
+                  .children("No changes."),
+                files(h, props, model, derived, places),
+              )
+            : body.children(
+                derived.tools ? tools(h, derived, model.query, keys) : null,
+                derived.tools && derived.shown.length === 0
+                  ? h.p
+                      .key("unmatched")
+                      .attrs(offerAttributes("p", "lf-rows-empty"))
+                      .children("Nothing matches.")
+                  : null,
+                files(h, props, model, derived, places),
+              );
   return renderHost(h, (root) =>
     root
       .ref(DiffRoot)

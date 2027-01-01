@@ -230,12 +230,14 @@ const mapOf = (
             })
             .on("click", Message.Picked({ key }))
             .children(
-              part.seen
-                ? null
-                : h.span
-                    .class("lf-place-unseen")
-                    .style({ width: px(box.width) })
-                    .children(nameOf(part)),
+              h.span.class("lf-place-wash").children(
+                part.seen
+                  ? null
+                  : h.span
+                      .class("lf-place-unseen")
+                      .style({ width: px(box.width) })
+                      .children(nameOf(part)),
+              ),
             );
           return part === shown && !settled
             ? press.onMount(ComeIntoView({ key }))

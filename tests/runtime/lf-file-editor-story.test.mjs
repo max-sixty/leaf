@@ -154,6 +154,7 @@ test("a save and a choice during a conflict leave every line but the one it stan
       story.resolve(ReadFile, file("first", "gate", "signs", "pump"));
       typed("gate mine", "signs", "pump")
         .send(Msg.FileChanged({ binding }))
+        .resolve(KeepWords, Component.noop)
         .resolve(ReadFile, file("second", "gate theirs", "signs", "pump"))
         .resolve(KeepWords, Component.noop)
         .resolve(Announce, Component.noop);
@@ -249,6 +250,49 @@ test("words a save hasn't put in the file are kept until one has", () =>
         .expectHas(keep(null))
         .resolve(KeepWords, Component.noop)
         .resolve(Announce, Component.noop);
+    },
+  ));
+
+test("a refused save sent again as the file changes on disk keeps the text it sent", () =>
+  storyTest(
+    FileEditor,
+    {
+      id: "editor",
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: true,
+    },
+    (story) => {
+      const text = "Unsaved words\n";
+      const keep = (/** @type {string | null} */ sent) =>
+        KeepWords.make({
+          id: "editor",
+          binding,
+          words: { base, text, sent },
+          from: [],
+        });
+      story
+        .resolve(ReadFile, base)
+        .send(Msg.Typed({ binding, text }))
+        .send(Msg.Rested({ binding, generation: 1 }))
+        .expectHas(keep(text))
+        .resolve(KeepWords, Component.noop)
+        .keepPending(WaitForFile)
+        .resolve(SaveFile, { refused: "The file is read-only." })
+        .expectHas(keep(null))
+        .resolve(KeepWords, Component.noop)
+        .resolve(Announce, Component.noop);
+
+      // The change on disk sends the words again, so the draft records them as sent.
+      story
+        .send(Msg.FileChanged({ binding }))
+        .expectHas(SaveFile.make({ binding, revision: base.revision, text }))
+        .expectHas(keep(text))
+        .resolve(KeepWords, Component.noop)
+        .keepPending(WaitForFile)
+        .resolve(SaveFile, { ...base, revision: "written", text })
+        .expectHas(KeepWords.make({ id: "editor", binding, words: null, from: [] }))
+        .resolve(KeepWords, Component.noop);
     },
   ));
 

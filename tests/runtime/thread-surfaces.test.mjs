@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
-import { placeThreads } from "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import {
   boxesOnScreen,
-  mountSeat,
   said,
+  seatedThreads,
   servedThreadAbout,
-  serveThreads,
 } from "./seated-threads.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { CommandDispatch } from "/runtime/records/app-services.js";
@@ -26,8 +25,6 @@ import { turns } from "./timing.mjs";
 import { Atom, Component, Effect, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
 import { widgetHostLayer } from "/runtime/host/widget-host.js";
-import { mountChrome } from "./chrome-root.mjs";
-import { getService } from "/runtime/base/document-context.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
@@ -49,6 +46,10 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import "./first-answer.mjs";
+
+const boot = useBoot();
+const { mountChrome, placeThreads } = boot;
+const { mountSeat, serveThreads } = seatedThreads(boot);
 
 // The threads of `messages` about the element `section` names, as the publisher reads
 // them, the first resolved by the user where `resolved`.
@@ -523,7 +524,7 @@ test("a thread in a margin card and in a widget seat draws live message widgets 
     widgetHostLayer,
   );
   const cardCommandsLayer = Layer.succeed(ThreadActions, {
-    ...getService(ThreadActions),
+    ...boot.get(ThreadActions),
     commands: surfaceCommands(),
   });
   const cardHost = document.createElement("div");

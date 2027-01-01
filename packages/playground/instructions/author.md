@@ -104,14 +104,16 @@ one state, can set the property for what is in it.
 ```
 
 While the reader points at a preset or steps onto it, the properties and the
-`data-lf-playground-field-NAME` attributes hold what it would set, so a preview drawn from
-them shows it before a press. A script that draws the preview reads those attributes and
-watches them change (`references/page-behavior.md`, "Follow widget state"). One that
-reads the form's controls, on its `input` event, which Leaf also sends when it fills a
-field in, follows only a press. Draw at once: Leaf compares the pictures of a setting's
-options as soon as each is set. Fill a field as the script starts, before any `await`,
-`fetch` or timer, for example from JSON in the page. A value a script sets later counts
-as a change, though as the page reloads it never replaces one the reader set by hand.
+`data-lf-playground-field-NAME` attributes hold what it would set, so a preview drawn
+from them shows it before a press. A script that draws the preview reads those
+attributes and watches them change (`references/page-behavior.md`, "Follow widget
+state"). Where it also edits a field, it starts from the value the field itself holds. A
+script that draws from the form's controls, on the `input` event Leaf also sends when it
+fills a field in, follows only a press. Draw at once: Leaf compares the pictures of a
+setting's options as soon as each is set. Fill a field as the script starts, before any
+`await`, `fetch` or timer, for example from JSON in the page. A value a script sets
+later counts as a change, though as the page reloads it never replaces one the reader
+set by hand.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change: a preview that changes height moves what

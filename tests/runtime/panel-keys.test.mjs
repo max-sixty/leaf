@@ -13,9 +13,11 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { spell } from "/runtime/dom/keyboard/bindings.js";
 import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
-import "./page-inputs.mjs";
+import { usePageInputs } from "./page-inputs.mjs";
 import { settled } from "./timing.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
+
+usePageInputs();
 
 /** @param {object} [overrides] */
 const baseProps = (overrides = {}) => ({

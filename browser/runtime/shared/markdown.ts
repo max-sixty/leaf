@@ -99,17 +99,19 @@ export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
 // A Markdown body's reading (`renderMarkdown`) as an inert fragment, which the page and a
 // draft walk into Source (records/page-markdown.js, `markdownSource`).
 export function markdownBodyFragment(text: string): DocumentFragment {
+  return parsedMarkup(renderMarkdown(text));
+}
+// Markup as an inert fragment, in whose document the browser fetches nothing.
+function parsedMarkup(markup: string): DocumentFragment {
   const parsed = document.createElement("template");
-  parsed.innerHTML = renderMarkdown(text);
+  parsed.innerHTML = markup;
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
 // text: an excerpt, a label, a passage. With `imageAlt`, an image counts as the words
 // its control is named by, its alt text, else Image.
 function renderedWords(html: string, imageAlt: boolean = false) {
-  const parsed = document.createElement("template");
-  parsed.innerHTML = html;
-  return fragmentWords(parsed.content, imageAlt);
+  return fragmentWords(parsedMarkup(html), imageAlt);
 }
 
 /** Replace each `<img>` in a disposable fragment with its trimmed `alt` text (or
@@ -570,14 +572,6 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
   return { text, starts, ends };
 }
 
-// One template reads each small piece of markup in turn. It is made on the first, since an
-// app that renders on a server imports this module where there is no document.
-let probe: HTMLTemplateElement | undefined;
-function parsedMarkup(markup: string): DocumentFragment {
-  probe ??= document.createElement("template");
-  probe.innerHTML = markup;
-  return probe.content;
-}
 function renderedElement(markup: string, tag: string) {
   const element = parsedMarkup(markup).firstElementChild;
   if (!element || element.localName !== tag)

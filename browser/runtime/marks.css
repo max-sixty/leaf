@@ -185,7 +185,7 @@
    last wrapped into, and the box grows past its column (browser-support.md, "A
    hanging indent in a box sized to its content in Firefox"). Every hanging indent
    Leaf draws takes the same `min()`. It is here because this sheet reaches every root
-   that draws such a line, and in lf-base, so a page's own rules still outrank it. */
+   that holds a code block, and in lf-base, so a page's own rules still outrank it. */
 @layer lf-base {
   /* A block a control stands over, named by the attribute its view draws
      (readings/block-anchors.js), in this layer so that a name the page gives the block

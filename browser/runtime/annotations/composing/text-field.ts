@@ -220,18 +220,6 @@ sheet.replaceSync(`
     background: transparent; color: inherit; font: inherit; line-height: inherit;
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
     resize: none; overflow: hidden; field-sizing: content; }
-  .cm-line { padding-inline: 0; }
-  /* A space after a line's last word hangs past its end, as in a textarea and in the
-     sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
-     line and carrying the word to the next one, as CodeMirror's \`break-spaces\`
-     does. */
-  .cm-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
-  /* CodeMirror's caret stops beside a widget hang from the text's top, which stands
-     above a line set tighter than its type, as a heading's is, and would make that
-     line taller than the heading it draws. The field's caret is the platform's. The
-     stop is CodeMirror's internal image (\`cm-widgetBuffer\`, 1em tall in 6.44.2), so
-     recheck this rule when CodeMirror changes it. */
-  .cm-widgetBuffer { vertical-align: top; }
   /* The placeholder is a layer under the words, as a textarea's is, never content in
      the line: a widget in an empty line is what the platform would draw the caret
      against. Both layers share one grid cell, inside the host's padding. */

@@ -1,12 +1,23 @@
 /* The styles the Markdown editor's drawing takes (markdown-editor.js), as the text of a
- * sheet, since the text field loads its own styles before the editor. A stylesheet that
- * holds them gives CodeMirror's lines no padding of their own and sets the `--lf-` tokens
- * they read.
+ * sheet, since the text field loads its own styles before the editor. They read the `--lf-`
+ * tokens, which a Leaf page sets, and the npm package its own (npm/markdown-editor/style.css).
  */
 
 export const markdownStyles = `
+  .cm-line { padding-inline: 0; }
+  /* A space after a line's last word hangs past its end, as in a textarea and in the
+     sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
+     line and carrying the word to the next one, as CodeMirror's \`break-spaces\`
+     does. */
+  .cm-content.cm-lineWrapping { white-space: pre-wrap; }
+  /* CodeMirror's caret stops beside a widget hang from the text's top, which stands
+     above a line set tighter than its type, as a heading's is, and would make that
+     line taller than the heading it draws. The field's caret is the platform's. The
+     stop is CodeMirror's internal image (\`cm-widgetBuffer\`, 1em tall in 6.44.2), so
+     recheck this rule when CodeMirror changes it. */
+  .cm-widgetBuffer { vertical-align: top; }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
-     face its body wears (below). Strong,
+     face its body wears (\`documentStyles\`). Strong,
      emphasis and strikethrough are the elements themselves, which the platform dresses
      here as it does in the message; the rest read the theme's tokens, since its element
      rules stop at this root. A heading is bold, as the platform draws one, at the size

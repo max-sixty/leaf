@@ -1,0 +1,60 @@
+/* What a Leaf page gives the editor's drawing (markdown-editor-styles.ts), for any other
+   page. `build/npm.ts` puts the drawing's own rules after these, inside the same scope.
+   Every color comes from the text's own, so the editor fits a light or a dark page.
+
+   Set any of these on `.cm-editor` to change it. */
+:where(.cm-editor.lf-markdown) {
+  /* Colors. */
+  --lf-ink: currentColor;
+  --lf-muted: color-mix(in srgb, currentColor 70%, transparent);
+  --lf-accent: color-mix(in srgb, #2f6fdb 70%, currentColor);
+  --lf-rule: color-mix(in srgb, currentColor 18%, transparent);
+  --lf-card: color-mix(in srgb, currentColor 4%, transparent);
+  --lf-chip: color-mix(in srgb, currentColor 8%, transparent);
+  --lf-link-underline: color-mix(in srgb, currentColor 40%, transparent);
+  --lf-link-underline-offset: 2px;
+  /* Type. */
+  --lf-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --lf-text-2xl: 1.9em;
+  --lf-text-xl: 1.5em;
+  --lf-text-lg: 1.25em;
+  --lf-text-sm: 0.875em;
+  --lf-text-label: 0.93em;
+  --lf-code-inline-size: 0.875em;
+  --lf-code-size: 0.875em;
+  --lf-code-line: 1.5em;
+  /* Insets and corners. */
+  --lf-list-inset: 1.6em;
+  --lf-quote-inset: 1.1em;
+  --lf-quote-rule: 2px solid var(--lf-rule);
+  --lf-quote-style: normal;
+  --lf-pre-inset: 14px;
+  --lf-cell-inset: 14px;
+  --lf-table-edge: 4px;
+  --lf-text-scroll-clearance: 8px;
+  --lf-r: 6px;
+  --lf-r-s: 4px;
+}
+
+.cm-editor.lf-markdown {
+  .cm-scroller {
+    font-family: inherit;
+    line-height: inherit;
+  }
+  .cm-content {
+    padding-inline: 6px;
+    caret-color: currentColor;
+  }
+  .lf-md-quote,
+  .lf-md-item,
+  .lf-md-table {
+    box-sizing: border-box;
+  }
+  /* The muted color is a share of the text's, so a quote in a quote keeps its quote's. */
+  .lf-md-quote .lf-md-quote {
+    color: inherit;
+  }
+  .lf-md-code-block {
+    text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
+  }
+}

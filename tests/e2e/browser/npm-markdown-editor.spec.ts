@@ -1,0 +1,64 @@
+/** The npm package `npm/markdown-editor/` builds runs in an app with no Leaf in it, on
+ *  CodeMirror as published. Leaf's own fields run a CodeMirror that Leaf adapts
+ *  (`build/vendor.ts`), so their specs don't show this. */
+import fs from "node:fs";
+import path from "node:path";
+import { buildPackage } from "../../../build/npm.ts";
+import { build } from "../../../build/esbuild.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { REPO_ROOT } from "../harness/session.ts";
+
+const APP = `
+  import { EditorView, keymap } from "@codemirror/view";
+  import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+  import { markdownEditor } from "codemirror-markdown-editor";
+  import "codemirror-markdown-editor/style.css";
+  window.view = new EditorView({
+    parent: document.body,
+    extensions: [history(), keymap.of([...defaultKeymap, ...historyKeymap]), markdownEditor()],
+  });
+`;
+
+test("the Markdown editor's npm package draws and continues a list in an app's own CodeMirror", async ({
+  watchedBrowser,
+}, testInfo) => {
+  const packages = testInfo.outputPath("packages");
+  await buildPackage("markdown-editor", packages);
+  const out = testInfo.outputPath("app");
+  await build({
+    stdin: { contents: APP, resolveDir: REPO_ROOT },
+    nodePaths: [packages, path.join(REPO_ROOT, "node_modules")],
+    bundle: true,
+    format: "iife",
+    outfile: path.join(out, "app.js"),
+  });
+  const context = await watchedBrowser.unwatched.newContext();
+  try {
+    const page = await context.newPage();
+    const errors: Error[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+    await page.setContent("<!doctype html><body></body>");
+    await page.addStyleTag({ path: path.join(out, "app.css") });
+    await page.addScriptTag({
+      content: fs.readFileSync(path.join(out, "app.js"), "utf8"),
+    });
+
+    const editor = page.locator(".cm-content");
+    await editor.click();
+    await page.keyboard.type("- **one**");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("two");
+    // Return writes the next item's marker, and both items stand under drawn bullets.
+    await expect(editor.locator(".cm-line")).toHaveText(["- one", "- two"]);
+    await expect(editor.locator(".lf-md-listed")).toHaveCount(2);
+    await expect(editor.locator("strong")).toHaveText("one");
+    // CodeMirror's own sheet pads each line, which would stand the words off their boxes.
+    await expect(editor.locator(".cm-line").first()).toHaveCSS("padding-left", "0px");
+    // The caret brings back the syntax it reaches.
+    await page.keyboard.press("ArrowUp");
+    await expect(editor.locator(".cm-line").first()).toHaveText("- **one**");
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

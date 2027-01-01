@@ -140,6 +140,10 @@ variants:
     metadata:
       scenario: overtaken-question
       purpose: A thread question the user answered there, whose subject later work completed with no reply there, is named overtaken.
+  overtaken-after-compaction:
+    metadata:
+      scenario: overtaken-after-compaction
+      purpose: After compaction, an open thread whose reply past 240 characters promised a PR link and drew a thumbs-up is named overtaken once the PR has merged.
   large-details-active-stale:
     metadata:
       scenario: large-details-active-stale

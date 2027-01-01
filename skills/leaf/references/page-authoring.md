@@ -37,6 +37,11 @@ you. A table suits looking up exact figures, and a diagram package lays out a ne
 Draw a schematic whose layout carries the meaning in `svg.lf-drawing`, which follows the
 page’s theme.
 
+Show a change to a file in a diff package's widget (`leaf package list`), not in a
+`<pre>` or `<ins>` and `<del>` of your own. For a Markdown document, use the one that
+draws both versions as prose. Edits to words the user wrote go up one by one as
+suggestions instead (`authoring-revisions.md`, "Revisions and user-owned words").
+
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in

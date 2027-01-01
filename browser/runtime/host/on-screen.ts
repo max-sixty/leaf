@@ -145,7 +145,11 @@ const recording = Effect.gen(function* () {
   yield* registered(() =>
     registry.subscribe(pageSourceDrawn.atom, () => {
       end();
+      // Let go of the blocks a revision removed, which the observer and `inSight` would
+      // otherwise keep in memory; the observer reports again what is in sight.
       words.clear();
+      inSight.clear();
+      observer.disconnect();
       begin();
       observe();
     }),

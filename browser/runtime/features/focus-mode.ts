@@ -10,7 +10,7 @@
    the focused question through Leaf's canonical arrival rule so digits `1`–`9`, `c`,
    `⌘Z`, and `Escape` work natively inside the frame. */
 import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { landingOwed, parentFocusAtom } from "../base/embed-host.js";
+import { landingDue, parentFocusAtom } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -146,11 +146,11 @@ export const focusModeLayer = ({
               opened = threadId;
               openThread(threadId);
             }
-            if (!slice || !registry.get(landingOwed.atom)) return;
+            if (!slice || !registry.get(landingDue.atom)) return;
             reveal(slice, () => true);
             // Once initial state has arrived, stop retrying even if this slice holds no
             // asking control so a later unrelated update can never steal focus.
-            if (landSlice(slice) || !waiting) landingOwed.set(false);
+            if (landSlice(slice) || !waiting) landingDue.set(false);
           }),
       ).pipe(Effect.forkScoped({ startImmediately: true }));
     }),

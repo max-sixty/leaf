@@ -37,7 +37,7 @@ const parentFocus = createStateAtom<FocusEmbedMessage | null>(null);
  *  has yet to do it. The host repeats its latest directive, without `land`, at each
  *  `load` of the frame, which Chromium also fires as the host changes the frame's
  *  fragment, so the page can hear the repeat before it has started. */
-export const landingOwed = createStateAtom(false);
+export const landingDue = createStateAtom(false);
 
 function isParentEmbedMessage(data: unknown): data is ParentEmbedMessage {
   if (!data || typeof data !== "object") return false;
@@ -84,7 +84,7 @@ if (!inSample) {
       hearHostShows(event.data.shown);
       return;
     }
-    if (event.data.land) landingOwed.set(true);
+    if (event.data.land) landingDue.set(true);
     parentFocus.set({ ...event.data });
   });
 }

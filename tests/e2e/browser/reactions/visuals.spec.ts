@@ -19,6 +19,7 @@ import {
   expectNear,
   heldFrames,
   openPage,
+  putPreviewAway,
   rendered,
   resized,
   scrollSettled,
@@ -511,6 +512,7 @@ test("one semantic visual target takes one proxy and hands back its subject", as
     await expect(bar).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(page.locator(".lf-response-options :focus")).toHaveCount(1);
+    await putPreviewAway(page);
     await page.keyboard.press("Escape");
     await expect(page.locator(".lf-response-options")).toBeHidden();
     await expect(bar.locator(FIELD)).toBeFocused();

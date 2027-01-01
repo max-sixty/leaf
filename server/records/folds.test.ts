@@ -562,6 +562,94 @@ describe("a comment the agent posted a progress line under", () => {
     expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
+  test("a refused call waits on what its turn was handed until the user writes again", () => {
+    const answered = said("reply", "a1", 3, "agent", {
+      parent: "c1",
+      responds: "c1",
+      text: "Not pushed yet.",
+    });
+    const call = { call: "git push", refused: "Undermining Oversight" };
+    const standing = (
+      events: ReadonlyArray<EventRecord>,
+      { turn = "t1", state = "idle" }: { turn?: string; state?: string } = {},
+    ) => {
+      const work = workState(
+        "/tmp/p",
+        events,
+        source,
+        1,
+        {
+          ...present,
+          turn_closed: "2026-12-24T11:57:00.000+00:00",
+          live_turn: {
+            state,
+            since: "2026-12-24T11:58:00.000+00:00",
+            blocked: { ...call, at: NOW, turn },
+          },
+        },
+        NOW,
+      );
+      return [
+        work.activity.step?.blocked ?? null,
+        work.workflows.map((item) => [item.input, item.reason, item.blocked]),
+      ];
+    };
+    const held = ["c1", "awaiting_user", call];
+    // Before the agent answers, and after it has.
+    expect(standing([comment, pickup])).toEqual([call, [held]]);
+    expect(standing([comment, pickup, answered])).toEqual([call, [held]]);
+    // The refusal of a turn that was handed nothing here stands on the session alone.
+    expect(standing([comment, pickup, answered], { turn: "t2" })).toEqual([call, []]);
+    // Nothing waits while the agent works, nor once the user writes here again.
+    expect(standing([comment, pickup, answered], { state: "busy" })).toEqual([
+      null,
+      [],
+    ]);
+    const next = said("comment", "c2", 4, "user", {
+      text: "Never mind.",
+      ts: "2026-12-24T12:00:01.000+00:00",
+    });
+    expect(standing([comment, pickup, answered, next])).toEqual([
+      null,
+      [["c2", "undelivered", null]],
+    ]);
+  });
+
+  test("work the user stopped waits on what they wrote on the page after the stop", () => {
+    const standing = (events: ReadonlyArray<EventRecord>) => {
+      const work = workState(
+        "/tmp/p",
+        events,
+        source,
+        1,
+        {
+          ...present,
+          turn_closed: NOW,
+          live_turn: {
+            state: "idle",
+            since: NOW,
+            blocked: { call: null, refused: null, at: NOW, turn: null },
+          },
+        },
+        NOW,
+      );
+      return [work.activity.step?.kind, work.workflows.map((item) => item.input)];
+    };
+    const later = said("comment", "c2", 3, "user", {
+      text: "Please go on",
+      ts: "2026-12-24T12:00:01.000+00:00",
+    });
+    const offered = said("reply", "a2", 4, "agent", {
+      parent: "c2",
+      responds: "c2",
+      text: "Shall I?",
+      question: true,
+      ts: "2026-12-24T12:00:02.000+00:00",
+    });
+    expect(standing([])).toEqual([undefined, []]);
+    expect(standing([later, offered])).toEqual(["awaiting_user", ["c2"]]);
+  });
+
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
     const answer = said("reply", "a1", 3, "agent", { parent: "c1", text: "This one." });
     expect(messages([comment, line, answer, undo])).toEqual([

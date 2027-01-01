@@ -856,6 +856,7 @@ describe("records/workflows — pure folds & ordering", () => {
       started_by: [],
       state,
       reason,
+      blocked: null,
       delivered: opts?.delivered ?? true,
       thread: null,
     });

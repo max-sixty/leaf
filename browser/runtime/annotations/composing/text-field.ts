@@ -230,9 +230,10 @@ sheet.replaceSync(`
   .lf-field { overflow: clip; overflow-clip-margin: 6px; }
   /* The placeholder is one line that never widens the box — a comment box sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
-     height whether it shows the plain words or a keyed hint. */
+     height whether it shows the plain words or a keyed hint. A box whose words must be
+     read whole lets them take their lines (\`--lf-field-placeholder-size\`). */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
-    block-size: 1lh; contain: inline-size; color: var(--lf-muted); }
+    block-size: var(--lf-field-placeholder-size, 1lh); contain: inline-size; color: var(--lf-muted); }
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
   .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
     text-overflow: ellipsis; }

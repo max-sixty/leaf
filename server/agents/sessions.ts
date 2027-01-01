@@ -325,6 +325,16 @@ export interface SessionsService {
     pages: Readonly<Record<string, number>>,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<boolean, PlatformError.PlatformError | FileLockError>;
+  /** Keep the call the harness refused or asks the user about, or drop it. */
+  readonly noteBlocked: (
+    sessionId: string,
+    blocked: { readonly call: string; readonly refused: string | null } | null,
+    turn?: string | null,
+  ) => Effect.Effect<void, LockedRecordError>;
+  /** Keep when the user stopped the agent's turn. */
+  readonly noteStopped: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
+  /** Drop what waited for the user to write in the agent's own window. */
+  readonly noteTyped: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
   readonly noteDialog: (
     sessionId: string,
     shown: boolean,
@@ -1006,6 +1016,51 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         );
       });
 
+      const noteBlocked = Effect.fn("Sessions.noteBlocked")(function* (
+        sessionId: string,
+        blocked: { readonly call: string; readonly refused: string | null } | null,
+        turn: string | null = null,
+      ): Effect.fn.Return<void, LockedRecordError> {
+        if (blocked === null && !(yield* readState(sessionId))?.blocked) return;
+        yield* updateState(sessionId, (cur) =>
+          Effect.gen(function* () {
+            return [
+              {
+                ...cur,
+                blocked:
+                  blocked === null
+                    ? undefined
+                    : { ...blocked, at: yield* DateTime.now, turn },
+              },
+              undefined,
+            ] as const;
+          }),
+        );
+      });
+
+      const noteStopped = Effect.fn("Sessions.noteStopped")(function* (
+        sessionId: string,
+      ): Effect.fn.Return<void, LockedRecordError> {
+        yield* updateState(sessionId, (cur) =>
+          Effect.gen(function* () {
+            return [{ ...cur, stoppedAt: yield* DateTime.now }, undefined] as const;
+          }),
+        );
+      });
+
+      const noteTyped = Effect.fn("Sessions.noteTyped")(function* (
+        sessionId: string,
+      ): Effect.fn.Return<void, LockedRecordError> {
+        const existing = yield* readState(sessionId);
+        if (!existing?.blocked && !existing?.stoppedAt) return;
+        yield* updateState(sessionId, (cur) =>
+          Effect.succeed([
+            { ...cur, blocked: undefined, stoppedAt: undefined },
+            undefined,
+          ] as const),
+        );
+      });
+
       const queueLines = Effect.fn("Sessions.queueLines")(function* (
         sessionId: string,
         lines: ReadonlyArray<string>,
@@ -1244,6 +1299,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         recordHookSeen,
         hooksBehind,
         notePointed,
+        noteBlocked,
+        noteStopped,
+        noteTyped,
         noteDialog,
         queueLines,
         takeQueuedLines,

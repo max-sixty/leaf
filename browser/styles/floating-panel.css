@@ -876,6 +876,34 @@
     .lf-compose-placeholder-words {
     color: var(--lf-fp-asks);
   }
+  /* What waits for the user is named whole where three lines hold it, since a phone's one
+     line ends before the command that waits for them. */
+  .lf-floating-panel[data-lf-whole] .lf-fp-field leaf-text[data-lf-says="status"] {
+    --lf-field-placeholder-size: auto;
+  }
+  .lf-floating-panel[data-lf-whole]
+    .lf-fp-field
+    leaf-text[data-lf-says="status"]
+    .lf-compose-placeholder {
+    block-size: auto;
+    white-space: normal;
+  }
+  .lf-floating-panel[data-lf-whole]
+    .lf-fp-field
+    leaf-text[data-lf-says="status"]
+    .lf-compose-placeholder
+    > kbd {
+    align-self: start;
+  }
+  .lf-floating-panel[data-lf-whole]
+    .lf-fp-field
+    leaf-text[data-lf-says="status"]
+    .lf-compose-placeholder-words {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+  }
   /* Where the user stands, before the status (panel/field.ts, `fieldHint`), keeps
      the empty field's quiet face when the status wears an asks or blocked ink: the user's
      own choices ask nothing of them. Under the working sheen it takes the status's face,

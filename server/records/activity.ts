@@ -116,6 +116,12 @@ export interface PresenceReading {
   readonly live_turn?: Readonly<{
     readonly state: string | null;
     readonly since: string | null;
+    readonly blocked?: Readonly<{
+      readonly call: string | null;
+      readonly refused: string | null;
+      readonly at: string;
+      readonly turn: string | null;
+    }>;
   }> | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
@@ -255,6 +261,48 @@ export const dueOwnTasks = (work: WorkState): ReadonlyArray<OwnTaskRecord> =>
       (task.state === "waiting" || task.state === "stalled") && !waitsOnStep(task),
   );
 
+/** The newest thing the user has said or answered on the page since `moment`. */
+const wroteSince = (
+  events: ReadonlyArray<EventRecord>,
+  moment: DateTime.DateTime,
+): EventRecord | null => {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    const ts = parseMoment(event.ts);
+    if (ts !== null && DateTime.isLessThanOrEqualTo(ts, moment)) return null;
+    if (
+      event.author === "user" &&
+      (event.kind === "comment" ||
+        event.kind === "reply" ||
+        event.kind === "action" ||
+        event.kind === "undo")
+    ) {
+      return event;
+    }
+  }
+  return null;
+};
+
+/** The user's inputs that a turn of the session was handed. */
+const handedIn = (
+  events: ReadonlyArray<EventRecord>,
+  session: string | null,
+  turn: string | null,
+): ReadonlySet<string> => {
+  const inputs = new Set<string>();
+  for (const event of events) {
+    if (
+      event.kind === "delivery" &&
+      event.phase === "opened" &&
+      event.session === session &&
+      event.turn === turn
+    ) {
+      for (const id of event.events) inputs.add(id);
+    }
+  }
+  return inputs;
+};
+
 export const claimantTurn = (
   present: PresenceReading,
   events: ReadonlyArray<EventRecord>,
@@ -273,18 +321,38 @@ export const claimantTurn = (
     moment !== null &&
     newest !== null &&
     DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
-  const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
+  const taking = (
+    kind: ServedStep["kind"],
+    from: DateTime.DateTime | null,
+    blocked: ServedStep["blocked"] = null,
+  ) => ({
     kind,
     since: from !== null ? DateTime.formatIsoOffset(from) : null,
+    blocked,
   });
+  const held = live.blocked
+    ? { call: live.blocked.call, refused: live.blocked.refused }
+    : null;
   const atDialog =
-    said === AWAITING_USER && isNewest(since) ? taking(AWAITING_USER, since) : null;
+    said === AWAITING_USER && isNewest(since)
+      ? taking(AWAITING_USER, since, held)
+      : null;
+  // A refused call, or work the user stopped, waits for the user as a dialog does, but
+  // the agent goes on hearing the page. So a refusal waits only until the user writes
+  // there again, and stopped work only once they have, since until then the stop is all
+  // they asked for.
+  const heldAt = said === "idle" && held ? parseMoment(live.blocked!.at) : null;
+  const betweenTurns =
+    heldAt !== null &&
+    (wroteSince(events, heldAt) === null) === (held!.refused !== null)
+      ? taking(AWAITING_USER, heldAt, held)
+      : null;
 
   if (!turnOpen(present) || opened === null) {
     const step =
       said === "busy"
         ? taking(isNewest(closed) ? "background" : "working", newest)
-        : atDialog;
+        : (atDialog ?? betweenTurns);
     return { running: false, ended: closed, renewed: null, step };
   }
   if (atDialog !== null) {
@@ -439,6 +507,7 @@ const resolveWorkflowStatuses = (
       session,
       state,
       reason,
+      blocked: null,
       delivered: takenIn,
       thread: null,
       queued: pickup === "queued" && !(start !== null && held),
@@ -631,7 +700,42 @@ export const canonicalActivity = (
     }
   }
 
-  if (turn.step?.kind === AWAITING_USER) {
+  const live = present.live_turn;
+  if (turn.step?.kind === AWAITING_USER && live?.state === "idle" && live.blocked) {
+    // Only what the refused turn was handed waits, or the last thing the user wrote after
+    // a stop, and it waits even where the agent has answered it, as with "not pushed yet".
+    const inputs =
+      live.blocked.refused !== null
+        ? handedIn(work.events, owner, live.blocked.turn)
+        : [wroteSince(work.events, parseMoment(live.blocked.at)!)!.id];
+    const open = new Map(mutableWorkflows.map((item) => [item.input, item]));
+    const waiting = new Set<string>();
+    for (const input of inputs) {
+      let item = open.get(input);
+      if (item === undefined) {
+        const settled = work.handoverOf(input);
+        if (settled === null) continue;
+        [[item]] = resolveWorkflowStatuses(
+          [{ ...settled, start: null }],
+          present,
+          now,
+          {
+            held,
+            turn,
+            owed,
+            onIt,
+          },
+        );
+        mutableWorkflows.push(item!);
+      }
+      item!.state = "waiting";
+      item!.reason = AWAITING_USER;
+      if (item!.subject.kind === "thread") waiting.add(item!.subject.id);
+    }
+    for (const task of ownTasks) {
+      if (task.thread !== null && waiting.has(task.thread)) task.reason = AWAITING_USER;
+    }
+  } else if (turn.step?.kind === AWAITING_USER) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
       const start = inHandStarts.get(item.id);
       if (
@@ -654,6 +758,10 @@ export const canonicalActivity = (
         item.reason = AWAITING_USER;
       }
     }
+  }
+
+  for (const item of mutableWorkflows) {
+    if (item.reason === AWAITING_USER) item.blocked = turn.step?.blocked ?? null;
   }
 
   const leads = goalLeads(work.steps, [...ownTasks, ...work.questions.all]);

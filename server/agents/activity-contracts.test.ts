@@ -213,7 +213,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   const setReg = (
     sid: string,
     status: string,
-    o?: { readonly pid?: number; readonly ago?: number },
+    o?: { readonly pid?: number; readonly ago?: number; readonly waitingFor?: string },
   ) =>
     expireRegistry.pipe(
       Effect.andThen(Clock.currentTimeMillis),
@@ -224,6 +224,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
           pid,
           status,
           statusUpdatedAt: ms - (o?.ago ?? 0) * 1000,
+          waitingFor: o?.waitingFor,
         });
       }),
     );
@@ -251,6 +252,38 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   expectFields(w1.answers[0]!, { state: "waiting", reason: "awaiting_user" });
   // A dialog open past the working grace still holds the turn.
   assert.strictEqual((yield* actOf(p1, 30)).step?.kind, "awaiting_user");
+
+  // The dialog names the call Claude Code last asked about, unless it asks something else.
+  const push = {
+    tool_name: "Bash",
+    tool_input: { command: "git push\n  origin", description: "Push it" },
+  };
+  const blockedOn = actOf(p1).pipe(Effect.map((act) => act.step?.blocked));
+  assert.strictEqual(yield* hook("claude-code", "PermissionRequest", "s1", push), "");
+  assert.isNull(yield* blockedOn);
+  yield* setReg("s1", "waiting", { waitingFor: "permission prompt" });
+  const call = "“Push it”: git push origin";
+  assert.deepStrictEqual(yield* blockedOn, { call, refused: null });
+
+  // A refusal shows once the session is idle, until the call runs, the user writes to
+  // the agent there, or the session comes back in a new process.
+  yield* hook("claude-code", "PermissionDenied", "s1", {
+    ...push,
+    reason: "[Undermining Oversight]",
+  });
+  const refused = (yield* sessions.readState("s1"))?.blocked;
+  assert.strictEqual(refused?.refused, "Undermining Oversight");
+  for (const [event, extra] of [
+    ["PermissionSettled", {}],
+    ["UserPromptSubmit", { typed: true }],
+    ["SessionStart", { source: "resume" }],
+  ] as const) {
+    yield* sessions.noteBlocked("s1", refused!, refused!.turn);
+    yield* hook("claude-code", "UserPromptSubmit", "s1", { typed: false });
+    assert.isDefined((yield* sessions.readState("s1"))?.blocked);
+    yield* hook("claude-code", event, "s1", extra);
+    assert.isUndefined((yield* sessions.readState("s1"))?.blocked, event);
+  }
 
   for (const idle of ["shell", "idle"] as const) {
     yield* setReg("s1", idle);

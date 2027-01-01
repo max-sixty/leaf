@@ -33,7 +33,7 @@ const listing = (
     counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
     ts: null,
     next_transition_at: null,
-    step: step && { kind: step, since: null },
+    step: step && { kind: step, since: null, blocked: null },
   },
   questions: [],
   threads: { open: 0, unread: 0 },

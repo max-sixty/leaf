@@ -17,6 +17,7 @@ import {
   Layer,
   Option,
   Path,
+  Predicate,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
@@ -76,6 +77,31 @@ import { watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
+
+// As much of a call as a page's one line could show.
+const CALL_LENGTH = 400;
+
+/** The call a permission hook reports, in one line, and why it was refused. */
+const blockedCall = (
+  payload: HookPayload,
+): { readonly call: string; readonly refused: string | null } => {
+  const input = payload.tool_input ?? {};
+  const said = (field: string) =>
+    Predicate.isString(input[field]) ? input[field].replace(/\s+/g, " ").trim() : "";
+  const tool = payload.tool_name ?? "";
+  const what = said("command") || `${tool} ${said("file_path") || said("url")}`.trim();
+  const purpose = said("description");
+  const call = purpose ? `“${purpose}”: ${what}` : what;
+  const shown =
+    call.length > CALL_LENGTH ? `${call.slice(0, CALL_LENGTH).trimEnd()}…` : call;
+  return {
+    call: shown || "a tool call",
+    refused:
+      payload.hook_event_name === "PermissionDenied"
+        ? (payload.reason ?? "").replace(/^\[(.*)\]$/, "$1")
+        : null,
+  };
+};
 
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
@@ -288,6 +314,20 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           return;
         }
 
+        if (event === "PermissionRequest" || event === "PermissionDenied") {
+          yield* sessions.noteBlocked(sid, blockedCall(payload), turnId);
+          return;
+        }
+        if (event === "PermissionSettled") {
+          yield* sessions.noteBlocked(sid, null);
+          return;
+        }
+        if (event === "TurnStopped") {
+          yield* sessions.noteStopped(sid);
+          return;
+        }
+        if (payload.typed === true) yield* sessions.noteTyped(sid);
+
         let unserved: ReadonlyArray<SourceFinding> = [];
         let expected = yield* sessions.readLifecycle(sid);
 
@@ -304,6 +344,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         if (event === "SessionStart") {
           const source = payload.source ?? "";
+          // A new process holds nothing the last one did.
+          if (source === "resume") yield* sessions.noteTyped(sid);
           const context: Array<string> = [];
           if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
             const untaken = yield* reconnect.serveResumed(hooked, {

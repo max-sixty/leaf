@@ -160,6 +160,7 @@ declare module "claude-code" {
   }
 
   export interface PromptSubmitEvent {
+    readonly origin?: { readonly kind: string };
     readonly context?: ReadonlyArray<string>;
     readonly [field: string]: unknown;
   }

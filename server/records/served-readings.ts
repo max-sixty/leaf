@@ -239,13 +239,29 @@ export const ServedOutcome = named(
 );
 export type ServedOutcome = typeof ServedOutcome.Type;
 
+const ServedBlocked = named(
+  "Blocked",
+  Schema.Struct({
+    call: doc(
+      NullableString,
+      "The call in one line: what the agent said it is for, and the command or file. Null where the user stopped a turn there and has written on the page since, which starts none of the stopped work again.",
+    ),
+    refused: doc(
+      NullableString,
+      "Why the harness refused the call, in its own words, or null where it asks the user about it.",
+    ),
+  }),
+  "What the harness holds until the user acts in the agent's own window: a call of the agent's, or the work the user stopped.",
+);
+
 export const ServedStep = named(
   "Step",
   Schema.Struct({
     kind: Schema.Literals(["working", "background", "awaiting_user"]),
     since: NullableString,
+    blocked: Schema.NullOr(ServedBlocked),
   }),
-  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
+  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or waiting for the user in its own window (`awaiting_user`), at a dialog or, between turns, over a call it refused or work the user stopped (`blocked`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
 );
 export type ServedStep = typeof ServedStep.Type;
 
@@ -375,6 +391,10 @@ const WorkflowBase = {
     Schema.Boolean,
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
   ),
+  blocked: doc(
+    Schema.NullOr(ServedBlocked),
+    "What waits for the user in the agent's own window, where `reason` is `awaiting_user` and Leaf knows it.",
+  ),
   ts: NullableString,
   delivery_seq: NullableInt,
   delivery_session: NullableString,
@@ -427,7 +447,7 @@ export const ServedWorkflow = named(
     Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLinePresent }),
     Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLineAbsent }),
   ]),
-  "One update the user handed over that has not settled, as its delivery (`workflows.ts`), standing where `activity.ts` reads it.",
+  "One update the user handed over that has not settled, or whose turn had a call refused that still waits for the user, as its delivery (`workflows.ts`), standing where `activity.ts` reads it.",
 );
 export type ServedWorkflow = typeof ServedWorkflow.Type;
 

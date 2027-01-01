@@ -486,7 +486,11 @@ export function createAnnotationInventory({
     if (!receipt) return null;
     const word = workflowWord(receipt, agent);
     if (!word) return null;
-    const said = receipt.detail ? [agentText(receipt.detail)] : [];
+    const said = receipt.blocked?.call
+      ? [leafText(receipt.blocked.call)]
+      : receipt.detail
+        ? [agentText(receipt.detail)]
+        : [];
     return {
       kind:
         // A stalled receipt, a terminal dialog, or a handed-back failure waits.

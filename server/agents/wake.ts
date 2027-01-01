@@ -416,8 +416,14 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
           let line = `${pageDir} has new input, ${arrives}.`;
           const quoted = quotedInput(events, inputs);
+          const stoppedAt = state?.stoppedAt;
+          const wroteAt = inputs.at(-1)?.ts;
           if (quoted.length > 0) {
-            if (
+            if (stoppedAt !== undefined && wroteAt !== undefined) {
+              line +=
+                ` The user stopped your turn at ${DateTime.formatIso(stoppedAt)}, and` +
+                ` wrote this on the page at ${wroteAt}.`;
+            } else if (
               live !== null &&
               live.state === "idle" &&
               !isTurnClosed(holder?.session)

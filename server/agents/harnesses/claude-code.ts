@@ -113,6 +113,8 @@ const ClaudeRegistryEntrySchema = Schema.fromJsonString(
     pid: Schema.Int,
     statusUpdatedAt: Schema.optional(Schema.NullOr(Schema.Finite)),
     status: Schema.optional(Schema.NullOr(Schema.String)),
+    // What a `waiting` session waits for, such as `permission prompt`.
+    waitingFor: Schema.optional(Schema.NullOr(Schema.String)),
     name: Schema.optional(Schema.NullOr(Schema.String)),
     cwd: Schema.optional(Schema.NullOr(Schema.String)),
     messagingSocketPath: Schema.optional(Schema.NullOr(Schema.String)),
@@ -447,7 +449,25 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        return { state: mapped, since: DateTime.formatIso(instant.value) };
+        const since = DateTime.formatIso(instant.value);
+        const kept = yield* sessions
+          .readState(harness.session)
+          .pipe(Effect.orElseSucceed(() => null));
+        // A dialog may ask about something else than the last call Claude Code checked.
+        const blocked =
+          (mapped === "awaiting_user" && current.waitingFor === "permission prompt") ||
+          (mapped === "idle" && kept?.blocked?.refused != null)
+            ? kept?.blocked
+            : mapped === "idle" && kept?.stoppedAt !== undefined
+              ? { call: null, refused: null, at: kept.stoppedAt, turn: null }
+              : undefined;
+        return blocked === undefined
+          ? { state: mapped, since }
+          : {
+              state: mapped,
+              since,
+              blocked: { ...blocked, at: DateTime.formatIso(blocked.at) },
+            };
       });
 
     const lastAnswer = (

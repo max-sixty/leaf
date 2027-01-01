@@ -74,6 +74,16 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   that the interrupted turn took in and hadn't started reads `stopped`, and work the turn
   has in hand reads as waiting on the dialog, as does each update the agent hasn't
   started, since nothing reaches the agent before the user answers.
+- **What the user must do in the agent's own window**, which Claude Code's permission
+  hooks name (`Sessions.noteBlocked`): the call a permission dialog asks about, or the
+  last one it refused, with its reason. Claude Code tells the agent to leave a refusal out of what it says, and its own record
+  calls the session idle, so without this the page would say that the agent awaits.
+  Between turns a refusal reads as the same wait as a dialog. It stands on every update
+  the refused turn was handed, answered or not, and ends once the call runs, the user
+  writes on the page or in the agent's window, or another process resumes the session.
+  Work the user stopped reads the same way, on the last thing they wrote on the page
+  after the stop (`Sessions.noteStopped`), since Claude Code has the agent leave that work
+  until they write in its window.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
   running it speaks this page protocol, since a Leaf at any other protocol can't read
@@ -93,8 +103,9 @@ The page reads one of four states, the first that holds:
 - `idle`: none of these.
 
 Those are the page's own. `step` says what its session is doing now, whichever page that
-is for: `working`, at work in the `background` after its turn closed, or at a dialog in
-its own window (`terminal`), which only the user can answer. Every page the session
+is for: `working`, at work in the `background` after its turn closed, or waiting in
+its own window (`awaiting_user`), which only the user can answer, over a dialog or a
+refused call. Every page the session
 holds serves the same one. So a view that lists pages by session, as Fleet does, says it
 once, on the session, and a finished page of a busy session reads `idle`. The panel on a
 page reads both, since its status is the agent's.

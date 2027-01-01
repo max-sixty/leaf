@@ -429,6 +429,14 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   color: var(--lf-muted);
   white-space: nowrap;
 }
+/* The call that waits for the user in the agent's own window, whole, since its command is
+   what they decide on. */
+.lf-msg-blocked {
+  margin: var(--lf-sp-1) 0 0;
+  color: var(--lf-accent);
+  font: var(--lf-font-small);
+  overflow-wrap: anywhere;
+}
 /* Each speaker has one face wherever a seat shows its words (base/voice.js, glossary.md
    "Reader-facing words"): the agent's are regular and upright, as its messages are set,
    and whatever Leaf says, such as Delivered, Not answered or a notice, stands apart from

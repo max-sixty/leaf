@@ -847,6 +847,7 @@ export function createSemanticApplication({
         task: id,
         state: "waiting",
         reason: null,
+        blocked: null,
         delivered: false,
         ts: turn.ts ?? null,
         detail: null,

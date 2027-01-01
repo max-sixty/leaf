@@ -37,6 +37,7 @@ type Status = {
   explanation: string;
   adds: string;
   asks?: boolean;
+  whole?: boolean;
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
@@ -90,7 +91,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: waits ? waitsInAgent(agent) : leafText("Working"),
+    work: waits ? waitsInAgent(agent, activity.step?.blocked) : leafText("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
@@ -411,6 +412,8 @@ export function pageStatus(
     addsParts,
     age,
     asks: asked || waitsThere || unclaimedWaiting,
+    // Whether the words name what waits for the user, which one line of a phone cuts.
+    whole: waitsThere && Boolean(activity.step?.blocked),
     actionableWork,
   };
 }
@@ -501,11 +504,12 @@ const statusKind = (
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
-// summary, and whether the status `asks` the user to act. The explanation names each open
+// summary, whether the status `asks` the user to act, and whether its words name what
+// waits for them and so stand `whole`. The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of
 // a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
-  const { kind, tone, summary, adds, age = "", asks = false } = status;
+  const { kind, tone, summary, adds, age = "", asks = false, whole = false } = status;
   let explained: readonly Said[] | null = null;
   const explain = () => {
     if (explained) return explained;
@@ -523,6 +527,7 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
+    whole,
     adds,
     age,
   });

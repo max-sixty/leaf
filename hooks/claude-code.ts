@@ -221,6 +221,8 @@ import type {
   Register,
   RenderElement,
   RenderSurface,
+  ToolCallEvent,
+  ToolCallResult,
   UiPressArgument,
 } from "claude-code";
 
@@ -581,6 +583,24 @@ async function payloadOf($: EngineInterface, event: string, during = turnOf($)) 
   };
 }
 
+// The prompts the user started in the agent's own window, or through Claude Code's Remote
+// Control, by what Claude Code says of where each came from. The last is what it tells
+// the agent once the user allows a call it had refused.
+const TYPED = new Set(["composer", "bridge", "sdk", "auto-continuation"]);
+
+// The calls that came back as errors, as one Claude Code refuses does, and have not run
+// since.
+const failed = new Set<string>();
+
+/** Whether a call that failed before has now run, which Leaf is told since it may be one
+ * Claude Code refused. Leaf hears of a refusal itself from `hooks.json`. */
+function reran(e: ToolCallEvent, { deny, isError }: ToolCallResult) {
+  const call = JSON.stringify([e.tool, e["command"] ?? e["file_path"]]);
+  if (deny === undefined && !isError) return failed.delete(call);
+  failed.add(call);
+  return false;
+}
+
 // The last handoff begun. They run one at a time, since Leaf reads what waits before
 // it records what it handed over, so two at once would hand over the same input, and
 // in the order of their events, since a turn's Stop run after the next turn's prompt
@@ -592,14 +612,19 @@ let handing: Promise<unknown> = Promise.resolve();
  * nothing. */
 async function deliver(
   $: EngineInterface,
-  event: "UserPromptSubmit" | "PostToolBatch" | "Stop",
+  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "TurnStopped",
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
-  during?: typeof turning,
+  { during, typed }: { during?: typeof turning; typed?: boolean } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
-    hook($, ["hook", "--harness", "claude-code", "--if-claimed"], payload, signal),
+    hook(
+      $,
+      ["hook", "--harness", "claude-code", "--if-claimed"],
+      { ...payload, ...(typed === undefined ? {} : { typed }) },
+      signal,
+    ),
   );
   handing = run.catch(() => {});
   const handed = await run;
@@ -1043,7 +1068,9 @@ export const register: Register = (on, options) => {
 
   // A prompt typed while a turn runs comes here at once, and names that turn's prompt.
   on("prompt.submit", async ($, e, next) => {
-    const context = await deliver($, "UserPromptSubmit", next.signal, e.context);
+    const context = await deliver($, "UserPromptSubmit", next.signal, e.context, {
+      typed: TYPED.has(e.origin?.kind ?? ""),
+    });
     return next(context ? { ...e, context } : e);
   });
 
@@ -1089,6 +1116,13 @@ export const register: Register = (on, options) => {
     try {
       result = await next(e);
       await noticeLeaf($);
+      if (reran(e, result))
+        await hook(
+          $,
+          ["hook", "--harness", "claude-code", "--if-claimed"],
+          await payloadOf($, "PermissionSettled"),
+          next.signal,
+        );
     } finally {
       // In one step with the look below, so that of two ending together one is last.
       running.delete(e.tool_use_id);
@@ -1126,9 +1160,15 @@ export const register: Register = (on, options) => {
     // The Stop hook takes its place before anything is awaited, since Claude Code goes
     // on at once to a prompt queued behind the turn. What a turn the user interrupted
     // left waits for their next prompt, so Leaf takes that ending from Claude Code's
-    // session record (`Harnesses.liveTurn`) instead.
-    const stopped =
-      e.reason === "aborted" ? undefined : deliver($, "Stop", undefined, [], during);
+    // session record (`Harnesses.liveTurn`) instead, and keeps only when they stopped it,
+    // to say so beside what they write on the page next (`Wake.inputLine`).
+    const stopped = deliver(
+      $,
+      e.reason === "aborted" ? "TurnStopped" : "Stop",
+      undefined,
+      [],
+      { during },
+    );
     const completed = await next(e);
     rename($);
     const session = await sessionOf($);

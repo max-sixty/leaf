@@ -261,7 +261,14 @@ export async function panelStatusTerminal(
     Object.assign(activity, {
       presence: "here",
       state: "running",
-      step: { kind: "awaiting_user", since: null },
+      step: {
+        kind: "awaiting_user",
+        since: null,
+        blocked: {
+          call: "“Push the branch”: git push -u origin readme",
+          refused: null,
+        },
+      },
     });
   };
   const state = (await client.state()) as Record<string, unknown>;

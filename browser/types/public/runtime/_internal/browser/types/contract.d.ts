@@ -49,6 +49,12 @@ export type ServedReading = {
     "live_turn": {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
+        "blocked"?: {
+            "call": string | null;
+            "refused": string | null;
+            "at": string;
+            "turn": string | null;
+        };
     } | null;
     "cursor": number;
     "user_unacknowledged": number;
@@ -115,9 +121,14 @@ export type ServedWorkflowState = "waiting" | "running" | "stalled";
 export type ServedRecordState = "waiting" | "running" | "stalled" | "later" | "on_hold" | "ended";
 export type ServedWorkReason = "awaiting_user" | "stopped" | "quiet" | "undelivered" | "delivery_failed" | null;
 export type ServedOutcome = "done" | "failed" | "dropped" | null;
+export type ServedBlocked = {
+    "call": string | null;
+    "refused": string | null;
+};
 export type ServedStep = {
     "kind": "working" | "background" | "awaiting_user";
     "since": string | null;
+    "blocked": ServedBlocked | null;
 };
 export type ServedCompactActivity = {
     "presence": "here" | "away";
@@ -271,6 +282,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "blocked": ServedBlocked | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -307,6 +319,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "blocked": ServedBlocked | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -343,6 +356,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "blocked": ServedBlocked | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -379,6 +393,7 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "blocked": ServedBlocked | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;

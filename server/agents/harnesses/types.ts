@@ -78,6 +78,14 @@ const HookPayloadSchema = Schema.StructWithRest(
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
+    // Claude Code's permission hooks
+    tool_name: Schema.optional(Schema.NullOr(Schema.String)),
+    tool_input: Schema.optional(
+      Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
+    reason: Schema.optional(Schema.NullOr(Schema.String)),
+    // Whether the user wrote the prompt in the agent's own window (`hooks/claude-code.ts`)
+    typed: Schema.optional(Schema.NullOr(Schema.Boolean)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),
     conversationId: Schema.optional(Schema.NullOr(Schema.String)),

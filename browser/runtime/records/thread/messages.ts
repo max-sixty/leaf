@@ -64,6 +64,7 @@ import {
 import {
   ageSince,
   agentText,
+  waitsInAgent,
   leafText,
   runOf,
   voicedNodes,
@@ -978,7 +979,10 @@ export function messageReading(
     // content version.
     base: message.content_version,
     workflow,
-    workflowWord: workflowWord(workflow, agent),
+    // The call the user can allow in the agent's own window, in words that say where,
+    // takes a line under the message in place of the receipt at its head.
+    workflowWord: workflow?.blocked ? null : workflowWord(workflow, agent),
+    blockedWord: workflow?.blocked ? waitsInAgent(agent, workflow.blocked) : null,
     // An own task's word opens Tasks at the task's row (`showTask`).
     opens: "Open Tasks",
     body: Object.freeze({

@@ -827,7 +827,9 @@ withClaudeCode("agents/claude-code-module", (it) => {
         text: "hi",
         context: ["beneath", "from Leaf"],
       });
-      expect(yield* readLaunches(dir)).toEqual([[HOOK, launched("UserPromptSubmit")]]);
+      expect(yield* readLaunches(dir)).toEqual([
+        [HOOK, { ...launched("UserPromptSubmit"), typed: false }],
+      ]);
 
       yield* cc.emit("tool.call", call("ls"));
       expect(yield* readLaunches(dir)).toHaveLength(1);
@@ -846,7 +848,21 @@ withClaudeCode("agents/claude-code-module", (it) => {
 
       for (const reason of ["aborted", "error"])
         yield* cc.emit("turn.complete", { reason });
-      expect((yield* readLaunches(dir)).slice(3)).toEqual([[HOOK, launched("Stop")]]);
+      expect((yield* readLaunches(dir)).slice(3)).toEqual([
+        [HOOK, launched("TurnStopped")],
+        [HOOK, launched("Stop")],
+      ]);
+
+      // A call Claude Code refused, and its running once the user allowed it.
+      yield* cc.emit("tool.call", { ...call("git push"), isError: true });
+      yield* cc.emit("tool.call", call("git status"));
+      expect(yield* readLaunches(dir)).toHaveLength(5);
+      yield* cc.emit("tool.call", call("git push"));
+      yield* cc.emit("prompt.submit", { text: "ok", origin: { kind: "composer" } });
+      expect((yield* readLaunches(dir)).slice(5)).toEqual([
+        [HOOK, launched("PermissionSettled")],
+        [HOOK, { ...launched("UserPromptSubmit"), typed: true }],
+      ]);
 
       yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });
       expect((yield* readLaunches(dir)).at(-1)).toEqual([
@@ -919,7 +935,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       expect(yield* readLaunches(dir)).toHaveLength(before + 1);
 
       for (const u of [
-        call("ls", "u", { deny: "refused" }),
+        call("rm x", "u", { deny: "refused" }),
         call("ls", "u", { agentId: "a1" }),
       ])
         expect(yield* cc.emit("tool.call", u)).toEqual(u);

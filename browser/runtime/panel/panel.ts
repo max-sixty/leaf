@@ -432,6 +432,7 @@ const panelCore = Effect.gen(function* () {
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
+      whole: statusModel.whole,
       // The fold's corner mark, offered where the fold runs: not while a page mode holds
       // the row up (keys.js, the fold's row).
       corner: !anchored && !held && get(box.boxPointerAtom) === "corner",

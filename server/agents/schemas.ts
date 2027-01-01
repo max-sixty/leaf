@@ -185,6 +185,15 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord({
   mode: 0o600,
 });
 
+/** The last call the harness refused, or asks the user about in its own window. */
+const BlockedCallSchema = Schema.Struct({
+  call: Schema.NonEmptyString,
+  /** Why the harness refused it, or null where it asks. */
+  refused: Schema.NullOr(Schema.String),
+  at: AwareDateTimeUtc,
+  turn: Schema.NullOr(Schema.String),
+});
+
 /**
  * Unified per-session operational state (`sessions/<key>.state.json`, mode
  * `0o600`, serialized under `sessions/<key>.delivery.lock`).
@@ -199,6 +208,9 @@ const SessionStateSchema = Schema.Struct({
   hookRoot: tolerantOptional(Schema.String),
   pointed: tolerantOptional(PointedPagesSchema),
   dialogSince: tolerantOptional(AwareDateTimeUtc),
+  blocked: tolerantOptional(BlockedCallSchema),
+  /** When the user stopped the agent's turn in its own window, until they write there. */
+  stoppedAt: tolerantOptional(AwareDateTimeUtc),
   queuedLines: tolerantOptional(Schema.Array(Schema.String)),
   endpointAskedPid: tolerantOptional(Schema.Int),
   t3CliPath: tolerantOptional(Schema.NonEmptyString),
@@ -243,6 +255,16 @@ export interface ResolvedClaim {
 const LiveTurnSchema = Schema.Struct({
   state: Schema.Literals(["busy", "awaiting_user", "idle"]),
   since: Schema.NonEmptyString,
+  /** The call a dialog asks about, or one the harness refused in `turn`, or no call
+   *  where the user stopped a turn and has not written to the agent there since. */
+  blocked: Schema.optionalKey(
+    Schema.Struct({
+      call: Schema.NullOr(Schema.NonEmptyString),
+      refused: Schema.NullOr(Schema.String),
+      at: Schema.NonEmptyString,
+      turn: Schema.NullOr(Schema.String),
+    }),
+  ),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

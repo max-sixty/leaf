@@ -188,6 +188,24 @@ test("work waiting in the agent's own session says where it is answered, and is 
   );
 });
 
+test("a wait in the agent's own window names the call, a refusal, or the stopped work", () => {
+  const waiting = (blocked) =>
+    said({ presence: "here", step: { ...TERMINAL.step, blocked } })[0];
+  const call = "“Push it”: git push";
+  assert.equal(
+    waiting({ call, refused: null }),
+    "Waiting for you in Claude to allow “Push it”: git push",
+  );
+  assert.equal(
+    waiting({ call, refused: "Undermining Oversight" }),
+    "Blocked. Waiting for you in Claude to allow “Push it”: git push",
+  );
+  assert.equal(
+    waiting({ call: null, refused: null }),
+    "Waiting for you in Claude to go on with what you stopped",
+  );
+});
+
 test("ready says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
   assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [

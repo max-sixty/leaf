@@ -1432,6 +1432,12 @@ const ThreadMessageNoDeps = Html.component({
                   ]
                 : wordsView(h, message, h.reads.missing)),
               drawingView(h, message.drawing),
+              message.blockedWord
+                ? h.p
+                    .key("blocked")
+                    .class("lf-msg-blocked")
+                    .children(voicedNodes(h, message.blockedWord))
+                : null,
             ],
       );
     return h.div

@@ -1968,6 +1968,7 @@ export const FloatingPanelView = (
           "data-lf-offers": props.offers ? "" : undefined,
           "data-lf-tone": icon.tone || undefined,
           "data-lf-asks": props.asks ? "" : undefined,
+          "data-lf-whole": props.whole ? "" : undefined,
           "data-lf-cleared": badges.cleared ? "" : undefined,
           "data-lf-corner": props.corner ? "" : undefined,
           "data-lf-unfocused": props.unfocused ? "" : undefined,

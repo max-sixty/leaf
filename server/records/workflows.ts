@@ -55,7 +55,7 @@ import {
 /** A user's update handed to the agent, before a session's presence says how it stands. */
 export type WorkflowEvidence = DistributiveOmit<
   ServedWorkflow,
-  "state" | "reason" | "delivered" | "thread"
+  "state" | "reason" | "blocked" | "delivered" | "thread"
 > & {
   readonly pickup: "opened" | "queued" | null;
   readonly delivery_failed: boolean;
@@ -67,6 +67,8 @@ interface Handoff {
   readonly asks: ReadonlyArray<ServedAsk>;
   readonly workflows: ReadonlyArray<WorkflowEvidence>;
   readonly newest: ReadonlyMap<string, number>;
+  /** The handover of an input that stands on the page, settled or not. */
+  readonly of: (input: string) => WorkflowEvidence | null;
 }
 
 interface AttentionReading {
@@ -430,7 +432,24 @@ const handedOver = (params: {
     a.seq !== b.seq ? a.seq - b.seq : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
 
-  return { records: collection(sortedRecords), workflows, asks, newest };
+  const standing = new Set(
+    [page, threadReading].flatMap((doc) =>
+      [...(doc?.projection.actions.values() ?? [])].map(({ event }) => event.id),
+    ),
+  );
+  const of = (input: string): WorkflowEvidence | null => {
+    const source = byId.get(input);
+    if (source === undefined || source.author !== "user") return null;
+    const thread =
+      source.kind === "action"
+        ? (threadReading?.threadByWidget.get(source.widget) ?? null)
+        : (threadOf.get(input) ?? null);
+    if (source.kind === "action" ? !standing.has(input) : thread === null) return null;
+    if (thread !== null && threads.get(thread)?.resolved) return null;
+    return buildWorkflow(source, thread, records.get(input)?.id ?? input, null);
+  };
+
+  return { records: collection(sortedRecords), workflows, asks, newest, of };
 };
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
@@ -555,6 +574,10 @@ export class WorkReading {
 
   get workflows(): ReadonlyArray<WorkflowEvidence> {
     return this.handoff.workflows;
+  }
+
+  handoverOf(input: string): WorkflowEvidence | null {
+    return this.handoff.of(input);
   }
 
   get updates(): RecordCollection<UpdateTaskRecord> {

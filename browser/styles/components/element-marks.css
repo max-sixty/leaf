@@ -163,18 +163,20 @@
 }
 /* A box that stands closer to the one before or after it than its marks' room
    (`[data-lf-flush]`, dom/geometry.js, `flushAt`), as rows sharing a ruled line do, stands
-   them on its edge, so they cover no neighbor. Where the box's words start at its edge,
-   with no padding or frame between (`words`), the marks keep their gap at the sides,
-   except focus alone: an outline (below), it stands one distance out on every side, so
-   it keeps the gap all round. Only while a mark shows, so a stamp left on a box no
-   longer marked does nothing. */
+   them on its edge, so they cover no neighbor. They stand half a pixel off it, as far as
+   the brackets' clip (below) cuts past the band: a cut in the box would let the pointer
+   through to what is behind it, and the aim with it. Where the box's words start at its
+   edge, with no padding or frame between (`words`), the marks keep their gap at the
+   sides, except focus alone: an outline (below), it stands one distance out on every
+   side, so it keeps the gap all round. Only while a mark shows, so a stamp left on a box
+   no longer marked does nothing. */
 :where([data-lf-flush="edge"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
   [data-lf-mark]
 ) {
-  --lf-band-gap: 0px;
+  --lf-band-gap: 0.5px;
 }
 :where([data-lf-flush="words"]):where(
   [data-lf-aimed],
@@ -182,7 +184,7 @@
   [data-lf-proxied],
   [data-lf-mark]:not([data-lf-mark="focus"])
 ) {
-  --lf-band-gap: 0px;
+  --lf-band-gap: 0.5px;
   --lf-band-reach-left: var(--lf-kind-gap);
   --lf-band-reach-right: var(--lf-kind-gap);
 }
@@ -202,7 +204,13 @@
 :where([data-lf-beside-marker="right"]) {
   --lf-band-reach-right: var(--lf-list-inset);
 }
-:where([data-lf-beside-marker], [data-lf-flush="words"]):where(
+:where([data-lf-beside-marker]):where(
+  [data-lf-aimed],
+  [data-lf-traced],
+  [data-lf-proxied],
+  [data-lf-mark]:not([data-lf-mark="focus"])
+),
+:where([data-lf-flush="words"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
@@ -218,11 +226,12 @@
     calc(var(--lf-band-edge) + var(--lf-band-reach-right)) var(--lf-band-edge)
     calc(var(--lf-band-edge) + var(--lf-band-reach-left)) !important;
 }
-/* A box a clip round it would cut its marks on (dom/geometry.js, `clipsMarks`), as a table filling a scroll area or a column at a board's edge, stands
-   them one band inside its edge, ahead of what its kind says (tokens.css, "Where it
-   stands"), and reaches over no list marker beside it, which the clip cuts too. Only
-   while a mark shows, so the box's own outline keeps its place and a stamp left on a
-   box no longer marked does nothing. */
+/* A box a clip round it would cut its marks on (dom/geometry.js, `clipsMarks`), as a
+   table filling a scroll area or a column at a board's edge, stands them one band inside
+   its edge, ahead of what its kind says (tokens.css, "Where it stands"), and reaches over
+   no list marker beside it, which the clip cuts too. Only while a mark shows, so the
+   box's own outline keeps its place and a stamp left on a box no longer marked does
+   nothing. */
 :where([data-lf-flush="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
@@ -247,18 +256,19 @@
   --lf-band-ink: var(--lf-mark-ink);
 }
 /* Tier 2 open brackets: punch the middle of the top and bottom runs of the outline,
-   leaving 8px corner lips. The clip cuts only the band the mark takes, and what the aim's
-   veil spreads past it: `--lf-band-over` above and below, and at the sides as much of
-   that as the veil's shift doesn't use. A Tier 1 focused, proxied, or focused-face box
-   clears this clip below and draws its 2px ring whole.
+   leaving 8px corner lips. The clip cuts only the band the mark takes, and what the
+   aim's veil spreads past it: `--lf-band-over` above and below, and at the sides as
+   much of that as the veil's shift doesn't use. It cuts half a pixel past the band,
+   since the browser rounds an outline to whole device pixels. A Tier 1 focused, proxied,
+   or focused-face box clears this clip below and draws its 2px ring whole.
 
-   The browser draws the veil round what a box paints, which can stop short of the box its
-   brackets stand round. Where the brackets reach past the box's sides, as beside a list
-   marker, the veil spreads by half their reach and shifts by the other half, which meets
-   them at both sides, so the clip cuts nothing there: the marker, and words too long for
-   the item, are drawn past the sides. A
-   fieldset paints from halfway down its legend and a table paints only its grid, short by
-   a height no rule can read, so there the veil spreads without limit. */
+   The browser draws the veil round what a box paints, which can stop short of the box
+   its brackets stand round. Where the brackets reach past the box's sides, as beside a
+   list marker, the veil spreads by half their reach and shifts by the other half, which
+   meets them at both sides, so the clip cuts nothing there: the marker, and words too
+   long for the item, are drawn past the sides. A fieldset paints from halfway down its
+   legend and a table paints only its grid, short by a height no rule can read, so there
+   the veil spreads without limit. */
 :where(
   [data-lf-aimed]:not(
     [data-lf-proxied],

@@ -686,6 +686,9 @@ test(
     ] as const) {
       await test.step(`#${target}`, async () => {
         const row = page.locator(`#${target}`);
+        await row.evaluate((el) =>
+          el.scrollIntoView({ block: "center", behavior: "instant" }),
+        );
         await row.hover({ position: { x: 20, y: 14 } });
         await rendered(page);
         const box = await boxOf(row);

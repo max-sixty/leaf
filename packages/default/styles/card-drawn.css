@@ -3,13 +3,16 @@
  * to the card's own controls, never a widget nested in its words. */
 
 /* Enter grabs the grip and arrows move the card. It is a symbol, the drag handle's
-   dots (symbols.js, `move`), placed on the title's first line over the room the
-   card keeps for it (board.css). It stands `--lf-grip-inset` clear of the card's end
-   edge, so its face, rounded all round, stands clear of the card's corner rather than
-   nearly meeting it. */
+   dots (symbols.js, `move`), centered on the title's first line over the room the
+   card keeps for it above (board.css). It stands at least `--lf-grip-inset` clear of
+   the card's top and end edges, so its face, rounded all round, stands clear of the
+   card's corner rather than nearly meeting it. */
 lf-card > .lf-grip {
   position: absolute;
-  top: calc(var(--lf-card-inset-block) + var(--lf-grip-rise));
+  top: calc(
+    var(--lf-card-inset-block) +
+      (var(--lf-text-sm) * var(--lf-ui-lh) - var(--lf-symbol-action-face)) / 2
+  );
   right: var(--lf-grip-inset);
   cursor: grab;
   user-select: none;

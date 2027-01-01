@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
+import type * as Baselines from "../../../dev/in_page/baselines.ts";
 import {
   appendAgentReply,
   center,
@@ -13,6 +14,7 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
 import { samplePng } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
@@ -24,6 +26,8 @@ import {
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
+
+const baselines = inPage<typeof Baselines>("dev/in_page/baselines.js");
 
 const FLEET = leafPage(
   "Fleet",
@@ -250,6 +254,18 @@ test("a page's row holds its marks still as its menu button shows", async ({
     expect(await boxes(parts), title).toEqual(stood);
     await page.keyboard.press("Escape");
   }
+
+  await test.step("what the user asked of a page stands on its title's baseline", async () => {
+    const title = "Mount the poles, and say which of the ladders reaches them";
+    const row = page.locator('lf-fleet [data-lf-fleet-row="beneath"]', {
+      hasText: title,
+    });
+    await row.hover();
+    await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
+    await page.getByRole("button", { name: "Close page" }).click();
+    await expect(row).toContainText("Close requested");
+    expect(await baselines.call("splits", page)).toEqual([]);
+  });
 });
 
 test("another page's listing reaches the reader on its news without refetching state", async ({

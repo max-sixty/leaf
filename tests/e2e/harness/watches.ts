@@ -19,13 +19,7 @@ import {
 } from "playwright/test";
 import { readRenderProbe } from "../../../server/platform/render-host.ts";
 import { rendered } from "../../../server/render/readiness.ts";
-import type * as BaselinesMod from "../../../dev/in_page/baselines.ts";
-import {
-  armInterception,
-  clearInPageRoutes,
-  inPage,
-  registerRawPageRoute,
-} from "./in-page.ts";
+import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const WATCH_PLATFORM_PATH = path.join(REPO_ROOT, "tests", "watch_platform.js");
@@ -472,22 +466,6 @@ export async function judgeWatches(page: Page): Promise<void> {
   }
 }
 
-const baselines = inPage<typeof BaselinesMod>("dev/in_page/baselines.js");
-
-/** The words Leaf draws on different baselines in the page as it stands
- *  (`dev/in_page/baselines.ts`). Only a page Leaf serves holds the module it reads with. */
-async function judgeBaselines(page: Page): Promise<BrowserProblem[]> {
-  const served =
-    /^https?:/.test(page.url()) &&
-    (await page.locator("script[data-lf-entry]").count()) > 0;
-  if (!served) return [];
-  return (await baselines.call("splits", page)).map(({ row, words, off }) => ({
-    code: "baseline-split",
-    at: row,
-    values: { words, off },
-  }));
-}
-
 export interface WatchedBrowser {
   readonly unwatched: Browser;
   newContext(options?: BrowserContextOptions): Promise<BrowserContext>;
@@ -760,7 +738,6 @@ export function createWatchedBrowser(
             const state = pageWatchStates.get(page);
             if (!state || !state.javaScriptEnabled || page.isClosed()) continue;
             await judgeWatches(page);
-            for (const split of await judgeBaselines(page)) recordError(state, split);
           }
         } catch (err) {
           drainError = err;

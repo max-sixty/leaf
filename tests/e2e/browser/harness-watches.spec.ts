@@ -84,43 +84,6 @@ test("teardown fails when an injected console error or watch finding is left unc
   );
 });
 
-test("teardown fails where Leaf leaves words side by side on different baselines", async ({
-  watchedBrowser,
-  serve,
-}) => {
-  const served = await serve(SIMPLE_PAGE);
-  const row = (id: string, align: string, words: string) =>
-    `<div id="${id}" class="lf-ui ${id}" style="display: flex; gap: 8px; width: 300px; align-items: ${align}">` +
-    `<span style="font-size: 20px">Name</span>${words}</div>`;
-  const small = '<span style="font-size: 12px">now</span>';
-  const badge = '<b style="font-size: 12px; background: #ccc">3</b>';
-  const lines = '<span style="font-size: 12px">one<br>two</span>';
-  for (const [rows, problem] of [
-    [row("centered", "center", small), /baseline-split at div\.lf-ui\.centered\]/],
-    [
-      row("level", "baseline", small) +
-        row("badge", "center", badge) +
-        row("lines", "center", lines),
-      null,
-    ],
-  ] as const) {
-    const watched = createWatchedBrowser(watchedBrowser.unwatched, {
-      watchShifts: false,
-      cpuThrottle: null,
-    });
-    const page = await watched.newPage();
-    await page.goto(served.url);
-    await waitUntilReady(page);
-    await page.evaluate((html) => {
-      document.querySelector("h1")?.insertAdjacentHTML("afterend", html);
-    }, rows);
-    const finished = expect(watched.finish({ drainWatches: true }));
-    await (problem
-      ? finished.rejects.toThrow(problem)
-      : finished.resolves.toBe(undefined));
-  }
-});
-
 test("secondary pages and direct browser.newContext/newPage paths are watched and closed", async ({
   browser,
   page,

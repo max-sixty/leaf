@@ -213,7 +213,6 @@ lf-open-item {
 
 .lf-oi-head {
   grid-area: head;
-  align-self: baseline;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -337,7 +336,10 @@ lf-open-items [data-lf-tone="failed"] .lf-oi-status {
   justify-content: flex-end;
   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
     var(--lf-sp-1);
-  align-self: baseline;
+  align-self: start;
+  /* Centers its words on the title's line. */
+  min-block-size: 1lh;
+  font: var(--lf-font-ui);
 }
 
 .lf-oi-cue {

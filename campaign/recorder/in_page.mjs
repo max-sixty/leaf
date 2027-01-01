@@ -404,6 +404,7 @@ export const install = () => {
           key: rec.key,
           region: rec.region,
           ctl: rec.ctl,
+          holds: rec.ctl || Boolean(e.querySelector(CONTROL) || e.closest(CONTROL)),
           sight: rec.ctl && e.isConnected ? Boolean(inSight(e)) : true,
           restless: restless.has(rec.key),
           setting: e.isConnected ? settingName(e) : "",
@@ -458,6 +459,7 @@ export const install = () => {
       };
     },
     holds: whoHolds,
+    node: (key) => known.get(key),
     nameOfKey: (key) => {
       const e = known.get(key) ?? [...reads.values()].find((r) => r.key === key)?.e;
       return e ? nameOf(e) : key;

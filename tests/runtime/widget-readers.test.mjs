@@ -202,11 +202,23 @@ test("a widget reading the page's history follows it", async () => {
     author: "user",
     kind: "comment",
   };
+  const version = {
+    version: 2,
+    revision: 3,
+    url: "versions/v2.html",
+    ts: "2026-12-02T12:00:00+00:00",
+  };
   await follows({
-    read: (get) => get(PageHistory.atom).events.length,
-    before: "0",
-    moved: "1",
-    move: () => applicationState.adopt(answer({ browser: { history: [event] } })),
+    read: (get) => {
+      const { events, versions } = get(PageHistory.atom);
+      return `${events.length}:${versions.map((v) => v.version).join(",")}`;
+    },
+    before: "0:",
+    moved: "1:2",
+    move: () =>
+      applicationState.adopt(
+        answer({ browser: { history: [event] }, versions: [version] }),
+      ),
   });
 });
 

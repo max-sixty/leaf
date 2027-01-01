@@ -1168,7 +1168,7 @@ const PLAYGROUND_SPEC = { unit: "widget", record: { kind: "value" } };
 
 const PLAYGROUND_REGISTRY = {
   $layer: { identity: "lf-playground-story" },
-  $modules: { "lf-playground": true },
+  $modules: { "lf-playground": "widgets/lf-playground.js" },
   $states: {
     "lf-playground": {
       tune: {},

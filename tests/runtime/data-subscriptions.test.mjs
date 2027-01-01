@@ -55,7 +55,7 @@ const adopt = (entries) => {
   const modules = Object.fromEntries(
     Object.keys(entries)
       .filter((k) => !k.startsWith("$"))
-      .map((tag) => [tag, true]),
+      .map((tag) => [tag, `widgets/${tag}.js`]),
   );
   adoptRegistry({
     ...entries,

@@ -336,7 +336,7 @@ describe("records/observation-log", () => {
       ),
   );
 
-  it.live("keeps what was on the user's screen past the trace that held it", () =>
+  it.live("keeps what happened around the page past the trace that held it, once", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -346,8 +346,7 @@ describe("records/observation-log", () => {
       const pageDir = yield* makeMinimalPage(pathService.join(root, "page"));
       const row = (sequence: number, type: string) => ({
         ts: `2026-01-0${sequence}T00:00:00Z`,
-        source: "client",
-        tab: "tab",
+        source: "server",
         sequence,
         type,
       });
@@ -359,7 +358,7 @@ describe("records/observation-log", () => {
         "20260101T000000Z-aaaaaaaa.jsonl.gz",
       );
       const live = pathService.join(pageDir, OBSERVATIONS_FILE);
-      const rows = [row(1, "on_screen"), row(2, "scroll"), row(3, "on_screen")];
+      const rows = [row(1, "activity"), row(2, "request"), row(3, "on_screen")];
       yield* fs.makeDirectory(pathService.dirname(archive), { recursive: true });
       yield* fs.writeFile(archive, Bun.gzipSync(jsonl(rows[0]!, rows[1]!)));
       yield* fs.writeFileString(live, jsonl(rows[2]!));
@@ -371,8 +370,9 @@ describe("records/observation-log", () => {
           ConfigProvider.layer(ConfigProvider.fromEnvRecord({ XDG_CONFIG_HOME: root })),
         ),
       );
+      // Each server's start expires every page's, and two can start together.
       for (const _ of [1, 2]) {
-        yield* expire;
+        yield* Effect.all([expire, expire], { concurrency: 2 });
         assert.isFalse(yield* fs.exists(archive));
         assert.isFalse(yield* fs.exists(live));
         assert.deepStrictEqual(yield* readObservations(pageDir), [rows[0]!, rows[2]!]);

@@ -910,7 +910,7 @@ const CHECK_TEMPLATES = {
         : v.installed !== undefined
           ? ` (installed ${v.installed})`
           : "") +
-      `, not this one, so the user's tab may not draw what this Leaf checked; restart it with \`leaf server start ${v.page}\``,
+      `, not this one, so the user's tab may not draw what this Leaf checked; if the page needs something that Leaf lacks, \`leaf server start ${v.page}\` restarts it on this one, which reloads the page under the user`,
   ),
 } as const;
 

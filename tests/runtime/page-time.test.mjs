@@ -23,7 +23,8 @@ const activity = (minute, step, rest = {}) => ({
   presence: "here",
   state: "idle",
   step,
-  turn_open: step !== null,
+  turn_opened: at(0),
+  turn_closed: step === null ? at(minute) : null,
   ...rest,
 });
 const onScreen = (from, to, rest = {}) => ({
@@ -44,7 +45,7 @@ test("a halt says why the agent could not be at work, and work or an open turn i
     activity(20, null, { failed: "rate_limit", state: "waiting" }),
     activity(30, null, { failed: "server_error" }),
     // A harness that shows no steps, with its turn open.
-    activity(40, null, { turn_open: true }),
+    activity(40, null, { turn_closed: null }),
     activity(50, null),
     activity(60, null, { presence: "gone" }),
   ]);
@@ -94,6 +95,22 @@ test("the page is away only between stretches, whichever tab showed it", () => {
     inside([{ from: 0, to: MINUTE - 1 }], { from: 0, to: Infinity }),
     [],
   );
+});
+
+test("rows that follow on are one visit, which ends once the page is left alone", () => {
+  const touch = (from, to, after) =>
+    onScreen(from, to, after === undefined ? {} : { last_input_ms: after * MINUTE });
+  const visits = (...rows) => minutes(readTrace(rows).visits);
+  // As down a long table, each row too short to count alone.
+  assert.deepEqual(visits(touch(0, 0.5, 0.4), touch(0.5, 1, 0.3), touch(1, 1.5, 0.2)), [
+    [0, 1.5],
+  ]);
+  // Read for a while without a touch, then left open for hours, then used again.
+  assert.deepEqual(visits(touch(0, 200, 10), touch(200, 210, 5)), [
+    [0, 10],
+    [200, 210],
+  ]);
+  assert.deepEqual(visits(touch(0, 20)), [[0, 20]]);
 });
 
 const comment = (id, minute) => ({

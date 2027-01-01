@@ -9,6 +9,7 @@ import { drainBrowserErrors } from "../harness/watches.ts";
 import { openPage, openTouchPage, panelControl } from "../harness/waits.ts";
 
 const MINUTE = 60_000;
+const OPEN = { turn_opened: new Date().toISOString(), turn_closed: null };
 const PLAN = leafPage(
   "Ferry plan",
   '<h1>Ferry plan</h1><p id="boats">Two boats.</p><p id="crew">Six crew.</p>',
@@ -53,7 +54,7 @@ test(
     await ask("second", 8, "crew", "Is six enough?");
     await answer("second", 38, "Yes, with one spare.");
     const source = { source: "server", type: "activity", session: "s1" };
-    const stand = { presence: "here", state: "idle", reason: null, turn_open: true };
+    const stand = { presence: "here", state: "idle", reason: null, ...OPEN };
     const screen = { source: "client", tab: "earlier", type: "on_screen" };
     const rows = [
       { ...source, ...stand, ts: at(0), step: "working" },

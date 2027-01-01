@@ -812,7 +812,14 @@ export const ServedTraceRow = named(
       presence: Schema.String,
       state: Schema.String,
       step: Schema.NullOr(Schema.String),
-      turn_open: Schema.optionalKey(Schema.Boolean),
+      turn_opened: doc(
+        Schema.NullOr(Schema.String),
+        "When the session's latest turn opened.",
+      ),
+      turn_closed: doc(
+        Schema.NullOr(Schema.String),
+        "When that turn closed, null while it is open.",
+      ),
       failed: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
     Schema.Struct({

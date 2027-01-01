@@ -54,7 +54,7 @@ controls follow it:
 ```
 
 Where the framework turns dark by a class, set `color-scheme: dark` under that class too,
-since Leaf's own surfaces follow the color scheme rather than these colors.
+since Leaf's panel, thread cards and dialogs follow the color scheme rather than `--lf-paper`.
 
 Every Leaf custom property starts with `--lf-`, so framework variables such as `--accent`
 or `--muted` do not collide. Set tokens on `[part~="card"]` to restyle one chrome surface

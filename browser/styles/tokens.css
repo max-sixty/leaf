@@ -650,7 +650,7 @@
     --lf-anchor-visible: anchor-visible;
   }
 }
-/* The boxes Leaf's chrome draws (the panel, a thread card, the comment box and a dialog)
+/* The boxes Leaf's chrome draws (the panel, a thread card, the comment box and dialogs)
    stand on Leaf's own paper and ink rather than the page's, so they look alike on every
    page. The maintainer chose this over taking the page's paper. The `reading` theme's
    page has the same two colors by coincidence, so either can change without the other.
@@ -658,11 +658,11 @@
    counterpart in the chrome mean the same thing. A theme that sets
    `--lf-box-paper` on `:root` colors these boxes and, raised (`--lf-box-card`,
    response.css), the fields that widgets draw in the page, which otherwise take the
-   page's paper. The comment box takes the panel's own when it stands in the panel. */
+   page's paper. A comment box in the panel keeps the panel's, which a theme may have set. */
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
-:where(.lf-chrome [part~="comment-box"]:not([part~="panel"] *)),
-:where(.lf-chrome .lf-dialog) {
+:where(.lf-chrome > [part~="comment-box"]),
+:where(.lf-chrome dialog) {
   --lf-paper: var(--lf-box-paper, light-dark(#faf9f5, #191815));
   --lf-ink: light-dark(#1c1b18, #e8e4db);
   color: var(--lf-ink);
@@ -676,7 +676,7 @@
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
 :where(.lf-chrome [part~="comment-box"]),
-:where(.lf-chrome .lf-dialog) {
+:where(.lf-chrome dialog) {
   --lf-surface: var(--lf-paper);
   /* Raised surfaces, such as cards, panels and controls, stand lighter than the
      ground in either scheme. */

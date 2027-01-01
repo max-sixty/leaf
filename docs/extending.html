@@ -1982,7 +1982,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="styles-controls-leaf">
               A rule on a bare <code>button</code> or <code>input</code> stops at the
               ones widgets build, so name the widget to aim at its controls. Leaf’s
-              panel and thread cards take their colors and font from <code>:root</code>.
+              panel and thread cards take their font and accent from <code>:root</code>,
+              and stand on a background and text color of their own.
               To change anything else about them, use a selector heavier than one class,
               such as <code>body.dark button</code>.
               <a href="#styles-try-title">Rule precedence</a> covers the rest.

@@ -29,7 +29,7 @@ import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
-import { checkSource } from "../records/source-checks";
+import { checkSource, lostLogLines } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
@@ -388,6 +388,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
+  const lost = yield* lostLogLines(canonicalDir);
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -408,6 +409,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
     ).map(toSourceFinding),
     ...linted,
     ...badDrafts,
+    ...lost.map(toSourceFinding),
   ];
   return {
     shortCircuit: null,

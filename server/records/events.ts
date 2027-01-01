@@ -574,6 +574,25 @@ export const readEvents = Effect.fn("events.readEvents")(function* (
   return cached !== undefined ? [...cached.events] : [];
 });
 
+/**
+ * The lines of a page's log that hold no event, which every reading passes over: what a
+ * writer that died left of one, or a line something other than Leaf wrote.
+ */
+export const linesWithoutEvent = Effect.fn("events.linesWithoutEvent")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<number>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const log = yield* readCachedLog(pageDir);
+  if (log === undefined || log.events.length === log.tail.lines) return [];
+  const read = new Set(log.events.map(({ seq }) => seq));
+  return Array.from({ length: log.tail.lines }, (_, i) => i + 1).filter(
+    (line) => !read.has(line),
+  );
+});
+
 export interface PageLog {
   readonly pageDir: string;
   readonly events: ReadonlyArray<EventRecord>;

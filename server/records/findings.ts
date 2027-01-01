@@ -486,6 +486,12 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly path: string }) => `no ${v.path}; write index.html first`,
     GUARANTEES.serves,
   ),
+  "lost-log-lines": defineTemplate(
+    (_at, v: { readonly path: string; readonly lines: ReadonlyArray<number> }) =>
+      `${v.path} holds no event Leaf can read at line ${v.lines.join(", ")}, so nothing acts on` +
+      " what was written there; `sed -n <line>p` shows it. If the user wrote it, answer it" +
+      " as you would an update, and don't edit the log",
+  ),
   "not-utf8": defineTemplate(
     (_at, v: { readonly path: string; readonly error: string }) =>
       `${v.path} is not UTF-8: ${v.error}`,

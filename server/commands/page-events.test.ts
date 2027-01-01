@@ -137,6 +137,22 @@ describe("commands/page-events (subprocess)", () => {
           ],
         );
 
+        // A line that holds no event is named, and the events after it still print.
+        yield* fs.writeFileString(logPath, '{"kind": "comm\n', { flag: "a" });
+        yield* fs.writeFileString(
+          logPath,
+          `${JSON.stringify({ id: "e5", kind: "comment", author: "user", text: "last" })}\n`,
+          { flag: "a" },
+        );
+        const torn = yield* runMainProcess(["page", "events", dir, "--after", "3"]);
+        assert.strictEqual(torn.exitCode, 0);
+        assert.strictEqual(JSON.parse(torn.stdout).id, "e5");
+        const note = JSON.parse(torn.stderr);
+        assert.deepStrictEqual(
+          [note.code, note.values.lines, note.severity],
+          ["lost-log-lines", [4], "warning"],
+        );
+
         // Invalid --after -1 prints JSON refusal to stderr (printsItself) and exits 2.
         const badAfter = yield* runMainProcess([
           "page",

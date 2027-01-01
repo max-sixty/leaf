@@ -15,11 +15,12 @@ import { LiveLayer } from "../live-layer";
 import { cmdClaim, cmdClose, cmdRelease } from "../pages/hosting";
 import { cmdLintPagePackages, PageLintPackagesResultSchema } from "../pages/packages";
 import { printsItself } from "../platform/cli-presenter";
-import { linesCommand, resultCommand } from "../platform/command-result";
+import { linesCommand, noteFindings, resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { NonNegativeInt } from "../platform/util";
 import { EventRecord, initialTailState, readTail } from "../records/events";
+import { lostLogLines } from "../records/source-checks";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
 import {
@@ -112,6 +113,7 @@ const pageEventsCommand = linesCommand(
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
         const logPath = (yield* Path.Path).join(pageDir, EVENTS_FILE);
+        yield* noteFindings(...(yield* lostLogLines(pageDir, after)));
         if (follow) return yield* followEvents(logPath, after);
         const { events } = yield* readTail(logPath, initialTailState(), after).pipe(
           Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
@@ -123,7 +125,7 @@ const pageEventsCommand = linesCommand(
   printsItself,
   Command.withShortDescription("Print the event log as JSON lines."),
   Command.withDescription(
-    "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
+    "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update. A line of the log that holds no event is named on stderr.",
   ),
 );
 

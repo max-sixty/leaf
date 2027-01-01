@@ -61,7 +61,7 @@ export const MEDIA_EXT_PATTERN = Object.keys(MEDIA_TYPES)
   .join("|");
 
 export const SERVED_MEDIA_RE = new RegExp(
-  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}(?:${MEDIA_EXT_PATTERN})$`,
+  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}(?:\\.\\d+x\\d+)?(?:${MEDIA_EXT_PATTERN})$`,
 );
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,

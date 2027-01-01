@@ -97,7 +97,7 @@ export const SERVED_PATH_RE = new RegExp(
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
     `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
     `vendor/${BROWSER_FILE_PATTERN}`,
-    `${MEDIA_DIR}/[a-f0-9]{16}(?:${MEDIA_EXT_PATTERN})`,
+    `${MEDIA_DIR}/[a-f0-9]{16}(?:\\.\\d+x\\d+)?(?:${MEDIA_EXT_PATTERN})`,
     `versions/${VERSION_DOC_RE.source.slice(1, -1)}`,
     `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
   ].join("|")})$`,

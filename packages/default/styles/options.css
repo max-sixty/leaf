@@ -124,6 +124,21 @@ lf-option {
   }
 }
 
+/* A settled group stands as the one line it will draw, its options out of the flow. */
+@media screen {
+  lf-options[settled][inert][aria-busy] {
+    &::before {
+      content: "\200b";
+      font: var(--lf-font-ui);
+      padding-block: 8px;
+      min-block-size: var(--lf-target-min);
+    }
+    & > lf-option {
+      display: none;
+    }
+  }
+}
+
 /* Options that are names alone are a list, each sharing an edge with the next, and the
  * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */

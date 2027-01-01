@@ -63,8 +63,12 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
       if (!element.hasAttribute(name)) element.setAttribute(name, value);
     // As a widget stands while its module loads (host/widget-host.ts, the loading view):
     // inert, its frames without their documents, and one of its views open.
-    if (declarations.$modules?.[node.tag]) element.toggleAttribute("inert", true);
-    if (node.tag === "iframe") for (const src of ["src", "srcdoc"]) element.removeAttribute(src);
+    if (declarations.$modules?.[node.tag]) {
+      element.toggleAttribute("inert", true);
+      element.setAttribute("aria-busy", "true");
+    }
+    if (node.tag === "iframe")
+      for (const src of ["src", "srcdoc"]) element.removeAttribute(src);
     const views = node.children.filter(
       (child): child is MarkableElement => typeof child !== "string" && Boolean(child.view),
     );

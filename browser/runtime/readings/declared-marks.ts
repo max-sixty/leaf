@@ -95,6 +95,17 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
 };
 
+// The size of the largest picture of the page's own an element names, which the picture's
+// address states (`<digest>.<width>x<height>.png`), so its room stands before it loads.
+const MEDIA_SIZE = /\/media\/\w+\.(\d+)x(\d+)\.\w+$/;
+const mediaSize = (attrs: Readonly<Record<string, string>>): [string, string] | null => {
+  const sizes = Object.values(attrs).flatMap((value) => {
+    const found = MEDIA_SIZE.exec(value.split("?")[0]!);
+    return found ? [[found[1]!, found[2]!] as [string, string]] : [];
+  });
+  return sizes.sort((a, b) => Number(b[1]) - Number(a[1]))[0] ?? null;
+};
+
 const ownMarks = (
   node: MarkableElement,
   declaration: WidgetDeclaration | undefined,
@@ -134,6 +145,15 @@ const ownMarks = (
       }
     }
   }
+  const size = mediaSize(attrs);
+  if (size && tag === "img" && attrs.height === undefined) {
+    const [width, height] = size.map(Number) as [number, number];
+    const drawn = /^\d+$/.test(attrs.width ?? "") ? Number(attrs.width) : width;
+    painted.width = String(drawn);
+    painted.height = String(Math.round((drawn * height) / width));
+  }
+  if (size && declaration)
+    [painted["data-lf-media-width"], painted["data-lf-media-height"]] = size;
   if (isReadonlySample(tag, attrs)) {
     painted[PAGE_PAINT_ATTRIBUTE.readonly] = "";
   }

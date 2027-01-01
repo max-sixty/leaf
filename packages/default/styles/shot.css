@@ -43,6 +43,7 @@ lf-shot {
 /* What the screen's height gives a capture, and the size it was captured at, which Fit
    never draws it past. */
 lf-shot,
+lf-shot::before,
 .lf-shot-toolbar,
 .lf-shotstage {
   /* Its tallest control, the views or the Comment button. */
@@ -91,8 +92,35 @@ lf-shot {
     )
   );
 }
+/* The room the shot takes before its module draws it, as Pair, from the sizes its
+   captures' addresses state. */
+@media screen {
+  lf-shot[data-lf-media-width]:not(.lf-shotview, :has(> .lf-error)) {
+    --lf-shot-width: calc(
+      attr(data-lf-media-width type(<number>), 0) / attr(density type(<number>), 1)
+    );
+    --lf-shot-height: calc(
+      attr(data-lf-media-height type(<number>), 0) / attr(density type(<number>), 1)
+    );
+    &::before {
+      content: "";
+      --lf-shot-fit: max(0px, var(--lf-shot-beside), var(--lf-shot-above));
+      --lf-shot-view: calc(var(--lf-shot-fit) / var(--lf-shot-ratio) + 2px);
+      block-size: calc(
+        var(--lf-shot-toolbar-height) + 2 * var(--lf-shot-frame-room) +
+          var(--lf-shot-view) +
+          min(
+            var(--lf-shot-view) + 3 * var(--lf-shot-gap) + 2 *
+              var(--lf-shot-label-height),
+            var(--lf-shot-stacked) * 99999
+          )
+      );
+    }
+  }
+}
 /* What each arrangement gives a capture's width, inside the 2px its frame's ring
    takes. */
+lf-shot::before,
 .lf-shot-toolbar,
 .lf-shotstage {
   --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));

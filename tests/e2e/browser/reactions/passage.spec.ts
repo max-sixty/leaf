@@ -27,6 +27,7 @@ import {
   openPage,
   panelSettled,
   previewParts,
+  putPreviewAway,
   rendered,
   resized,
   roundTrip,
@@ -516,6 +517,7 @@ test("an act on the other responses that closes them puts the user in the field"
     await back();
     await page.keyboard.press("Tab");
     await expect(suggest).toBeFocused();
+    await putPreviewAway(page);
     await page.keyboard.press("Escape");
     await typesOn();
   });
@@ -617,6 +619,7 @@ test("the other responses keep the field when Suggest is the only one", async ({
   await expect(field).toHaveJSProperty("value", "Keep this draft");
   await expect(button(bar, "Suggest")).toBeFocused();
   await expect(bar.locator(".lf-react:visible")).toHaveCount(0);
+  await putPreviewAway(page);
   await page.keyboard.press("Escape");
   await expect(field).toBeFocused();
 });

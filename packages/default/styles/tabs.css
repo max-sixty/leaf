@@ -208,8 +208,13 @@ lf-tabs[data-lf-views] > lf-tab {
     }
     .lf-tabstrip [data-lf-tab-mark] > .lf-tab-name {
       --lf-tab-mark: var(--lf-muted);
-      border-block-start-color: var(--lf-tab-mark);
       border-inline-start-color: var(--lf-tab-mark);
+    }
+    /* A ground rather than the border's top edge, which the open tab's mark takes with it
+       as it travels (`data-lf-one-mark`). */
+    .lf-tabstrip .lf-tab-btn[data-lf-tab-mark] > .lf-tab-name {
+      background: linear-gradient(var(--lf-tab-mark), var(--lf-tab-mark)) border-box
+        top / 100% 2px no-repeat;
     }
     .lf-tabstrip [data-lf-tab-mark="match"] > .lf-tab-name {
       --lf-tab-mark: var(--lf-warn);

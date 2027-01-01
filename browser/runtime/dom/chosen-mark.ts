@@ -7,12 +7,13 @@
  * press's result draws at once: only the mark's ground and border travel, under every
  * choice's words, and from the next frame.
  *
- * Only a click in the set moves the mark, Enter's included. A choice that changes by any
- * other way, such as a key that steps through the set in runs, a page that closes or a
- * revision, shows its mark in place, since the user did not aim at the set. */
+ * Only a click in the set moves the mark, which includes the one Enter gives a button. A
+ * choice that changes by any other way, such as a key that steps through the set in runs,
+ * a page that closes or a revision, shows its mark in place, since the user did not aim
+ * at the set. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { motionTime } from "../shared/motion-timing.js";
-import { motion } from "./motion.js";
+import { motion, motionPlays } from "./motion.js";
 
 const SET = "[data-lf-one-mark]";
 const CHOSEN =
@@ -26,69 +27,75 @@ const markIn = (set: Element) => {
   return (part && chosen?.querySelector(part)) || chosen;
 };
 
+// The marks in flight, each with the animation that carries it.
 const traveling = new Map<Element, Animation>();
+
+// Gives a choice its own ground back, whether its mark has arrived or moves on.
+function rest(mark: Element) {
+  const moving = traveling.get(mark);
+  if (!moving) return;
+  traveling.delete(mark);
+  moving.cancel();
+  mark.removeAttribute("data-lf-mark-travels");
+}
+
+// A box's padding box, which the insets of a box drawn in it are from.
+function paddingBox(el: Element) {
+  const { top, right, bottom, left } = el.getBoundingClientRect();
+  const look = getComputedStyle(el);
+  return {
+    top: top + parseFloat(look.borderTopWidth),
+    right: right - parseFloat(look.borderRightWidth),
+    bottom: bottom - parseFloat(look.borderBottomWidth),
+    left: left + parseFloat(look.borderLeftWidth),
+  };
+}
 
 // Where the mark is drawn now, which for one still traveling is not yet on its choice.
 function drawnAt(mark: Element) {
-  const box = mark.getBoundingClientRect();
-  if (!traveling.has(mark)) return box;
+  if (!traveling.has(mark)) return mark.getBoundingClientRect();
   const drawn = getComputedStyle(mark, "::before");
-  const border = getComputedStyle(mark);
+  const { left, top } = paddingBox(mark);
   return new DOMRect(
-    box.left + parseFloat(border.borderLeftWidth) + parseFloat(drawn.left),
-    box.top + parseFloat(border.borderTopWidth) + parseFloat(drawn.top),
+    left + parseFloat(drawn.left),
+    top + parseFloat(drawn.top),
     parseFloat(drawn.width),
     parseFloat(drawn.height),
   );
 }
 
 function travel(from: DOMRect, to: Element) {
-  const box = to.getBoundingClientRect();
-  const look = getComputedStyle(to);
-  const edge = {
-    top: parseFloat(look.borderTopWidth),
-    right: parseFloat(look.borderRightWidth),
-    bottom: parseFloat(look.borderBottomWidth),
-    left: parseFloat(look.borderLeftWidth),
-  };
-  // Insets are from the padding box, and the mark covers the border too.
-  const at = ({ top, right, bottom, left }: DOMRect) =>
-    [
-      top - box.top - edge.top,
-      box.right - right - edge.right,
-      box.bottom - bottom - edge.bottom,
-      left - box.left - edge.left,
-    ]
-      .map((inset) => `${inset}px`)
-      .join(" ");
-  const worn = {
-    backgroundColor: look.backgroundColor,
-    borderColor: look.borderColor,
-    borderStyle: look.borderStyle,
-    borderWidth: look.borderWidth,
-  };
-  const bare = { backgroundColor: "transparent", borderColor: "transparent" };
   const ms = motionTime("--lf-motion-mark", to);
+  if (!motionPlays() || !(ms > 0)) return;
+  // A key can have moved the choice off this one while its mark was still on its way.
+  rest(to);
+  const { top, right, bottom, left } = paddingBox(to);
+  const { backgroundColor, borderColor, borderStyle, borderWidth } =
+    getComputedStyle(to);
+  const at = (drawn: DOMRect) => ({
+    inset: [
+      drawn.top - top,
+      right - drawn.right,
+      bottom - drawn.bottom,
+      drawn.left - left,
+    ]
+      .map((edge) => `${edge}px`)
+      .join(" "),
+    backgroundColor,
+    borderColor,
+    borderStyle,
+    borderWidth,
+  });
+  const keyframes = [at(from), at(to.getBoundingClientRect())];
+  // First, since Chrome draws no animation begun on a box that isn't there yet.
   to.setAttribute("data-lf-mark-travels", "");
-  const moving = motion(
-    to,
-    [
-      { inset: at(from), ...worn },
-      { inset: at(box), ...worn },
-    ],
-    ms,
-    { pseudoElement: "::before" },
-  );
-  const ground = motion(to, [bare, bare], ms);
-  const rest = () => {
-    if (traveling.get(to) !== moving) return;
-    traveling.delete(to);
-    ground?.cancel();
-    to.removeAttribute("data-lf-mark-travels");
-  };
-  if (!moving) return to.removeAttribute("data-lf-mark-travels");
+  const moving = motion(to, keyframes, ms, { pseudoElement: "::before" });
+  if (!moving) return;
   traveling.set(to, moving);
-  moving.finished.then(rest, rest);
+  const arrived = () => {
+    if (traveling.get(to) === moving) rest(to);
+  };
+  moving.finished.then(arrived, arrived);
 }
 
 /** Hears the clicks that move a set's mark for as long as the root stands. */
@@ -100,15 +107,19 @@ export const chosenMarkLayer = Layer.effectDiscard(
       (event) => {
         const set = event
           .composedPath()
-          .find((node): node is Element => node instanceof Element && node.matches(SET));
+          .find(
+            (node): node is Element => node instanceof Element && node.matches(SET),
+          );
         const left = set && markIn(set);
         if (!left) return;
+        // Read before the press is answered, which takes a mark in flight off its choice.
+        const from = drawnAt(left);
+        if (!(from.width > 0)) return;
         requestAnimationFrame(() => {
           const reached = markIn(set);
-          if (!reached || reached === left || !left.isConnected) return;
-          const from = drawnAt(left);
-          traveling.get(left)?.cancel();
-          if (from.width > 0) travel(from, reached);
+          if (!reached || reached === left) return;
+          rest(left);
+          travel(from, reached);
         });
       },
       { capture: true, signal },

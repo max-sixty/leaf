@@ -38,11 +38,9 @@ import {
   container,
   eachLine,
   indentation,
-  itemEnd,
   lastLine,
-  listItems,
-  type PlacedTokens,
   type Placement,
+  type Reading,
   reading,
   reveals,
   shownSpan,
@@ -323,7 +321,7 @@ const isDisplayFormula = (token: Placement["token"]) =>
   token.type === "fence" && token.info.trim().split(/\s+/)[0] === "math";
 
 // The draft's decorations, and the boxes its quotes and list items stand in.
-function decorate(state: EditorState, placed: PlacedTokens) {
+function decorate(state: EditorState, { placed, items }: Reading) {
   const out: Range<Decoration>[] = [];
   const blocks: Range<Decoration>[] = [];
   const runs: Range<Decoration>[] = [];
@@ -345,9 +343,8 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   // spaces the message drops, by the level of the block they lead, the blocks whose
   // lines draw their own leading spaces (code, by its reading, and a rule), the
   // containers' markers, and the containers.
-  const items = listItems(placed);
   const leads: [number, number][] = [];
-  const whole: [number, number][] = [];
+  const whole = new Set<number>();
   // The table whose rows the placements after it read.
   let table: {
     from: number;
@@ -356,13 +353,20 @@ function decorate(state: EditorState, placed: PlacedTokens) {
     aligns: string[];
     shown: boolean;
   } | null = null;
-  const opening: {
+  type Marker = {
     from: number;
     to: number;
     kind: "quote" | "item";
     level: number;
     line: number;
-  }[] = [];
+  };
+  // The containers' markers, by the start of the line each opens.
+  const opening = new Map<number, Marker[]>();
+  const open = (marker: Marker) => {
+    const line = opening.get(marker.line);
+    if (line) line.push(marker);
+    else opening.set(marker.line, [marker]);
+  };
   // The containers, and what an item's box wears.
   const held: {
     from: number;
@@ -384,7 +388,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   const after = (line: number, level: number) =>
     Math.max(
       line,
-      ...opening.filter((m) => m.line === line && m.level < level).map((m) => m.to),
+      ...(opening.get(line) ?? []).filter((m) => m.level < level).map((m) => m.to),
     );
   const add = (from: number, to: number, deco: Decoration) => {
     if (from >= to) return;
@@ -518,14 +522,14 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       // A rule is the line the message draws, its source on it, unseen while the
       // caret is away from it, and the spaces leading it hidden, as below.
       const rule = state.doc.lineAt(from);
-      whole.push([rule.from, rule.to + 1]);
+      whole.add(rule.from);
       out.push(line("lf-md-rule").range(rule.from));
       const start = after(rule.from, token.level);
       const marks = start + indentation(state.doc.sliceString(start, rule.to));
       add(start, marks, hide);
       add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
     } else if (isBlockPlacement(placement, "fence")) {
-      whole.push([from, to]);
+      eachLine(state.doc, from, to, (each) => whole.add(each.from));
       if (
         isDisplayFormula(token) &&
         !reveals(state, from, end) &&
@@ -684,7 +688,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       held.push({ from, to, level: token.level, kind: "quote" });
       for (const [a, b] of placement.markers) {
         const line = state.doc.lineAt(a).from;
-        opening.push({
+        open({
           from: a,
           to: b,
           kind: "quote",
@@ -694,7 +698,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         leads.push([line, token.level]);
       }
     } else if (item && isBlockPlacement(placement, "list_item_open")) {
-      const { depth, number } = item;
+      const { depth, number, end: stop } = item;
       // An item's later lines stand under its words, their indent hidden as the
       // message drops it, and never revealed, so the words don't jump as the caret
       // arrives: a paragraph's whole indent, and in code what the code's reading drops
@@ -707,7 +711,6 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         at - trailingIndentation(head.text.slice(0, at - head.from)),
         after(head.from, token.level),
       );
-      const stop = itemEnd(placed, placement, state.doc);
       eachLine(state.doc, head.to + 1, stop, (each) =>
         leads.push([each.from, token.level]),
       );
@@ -725,7 +728,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
           ...(number !== null && { style: `counter-set: list-item ${number}` }),
         },
       });
-      opening.push({
+      open({
         from: start,
         to: end,
         kind: "item",
@@ -734,13 +737,12 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       });
     }
   }
-  const drawnWhole = (line: number) => whole.some(([a, b]) => line >= a && line < b);
   const caret = state.doc.lineAt(state.selection.main.head);
   const quote = quoteAt(caret.from);
   const begun = after(caret.from, quote + 1);
   if (
     !plain.has(caret.from) &&
-    !drawnWhole(caret.from) &&
+    !whole.has(caret.from) &&
     STARTED.test(state.sliceDoc(begun, caret.to)) &&
     reveals(state, begun, caret.to)
   )
@@ -770,11 +772,10 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   const indents = new Set();
   for (const [from, level] of leads) {
     if (typed(from, level)) continue;
-    if (drawnWhole(from)) continue;
+    if (whole.has(from)) continue;
     const start = after(from, level);
     if (indents.has(start)) continue;
-    if (opening.some((m) => m.kind === "item" && m.line === from && m.from === start))
-      continue;
+    if (opening.get(from)?.some((m) => m.kind === "item" && m.from === start)) continue;
     indents.add(start);
     const { to } = state.doc.lineAt(from);
     add(start, start + indentation(state.doc.sliceString(start, to)), hide);
@@ -784,38 +785,41 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   // revealing a quote's moves no word. A container the line stands in without a marker, as
   // a quote's lazy line and an item's later line do, keeps its inset after the markers
   // of the containers outside it.
-  opening.sort((a, b) => a.from - b.from);
-  type Marker = (typeof opening)[number];
-  const groups: { first: Marker; last: Marker; markers: Marker[] }[] = [];
-  for (const marker of opening) {
-    if (marker.kind === "item" && typed(marker.line, marker.level)) {
-      add(marker.from, marker.to, dim);
-      continue;
+  // `held` is in source order, so those holding a line are the ones still open there.
+  let reached = 0;
+  const around: typeof held = [];
+  for (const [line, markers] of [...opening].sort(([a], [b]) => a - b)) {
+    for (; reached < held.length && held[reached]!.from <= line; reached++)
+      around.push(held[reached]!);
+    for (let at = around.length; at--;)
+      if (around[at]!.to <= line) around.splice(at, 1);
+    const groups: Marker[][] = [];
+    for (const marker of markers.sort((a, b) => a.from - b.from)) {
+      if (marker.kind === "item" && typed(line, marker.level)) {
+        add(marker.from, marker.to, dim);
+        continue;
+      }
+      const run = groups.at(-1);
+      if (run && marker.from === run.at(-1)!.to) run.push(marker);
+      else groups.push([marker]);
     }
-    const prior = groups.at(-1);
-    if (prior && marker.from === prior.last.to) {
-      prior.last = marker;
-      prior.markers.push(marker);
-    } else groups.push({ first: marker, last: marker, markers: [marker] });
-  }
-  for (const { first, last, markers: run } of groups) {
-    runs.push(markerRun.range(first.from, last.to));
-    for (const { from, to, kind } of run) {
-      const shown = kind === "quote" && reveals(state, from, to);
-      out.push((shown ? shownQuoteMarker : unseenMarkers[kind]).range(from, to));
-    }
-    const { line } = first;
-    for (const container of held
+    const unmarked = around
       .filter(
         (c) =>
-          c.from <= line &&
-          line < c.to &&
           !(c.kind === "item" && typed(line, c.level)) &&
-          !opening.some((m) => m.line === line && m.level === c.level),
+          !markers.some((m) => m.level === c.level),
       )
-      .sort((a, b) => a.level - b.level)) {
-      const outside = run.findLast((m) => m.level < container.level);
-      if (outside) out.push(insets[container.kind].range(outside.to));
+      .sort((a, b) => a.level - b.level);
+    for (const run of groups) {
+      runs.push(markerRun.range(run[0]!.from, run.at(-1)!.to));
+      for (const { from, to, kind } of run) {
+        const shown = kind === "quote" && reveals(state, from, to);
+        out.push((shown ? shownQuoteMarker : unseenMarkers[kind]).range(from, to));
+      }
+      for (const container of unmarked) {
+        const outside = run.findLast((m) => m.level < container.level);
+        if (outside) out.push(insets[container.kind].range(outside.to));
+      }
     }
   }
   // A link's definition is a line of space in the body (shared/markdown.js,
@@ -888,7 +892,7 @@ const previewPlugin = ViewPlugin.define(
   },
 );
 export const livePreview = StateField.define({
-  create: (state) => decorate(state, state.field(reading).placed),
+  create: (state) => decorate(state, state.field(reading)),
   update: (drawn, tr) =>
     tr.state.field(reading) === tr.startState.field(reading) &&
     !tr.effects.some(
@@ -897,7 +901,7 @@ export const livePreview = StateField.define({
     (tr.state.selection.eq(tr.startState.selection) ||
       (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
       ? drawn
-      : decorate(tr.state, tr.state.field(reading).placed),
+      : decorate(tr.state, tr.state.field(reading)),
   // Inline decorations are provided as view functions, as a ViewPlugin's are, so they
   // never shape CodeMirror's height map (a direct set would leave a replaced picture's
   // line one text line tall). A display formula, and an inline one that crosses a line

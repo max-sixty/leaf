@@ -4269,51 +4269,86 @@ test("the words the agent gets open from the buttons, and move nothing", async (
 
 const GAP = `<label>Gap <input type="range" name="gap" value="4" max="9"></label>`;
 const TONE = `<fieldset><legend>Tone</legend><label><input type="radio" name="tone" value="loud"> Loud</label></fieldset>`;
-test("a bar's buttons stand at the end of its settings, in no row of their own", async ({
-  page,
-  serve,
-}) => {
-  const bars = {
-    "a section of sliders": `<fieldset>${GAP}</fieldset>`,
-    "a section of questions": `<fieldset>${TONE}</fieldset>`,
-    "two sections": `<fieldset>${TONE}</fieldset><fieldset>${GAP}</fieldset>`,
-    "a section with markup of its own": `<fieldset><div>${GAP}</div></fieldset>`,
-    "one question": TONE,
-  };
-  const bar = (at: number, form: string) =>
-    `<lf-playground id="bar-${at}" label="Which?" controls="top"><form>${form}</form><p>The preview.</p></lf-playground>`;
-  await openDoc(
-    serve,
-    page,
-    "Bars",
-    `<h1>Bars</h1>${Object.values(bars)
-      .map((markup, at) =>
-        bar(at, `${markup}\n<footer><button>Use it</button></footer>`),
-      )
-      .join("")}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
+const PACE = `<fieldset><label><input type="radio" name="pace" value="slow"> Slow</label></fieldset>`;
+const GRID = `<label><input type="checkbox" name="grid"> Show the grid</label>`;
+const PLAY = `<button type="button">Play</button>`;
+const PRESET = `<button type="button" command="--set" value="tone=loud">Loud</button>`;
+const section = (settings: string, heading = "") =>
+  `<fieldset>${heading && `<legend>${heading}</legend>`}${settings}</fieldset>`;
+// Every kind of part a form can open or end its settings with, as the buttons stand beside
+// the first row of a form with sections, and the last row of one with none.
+const BARS = {
+  sliders: section(GAP),
+  questions: section(TONE),
+  boxes: section(GRID),
+  "a question with no name and a slider": section(PACE + GAP),
+  "two sections": section(TONE) + section(GAP),
+  "a section with a heading": section(TONE + GAP, "Type"),
+  "a section with a long heading": section(TONE, "Type and the space round it"),
+  "boxes with a heading": section(GRID, "Parts"),
+  "buttons with a heading": section(PLAY, "Events"),
+  "two sections with headings": section(TONE, "Type") + section(GAP, "Space"),
+  "presets and a section": section(PRESET) + section(TONE),
+  "presets with a heading": section(PRESET, "Starts") + section(TONE, "Type"),
+  "presets and a question": section(PRESET) + TONE,
+  "a slider, then a section": GAP + section(TONE),
+  "a question, then a section": TONE + section(GAP),
+  "a button, then a section": PLAY + section(GAP),
+  "boxes, then a question": section(GRID) + TONE,
+  "a hidden field, then a section": `<input type="hidden" name="at" value="1">${section(GAP)}`,
+  "one question": TONE,
+  "one question with no name": PACE,
+  "one box": GRID,
+  "a question and a button": TONE + PLAY,
+  "a question and a box": TONE + GRID,
+};
+test(
+  "a bar's buttons stand level with a row of its settings, in no row of their own",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const bar = (at: number, form: string) =>
+      `<lf-playground id="bar-${at}" label="Which?" controls="top"><form>${form.replaceAll('command="--set"', `id="preset-${at}" commandfor="bar-${at}" command="--set"`)}</form><p>The preview.</p></lf-playground>`;
+    await openDoc(
+      serve,
+      page,
+      "Bars",
+      `<h1>Bars</h1>${Object.values(BARS)
+        .map((markup, at) =>
+          bar(
+            at,
+            `${markup}\n<footer><button>Use it</button><button>Change it</button></footer>`,
+          ),
+        )
+        .join(
+          "",
+        )}<lf-playground id="buttons" label="Which?" controls="top"><form><footer>
 <button>Approve the plan</button><button>Request changes</button><button>Hold for later</button>
 </footer></form><p>The preview.</p></lf-playground>`,
-  );
-  for (const [at, settings] of Object.keys(bars).entries())
-    await test.step(settings, async () => {
-      const form = page.locator(`#bar-${at} form`);
-      const field = await boxOf(form.locator("> fieldset").first());
-      const send = await boxOf(form.getByRole("button", { name: "Use it" }));
-      expect(send.x).toBeGreaterThan(field.x + 100);
-      expect(send.y).toBeLessThan(field.y + field.height);
-      if (settings === "a section with markup of its own") return;
-      const control = await boxOf(
-        form.locator("input[type=range], label:has([type=radio])").first(),
-      );
-      expectNear(send.y + send.height / 2, control.y + control.height / 2, 1);
-    });
-  await test.step("buttons alone share one row", async () => {
-    const boxes = await Promise.all(
-      (await page.locator("#buttons footer > button").all()).map(boxOf),
     );
-    expect(new Set(boxes.map((each) => each.y)).size).toBe(1);
-  });
-});
+    const middle = async (each: Locator) => {
+      const { y, height } = await boxOf(each);
+      return y + height / 2;
+    };
+    for (const [at, settings] of Object.keys(BARS).entries())
+      await test.step(settings, async () => {
+        const form = page.locator(`#bar-${at} form`);
+        const controls = form.locator(
+          ":is(input[type=range], input[type=checkbox], label:has([type=radio]), button:not(footer *, .lf-playground-info))",
+        );
+        const rows = await Promise.all((await controls.all()).map(middle));
+        const send = await middle(form.getByRole("button", { name: "Use it" }));
+        expect(
+          Math.min(...rows.map((row) => Math.abs(row - send))),
+        ).toBeLessThanOrEqual(1);
+      });
+    await test.step("buttons alone share one row", async () => {
+      const boxes = await Promise.all(
+        (await page.locator("#buttons footer > button").all()).map(boxOf),
+      );
+      expect(new Set(boxes.map((each) => each.y)).size).toBe(1);
+    });
+  },
+);
 
 // Each kind of setting, by itself in a row with one whose options have words under them.
 const radios = (name: string, legend: string, one = "", two = "") =>

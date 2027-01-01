@@ -27,6 +27,7 @@ import { PageServices } from "../serving/service-record";
 import { isRunningLeaf } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
+  VIEWER_LOCK,
   canonicalPath,
   initialized,
   isPermissionDenied,
@@ -111,6 +112,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         ChildProcessSpawner.ChildProcessSpawner,
       );
       const fs = yield* FileSystem.FileSystem;
+      const fileLock = yield* FileLock;
       const pathService = yield* Path.Path;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
@@ -162,6 +164,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             const canonical = yield* canonicalPath(pageDir);
             const running = yield* pageServices.runningServer(canonical);
             if (running === undefined) return false;
+            // A move reloads the page under whoever is reading it, so it waits until no
+            // tab shows the page (`session-lifetime.md`, "Which Leaf runs a session").
+            if (yield* fileLock.probeHeld(pathService.join(canonical, VIEWER_LOCK)))
+              return false;
 
             const current = yield* isRunningLeaf(running.runtime);
             if (current) return false;

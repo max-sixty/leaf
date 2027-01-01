@@ -1020,9 +1020,16 @@ function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
   return neighbor === "above or below" &&
     !framed &&
     px("padding-inline-start") < px("--lf-focus-region-gap") &&
-    box.textContent.trim()
+    holdsWords(box)
     ? "words"
     : "edge";
+}
+// Whether `box` holds words, reading no further than the first.
+function holdsWords(box: Element) {
+  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
+    text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+  );
+  return words.nextNode() !== null;
 }
 // Where a sibling of `box` stands that `marked`, the box its marks would take, covers
 // part of. Each way, the first such sibling answers, and the walk ends at one wholly past

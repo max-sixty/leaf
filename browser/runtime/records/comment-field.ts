@@ -97,6 +97,7 @@ import {
   ScopeBindings,
   UnderFinger,
 } from "../dom/keyboard/shown-keys.js";
+import { chosenPress, OpenMethod, optionsPress, optionsRow } from "./field-options.js";
 import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
@@ -387,7 +388,7 @@ const FieldModel = Schema.Struct({
 });
 type Model = typeof FieldModel.Type;
 
-const Pictures = Schema.Array(Schema.instanceOf(window.Blob));
+const Files = Schema.Array(Schema.instanceOf(window.Blob));
 const FieldMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Composing: { on: Schema.Boolean },
@@ -417,7 +418,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   RemovedMedia: { index: Schema.Number },
   UndidStroke: {},
   RemovedDrawing: {},
-  Pasted: { pictures: Pictures },
+  Pasted: { files: Files },
 });
 type Msg = (typeof FieldMessage)["Type"];
 
@@ -608,7 +609,7 @@ class BoxActs extends Command.Service<BoxActs>()("CommentField.acts", {
   },
 }) {}
 class Upload extends Command.Service<Upload>()("CommentField.upload", {
-  args: { draft: Schema.String, pictures: Pictures },
+  args: { draft: Schema.String, pictures: Files },
 }) {}
 const fieldServices = Layer.mergeAll(
   BoxActs.toLayer(
@@ -662,8 +663,7 @@ const fieldServices = Layer.mergeAll(
 const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>
   BoxActs.make({ act, draft: props.draft, words }).pipe(Command.asNoop);
 
-const picturesOf = (files: Iterable<File>) =>
-  [...files].filter((file) => file.type.startsWith("image/"));
+const isPicture = (file: Blob) => file.type.startsWith("image/");
 
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
@@ -770,22 +770,32 @@ const AttachEditor = Mount.makeStream(
               },
               options,
             );
-            // Pictures dropped anywhere on the box go the way pasted ones do, ahead of the
-            // editor, which would read them as text. Off the words, a browser drops a file
-            // only where `dragover` is cancelled, and otherwise opens it itself.
+            // Pictures dropped anywhere on the box go the way pasted ones do. The field puts
+            // in the words of the other files, and the box refuses those that hold none. Off
+            // the words, a browser drops a file only where `dragover` is cancelled, and
+            // otherwise opens it itself.
             const box = editor.closest<HTMLElement>(".lf-compose-seat")!;
             const allowFiles = (event: DragEvent) => {
               if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
             };
-            const takePictures = (event: DragEvent) => {
-              const pictures = picturesOf(event.dataTransfer?.files ?? []);
-              if (!pictures.length) return;
+            const takeFiles = (event: DragEvent) => {
+              const files = [...(event.dataTransfer?.files ?? [])];
+              if (!files.length) return;
               event.preventDefault();
-              focusDestination(editor, "return");
-              send(FieldMessage.Pasted({ pictures }));
+              const take = (taken: readonly File[]) => {
+                focusDestination(editor, "return");
+                if (taken.length) send(FieldMessage.Pasted({ files: taken }));
+              };
+              const pictures = files.filter(isPicture);
+              const others = files.filter((file) => !isPicture(file));
+              if (pictures.length) take(pictures);
+              if (others.length)
+                void editor.putIn(others, event).then((left) => {
+                  if (!signal.aborted) take(left);
+                });
             };
             box.addEventListener("dragover", allowFiles, options);
-            box.addEventListener("drop", takePictures, { capture: true, signal });
+            box.addEventListener("drop", takeFiles, { capture: true, signal });
             if (args.cuts) titleWhereCut(editor, signal);
             const putMedia: SessionField["putMedia"] = (from, to, kept, stoodAt = {}) =>
               send(
@@ -1208,8 +1218,9 @@ const CommentFieldNoDeps = Html.component({
   model: FieldModel,
   message: FieldMessage,
   events: CommentFieldEvents,
-  // The owner's nodes beside the words in the field, as the comment box's ⋯.
-  slots: ["trailing"],
+  // The owner's nodes beside the words in the field, as the comment box's ⋯, and what it
+  // keeps in view at the words' end (text-field.ts, the slot `foot`).
+  slots: ["trailing", "foot"],
   reads: {
     draft: {
       provider: Drafts,
@@ -1310,23 +1321,27 @@ const CommentFieldNoDeps = Html.component({
     UndidStroke: ($) => $.emit(CommentFieldEvents.RequestedUndoStroke()),
     RemovedDrawing: ($) =>
       $.emit(CommentFieldEvents.RequestedRemoveDrawing()).run(ReturnToWords.make({})),
-    // Pasting pictures is the user coming back to the box. A box that takes none says
-    // why, over an earlier refusal too, so every paste is answered.
-    Pasted: ($, { pictures }) => {
+    // Pasting files is the user coming back to the box. It takes pictures, and says so of
+    // any other file, and a box that takes none says why, over an earlier refusal too, so
+    // every paste is answered.
+    Pasted: ($, { files }) => {
       const passed = $.run(acting("pass", $.props));
       if ($.props.busy) return passed;
+      const pictures = files.filter(isPicture);
       const refusal = $.props.refusesMedia;
-      return refusal
-        ? passed.run(acting("refuse", $.props, refusal))
-        : passed
+      if (pictures.length && refusal)
+        return passed.run(acting("refuse", $.props, refusal));
+      const taken = pictures.length
+        ? passed
             .run(acting("stop-dictating", $.props))
             .run(RememberWriting.make({}))
-            .run(
-              Upload.make({
-                draft: $.props.draft,
-                pictures: [...pictures],
-              }).pipe(Command.asNoop),
-            );
+            .run(Upload.make({ draft: $.props.draft, pictures }).pipe(Command.asNoop))
+        : passed;
+      return pictures.length < files.length
+        ? taken.run(
+            acting("refuse", $.props, "Files other than images can’t be attached"),
+          )
+        : taken;
     },
   },
   view: (h, model) => {
@@ -1435,10 +1450,7 @@ const CommentFieldNoDeps = Html.component({
       // the paste as text; a paste of words alone is the editor's.
       .on(
         "paste",
-        ({ files }) => {
-          const pictures = picturesOf(files);
-          return pictures.length ? FieldMessage.Pasted({ pictures }) : undefined;
-        },
+        ({ files }) => (files.length ? FieldMessage.Pasted({ files }) : undefined),
         { preventDefault: true },
       )
       .onMount(
@@ -1461,6 +1473,7 @@ const CommentFieldNoDeps = Html.component({
           : null,
         BoxHint(h, { key: "hint", props: hint }),
         rest ? restPress(h, rest) : null,
+        h.slots.foot,
       );
     return h.div
       .class("lf-compose-seat")
@@ -1631,11 +1644,15 @@ const WidgetFieldProps = Schema.Struct({
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
   busy: Schema.optional(Schema.Boolean),
   cornerAtRest: Schema.optional(Schema.Boolean),
+  // What the user chose in the `options` slot, in the few words that stand for it.
+  chosen: Schema.optional(Schema.String),
 });
 
 const WidgetFieldMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
   RequestedSend: { text: Schema.String },
+  PressedOptions: { method: OpenMethod },
+  ClosedOptions: {},
 });
 
 const WidgetFieldEvents = UiSchema.TaggedEnum({
@@ -1650,13 +1667,21 @@ const WidgetFieldEvents = UiSchema.TaggedEnum({
  *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
  *  save Command of its own. A send of a box holding only space says it holds nothing. It
  *  wears a comment box's border and ring, which `framed: false` leaves to a box the
- *  package draws round it. */
+ *  package draws round it.
+ *
+ *  What a package draws in `options`, choices that go along with the words, opens in a row
+ *  under the field from a ⋯ before Send (field-options.ts). The package keeps what the user
+ *  chose, in the draft's `payload`, which lasts and leaves with its words, and names it in
+ *  `chosen`, which stands in the ⋯'s place and opens the row as it does. Opened by a
+ *  pointer, the row leaves the caret in the words. Writing on closes it. */
 export const WidgetField = Html.component({
   name: "WidgetField",
   props: WidgetFieldProps,
-  model: Schema.Null,
+  // How the user opened the options, or null while they are closed.
+  model: Schema.Struct({ opened: Schema.NullOr(OpenMethod) }),
   message: WidgetFieldMessage,
   events: WidgetFieldEvents,
+  slots: ["options"],
   reads: {
     draft: {
       provider: Draft,
@@ -1668,30 +1693,41 @@ export const WidgetField = Html.component({
     },
   },
 }).make({
-  init: () => null,
+  init: () => ({ opened: null }),
   update: {
     Edited: ($, { value }) =>
       !value && $.reads.draft === null
-        ? $.model
-        : $.run(
+        ? $.evolve({ opened: null })
+        : $.evolve({ opened: null }).run(
             Draft.set(
               { id: $.props.widget, verb: $.props.verb, unit: $.props.unit },
-              value,
+              { text: value, payload: $.reads.draft?.payload },
             ),
           ),
     RequestedSend: ($, { text }) => {
       const attempt = $.reads.draft?.attempt;
-      return $.emit(
+      return $.evolve({ opened: null }).emit(
         WidgetFieldEvents.RequestedSend({
           text,
           ...(attempt !== undefined && { attempt }),
         }),
       );
     },
+    PressedOptions: ($, { method }) =>
+      $.evolve({ opened: $.model.opened === null ? method : null }),
+    ClosedOptions: ($) => $.evolve({ opened: null }),
   },
-  view: (h) => {
-    const { widget, verb, unit, framed = true, ...props } = h.props;
+  view: (h, { opened }) => {
+    const { widget, verb, unit, framed = true, chosen, ...props } = h.props;
     const draft = widgetDraft(widget, verb, unit);
+    const words = h.id("words");
+    const row = h.id("options");
+    const open = opened !== null;
+    const opens = { id: row, label: "Options", open, withWords: true };
+    const onPress = (method: OpenMethod) =>
+      WidgetFieldMessage.PressedOptions({ method });
+    const closes = () => WidgetFieldMessage.ClosedOptions();
+    const options = h.slots.options;
     return CommentField(h, {
       key: draft,
       props: {
@@ -1700,6 +1736,7 @@ export const WidgetField = Html.component({
         content: "text",
         ring: framed ? "box" : "surface",
         shelf: "under",
+        ...(options && { marks: { id: words, "data-final-focus": row } }),
       },
       onEmit: (event) =>
         event._tag === "Edited"
@@ -1707,6 +1744,29 @@ export const WidgetField = Html.component({
           : event._tag === "RequestedSend"
             ? WidgetFieldMessage.RequestedSend({ text: event.text })
             : undefined,
+      slots: options
+        ? {
+            // The ⋯ stands for as long as the row does, so a choice made there changes
+            // nothing in the field under the user's aim.
+            trailing: [
+              open || !chosen ? optionsPress(h, { ...opens, onPress }) : null,
+              optionsRow(
+                h,
+                {
+                  ...opens,
+                  open: opened,
+                  field: words,
+                  side: "bottom",
+                  onClose: closes,
+                  onLeave: closes,
+                },
+                (row) => row.children(options),
+              ),
+            ],
+            foot:
+              open || !chosen ? null : chosenPress(h, { ...opens, chosen, onPress }),
+          }
+        : {},
     });
   },
 });

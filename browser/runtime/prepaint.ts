@@ -347,6 +347,20 @@
   if (document.visibilityState === "hidden") passOn();
   window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
 
+  // The arrival takes the user to what the address's fragment names
+  // (features/version-continuity.js, `landFragment`), which the root draws after the
+  // document has parsed. Firefox looks for it as the document parses and, where it found
+  // nothing, again after `load`, when it scrolls there and focuses it whatever the user
+  // has done on the page by then. So an empty element bears the name until the document
+  // has parsed, which ends the search (browser/browser-support.md, "Firefox goes to a
+  // fragment's target again after `load`").
+  if (location.hash) {
+    const named = document.createElement("meta");
+    named.id = location.hash.slice(1);
+    document.head.append(named);
+    onceParsed(() => named.remove());
+  }
+
   const preloadUrls = document.querySelector<HTMLScriptElement>(
     'script[type="application/json"][data-lf-runtime][data-lf-preload-urls]',
   );

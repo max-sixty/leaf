@@ -18,6 +18,8 @@
  *   a page or ended (`lib/answers.ts`, `dropRows`). Where a harness or Leaf fails, PAGE
  *   keeps the list it has until a later reading works. It exits with the error where its
  *   first reading fails, or `RETRIES` more in a row after one that failed.
+ *   It writes the models each harness offers a new session too, read when it starts and
+ *   hourly after that.
  * - `send HARNESS SESSION` sends the message on standard input into a running session. It
  *   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
  *   exiting 1.
@@ -98,6 +100,9 @@ const POLL = 60_000;
 // answer once usually answers within minutes, when a list that old costs the user little,
 // and exiting costs Fleet's agent a reading of its whole conversation.
 const RETRIES = 5;
+// How many readings apart `watch` asks the harnesses for their models, which change with a
+// release.
+const MODELS_EVERY = 60;
 // A Codex chat without a name is listed by the first line of its first message.
 const NAME_LIMIT = 120;
 
@@ -184,7 +189,7 @@ type Conversation = Readonly<{
 async function antigravitySessions(): Promise<readonly Session[]> {
   let endpoint: Endpoint;
   try {
-    endpoint = await antigravityEndpoint();
+    endpoint = antigravityEndpoint();
   } catch (error) {
     if (!(error instanceof FleetError)) throw error;
     return [];
@@ -212,6 +217,43 @@ async function antigravitySessions(): Promise<readonly Session[]> {
     // The time advances on each step of a turn.
     acted: state?.updateTime ?? null,
   }));
+}
+
+type Models = NonNullable<DataFleetSessions["models"]>;
+
+// Claude Code lists no models. These are the aliases its `--model` takes, each for the
+// latest model of its name.
+const CLAUDE_CODE_MODELS = [
+  { id: "opus", name: "Opus" },
+  { id: "fable", name: "Fable" },
+  { id: "sonnet", name: "Sonnet" },
+  { id: "haiku", name: "Haiku" },
+];
+
+/** The models each harness on this machine offers a new session, as it names them. */
+async function offeredModels(): Promise<Models> {
+  const env = launchEnvironment();
+  const installed = (name: string) => Bun.which(name, { PATH: env["PATH"] ?? "" });
+  const models: Models = {};
+  if (installed("claude")) models["claude-code"] = CLAUDE_CODE_MODELS;
+  if (isFile(CODEX.binary)) {
+    const { data } = await withCodex(homedir(), env, (request) =>
+      request("model/list", {}),
+    );
+    models["codex"] = (data as { id: string; displayName: string }[]).map(
+      ({ id, displayName }) => ({ id, name: displayName }),
+    );
+  }
+  // One line each, its id and name apart by a tab. It asks Google's server, and prints none
+  // offline.
+  if (installed("agy"))
+    models["antigravity"] = run(["agy", "models"], env)
+      .stdout.split("\n")
+      .flatMap((line) => {
+        const [id, name] = line.split("\t");
+        return id && name ? [{ id, name }] : [];
+      });
+  return models;
 }
 
 /** Every running session, in the harnesses' order and then by name. */
@@ -276,7 +318,10 @@ export async function watch(
   let named = new Map<string, Named>();
   const changes = new Changes();
   let held: DataFleetSessions | undefined;
+  let models: Models = {};
+  let readings = 0;
   const update = async () => {
+    if (readings++ % MODELS_EVERY === 0) models = await offeredModels();
     const { own: fleet, pages } = fleetListing(page);
     // Before the harnesses' lists, which then hold each of these that still runs.
     const rows = await sessionsWithRows(fleet.url);
@@ -305,6 +350,7 @@ export async function watch(
           .get(session.session)!
           .flatMap((place) => found.get(placeKey(place)) ?? []),
       })),
+      models,
     };
     if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
     held = value;
@@ -394,13 +440,13 @@ const sendCodex: Send = async (session, text, env) => {
 };
 
 const sendAntigravity: Send = async (session, text, env) => {
-  const endpoint = await antigravityEndpoint();
+  const endpoint = antigravityEndpoint();
   // `send-message` succeeds for a conversation the app doesn't have.
   try {
     await antigravityCall(endpoint, "GetConversation", { conversationId: session });
   } catch (error) {
     throw new FleetError(
-      `Antigravity has no conversation ${session} to send to: ${message(error)}`,
+      `Couldn't find conversation ${session} to send to: ${message(error)}`,
     );
   }
   const sent = run(

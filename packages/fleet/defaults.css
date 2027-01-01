@@ -312,9 +312,8 @@ lf-fleet {
   .lf-fleet-row {
     flex: 1 1 0;
     min-inline-size: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     padding: 6px var(--lf-sp-2);
     text-align: start;
@@ -515,10 +514,8 @@ lf-fleet {
     border-inline-start: 1px solid var(--lf-rule);
   }
 
-  /* A page's one line stands in the middle of a row a touch target makes taller. */
   .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-row {
     padding-block: 4px;
-    justify-content: center;
   }
 
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear; on a
@@ -1252,7 +1249,8 @@ lf-fleet {
 
   .lf-fleet-pop-item {
     inline-size: 100%;
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: baseline;
     gap: var(--lf-sp-1);
     padding: var(--lf-sp-1) var(--lf-sp-2);
@@ -1261,19 +1259,15 @@ lf-fleet {
   }
 
   .lf-fleet-pop-glyph {
-    flex: none;
     color: var(--lf-muted);
   }
 
   .lf-fleet-pop-text {
-    flex: 1 1 0;
-    min-inline-size: 0;
     overflow-wrap: anywhere;
     color: var(--lf-ink);
   }
 
   .lf-fleet-pop-kind {
-    flex: none;
     color: var(--lf-muted);
   }
 

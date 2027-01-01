@@ -152,6 +152,14 @@ const filtered = (value, { distance, topic }) =>
       (topic === "all" || item.topic === topic),
   ) ?? [];
 
+/** How many stories the feed shows and when it collected them, for the page's `lf-metric`.
+ *  @param {typeof Reading.Type} shown */
+const collected = (shown) =>
+  shown && {
+    at: shown.fetched_at,
+    metrics: { stories: { value: shown.items.length } },
+  };
+
 /** @type {Readonly<Record<string, string>>} */
 const EMPTY_AGES = Object.freeze({});
 const EMPTY_AGES_ATOM = Atom.make(EMPTY_AGES);
@@ -389,7 +397,10 @@ export const RepoFeed = Html.component({
           ? M.RequestedReveal({ id: ask.id, key: ask.key })
           : undefined,
       report: (model) => ({
-        outputs: { stories: model.reading.shown.value },
+        outputs: {
+          stories: model.reading.shown.value,
+          collected: collected(model.reading.shown.value),
+        },
         shown: model.shown,
       }),
     },

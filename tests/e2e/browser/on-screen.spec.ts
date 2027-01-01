@@ -26,8 +26,14 @@ test("each stretch at the page records the passages shown in it, and for how lon
       `<p id="top">${top}</p>${gap}<p>${MIDDLE}</p>${gap}<p id="foot">${FOOT}</p>`,
     );
   const served = await serve(source(TOP));
-  const stretches = () =>
-    readObservations(served.pageDir).filter(({ type }) => type === "on_screen");
+  // A page that is left sends again what it hasn't yet heard the server took.
+  const stretches = () => [
+    ...new Map(
+      readObservations(served.pageDir)
+        .filter(({ type }) => type === "on_screen")
+        .map((row) => [row["sequence"], row]),
+    ).values(),
+  ];
   const words = (row = stretches().at(-1)!) =>
     (row["passages"] as { words: string; ms: number }[]).map(
       (passage) => passage.words,

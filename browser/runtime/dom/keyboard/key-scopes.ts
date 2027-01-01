@@ -105,7 +105,14 @@ export const SayRan = Command.make(
  *  on to that row, which says it ran. */
 export function askKey(to: KeyAddress, binding: string | null = null) {
   const pressed = pressedIn(to.scope);
-  const row = pressedRow(to, scopesNamed(readAtom, [to.scope]));
+  const scopes = scopesNamed(readAtom, [to.scope]);
+  const row = pressedRow(to, scopes);
+  // Every owner that offers the command would run it, as each row of a list whose keys
+  // share a name.
+  if (scopes.filter((scope) => pressedRow(to, [scope])).length > 1)
+    throw new Error(
+      `leaf: ${to.command} is offered twice in one view; give each \`withKeys\` its own \`key\``,
+    );
   registry.update(pressed, (last) => ({ count: (last?.count ?? 0) + 1, to, binding }));
   if (row && !(row.through && row.keys.length)) sayRan(row, binding);
 }

@@ -9,7 +9,6 @@
    follows the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { objectIds } from "../../base/ids.js";
 import { runtimeAtoms } from "../../state/context.js";
 import {
   advertisesKeys,
@@ -133,7 +132,11 @@ export function sayKeys(
  *  of the question its owner asks (`answers`): those Leaf runs and those the browser or
  *  the focused control answers, as `?` lists them. */
 type ScopeBindings = Readonly<Record<string, readonly string[]>>;
-type ScopeAt = KeyScopeAddress & { readonly question?: string | undefined };
+const ScopeAt = Schema.Struct({
+  ...KeyScopeAddress.fields,
+  answers: Schema.optional(KeyScopeAddress),
+});
+type ScopeAt = typeof ScopeAt.Type;
 // The keys that run something where the user is, apart from the rest of the reading, so a
 // reading that changes only what `?` says of a command, as its title, moves no member
 // below: each key Leaf runs, with its command, and the keys of each command `?` lists for
@@ -155,13 +158,12 @@ const scopeKeyBindings = Atom.map(keyBindings, (entries) => {
   }
   return byScope;
 });
-const scopeBindings = Atom.family(({ scope, of, question }: ScopeAt) =>
+const scopeBindings = Atom.family(({ scope, of, answers }: ScopeAt) =>
   Atom.make((get): ScopeBindings => {
     const keys: Record<string, string[]> = {};
     const byScope = get(scopeKeyBindings);
     // An answer's digit first, which its badge shows ahead of keys of its own.
-    const answers = question === undefined ? [] : [{ scope: question, of: scope }];
-    for (const from of [...answers, { scope, of }])
+    for (const from of [...(answers ? [answers] : []), { scope, of }])
       for (const { at, keys: works } of byScope.get(addressKey(from)) ?? []) {
         const shown = (keys[at.command] ??= []);
         for (const key of works) if (!shown.includes(key)) shown.push(key);
@@ -184,45 +186,33 @@ export const UnderFinger = UiAtom.share(
   { name: "UnderFinger" },
 );
 
-const drawn = objectIds();
-/** The keys a scope's elements show. One given no `scope` names its own, `name`, so the
- *  same keys drawn on each of several rows work on the row they are pressed in. `scope`
- *  names the scope on the element its commands work in; `control` says on an element which keys run `commands` there, or any of the
+/** The keys a scope's elements show. `scope` names the scope on the element its commands
+ *  work in; `control` says on an element which keys run `commands` there, or any of the
  *  scope's where it names none, and which command it is where it names one; `keys` gives
  *  a command's keys for a tooltip or a control's `aria-keyshortcuts`; `badge` draws the
  *  key that runs a command now in Leaf's key face, naming the command
  *  (`data-lf-key-for`), and sets `hidden` where none does or the page advertises no
  *  keys, as on a touch screen. CSS draws the key from `data-lf-key-face`, so an element
  *  holding a badge has only its own words as its text.
- *  `question` is the scope of the question its owner asks, whose answers' keys these give
- *  too (state/work/source.ts, `questionScope`). */
+ *  `answers` is the address of the question its owner asks, whose commands' keys these
+ *  give too (state/work/source.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
   name: "ScopeKeys",
-  props: Schema.Struct({
-    scope: Schema.optional(Schema.String),
-    of: KeyScopeAddress.fields.of,
-    question: Schema.optional(Schema.String),
-  }),
-  // The name it gives its scope where it is given none.
-  model: Schema.String,
+  props: ScopeAt,
+  model: Schema.Null,
   message: Schema.Never,
   reads: {
-    bindings: {
-      provider: ScopeBindings,
-      select: (own, { scope = own, of, question }) => ({ scope, of, question }),
-    },
+    bindings: { provider: ScopeBindings, select: (_model, at) => at },
     advertises: AdvertisesKeys,
   },
 }).make({
-  init: () => `drawn:${drawn({})}`,
+  init: () => null,
   update: {},
-  parts: (p, own) => {
-    const name = p.props.scope ?? own;
+  parts: (p) => {
     const keys = (command: string) => p.reads.bindings[command] ?? [];
     return {
-      name,
       keys,
-      scope: p.part((element) => element.attr(KEY_SCOPE, name)),
+      scope: p.part((element) => element.attr(KEY_SCOPE, p.props.scope)),
       // A control one command presses names it (`data-lf-command`), so Go-to's chip on
       // the control wears that command's key (go-to-targets.ts, `namedKey`).
       control: p.part((element, ...commands: string[]) => {
@@ -243,4 +233,4 @@ export const ScopeKeys = Html.component({
     };
   },
 });
-export type ScopeKeysParts = Omit<Component.Headless.Parts<typeof ScopeKeys>, "name">;
+export type ScopeKeysParts = Component.Headless.Parts<typeof ScopeKeys>;

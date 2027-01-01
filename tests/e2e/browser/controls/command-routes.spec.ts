@@ -395,14 +395,14 @@ test("a key pressed on one of several boxes drawn alike acts on that box alone",
   await rendered(page);
   await page.keyboard.press("ArrowRight");
   await expect(boxes).toHaveText(["a at 0", "b at 1", "c at 0"]);
-  await boxes.nth(0).focus();
-  await rendered(page);
-  await page.keyboard.press("Delete");
+  // The box keeps its focus and its keys as the one before it goes.
+  await boxes.nth(0).dispatchEvent("click");
   await expect(boxes).toHaveText(["b at 1", "c at 0"]);
-  await boxes.nth(1).focus();
-  await rendered(page);
+  await expect(boxes.nth(0)).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(boxes).toHaveText(["b at 1", "c at 1"]);
+  await expect(boxes).toHaveText(["b at 2", "c at 0"]);
+  await page.keyboard.press("Delete");
+  await expect(boxes).toHaveText(["c at 0"]);
 });
 
 test("a question's answers take digits in order, beside the keys their widget gives", async ({

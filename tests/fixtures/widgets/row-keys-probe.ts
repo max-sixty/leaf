@@ -1,5 +1,5 @@
 /* Three boxes drawn by one view, each with the same keys under the same heading: Delete
- * takes out the box it is pressed in, and an arrow moves that box. */
+ * takes out the box it is pressed in, as a click does, and an arrow moves that box. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   type WidgetComponent,
@@ -36,6 +36,7 @@ const RowKeysProbe = Html.component({
                 h,
                 {
                   title: "On a box",
+                  key: id,
                   rows: [
                     {
                       id: "box.move",
@@ -54,6 +55,7 @@ const RowKeysProbe = Html.component({
                 (keys) =>
                   keys
                     .scope(h.button.attrs(offerAttributes("button", "")))
+                    .on("click", Message.Removed({ id }))
                     .children(`${id} at ${at}`),
               ),
             ),

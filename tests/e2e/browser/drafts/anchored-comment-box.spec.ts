@@ -143,6 +143,7 @@ async function serveRemovedBox(browser: Browser, serve: ServeFixture) {
   await first.keyboard.press("Escape");
   await first.locator('#editable [data-lf-draft-action="edit"]').click();
   await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  await storedDrafts(first);
   await served.publish(
     2,
     source.replace(edited, "<p>The rest of the page.</p>"),

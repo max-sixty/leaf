@@ -274,6 +274,11 @@ page's own boxes.
 | **Page views** | The window of ways to look at the page as a whole, a tab for each, opened from About this page; not a floating panel's **view** | `panel/page-views/dialog.ts` (`VIEWS`); “This page”, “Views” |
 | **Place** | The page view that shows the page in miniature, with the life of each part beside it | `panel/page-views/place.ts`; “Place” |
 | **Part** (of the page) | In Place, an element the author named with an id, a block in none, or a table's row, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
+| **Time** | The page view of its life as work between the user and the agent, along a line | “Time”; `PageTime`, `panel/page-views/time.ts` |
+| **Sitting** | A run of the user's acts, the agent's answers and time the page was on screen, with no pause of 30 minutes | “3 h in 7 sittings”; `time-history.ts` |
+| **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |
+| **Stretch on screen** | A time the page was in front of somebody, whoever it was | `on_screen`; `away` for the time between |
+| **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

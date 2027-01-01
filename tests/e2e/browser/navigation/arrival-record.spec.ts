@@ -883,6 +883,36 @@ for (const [where, source, scrolls] of [
     `a scroll while a reload starts leaves the reader where they were (${where})`,
     { tag: where === "down the page" ? [] : ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
+      // PROBE (#13146): a per-frame record of every scroller in the pane from the document's start.
+      await page.addInitScript(() => {
+        const log: unknown[] = [];
+        (window as unknown as { __probe: unknown[] }).__probe = log;
+        const t0 = performance.now();
+        const frame = () => {
+          const pane = document.querySelector("lf-pane");
+          const boxes = pane ? [pane, ...pane.querySelectorAll("*")] : [];
+          const scrollers = boxes
+            .filter((el) => {
+              const o = getComputedStyle(el).overflowY;
+              return o === "auto" || o === "scroll" || el.scrollTop > 0;
+            })
+            .map((el) => `${el.tagName}.${el.className}:${el.scrollTop}/${el.scrollHeight}/${el.clientHeight}/${getComputedStyle(el).overflowY}`);
+          const b = document.body;
+          log.push(
+            [
+              Math.round(performance.now() - t0),
+              document.readyState,
+              b ? Object.keys(b.dataset).filter((k) => k.startsWith("lf")).join(",") : "-",
+              document.querySelector(".lf-floating-panel") ? "panel" : "nopanel",
+              pane?.getBoundingClientRect().height ?? -1,
+              document.styleSheets.length,
+              scrollers.join(" | "),
+            ].join(" "),
+          );
+          if (log.length < 150) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
       await openPage(page, (await serveHeldOnReload(serve, source)).url);
       const line = page.locator("p", { hasText: "Line 30." });
       await scrollToEl(line);
@@ -898,7 +928,16 @@ for (const [where, source, scrolls] of [
             document.querySelector(".lf-floating-panel") !== null,
           born,
         );
-        if (scrolls) expectNear(await topOf(line), there, 2);
+        if (scrolls) {
+          const top = await topOf(line);
+          if (Math.abs(top - there) > 2) {
+            await page.waitForTimeout(1500);
+            const probe = await page.evaluate(
+              () => (window as unknown as { __probe: string[] }).__probe,
+            );
+            throw new Error(`PROBE top ${top} vs ${there}\n${probe.join("\n")}`);
+          }
+        }
         await page.evaluate(() =>
           addEventListener("wheel", () => (document.body.dataset["wheeled"] = ""), {
             capture: true,

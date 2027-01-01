@@ -3,8 +3,8 @@
  * loopback proxy-header trust, handover-key cookie authentication, and
  * delivery headers.
  */
-import { ByteSize, Bytes, Effect, Option, Result, Stream } from "effect";
-import type { Headers, HttpServerRequest } from "effect/http";
+import { ByteSize, Bytes, Duration, Effect, Option, Result, Stream } from "effect";
+import type { Cookies, Headers, HttpServerRequest } from "effect/http";
 import { symbolMarkup } from "../../browser/runtime/shared/svg-shapes";
 import { isLoopbackIp, timingSafeEqualString } from "../platform/util";
 import { escapeHtml } from "../source/html";
@@ -80,15 +80,7 @@ export const readUploadedImage = (
 
 export const keyCookieName = (token: string): string =>
   `lf_key_${sha256Hex(token).slice(0, 32)}`;
-const framedCookieName = (token: string): string => `${keyCookieName(token)}_framed`;
-
-export interface KeyCookieSpec {
-  readonly name: string;
-  readonly value: string;
-  readonly sameSite: "lax" | "none";
-  readonly secure: boolean;
-  readonly partitioned: boolean;
-}
+const framedCookieName = (name: string): string => `${name}_framed`;
 
 /** Whether a `Host` value, with or without its port, names the browser's own machine. */
 const namesOwnMachine = (host: string): boolean => {
@@ -113,26 +105,27 @@ export const keyCookies = (
   token: string,
   headers: Headers.Headers,
   scheme: string,
-): ReadonlyArray<KeyCookieSpec> => {
+): ReadonlyArray<readonly [string, string, Cookies.Cookie["options"]]> => {
   const name = keyCookieName(token);
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
   const loopback = namesOwnMachine(headers["host"] ?? "");
   const isHttps = scheme === "https";
-  const plain = {
-    name: `${isHttps ? "__Secure-" : ""}${name}`,
-    value: token,
-    sameSite: "lax",
-    secure: isHttps,
-    partitioned: false,
-  } as const;
-  const partitioned = {
-    name: framedCookieName(token),
-    value: token,
-    sameSite: "none",
-    secure: true,
-    partitioned: true,
-  } as const;
+  const shared = {
+    path: "/",
+    maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+    httpOnly: true,
+  };
+  const plain = [
+    `${isHttps ? "__Secure-" : ""}${name}`,
+    token,
+    { ...shared, sameSite: "lax", secure: isHttps },
+  ] as const;
+  const partitioned = [
+    framedCookieName(name),
+    token,
+    { ...shared, sameSite: "none", secure: true, partitioned: true },
+  ] as const;
   if (framed && headers["sec-fetch-site"] === "cross-site") return [partitioned];
   return framed && loopback ? [plain, partitioned] : [plain];
 };
@@ -145,7 +138,7 @@ export const presentedKey = (
 ): "link" | "cookie" | null => {
   if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) return "link";
   const name = keyCookieName(token);
-  const held = [name, `__Secure-${name}`, framedCookieName(token)].some((candidate) => {
+  const held = [name, `__Secure-${name}`, framedCookieName(name)].some((candidate) => {
     const value = cookies[candidate];
     return value !== undefined && timingSafeEqualString(value, token);
   });

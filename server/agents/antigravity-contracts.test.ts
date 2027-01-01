@@ -1457,11 +1457,11 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
               }),
               "http",
             );
-            assert.deepStrictEqual(
-              cookies.map((cookie) => [
-                cookie.sameSite,
-                cookie.secure,
-                cookie.partitioned,
+            assert.deepStrictEqual<unknown>(
+              cookies.map(([, , options]) => [
+                options?.sameSite,
+                options?.secure,
+                options?.partitioned ?? false,
               ]),
               want,
             );

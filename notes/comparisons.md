@@ -11,13 +11,14 @@ The note isn't a full survey. It covers the projects that many people use, and t
 do something the others here don't.
 
 The facts come from release notes, repositories, official documentation and
-announcements, read between December 9 and 28, 2026. Seven tools were also installed and
+announcements, read between December 9 and 31, 2026. Seven tools were also installed and
 used in Claude Code, for the same four tasks, twice, in December 2026: Claude Code
 alone, Plannotator, Open Artifacts, Artideck, Crit, lavish-axi and visual-explainer. The
 tasks were a plan with open choices, new looks for a settings page, a code change to
-review and a question about a data file. marimo was used the same way for three questions
-about data files. Each tool's entry gives its version, and the points after it are what
-was seen, unless they name another source. Another version or
+review and a question about a data file. marimo was used the same way for three
+questions about data files. One feature was also built twice, as a Leaf package and as a
+plugin for Pi Roam ([below](#pi-roam)). Each tool's entry gives its version, and the
+points after it are what was seen, unless they name another source. Another version or
 harness may differ. No other product was installed or signed into, apart from one Claude
 artifact, so any other described behavior is what its maker says it does or what its
 source shows. Where no public text settles a question, the entry says so. These products
@@ -176,9 +177,9 @@ that a doc comment reaches a Claude Code session.
 
 [Pi Roam](https://earendil.com/posts/pi-roam/) is a workspace for agents from Earendil,
 which makes the Pi CLI. It became a public alpha on December 21. The user runs it as a
-server on their own machine and opens it in a browser or a desktop app. Leaf adds pages
-to a session in the user's existing harness, while Roam runs its own agents and keeps
-their sessions, files and apps in one place. Invited people see the same session live.
+server on their own machine and opens it in a browser or a desktop app. Roam runs its own
+agents and keeps their sessions, files and apps in one place. Invited people see the same
+session live.
 
 Most of Roam is plugins, its coding app included, and the agent can write more of them.
 Three of the [built-in
@@ -187,13 +188,44 @@ user might do on a Leaf page:
 
 - **An HTML widget** is one HTML document in a sandboxed frame, with every version kept.
   Its script can store values that every viewer and the agent share, and can send a
-  value to the agent as the user's message. The user can't comment on part of a widget.
+  value to the agent as the user's message.
   Roam keeps only the latest value of what a script stores, so the widget's author
   decides whether to record who picked what, and when.
 - **A Markdown document** is edited by people and agents at the same time. The user
   selects passages, writes comments on them, and sends the comments together. They then
   appear in the chat rather than as threads on the document.
 - **Review comments on a diff** are threads, which the agent can answer and resolve.
+
+For a page that an agent makes, Leaf does more:
+
+- **It works with the session the user already runs**, in Claude Code, Codex, Antigravity
+  or the Pi CLI. Roam can use Claude and Codex models, but only in its own sessions.
+- **The user comments on any part of the page**, down to a row inside a widget. In Roam
+  they comment on a document's text or a diff's lines, and on no part of an HTML widget.
+- **A revision keeps the user's picks and typed words.** A new version of a Roam HTML
+  widget loads afresh, and loses whatever its script hadn't stored.
+- **Every widget gets undo, one delivery of each answer, and a state that the agent can
+  read.** In Roam, a plugin's author writes each of these.
+
+Roam does more around the page. People share it, each with a role, and a plugin can run
+code on the server, give the agent tools, and add to or replace most of the interface. A
+plugin could also give Roam what Leaf gives a page: the Markdown documents plugin takes
+comments and shows edits in place, and it uses only the API open to every plugin.
+
+To compare the two for an author, agents on one model built the same sign-off as a Leaf
+package and as a plugin for Roam 1.12.0, once each, on December 31. The user approves or
+rejects three changes, types a reason for a rejection, and presses Done. Both work, and
+both keep the marks through a reload and in a second tab. They differ in what the author
+writes:
+
+| Part of the sign-off                         | Leaf package               | Roam plugin                            |
+| -------------------------------------------- | -------------------------- | -------------------------------------- |
+| All of its code, without tests               | 233 lines                  | 326 lines                              |
+| Tell the agent at Done, and not at each mark | One key of the declaration | A message that the author composes     |
+| Count a retried press once                   | Leaf does it               | A fixed id that the author gives it    |
+| Let the agent read the marks at any time     | Leaf does it               | A tool that the author writes          |
+| Undo a mark, or comment on one change        | Leaf does it               | Not there, and the author's to write   |
+| Say who may press                            | Not there                  | A role that the author puts on the act |
 
 Agents have full access to the machine they work on, because sandboxing hasn't shipped.
 Leaf has no adapter for Roam, so a comment on a Leaf page wouldn't wake an idle agent

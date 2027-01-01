@@ -9,7 +9,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { RecordAction } from "/runtime/leaf.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { Table } from "../../packages/table/widgets/lf-table.js";
+import { Table, TableKept } from "../../packages/table/widgets/lf-table.js";
 import { playTest, sceneTest, storyTest } from "./effect-test.mjs";
 
 const FOUR = [
@@ -25,14 +25,18 @@ const parse = (html) => {
   return walkSource(tpl.content, { declarations: {} });
 };
 
-const tableChildren = (rows = FOUR, { detailsOnNav = false, grouped = false } = {}) => {
+const tableChildren = (
+  rows = FOUR,
+  { detailsOnNav = false, grouped = false, given = {} } = {},
+) => {
   const tr = ([name, recommended], index) => {
     const rec = recommended ? ` data-recommended="${recommended}"` : "";
+    const said = given[name] ? ` data-answer="${given[name]}"` : "";
     const extra =
       detailsOnNav && name === "nav"
         ? "<details><summary>Which</summary>Move the bar</details>"
         : "";
-    return `<tr id="${name}"${rec}><td>${name}</td><td>${index} commits${extra}</td></tr>`;
+    return `<tr id="${name}"${rec}${said}><td>${name}</td><td>${index} commits${extra}</td></tr>`;
   };
   const body = grouped
     ? `<tbody><tr><th colspan="2" scope="rowgroup">Old</th></tr>${rows.map(tr).join("")}</tbody>`
@@ -74,11 +78,13 @@ const makeProps = ({
   readonly = false,
   detailsOnNav = false,
   grouped = false,
+  settled = false,
+  given = {},
 } = {}) => ({
   id: "branches",
-  attrs: { id: "branches", answers },
+  attrs: { id: "branches", answers, ...(settled && { settled: "" }) },
   readonly,
-  children: tableChildren(rows, { detailsOnNav, grouped }),
+  children: tableChildren(rows, { detailsOnNav, grouped, given }),
   state: tableState({ marks, done, delivered, available }),
 });
 
@@ -110,7 +116,8 @@ const ackMounts = (s) => {
   if (s.view.mount) s.expectMount(s.view.mount);
 };
 
-const withKeysShown = (scene) => {
+const withKeysShown = (scene, settledOpen = false) => {
+  scene.shared(TableKept, settledOpen);
   scene.shared(ScopeBindings, {
     "table.agree": ["Enter"],
     "table.answer-1": ["1"],
@@ -265,6 +272,55 @@ test("readonly or unavailable tables ignore answer, agree, and Done messages", (
       s.send({ _tag: "PressedDone" }).expectNone();
     });
   }
+});
+
+const WORDS = { csv: "Delete", nav: "Delete", tax: "Keep" };
+
+test("a table settled in words folds to what the user said, with no row left to answer", () => {
+  const fold = Locator.className("lf-table-settled");
+  const table = Locator.tag("table");
+  for (const open of [false, true])
+    sceneTest(Table, makeProps({ settled: true, given: WORDS }), (s) => {
+      withKeysShown(s, open);
+      s.expect(fold).toHaveText("Settled: 2 Delete, 1 Keep");
+      s.expect(fold).toHaveAttribute("aria-expanded", String(open));
+      s.expect(table).toHaveAttribute("hidden", open ? false : "until-found");
+      // A folded table's controls are out of reach.
+      if (!open) return;
+      s.expect(HtmlLocator.role("button", { name: "Done" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      s.expect(Locator.className("lf-table-sum")).toHaveText("Done: 2 Delete, 1 Keep");
+    });
+  // Until the table is settled, the markup answers no row.
+  sceneTest(Table, makeProps({ given: WORDS }), (s) => {
+    withKeysShown(s);
+    s.expect(fold).toHaveCount(0);
+    s.expect(Locator.className("lf-table-sum")).toHaveText("4 left");
+  });
+});
+
+test("a mark the user made stands over a settled table's words, and Done sends one made since", () => {
+  const settled = { settled: true, given: { ...WORDS, pdf: "Keep" } };
+  storyTest(Table, makeProps(settled), (s) => {
+    s.shared(TableKept, true);
+    s.send({ _tag: "PressedDone" }).expectNone();
+    s.send({ _tag: "Answered", row: "nav", answer: "Keep" })
+      .expectExact(markCmd("nav", "Keep"))
+      .resolve(RecordAction, Component.noop);
+    s.props(makeProps({ ...settled, marks: { nav: "Keep" } }));
+    s.send({ _tag: "PressedDone" })
+      .expectExact(
+        doneCmd(
+          { csv: "Delete", nav: "Keep", tax: "Keep", pdf: "Keep" },
+          ["nav"],
+          {},
+          "1 Delete, 3 Keep",
+        ),
+      )
+      .resolve(RecordAction, Component.noop);
+  });
 });
 
 // ---------- 2. Scene: labels, delivered ticks, revisions, badges, hidden rows ----------

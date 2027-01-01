@@ -231,6 +231,20 @@ lf-table > table > tbody > tr,
   }
 }
 
+/* ---------- Settled ---------- */
+
+/* A box drawn as a table can't skip what it holds, so a folded one is a block. */
+@media screen {
+  lf-table > table[hidden="until-found"] {
+    display: block;
+  }
+}
+@media print {
+  .lf-table-settled {
+    display: none;
+  }
+}
+
 /* ---------- Narrow: each row stacks ---------- */
 
 @container not style(--lf-table-short: 0px) {

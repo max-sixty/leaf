@@ -26,6 +26,11 @@
  * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
+ * Settled. Where the user answered in words, as in chat, the agent adds `settled` and gives
+ * each row its answer in `data-answer`. The table is then one line saying the outcome,
+ * which opens onto its rows. A ruling the user made on a row stands over the row's
+ * `data-answer`, and a row they change there is theirs to send with Done.
+ *
  * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
@@ -45,6 +50,7 @@ import {
   type RenderedKeys,
   renderHost,
   renderSource,
+  Kept,
   type SourceElement,
   type SourceNode,
   sourceText,
@@ -56,7 +62,11 @@ import {
   rowWalk,
 } from "/runtime/leaf.js";
 import type { LfTable } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import {
+  actionPress,
+  offerAttributes,
+  selectableAttributes,
+} from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -67,7 +77,14 @@ import { labelWords } from "/runtime/lib/text-format.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
-type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
+type Row = Readonly<{
+  id: string;
+  name: string;
+  recommended: string;
+  /** The answer the markup says the user gave in words. */
+  given: string;
+  ruling: string;
+}>;
 
 const { props, RecordAction } = widgetContract<LfTable>();
 const TableProps = Schema.Struct(props);
@@ -95,6 +112,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
   const units = widget.state?.mark?.units ?? {};
+  const settled = Object.hasOwn(widget.attrs ?? {}, "settled");
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
   else if (!elements(table, "thead").length)
@@ -105,27 +123,32 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     if (!cells[0]) continue;
     // A row whose one cell heads a group asks nothing.
     if (cells.length === 1 && cells[0].attrs.scope === "rowgroup") continue;
-    const { id, "data-recommended": advised } = node.attrs;
+    const { id } = node.attrs;
     const name = words(cells.find(({ attrs }) => attrs.scope === "row") ?? cells[0]);
     if (!id) {
       problems.push(`The row “${name}” has no id, so it takes no answer`);
       continue;
     }
-    const recommended = offered(advised);
-    if (advised && !recommended)
-      problems.push(`#${id}'s data-recommended, “${advised}”, is none of \`answers\``);
-    rows.set(node, {
-      id,
-      name,
-      recommended,
-      ruling: offered(units[id]?.detail?.answer),
-    });
+    const authored = (attr: "data-recommended" | "data-answer") => {
+      const says = node.attrs[attr];
+      if (says && !offered(says))
+        problems.push(`#${id}'s ${attr}, “${says}”, is none of \`answers\``);
+      return offered(says);
+    };
+    const recommended = authored("data-recommended");
+    const given = authored("data-answer");
+    const unit = units[id];
+    const ruling = unit ? offered(unit.detail.answer) : settled ? given : "";
+    rows.set(node, { id, name, recommended, given, ruling });
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
   const sent = done?.detail.answered ?? null;
+  // What the answer that stands says of a row: Done's, or else the one the agent settled.
+  const stands = ({ id, given }: Row) => (sent ? sent[id] : given) ?? "";
   return {
     answers,
+    settled,
     table,
     rows,
     list,
@@ -142,8 +165,8 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
       .join(", "),
     /** Whether Done has sent an answer that the user hasn't taken back. */
     sent: sent !== null,
-    /** Whether that answer says each answer the rows show. */
-    done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
+    /** Whether the answer that stands says each answer the rows show. */
+    done: (sent !== null || settled) && list.every((row) => stands(row) === row.ruling),
     /** Whether the agent has that answer. */
     delivered: Boolean(done?.delivered),
     problems,
@@ -190,6 +213,9 @@ const TableMessage = UiSchema.TaggedEnum({
   Agreed: {},
   Walked: { binding: Schema.String },
   PressedDone: {},
+  ToggledSettled: {},
+  /** Find in page or a link reached what a settled table folds. */
+  Revealed: {},
 });
 type TableMessage = typeof TableMessage.Type;
 
@@ -212,6 +238,10 @@ const Attend = Mount.makeStream(
           },
           { signal },
         );
+        root.addEventListener("beforematch", () => say(TableMessage.Revealed()), {
+          capture: true,
+          signal,
+        });
         let hid = "";
         const watched = new WeakSet<Element>();
         const look = () => {
@@ -285,6 +315,12 @@ const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => ({
   ],
 });
 
+export const TableKept = Kept.atom({
+  key: "settledOpen",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
 export const Table = Html.component({
   name: "Table",
   props: TableProps,
@@ -294,6 +330,9 @@ export const Table = Html.component({
     hidden: Schema.Array(Schema.String),
   }),
   message: TableMessage,
+  reads: {
+    settledOpen: { provider: TableKept, select: (_model, props) => props },
+  },
 }).make({
   init: () => ({ at: null, hidden: [] }),
   update: {
@@ -333,11 +372,14 @@ export const Table = Html.component({
         }),
       );
     },
+    ToggledSettled: ($) => $.run(TableKept.set($.props, !$.reads.settledOpen)),
+    Revealed: ($) => $.run(TableKept.set($.props, true)),
   },
   view: (h, { at, hidden }) => {
     const { readonly, children } = h.props;
     const {
       answers,
+      settled,
       table,
       rows,
       list,
@@ -356,6 +398,7 @@ export const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
+    const open = !settled || h.reads.settledOpen;
     const shows = ({ id }: Row) => !hidden.includes(id);
     const stop =
       [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
@@ -496,11 +539,13 @@ export const Table = Html.component({
                       `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
                     ),
                 counted(changed, "changed"),
-                counted(left.filter(shows), "left"),
-                counted(
-                  left.filter((row) => !shows(row)),
-                  "hidden",
-                ),
+                // A settled table waits on no row.
+                !settled && counted(left.filter(shows), "left"),
+                !settled &&
+                  counted(
+                    left.filter((row) => !shows(row)),
+                    "hidden",
+                  ),
               ),
               list.some(({ recommended }) => recommended)
                 ? h.span
@@ -533,13 +578,31 @@ export const Table = Html.component({
                   ? drawRow(keys, node)
                   : node === table || /^t(head|body|foot)$/u.test(node.tag)
                     ? renderSource(h, node, {
+                        attrs: node === table && !open ? { hidden: "until-found" } : {},
                         children: [
                           ...node.children.map(draw),
                           node === table && !readonly ? foot : null,
                         ],
                       })
                     : renderSource(h, node);
-            return (children ?? []).map(draw);
+            return [
+              settled
+                ? h.span
+                    .key("lf-table-settled")
+                    .attrs(selectableAttributes("button", "lf-table-settled", "fold"))
+                    .attr("data-lf-gen", "1")
+                    .attr("tabindex", "0")
+                    .attr("aria-expanded", open ? "true" : "false")
+                    .on("click", TableMessage.ToggledSettled())
+                    .children(
+                      h.span
+                        .attr("data-lf-said", "")
+                        .attr("dir", "auto")
+                        .children(h.bdi.children("Settled"), tally && `: ${tally}`),
+                    )
+                : null,
+              ...(children ?? []).map(draw),
+            ];
           }),
         ),
     );

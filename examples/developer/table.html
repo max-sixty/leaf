@@ -81,6 +81,34 @@
           </table>
         </lf-table>
       </lf-group>
+      <lf-group id="browsers-ask">
+        <h2>Which old browsers should the form still support?</h2>
+        <p>You said on Monday to drop all but the kitchen's tablet.</p>
+        <lf-table id="browsers" answers="Drop, Support" settled>
+          <table>
+            <thead>
+              <tr>
+                <th>Browser</th>
+                <th>Bookings last month</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr id="browser-safari" data-recommended="Support" data-answer="Support">
+                <td>Safari 15, on the kitchen's tablet</td>
+                <td>212, all by phone</td>
+              </tr>
+              <tr id="browser-chrome" data-recommended="Drop" data-answer="Drop">
+                <td>Chrome 90</td>
+                <td>3</td>
+              </tr>
+              <tr id="browser-firefox" data-answer="Drop">
+                <td>Firefox 91</td>
+                <td>9</td>
+              </tr>
+            </tbody>
+          </table>
+        </lf-table>
+      </lf-group>
     </main>
   </body>
 </html>

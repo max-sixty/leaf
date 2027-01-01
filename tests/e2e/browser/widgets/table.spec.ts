@@ -213,6 +213,38 @@ test("a key stands clear of the name under it, and Enter sits on the focused rec
   expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(wordBox.x + 1);
 });
 
+test(
+  "a table settled in words takes one line, and a link to a row opens it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const open = branches(...FOUR).replace(
+      '<lf-table id="branches"',
+      '<p><a id="go" href="#tax">The tax branch</a></p>$&',
+    );
+    const served = await serve(open, { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    await expectQuestions(page, 1);
+    const settled = open
+      .replace('answers="Delete, Keep"', 'answers="Delete, Keep" settled')
+      .replace(/<tr id="\w+"/g, '$& data-answer="Delete"');
+    await served.publish(2, settled, "You said to delete them all");
+    await waitForRevision(page, 2);
+
+    const fold = page.locator("#branches .lf-table-settled");
+    await expect(fold).toHaveText("Settled: 4 Delete");
+    await expectQuestions(page, 0);
+    await expect(page.locator("#tax")).toBeHidden();
+    expect((await boxOf(page.locator("#branches"))).height).toBe(
+      (await boxOf(fold)).height,
+    );
+
+    await page.locator("#go").click();
+    await expect(page.locator("#tax")).toBeVisible();
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+    await stands(page, { tax: ["answered", "Delete"], pdf: ["answered", "Delete"] });
+  },
+);
+
 test("a version keeps the answer cell under a resting pointer", async ({
   page,
   serve,

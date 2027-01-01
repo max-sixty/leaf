@@ -1027,7 +1027,6 @@ export const elementById = (
 // document of its own, placed in that message's body; the page owns the authored body.
 // Runtime surfaces share that body, so page-scoped identity and membership exclude
 // LEAF_SURFACE. Geometry separately reads `layoutBox`, the semantic main's Layout.
-// `doc` may be a parsed revision whose body holds its authored source.
 export const pageDocument = (doc = document) => doc.body;
 export const inPage = (node: Node | null | undefined) =>
   under(node, pageDocument()) && !leafSurface(node);

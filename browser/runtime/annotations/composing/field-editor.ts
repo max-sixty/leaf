@@ -213,21 +213,26 @@ export function fieldState(words: FieldWords, field: FieldConfiguration) {
       // platform's does.
       EditorView.mouseSelectionStyle.of((view, event) => {
         if (event.detail !== 2 || event.button !== 0 || event.shiftKey) return null;
-        const { head } = view.state.selection.main;
+        const { head, assoc } = view.state.selection.main;
         // Where nothing moved, as on a word whose markup was already shown, the press
         // selects as CodeMirror's does, a mark or a space alone included.
-        const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
-        if (at === head) return null;
+        const point = { x: event.clientX, y: event.clientY };
+        const { pos: at, assoc: side } = view.posAndSideAtCoords(point, false);
+        if (at === head && side === assoc) return null;
         let word = view.state.wordAt(head);
         if (!word) return null;
+        // The pointer stands on other words now, and a hand moves it a little before it
+        // lets go, so it drags only once it has left those.
+        const under = view.state.wordAt(at) ?? EditorSelection.cursor(at);
         return {
           get(current) {
             if (!word) return view.state.selection;
-            if (current === event) return EditorSelection.create([word]);
             const pos = view.posAtCoords(
               { x: current.clientX, y: current.clientY },
               false,
             );
+            if (under.from <= pos && pos <= under.to)
+              return EditorSelection.create([word]);
             const other = view.state.wordAt(pos) ?? EditorSelection.cursor(pos);
             return EditorSelection.create([
               pos < word.from

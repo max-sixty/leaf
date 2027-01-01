@@ -375,7 +375,12 @@ const EDGES: readonly (readonly [string, string, readonly string[]])[] = [
     ["Para", "After"],
   ],
   ["an item holding a definition", "- [link]: /x\n\n- second item", ["second"]],
-  ["a table", "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |", ["Owner", "Ana"]],
+  // The caret opens on the last row, which shows its source.
+  [
+    "a table",
+    "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |\n| Melt | Cy |",
+    ["Owner", "Ana"],
+  ],
   ["no words", "", []],
 ];
 
@@ -1058,7 +1063,7 @@ test(
           expect(await fieldValue(field)).toBe(held);
         };
 
-        await page.keyboard.press("End");
+        await pressKeys(page, "Home", "End");
         await page.keyboard.type(" at noon");
         await stands("| Monday |", "| Monday at noon |");
         await page.keyboard.press("Space");
@@ -1085,7 +1090,7 @@ test(
           const rest = lead.replace("-", " ");
           held = lead + CELLS.replaceAll("\n", `\n${rest}`);
           await writeField(field, held);
-          await page.keyboard.press("End");
+          await pressKeys(page, "Home", "End");
           await page.keyboard.type(" at noon");
           await stands("| Monday |", "| Monday at noon |");
           await page.keyboard.press("Home");

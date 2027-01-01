@@ -927,10 +927,13 @@ const previewPlugin = ViewPlugin.define(
     };
     ensureFormulas(view);
     return {
-      pressed() {
+      // The press that makes a double one selects a word, which holds the drawing by
+      // itself. Firefox has selected its own word by then, and any transaction here would
+      // have CodeMirror read that in place of the word the first press chose.
+      pressed(count: number) {
         release?.abort();
         release = new AbortController();
-        view.dispatch({ effects: press.of(true) });
+        if (count === 1) view.dispatch({ effects: press.of(true) });
         addEventListener("mouseup", (event) => view.dispatch(released(view, event)), {
           once: true,
           signal: release.signal,
@@ -946,11 +949,8 @@ const previewPlugin = ViewPlugin.define(
   },
   {
     eventObservers: {
-      // The press that makes a double one selects a word, which holds the drawing by
-      // itself. Firefox has selected its own word by now, and any transaction here would
-      // have CodeMirror read that in place of the word the first press chose.
       mousedown(event) {
-        if (event.button === 0 && event.detail === 1) this.pressed();
+        if (event.button === 0) this.pressed(event.detail);
       },
     },
   },

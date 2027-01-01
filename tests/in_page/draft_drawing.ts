@@ -355,7 +355,10 @@ export function drawnPoint(draft: HTMLElement, pick: number) {
   const walker = document.createTreeWalker(view.contentDOM, NodeFilter.SHOW_TEXT);
   const points: { x: number; y: number; at: number | null }[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!(node instanceof Text) || node.parentElement?.closest(".lf-md-drawn-cells"))
+    if (
+      !(node instanceof Text) ||
+      node.parentElement?.closest(".lf-md-unseen, .lf-md-drawn-cells")
+    )
       continue;
     const drawn = node.parentElement?.closest('[contenteditable="false"]');
     for (let i = 0; i < node.data.length; i += 1) {

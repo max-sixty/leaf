@@ -27,7 +27,7 @@ import {
   unserved,
 } from "./page-code";
 import {
-  askedAgain,
+  openChecked,
   evaluateProbe,
   firstLine,
   installWindowErrors,
@@ -221,7 +221,7 @@ export const renderPage = <T = void>(
 
       const startOutcome = yield* Effect.gen(function* () {
         const response = yield* tryPlaywright(() =>
-          page.goto(askedAgain(url), { timeout: servedTimeoutMs }),
+          openChecked(page, url, servedTimeoutMs),
         );
         const refused = unserved(response);
         if (refused !== undefined) return { _tag: "refused" as const, refused };

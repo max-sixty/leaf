@@ -352,7 +352,7 @@ export async function main(args: readonly string[]): Promise<number> {
   const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
   const result = usable
     ? await (asked
-        ? launchAsked({ page, url: fleetServer(page).url }, asked, Object(request))
+        ? launchAsked({ page, url: fleetServer(page) }, asked, Object(request))
         : launchSession(request, page, { shown: SHOWN }))
     : {
         ok: false as const,

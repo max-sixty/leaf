@@ -211,8 +211,11 @@ reads: {
 ```
 
 A widget and those inside it share state by Effect UI's `shares` and `reads`: the inner
-one imports the key from the outer one's `/widgets/<tag>.js`. Each widget records only
-its own verbs.
+one imports the key from the outer one's module, as `./<tag>.js` in the same package and
+`/widgets/<tag>.js` in another. Another package's key comes untyped, and `package check`
+refuses a `.ts` component that reads it so, so give it its type first, as in
+`const Picked: UiAtom.WritableFamily<"leaf/Kept:pick", { id?: string | undefined }, string, string> = picked;`.
+Each widget records only its own verbs.
 
 ## Reading the page and content helpers
 

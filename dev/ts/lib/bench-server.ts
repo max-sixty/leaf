@@ -520,6 +520,7 @@ const makePageSteps = <T>(
                 session_name: `Bench Session ${i}`,
                 session_cwd: "/tmp/bench",
                 agent: "Claude",
+                opened: true,
                 activity: {
                   presence: "away",
                   state: "idle",

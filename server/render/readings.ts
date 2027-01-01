@@ -32,7 +32,7 @@ export const SWEEP_WIDTHS: ReadonlyArray<number> = Array.from(
 );
 
 /** Many times what the sweep takes a page that draws promptly. */
-export const SWEEP_LIMIT = Duration.minutes(1);
+const SWEEP_LIMIT = Duration.minutes(1);
 
 /** Maximum distinct change groups named in one arrangement screen's description. */
 const MAX_ARRANGEMENT_CHANGES = 3;

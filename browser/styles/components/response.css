@@ -223,6 +223,17 @@ leaf-composition-field,
     var(--lf-compose-corner) - var(--lf-compose-pad-inline-end)
   );
 }
+/* And for the ⋯ beside it (records/field-options.ts). */
+.lf-compose-field:where(
+    :has(> .lf-response-trigger[data-lf-with-words], > leaf-text > .lf-field-chosen),
+    :not([data-lf-words]):has(> .lf-response-trigger:not([hidden]))
+  )
+  > leaf-text {
+  --lf-field-end-room: calc(
+    var(--lf-compose-corner) + var(--lf-symbol-action-hit) -
+      var(--lf-compose-pad-inline-end)
+  );
+}
 /* Under a mouse, where Return sends, the words run the whole line and Send shows in
    its corner while no words reach it (`:state(corner-taken)`, text-field.js). Once
    words reach it, Send waits unseen in the corner, letting presses through to the
@@ -332,6 +343,34 @@ leaf-composition-field,
 .lf-compose-field > :is(.lf-compose-submit, .lf-compose-dictate) {
   anchor-name: --lf-compose-action;
 }
+/* The ⋯ that opens what a box offers beside its words (records/field-options.ts) stands
+   one action further in. Where its choices go in place of words, a draft's first word
+   takes it away and gives its room back to the words, so nothing moves under the caret.
+   Where they go along with the words (`data-lf-with-words`) it stays, and where a corner
+   reads the words, gives way once they reach it, leaving the press there to them, and
+   comes back with Send as the pointer comes to the corner. */
+.lf-compose-field > .lf-response-trigger {
+  inset-inline-end: var(--lf-compose-corner);
+}
+.lf-compose-field[data-lf-words] > .lf-response-trigger:not([data-lf-with-words]) {
+  display: none;
+}
+.lf-compose-field:not([data-lf-send-pointed])
+  > leaf-text:state(key-corner-taken)
+  ~ .lf-response-trigger:not(:hover, :focus-visible, [aria-expanded="true"]) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* What the user chose there stands on the words' last row, short of Send. */
+.lf-compose-field > leaf-text > .lf-field-chosen {
+  margin-inline-end: calc(var(--lf-compose-corner) - var(--lf-compose-pad-inline-end));
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--lf-font-small);
+  line-height: inherit;
+}
 /* The key that enters a box whose words cover its placeholder (comment-field.js),
    while it reaches the box, stands just before the action in the corner on its line,
    over the words as Send stands under a mouse, and gives way where
@@ -349,6 +388,9 @@ leaf-composition-field,
 }
 .lf-compose-field > leaf-text {
   --lf-field-key-corner: calc(var(--lf-field-corner) + var(--lf-key-badge-size));
+}
+.lf-compose-field:where(:has(> .lf-response-trigger[data-lf-with-words])) > leaf-text {
+  --lf-field-key-corner: calc(var(--lf-compose-corner) + var(--lf-symbol-action-hit));
 }
 .lf-compose-field > leaf-text:state(key-corner-taken) ~ .lf-compose-key {
   opacity: 0;
@@ -851,31 +893,12 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-anchored-comment-box .lf-compose-field {
   box-shadow: var(--lf-raise-1);
 }
-/* Other responses stands one action further in, while the field holds no words
-   (`data-lf-words`, field-frame.js), and the hint stops short of it. A draft's first word
-   takes it away and gives its room back to the words, so nothing moves under the caret
-   (annotations/composing/box-view.js). */
-.lf-anchored-comment-box .lf-compose-field > .lf-response-trigger {
-  inset-inline-end: var(--lf-compose-corner);
-}
-.lf-anchored-comment-box .lf-compose-field[data-lf-words] > .lf-response-trigger {
-  display: none;
-}
-.lf-anchored-comment-box
-  .lf-compose-field:not([data-lf-words]):has(> .lf-response-trigger:not([hidden]))
-  > leaf-text {
-  --lf-field-end-room: calc(
-    var(--lf-compose-corner) + var(--lf-symbol-action-hit) -
-      var(--lf-compose-pad-inline-end)
-  );
-}
 .lf-response-action-glyph {
   line-height: 1;
 }
-/* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
-   stands, or the words that took its place. A floating box draws them itself, and a box
-   in flow draws them in the top layer, clear of its seat's layout and clipping
-   (annotations/composing/box-view.ts).
+/* The row a box's ⋯ opens over or under the field (records/field-options.ts).
+   A floating box draws it itself, and a box in flow draws it in the top layer, clear of
+   its seat's layout and clipping.
    The row has no backing box: each choice's own button face stands on the page, as the
    field does. The user rejected a box, a bordered, shadowed card behind the row, as
    unneeded. The padding stays, clear, as room for each choice's focus ring inside the
@@ -893,6 +916,11 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 .lf-response-options .lf-response-action {
   min-height: var(--lf-control-height);
+}
+/* Settings that go along with the words share one surface (controls.css, `.lf-popover`) as
+   wide as the field, where the page would otherwise show between them. */
+.lf-response-options.lf-popover {
+  inline-size: var(--anchor-width);
 }
 .lf-response-options .lf-react.lf-response-action {
   flex: 1 1 max(30px, var(--lf-target-min));

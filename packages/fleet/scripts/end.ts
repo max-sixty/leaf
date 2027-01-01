@@ -117,7 +117,7 @@ async function endCodex(session: string, env: Environment): Promise<string> {
 }
 
 async function endAntigravity(session: string): Promise<string> {
-  await antigravityCall(await antigravityEndpoint(), "UpdateConversation", {
+  await antigravityCall(antigravityEndpoint(), "UpdateConversation", {
     conversationId: session,
     annotations: { archived: true },
   });

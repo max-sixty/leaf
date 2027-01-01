@@ -37,6 +37,11 @@ you. A table suits looking up exact figures, and a diagram package lays out a ne
 Draw a schematic whose layout carries the meaning in `svg.lf-drawing`, which follows the
 page’s theme.
 
+Show a change to a file in a diff package's widget (`leaf package list`), not in a
+`<pre>` or `<ins>` and `<del>` of your own. For a Markdown document, use the one that
+draws both versions as prose. Edits to words the user wrote go up one by one as
+suggestions instead (`authoring-revisions.md`, "Revisions and user-owned words").
+
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in
@@ -70,12 +75,13 @@ previews its target on hover or focus.
 
 ## Read the page reference
 
-Read the selected packages' instructions, scan the names and descriptions, and read the
-entry of each element you use, with those of the other Leaf elements its `example` uses:
+Read the selected packages' instructions, scan the page's elements and unselected
+packages (`$available-packages`), and read the entry of each element you use, with those
+of the other Leaf elements its `example` uses:
 
 ```bash
 leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
-leaf page reference <page> | jq -r 'to_entries[] | select(.key | startswith("$") | not) | "\(.key): \(.value.description?)"'
+leaf page reference <page> | jq -r '(to_entries[] | select(.key | startswith("$") | not) | "\(.key): \(.value.description?)"), (.["$available-packages"][] | "--package \(.name)\(if .installed then " (installed)" else "" end): \(.description)\(if (.entries | length) > 0 then " [\(.entries | join(", "))]" else "" end)")'
 leaf page reference <page> lf-options lf-option
 ```
 

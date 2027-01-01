@@ -7,7 +7,7 @@
  * inspects loads none. It fills the window's stage, and scrolls inside itself. To
  * send the user to a thread or a place on the page it emits `Left`, and the window closes
  * and takes them there. What the page's past revisions said is `historyAtom`, and what
- * happened around them `logAtom` (page-history.ts), which the views share.
+ * happened around them `pageLogAtom` (page-history.ts), which the views share.
  *
  * A view stays as the user left it, its model and its scroll, until the window closes: one
  * they have opened is kept drawn and hidden while another shows. So a view hears its box
@@ -66,6 +66,20 @@ export const VIEWS = [
     label: "Place",
     View: Component.lazy("PagePlace", () =>
       import("./place.js").then(({ PagePlace }) => PagePlace),
+    ),
+  },
+  {
+    key: "time",
+    label: "Time",
+    View: Component.lazy("PageTime", () =>
+      import("./time.js").then(({ PageTime }) => PageTime),
+    ),
+  },
+  {
+    key: "life",
+    label: "Life",
+    View: Component.lazy("PageLife", () =>
+      import("./life.js").then(({ PageLifeView }) => PageLifeView),
     ),
   },
 ] as const;

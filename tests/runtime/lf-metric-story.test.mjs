@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { Leaf, renderHost, widgetProps } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -16,6 +17,7 @@ import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { mountTree } from "./mount-tree.mjs";
 import { effectTest, sceneTest } from "./effect-test.mjs";
+import { defineTestWidget } from "./test-widgets.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
 
@@ -402,6 +404,66 @@ test("a failed source empties every metric bound to it, says why once, and draws
     // The error clears once the registry lets go of the reason no input reads.
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepEqual(told(), []);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("a metric follows the widget its `for` names, each value it publishes", async () => {
+  const Feed = Html.component({
+    name: "lf-feed",
+    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: {
+      leaf: {
+        provider: Leaf,
+        optional: true,
+        report: (_model, props) => ({
+          outputs: { readings: props.value?.value ?? null },
+        }),
+      },
+    },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => renderHost(h, (root) => root.children("feed")),
+  });
+  adoptRegistry({
+    ...monitoring,
+    "lf-feed": {
+      inputs: { sent: { source: "source", contract: "metrics", property: "value" } },
+      outputs: { readings: { contract: "metrics" } },
+    },
+    $modules: { "lf-metric": true, "lf-feed": true },
+  });
+  defineTestWidget("lf-feed", Feed);
+  const at = "2026-12-10T19:50:42Z";
+  await setSource({ at, metrics: { a: { value: 1 } } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const template = document.createElement("template");
+  template.innerHTML =
+    '<lf-metric for="feed" key="a"></lf-metric>' +
+    '<lf-metric for="feed" view="age"></lf-metric>' +
+    '<lf-feed id="feed" source="orders"></lf-feed>';
+  const tree = mountTree(host, walkSource(template.content));
+  const shown = () =>
+    [...host.querySelectorAll("lf-metric > *")].map(
+      (node) => node.getAttribute("datetime") ?? node.textContent,
+    );
+  const settled = async () => {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await afterDraw(() => {});
+  };
+  try {
+    await settled();
+    assert.deepEqual(shown(), [whole(1), at]);
+    await setSource({ at: "2026-12-10T19:50:57Z", metrics: { a: { value: 2 } } });
+    await settled();
+    assert.deepEqual(shown(), [whole(2), "2026-12-10T19:50:57Z"]);
   } finally {
     tree.close();
     host.remove();

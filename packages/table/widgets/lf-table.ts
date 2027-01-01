@@ -243,7 +243,7 @@ const Attend = Mount.makeStream(
 // ---------- The component ----------
 
 const live = ({ readonly, state }: TableProps) =>
-  !readonly && Boolean(state?.mark?.available);
+  !readonly && Boolean(state?.mark?.available && state.done?.available);
 
 const takeBack = () =>
   RecordAction.make({

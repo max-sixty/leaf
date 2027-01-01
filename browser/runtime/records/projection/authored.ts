@@ -140,6 +140,7 @@ export function stageAuthoredStates(
       if (!widget.id) continue;
       captured.set(widget.id, {
         tag,
+        settled: widget.hasAttribute("settled"),
         specs,
         state: Object.fromEntries(
           [...specs].map(([verb, spec]) => [verb, initialState(widget, spec)]),

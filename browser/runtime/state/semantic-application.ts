@@ -638,12 +638,17 @@ function widgetReading(
   const localUndo = standing
     .map(({ e }) => e)
     .filter((event) => !Number.isInteger(event.seq));
+  const available =
+    currentDescriptor && parts.hostAvailable && parts.ready && !descriptor.quoted;
   const actions = Object.fromEntries(
     Object.keys(actionSpecs).map((verb) => [
       verb,
       {
-        available:
-          currentDescriptor && parts.hostAvailable && parts.ready && !descriptor.quoted,
+        available,
+        // A settled question asks for no answer. Leaf still takes one, as from an opened
+        // `lf-options`, so a widget that overlooks this loses nothing the user presses.
+        offered:
+          available && !(current?.settled && verb === descriptor.declaration.question),
         inForce: standing
           .filter(({ e }) => e.verb === verb)
           .map(({ e, unit, value }) => ({ event: e, unit, value })),

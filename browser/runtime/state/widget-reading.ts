@@ -33,7 +33,7 @@ export const undoCandidates = (
 
 // A widget's reading as the immutable `state` prop Leaf hands a widget through its
 // seat (host/widget-host.js): each declared verb's folded state,
-// whether the user may act on it now (`available`), and whether the action in force can be
+// whether the page offers it to the user now (`available`), and whether the action in force can be
 // withdrawn (`undoable`), which a verb holding a state for each unit says on each unit; and
 // on the verb that answers the widget's question, whether the agent has the answer
 // (`delivered`).
@@ -46,7 +46,7 @@ const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
           actions[verb]?.inForce.map(({ unit, event }) => [unit, event.id]),
         );
         const offered = {
-          available: actions[verb]?.available ?? false,
+          available: actions[verb]?.offered ?? false,
         };
         const only =
           actions[verb]?.inForce.length === 1

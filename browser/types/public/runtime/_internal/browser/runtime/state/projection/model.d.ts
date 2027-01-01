@@ -4,5 +4,6 @@ export type FoldedWidget = {
     state: AuthoredWidget["state"];
     entries: ProjectionEntry[];
     specs: ReadonlyMap<string, ActionSpec>;
+    settled: boolean;
 };
 export declare function foldWidgetStates(authoredSnapshots: AuthoredMap, projection: Projection): Map<string, FoldedWidget>;

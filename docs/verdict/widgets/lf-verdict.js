@@ -20,7 +20,8 @@ const Verdict = Html.component({
   init: () => ({}),
   update: {
     Chose: ($, { value, label }) =>
-      $.props.state?.decide?.undoable && value === $.props.state.decide.value
+      !$.props.state?.decide?.available ||
+      ($.props.state.decide.undoable && value === $.props.state.decide.value)
         ? $.model
         : $.run(
             RecordAction.make({

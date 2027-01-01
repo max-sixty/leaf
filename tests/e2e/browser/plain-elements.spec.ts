@@ -107,6 +107,30 @@ test("a plain element draws, records, and takes a comment", async ({ page, serve
   );
 });
 
+test("a question the agent settles offers its answers no more, and keeps the one given", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Release 4.2", QUESTION), {
+    packages: [VERDICT],
+  });
+  await openPage(page, served.baseUrl);
+  const [ship, hold] = [
+    choice(page, "verdict", "ship"),
+    choice(page, "verdict", "hold"),
+  ];
+  await ship.click();
+  await roundTrip(page);
+
+  const settled = QUESTION.replace('id="verdict"', 'id="verdict" settled');
+  await served.publish(2, leafPage("Release 4.2", settled), "Settled");
+  await expect(hold).toHaveAttribute("aria-disabled", "true");
+  await expect(ship).toHaveAttribute("aria-pressed", "true");
+  await hold.click({ force: true });
+  await roundTrip(page);
+  expect(await actionValues(served, "decide")).toEqual([["verdict", "ship"]]);
+});
+
 test("the starter package init writes draws and records", async ({
   isolatedSession,
   page,

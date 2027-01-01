@@ -98,7 +98,8 @@ function landsNothing(directory: string, base: string, head: string): boolean {
 
 /** Whether `head` has landed on `trunk` since it left at `base`: merging it changes
  *  nothing, either now or at a commit there that changes every file it does, as its
- *  squash merge does. Later work on the same lines makes the merge now conflict. */
+ *  squash merge does. Once later work has changed the same lines, merging it now would
+ *  conflict. */
 function hasLanded(
   directory: string,
   base: string,

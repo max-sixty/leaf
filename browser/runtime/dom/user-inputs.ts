@@ -174,6 +174,22 @@ export const onUserInput = (read: (event: Event) => void) => {
   return () => listening.abort();
 };
 
+/** Runs `read` each time the user leaves the window for another, until the scope closes.
+ *  Focus moving into a frame of this page blurs the window but keeps the user here, which
+ *  `hasFocus` answers once the move is done. */
+export const onWindowLeft = Effect.fnUntraced(function* (read: () => void) {
+  const signal = yield* Effect.abortSignal;
+  const run = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+    Effect.map(unhandledRunner),
+  );
+  const left = Effect.sync(() => {
+    if (!document.hasFocus()) read();
+  });
+  addEventListener("blur", () => run(Effect.yieldNow.pipe(Effect.andThen(left))), {
+    signal,
+  });
+});
+
 /** A set of elements that lists its members and keeps none the page has let go. */
 type ElementList = Iterable<Element> & {
   has(node: Element): boolean;

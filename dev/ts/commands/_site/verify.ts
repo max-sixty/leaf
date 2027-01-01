@@ -244,7 +244,7 @@ async function checkActiveState(
     `${stateUrl} did not reach a private container`,
   );
   check(
-    (await readJson(response))["release"] === release,
+    response.headers()["leaf-release"] === release,
     `${stateUrl} reached a container on another release`,
   );
 }

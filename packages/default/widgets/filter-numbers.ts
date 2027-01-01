@@ -23,33 +23,27 @@ export const isOn = ({ from, to }: Range) => from !== null || to !== null;
 const same = (a: Range, b: Range) => a.from === b.from && a.to === b.to;
 export const within = ({ from, to }: Range, value: number) =>
   (from === null || value >= from) && (to === null || value <= to);
-// A number whose dots, if any, part its thousands and whose comma marks its decimals.
-const DOTTED = /^-?(?:[1-9]\d{0,2}(?:\.\d{3})+|\d*)(?:,\d+)?[kKMB]?$/u;
-// One that could be written either way, as `1.200` and `1,200` could.
-const EITHER = /^-?(?:[1-9]\d{0,2}[.,]\d{3}|\d*)[kKMB]?$/u;
-const stripped = (words: string, unit: string) =>
-  words
-    .replace(unit, "")
-    .replace(unit.replace(/s$/u, ""), "")
-    .replace(/[！-～]/gu, (wide) => wide.normalize("NFKC"))
-    .replace(/[٠-٩۰-۹]/gu, (digit) => String(digit.charCodeAt(0) & 15))
-    .replace("٫", ".")
-    .replace(/[٬'’~≈\s]/gu, "")
-    .replace("−", "-");
-/** Whether a cell shows that its column writes dots between thousands, as `12,50` and
- *  `1.200.000` do. */
-export const showsDots = (words: string, unit: string) => {
-  const text = stripped(words, unit);
-  return DOTTED.test(text) && !EITHER.test(text);
-};
-/** A number's words as `1200.5K`, without its field's unit or the marks people add to one,
- *  in whichever digits and marks its writer uses. Where it could be written either way, its
- *  column's `dots` decide. */
-export const bare = (words: string, unit: string, dots: boolean) => {
-  const text = stripped(words, unit);
-  return DOTTED.test(text) && (dots || !EITHER.test(text))
-    ? text.replaceAll(".", "").replace(",", ".")
-    : text.replaceAll(",", "");
+/** How `lang` writes numbers, or English where the browser doesn't know `lang`. */
+const inLang = (lang: string, options?: Intl.NumberFormatOptions) =>
+  new Intl.NumberFormat([lang, "en"], { numberingSystem: "latn", ...options });
+/** A number's words in `lang` as `1200.5K`, without its field's unit or the marks people
+ *  add to one. A mark that parts no thousands stays, so `12,50` is no number in English. */
+export const numerals = (lang: string) => {
+  const group = inLang(lang)
+    .formatToParts(1234567)
+    .find(({ type }) => type === "group")?.value;
+  return (words: string, unit: string) =>
+    words
+      .replace(unit, "")
+      .replace(unit.replace(/s$/u, ""), "")
+      .replace(/[！-～]/gu, (wide) => wide.normalize("NFKC"))
+      .replace(/[٠-٩۰-۹]/gu, (digit) => String(digit.charCodeAt(0) & 15))
+      .replace(/[٬'’~≈\s\p{Cf}]/gu, "")
+      .replace("−", "-")
+      .replace(/[.,٫]/gu, (mark) => (mark === group ? "," : "."))
+      .replace(/^-?\d{1,3}(?:,\d{2,3})*,\d{3}(?!\d)/u, (whole) =>
+        whole.replaceAll(",", ""),
+      );
 };
 
 // ---- Bars ----------------------------------------------------------------------------
@@ -64,26 +58,24 @@ interface Field {
   /** Every row's number, written with this many decimals. */
   readonly values: readonly number[];
   readonly decimals: number;
+  /** The language its column is in. */
+  readonly lang: string;
 }
 
 const BARS = 16;
-const figure = (value: number, decimals: number) =>
-  value.toLocaleString("en", {
+const figure = (value: number, { lang, decimals }: Field) =>
+  inLang(lang, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  });
+  }).format(value);
 /** The narrowest a field gets, in digits. */
 const ROOM = 20;
 /** The digits a field needs: `ROOM`, or as many as its longest range takes, so that
  *  setting a range never makes it outgrow its place. */
-export const roomOf = ({
-  values,
-  decimals,
-  unit,
-}: Field & { readonly unit: string }) => {
-  const ends = [Math.min(...values), Math.max(...values)];
-  const longest = Math.max(...ends.map((value) => figure(value, decimals).length));
-  return Math.max(ROOM, 2 * longest + unit.length + 5);
+export const roomOf = (field: Field & { readonly unit: string }) => {
+  const ends = [Math.min(...field.values), Math.max(...field.values)];
+  const longest = Math.max(...ends.map((value) => figure(value, field).length));
+  return Math.max(ROOM, 2 * longest + field.unit.length + 5);
 };
 /** A number on the axis, `at` a share of the way along the bars. */
 interface Name {
@@ -120,7 +112,7 @@ const growing = (low: number, high: number, steps: readonly number[]) => {
 /** The bars over `values`, and the names on their axis. The bars grow by powers of ten
  *  where that spreads the rows over them more evenly than one step does, as for prices
  *  and durations with a long tail. */
-function barsOf({ values, decimals }: Field) {
+function barsOf({ values, decimals, lang }: Field) {
   const [low, high] = [Math.min(...values), Math.max(...values)];
   const unit = 10 ** -decimals;
   // The edges as precise as the values, from the last below them all to the first above.
@@ -149,13 +141,10 @@ function barsOf({ values, decimals }: Field) {
       ? ticks(edges[0]!, edges.at(-1)!, 5)
       : growing(low || unit, high, [1, 3]);
   const notation = Math.max(-low, high) < 1e4 ? "standard" : "compact";
+  const axis = inLang(lang, { notation, useGrouping: false, maximumFractionDigits: 6 });
   const named = bars.flatMap(({ low, high }, at): Name[] => {
     if (!numbers.includes(low)) return [];
-    const text = low.toLocaleString("en", {
-      notation,
-      useGrouping: false,
-      maximumFractionDigits: 6,
-    });
+    const text = axis.format(low);
     return [{ at: (at + (low === high ? 0.5 : 0)) / bars.length, text }];
   });
   // All of them, or every second, or every third, until they stand clear.
@@ -277,10 +266,10 @@ type Typed = { readonly end: End; readonly text: string };
 const withTyped = (
   range: Range,
   { end, text }: Typed,
-  { unit, dots }: { readonly unit: string; readonly dots: boolean },
+  { unit, lang }: { readonly unit: string; readonly lang: string },
 ): Range => {
   const [, digits, scale = ""] =
-    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit, dots)) ?? [];
+    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(numerals(lang)(text, unit)) ?? [];
   if (!digits && text.trim()) return range;
   const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
   const typed = { [end]: digits ? Number(digits) * 1000 ** thousands : null };
@@ -295,8 +284,7 @@ export const NumberRange = Html.component({
     label: Schema.String,
     unit: Schema.String,
     decimals: Schema.Number,
-    /** Whether the column writes dots between thousands, and so the range too. */
-    dots: Schema.Boolean,
+    lang: Schema.String,
     /** Every row's number, and those of the rows the other filters leave. */
     values: Schema.Array(Schema.Number),
     left: Schema.Array(Schema.Number),
@@ -381,9 +369,7 @@ export const NumberRange = Html.component({
     Cleared: ($) => $.emit(changed(ANY)),
   },
   view: (h, { bar: pointed, held, typed }) => {
-    const { label, unit, decimals, dots, values, left, range } = h.props;
-    const marked = (text: string) =>
-      dots ? text.replace(/[.,]/gu, (mark) => (mark === "." ? "," : ".")) : text;
+    const { label, unit, values, left, range } = h.props;
     const { bars, names } = barsOf(h.props);
     const lows = bars.map(({ low }) => low);
     const every = count(lows, values);
@@ -413,9 +399,7 @@ export const NumberRange = Html.component({
           "aria-label": `${label} ${which}`,
           "data-lf-filter-open": value === null ? "" : undefined,
         })
-        .value(
-          typed?.end === which ? typed.text : marked(figure(value ?? reach, decimals)),
-        )
+        .value(typed?.end === which ? typed.text : figure(value ?? reach, h.props))
         .on("click", Message.Clicked({ end: which }))
         .on("input", ({ value: text }) => Message.Typed({ end: which, text }))
         .on("change", Message.Settled())
@@ -429,7 +413,7 @@ export const NumberRange = Html.component({
           .style({ "--at": String((pointed! + 0.5) / bars.length) })
           .children(
             [...new Set([said.low, said.high])]
-              .map((value) => `${sign}${marked(figure(value, decimals))}`)
+              .map((value) => `${sign}${figure(value, h.props)}`)
               .join(" – "),
             after,
             h.b.children(String(open[pointed!])),
@@ -438,7 +422,7 @@ export const NumberRange = Html.component({
           h.span
             .key(text)
             .style({ "--at": String(at) })
-            .children(marked(text)),
+            .children(text),
         );
 
     return h.div

@@ -524,7 +524,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     label: "Cost",
     unit: "$",
     decimals: 2,
-    dots: false,
+    lang: "en",
     values: costs,
     left,
     range,
@@ -533,7 +533,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     label: "Duration",
     unit: "min",
     decimals: 0,
-    dots: false,
+    lang: "en",
     values: durations,
     left: durations,
     range,
@@ -636,34 +636,47 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     s.click(clear).emitted({ _tag: "Changed", range: ANY });
   });
 
-  // 2c. A typed number reads as its writer's language writes it. One that could be
-  // either, as `1.200` could, reads as its column writes them, which the range does too.
-  // Words that are no number change nothing.
-  for (const [dots, shown, either] of [
-    [false, "1.50", { "1,200": 1200, "1.200": 1.2 }],
-    [true, "1,50", { "1,200": 1.2, "1.200": 1200 }],
+  // 2c. The range reads and writes its column's language, in any digits. Words that are no
+  // number there, such as one with the other marks, change nothing.
+  for (const [lang, shown, cases] of [
+    [
+      "en",
+      "1.50",
+      {
+        "1,200.50": 1200.5,
+        "1’200.50": 1200.5,
+        "1,200": 1200,
+        "1.200": 1.2,
+        "1,20,000": 120000,
+        "۱٬۲۰۰٫۵": 1200.5,
+        "１２００": 1200,
+        "1.2K": 1200,
+        "1.200,50": null,
+        "12,5": null,
+      },
+    ],
+    [
+      "de",
+      "1,50",
+      {
+        "1.200,50": 1200.5,
+        "1 200,50": 1200.5,
+        "1.200": 1200,
+        "1.200.000": 1200000,
+        "1,200": 1.2,
+        "1,200.50": null,
+        "28.12.2026": null,
+      },
+    ],
+    ["fr", "1,50", { "1\u202f200,50": 1200.5, "1 200": 1200 }],
+    // A language the browser doesn't know writes as English does.
+    ["qaa", "1.50", { "1,200.50": 1200.5 }],
   ])
-    sceneTest(NumberRange, { ...costProps(), dots }, (s) => {
+    sceneTest(NumberRange, { ...costProps(), lang }, (s) => {
       ackMounts(s);
       const from = HtmlLocator.role("textbox", { name: "Cost from" });
       s.expect(from).toHaveValue(shown);
-      for (const [typed, read] of Object.entries({
-        ...either,
-        "1,200.50": 1200.5,
-        "1.200,50": 1200.5,
-        "1 200,50": 1200.5,
-        "1’200.50": 1200.5,
-        "۱٬۲۰۰٫۵": 1200.5,
-        "１２００": 1200,
-        "1,20,000": 120000,
-        "1.200.000": 1200000,
-        "12,5": 12.5,
-        12.5: 12.5,
-        "0,125": 0.125,
-        0.125: 0.125,
-        "1,2K": 1200,
-        "28.12.2026": null,
-      })) {
+      for (const [typed, read] of Object.entries(cases)) {
         s.type(from, typed);
         s.fire(from, "change", {}).emitted({
           _tag: "Changed",
@@ -772,7 +785,7 @@ test("Story.explore: NumberRange never emits inverted ranges and always clears h
       label: "Duration",
       unit: "min",
       decimals: 0,
-      dots: false,
+      lang: "en",
       values: durations,
       left: durations,
       range: { from: 4, to: 8 },

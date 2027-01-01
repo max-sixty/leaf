@@ -656,6 +656,30 @@ const blankStandInImage = (suffix: string): Uint8Array =>
       )
     : BLANK_PNG;
 
+/** The sheets a theme is made of. */
+const THEME_SHEETS = ["theme.css", "overrides.css", "chrome.css"];
+
+/** What an author writes without a widget, for a picture of a theme. */
+const THEME_PAGE = `<!doctype html>
+<html lang="en">
+<head><title>A page in this theme</title></head>
+<body>
+<main class="layout-column">
+<h1>A page in this theme</h1>
+<p>A paragraph with a <a href="#parts">link</a>, <strong>strong</strong> and <em>stressed</em> words, and some <code>code</code>.</p>
+<h2 id="parts">A section</h2>
+<ul><li>One item</li><li>Another item</li></ul>
+<blockquote><p>A quotation.</p></blockquote>
+<h3>A smaller section</h3>
+<pre><code>const answer = 42;</code></pre>
+<table><thead><tr><th>Room</th><th>Seats</th></tr></thead><tbody><tr><td>Attic</td><td>4</td></tr><tr><td>Barn</td><td>60</td></tr></tbody></table>
+<p><button type="button">A button</button> <label>A field <input name="field" value="Words"></label></p>
+<details open><summary>A disclosure</summary><p>What it holds.</p></details>
+</main>
+</body>
+</html>
+`;
+
 const buildExamplePages = (
   registry: RegistryObject,
   tags: ReadonlyArray<string>,
@@ -730,7 +754,12 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
     const ownTags = Result.isSuccess(parsedDecls)
       ? Object.keys(parsedDecls.success).filter((k) => isElementName(k))
       : [];
-    const pages = buildExamplePages(composed.registry, ownTags);
+    const pages = [
+      ...buildExamplePages(composed.registry, ownTags),
+      ...(THEME_SHEETS.some((sheet) => pkg.bytes.has(sheet))
+        ? [["theme", parseSourceDocument(THEME_PAGE)] as const]
+        : []),
+    ];
     const shown = new Set<string>();
     for (const [, doc] of pages) {
       for (const el of doc.lfElements) shown.add(el.tag);

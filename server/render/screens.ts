@@ -576,9 +576,38 @@ export interface ServedExampleUrl {
   readonly url: string;
 }
 
+/** Save a package's theme on a page of plain HTML, in each color scheme it draws. */
+const themeScreens = (
+  browser: Playwright.Browser,
+  url: string,
+  into: string,
+  liveOrigins: ReadonlyArray<string>,
+) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const page = yield* openScreenPage(
+        browser,
+        url,
+        RENDER_VIEWPORT,
+        "light",
+        "screens of the theme",
+        { liveOrigins },
+      );
+      const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
+      const shots: Array<SavedScreen> = [];
+      for (const scheme of ["light", "dark"] as const) {
+        if (scheme === "dark" && !schemes.includes("dark")) continue;
+        yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
+        yield* rendered(page);
+        shots.push(...(yield* downThePage(page, into, `theme-${scheme}`)));
+      }
+      return shots;
+    }),
+  );
+
 /**
  * Save a screen of each widget drawn by a package's worked examples, in each
- * Layout, collapsing duplicate screens.
+ * Layout, collapsing duplicate screens, and of its theme.
  */
 export const saveExampleScreens = (
   browser: Playwright.Browser,
@@ -606,11 +635,12 @@ export const saveExampleScreens = (
         Map.groupBy(examples, ({ layout }) => layout),
         ([layout, group]) =>
           Effect.gen(function* () {
+            if (layout === "theme")
+              return yield* themeScreens(browser, group[0]!.url, into, liveOrigins);
             const taken = new Set<string>();
             const entries: Array<{
               readonly file: string;
               readonly shown: Array<string>;
-              readonly layout: string;
             }> = [];
             const which = `screens of the worked examples in the ${layout} layout`;
             for (const { url } of group) {
@@ -643,12 +673,17 @@ export const saveExampleScreens = (
                     last = drawn;
                     const shot = pathService.join(into, `${tag}-${layout}.png`);
                     yield* fs.writeFile(shot, drawn);
-                    entries.push({ file: shot, shown: [tag], layout });
+                    entries.push({ file: shot, shown: [tag] });
                   }
                 }),
               );
             }
-            return entries;
+            return entries.map(({ file, shown }): SavedScreen => ({
+              file,
+              label:
+                `the first ${shown.map((tag) => `<${tag}>`).join(", ")} the worked examples` +
+                ` draw, in the ${layout} layout`,
+            }));
           }),
         { concurrency: 2 },
       ).pipe(Effect.map((groups) => groups.flat())),
@@ -656,11 +691,9 @@ export const saveExampleScreens = (
 
     return {
       directory: finalDir,
-      files: saved.map(({ file, shown, layout }) => ({
+      files: saved.map(({ file, label }) => ({
         file: pathService.join(finalDir, pathService.basename(file)),
-        label:
-          `the first ${shown.map((tag) => `<${tag}>`).join(", ")} the worked examples` +
-          ` draw, in the ${layout} layout`,
+        label,
       })),
     } satisfies SavedScreens;
   });

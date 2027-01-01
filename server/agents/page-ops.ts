@@ -950,6 +950,8 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly quote?: string | undefined;
     readonly element?: string | undefined;
     readonly part?: string | undefined;
+    /** Refuse a quote that stands more than once, where the caller can still say which. */
+    readonly once?: boolean | undefined;
   },
   source?: Pick<LoadedRevision, "reading" | "revision" | "artifact"> | null,
   work?: WorkState,
@@ -1028,7 +1030,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     if (checked.success !== null) findings.push(checked.success);
   }
   if (result.success.note !== null) {
-    const { element: on, found, quote } = result.success.note.values;
+    const { element: on, found, holders, quote } = result.success.note.values;
     let copies = found;
     if (on !== null) {
       const shown = active.reading.decidedPassages(decided, rewrites);
@@ -1037,6 +1039,13 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
         const drawn = yield* drawnReadings(canonical, record, registry);
         for (const { value } of drawn.values()) copies += valueCopies(value, quote);
       }
+    }
+    if (copies > 1 && target.once) {
+      const where = holders.map((id) => `#${id}`).join(", ") || (on ? `#${on}` : "");
+      return yield* unanchorable(
+        `${formatQuoted(quote)} stands ${copies} times on the page${where ? `, in ${where}` : ""}; quote more of the words around the one you mean` +
+          (holders.length > 1 ? ", or name its element with --element" : ""),
+      );
     }
     if (copies !== 1) {
       findings.push(

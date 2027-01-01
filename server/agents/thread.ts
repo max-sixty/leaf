@@ -11,6 +11,7 @@ import {
   type PlatformError,
   Predicate,
   Schema,
+  Result,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
@@ -136,6 +137,8 @@ export interface ThreadService {
       readonly quote?: string | undefined;
       readonly element?: string | undefined;
       readonly part?: string | undefined;
+      /** Refuse a quote that stands more than once, where the caller can still say which. */
+      readonly once?: boolean | undefined;
       readonly title?: string | undefined;
       readonly question?: boolean | undefined;
       readonly parentTask?: string | undefined;
@@ -470,6 +473,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 quote: options?.quote,
                 element: options?.element,
                 part: options?.part,
+                once: options?.once,
               },
               active,
               work,
@@ -502,6 +506,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
             ({ tx, activation, activeReading }) =>
               openThread(tx, body, {
                 ...options,
+                once: true,
                 identity,
                 active: activeReading,
                 activationError: activation.error,
@@ -752,7 +757,12 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                       capturePageAnchor(
                         txn.pageDir,
                         txn.events,
-                        { quote: options?.quote, element, part: options?.part },
+                        {
+                          quote: options?.quote,
+                          element,
+                          part: options?.part,
+                          once: true,
+                        },
                         {
                           reading: checked.reading,
                           revision: checked.revision.candidate,
@@ -760,19 +770,23 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                         },
                         work,
                       );
-                    let captured = yield* capture(options?.element);
                     // Words the files don't hold once, as a patch's lines, are looked for
                     // where the thread stood, while the page still holds that.
                     const stood = thread.anchor?.element;
+                    let placed = yield* Effect.result(capture(options?.element));
+                    const unplaced =
+                      Result.isFailure(placed) ||
+                      (placed.success.findings.length > 0 &&
+                        placed.success.anchor["element"] === null);
                     if (
-                      Predicate.isString(stood) &&
-                      captured.findings.length > 0 &&
-                      captured.anchor["element"] === null
+                      unplaced &&
+                      options?.element === undefined &&
+                      Predicate.isString(stood)
                     ) {
-                      captured = yield* capture(stood).pipe(
-                        Effect.catchTag("RefusedError", () => Effect.succeed(captured)),
-                      );
+                      const there = yield* Effect.result(capture(stood));
+                      if (Result.isSuccess(there)) placed = there;
                     }
+                    const captured = yield* Effect.fromResult(placed);
                     eventFields["anchor"] = captured.anchor;
                     placedFindings.push(...captured.findings);
                   } else if (detach) {

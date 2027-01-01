@@ -404,16 +404,10 @@ describe("agents/thread: capture & quoting", () => {
       );
       const p = yield* makeTestPage({ html: original });
 
-      const [noted, notedFindings] = yield* p.comment("Which?", {
-        element: "runs",
-        quote: "passed",
-      });
-      expect(noted.anchor).toEqual({ element: "runs", quote: "passed" });
-      expect(notedFindings).toHaveLength(1);
-      expect([notedFindings[0]?.code, notedFindings[0]?.values["found"]]).toEqual([
-        "unplaced-quote",
-        3,
-      ]);
+      const which = p.comment("Which?", { element: "runs", quote: "passed" });
+      const refused = String(yield* which.pipe(Effect.flip));
+      expect(refused).toContain("3 times on the page, in #runs; quote more");
+      expect(refused).not.toContain("--element");
 
       const detachedAnchor: ServedAnchor = {
         element: "runs",
@@ -547,11 +541,10 @@ describe("agents/thread: capture & quoting", () => {
       const p2 = yield* makeTestPage({
         html: PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>\n  <p>Ship dark.</p>"),
       });
-      const [dupEv, dupFindings] = yield* p2.comment("x", { quote: "Ship dark" });
-      expect(unplacedCount(dupFindings)).toBe(2);
-      expect(dupEv.anchor).toEqual({ element: null, quote: "Ship dark" });
-      expect(dupFindings[0]?.text).toContain("in Threads");
-      expect(dupFindings[0]?.text).not.toContain("--element");
+      // Refused before it opens, so no thread stands where it isn't about.
+      const dup = yield* p2.comment("x", { quote: "Ship dark" }).pipe(Effect.flip);
+      expect(String(dup)).toContain("2 times on the page, in #plan, #flag-first");
+      expect(String(dup)).toContain("--element");
 
       const [scoped, scopedFindings] = yield* p2.comment("x", {
         quote: "Ship dark",
@@ -1685,7 +1678,8 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
           "<h2>Plan</h2>\n  <p>Refill every feeder each morning.</p>",
         ),
       });
-      expect(yield* pDup.unplaced("Refill every feeder each morning.")).toBe(2);
+      const twice = pDup.unplaced("Refill every feeder each morning.");
+      expect(String(yield* twice.pipe(Effect.flip))).toContain("2 times on the page");
       yield* pDup.decide("accept");
       const [placed, placedNotes] = yield* pDup.comment("x", {
         quote: "Refill every feeder each morning.",

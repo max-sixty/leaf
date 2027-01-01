@@ -161,9 +161,11 @@ Leaf also reads the page's words from its files (`passages.ts`), and that readin
 only evidence, since it can differ from what a widget draws. It is used to:
 
 - fill in an agent's anchor. `leaf thread create` checks that the element it names
-  exists, and takes the quote as given. If the files hold the quote once, the anchor
-  stores the words beside it, and the element around it where the agent named none. If
-  they hold it several times or not at all, the agent gets a note (`anchor-capture.ts`);
+  exists. If the files hold the quote once, the anchor stores the words beside it, and the
+  element around it where the agent named none. If they hold it several times, the command
+  is refused, naming the elements that hold it, since the agent can quote more of the
+  words it means. If they don't hold it, the quote is taken as given, since a script may
+  draw it, and the agent gets a note (`anchor-capture.ts`);
 - move a thread as a revision activates. An open thread goes to its element when the
   files held its quote before and no longer do, and is detached when the element has
   gone too (`revisionMoves` in `records/source-checks.ts`);

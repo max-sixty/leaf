@@ -125,7 +125,7 @@ const threadCreateCommand = resultCommand(
 ).pipe(
   Command.withDescription(
     "Open a thread on the words --quote gives or on --element, or, with neither, on the page as a whole. The printed record's `id` is the thread's.\n\n" +
-      "The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a widget in the text that asks (such as an `lf-options` choice), or else by the user's next message in the thread. The saved source goes live first, so --quote its words. A quote Leaf doesn't find exactly once in the page's files is noted; unless the page as drawn shows it once, the thread stands on its element or, with none, in Threads.",
+      "The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a widget in the text that asks (such as an `lf-options` choice), or else by the user's next message in the thread. The saved source goes live first, so --quote its words. A quote that stands more than once is refused. One that Leaf doesn't find in the page's files is noted; unless the page as drawn shows it once, the thread stands on its element or, with none, in Threads.",
   ),
   Command.withShortDescription("Open a thread on words, an element or the whole page."),
 );

@@ -2278,10 +2278,7 @@ withAgentsCli(SUITE, (it) => {
         assert.deepStrictEqual(codes(yield* quoted(element, "Alpha line")), []);
       }
       const twice = yield* quoted("notes", "Beta");
-      assert.deepStrictEqual(
-        twice.findings?.map(({ code, values }) => [code, values["found"]]),
-        [["unplaced-quote", 2]],
-      );
+      assert.include(twice.error, "'Beta' stands 2 times on the page, in #notes");
     }),
   );
 

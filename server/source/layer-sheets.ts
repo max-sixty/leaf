@@ -484,8 +484,8 @@ const browserModules = (pkg: PackageSnapshot): Array<string> =>
   pkg.files.filter((rel) => /^(widgets|vendor)\//.test(rel)).map((rel) => `/${rel}`);
 
 /**
- * Refuse a module of `pkg` that doesn't parse or imports a file beside it that isn't
- * there, and one named as a widget's that nothing loads.
+ * Refuse a module of `pkg` that doesn't parse or imports by a relative path a
+ * file that isn't served, and one named as a widget's that nothing loads.
  */
 const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(function* (
   pkg: PackageBytes,
@@ -512,7 +512,10 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     }
   }
   const own = new Set(browserModules(pkg));
-  const beside = new Set([...browserModules(layer[0]!), ...imported, ...own]);
+  const served = new Set([
+    ...(yield* layerServedPaths(layer)),
+    ...(yield* readPublicModules()),
+  ]);
 
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
@@ -545,7 +548,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
       if (target === null) continue;
       // An absolute address can name a module of another package the page selects, and a
       // vendored library may import a file it can do without.
-      if (specifier.startsWith(".") && !isVendorPath(rel) && !beside.has(target))
+      if (specifier.startsWith(".") && !isVendorPath(rel) && !served.has(target))
         return yield* refuseFinding(
           captureFinding("module-missing", { file: modulePath, specifier }),
         );

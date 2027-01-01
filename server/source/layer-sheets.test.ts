@@ -202,6 +202,7 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           ["beside", "./own.js", true],
           ["under", "./option-face.js", true],
           ["another", "/widgets/lf-another.js", true],
+          ["public", "../runtime/leaf.js", true],
           ["absent", "./missing.js", false],
         ] as const) {
           const outcome = yield* importing(name, specifier);

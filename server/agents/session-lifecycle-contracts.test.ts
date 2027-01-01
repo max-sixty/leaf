@@ -707,6 +707,37 @@ describe("agents/session-lifecycle contracts", () => {
   );
 
   liveTest(
+    "the next prompt says that a page this session held was moved",
+    "leaf-slc-moved-folder-",
+    function* ({ dir, st }) {
+      const page = yield* makePage(dir, "moved");
+      const fs = yield* FileSystem.FileSystem;
+      const prompt = Effect.gen(function* () {
+        const lines: Array<string> = [];
+        yield* Hooks.use((h) =>
+          h.dispatchHook(
+            "claude-code",
+            { hook_event_name: "UserPromptSubmit", session_id: "s1" },
+            {
+              ifClaimed: true,
+              emitStdout: (line) => Effect.sync(() => void lines.push(line)),
+            },
+          ),
+        );
+        return lines.map(hookContext).join("\n");
+      });
+      yield* inClaude(st, "s1", function* () {
+        yield* cmdClaim(page);
+        yield* fs.rename(page, `${page}-elsewhere`);
+        // Another session's look at the machine's pages can drop the claim first.
+        yield* Claims.use((claims) => claims.list());
+        assert.include(yield* prompt, `${page} was moved or deleted`);
+        assert.strictEqual(yield* prompt, "");
+      });
+    },
+  );
+
+  liveTest(
     "a session resumed after a clear takes its pages back once whoever holds them has ended",
     "leaf-slc-clear-back-",
     function* ({ dir, st }) {
@@ -771,8 +802,9 @@ describe("agents/session-lifecycle contracts", () => {
           );
           assert.deepStrictEqual(
             untaken.map(({ code }) => code),
-            ["server-down"],
+            ["not-taken-up"],
           );
+          assert.include(untaken[0]!.text, "up again: Permission denied");
           assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
           yield* endInst("s1");
         },

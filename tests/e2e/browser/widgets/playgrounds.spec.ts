@@ -534,6 +534,20 @@ test(
       });
 
     await test.step("a tap on another setting goes on typing there", async () => {
+      // The settings show one setting over the buttons, so the user scrolls the next into
+      // sight first, here by wheel. Until the user's next input, Leaf brings the field the
+      // keyboard rose for back after every scroll (off-flow.ts, `revealOnShrink`), so it
+      // undoes the scroll a tap would make to reach a field behind the buttons.
+      const next = await box("[name=s5]");
+      const buttons = await box("footer");
+      await page.mouse.move(next.x + next.width / 2, buttons.y - 1);
+      await page.mouse.wheel(0, next.y + next.height - buttons.y + 1);
+      await expect
+        .poll(async () => {
+          const shown = await box("[name=s5]");
+          return shown.y + shown.height <= (await box("footer")).y;
+        })
+        .toBe(true);
       await page.locator("#many [name=s5]").tap();
       await expect(page.locator("#many [name=s5]")).toBeFocused();
     });

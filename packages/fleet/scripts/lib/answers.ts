@@ -1,24 +1,24 @@
-/** What the user asked of a Fleet page, and how each request stands on its row: the
- *  page's `fleet-answers` data, which `<lf-fleet answers="fleet-answers">` draws, with the
- *  sessions that launches started (`fleet-sessions`). */
+/** What the user asked of a Fleet page, and how each request stands there: the page's
+ *  `fleet-answers` data, which `<lf-fleet answers="fleet-answers">` draws. */
 import { dlopen } from "bun:ffi";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
-import type { DataFleetAnswers, DataFleetSessions } from "../../registry.js";
+import type { DataFleetAnswers } from "../../registry.js";
 import { promptTitle } from "../../widgets/listing.js";
 import { FleetError, pageRecord } from "./command.ts";
-import {
-  claudeAgents,
-  HARNESS_NAMES,
-  launchEnvironment,
-  leaf,
-  setData,
-} from "./harnesses.ts";
-import { fleetServer, pageData } from "./page.ts";
+import { HARNESS_NAMES, leaf, setData } from "./harnesses.ts";
+import { pageData } from "./page.ts";
 
 const ANSWERS = "fleet-answers";
-const SESSIONS = "fleet-sessions";
 const LOCK_EX = 2;
+
+/** An image pasted into a prompt, as Leaf's text box writes it: a Markdown image of page
+ *  media, which Leaf names by the digest of its bytes. */
+export const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
+
+/** What the row of a session of `harness` says until the session says more. */
+export const startingLine = (harness: string): string =>
+  `${HARNESS_NAMES[harness] ?? harness} is starting on this`;
 
 /** An action by which the user asked for something, whose detail names the request. */
 export type Asked = Readonly<{
@@ -47,32 +47,42 @@ function takeTurn(path: string): number {
   return lock;
 }
 
-/** How a request stands on its row, and the session a launch started. */
-type Row = Readonly<{ line: string; failed: boolean; session?: string }>;
+type Answers = DataFleetAnswers["answers"];
+type Answer = Answers[string];
 
-/** Give `asked` its row's words, in the thread that answers it, which `open` names, given
- *  the one that did so before. Returns both. */
-export async function putAnswer(
-  page: string,
-  asked: Asked,
-  row: Row,
-  open: (before: string | undefined) => string,
-): Promise<Readonly<{ thread: string; before: string | undefined }>> {
-  const { request } = asked.detail;
-  const { url } = fleetServer(page);
+/** A Fleet page's directory, and the address it is served at. */
+export type Fleet = Readonly<{ page: string; url: string }>;
+
+/** Write what `change` makes of a Fleet page's answers, and return them before and after. */
+async function changeAnswers(
+  { page, url }: Fleet,
+  change: (answers: Answers) => Answers,
+): Promise<Readonly<{ before: Answers; after: Answers }>> {
   // Every request's answer is one value, so answers given at once take turns to read it,
-  // add their own and write it back.
+  // make their change and write it back.
   const lock = takeTurn(pageRecord("fleet-order", page, ".answers-lock"));
   try {
-    const answers = (await pageData<DataFleetAnswers>(url, ANSWERS))?.answers ?? {};
-    const before = answers[request]?.thread;
-    const thread = open(before);
-    const answered = { answers: { ...answers, [request]: { thread, ...row } } };
-    setData(page, ANSWERS, JSON.stringify(answered));
-    return { thread, before };
+    const before = (await pageData<DataFleetAnswers>(url, ANSWERS))?.answers ?? {};
+    const after = change(before);
+    setData(page, ANSWERS, JSON.stringify({ answers: after }));
+    return { before, after };
   } finally {
     closeSync(lock);
   }
+}
+
+/** Answer `asked` as `answer` says, given the thread that held its answer before. Returns
+ *  that thread and the answer. */
+export async function putAnswer(
+  fleet: Fleet,
+  { detail: { request } }: Asked,
+  answer: (before: string | undefined) => Answer,
+): Promise<Readonly<{ before: string | undefined; answer: Answer }>> {
+  const { before, after } = await changeAnswers(fleet, (answers) => ({
+    ...answers,
+    [request]: answer(answers[request]?.thread),
+  }));
+  return { before: before[request]?.thread, answer: after[request]! };
 }
 
 /** Open a thread on `page` in Fleet's agent's voice, and return its id. */
@@ -93,51 +103,38 @@ export const requestTitle = ({ detail }: Asked): string => {
   return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
 };
 
-/** Say that `asked` started `started`, on a row that stands for the session until its own
- *  page takes its place. The threads that answer the request are resolved, since nothing
- *  in them is left for the user. */
+/** Say that `asked` started `session` of `harness`, on a row that stands until the session
+ *  has held a page (`dropRows`), and resolve the thread an earlier answer opened. */
 export async function answerStarted(
-  page: string,
+  fleet: Fleet,
   asked: Asked,
-  started: Readonly<{ harness: string; session_id: string | null; cwd: string }>,
+  harness: string,
+  session: string,
 ): Promise<void> {
-  const { harness, session_id: id, cwd } = started;
-  const name = HARNESS_NAMES[harness] ?? harness;
-  const job =
-    harness === "claude-code"
-      ? claudeAgents(launchEnvironment(), "--all").find((one) => one.id === id)
-      : undefined;
-  const session = (harness === "claude-code" ? job?.sessionId : id) ?? undefined;
-  const title = requestTitle(asked);
-  const open =
-    harness === "claude-code"
-      ? `Open it from \`claude agents\`, or with \`claude attach ${id}\`.`
-      : `It is in the ${name} app.`;
-  const text = `Started in ${name}, in \`${cwd}\`. ${open}`;
-  const { thread, before } = await putAnswer(
-    page,
-    asked,
-    { line: `Started · ${name}`, failed: false, ...(session ? { session } : {}) },
-    () => openThread(page, { title, text, question: false }),
-  );
-  if (session !== undefined) {
-    // The row stands only for a session `fleet-sessions` lists, and `sessions.ts watch`
-    // reads the harnesses' lists once a minute, so list this one now. The watcher's next
-    // reading replaces this one, and drops a session that ended before it.
-    const lock = takeTurn(pageRecord("fleet-order", page, ".answers-lock"));
-    try {
-      const { url } = fleetServer(page);
-      const listed = await pageData<DataFleetSessions>(url, SESSIONS);
-      const others = listed?.sessions ?? [];
-      if (!others.some((one) => one.session === session)) {
-        const entry = { harness, session, name: job?.name || title, cwd, changes: [] };
-        const value = { agent: listed?.agent ?? null, sessions: [...others, entry] };
-        setData(page, SESSIONS, JSON.stringify(value));
-      }
-    } finally {
-      closeSync(lock);
-    }
-  }
-  for (const answering of new Set([thread, before ?? thread]))
-    leaf(["thread", "resolve", page, answering]);
+  const line = startingLine(harness);
+  const { before } = await putAnswer(fleet, asked, () => ({
+    line,
+    failed: false,
+    session,
+  }));
+  if (before !== undefined) leaf(["thread", "resolve", fleet.page, before]);
 }
+
+/** The sessions that launches started on the Fleet page at `url` and that have a row
+ *  there. */
+export const sessionsWithRows = async (url: string): Promise<readonly string[]> =>
+  Object.values(
+    (await pageData<DataFleetAnswers>(url, ANSWERS))?.answers ?? {},
+  ).flatMap(({ line, session }) => (line && session ? [session] : []));
+
+/** Take the launches that started `sessions` off their rows: each session has ended, or
+ *  has held a page, whose row stands for it from then on. */
+export const dropRows = (fleet: Fleet, sessions: readonly string[]) =>
+  changeAnswers(fleet, (answers) =>
+    Object.fromEntries(
+      Object.entries(answers).map(([request, answer]) => {
+        const { line: _, ...off } = answer;
+        return [request, sessions.includes(answer.session ?? "") ? off : answer];
+      }),
+    ),
+  );

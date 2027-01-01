@@ -559,6 +559,7 @@ const runFleetBench = Effect.fn("benchFleet.run")(function* (options: {
                 session_name: `Dummy Session ${i}`,
                 session_cwd: "/tmp/dummy",
                 agent: "Claude",
+                opened: true,
                 activity: {
                   presence: "away",
                   state: "idle",

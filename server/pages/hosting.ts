@@ -52,7 +52,6 @@ import { randomHex, shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import type { ServedReading } from "../serving/served-state";
 import { pressCommand } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -1407,7 +1406,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly host?: string | undefined;
       readonly port?: number | undefined;
       readonly token?: string | undefined;
-      readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
     },
@@ -1428,7 +1426,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
-      publication: options?.publication,
       extraHead: options?.extraHead,
     }).pipe(
       Effect.mapError((err) =>

@@ -165,8 +165,8 @@ export type PageRoutes = typeof PageRoutesSchema.Type;
 
 export const SiteManifestSchema = Schema.Struct({
   release: Schema.String,
-  /** What a visitor's record is readable by: the page protocol this release's Leaf serves
-   * and writes (`kernel_protocol`), and the store's own format for the tables holding it
+  /** What a visitor's record is readable by: the range of page protocols this release's Leaf
+   * opens (`protocolRange`), and the store's own format for the tables holding it
    * (`store-format.json`). Each scope has its own durable record and container, so a
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */

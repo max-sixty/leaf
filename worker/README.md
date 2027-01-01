@@ -219,8 +219,8 @@ Revert the change on `main` and land the revert. The revert touches the same fil
 its push runs `publish-site`, which deploys it as a new release through the same checks.
 A deploy reaches an open tab only once its visitor reloads or acts, and for its first five
 minutes a reload still gets the release it replaces.
-As on any deploy, visitors keep their private pages unless the revert moves the page
-protocol or the session store's format (`worker/src/store-format.json`).
+As on any deploy, visitors keep their private pages unless the revert leaves the page
+protocol's range or moves the session store's format (`worker/src/store-format.json`).
 
 Where the change added a session class, keep that class in the revert: every class
 `worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the

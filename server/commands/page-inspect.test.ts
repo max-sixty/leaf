@@ -542,7 +542,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         yield* fs.writeFileString(
           pathService.join(uninitDir, "layer.json"),
           JSON.stringify({
-            format: `leaf-layer/${kernelRegistry.$events.protocol + 5}`,
+            format: "leaf-layer/999.0",
             packages: [],
           }),
         );

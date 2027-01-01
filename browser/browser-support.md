@@ -930,6 +930,18 @@ WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
 `<div style="position: fixed; left: anchor(--none, 50%)">`.
 
+### A size container's first layout in WebKit
+
+WebKit lays out an element with `container-type` once without anything in it, and then
+again with its content. So where a change hides one such box and shows another, the page
+is short for the first layout, and a page scrolled further than that leaves it is taken
+up, often to its top. Leaf puts the page back as a widget's view switches
+(`browser/runtime/records/views.ts`, `drawing`), as a set of tabs or a comparison of
+recordings does. Left as it is where a page's own script or CSS makes such a switch, and
+between a text document's Preview and Source. Recheck: on a page scrolled 250px, set `hidden` on a
+`div` and clear it on another, each holding a `container-type: inline-size` box of
+1,300px at the page's end, and read `scrollY`.
+
 ### Percentage scroll margins in Chromium
 
 On a Leaf page, an observer with `rootMargin: "100%"` and a percentage `scrollMargin`

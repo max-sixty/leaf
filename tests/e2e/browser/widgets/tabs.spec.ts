@@ -452,6 +452,34 @@ test(
   },
 );
 
+test(
+  "pressing a tab on a scrolled page leaves the tabs under the pointer",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const views = ["One", "Two"].map(
+      (name) =>
+        `<lf-tab id="${name}" label="${name}">${rep(60, (i) => `<p>${name} ${i}.</p>`)}</lf-tab>`,
+    );
+    const above = rep(4, (i) => `<p>Before ${i}.</p>`);
+    const served = await serve(
+      leafPage(
+        "Tabs",
+        `<h1>Tabs</h1>${above}<lf-tabs id="views">${views.join("")}</lf-tabs>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await scrollInstant(page, 120);
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+    const stood = (await boxOf(tab("One"))).y;
+    for (const name of ["Two", "One"]) {
+      await clickCenter(page, tab(name));
+      await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+      await rendered(page);
+      expectNear((await boxOf(tab(name))).y, stood, 1);
+    }
+  },
+);
+
 test("page tabs take the page width and its one left edge", async ({ page, serve }) => {
   const source = ROOT_TABS_HTML.replace('<main class="layout-column">', "<main>");
   const served = await serve(source);

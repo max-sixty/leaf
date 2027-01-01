@@ -72,7 +72,8 @@ they are in and the secondary controls named below.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target. On a phone, a thread opens at the end of the window
   its subject isn't in, and reaches no further than the subject
-  (`runtime/panel/thread-place.ts`).
+  (`runtime/panel/thread-place.ts`); tapping a passage in the middle band shifts it to the
+  top so the thread opens with comfortable room.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
   move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.

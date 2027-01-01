@@ -8,7 +8,14 @@ import { uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../shared/shadow-tree.js";
 import { hasArea, overlapsAcross, union } from "../lib/rect.js";
-import { BOX_EDGES, clippingAxes, contains, holds, intersect } from "../shared/rect.js";
+import {
+  BOX_EDGES,
+  clippingAxes,
+  contains,
+  holds,
+  intersect,
+  overlaps,
+} from "../shared/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
 import { unpaintedHeaders } from "./root-headers.js";
@@ -994,24 +1001,20 @@ export function readMarkRoom(boxes: Element[]) {
 // or on its edge where they would cover the box before or after it (`neighborWithin`), as
 // between rows. Words that start at the box's edge, with no padding or frame between,
 // would touch marks standing on it, so there (`words`) the marks keep their gap at the
-// sides, where no neighbor stands. The start side says it for both, since words line
-// up at the start and end anywhere.
-// A box whose stamp is in force (`--lf-flush-at`) reads where the stamp stands its
-// marks, so it keeps the stamp while a mark shows. A painter reads before it marks, so a
-// fresh mark reads the box as its kind and layout leave it, and a stamp left on a box no
-// longer marked decides nothing.
+// sides, where no neighbor stands. The start side says it for both, since words line up
+// at the start and end anywhere.
 function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
-  const style = getComputedStyle(box);
-  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
-  if (style.getPropertyValue("--lf-flush-at"))
-    return box.getAttribute(RUNTIME_PAINT_ATTRIBUTE.flush);
   const room = bandRoom(box);
   if (room <= 0 && !reaches) return null;
-  if (clipsMarks(box, room, clips)) return "inside";
+  const scale = scaleOf(box);
+  const marked = markedOf(box, room, scale);
+  if (clipsMarks(box, marked, scale, clips)) return "inside";
+  const style = getComputedStyle(box);
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
   // An inline box stands among its line's words, and a kind that stands marks on the
   // edge has no gap to give up.
-  if (style.display.startsWith("inline") || px("--lf-band-gap") <= 0) return null;
-  const neighbor = neighborWithin(box, room);
+  if (style.display.startsWith("inline") || px("--lf-kind-gap") <= 0) return null;
+  const neighbor = neighborWithin(box, marked);
   if (!neighbor) return null;
   const framed = px("border-inline-start-width") + px("border-top-left-radius") > 0;
   return neighbor === "above or below" &&
@@ -1021,49 +1024,58 @@ function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
     ? "words"
     : "edge";
 }
-// Where the box before or after `box` stands if it is within `room` of it. One laid over
+// Where a sibling of `box` stands that `marked`, the box its marks would take, covers
+// part of. Each way, the first such sibling answers, and the walk ends at one wholly past
+// `marked`, so in a grid it reads about a row, and passes what a filter hid. One laid over
 // the box, as a badge in its corner is, is no neighbor, though two that share a border
 // overlap by its width.
-function neighborWithin(box: Element, room: number) {
+function neighborWithin(box: Element, marked: Box) {
   const at = box.getBoundingClientRect();
-  const marked = markedOf(box, room);
   const border = 2;
-  const near = [box.previousElementSibling, box.nextElementSibling].flatMap(
-    (sibling) => {
-      const its = sibling?.getBoundingClientRect();
-      return its && hasArea(its) && hasArea(intersect(marked, its)) ? [its] : [];
-    },
-  );
-  if (
-    near.some((its) => its.right <= at.left + border || its.left >= at.right - border)
-  )
-    return "beside";
-  if (
-    near.some((its) => its.bottom <= at.top + border || its.top >= at.bottom - border)
-  )
-    return "above or below";
-  return null;
+  let found: "beside" | "above or below" | null = null;
+  for (const way of ["previousElementSibling", "nextElementSibling"] as const)
+    for (let sibling = box[way]; sibling; sibling = sibling[way]) {
+      const its = sibling.getBoundingClientRect();
+      if (!hasArea(its)) continue;
+      if (
+        way === "nextElementSibling"
+          ? its.top >= marked.bottom
+          : its.bottom <= marked.top
+      )
+        break;
+      if (!overlaps(marked, its)) continue;
+      if (its.right <= at.left + border || its.left >= at.right - border)
+        return "beside";
+      if (its.bottom <= at.top + border || its.top >= at.bottom - border) {
+        found = "above or below";
+        break;
+      }
+    }
+  return found;
 }
 // Whether the box clipping `box` would cut the marks Leaf draws outside it: on an axis
-// it clips, their room (`markedOf`) reaches past what it shows, which for a box that
-// scrolls is everything it scrolls through (`scrolledBox`), so a scroll never changes
-// the answer. Only the nearest clip on each axis counts: it holds the marks it leaves
-// whole inside its own box, and a clip further out cuts that box as it would the
+// it clips, the box they would take (`marked`) reaches past what it shows, which for a
+// box that scrolls is everything it scrolls through (`scrolledBox`), so a scroll never
+// changes the answer. Only the nearest clip on each axis counts: it holds the marks it
+// leaves whole inside its own box, and a clip further out cuts that box as it would the
 // marks. A box sticky on an axis doesn't stand where it would in what scrolls, so on
 // that axis it is read against what the clip shows, the scrollport it sticks in. Where
 // the clip would cut the marks, the box stands them inside its edge (`flushAt`), as a
-// table filling a scroll area does. A box's kind can't say
-// this, since it turns on what holds the box, and no CSS can: no selector asks whether
-// a box meets a clip's edge, and `overflow-clip-margin` lets a clip's contents paint
-// past it only for `overflow: clip`, never for a box that scrolls. The window is no
-// such clip: a box that a layout stands at the window's edge, as a full-height
-// workspace's body, says where its marks stand (layouts.css). Read half a pixel of the
-// box's own short, for the whole pixels of a scroll size.
+// table filling a scroll area does. A box's kind can't say this, since it turns on what
+// holds the box, and no CSS can: no selector asks whether a box meets a clip's edge,
+// and `overflow-clip-margin` lets a clip's contents paint past it only for `overflow:
+// clip`, never for a box that scrolls. The window is no such clip: a box that a layout
+// stands at the window's edge, as a full-height workspace's body, says where its marks
+// stand (layouts.css). Read half a pixel of the box's own short, for the whole pixels
+// of a scroll size.
 // A box whose kind stands its marks inside takes the stamp only to stop reaching over a
 // list marker, since the stamp stands them no further in.
-function clipsMarks(box: Element, room: number, clips: ClipCache) {
-  const scale = scaleOf(box);
-  const marked = markedOf(box, room, scale);
+function clipsMarks(
+  box: Element,
+  marked: Box,
+  scale: { x: number; y: number },
+  clips: ClipCache,
+) {
   const { cuts } = clipWalk(box, clips, false);
   return (["x", "y"] as const).some((axis) => {
     const cut = cuts.find(({ axes }) => axes[axis]);
@@ -1176,8 +1188,8 @@ export const markedBox = (target: Element): Box | null =>
 // focus ring's ends inside the room `markedBox` keeps, and the engine snaps an
 // outline's width and offset to device pixels (a 1.5px band draws 1px wide at one
 // device pixel per CSS pixel), so the edge is read from what the part draws: its
-// outline, the border image it takes in place of one (`--lf-band-edge`), or else the room,
-// as round a drawing's part, whose band follows its shapes.
+// outline, or what it draws in place of one (`--lf-band-edge`), and round a drawing's
+// part, whose band follows its shapes, the room.
 export const drawnMarkBox = (target: Element): Box | null =>
   union(
     shownParts(target).map((part) => {
@@ -1188,9 +1200,8 @@ export const drawnMarkBox = (target: Element): Box | null =>
           part,
           Math.max(0, px(style.outlineOffset) + px(style.outlineWidth)),
         );
-      if (style.borderImageSource !== "none")
-        return markedOf(part, px(style.getPropertyValue("--lf-band-edge")));
-      return markedOf(part);
+      if (isSVG(part)) return markedOf(part);
+      return markedOf(part, Math.max(0, px(style.getPropertyValue("--lf-band-edge"))));
     }),
   );
 // An item's bounds, held to what the page shows of them: the rect a box in the chrome's

@@ -652,27 +652,36 @@ test(
   async ({ page, serve }) => {
     const words = "Words that run to the far end of a row and on to its next line. ";
     const rows = (name: string) =>
-      `<ul class="${name}"><li>${words.repeat(3)}</li><li id="${name}">${words.repeat(3)}</li><li>${words.repeat(3)}</li></ul>`;
+      `<ul class="${name}"><li>${words.repeat(3)}</li><li id="${name}">${words.repeat(3)}</li><li hidden>Filtered out.</li>${`<li>${words.repeat(3)}</li>`.repeat(2)}</ul>`;
     await openSource(
       page,
       serve,
-      leafPage("Rows", ["padded", "flat", "bulleted"].map(rows).join("\n"), {
+      leafPage("Rows", ["padded", "flat", "bulleted", "paired"].map(rows).join("\n"), {
         head: `<style>
-  .padded, .flat { list-style: none; margin: 40px 20px; padding: 0; }
-  .padded li, .flat li { border-bottom: 1px solid; }
-  .padded li { padding: 10px; }
+  ul { margin: 40px 20px; }
+  ul:not(.bulleted) { list-style: none; padding: 0; }
+  li { margin: 0; }
+  li:not(.bulleted li) { border-bottom: 1px solid; }
+  .padded li, .paired li { padding: 10px; }
   .flat li { padding: 10px 0; }
+  .paired { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
 </style>`,
       }),
     );
     const region = await regionGap(page);
     // The band, and the pixel a box at a fraction of one rounds it to.
     const band = 3;
-    const strip = 12;
-    for (const [target, aside] of [
-      ["padded", 0],
-      ["flat", region],
-      ["bulleted", region],
+    const strip = 32;
+    const inset = await page.evaluate(() =>
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--lf-list-inset"),
+      ),
+    );
+    for (const [target, atStart, atEnd] of [
+      ["padded", 0, 0],
+      ["flat", region, region],
+      ["bulleted", inset, region],
+      ["paired", 0, 0],
     ] as const) {
       await test.step(`#${target}`, async () => {
         const row = page.locator(`#${target}`);
@@ -695,19 +704,23 @@ test(
         const after = await regionPixels(page, around);
         await page.keyboard.up("Alt");
         await expect(page.locator(AIMED)).toHaveCount(0);
-        // How far past the row's top, foot and end the aim draws.
-        const reach = { top: 0, foot: 0, end: 0 };
+        // How far past the row on each side the aim draws.
+        const reach = { top: 0, foot: 0, start: 0, end: 0 };
         after.forEach((pixel, at) => {
           if (cielabApart(pixel, before[at]!) < SEEN_APART) return;
           const row = Math.floor(at / around.width);
+          const column = at % around.width;
           reach.top = Math.max(reach.top, strip - row);
           reach.foot = Math.max(reach.foot, row - strip - height + 1);
-          reach.end = Math.max(reach.end, (at % around.width) - strip - width + 1);
+          reach.start = Math.max(reach.start, strip - column);
+          reach.end = Math.max(reach.end, column - strip - width + 1);
         });
         expect(reach.top).toBeLessThanOrEqual(band);
         expect(reach.foot).toBeLessThanOrEqual(band);
-        expect(reach.end).toBeGreaterThan(aside);
-        expect(reach.end).toBeLessThanOrEqual(aside + band);
+        expect(reach.start).toBeGreaterThan(atStart);
+        expect(reach.start).toBeLessThanOrEqual(atStart + band);
+        expect(reach.end).toBeGreaterThan(atEnd);
+        expect(reach.end).toBeLessThanOrEqual(atEnd + band);
       });
     }
   },

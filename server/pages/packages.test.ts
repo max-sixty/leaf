@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { FileLock } from "../platform/file-lock";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   cmdReference,
   LAYER_FILE,
@@ -116,6 +117,73 @@ describe("package check on TypeScript widgets", () => {
         { status: 1, found: [["stale-types", "registry.d.ts"]] },
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("holds a widget to the types copied from the packages it reads", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-with-" }),
+      );
+      const [ci, gate] = [pathService.join(tmp, "ci"), pathService.join(tmp, "gate")];
+      const publish = (field: string) => {
+        const schema = { type: "object", properties: { [field]: {} } };
+        const builds = { description: "The newest build.", schema };
+        return writeJsonFile(pathService.join(ci, "registry.json"), {
+          $data: { contracts: { builds } },
+        });
+      };
+      const read = (...contracts: ReadonlyArray<string>) =>
+        writeJsonFile(pathService.join(gate, "registry.json"), {
+          "lf-gate": {
+            ...starterElementDeclaration("lf-gate"),
+            inputs: Object.fromEntries(
+              contracts.map((contract) => [contract, { contract, source: contract }]),
+            ),
+          },
+        });
+      const found = Effect.map(cmdPackageCheck(gate), ({ findings }) =>
+        findings.flatMap(({ code, severity, values }) =>
+          severity === "error" ? [values?.["rule"] ?? code] : [],
+        ),
+      );
+      yield* publish("state");
+      yield* cmdPackageInit(gate, ["lf-gate"]);
+      yield* read("builds", "metrics");
+      yield* fs.writeFileString(
+        pathService.join(gate, "widgets/words.ts"),
+        'import type { DataBuilds, DataMetrics } from "../registry.js";\n' +
+          "export const words = (b: DataBuilds, m: DataMetrics) => [b.state, m.at];\n",
+      );
+      assert.deepStrictEqual(yield* found, ["TS2305", "TS2305"]);
+
+      const ciPath = pathService.relative(process.cwd(), ci);
+      yield* cmdPackageTypes(gate, [ciPath, "monitoring"]);
+      assert.deepStrictEqual(yield* found, []);
+
+      // The copies outlast the package they came from.
+      yield* fs.rename(ci, `${ci}-away`);
+      assert.isFalse((yield* cmdPackageTypes(gate)).changed);
+      assert.deepStrictEqual(yield* found, []);
+
+      // Naming one package again renews its copies alone.
+      yield* fs.rename(`${ci}-away`, ci);
+      yield* publish("status");
+      yield* cmdPackageTypes(gate, [ciPath]);
+      assert.deepStrictEqual(yield* found, ["TS2339"]);
+
+      // A contract that no widget uses any more leaves with its input.
+      yield* read("builds");
+      assert.deepStrictEqual(yield* found, ["stale-types"]);
+      yield* cmdPackageTypes(gate);
+      assert.deepStrictEqual(yield* found, ["TS2305", "TS2339"]);
+      yield* cmdPackageInit(gate, ["lf-more"]);
+      assert.deepStrictEqual(yield* found, ["TS2305", "TS2339"]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+    ),
   );
 
   it.live("leaves a package's JavaScript unchecked", () =>

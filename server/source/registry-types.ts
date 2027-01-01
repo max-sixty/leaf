@@ -248,27 +248,43 @@ const dataContractsOf = (
 };
 
 /** A package's `registry.d.ts`: a type for each data contract it declares or its widgets
- *  read or publish, and each widget's verbs under its tag's name. */
+ *  read or publish, and each widget's verbs under its tag's name. A contract that neither
+ *  the package nor `layer` declares takes its type from `supplied`, the declarations of
+ *  the packages `leaf package types --with` names, and otherwise keeps the copy in
+ *  `existing`, the file as it stands. */
 export function generatePackageTypes(
   registry: RegistryObject,
   layer?: RegistryObject,
+  supplied?: RegistryObject,
+  existing = "",
 ): string {
   const contracts = dataContractsOf(registry);
   const shared = dataContractsOf(layer);
+  const external = dataContractsOf(supplied);
+  // One line for each contract, which its comment names, so that it can be kept whole.
+  const copies = new Map<string, string>();
   for (const tag of Object.keys(registry)) {
     const declaration = elementDeclaration(registry, tag);
     for (const { contract } of [
       ...Object.values(declaration?.inputs ?? {}),
       ...Object.values(declaration?.outputs ?? {}),
     ]) {
-      if (contract !== undefined && shared[contract]) {
-        contracts[contract] ??= shared[contract];
+      if (contract === undefined || contracts[contract]) continue;
+      if (shared[contract]) {
+        contracts[contract] = shared[contract];
+        continue;
       }
+      const mark = ` // ${contract}, copied by --with`;
+      const copy = external[contract]
+        ? dataContractDeclarations({ [contract]: external[contract] }).join(" ") + mark
+        : existing.split("\n").find((line) => line.endsWith(mark));
+      if (copy !== undefined) copies.set(contract, copy);
     }
   }
   return `${[
     "/* Generated from registry.json by `leaf package types` — do not edit by hand. */",
     ...dataContractDeclarations(contracts),
+    ...copies.values(),
     ...widgetVerbEntries(registry).map(
       ([tag, verbs]) => `export type ${pascalCase(tag)} = ${verbs};`,
     ),

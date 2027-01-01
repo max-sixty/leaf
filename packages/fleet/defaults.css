@@ -1363,15 +1363,15 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: Leaf's standard widget comment box. It stands beside the New
-   * button, or across the window under the button where less than its least width is left
-   * beside it. The pictures pasted into it hang below, as a comment on a page hangs them.
+  /* The New session dialog: Leaf's standard widget comment box. It stands beside the
+   * sidebar on the New button's line, or across the window under the button where less than
+   * its least width is left there. The pictures pasted into it hang below, as a comment on a page hangs them.
    * The sidebar can be put away when Resume writing opens the box, which then stands under
    * the ribbon. The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
     position-anchor: --lf-fleet-tools;
-    top: calc(anchor(center, 5rem) - var(--lf-floating-row) / 2);
+    top: max(var(--lf-sp-1), calc(anchor(center, 5rem) - var(--lf-floating-row) / 2));
     left: anchor(right, 0px);
     right: 12px;
     bottom: auto;

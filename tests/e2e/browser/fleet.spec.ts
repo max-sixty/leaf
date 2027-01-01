@@ -278,73 +278,75 @@ test.describe("the sidebar's line of controls", () => {
     await expect(rows).toHaveCount(12);
   });
 
-  test("the ⋯ holds the groupings, and a choice closes its box", async ({
-    page,
-    serve,
-  }) => {
-    const { served, options, choices, choice } = await openSidebar(page, serve);
-    await expect(choices).toHaveCount(0);
-    await options.click();
-    await expect(choices).toHaveText(["Attention", "Repo"]);
-    await choice("Repo").click();
-    await expect(choices).toHaveCount(0);
-    await expect(options).toBeFocused();
+  test(
+    "the ⋯ holds the groupings, and a choice closes its box",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const { served, options, choices, choice } = await openSidebar(page, serve);
+      await expect(choices).toHaveCount(0);
+      await options.click();
+      await expect(choices).toHaveText(["Attention", "Repo"]);
+      await choice("Repo").click();
+      await expect(choices).toHaveCount(0);
+      await expect(options).toBeFocused();
 
-    // Goal comes with goals to group by, and the last choice stands across a reload.
-    const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
-    const order = JSON.stringify({ goals, order: [] });
-    await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
-    await page.reload();
-    await waitUntilReady(page);
-    await tabOnto(options);
-    await page.keyboard.press("Enter");
-    await expect(choice("Repo")).toBeFocused();
-    await expect(choices).toHaveText(["Attention", "Goal", "Repo"]);
-    await page.keyboard.press("ArrowLeft");
-    await expect(choice("Goal")).toBeChecked();
-    await page.keyboard.press("Enter");
-    await expect(choices).toHaveCount(0);
-    await expect(options).toBeFocused();
+      // Goal comes with goals to group by, and the last choice stands across a reload.
+      const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
+      const order = JSON.stringify({ goals, order: [] });
+      await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
+      await page.reload();
+      await waitUntilReady(page);
+      await tabOnto(options);
+      await page.keyboard.press("Enter");
+      await expect(choice("Repo")).toBeFocused();
+      await expect(choices).toHaveText(["Attention", "Goal", "Repo"]);
+      await page.keyboard.press("ArrowLeft");
+      await expect(choice("Goal")).toBeChecked();
+      await page.keyboard.press("Enter");
+      await expect(choices).toHaveCount(0);
+      await expect(options).toBeFocused();
 
-    // Escape closes the box alone.
-    await page.keyboard.press("Enter");
-    await expect(choice("Goal")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(choices).toHaveCount(0);
-    await expect(options).toBeFocused();
-  });
+      // Escape closes the box alone.
+      await page.keyboard.press("Enter");
+      await expect(choice("Goal")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(choices).toHaveCount(0);
+      await expect(options).toBeFocused();
+    },
+  );
 
   test.describe("under a finger", () => {
     test.use({ viewport: { width: 320, height: 659 }, hasTouch: true });
 
-    test("every control stands in the drawer's line and answers a tap", async ({
-      page,
-      serve,
-    }) => {
-      const { head, count, rows, find, field, options, choices, choice } =
-        await openSidebar(page, serve);
-      await page.locator("lf-fleet .lf-fleet-ribbon-trigger").tap();
-      await expect(count).toBeInViewport({ ratio: 1 });
-      await expectOneLine(head);
+    test(
+      "every control stands in the drawer's line and answers a tap",
+      { tag: "@webkit" },
+      async ({ page, serve }) => {
+        const { head, count, rows, find, field, options, choices, choice } =
+          await openSidebar(page, serve);
+        await page.locator("lf-fleet .lf-fleet-ribbon-trigger").tap();
+        await expect(count).toBeInViewport({ ratio: 1 });
+        await expectOneLine(head);
 
-      await options.tap();
-      for (const box of await boxes(choices)) {
-        expect(box.left).toBeGreaterThanOrEqual(0);
-        expect(box.right).toBeLessThanOrEqual(320);
-      }
-      await choice("Repo").tap();
-      await expect(choices).toHaveCount(0);
+        await options.tap();
+        for (const box of await boxes(choices)) {
+          expect(box.left).toBeGreaterThanOrEqual(0);
+          expect(box.right).toBeLessThanOrEqual(320);
+        }
+        await choice("Repo").tap();
+        await expect(choices).toHaveCount(0);
 
-      await find.tap();
-      await expect(field).toBeFocused();
-      await expectOneLine(head);
-      await page.keyboard.type("box 12");
-      await expect(rows).toHaveCount(1);
-      await find.tap();
-      await expect(rows).toHaveCount(12);
-      await head.getByRole("button", { name: "New session" }).tap();
-      await expect(page.getByRole("dialog", { name: "New session" })).toBeVisible();
-    });
+        await find.tap();
+        await expect(field).toBeFocused();
+        await expectOneLine(head);
+        await page.keyboard.type("box 12");
+        await expect(rows).toHaveCount(1);
+        await find.tap();
+        await expect(rows).toHaveCount(12);
+        await head.getByRole("button", { name: "New session" }).tap();
+        await expect(page.getByRole("dialog", { name: "New session" })).toBeVisible();
+      },
+    );
   });
 });
 
@@ -468,6 +470,7 @@ test("new session keeps its words and picture until sent and records one launch"
   const opened = (await dialog.boundingBox())!;
   const [rail] = await boxes(page.locator("lf-fleet .lf-fleet-rail"));
   expect(opened.x).toBeGreaterThan(rail!.right);
+  expect(opened.y).toBeGreaterThan(0);
   expect(opened.x - rail!.right).toBeLessThan(button.width);
   expect(opened.y).toBeLessThan(button.y + button.height / 2);
   expect(opened.y + opened.height).toBeGreaterThan(button.y + button.height / 2);
@@ -1764,7 +1767,7 @@ test.describe("the summary", () => {
     await expect(view).toHaveCount(0);
     await report(4);
     await report(5);
-    const summary = page.getByRole("button", { name: /^Summary/ });
+    const summary = page.locator("lf-fleet .lf-fleet-summary-row");
     await expect(summary.getByLabel("1 thread for you")).toBeVisible();
     await summary.click();
     await expect(said("Day 5.")).toHaveCount(1);
@@ -1907,7 +1910,7 @@ test.describe("the summary", () => {
       const stood = await said("Day 2.").boundingBox();
       await appendAgentReply(served, "asked-0", "Day 8 brought snow.");
       await expect(
-        page.getByRole("button", { name: /^Summary/ }).getByLabel("1 thread for you"),
+        page.locator("lf-fleet .lf-fleet-summary-row").getByLabel("1 thread for you"),
       ).toBeVisible();
       expect(await said("Day 2.").boundingBox()).toEqual(stood);
     });
@@ -1924,7 +1927,7 @@ test.describe("the summary", () => {
       const stood = await boxes(rows);
 
       // It holds the rows for someone in the sidebar too, and as they cross to the chat.
-      await page.getByRole("button", { name: /^Summary/ }).hover();
+      await page.locator("lf-fleet .lf-fleet-summary-row").hover();
       await appendAgentReply(served, "asked-1", "The wide one fits. ".repeat(12));
       await expect(row("The wide one fits.")).toHaveText(/^which bracket fits\?/);
       await list.hover();

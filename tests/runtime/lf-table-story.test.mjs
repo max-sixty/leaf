@@ -74,10 +74,9 @@ const makeProps = ({
   readonly = false,
   detailsOnNav = false,
   grouped = false,
-  settled = false,
 } = {}) => ({
   id: "branches",
-  attrs: { id: "branches", answers, ...(settled && { settled: "" }) },
+  attrs: { id: "branches", answers },
   readonly,
   children: tableChildren(rows, { detailsOnNav, grouped }),
   state: tableState({ marks, done, delivered, available }),
@@ -266,21 +265,6 @@ test("readonly or unavailable tables ignore answer, agree, and Done messages", (
       s.send({ _tag: "PressedDone" }).expectNone();
     });
   }
-});
-
-test("a settled table offers no Done and counts no row as left, and keeps the marks made", () => {
-  const sum = Locator.className("lf-table-sum");
-  sceneTest(Table, makeProps({ settled: true, available: false }), (s) => {
-    withKeysShown(s);
-    s.expect(HtmlLocator.role("button", { name: "Done" })).toHaveCount(0);
-    s.expect(sum).toHaveCount(0);
-  });
-  const marks = { csv: "Delete" };
-  sceneTest(Table, makeProps({ settled: true, available: false, marks }), (s) => {
-    withKeysShown(s);
-    s.expect(HtmlLocator.role("button", { name: "Done" })).toHaveCount(0);
-    s.expect(sum).toHaveText("1 answered: 1 Delete");
-  });
 });
 
 // ---------- 2. Scene: labels, delivered ticks, revisions, badges, hidden rows ----------

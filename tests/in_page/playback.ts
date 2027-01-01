@@ -25,7 +25,6 @@ export async function openPlayback() {
   dialog.append(box);
   const taken = recorder.take()!;
   document.querySelector(".lf-chrome")!.append(dialog);
-  dialog.showModal();
   const scope = Scope.makeUnsafe();
   await Effect.runPromise(
     mountRoot(PlaybackView, { recording: taken }, box, { key: "playback" }).pipe(
@@ -33,6 +32,7 @@ export async function openPlayback() {
       Effect.provideService(Scope.Scope, scope),
     ) as Effect.Effect<unknown>,
   );
+  dialog.showModal();
   dialog.addEventListener("close", () => {
     Effect.runFork(Scope.close(scope, Exit.void));
     dialog.remove();

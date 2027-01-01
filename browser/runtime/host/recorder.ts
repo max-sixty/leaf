@@ -16,10 +16,12 @@
 
    rrweb doesn't see some of what Leaf draws, so this tells it: a closed shadow root and
    the custom states its styles read (`closedStage`), and which popovers are open. The
-   last two go in as attributes the playback reads (`STATES`, `POPOVER_OPEN`). The
-   playback itself it leaves out (`NOT_RECORDED`). A
-   stylesheet goes by its address, as its text would take most of the recording, and
-   the download puts the text in (panel/playback-file.ts). */
+   last two go in as attributes the playback reads (`STATES`, `POPOVER_OPEN`). What a
+   canvas, a frame of another origin or a CSS highlight draws is missing from a recording.
+
+   It leaves out the playback itself (`NOT_RECORDED`). A stylesheet goes by its address,
+   as its text would take most of the recording, and the playback puts the text in
+   (panel/playback-file.ts). */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import type { eventWithTime } from "/vendor/rrweb-record.esm.js";
 import { closedStage, hearStates } from "../base/closed-stages.js";
@@ -33,6 +35,7 @@ import {
   type Recording,
   STATES,
 } from "../shared/recording.js";
+import type { Noted } from "../shared/recording-marks.js";
 import { nativeLayerKind } from "../shared/shadow-tree.js";
 import { DocumentConfig, SHARE_ROOT, runtimeAtoms } from "../state/context.js";
 import { InteractionLog } from "../transport/interaction-log.js";
@@ -51,7 +54,7 @@ export const recorderAtom = recorder.atom;
 // The page's address and About's link hold the key to every page on the user's machine,
 // and a recording is made to be passed on.
 const key = SHARE_ROOT && new URL(SHARE_ROOT).searchParams.get("t");
-const withoutKey = (json: string) => (key ? json.replaceAll(key, "") : json);
+const withoutKey = (words: string) => (key ? words.replaceAll(key, "") : words);
 
 const MODIFIERS = new Set(["Alt", "Control", "Meta", "Shift"]);
 // A key as the strip says it: a secret's as a dot, and a letter's Shift by its capital.
@@ -90,13 +93,16 @@ export const recorderLayer = Layer.effectDiscard(
         );
         const { EventType, IncrementalSource, record, readClosedRoots } = rrweb;
         const kept = new RecordingWindow(WINDOW_MS);
-        let did: Mark[] = [];
-        const note = (row: Mark["row"], label: string) => {
+        let did: Noted[] = [];
+        const note = (row: Mark["row"], label: string, typed = false) => {
           const at = Date.now();
           did = did.filter((mark) => mark.at >= at - WINDOW_MS);
-          did.push({ row, at, until: at, label });
+          did.push({ row, at, until: at, label, typed });
         };
 
+        // What the picture doesn't say of the page is told at the picture's own time, so the
+        // recording's first frame has it.
+        let pictured: number | null = null;
         const tell = (node: Node, name: string, value: string | null) => {
           const id = record.mirror.getId(node);
           if (id < 0) return false;
@@ -109,7 +115,7 @@ export const recorderLayer = Layer.effectDiscard(
               adds: [],
               attributes: [{ id, attributes: { [name]: value } }],
             },
-            timestamp: Date.now(),
+            timestamp: pictured ?? Date.now(),
           } satisfies eventWithTime);
           return true;
         };
@@ -140,6 +146,7 @@ export const recorderLayer = Layer.effectDiscard(
         const stop = record({
           emit: (event) => {
             kept.add(event);
+            if (event.type === EventType.FullSnapshot) pictured = event.timestamp;
             if (changed.size && event.type === EventType.IncrementalSnapshot)
               sayStates();
           },
@@ -168,16 +175,18 @@ export const recorderLayer = Layer.effectDiscard(
         sayStates();
         for (const node of document.querySelectorAll("[popover]"))
           if (nativeLayerKind(node)) tellPopover(node);
+        pictured = null;
         document.addEventListener("toggle", ({ target }) => tellPopover(target), {
           capture: true,
           signal,
         });
 
         const unhear = log.hear((entry) => {
-          const { type, key, modifiers, words, refused, message } = entry;
+          const { type, key, modifiers, textBox, words, refused, message } = entry;
           if (type === "keydown") {
             // A modifier held alone says nothing until the key it goes with.
-            if (!MODIFIERS.has(String(key))) note("keys", chord(key, modifiers));
+            if (!MODIFIERS.has(String(key)))
+              note("keys", chord(key, modifiers), textBox === true);
           } else if (type === "event_answered" && typeof words === "string")
             note("leaf", refused ? `Not saved: ${words}` : words);
           else if (type === "error") note("leaf", `Error: ${String(message)}`);
@@ -201,7 +210,10 @@ export const recorderLayer = Layer.effectDiscard(
             return {
               events: withoutKey(JSON.stringify(events)),
               length: now - from,
-              marks: recordingMarks(events, did, from),
+              marks: recordingMarks(events, did, from).map((mark) => ({
+                ...mark,
+                label: withoutKey(mark.label),
+              })),
             };
           },
         });

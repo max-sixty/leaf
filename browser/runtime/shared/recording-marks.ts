@@ -11,18 +11,21 @@ import type { Mark } from "./recording.js";
 // Moves, scrolls or letters this close together are one stretch.
 const GAP_MS = 700;
 
-// What a mark runs on with: a move with moves, a scroll with scrolls and a letter with
-// letters. A press, a named key and an act of Leaf's each stand alone.
-const runOf = ({ row, label }: Mark) =>
-  !label || (row === "keys" && label.length === 1) ? row : null;
+/** A mark as the recorder notes it, `typed` where its key went into a field. */
+export type Noted = Mark & { readonly typed?: boolean };
+
+// What a mark runs on with: a move with moves, a scroll with scrolls and a typed letter
+// with letters. A press, a command's key and an act of Leaf's each stand alone.
+const runOf = ({ row, label, typed }: Noted) =>
+  !label || (typed && label.length === 1) ? row : null;
 
 /** The marks of `events` and of `did`, whose times are the clock's, from `from` on. */
 export function recordingMarks(
   events: readonly eventWithTime[],
-  did: readonly Mark[],
+  did: readonly Noted[],
   from: number,
 ): Mark[] {
-  const drawn = events.flatMap((event): Mark[] => {
+  const drawn = events.flatMap((event): Noted[] => {
     if (event.type !== EventType.IncrementalSnapshot) return [];
     const { data, timestamp: until } = event;
     switch (data.source) {
@@ -52,7 +55,8 @@ export function recordingMarks(
   for (const mark of [...drawn, ...did].toSorted((a, b) => a.at - b.at)) {
     // What stands at the very start is how the window found the page.
     if (mark.at < from || (mark.until === from && !mark.label)) continue;
-    const placed = { ...mark, at: mark.at - from, until: mark.until - from };
+    const { row, label } = mark;
+    const placed = { row, label, at: mark.at - from, until: mark.until - from };
     const run = runOf(mark);
     const index = (run && runs.get(run)) ?? -1;
     const before = marks[index];

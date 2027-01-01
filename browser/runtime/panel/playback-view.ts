@@ -148,9 +148,11 @@ const keysOf = (playing: boolean): KeyScope => ({
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1);
 
+// A mark's words stop where the row's next mark starts.
 const markView = (
   h: H,
   { at, until, label, row }: Mark,
+  next: number,
   length: number,
   index: number,
 ) =>
@@ -161,6 +163,7 @@ const markView = (
     .style({
       "--at": String(at / length),
       "--for": String((until - at) / length),
+      "--room": String((next - at) / length),
     })
     .children(row === "pointer" ? "" : label);
 
@@ -271,9 +274,11 @@ export const PlaybackView = Html.component({
                 h.div
                   .class("lf-playback-lane")
                   .children(
-                    marks.flatMap((mark, index) =>
-                      mark.row === row ? [markView(h, mark, length, index)] : [],
-                    ),
+                    marks
+                      .filter((mark) => mark.row === row)
+                      .map((mark, index, all) =>
+                        markView(h, mark, all[index + 1]?.at ?? length, length, index),
+                      ),
                   ),
               ),
           ),

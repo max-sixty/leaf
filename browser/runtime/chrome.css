@@ -1100,6 +1100,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       translate: -50% -50%;
     }
     &:not(:empty) {
+      box-sizing: border-box;
+      max-width: max(3px, var(--room) * 100%);
+      overflow: hidden;
+      text-overflow: ellipsis;
       padding-inline: 4px;
       border-inline-start: 2px solid var(--lf-ok);
       background: var(--lf-surface);

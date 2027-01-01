@@ -266,7 +266,7 @@ lf-playground[controls] {
     /* What a setting's name takes over its control, a line of the small font and the 3px
      * under it, and the height of a control: of the track options stand on, a field, a
      * button or a box. */
-    --lf-playground-name: calc(var(--lf-ui-lh) * var(--lf-text-xs) + 3px);
+    --lf-playground-name: calc(1.45 * var(--lf-text-xs) + 3px);
     --lf-playground-control: max(var(--lf-control-height) + 6px, var(--lf-target-min));
     display: flex;
     flex-wrap: wrap;
@@ -617,9 +617,11 @@ lf-playground[controls="rail"] {
     margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
     padding: 0;
 
-    /* A finger's reach stops short of the name, where a tap picks the option. */
+    /* A finger's reach stops short of the name, where a tap picks the option, and ends with
+     * its own option, short of the next. */
     &::after {
-      inset-inline-start: 0;
+      inset-inline: 0
+        max(-1 * var(--lf-playground-info-pad) / 2, (100% - var(--lf-target-min)) / 2);
     }
   }
   /* The buttons. */

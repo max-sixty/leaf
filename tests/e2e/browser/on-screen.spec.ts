@@ -139,14 +139,20 @@ test("words a script draws later are recorded once they show", async ({
   page,
   serve,
 }) => {
-  const served = await serve(leafPage("Ferry", '<div id="board"></div>'));
+  const served = await serve(
+    leafPage("Ferry", '<div id="board"></div><p id="notice"></p>'),
+  );
   await page.clock.install();
   await openPage(page, served.baseUrl);
-  await page.evaluate((words) => {
-    const line = document.createElement("p");
-    line.textContent = words;
-    document.getElementById("board")!.append(line);
-  }, MIDDLE);
+  await page.evaluate(
+    ([drawn, filled]) => {
+      const line = document.createElement("p");
+      line.textContent = drawn!;
+      document.getElementById("board")!.append(line);
+      document.getElementById("notice")!.textContent = filled!;
+    },
+    [MIDDLE, FOOT],
+  );
   await rendered(page);
   await page.clock.runFor(3000);
   await rendered(page);
@@ -158,6 +164,37 @@ test("words a script draws later are recorded once they show", async ({
       .flatMap((row) => row["passages"] as { words: string }[])
       .map(({ words }) => words);
   await expect.poll(shown).toContain(named(MIDDLE));
+  expect(shown()).toContain(named(FOOT));
+});
+
+test("words that change where they stand are each recorded", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Ferry", `<ul><li><p>${TOP}</p></li></ul>`));
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  const say = async (words: string, ms: number) => {
+    await page.evaluate((next) => {
+      (document.querySelector("li p")!.firstChild as Text).data = next;
+    }, words);
+    await rendered(page);
+    await page.clock.runFor(ms);
+  };
+  await rendered(page);
+  await page.clock.runFor(3000);
+  // A line still being typed out is on screen for less than a glance.
+  await say("The cross", 50);
+  await say(MIDDLE, 3000);
+  await say(FOOT, 3000);
+  await page.goto("about:blank");
+  const stretches = () =>
+    readObservations(served.pageDir).filter(({ type }) => type === "on_screen");
+  await expect.poll(stretches).not.toEqual([]);
+  const shown = stretches().flatMap((row) => row["passages"] as { words: string }[]);
+  const words = shown.map((passage) => passage.words);
+  expect(words).toEqual(expect.arrayContaining([TOP, MIDDLE, FOOT].map(named)));
+  expect(words).not.toContain(named("The cross"));
 });
 
 test("a long table read to its end is recorded whole", async ({ page, serve }) => {

@@ -14,7 +14,8 @@
 
    A passage is a text block of the author's, named by the digest of its words, so one
    that a later revision moves or keeps is still one the user has had on screen, and one
-   it rewrites isn't. On screen means at least half of it, or any of one taller than the
+   it rewrites isn't. Words that change where they stand, as a status line's do, are each
+   a passage too. On screen means at least half of it, or any of one taller than the
    window.
 
    Only a person's browser records any (transport/user-attention.js), and never a
@@ -26,11 +27,12 @@ import { inChrome } from "../base/ui-marks.js";
 import { nativeLayers, watchLayerChanges } from "../dom/layer-stack.js";
 import { queryAllUnder } from "../dom/shadow.js";
 import { onUserInput, onWindowLeft } from "../dom/user-inputs.js";
+import { upFrom } from "../lib/composed-tree.js";
 import { valueDigest } from "../lib/digest.js";
 import { registered } from "../lib/effect-helpers.js";
 import { PageWalk, pageQueryAll, pageWords, says } from "../readings/passages.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { isElement } from "../shared/shadow-tree.js";
+import { closestAcross, isElement } from "../shared/shadow-tree.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { pageSourceDrawn } from "../state/page-source.js";
@@ -45,6 +47,7 @@ const GLANCE_MS = 250;
 // for one record (transport/interaction-log.ts).
 const MOST_PASSED = 200;
 
+type Passage = { readonly words: string; readonly ms: number };
 type Stretch = {
   readonly began: number;
   readonly focused: boolean;
@@ -52,6 +55,8 @@ type Stretch = {
   /** When each block now on screen came, and how long each was there before. */
   readonly since: Map<Element, number>;
   readonly spent: Map<Element, number>;
+  /** What was on screen in words its block has since changed. */
+  readonly rewritten: Passage[];
   lastInput: number | null;
 };
 
@@ -61,9 +66,9 @@ const recording = Effect.gen(function* () {
   const log = yield* InteractionLog;
   const walk = yield* PageWalk;
   const inSight = new Set<Element>();
-  // What each block that has been on screen says in this revision, read as it first comes,
-  // since the next revision can rewrite it where it stands. The digest waits for the
-  // stretch's end, as it costs several times the reading.
+  // What each block that has been on screen says, read as it first comes and as it
+  // changes. The digest waits for the stretch's end, as it costs several times the
+  // reading.
   const words = new Map<Element, string>();
   let stretch: Stretch | null = null;
   // A dialog of the author's shows the page's own words.
@@ -79,6 +84,21 @@ const recording = Effect.gen(function* () {
     spent.set(block, (spent.get(block) ?? 0) + now - (since.get(block) ?? now));
     since.delete(block);
   };
+  const reread = (block: Element, now: number) => {
+    const was = words.get(block);
+    if (was === undefined || was === says(block)) return;
+    words.delete(block);
+    if (!stretch) return;
+    const here = stretch.since.has(block);
+    if (here) go(stretch, block, now);
+    const ms = stretch.spent.get(block) ?? 0;
+    stretch.spent.delete(block);
+    if (ms >= GLANCE_MS) stretch.rewritten.push({ words: was, ms });
+    if (here) come(stretch, block, now);
+  };
+  const turnIfFull = () => {
+    if (stretch && stretch.spent.size + stretch.rewritten.length >= MOST_PASSED) turn();
+  };
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -92,7 +112,7 @@ const recording = Effect.gen(function* () {
         else inSight.delete(target);
         if (stretch) (seen ? come : go)(stretch, target, now);
       }
-      if (stretch && stretch.spent.size >= MOST_PASSED) turn();
+      turnIfFull();
     },
     { threshold: [0, 0.5] },
   );
@@ -107,18 +127,21 @@ const recording = Effect.gen(function* () {
     stretch = null;
     const now = performance.now();
     for (const block of inSight) go(ended, block, now);
-    const { began, focused, revision, spent, lastInput } = ended;
+    const { began, focused, revision, spent, rewritten, lastInput } = ended;
     if (now - began < GLANCE_MS) return;
     log.record("on_screen", {
       ms: Math.round(now - began),
       last_input_ms: lastInput === null ? null : Math.round(lastInput - began),
       focused,
       revision,
-      passages: [...spent]
-        .filter(([, ms]) => ms >= GLANCE_MS)
-        .map(([block, ms]) => ({
-          words: valueDigest(words.get(block)!),
-          ms: Math.round(ms),
+      passages: [
+        ...rewritten,
+        ...[...spent].map(([block, ms]) => ({ words: words.get(block)!, ms })),
+      ]
+        .filter(({ ms }) => ms >= GLANCE_MS)
+        .map((passage) => ({
+          words: valueDigest(passage.words),
+          ms: Math.round(passage.ms),
         })),
     });
     // A widget that redraws its own leaves the old ones behind.
@@ -134,6 +157,7 @@ const recording = Effect.gen(function* () {
       revision: registry.get(runtimeAtoms.revision),
       since: new Map(),
       spent: new Map(),
+      rewritten: [],
       lastInput: null,
     };
     for (const block of inSight) come(stretch, block, now);
@@ -179,17 +203,24 @@ const recording = Effect.gen(function* () {
       if (stretch) stretch.lastInput = performance.now();
     }),
   );
-  // Words drawn since, as a widget draws its own.
+  // Words drawn since, as a widget draws its own, and the blocks they came into.
   yield* walk.changes.pipe(
     Stream.runForEach(({ drawn }) =>
       Effect.sync(() => {
-        for (const node of drawn)
-          if (isElement(node))
-            observe(
-              [node, ...queryAllUnder(node, TEXT_BLOCK)].filter((each) =>
-                each.matches(TEXT_BLOCK),
-              ),
-            );
+        const into = new Set<Element>();
+        for (const node of drawn) {
+          if (isElement(node)) observe(queryAllUnder(node, TEXT_BLOCK));
+          for (
+            let block = closestAcross(node, TEXT_BLOCK);
+            block && !into.has(block);
+            block = closestAcross(upFrom(block), TEXT_BLOCK)
+          )
+            into.add(block);
+        }
+        observe([...into]);
+        const now = performance.now();
+        for (const block of into) reread(block, now);
+        turnIfFull();
       }),
     ),
     Effect.forkScoped({ startImmediately: true }),

@@ -27,18 +27,6 @@ const markIn = (set: Element) => {
   return (part && chosen?.querySelector(part)) || chosen;
 };
 
-// The marks in flight, each with the animation that carries it.
-const traveling = new Map<Element, Animation>();
-
-// Gives a choice its own ground back, whether its mark has arrived or moves on.
-function rest(mark: Element) {
-  const moving = traveling.get(mark);
-  if (!moving) return;
-  traveling.delete(mark);
-  moving.cancel();
-  mark.removeAttribute("data-lf-mark-travels");
-}
-
 // A box's padding box, which the insets of a box drawn in it are from.
 function paddingBox(el: Element) {
   const { top, right, bottom, left } = el.getBoundingClientRect();
@@ -51,57 +39,69 @@ function paddingBox(el: Element) {
   };
 }
 
-// Where the mark is drawn now, which for one still traveling is not yet on its choice.
-function drawnAt(mark: Element) {
-  if (!traveling.has(mark)) return mark.getBoundingClientRect();
-  const drawn = getComputedStyle(mark, "::before");
-  const { left, top } = paddingBox(mark);
-  return new DOMRect(
-    left + parseFloat(drawn.left),
-    top + parseFloat(drawn.top),
-    parseFloat(drawn.width),
-    parseFloat(drawn.height),
-  );
-}
-
-function travel(from: DOMRect, to: Element) {
-  const ms = motionTime("--lf-motion-mark", to);
-  if (!motionPlays() || !(ms > 0)) return;
-  // A key can have moved the choice off this one while its mark was still on its way.
-  rest(to);
-  const { top, right, bottom, left } = paddingBox(to);
-  const { backgroundColor, borderColor, borderStyle, borderWidth } =
-    getComputedStyle(to);
-  const at = (drawn: DOMRect) => ({
-    inset: [
-      drawn.top - top,
-      right - drawn.right,
-      bottom - drawn.bottom,
-      drawn.left - left,
-    ]
-      .map((edge) => `${edge}px`)
-      .join(" "),
-    backgroundColor,
-    borderColor,
-    borderStyle,
-    borderWidth,
-  });
-  const keyframes = [at(from), at(to.getBoundingClientRect())];
-  // First, since Chrome draws no animation begun on a box that isn't there yet.
-  to.setAttribute("data-lf-mark-travels", "");
-  const moving = motion(to, keyframes, ms, { pseudoElement: "::before" });
-  if (!moving) return;
-  traveling.set(to, moving);
-  const arrived = () => {
-    if (traveling.get(to) === moving) rest(to);
-  };
-  moving.finished.then(arrived, arrived);
-}
-
 /** Hears the clicks that move a set's mark for as long as the root stands. */
 export const chosenMarkLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
+    // The marks in flight, each with the animation that carries it.
+    const traveling = new Map<Element, Animation>();
+
+    // Gives a choice its own ground back, whether its mark has arrived or moves on.
+    function rest(mark: Element) {
+      const moving = traveling.get(mark);
+      if (!moving) return;
+      traveling.delete(mark);
+      moving.cancel();
+      mark.removeAttribute("data-lf-mark-travels");
+    }
+
+    // Where the mark is drawn now, which for one still traveling is not yet on its choice.
+    function drawnAt(mark: Element) {
+      if (!traveling.has(mark)) return mark.getBoundingClientRect();
+      const drawn = getComputedStyle(mark, "::before");
+      const { left, top } = paddingBox(mark);
+      return new DOMRect(
+        left + parseFloat(drawn.left),
+        top + parseFloat(drawn.top),
+        parseFloat(drawn.width),
+        parseFloat(drawn.height),
+      );
+    }
+
+    function travel(from: DOMRect, to: Element) {
+      const ms = motionTime("--lf-motion-mark", to);
+      if (!motionPlays() || !(ms > 0)) return;
+      // A key can have moved the choice off this one while its mark was still on its way.
+      rest(to);
+      const { top, right, bottom, left } = paddingBox(to);
+      const { backgroundColor, borderColor, borderStyle, borderWidth } =
+        getComputedStyle(to);
+      const at = (drawn: DOMRect) => ({
+        inset: [
+          drawn.top - top,
+          right - drawn.right,
+          bottom - drawn.bottom,
+          drawn.left - left,
+        ]
+          .map((edge) => `${edge}px`)
+          .join(" "),
+        backgroundColor,
+        borderColor,
+        borderStyle,
+        borderWidth,
+      });
+      const keyframes = [at(from), at(to.getBoundingClientRect())];
+      // First, since Chrome draws no animation begun on a box that isn't there yet.
+      to.setAttribute("data-lf-mark-travels", "");
+      const moving = motion(to, keyframes, ms, { pseudoElement: "::before" });
+      if (!moving) return;
+      traveling.set(to, moving);
+      const arrived = () => {
+        if (traveling.get(to) === moving) rest(to);
+      };
+      moving.finished.then(arrived, arrived);
+    }
+
     document.addEventListener(
       "click",
       (event) => {

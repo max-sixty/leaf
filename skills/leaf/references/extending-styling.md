@@ -65,7 +65,12 @@ components, state, data, and keyboard commands.
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
 - **Motion** is a CSS transition or `motion()` from `/runtime/leaf.js`, which stops for a
-  user who asked for less.
+  user who asked for less. On a set of choices of which one wears a ground or a border,
+  such as a row of tabs, `data-lf-one-mark` slides that mark to the choice the user
+  presses. Each choice says it is chosen with `aria-current`, `aria-selected` or
+  `aria-checked`. The value selects the part of a choice that wears the mark, and is empty
+  where the whole control does. Leaf draws the sliding mark in that part's `::before`.
+  `radioGroup` sets it already.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in
   the panel too with `shown: true`.
 

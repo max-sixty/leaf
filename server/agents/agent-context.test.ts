@@ -867,6 +867,7 @@ describe("agents/agent-context", () => {
               },
             ],
             owed: [],
+            openThreads: [],
             text: "Rollout plan\nThe backfill moves to Tuesdays.",
           });
 

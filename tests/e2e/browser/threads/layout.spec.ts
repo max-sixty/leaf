@@ -1353,6 +1353,53 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
   expect(boxTokens.cardRgb[0]!).toBeGreaterThan(boxTokens.cardRgb[1]!);
 });
 
+test("Leaf's boxes keep their own ground and ink on a page of any color", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Colors", "<h1>Colors</h1><p>Words.</p>"));
+  await openPage(page, served.url);
+  await page.keyboard.press("?");
+  await expect(page.locator(".lf-chrome dialog")).toBeVisible();
+  const colors = () =>
+    page.evaluate(() => {
+      const face = (at: Element) => {
+        const { color, backgroundColor } = getComputedStyle(at);
+        return { color, backgroundColor };
+      };
+      return {
+        page: face(document.body),
+        panel: face(document.querySelector(".lf-fp-card")!),
+        boxes: [
+          '[part~="panel"]',
+          '[part~="card"]',
+          '[part~="comment-box"]',
+          "dialog",
+        ].map((name) => {
+          const box = document.querySelector(`.lf-chrome ${name}`)!;
+          const probe = box.appendChild(document.createElement("span"));
+          probe.style.background = "var(--lf-paper)";
+          const seen = [name, face(probe)];
+          probe.remove();
+          return seen;
+        }),
+      };
+    });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const plain = await colors();
+    const green = await page.addStyleTag({
+      content:
+        ":root { --lf-paper: light-dark(#d5e8d8, #0c2415);" +
+        " --lf-ink: light-dark(#0b3d1c, #c9f2d4); }",
+    });
+    const tinted = await colors();
+    await green.evaluate((style) => (style as Element).remove());
+    expect(tinted.page).not.toEqual(plain.page);
+    expect({ ...tinted, page: null }).toEqual({ ...plain, page: null });
+  }
+});
+
 test("a coined class cannot reach the chrome's rules", async ({ page, serve }) => {
   const served = await serve(
     leafPage("t", "<h1>t</h1><section id=s><p>words</p></section>"),

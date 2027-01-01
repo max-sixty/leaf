@@ -458,7 +458,7 @@ function lifeWords({ revisions, whole }: PageLife, life: PassageLife) {
   const rewrites = wordings.length - 1;
   return [
     `${written}, ${whole || last < revisions.length - 1 ? cut : "not cut so far"}.`,
-    `Lasted ${last - born + 1} of ${revisionsOf(revisions.length)}${
+    `Lasted ${(last - born + 1).toLocaleString()} of ${revisionsOf(revisions.length)}${
       rewrites ? `, rewritten ${times(rewrites)}` : ""
     }.`,
   ].join(" ");

@@ -153,14 +153,14 @@ const PointAt = Mount.makeStream("PageTime.pointAt", {}, (node: HTMLElement) =>
   listenEvents<(typeof TimeMessage)["Type"]>((send, signal) => {
     const spot = ({ target, clientX }: MouseEvent) => {
       const over = (name: string) => (target as Element).closest<HTMLElement>(name);
-      const track = over("[data-line]");
+      const track = over("[data-lf-time-line]");
       if (!track) return null;
       const { left, width } = track.getBoundingClientRect();
-      const bar = over("[data-bar]")?.dataset["bar"];
+      const bar = over("[data-lf-time-bar]")?.dataset["lfTimeBar"];
       return {
         ...{ line: Number(track.dataset["line"]), x: clientX - left, width },
         bar: bar === undefined ? null : Number(bar),
-        words: over("[data-words]")?.dataset["words"] ?? null,
+        words: over("[data-lf-time-words]")?.dataset["lfTimeWords"] ?? null,
       };
     };
     // A finger that moves here scrolls.
@@ -318,13 +318,16 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
     return boxAt(h, "bar", left, right - left, more)
       .key(`bar:${strand.moments[0]!.key}`)
       .attrs({
-        "data-bar": String(history.strands.indexOf(strand)),
-        "data-carried": thin ? "" : undefined,
-        "data-shown": isShown(strand),
+        "data-lf-time-bar": String(history.strands.indexOf(strand)),
+        "data-lf-time-carried": thin ? "" : undefined,
+        "data-lf-time-shown": isShown(strand),
       })
       .children(
         inside(strand.halts, line).map(({ from, to, why }) =>
-          boxAt(h, "halt", part(from), part(to) - part(from)).attr("data-why", why),
+          boxAt(h, "halt", part(from), part(to) - part(from)).attr(
+            "data-lf-time-why",
+            why,
+          ),
         ),
       );
   };
@@ -352,12 +355,12 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
         ),
       h.div
         .class("lf-time-track")
-        .attr("data-line", String(index))
+        .attr("data-lf-time-line", String(index))
         .children(
           alone
             ? h.span
                 .class("lf-time-alone")
-                .attr("data-shown", marks.includes(shown) ? "" : undefined)
+                .attr("data-lf-time-shown", marks.includes(shown) ? "" : undefined)
                 .children(
                   `${history.agent} alone, ${did}${line.to > line.from ? ` over ${lasted(line.to - line.from)}` : ""}`,
                 )
@@ -381,11 +384,14 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
             const wait = history.slow.get(moment.strand);
             return boxAt(h, "word", at(moment.at), width)
               .key(`word:${moment.key}`)
-              .attrs({ "data-mark": moment.mark, "data-shown": isShown(moment.strand) })
+              .attrs({
+                "data-lf-time-mark": moment.mark,
+                "data-lf-time-shown": isShown(moment.strand),
+              })
               .children(
                 width
                   ? h.span
-                      .attr("data-words", moment.key)
+                      .attr("data-lf-time-words", moment.key)
                       .children(
                         wait ? h.b.children(`${waitWords(wait)} `) : null,
                         moment.words,
@@ -454,7 +460,7 @@ const storyView = (
         .ref(StoryRef.at(moment.key))
         .attrs(buttonAttributes("row"))
         .attrs({
-          "data-mark": moment.mark,
+          "data-lf-time-mark": moment.mark,
           "data-lf-pill": "",
           tabindex: "-1",
           "aria-current": moment === shown ? "true" : undefined,
@@ -490,7 +496,7 @@ const storyView = (
     name
       ? h.div
           .class("lf-time-frame")
-          .attr("data-blank", blank ? "" : undefined)
+          .attr("data-lf-time-blank", blank ? "" : undefined)
           .attr("style", `--lf-time-scale: ${scale}`)
           .onMount(ReadWidth({ of: "picture" }))
           .children(

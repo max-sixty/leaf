@@ -103,7 +103,7 @@ test(
 
     // The ruler stands over the lines it measures.
     const spans = await time
-      .locator(".lf-time-ruler, [data-line]")
+      .locator(".lf-time-ruler, [data-lf-time-line]")
       .evaluateAll((all) => all.map((one) => one.getBoundingClientRect()))
       .then((all) => all.map(({ left, width }) => [left, width]));
     expect(new Set(spans.map(String)).size).toBe(1);

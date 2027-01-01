@@ -1159,7 +1159,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-time-alone {
     top: 10px;
     color: var(--lf-muted);
-    &[data-shown] {
+    &[data-lf-time-shown] {
       color: var(--lf-ink);
     }
   }
@@ -1192,7 +1192,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       border-radius: 50%;
       background: var(--lf-ok);
     }
-    &[data-mark="picked"]::before {
+    &[data-lf-time-mark="picked"]::before {
       border-radius: 0;
     }
     > span {
@@ -1205,7 +1205,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
         display: none;
       }
     }
-    &[data-shown] {
+    &[data-lf-time-shown] {
       font-weight: 600;
     }
   }
@@ -1215,7 +1215,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     top: calc(var(--lf-time-line) + 6px + var(--lf-time-lane) * 7px);
     min-width: 2px;
     height: 5px;
-    &[data-carried] {
+    &[data-lf-time-carried] {
       --lf-time-work: var(--lf-time-wait);
       top: calc(
         var(--lf-time-line) + 6px + var(--lf-time-lanes) * 7px + var(--lf-time-lane) *
@@ -1223,7 +1223,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       );
       height: 1px;
     }
-    &[data-shown] {
+    &[data-lf-time-shown] {
       --lf-time-work: var(--lf-accent);
       --lf-time-wait: color-mix(in oklab, var(--lf-accent) 45%, var(--lf-surface));
       z-index: 1;
@@ -1238,7 +1238,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     background: linear-gradient(currentcolor, currentcolor) center / 100% 2px no-repeat
       var(--lf-surface);
     color: color-mix(in oklab, var(--lf-accent) 60%, var(--lf-surface));
-    &[data-why="asked"] {
+    &[data-lf-time-why="asked"] {
       color: var(--lf-ok);
     }
   }
@@ -1290,7 +1290,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     /* Out of sight, it is still laid out, since what it draws says whether to show it. */
-    &[data-blank] {
+    &[data-lf-time-blank] {
       position: absolute;
       inset-inline: 0;
       visibility: hidden;
@@ -1321,12 +1321,18 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       grid-template-columns: 72px minmax(0, 1fr);
       width: 100%;
       padding: 4px 6px;
-      color: var(--lf-muted);
+      > * {
+        color: var(--lf-muted);
+      }
       b {
         display: block;
         font-weight: 600;
       }
-      &:is([data-mark="asked"], [data-mark="picked"], [data-mark="told"])
+      &:is(
+          [data-lf-time-mark="asked"],
+          [data-lf-time-mark="picked"],
+          [data-lf-time-mark="told"]
+        )
         > :last-child {
         color: var(--lf-ink);
       }

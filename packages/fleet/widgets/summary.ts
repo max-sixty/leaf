@@ -246,10 +246,8 @@ export const Summary = Html.component({
         target: one.target,
         thread: one.thread,
       });
-      return h.li
-        .key(one.key)
+      return itemMarks(h.li, one.key, null, { label: one.label })
         .class("lf-fleet-asks")
-        .attrs(itemMarks(one.key, null, { label: one.label, identity: one.key }))
         .attr("data-lf-glide", one.key)
         .attr("tabindex", "-1")
         .children(
@@ -307,14 +305,8 @@ export const Summary = Html.component({
         .key(id)
         .class("lf-fleet-goal")
         .children(
-          h.div
+          itemMarks(h.div, id, source === null ? null : { source }, { label: title })
             .class("lf-fleet-goal-about")
-            .attrs(
-              itemMarks(id, source === null ? null : { source }, {
-                label: title,
-                identity: id,
-              }),
-            )
             .attr("data-lf-glide", id)
             .attr("tabindex", "-1")
             .children(

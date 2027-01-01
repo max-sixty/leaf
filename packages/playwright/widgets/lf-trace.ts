@@ -24,6 +24,7 @@ import {
   Stream,
   Subscription,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
 import {
   Announce,
@@ -714,11 +715,10 @@ function TreeRows(
   return h.ul.class("lf-trace-nodes").children(
     saved?.tree?.nodes.map((node) => {
       const datum = nodeDatum(saved, node.path);
-      return h.li
+      return (open ? marks(h.li, reading, "node", datum, origin) : h.li)
         .key(node.path)
         .ref(RowRef.at(datum))
         .class("lf-trace-node")
-        .attrs(open ? marks(reading, "node", datum, origin) : {})
         .children(
           h.span.children(nodeName(node)),
           h.code.class("lf-trace-node-path").children(`path ${node.path}`),
@@ -726,18 +726,16 @@ function TreeRows(
     }) ?? [],
   );
 }
-const marks = (
+const marks = <E extends View.ElementBuilder<any, any, any, any, any>>(
+  element: { key(key: string): E },
   reading: Reading,
   part: "point" | "image" | "node",
   datum: string,
   origin: DataOrigin | null,
-) => ({
-  "data-lf-trace-part": part,
-  ...itemMarks(datum, origin, {
+) =>
+  itemMarks(element, datum, origin, {
     label: reading.targets.get(datum)?.label ?? datum,
-    identity: datum,
-  }),
-});
+  }).attr("data-lf-trace-part", part);
 
 function MomentList(
   h: Html.H<Msg>,
@@ -925,7 +923,9 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
       .onMount(ImageCanvas({ drags: dragsOf(model, readonly) }))
       .children(
         displayed &&
-          h.img
+          marks(h.img, reading, "image", displayed.item, origin)
+            // One picture whichever capture it shows.
+            .key("picture")
             .class("lf-trace-picture")
             .attrs({
               src: scopedMediaUrl(displayed.url),
@@ -941,8 +941,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
                 (image
                   ? `; --lf-trace-x: ${image.x}; --lf-trace-y: ${image.y}; --lf-trace-w: ${image.width}`
                   : ""),
-            })
-            .attrs(marks(reading, "image", displayed.item, origin)),
+            }),
         spot?.point &&
           spot.viewport &&
           h.span.class("lf-trace-input-point").style({
@@ -1073,13 +1072,13 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
           .children(`Step ${position + 1} of ${scope.points.length}`),
       call &&
         phase && [
-          h.p
+          marks(h.p, reading, "point", call.item, origin)
+            .key("action")
             .class("lf-trace-action")
-            .attrs(marks(reading, "point", call.item, origin))
             .children(call.title),
-          h.h3
+          marks(h.h3, reading, "point", point!.id, origin)
+            .key("phase")
             .class("lf-trace-phase")
-            .attrs(marks(reading, "point", point!.id, origin))
             .children(
               PHASES[phase] +
                 (phase === "start" || phase === "end" ? "" : " checkpoint"),

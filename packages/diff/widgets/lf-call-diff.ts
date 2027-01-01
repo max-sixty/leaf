@@ -26,6 +26,7 @@ import {
   Renderer,
   Schema,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
 import {
   Announce,
@@ -172,14 +173,21 @@ function labelOf(record: CallRecord) {
 
 // What makes a drawn row a datum on a Leaf page (`extending-verbs.md`). `source` is the
 // page source the capture came from.
-const marks = (record: CallRecord, source: string | null) => ({
-  "data-lf-status": record.status,
-  ...(record.root && { "data-lf-root": "" }),
-  ...(record.meta && { "data-lf-meta": "" }),
-  ...itemMarks(record.key, source === null ? null : { source, value: record.value }, {
-    label: labelOf(record),
-  }),
-});
+const marks = <E extends View.ElementBuilder<any, any, any, any, any>>(
+  element: { key(key: string): E },
+  record: CallRecord,
+  source: string | null,
+) =>
+  itemMarks(
+    element,
+    record.key,
+    source === null ? null : { source, value: record.value },
+    { label: labelOf(record) },
+  ).attrs({
+    "data-lf-status": record.status,
+    "data-lf-root": record.root ? "" : undefined,
+    "data-lf-meta": record.meta ? "" : undefined,
+  });
 
 const MARKER_AND_COUNTS = 8;
 
@@ -234,10 +242,9 @@ const CallRow = Html.component({
   update: ($, message) => $.emit(message),
   view: (h) => {
     const { record, href, source } = h.props;
-    return h.div
+    return marks(h.div, record, source)
       .class("lf-call-line")
       .style({ "--lf-call-rail": `${record.rail.length}ch` })
-      .attrs(marks(record, source))
       .children(
         h.span
           .class("lf-call-marker")
@@ -416,9 +423,8 @@ export const CallDiff = Html.component({
     if (!capture)
       return renderHost(h, (root) =>
         root.children(
-          h.div
+          itemMarks(h.div, "unavailable", null, { label: "No data yet" })
             .class("lf-call-line lf-call-missing")
-            .attrs(itemMarks("unavailable", null, { label: "No data yet" }))
             .children("No data yet."),
         ),
       );
@@ -461,10 +467,8 @@ export const CallDiff = Html.component({
                 )
               : null,
           ),
-        h.div
-          .key("meta")
+        marks(h.div, meta, source)
           .class("lf-call-line")
-          .attrs(marks(meta, source))
           .children(
             h.span
               .class("lf-call-body")
@@ -489,9 +493,8 @@ export const CallDiff = Html.component({
               CallDiffMessage.ToggledGroup({ key: root.key, open }),
             )
             .children(
-              h.summary
+              marks(h.summary, root, source)
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
-                .attrs(marks(root, source))
                 .children(
                   h.span.class("lf-call-body").children(breakable(h, root.label)),
                   groupStat(h, [root, ...children]),

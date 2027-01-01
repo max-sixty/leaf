@@ -64,11 +64,13 @@ const settle = async () => {
   await drawSettled();
 };
 
-// Write `marks` (`itemMarks`) on `node`, as a widget that commits its own nodes does.
+// The attributes `itemMarks` draws an element with.
+const marked = (...item) => itemMarks(new Html.Element("p"), ...item).elementAttrs;
+// Write `marks` on `node`, as a widget that commits its own nodes does.
 const mark = (node, marks) => {
-  for (const [name, value] of Object.entries(marks))
-    if (value === undefined) node.removeAttribute(name);
-    else node.setAttribute(name, value);
+  for (const name of node.getAttributeNames())
+    if (name.startsWith("data-lf-")) node.removeAttribute(name);
+  for (const [name, value] of Object.entries(marks)) node.setAttribute(name, value);
 };
 
 test("a datum's marks name its key, its label and its source, with the revision of an identified one and the value of any other, and a nested widget's datums are its own", () => {
@@ -81,7 +83,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
     },
   });
   const origin = { source: "rows", revision: "r1", value: "v1" };
-  const marks = itemMarks("api", origin, { label: "API", identity: "api" });
+  const marks = marked("api", origin, { label: "API" });
   assert.deepEqual(marks, {
     "data-lf-item": "api",
     "data-lf-projection": "",
@@ -90,25 +92,24 @@ test("a datum's marks name its key, its label and its source, with the revision 
     "data-lf-identity": "api",
     "data-lf-source": "rows",
     "data-lf-source-revision": "r1",
-    "data-lf-value": undefined,
   });
   const provenance = (marks) =>
     ["data-lf-source", "data-lf-source-revision", "data-lf-value"].map(
       (name) => marks[name],
     );
   // A datum with no identity is held to the part of the value it shows, or to the whole.
-  assert.deepEqual(provenance(itemMarks("api", { source: "rows", value: "part" })), [
+  assert.deepEqual(provenance(marked("api", { source: "rows", value: "part" })), [
     "rows",
     undefined,
     "part",
   ]);
-  assert.deepEqual(provenance(itemMarks("api", origin)), ["rows", undefined, "v1"]);
-  // Words no page source supplied carry no source.
-  assert.deepEqual(provenance(itemMarks("api", null)), [
+  assert.deepEqual(provenance(marked("api", origin, { identity: null })), [
+    "rows",
     undefined,
-    undefined,
-    undefined,
+    "v1",
   ]);
+  // Words no page source supplied carry no source.
+  assert.deepEqual(provenance(marked("api", null)), [undefined, undefined, undefined]);
 
   document.body.innerHTML = `<main><lf-marked id="outer" source="rows"><p>Ready</p>
       <lf-marked-inner id="inner" source="rows"><p>Inner</p></lf-marked-inner>
@@ -116,7 +117,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
   seatWidgets(document.querySelectorAll("lf-marked-inner, lf-marked"));
   const [row, inner] = document.querySelectorAll("p");
   mark(row, marks);
-  mark(inner, itemMarks("api", origin));
+  mark(inner, marked("api", origin));
   // Projected datums stay in `says` and out of authored `wrote` without wearing widget
   // chrome (`data-lf-gen`), so theme styling still reaches them.
   assert.equal(says(row), "Ready");
@@ -166,7 +167,7 @@ test("a value drawn after a newer one arrived names the value it shows", async (
             const p =
               node.querySelector("p") ?? node.appendChild(document.createElement("p"));
             p.textContent = handed.value;
-            mark(p, itemMarks("text", handed.origin));
+            mark(p, marked("text", handed.origin, { identity: null }));
           });
           node.dispatchEvent(new PendingTaskEvent(shown));
         }),
@@ -281,9 +282,9 @@ test("a value the widget holds keeps its source and revision however many newer 
           renderHost(h, (root) =>
             root.children(
               h.div.children(
-                h.p
-                  .attrs(itemMarks("row", held?.origin ?? null))
-                  .children(JSON.stringify(held?.value ?? null)),
+                itemMarks(h.p, "row", held?.origin ?? null, {
+                  identity: null,
+                }).children(JSON.stringify(held?.value ?? null)),
                 h.span
                   .class("current")
                   .children(JSON.stringify(h.props.value?.value ?? null)),
@@ -369,8 +370,8 @@ test("readers find a widget's data as it stands in the task that drew it", () =>
   seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#drawn");
   const [first, second] = widget.querySelectorAll("p");
-  mark(first, itemMarks("a", null));
-  mark(second, itemMarks("b", null));
+  mark(first, marked("a", null));
+  mark(second, marked("b", null));
   assert.equal(projectedDatum(widget, "a"), first);
   assert.equal(projectedDatum(widget, "c"), null);
 
@@ -378,7 +379,7 @@ test("readers find a widget's data as it stands in the task that drew it", () =>
   first.dataset.lfItem = "b";
   second.dataset.lfItem = "a";
   const third = document.createElement("p");
-  mark(third, itemMarks("c", null));
+  mark(third, marked("c", null));
   widget.append(third);
   assert.deepEqual(
     ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
@@ -409,9 +410,9 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   seatWidgets(document.querySelectorAll("lf-marked"));
   const origin = { source: "rows", revision: "r1", value: "0123456789abcdef" };
   const [first, second, third] = document.querySelectorAll("p");
-  mark(first, itemMarks("same", origin));
-  mark(second, itemMarks("same", origin));
-  mark(third, itemMarks("other", origin));
+  mark(first, marked("same", origin, { identity: null }));
+  mark(second, marked("same", origin, { identity: null }));
+  mark(third, marked("other", origin, { identity: null }));
   assert.deepEqual(datumAimTarget(first)?.anchor, {
     element: "twice",
     item: "same",
@@ -421,8 +422,8 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
     detached: true,
   });
   assert.equal(datumAimTarget(third)?.anchor.detached, undefined);
-  mark(first, itemMarks("same", origin, { identity: "first" }));
-  mark(second, itemMarks("same", origin, { identity: "second" }));
+  mark(first, marked("same", origin, { identity: "first" }));
+  mark(second, marked("same", origin, { identity: "second" }));
   assert.deepEqual(datumAimTarget(first)?.anchor, {
     element: "twice",
     item: "same",
@@ -432,11 +433,11 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   });
   // An empty identity names no subject, so rows sharing a key stay told apart by
   // nothing, and a comment on one stands detached.
-  mark(first, itemMarks("same", origin, { identity: "" }));
-  mark(second, itemMarks("same", origin, { identity: "second" }));
+  mark(first, marked("same", origin, { identity: "" }));
+  mark(second, marked("same", origin, { identity: "second" }));
   assert.equal(datumAimTarget(first)?.anchor.detached, true);
   // An empty key is no coordinate, so a comment on its row keeps its words alone.
-  mark(third, itemMarks("", origin));
+  mark(third, marked("", origin, { identity: null }));
   assert.deepEqual(datumAimTarget(third)?.anchor, {
     element: "twice",
     quote: "Third",
@@ -458,8 +459,8 @@ test("an undrawn datum stands where its widget's data says, and is outdated once
   seatWidgets(document.querySelectorAll("lf-marked"));
   const widget = document.querySelector("#partial");
   const [other, head] = widget.querySelectorAll("p");
-  mark(other, itemMarks("other", null));
-  mark(head, itemMarks("head", null));
+  mark(other, marked("other", null));
+  mark(head, marked("head", null));
   const anchor = { element: "partial", item: "line" };
   const data = { rows: { value: "the rows", origin: null } };
   const asked = [];
@@ -504,7 +505,11 @@ test("an undrawn datum its data still holds isn't outdated by a later revision",
   const head = widget.querySelector("p");
   mark(
     head,
-    itemMarks("head", { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" }),
+    marked(
+      "head",
+      { source: "rows", revision: "r2", value: "bbbbbbbbbbbbbbbb" },
+      { identity: null },
+    ),
   );
   seatWidgets([widget], (key) => [key, "head"]);
   const folded = resolveAnchor({
@@ -533,7 +538,7 @@ test("a widget drawing in a shadow stage has its data found as it changes", () =
   const row = (key) => {
     const p = document.createElement("p");
     p.textContent = `Row ${key}`;
-    mark(p, itemMarks(key, null));
+    mark(p, marked(key, null));
     return p;
   };
   mountShadowRoot(widget, [row("a")]);
@@ -564,7 +569,7 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
     const host = document.createElement("lf-stage");
     const row = document.createElement("p");
     row.textContent = `Row a showing ${value}`;
-    mark(row, itemMarks("a", { source: "rows", value }));
+    mark(row, marked("a", { source: "rows", value }));
     mountShadowRoot(host, [row]);
     return host;
   };
@@ -607,7 +612,7 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   for (const words of ["One", "Two"]) {
     const row = document.createElement("p");
     row.textContent = words;
-    mark(row, itemMarks("same", null));
+    mark(row, marked("same", null));
     widget.append(row);
   }
   await new Promise((resolve) => setTimeout(resolve));
@@ -639,12 +644,9 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
         renderHost(h, (root) =>
           root.children(
             (h.props.attrs?.["data-rows"] ?? "").split(" ").map((key, at) =>
-              h.div
+              itemMarks(h.div, key, null, { label: `Row ${key}` })
                 .key(`${key}${at}`)
-                .attrs(itemMarks(key, null, { label: `Row ${key}` }))
-                .children(
-                  h.span.attrs(itemMarks(`${key}/count${at}`, null)).children("3"),
-                ),
+                .children(itemMarks(h.span, `${key}/count${at}`, null).children("3")),
             ),
             drawNodes(h, h.props.children ?? []),
           ),
@@ -671,12 +673,12 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
           datumAimTarget(projectedDatum(main.querySelector(id), key))?.anchor ?? null,
       );
     assert.deepEqual(anchors("#outer"), [
-      { element: "outer", item: "a" },
-      { element: "outer", item: "a/count0" },
+      { element: "outer", item: "a", identity: "a" },
+      { element: "outer", item: "a/count0", identity: "a/count0" },
     ]);
     assert.deepEqual(anchors("#inner"), [
-      { element: "inner", item: "a" },
-      { element: "inner", item: "a/count0" },
+      { element: "inner", item: "a", identity: "a" },
+      { element: "inner", item: "a/count0", identity: "a/count0" },
     ]);
     assert.deepEqual([...refused.values()].filter(Boolean).sort(), [
       "<lf-written id=twice> received duplicate key b",
@@ -717,9 +719,7 @@ test("a row is its drawing widget's through an element Leaf declares, and inside
             (h.props.children ?? []).map((child) =>
               child.tag === "lf-between"
                 ? renderSource(h, child, {
-                    children: [
-                      h.p.key("row").attrs(itemMarks("a", null)).children("A"),
-                    ],
+                    children: [itemMarks(h.p, "a", null).key("row").children("A")],
                   })
                 : renderSource(h, child),
             ),
@@ -751,8 +751,8 @@ test("a row is its drawing widget's through an element Leaf declares, and inside
     assert.deepEqual(
       rows.map((row) => datumAimTarget(row)?.anchor),
       [
-        { element: "bound", item: "a" },
-        { element: "unbound", item: "a" },
+        { element: "bound", item: "a", identity: "a" },
+        { element: "unbound", item: "a", identity: "a" },
       ],
     );
     document.body.setAttribute("data-lf-presented", "");
@@ -785,7 +785,7 @@ test("a widget with no id that draws data fails", async () => {
   const widget = document.querySelector("lf-marked");
   const row = document.createElement("p");
   row.textContent = "Row a";
-  mark(row, itemMarks("a", null));
+  mark(row, marked("a", null));
   widget.append(row);
   await new Promise((resolve) => setTimeout(resolve));
   assert.match(
@@ -858,7 +858,7 @@ test("a row moved out of its widget in one step presents the widget again", asyn
   const widget = document.querySelector("#left");
   const row = document.createElement("p");
   row.textContent = "Row a";
-  mark(row, itemMarks("a", null));
+  mark(row, marked("a", null));
   widget.append(row);
   await settled();
   document.body.setAttribute("data-lf-presented", "");
@@ -946,7 +946,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
     const rows = widgets.map((widget) => {
       const row = document.createElement("p");
       row.textContent = `Row of ${widget.id}`;
-      mark(row, itemMarks("a", null));
+      mark(row, marked("a", null));
       widget.append(row);
       return row;
     });
@@ -1006,7 +1006,7 @@ test("a row moved into wrappers nested in one task tells the places it came from
     const widget = document.querySelector("#nest");
     const row = document.createElement("p");
     row.textContent = "Row a";
-    mark(row, itemMarks("a", null));
+    mark(row, marked("a", null));
     widget.append(row);
     projectedDatum(widget, "a");
     // What the page held before the move, heard apart from it.
@@ -1144,18 +1144,15 @@ const adoptRecords = ({ delivered = true } = {}) => {
         return renderHost(h, (root) =>
           root.children(
             h.div.children(
-              h.p
-                .attrs(
-                  itemMarks(
-                    "label",
-                    origin && {
-                      source: origin.source,
-                      value: valueDigest(h.props.record?.value?.label),
-                    },
-                  ),
-                )
-                .children(h.props.record?.value?.label ?? ""),
-              h.p.attrs(itemMarks("whole", origin)).children("whole"),
+              itemMarks(
+                h.p,
+                "label",
+                origin && {
+                  source: origin.source,
+                  value: valueDigest(h.props.record?.value?.label),
+                },
+              ).children(h.props.record?.value?.label ?? ""),
+              itemMarks(h.p, "whole", origin, { identity: null }).children("whole"),
               h.textarea.key("words"),
             ),
           ),
@@ -1430,19 +1427,17 @@ const adoptRows = () => {
             h.div.children(
               // Keyed by place, so two rows may carry one datum key.
               (h.props.value?.value?.rows ?? []).map((row, at) =>
-                h.p
+                itemMarks(
+                  h.p,
+                  row.id,
+                  h.props.value?.origin
+                    ? {
+                        source: h.props.value.origin.source,
+                        value: valueDigest(row),
+                      }
+                    : null,
+                )
                   .key(String(at))
-                  .attrs(
-                    itemMarks(
-                      row.id,
-                      h.props.value?.origin
-                        ? {
-                            source: h.props.value.origin.source,
-                            value: valueDigest(row),
-                          }
-                        : null,
-                    ),
-                  )
                   .children(row.text),
               ),
             ),
@@ -1580,8 +1575,10 @@ test("each drawing of a message answers for the rows it draws", async () => {
           root.children(
             h.div.children(
               h.button.on("click", Pressed.Pressed()).children("Alike"),
-              h.p.attrs(itemMarks("a", null)).children("One"),
-              h.p.attrs(itemMarks(alike ? "a" : "b", null)).children("Two"),
+              itemMarks(h.p, "a", null).key("one").children("One"),
+              itemMarks(h.p, alike ? "a" : "b", null)
+                .key("two")
+                .children("Two"),
             ),
           ),
         ),

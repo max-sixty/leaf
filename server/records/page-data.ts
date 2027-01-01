@@ -3,11 +3,13 @@
  * message markup, live revision, and saved source) plus transactional `data set`
  * and `data clear` operations.
  */
-import { Effect, FileSystem, Path, type PlatformError } from "effect";
+import { Effect, FileSystem, Option, Path, type PlatformError } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
+import { parseRfc3339Micros } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import {
+  DATA_SOURCE_RECORD,
   DataContractError,
   type DataDocumentReading,
   type StoredData,
@@ -25,10 +27,14 @@ import {
 import { boundPaths } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import { requirePageCandidate } from "../source/layer";
-import { type ComposedRegistry, HTML_NAME_RE } from "../source/registry";
+import {
+  type ComposedRegistry,
+  HTML_NAME_RE,
+  kindsDeclaring,
+} from "../source/registry";
 import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
-import { isAbsentError } from "../storage/files";
-import type { EventRecord } from "./events";
+import { EARLIER_DATA_DIR, atomicReplaceFiles, isAbsentError } from "../storage/files";
+import type { EventRecord, PageLog } from "./events";
 import { type CheckFinding, conflictToCheckFinding } from "./findings";
 import { replacedBindings } from "./projection";
 import { threadStructure } from "./threads";
@@ -256,6 +262,38 @@ interface DataClearResult {
   readonly cleared: boolean;
 }
 
+// What the browser sends of the user with nothing done by them, such as what they read.
+const BOOKKEEPING = kindsDeclaring("bookkeeping");
+
+/**
+ * Keep the value `source` holds, which is about to go, where the user did something
+ * while it stood, so that a later reader can see what the page showed them
+ * (`../storage/page-storage.md`, `earlier-data/`).
+ */
+const keepActedOn = Effect.fnUntraced(function* (
+  { pageDir, events }: PageLog & { readonly pageDir: string },
+  source: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const held = sourceFilePath(pageDir, source, pathService);
+  const since = Option.fromNullishOr(yield* DATA_SOURCE_RECORD.read(held)).pipe(
+    Option.flatMap(({ updated }) => parseRfc3339Micros(updated)),
+  );
+  const acted = Option.fromNullishOr(
+    events.findLast(({ author, kind }) => author === "user" && !BOOKKEEPING.has(kind)),
+  ).pipe(Option.flatMap(({ ts }) => parseRfc3339Micros(ts)));
+  if (Option.isNone(since) || Option.isNone(acted) || acted.value < since.value) return;
+  const kept = pathService.join(pageDir, EARLIER_DATA_DIR);
+  yield* fs.makeDirectory(kept, { recursive: true });
+  yield* atomicReplaceFiles([
+    {
+      path: pathService.join(kept, `${source}@${events.at(-1)!.seq}.json.gz`),
+      data: Bun.gzipSync((yield* fs.readFile(held)) as Uint8Array<ArrayBuffer>),
+    },
+  ]);
+});
+
 /**
  * Validate and atomically replace one data source's complete value, returning
  * the written source's reading metadata without echoing back `value`.
@@ -327,6 +365,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
       }
 
       const now = yield* localNowIso;
+      yield* keepActedOn(tx, source);
       yield* writeData(tx.pageDir, {
         [source]: {
           contract: selected,
@@ -367,6 +406,7 @@ export const cmdDataClear = Effect.fn("pageData.cmdDataClear")(function* (
     Effect.gen(function* () {
       yield* requirePublishableSource(tx.pageDir, source);
       const target = sourceFilePath(tx.pageDir, source, pathService);
+      yield* keepActedOn(tx, source);
       const cleared = yield* fs.remove(target).pipe(
         Effect.as(true),
         Effect.catchIf(isAbsentError, () => Effect.succeed(false)),

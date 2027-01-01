@@ -31,7 +31,7 @@ adoptRegistry({
   "lf-group": { "reading-role": "group" },
   "lf-note": { content: "markdown" },
   "lf-steps": { views: { members: "section" } },
-  $modules: { "lf-toc": true },
+  $modules: { "lf-toc": "widgets/lf-toc.js" },
 });
 
 /** @param {string} markup */

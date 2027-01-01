@@ -1644,7 +1644,9 @@ const WidgetFieldProps = Schema.Struct({
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
   busy: Schema.optional(Schema.Boolean),
   cornerAtRest: Schema.optional(Schema.Boolean),
-  // What the user chose in the `options` slot, in the few words that stand for it.
+  // What the user chose in the `options` slot, in the few words that stand for it: empty
+  // while they have chosen nothing, and absent from a field that offers no options, since
+  // a view can't tell whether its slot was filled.
   chosen: Schema.optional(Schema.String),
 });
 
@@ -1672,8 +1674,9 @@ const WidgetFieldEvents = UiSchema.TaggedEnum({
  *  What a package draws in `options`, choices that go along with the words, opens in a row
  *  under the field from a ⋯ before Send (field-options.ts). The package keeps what the user
  *  chose, in the draft's `payload`, which lasts and leaves with its words, and names it in
- *  `chosen`, which stands in the ⋯'s place and opens the row as it does. Opened by a
- *  pointer, the row leaves the caret in the words. Writing on closes it. */
+ *  `chosen`, which stands in the ⋯'s place and opens the row as it does. A field given no
+ *  `chosen`, not even an empty one, has no ⋯. Opened by a pointer, the row leaves the
+ *  caret in the words. Writing on closes it. */
 export const WidgetField = Html.component({
   name: "WidgetField",
   props: WidgetFieldProps,
@@ -1727,7 +1730,7 @@ export const WidgetField = Html.component({
     const onPress = (method: OpenMethod) =>
       WidgetFieldMessage.PressedOptions({ method });
     const closes = () => WidgetFieldMessage.ClosedOptions();
-    const options = h.slots.options;
+    const offers = chosen !== undefined;
     return CommentField(h, {
       key: draft,
       props: {
@@ -1736,7 +1739,7 @@ export const WidgetField = Html.component({
         content: "text",
         ring: framed ? "box" : "surface",
         shelf: "under",
-        ...(options && { marks: { id: words, "data-final-focus": row } }),
+        ...(offers && { marks: { id: words, "data-final-focus": row } }),
       },
       onEmit: (event) =>
         event._tag === "Edited"
@@ -1744,7 +1747,7 @@ export const WidgetField = Html.component({
           : event._tag === "RequestedSend"
             ? WidgetFieldMessage.RequestedSend({ text: event.text })
             : undefined,
-      slots: options
+      slots: offers
         ? {
             // The ⋯ stands for as long as the row does, so a choice made there changes
             // nothing in the field under the user's aim.
@@ -1760,7 +1763,7 @@ export const WidgetField = Html.component({
                   onClose: closes,
                   onLeave: closes,
                 },
-                (row) => row.children(options),
+                (row) => row.children(h.slots.options),
               ),
             ],
             foot:

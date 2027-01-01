@@ -341,7 +341,7 @@ function watchStyles(el: Element) {
 // container whose size changes, like the window, has the boxes in it read again. Each
 // container is held with the size its queries last read, an inline size or both, taken
 // from its first observation.
-const queried: Map<Element, { both: boolean; size: string | null }> = new Map();
+const queried = new WeakMap<Element, { both: boolean; size: string | null }>();
 function noteQueries(el: Element) {
   const kinds = getComputedStyle(el).containerType.split(" ");
   const both = kinds.includes("size");

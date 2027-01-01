@@ -43,6 +43,7 @@ import {
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
+import { queuedAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
@@ -371,7 +372,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const held = yield* claims.held(sid);
         const closes = event === "Stop" && !spec.stopContinues;
-        if (closes || (unserved.length === 0 && held.length === 0)) {
+        const idle =
+          unserved.length === 0 &&
+          held.length === 0 &&
+          !(event === "UserPromptSubmit" && (yield* queuedAgentLines(sid)).length > 0);
+        if (closes || idle) {
           if (event === "Stop") {
             yield* sessions.closeTurn(sid, {
               turnId,
@@ -717,10 +722,16 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         );
         const sid = normalized.session_id ?? "";
         const held = sid.length > 0 ? yield* claims.list(sid) : [];
-        const own =
-          normalized.source === "resume" ? yield* sessions.readState(sid) : null;
-        const unclaimed =
-          options?.ifClaimed === true && held.length === 0 && !own?.movedPages?.length;
+        const state =
+          options?.ifClaimed === true && held.length === 0 && sid.length > 0
+            ? yield* sessions.readState(sid)
+            : null;
+        // A session can owe itself a page it lost, or its agent a line about one.
+        const owed =
+          (normalized.source === "resume" && state?.movedPages?.length) ||
+          (normalized.hook_event_name === "UserPromptSubmit" &&
+            state?.queuedLines?.length);
+        const unclaimed = options?.ifClaimed === true && held.length === 0 && !owed;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
           return;

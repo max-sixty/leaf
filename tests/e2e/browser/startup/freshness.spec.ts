@@ -6,8 +6,10 @@ import type { Page, Route } from "playwright/test";
 import type * as StartupFreshness from "../../../in_page/startup_freshness.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
+  openDevtools,
   openThreads,
   panelField,
+  saveSource,
   setVisibility,
   writeField,
 } from "../../harness/actions.ts";
@@ -96,6 +98,32 @@ async function heard(page: Page, baseUrl: string): Promise<void> {
   );
   await ranItsClock(page);
 }
+
+test("a page with a recording keeps no copy of it from earlier saves", async ({
+  page,
+  serve,
+}) => {
+  const cdp = await openDevtools(page);
+  const source = (save: number) =>
+    leafPage(
+      "Recorded",
+      `<h1>Recorded</h1><p id="stamp">Save ${save}.</p><video controls></video>`,
+    );
+  const served = await serve(source(0));
+  await openPage(page, served.baseUrl);
+  const documents = async () => {
+    await cdp.send("HeapProfiler.collectGarbage");
+    return (await cdp.send("Memory.getDOMCounters")).documents;
+  };
+  const save = async (count: number) => {
+    await saveSource(served, page, source(count));
+    await expect(page.locator("#stamp")).toHaveText(`Save ${count}.`);
+  };
+  await save(1);
+  const kept = await documents();
+  for (let count = 2; count <= 6; count += 1) await save(count);
+  await expect.poll(documents).toBeLessThanOrEqual(kept);
+});
 
 test("a quiet page hears changes on its news and pauses its stream while hidden", async ({
   page,

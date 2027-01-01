@@ -2620,8 +2620,9 @@ flowchart TD
                       which kind of control the user acts on and when, without the words
                       they type, how long each passage was on their screen, each change
                       in what the agent was doing, and the Git commit and branch each
-                      revision was written against. The page’s Time view reads when it
-                      was on screen and what the agent was doing
+                      revision was written against. The page’s Time and Unseen views
+                      read when it was on screen, which passages, and what the agent was
+                      doing
                     </td>
                   </tr>
                   <tr id="data-row-machine">
@@ -3282,6 +3283,14 @@ flowchart TD
               server reads the old words back from the revisions' own files (<code
                 >GET /api/history</code
               >), so a published or exported page doesn't offer them.
+            </p>
+            <p id="page-unseen">
+              Unseen, beside it, rings the passages that have never been on the user's
+              screen and those rewritten after they had been. The page's trace names
+              what was on screen by the digest of its words
+              (<code>browser/runtime/host/on-screen.ts</code>), and the history holds
+              each passage's earlier wordings, so a rewrite reads as what changed since
+              the last of them the user had on screen.
             </p>
             <p id="live-revisions">
               A tab on the live URL installs each new revision, preserving reading

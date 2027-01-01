@@ -46,8 +46,14 @@ In the page directory:
   refuse any other name. Every host serves media at the page root.
 
 - `data/` — one file per data source, `<source>.json`, which `leaf data set` replaces
-  and `leaf data clear` removes. The page holds a source exactly while its file exists,
-  and nothing keeps an earlier value.
+  and `leaf data clear` removes. The page holds a source exactly while its file exists.
+
+- `earlier-data/` — each value of a data source that stood while the user did something
+  on the page, such as a pick or a comment, kept as it was replaced or removed. It is
+  the source's file, compressed and named `<source>@<seq>.json.gz` by the last event of
+  the log then. So what the user saw as they wrote event N is the file with the lowest
+  `seq` from N up, or the current value where there is none. Nothing removes one, and
+  no reading of the page rests on them.
 
 - `files.json` — which local text files the page may show and save, as `leaf file bind`
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,
@@ -99,6 +105,10 @@ In the page directory:
 - `server.lock` — the running server's lease, whose bytes name that server. A server is
   running only while something holds the kernel lock on this file, `service.json` is
   enabled, and the bytes match the server it names. The file stays after release.
+
+- `viewer.lock` — the running server's lease while a tab shows the page. A tab holds the
+  server's stream open only while it is visible, and the lease stands while any tab's
+  stream does. A page in a frame its host has hidden still counts as shown.
 
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.

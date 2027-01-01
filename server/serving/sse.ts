@@ -63,7 +63,13 @@ export const buildStreamResponse = Effect.fn("sse.buildStreamResponse")(function
       Stream.interruptWhen(Deferred.await(ctx.shutdownSignal)),
     );
 
-  return HttpServerResponse.stream(sseStream, {
+  // A tab holds its stream open only while it is visible (`host/state-feed.ts`).
+  const held =
+    ctx.holdViewer === undefined
+      ? sseStream
+      : Stream.unwrap(Effect.as(ctx.holdViewer, sseStream));
+
+  return HttpServerResponse.stream(held, {
     status: 200,
     contentType: "text/event-stream",
     headers: STREAM_HEADERS,

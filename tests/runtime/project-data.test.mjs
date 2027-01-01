@@ -132,7 +132,7 @@ test("a datum's marks name its key, its label and its source, with the revision 
 test("a value drawn after a newer one arrived names the value it shows", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-valued" },
-    $modules: { "lf-valued": true },
+    $modules: { "lf-valued": "widgets/lf-valued.js" },
     "lf-valued": {
       inputs: {
         text: {
@@ -245,7 +245,10 @@ test("a value drawn after a newer one arrived names the value it shows", async (
 test("a value the widget holds keeps its source and revision however many newer ones arrive", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-held" },
-    $modules: { "lf-held": true, "lf-held-text": true },
+    $modules: {
+      "lf-held": "widgets/lf-held.js",
+      "lf-held-text": "widgets/lf-held-text.js",
+    },
     "lf-held": {
       inputs: { rows: { contract: "rows", source: "source", property: "value" } },
     },
@@ -617,7 +620,7 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
 test("the rows of a widget whose tag declares no inputs are its own, beside a nested widget's and within a row", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-written" },
-    $modules: { "lf-written": true },
+    $modules: { "lf-written": "widgets/lf-written.js" },
     "lf-written": {},
   });
   // Draws its `rows` attribute, each row holding a part of its own, and then what the
@@ -690,7 +693,10 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
 test("a row is its drawing widget's through an element Leaf declares, and inside a widget that binds data", async () => {
   adoptRegistry({
     $layer: { identity: "project-data-between" },
-    $modules: { "lf-bound": true, "lf-unbound": true },
+    $modules: {
+      "lf-bound": "widgets/lf-bound.js",
+      "lf-unbound": "widgets/lf-unbound.js",
+    },
     "lf-bound": { inputs: { rows: { contract: "rows", source: "source" } } },
     "lf-unbound": {},
     "lf-between": {},
@@ -1106,7 +1112,10 @@ let records = 0;
 const adoptRecords = ({ delivered = true } = {}) => {
   adoptRegistry({
     $layer: { identity: `project-data-records-${++records}` },
-    $modules: { "lf-record": true, "lf-records": true },
+    $modules: {
+      "lf-record": "widgets/lf-record.js",
+      "lf-records": "widgets/lf-records.js",
+    },
     "lf-record": {
       inputs: {
         records: {
@@ -1398,7 +1407,7 @@ let rowsRegistered = false;
 const adoptRows = () => {
   adoptRegistry({
     $layer: { identity: "project-data-rows" },
-    $modules: { "lf-rows": true },
+    $modules: { "lf-rows": "widgets/lf-rows.js" },
     "lf-rows": {
       inputs: { rows: { contract: "rows", source: "source", property: "value" } },
     },
@@ -1553,7 +1562,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   const Pressed = UiSchema.TaggedEnum({ Pressed: {} });
   adoptRegistry({
     $layer: { identity: "project-data-drawings" },
-    $modules: { "lf-own-rows": true },
+    $modules: { "lf-own-rows": "widgets/lf-own-rows.js" },
     "lf-own-rows": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   defineTestWidget(

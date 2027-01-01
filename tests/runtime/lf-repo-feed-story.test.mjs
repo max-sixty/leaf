@@ -163,7 +163,7 @@ test("a feed whose source empties leaves no card its data", async () => {
         stories: { contract: "discoveries", source: "source", property: "value" },
       },
     },
-    $modules: { "lf-repo-feed": true },
+    $modules: { "lf-repo-feed": "widgets/lf-repo-feed.js" },
     $data: { contracts: { discoveries: {} } },
   });
   const setFeedData = async (data) => {

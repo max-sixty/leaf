@@ -22,7 +22,8 @@ import {
 } from "../source/revisions";
 import { activateSource } from "./activation";
 import { makeTestAgentsLayer, makeTestPage } from "./contract-test-helpers";
-import { TEST_PAGE, appendEvent } from "./test-helpers";
+import { EARLIER_DATA_DIR } from "../storage/files";
+import { TEST_PAGE, appendComment, appendEvent } from "./test-helpers";
 import { readEvents } from "./events";
 import { cmdDataClear, cmdDataSet } from "./page-data";
 import { checkSource } from "./source-checks";
@@ -375,6 +376,48 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
           );
         }).pipe(Effect.provide(makeTestAgentsLayer(conflict.stateHome)));
       }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live("keeps each value the user acted on once it is replaced or cleared", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const { pageDir, stateHome } = yield* makeDataPage({
+        source: "speeds",
+        schema: { type: "array" },
+      });
+      yield* Effect.gen(function* () {
+        assert.isNull((yield* activateSource(pageDir)).error);
+        const kept = pathService.join(pageDir, EARLIER_DATA_DIR);
+        const valueAt = Effect.fnUntraced(function* (seq: number) {
+          const bytes = yield* fs.readFile(
+            pathService.join(kept, `speeds@${seq}.json.gz`),
+          );
+          const text = new TextDecoder().decode(
+            Bun.gunzipSync(bytes as Uint8Array<ArrayBuffer>),
+          );
+          return (JSON.parse(text) as { readonly value: unknown }).value;
+        });
+
+        yield* cmdDataSet(pageDir, "speeds", ["only looked at"]);
+        yield* appendEvent(pageDir, { kind: "seen", author: "user", revision: 1 });
+        yield* cmdDataSet(pageDir, "speeds", ["B is faster"]);
+        assert.isFalse(yield* fs.exists(kept));
+
+        const pick = yield* appendComment(pageDir, "B, then.");
+        yield* cmdDataSet(pageDir, "speeds", ["A is faster"]);
+        yield* cmdDataSet(pageDir, "speeds", ["A, by more"]);
+        const second = yield* appendComment(pageDir, "A after all.");
+        yield* cmdDataClear(pageDir, "speeds");
+
+        assert.deepStrictEqual(
+          (yield* fs.readDirectory(kept)).sort(),
+          [pick.seq, second.seq].map((seq) => `speeds@${seq}.json.gz`).sort(),
+        );
+        assert.deepStrictEqual(yield* valueAt(pick.seq), ["B is faster"]);
+        assert.deepStrictEqual(yield* valueAt(second.seq), ["A, by more"]);
+      }).pipe(Effect.provide(makeTestAgentsLayer(stateHome)));
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(

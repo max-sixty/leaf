@@ -26,7 +26,8 @@ const scaleOf = ({ trail }) => {
   const [low, high] = [Math.min(...heights), Math.max(...heights)];
   const floor = low - (high - low) * 0.11;
   const ceiling = high + (high - low) * 0.055;
-  const step = [200, 500, 1000, 2000].find((feet) => (ceiling - floor) / feet <= 4) ?? 5000;
+  const step =
+    [200, 500, 1000, 2000].find((feet) => (ceiling - floor) / feet <= 4) ?? 5000;
   const levels = [];
   for (let feet = Math.ceil(floor / step) * step; feet < ceiling; feet += step)
     levels.push(feet);

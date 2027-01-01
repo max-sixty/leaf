@@ -140,6 +140,12 @@ lf-trail-stops {
     color: var(--here);
   }
 }
+.map .said {
+  margin-inline: 12px;
+  text-wrap: balance;
+  translate: 0 -50%;
+  white-space: normal;
+}
 
 /* The map */
 .map {

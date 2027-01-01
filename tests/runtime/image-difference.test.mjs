@@ -128,7 +128,10 @@ test("an icon that went is no move to one beside it that stayed", () => {
     [22, 60, 44, 44, undefined, 25],
     [23, 61, 42, 42, undefined, 0],
   );
-  assert.equal(describeDifference(differingRegions(tiles(2), ringed)), "1 changed area");
+  assert.equal(
+    describeDifference(differingRegions(tiles(2), ringed)),
+    "1 changed area",
+  );
 });
 
 test("one level in any one channel, alpha included, is a change", () => {

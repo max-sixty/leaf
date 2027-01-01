@@ -21,9 +21,10 @@ import {
   requestTitle,
 } from "./lib/answers.ts";
 import { canonical, commandLine, message, misused, runCommand } from "./lib/command.ts";
-import { HARNESS_NAMES } from "./lib/harnesses.ts";
+import { claudeAgents, HARNESS_NAMES, launchEnvironment } from "./lib/harnesses.ts";
 import { fleetServer } from "./lib/page.ts";
-import { launchSession, SHOWN } from "./launch.ts";
+import { holdFirstPage, writeFirstPage } from "./lib/first-page.ts";
+import { launchSession } from "./launch.ts";
 
 const USAGE = `usage: leaf package run fleet new-session.ts PAGE ACTION
 
@@ -60,6 +61,22 @@ Give a branch or a model only where they name one. The command sends that sessio
 message itself, and prints \`"ok": true\` once it has. ${end}`;
 };
 
+const shownOn = (own: string): string => `\
+The user follows this session in Leaf's Fleet, on a Leaf page that is already yours and
+already open to them: \`${own}\`. It holds their words and a running task of yours for the
+whole request (\`leaf page state\` gives its id). Their comments there reach you as you work.
+
+Load the leaf skill before anything else. As you begin, and whenever your phase changes, say
+in a few words what you are doing with \`leaf task status <page> <task> running --text "…"\`.
+Once you have something to show or to ask, write it in that page's \`index.html\`, in place of
+their words, rather than making another page. End the task when the request is settled.`;
+
+/** The id Leaf knows a started session by. */
+const sessionOf = (harness: string, id: string | null) =>
+  harness === "claude-code"
+    ? claudeAgents(launchEnvironment(), "--all").find((one) => one.id === id)?.sessionId
+    : id;
+
 await runCommand(async () => {
   const { positionals } = commandLine(USAGE, {}, 2);
   const [directory, action] = positionals as [string, string];
@@ -69,13 +86,22 @@ await runCommand(async () => {
   const holding = fleetServer(page).harness ?? "";
   const harness = holding in HARNESS_NAMES ? holding : "claude-code";
   const request = { prompt: asked.detail["prompt"], repo: homedir(), harness };
-  const notes = { place: note(harness, page, action), shown: SHOWN };
+  const title = requestTitle(asked);
+  const own = writeFirstPage({
+    title,
+    prompt: String(asked.detail["prompt"]),
+    action,
+    fleet: page,
+  });
+  const notes = { place: note(harness, page, action), shown: shownOn(own) };
   const result = await launchSession(request, page, notes).catch((error) => ({
     ok: false as const,
     error: message(error),
   }));
   if (result.ok) {
     const { session_id, cwd } = result;
+    const session = sessionOf(harness, session_id);
+    if (session) holdFirstPage(own, title, harness, session);
     await answerStarted(page, asked, { harness, session_id, cwd });
     return;
   }

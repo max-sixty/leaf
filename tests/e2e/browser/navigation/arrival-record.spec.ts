@@ -909,9 +909,28 @@ for (const [where, source, scrolls] of [
               scrollers.join(" | "),
             ].join(" "),
           );
-          if (log.length < 150) requestAnimationFrame(frame);
+          if (log.filter((l) => typeof l === "string" && /^\d+ /.test(l)).length < 60 && log.length < 400) requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
+        const at = () => Math.round(performance.now() - t0);
+        const name = (el: Element) =>
+          `${el.tagName}${el.getAttribute("data-lf-scroll") !== null ? `[scroll=${el.getAttribute("data-lf-scroll")}]` : ""}`;
+        const scrollTo = Element.prototype.scrollTo;
+        Element.prototype.scrollTo = function (this: Element, ...args: unknown[]) {
+          const stack = (new Error().stack ?? "").split("\n").slice(1, 6).map((l) => l.replace(/https?:\/\/[^/]+/g, "").slice(0, 90)).join(" < ");
+          log.push(`${at()} SCROLLTO ${name(this)} ${JSON.stringify(args[0])} :: ${stack}`);
+          return (scrollTo as (...a: unknown[]) => void).apply(this, args);
+        } as typeof scrollTo;
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const el = r.target as Element;
+            if (r.type === "attributes" && el.closest?.("lf-pane"))
+              log.push(`${at()} MARK ${name(el)} in pane`);
+            for (const n of r.addedNodes)
+              if (n instanceof Element && (n.matches(".lf-floating-panel, lf-pane") || n.querySelector(".lf-floating-panel, lf-pane")))
+                log.push(`${at()} ADDED ${n.tagName}.${n.className}`);
+          }
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-lf-scroll"] });
       });
       await openPage(page, (await serveHeldOnReload(serve, source)).url);
       const line = page.locator("p", { hasText: "Line 30." });

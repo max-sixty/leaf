@@ -4,6 +4,7 @@
 import {
   eachRenderedChild,
   isElement,
+  isNativeLayer,
   isText,
   leavesUndrawn,
   skipped,
@@ -32,7 +33,6 @@ function readContents<T>(node: Node, read: (range: Range) => T): T {
 export const contentsRects = (node: Node) =>
   readContents(node, (range) => [...range.getClientRects()]);
 
-const TOP_LAYER = ":popover-open, :modal";
 // Each part `el` shows as, handed to `each` in tree order: `el` where its box has area,
 // or is a level or upright line's, and otherwise the parts of each child it draws (`eachRenderedChild`), its runs of
 // words included. An element without area can still draw what it holds, as a wrapper
@@ -61,7 +61,7 @@ export function eachShownPart(
     if (leavesUndrawn(el, child, style)) return;
     if (isText(child)) {
       if (child.data.trim()) each(child);
-    } else if (isElement(child) && !child.matches(TOP_LAYER) && !leave(child)) {
+    } else if (isElement(child) && !isNativeLayer(child) && !leave(child)) {
       eachShownPart(child, each, leave);
     }
   });

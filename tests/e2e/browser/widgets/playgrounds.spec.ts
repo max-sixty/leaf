@@ -2994,7 +2994,12 @@ test("a form held back goes to the first setting without an answer and says so",
       "Two stalls",
       `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
   ${group("Prints")}${group("Maps")}<div style="height: 200vh"></div>
-  <button>Send it</button></form></lf-playground>`,
+  <button>Send it</button></form></lf-playground>
+<script>
+  // Asks whether the form is complete as the reader goes, which is no press.
+  const form = document.querySelector("form");
+  form.addEventListener("input", () => (form.dataset.complete = form.checkValidity()));
+</script>`,
     ),
   );
   const send = btn(page, "Send it");
@@ -3007,6 +3012,10 @@ test("a form held back goes to the first setting without an answer and says so",
     await expect(page.locator(`#${id} input`).first()).toBeFocused();
     await scrollSettled(page);
     await page.locator(`#${id}`).getByLabel("Yes").check();
+    await expect(page.locator("form")).toHaveAttribute(
+      "data-complete",
+      String(id === "Maps"),
+    );
     await expect(tip).toHaveCount(0);
   }
   expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);

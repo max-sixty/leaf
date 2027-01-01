@@ -29,13 +29,13 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { intersect } from "../../shared/rect.js";
-import { followStarts } from "../../shared/task-starts.js";
 import {
   authoredTitleAtom,
   pageSourceDrawn,
   type SourceNode,
 } from "../../state/page-source.js";
 import { historyAtom, logAtom, type PageHistory } from "./page-history.js";
+import { readPageLog } from "./page-log.js";
 import type { ServedEvent } from "../../../types/contract.js";
 import type { Anchor } from "../../../types/domain.js";
 
@@ -107,56 +107,37 @@ function unitsOf(root: Element): Unit[] {
 
 /** What was going on as each activation in the log went live, and what the user said. */
 export function readLog(log: readonly ServedEvent[]) {
-  const byId = new Map(log.map((event) => [event.id, event]));
-  const undone = new Set(log.map(({ undoes }) => undoes));
-  const opener = (event: ServedEvent | undefined): ServedEvent | undefined =>
-    event?.parent ? opener(byId.get(event.parent)) : event;
-  const causeOf = (id: string | undefined, answers: boolean): Cause | null => {
-    const event = id && byId.get(id);
-    if (!event) return null;
-    const words =
-      event.task?.title ?? event.text ?? event.title ?? event.summary ?? event.emoji;
-    if (!words) return null;
-    const thread = event.author === "user" && event.text ? event.id : null;
-    return { words, thread, answers };
-  };
-  // Each item in hand, with when it was last started, as its place in the log.
-  const starts = new Map<string, number>();
+  const { steps, byId, wordsOf } = readPageLog(log);
   const causes = new Map<string, Cause | null>();
   const said: (Said & { ids: string[]; anchor: Anchor | null })[] = [];
-  for (const [place, event] of log.entries()) {
-    const { activation, responds, author, kind, ts } = event;
-    followStarts(starts, event, () => place);
-    if (activation) {
-      const [latest] = [...starts].sort(([, a], [, b]) => b - a);
+  for (const { event, at, undone, thread, cause } of steps) {
+    if (event.activation) {
+      const act = cause && byId.get(cause.item);
+      const words = act && (act.task?.title ?? wordsOf(act));
+      const asked = act?.author === "user" && act.kind !== "action" ? act.id : null;
       causes.set(
-        activation,
-        responds ? causeOf(responds, true) : causeOf(latest?.[0], false),
+        event.activation,
+        words ? { words, thread: asked, answers: cause!.answers } : null,
       );
     }
-    // An answer ends the task its update opened.
-    if (responds && !event.failure) starts.delete(responds);
-    if (event.undoes) starts.delete(event.undoes);
-    if (author !== "user" || undone.has(event.id)) continue;
-    const at = Date.parse(ts);
-    const words = event.text ?? event.emoji;
-    if ((kind === "comment" || kind === "reply") && words)
+    if (event.author !== "user" || undone) continue;
+    const words = wordsOf(event);
+    if ((event.kind === "comment" || event.kind === "reply") && words)
       said.push({
         at,
         words,
         thread: event.id,
         ids: [],
-        anchor: opener(event)?.anchor ?? null,
+        anchor: byId.get(thread ?? "")?.anchor ?? null,
       });
-    else if (kind === "action" && event.widget) {
+    else if (event.kind === "action" && event.widget) {
       // It stands on the row, card or option it names, and otherwise on its widget.
-      const { widget, meaning, detail, facts, summary } = event;
+      const { widget, meaning, detail } = event;
       const values = [detail?.["value"]].flat().filter((id) => typeof id === "string");
-      const named = values.flatMap((id) => facts?.excerpts?.[id] ?? []).join(", ");
       const unit = meaning && meaning.unit !== widget ? [meaning.unit] : [];
       said.push({
         at,
-        words: summary ?? (named ? `Chose ${named}` : "Made a choice"),
+        words,
         thread: null,
         ids: [...unit, ...values, widget],
         anchor: null,

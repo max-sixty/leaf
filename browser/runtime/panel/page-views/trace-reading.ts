@@ -29,6 +29,9 @@ const ROUNDING = 1000;
 /** How long somebody can leave the page alone and still be at it. */
 export const PAUSE = 30 * MINUTE;
 
+/** Whether `stretch` is long enough to count. */
+export const lasts = ({ from, to }: Stretch) => to - from >= MINUTE;
+
 /** The parts of `stretches` inside `within`, leaving out what passes in under a minute,
  *  as a look at another tab or the agent's moment between two turns does. */
 export const inside = <S extends Stretch>(
@@ -41,7 +44,7 @@ export const inside = <S extends Stretch>(
       from: Math.max(one.from, within.from),
       to: Math.min(one.to, within.to),
     }))
-    .filter(({ from, to }) => to - from >= MINUTE);
+    .filter(lasts);
 
 type Activity = Extract<ServedTraceResponse[number], { type: "activity" }>;
 function reasonOf(row: Activity): Reason | null {
@@ -103,15 +106,17 @@ export function readTrace(rows: ServedTraceResponse): Trace {
       // A browser that lost the server sends its rows late, by its own clock on time.
       const to = Math.min(at, Date.parse(row.observed_at));
       const from = to - row.ms;
-      const touched = row.last_input_ms === undefined ? null : from + row.last_input_ms;
+      const touched = row.last_input_ms == null ? null : from + row.last_input_ms;
       shown.push({ from, to, touched });
     } else if (row.type === "activity") {
       close(unrecorded, at);
       halt(at, reasonOf(row));
     } else {
       unrecorded.push({ from: at, to: Infinity });
-      // An `orphaned` page lost its session, and one that takes it up serves it again.
-      halt(at, row.reason === "orphaned" ? "gone" : null);
+      // An `orphaned` page lost its session, and one that takes it up serves it again. A
+      // server that replaces this one starts at once, and says where the agent stands.
+      if (row.reason !== "replaced")
+        halt(at, row.reason === "orphaned" ? "gone" : null);
     }
   }
   return {

@@ -1089,37 +1089,37 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     padding: 0;
     list-style: none;
   }
+  /* The rows after it go on from it. */
+  .lf-time .lf-time-first {
+    margin-bottom: calc(-1 * var(--lf-sp-2));
+  }
   .lf-time-head {
     grid-column: 1 / -1;
     color: var(--lf-muted);
   }
   .lf-time-chart {
     --lf-time-when: 84px;
-    display: flex;
-    flex-direction: column;
+    --lf-time-ruler: 20px;
     min-height: 0;
-    padding: 2px 4px;
+    overflow: auto;
+    /* A line brought into view stands clear of the ruler over it. */
+    scroll-padding-top: var(--lf-time-ruler);
+    padding-inline: 4px;
     outline-offset: var(--lf-focus-ring-inset);
     font: var(--lf-font-small);
-    > ol {
-      overflow: auto;
-    }
     b {
       font-weight: 600;
     }
   }
   .lf-time-ruler {
-    position: relative;
-    flex: none;
-    height: 20px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: var(--lf-time-ruler);
     margin-inline-start: var(--lf-time-when);
+    background: var(--lf-surface);
     .lf-axis-tick {
       border-color: var(--lf-rule);
-      @container (width < 40rem) {
-        &:not(:last-child) {
-          font-size: 0;
-        }
-      }
     }
   }
   .lf-time-line {
@@ -1296,9 +1296,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       visibility: hidden;
     }
     iframe {
-      height: 676px;
+      height: calc(100% / var(--lf-time-scale));
       border: 0;
-      transform: scale(0.34);
+      transform: scale(var(--lf-time-scale));
       transform-origin: 0 0;
       pointer-events: none;
     }
@@ -1306,13 +1306,16 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-time-moments {
     flex: 1;
     overflow: auto;
-    /* What the story is about stays in view as it scrolls. */
-    li:first-child {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-      background: var(--lf-surface);
+  }
+  .lf-time-first {
+    flex: none;
+    max-height: 40%;
+    overflow: auto;
+    @container (width < 40rem) {
+      max-height: none;
     }
+  }
+  :is(.lf-time-first, .lf-time-moments) {
     .lf-row {
       display: grid;
       grid-template-columns: 72px minmax(0, 1fr);

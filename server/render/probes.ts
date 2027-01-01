@@ -47,6 +47,12 @@ interface BrowserFrameElement {
   hasAttribute(name: string): boolean;
 }
 
+interface SampleAncestor {
+  readonly parentElement: SampleAncestor | null;
+  getRootNode(): { readonly host?: SampleAncestor | null };
+  querySelector(selector: string): { readonly id: string } | null;
+}
+
 export class PlaywrightOpError extends Data.TaggedError("PlaywrightOpError")<{
   readonly message: string;
   readonly isTimeout: boolean;
@@ -289,6 +295,37 @@ const evalFrameElement = <A>(
       Effect.flatMap((el) => tryPlaywright(() => el.evaluate(fn))),
     ),
   );
+
+const sampleIdFn = (rawFrame: unknown): string | null => {
+  let node = rawFrame as SampleAncestor | null | undefined;
+  for (; node; node = node.parentElement ?? node.getRootNode().host) {
+    const template = node.querySelector("template[data-sample]");
+    if (template !== null) return template.id || null;
+  }
+  return null;
+};
+
+/** The frame of each live sample the page shows, with the id of its template. */
+export const shownSamples = (page: Playwright.Page) =>
+  Effect.gen(function* () {
+    const shown: Array<{
+      readonly frame: Playwright.Frame;
+      readonly id: string | null;
+    }> = [];
+    for (const frame of page.frames()) {
+      if (frame.parentFrame() !== page.mainFrame()) continue;
+      yield* Effect.gen(function* () {
+        if (!(yield* leafFrame(frame)) || !(yield* evalFrameElement(frame, showsFn)))
+          return;
+        shown.push({ frame, id: yield* evalFrameElement(frame, sampleIdFn) });
+      }).pipe(
+        Effect.catchTag("PlaywrightOpError", (err) =>
+          frame.isDetached() ? Effect.void : Effect.fail(err),
+        ),
+      );
+    }
+    return shown;
+  });
 
 const holdingFrames = (
   frame: Playwright.Frame,

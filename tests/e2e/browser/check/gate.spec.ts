@@ -1,5 +1,6 @@
 /** What the render gate behind `leaf page check --render` finds on a page. */
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Duration } from "effect";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
@@ -759,6 +760,42 @@ test("a page slow to draw each width is read at those it has time for", async ({
   );
   expect(complete).toBe(true);
   expect(findings.map((f) => [f.code, f.values["read"]])).toEqual([["slow-resize", 1]]);
+});
+
+test("the check says what a user would miss: Leaf's controls, a picture, a sample's edge", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const silent = http.createServer(() => undefined);
+  await new Promise<void>((listening) =>
+    silent.listen(0, "127.0.0.1", () => listening()),
+  );
+  try {
+    const { port } = silent.address() as AddressInfo;
+    const picture = (id: string, src: string, more = "") =>
+      `<img id="${id}" alt="" width="200" height="100" src="${src}" ${more}>`;
+    const served = await serve(
+      leafPage(
+        "Missing things",
+        `<h1 id="t">Missing things</h1>
+${picture("late", `http://127.0.0.1:${port}/late.png`)}
+${picture("come", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10'/%3E")}
+<lf-sample id="shown" label="A sample"><template data-sample id="inner"><main class="layout-column">
+<h1>Inside</h1><div id="wide" style="width: 3000px">Words in a wide block.</div></main></template></lf-sample>
+<div style="height: 9000px"></div>${picture("far", `http://127.0.0.1:${port}/far.png`, 'loading="lazy"')}`,
+        { head: "<style>body > :not(main) { display: none !important }</style>" },
+      ),
+    );
+    const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
+    expect(advice.map((f) => [f.code, f.at, f.samples])).toEqual([
+      ["controls-hidden", "", undefined],
+      ["late-image", "<img id=late>", undefined],
+      ["past-column", "<div id=wide>", ["inner"]],
+    ]);
+  } finally {
+    silent.closeAllConnections();
+    silent.close();
+  }
 });
 
 test("a widget that throws on the replay fails the check", async ({

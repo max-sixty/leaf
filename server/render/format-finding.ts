@@ -140,6 +140,18 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
+  "controls-hidden": advice(
+    () =>
+      "the page shows none of Leaf's controls, so the user has nothing to press to" +
+      " comment or to read a thread; a CSS rule of the page's, such as one on `body`'s" +
+      " children, `button` or `.lf-ui`, hides them, so keep it to the page's own elements" +
+      " unless the user asked for a page without them",
+  ),
+  "late-image": advice(
+    (at, v) =>
+      `${at} still waits for ${formatQuoted(str(v, "src"))}, which hadn't come when the check` +
+      " ended, so the user sees a gap there; save the picture with the page (`leaf page media`)",
+  ),
   "slow-resize": advice(
     (_at, v) =>
       `each new window width took the page ${num(v, "seconds").toFixed(1)}s to draw, so the` +

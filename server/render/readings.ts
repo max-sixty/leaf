@@ -19,6 +19,7 @@ import {
   evaluateProbe,
   oneFrame,
   rendered,
+  shownSamples,
   startNearWork,
   tryPlaywright,
   waitForProbe,
@@ -348,6 +349,38 @@ export const sweep = (
       }
     }
     return { readings, slow: [] };
+  });
+
+/** What is out of place in each live sample's page, at the size the page shows it. */
+const sampleFaults = (page: Playwright.Page, openTags: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const found: Array<RenderFinding> = [];
+    for (const { frame, id } of yield* shownSamples(page)) {
+      const reading = yield* evaluateProbe<GeometryReading>(
+        frame,
+        "geometryReading",
+        openTags,
+      );
+      for (const { widths: _widths, ...fault } of sweptFaults([[0, reading]]))
+        found.push({ ...fault, samples: [id] });
+    }
+    return found;
+  });
+
+/** What a user would miss on the page at rest: Leaf's controls, a picture, and what a
+ *  live sample's own page cuts off. */
+export const missingFaults = (page: Playwright.Page, openTags: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const hidden = yield* evaluateProbe<boolean>(page, "controlsHidden");
+    const late = yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
+      page,
+      "lateImages",
+    );
+    return [
+      ...(hidden ? [makeFinding("controls-hidden")] : []),
+      ...late.map((r) => readProbeFinding(r)),
+      ...(yield* sampleFaults(page, openTags)),
+    ];
   });
 
 const widgetFindingsOnPage = (context: PageReadingContext) =>

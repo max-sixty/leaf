@@ -22,7 +22,7 @@ import {
 } from "../platform/file-lock";
 import { readEvents } from "../records/events";
 import { ThreadsCountSchema } from "../records/served-readings";
-import type { PageServices } from "../serving/service-record";
+import { PageServices, ServiceLifetimeSchema } from "../serving/service-record";
 import { htmlTitle } from "../source/html";
 import { readLatestHtml } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
@@ -50,6 +50,10 @@ export const PageListEntry = Schema.Struct({
   title: Schema.String,
   url: Schema.NullOr(Schema.String).annotateKey({
     description: "its address, or null where no server is up",
+  }),
+  lifetime: Schema.NullOr(ServiceLifetimeSchema).annotateKey({
+    description:
+      "how long its server runs: `session`, while a session holds the page, or `persistent`, until `leaf server stop`; null where no server is up",
   }),
   questions: Schema.NullOr(Schema.Int).annotateKey({
     description: "how many items are in Questions, or null where no server is up",
@@ -89,6 +93,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   const claimsService = yield* Claims;
   const harnesses = yield* Harnesses;
   const presence = yield* Presence;
+  const pageServices = yield* PageServices;
 
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
@@ -157,11 +162,20 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const sessionName =
       claim !== undefined ? yield* harnesses.sessionName(claim, session) : null;
 
+    // Another Leaf may have written a record that this one can't read.
+    const service =
+      url !== null
+        ? yield* pageServices
+            .readService(page)
+            .pipe(Effect.orElseSucceed(() => undefined))
+        : undefined;
+
     listed.push({
       page,
       page_key: pageKeyOfCanonical(page),
       title,
       url,
+      lifetime: service?.lifetime ?? null,
       questions,
       threads,
       harness: claim !== undefined ? claim.harness : null,

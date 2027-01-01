@@ -70,7 +70,7 @@ async function walking(t, names, more = {}) {
   const stopOf = (/** @type {string} */ name) => ({
     key: name,
     place: document.getElementById(name),
-    mark: { mark: "plain", unread: false, working: false },
+    mark: { mark: "plain", unread: false, step: null },
     name: () => `The ${name}`,
   });
   const stops = Atom.make(names.map(stopOf)).pipe(Atom.keepAlive);

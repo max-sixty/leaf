@@ -244,6 +244,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("threads-on-it", "ship-review", panel.threadsOnIt, {
     region: ".lf-fp-opened",
   }),
+  makeState("threads-walked", "ship-review", panel.threadsWalked),
   makeState("floating-thread-expanded", "ship-review", panel.floatingThreadExpanded, {
     region: ".lf-floating-panel",
   }),

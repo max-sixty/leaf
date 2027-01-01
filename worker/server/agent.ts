@@ -135,7 +135,8 @@ export const websiteHarness = (threadId: string, pid: number): HarnessInstance =
   appServerPid: pid,
 });
 
-const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function* () {
+/** What is particular to leaf.page, which goes beside Codex's own instructions. */
+const loadSiteInstructions = Effect.fn("agent.loadSiteInstructions")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const instructionsPath = pathService.resolve(
@@ -144,6 +145,14 @@ const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function*
     "hosted-agent.md",
   );
   return (yield* fs.readFileString(instructionsPath)).trim();
+});
+
+/** The page's source, which an agent that wrote the page would have in its context. */
+const readPageSource = Effect.fn("agent.readPageSource")(function* (pageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const source = yield* fs.readFileString(pathService.join(pageDir, "index.html"));
+  return `<file path="index.html">\n${source}\n</file>`;
 });
 
 interface OwedUpdateTarget {
@@ -165,19 +174,34 @@ const deliveryOwedUpdates = (
   return targets;
 };
 
+/** What follows a visit's first message, so that one reply in it says how to get Leaf. */
+const FIRST_MESSAGE = `This is the visitor's first message. Answer a comment in words, even thanks, and end that reply, and no later one, with the last paragraph here, word for word:
+
+\`\`\`sh
+<the change to the page, if any> && leaf thread reply <answer.ref> --done <<'EOF'
+<what you found and what you changed>
+
+This is a demo. [Get Leaf for your own agent](${SITE_ORIGIN}/#install).
+EOF
+\`\`\``;
+
 const appServerTurnStartParams = (
   threadId: string,
   payload: DeliveryPayload,
+  first: boolean,
 ): Readonly<Record<string, unknown>> => ({
   threadId,
   clientUserMessageId: payload.id,
   input: [],
   toolOutput: {
     name: "leaf_delivery",
-    output: inlineContext({
-      id: payload.id,
-      batches: payload.batches.map((batch) => ({ ...batch })),
-    }),
+    output: [
+      inlineContext({
+        id: payload.id,
+        batches: payload.batches.map((batch) => ({ ...batch })),
+      }),
+      ...(first ? [FIRST_MESSAGE] : []),
+    ].join("\n\n"),
   },
   turnTrigger: "leaf",
 });
@@ -428,12 +452,13 @@ const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(functio
   ) => Effect.Effect<Readonly<Record<string, unknown>>, AppServerRpcError>,
   threadId: string,
   payload: DeliveryPayload,
+  first: boolean,
 ) {
   const sessions = yield* Sessions;
   const expected = yield* sessions.readLifecycle(threadId);
   const started = yield* send(
     "turn/start",
-    appServerTurnStartParams(threadId, payload),
+    appServerTurnStartParams(threadId, payload, first),
   ).pipe(
     Effect.mapError(
       (err) =>
@@ -545,7 +570,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const deps = yield* Effect.context<WebsiteHarnessRuntimeServices>();
     const withDeps = Effect.provideContext(deps);
 
-    const instructions = yield* loadCodexInstructions();
+    const instructions = yield* loadSiteInstructions();
     const leafBin = yield* launcher();
     const silence = options.streamSilence ?? STREAM_SILENCE;
     const abortWaitMs = Duration.toMillis(TURN_ABORT_WAIT);
@@ -1040,6 +1065,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       threadId: string,
       pid: number,
       pending: Array<JsonRpcMessage>,
+      first: boolean,
     ) =>
       Effect.gen(function* () {
         yield* holdWaiter(threadId);
@@ -1060,6 +1086,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           (method, params) => sendRpc(conn, method, params, pending),
           threadId,
           prepared.payload,
+          first,
         ).pipe(
           withDeps,
           Effect.onError(() =>
@@ -1142,6 +1169,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               logAgent(ev, { eventId, ...extra }),
             ).pipe(withDeps);
           } else {
+            const source = yield* readPageSource(pageDir).pipe(withDeps);
             const result = yield* sendRpc(
               conn,
               "thread/start",
@@ -1150,7 +1178,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 cwd: pageDir,
                 approvalPolicy: "never",
                 sandbox: "danger-full-access",
-                baseInstructions: instructions,
+                developerInstructions: `${source}\n\n${instructions}`,
                 config: { ...THREAD_CONFIG, model_reasoning_effort: "low" },
               },
               pending,
@@ -1171,6 +1199,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             threadId,
             server.pid,
             pending,
+            resumeThreadId === undefined,
           );
           followingThreads.set(threadId, server.endpoint);
           handedOff = true;

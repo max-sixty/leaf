@@ -39,9 +39,10 @@ keeps a turn going.
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).
-- **A new conversation on leaf.page**: where the agent is, what its work covers and how
-  to answer a visitor (`worker/hosted-agent.md`). The site's pages also select a package
-  that restates the clauses beside each input to match (`worker/hosted-agent/`).
+- **A new conversation on leaf.page**: the page's source, and what is particular to the
+  site (`worker/hosted-agent.md`), after Codex's own instructions. Its first message adds
+  how the first reply ends. The site's pages also select a package that replaces Leaf's
+  clauses on answering a press (`worker/hosted-agent/`).
 
 ### Background forks
 

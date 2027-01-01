@@ -122,20 +122,21 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
             ),
           );
 
-        // A turn that is answered, one the quota ends, and the start of a third.
+        // A turn that is answered, one the quota ends, which the transcript holds before the
+        // first is noted as closed, and a third that says nothing.
         yield* note("working", open("2026-05-01T10:00:00.000Z"), 1);
         yield* note("working", open("2026-05-01T10:00:00.000Z"), 1);
         yield* note("awaiting_user", open("2026-05-01T10:00:00.000Z"), 1);
         yield* answer("2026-05-01T10:05:00.000Z", "claude-test");
+        yield* answer("2026-05-01T11:01:00.000Z", "<synthetic>", {
+          isApiErrorMessage: true,
+          error: "rate_limit",
+        });
         yield* note(
           null,
           close("2026-05-01T10:00:00.000Z", "2026-05-01T10:06:00.000Z"),
           1,
         );
-        yield* answer("2026-05-01T11:01:00.000Z", "<synthetic>", {
-          isApiErrorMessage: true,
-          error: "rate_limit",
-        });
         yield* note(
           null,
           close("2026-05-01T11:00:00.000Z", "2026-05-01T11:02:00.000Z"),

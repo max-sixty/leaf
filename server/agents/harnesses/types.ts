@@ -176,10 +176,11 @@ export interface HarnessRuntime {
   readonly liveTurn?: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
-  /** How the turn that opened at `opened`, the session's latest, came out. */
+  /** How the turn that ran from `opened` to `closed` came out. */
   readonly lastAnswer?: (
     harness: HarnessInstance,
     opened: DateTime.Utc,
+    closed: DateTime.Utc,
   ) => Effect.Effect<LastAnswer | null>;
   readonly nudge?: (
     harness: HarnessInstance,

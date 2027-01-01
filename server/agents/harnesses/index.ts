@@ -150,6 +150,7 @@ export interface HarnessesService {
   readonly lastAnswer: (
     harness: HarnessInstance,
     opened: DateTime.Utc,
+    closed: DateTime.Utc,
   ) => Effect.Effect<LastAnswer | null>;
   readonly nudge: (
     harness: HarnessInstance,
@@ -473,8 +474,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             : Effect.succeed(null),
         liveTurn: (harness) =>
           runtimes[harness.name].liveTurn?.(harness) ?? Effect.succeed(null),
-        lastAnswer: (harness, opened) =>
-          runtimes[harness.name].lastAnswer?.(harness, opened) ?? Effect.succeed(null),
+        lastAnswer: (harness, opened, closed) =>
+          runtimes[harness.name].lastAnswer?.(harness, opened, closed) ??
+          Effect.succeed(null),
         nudge: (harness, line, options) =>
           runtimes[harness.name].nudge?.(harness, line, options) ??
           Effect.succeed(false),

@@ -453,6 +453,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const lastAnswer = (
       harness: HarnessInstance,
       opened: DateTime.Utc,
+      closed: DateTime.Utc,
     ): Effect.Effect<LastAnswer | null> =>
       Effect.gen(function* () {
         const transcript = yield* transcriptPath(harness.session);
@@ -464,8 +465,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         const answers = tail
           .split("\n")
           .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)))
-          .filter(({ timestamp }) =>
-            DateTime.isGreaterThanOrEqualTo(timestamp, opened),
+          .filter(
+            ({ timestamp }) =>
+              DateTime.isGreaterThanOrEqualTo(timestamp, opened) &&
+              DateTime.isLessThanOrEqualTo(timestamp, closed),
           );
         const last = answers.at(-1);
         if (last === undefined) return null;

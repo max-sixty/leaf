@@ -96,7 +96,7 @@ export const surroundingsNoter = Effect.fn("surroundings.noter")(function* (
     const harness = claim ? harnesses.fromClaim(claim.claim, claim.session) : null;
     const answer =
       harness !== null && opened !== null && closed !== null
-        ? yield* harnesses.lastAnswer(harness, opened)
+        ? yield* harnesses.lastAnswer(harness, opened, closed)
         : null;
     yield* noteObservation(
       pageDir,

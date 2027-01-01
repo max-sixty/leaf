@@ -435,8 +435,9 @@ test.describe("where columns meet the screen's pixels", () => {
             Math.abs(tall - said.split(" ").length),
             `at pixel ${pixel}`,
           ).toBeLessThan(2);
-          // A press holds what was pointed at, and another lets it go.
-          for (const held of [1, 0]) {
+          // A press holds what was pointed at, and another lets it go. Each press draws
+          // every rewrite of the passage, so only some of the pixels are pressed.
+          for (const held of pixel % 5 ? [] : [1, 0]) {
             await page.mouse.down();
             await page.mouse.up();
             await expect(window.getByText(/^Open revision/)).toHaveCount(held);

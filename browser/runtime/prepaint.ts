@@ -6,6 +6,7 @@
 // (server/serving/delivery.ts, `composeDocument`).
 (() => {
   const root = document.documentElement;
+  const THEME_LINK = "[rel=stylesheet][data-lf-runtime]";
   // A document reports faults only until it departs. A navigation away aborts the
   // document's requests, and those failures are the navigation's, not the page's.
   // Navigation in Chrome fires `pageswap` and `pagehide` before it rejects the
@@ -191,6 +192,19 @@
           : null;
       window.dispatchEvent(new CustomEvent("lf-startup-fault", { detail: { page } }));
     });
+  // The theme's <link> follows this script, and the runtime's module can run before the
+  // sheet has loaded, as WebKit's does on a loaded machine. What the first draw reads of
+  // computed style, such as a mark's ground or a code block's face, it keeps, so boot
+  // waits on this while the link has no sheet (stylesheets.js, `loadSheets`). An
+  // element's `load` never reaches the window, so the document hears it.
+  window.lfThemeSettled = new Promise<void>((settle) => {
+    const ended = (event: Event) => {
+      if (event.target instanceof HTMLLinkElement && event.target.matches(THEME_LINK))
+        settle();
+    };
+    document.addEventListener("load", ended, true);
+    document.addEventListener("error", ended, true);
+  });
   window.addEventListener(
     "error",
     (event) => {
@@ -200,10 +214,7 @@
         target.matches("[type=module][data-lf-runtime]:not([data-lf-first-paint])")
       )
         fault("entry module did not load", true);
-      else if (
-        target instanceof HTMLLinkElement &&
-        target.matches("[rel=stylesheet][data-lf-runtime]")
-      )
+      else if (target instanceof HTMLLinkElement && target.matches(THEME_LINK))
         fault("theme stylesheet did not load", true);
       else if (target === window && !document.body?.hasAttribute("data-lf-upgraded"))
         // A browser that treats the script as another origin gives "Script error." and

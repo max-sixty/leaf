@@ -198,6 +198,12 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
   ],
   // A cursor, for choosing something on the page.
   pointer: [path("m3.25 2.75 9.75 4-4.25 1.6L7 12.75z")],
+  // What a press would show of a choice, beside its name.
+  info: [
+    circle({ cx: "8", cy: "8", r: "5.5" }),
+    path("M8 7.25v3.75"),
+    circle({ cx: "8", cy: "5.1", r: ".8", ...SOLID }),
+  ],
   // What waits on the user, an inbox's tray, wherever Leaf marks it.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),

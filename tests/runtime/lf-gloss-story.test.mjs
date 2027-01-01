@@ -62,7 +62,7 @@ test("the Model follows native popover changes without requesting a toggle", () 
 test("replacing or removing a gloss popover updates what its button names", async () => {
   adoptRegistry({
     "lf-gloss": {},
-    $modules: { "lf-gloss": true },
+    $modules: { "lf-gloss": "widgets/lf-gloss.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -112,7 +112,7 @@ test("replacing or removing a gloss popover updates what its button names", asyn
 test("a gloss reports a label that names its button rather than the field", async () => {
   adoptRegistry({
     "lf-gloss": {},
-    $modules: { "lf-gloss": true },
+    $modules: { "lf-gloss": "widgets/lf-gloss.js" },
   });
   const errors = [];
   const onError = (event) => errors.push(String(event.error ?? event.message));

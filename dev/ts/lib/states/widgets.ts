@@ -201,6 +201,18 @@ export async function playgroundChoice(page: Playwright.Page): Promise<void> {
   await radio.focus();
 }
 
+export async function playgroundInfo(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const info = page.locator("#look-evenings .lf-playground-info").nth(1);
+  await info.scrollIntoViewIfNeeded();
+  await info.hover();
+  await ctx
+    .expect(page.locator(".lf-playground-pictures[data-lf-playground-drawn]"))
+    .toBeVisible();
+}
+
 export async function motionControls(page: Playwright.Page): Promise<void> {
   const select = page.locator(".lf-motion-speed select").first();
   await select.scrollIntoViewIfNeeded();
@@ -940,6 +952,19 @@ export async function playgroundSent(
     .expect(page.locator("lf-playground"))
     .toHaveAttribute("data-lf-playground-chosen", /./);
   await ctx.expect(page.locator(".lf-fp-badge[data-lf-shown]")).toBeVisible();
+}
+
+/** A press that sends nothing, since one of the form's settings has no answer. */
+export async function playgroundHeldBack(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const quiz = page.locator("#quiz");
+  await quiz.getByLabel("False").first().check();
+  await quiz.locator("button").last().click();
+  await ctx.expect(page.locator(".lf-preview")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await settle(page);
 }
 
 /** A playground sent on one preset and then reset, showing the edited button's ringed

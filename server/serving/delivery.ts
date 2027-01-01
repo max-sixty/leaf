@@ -25,7 +25,12 @@ import {
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
-import { type RegistryObject, elementDeclaration, upgraded } from "../source/registry";
+import {
+  MODULES,
+  type RegistryObject,
+  elementDeclaration,
+  upgraded,
+} from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -690,9 +695,9 @@ const deliveryModulePreloads = (
   follow([FIRST_PAINT_MODULE]);
   const first = new Set(logical);
   follow(["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])]);
-  // Emit page-owned widget aliases too; `deliveredResource` answers `/widgets/<tag>.js`.
+  const modules = registry[MODULES] as Readonly<Record<string, string>>;
   for (const tag of bodyTags) {
-    if (upgraded(registry, tag)) logical.add(`/widgets/${tag}.js`);
+    if (upgraded(registry, tag)) logical.add(`/${modules[tag]}`);
   }
   let out = "";
   for (const path of logical) {

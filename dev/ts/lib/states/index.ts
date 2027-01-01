@@ -313,6 +313,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("playground-choice", "course-page", widgets.playgroundChoice, {
     region: "lf-playground label:has(> input:focus)",
   }),
+  makeState("playground-info", "course-page", widgets.playgroundInfo, {
+    window: win(1440, 900),
+  }),
   makeState("film-inspector", "wt-merge", widgets.filmInspector, {
     window: win(900, 900),
     region: "#merge-film .film-stage",
@@ -504,6 +507,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("playground-preset-aimed", "playground", widgets.playgroundPresetAimed),
   makeState("playground-inline-end", "motion-playground", widgets.pageEnd),
   makeState("playground-sent", "release-query", widgets.playgroundSent),
+  makeState("playground-held-back", "p-values", widgets.playgroundHeldBack),
   makeState("playground-edited", "playground", widgets.playgroundEdited),
   makeState("playground-tall-stage", "alert-thresholds", widgets.playgroundTallStage),
   makeState("playground-short-window", "release-query", widgets.pageEnd, {

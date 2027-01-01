@@ -43,6 +43,7 @@ import {
   READER_FILE,
   REVISIONS_DIR,
   STAGED_NAME_RE,
+  VIEWER_LOCK,
   WAITER_LOCK,
   canonicalPath,
   fileStamp,
@@ -59,6 +60,7 @@ const UNWATCHED: ReadonlySet<string> = new Set([
   READER_FILE,
   DRAFTS_FILE,
   DRAFTS_LOCK,
+  VIEWER_LOCK,
   REVISIONS_DIR,
 ]);
 

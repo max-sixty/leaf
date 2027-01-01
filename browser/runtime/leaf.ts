@@ -398,11 +398,11 @@ export type RenderedRow<Msg> = {
    *  on something within it, as Enter copies a block but leaves a block inside it its
    *  own Enter. */
   readonly itself?: boolean | undefined;
-  /** It answers the question the widget asks (`question`). Leaf gives it a digit, by its
-   *  place among the answers (records/questions/digits.ts), which gives it wherever the
-   *  user is in the question, the widget's thread and Questions' card included
-   *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
-   *  stands. */
+  /** It answers the question the widget asks (`question`). Leaf gives it a digit, the one
+   *  its `keys` or its title is or else the next free (records/questions/digits.ts), which
+   *  gives it wherever the user is in the question, the widget's thread and Questions'
+   *  card included (state/work/source.ts, `questionScope`). Its other `keys` work where
+   *  the view's `scope` stands. */
   readonly answer?: boolean | undefined;
 };
 

@@ -2916,7 +2916,7 @@ const Listed = Html.component({
           {
             title: "In the question",
             rows: h.reads.ids.map((id) => ({
-              id: `pick.${id}`,
+              id: `pick.of-${id}`,
               title: id,
               answer: true,
               message: Answering.Picked({ id }),
@@ -2926,6 +2926,39 @@ const Listed = Html.component({
         ),
       ),
     ),
+});
+
+test("an answer named by a digit has that digit, and the others take those left", async () => {
+  const tag = registerWidget(`lf-listed-${++tags}`, Listed);
+  const id = `listed-${tags}`;
+  const scale = Array.from({ length: 11 }, (_, score) => String(score));
+  documentRuntime.registry.set(listed, scale);
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
+  const digits = () =>
+    keyReading(readAtom)
+      ?.input.scopes.find(({ scope }) => scope === `question:widget:${id}`)
+      ?.rows.map(({ title, keys }) => [title, ...keys]);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    el.tabIndex = -1;
+    el.focus();
+    await settled();
+    assert.deepEqual(digits(), [
+      ...scale.slice(0, 10).map((score) => [score, score]),
+      ["10"],
+    ]);
+    documentRuntime.registry.set(listed, ["2", "unsure", "5"]);
+    await settled();
+    assert.deepEqual(digits(), [
+      ["2", "2"],
+      ["unsure", "1"],
+      ["5", "5"],
+    ]);
+  } finally {
+    mountedTree.close();
+  }
 });
 
 test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {

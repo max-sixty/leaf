@@ -299,9 +299,10 @@ Those keys work while the user's last focus or click was in that part. Where the
 is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
 so that they work as the page opens and after a press on the widget's own words.
 
-In a widget that asks, mark each answer's row `answer: true`. Its digit, 1 to 9,
-works anywhere in the question. Draw it with `keys.badge`. Class a recommended
-answer's name `lf-recommended`.
+In a widget that asks, mark each answer's row `answer: true`. Leaf gives it a digit that
+works anywhere in the question: the one in its `keys`, as `keys: ["3"]` for "3 out of
+10", or else the next free. Draw it with `keys.badge`. Class a recommended answer's name
+`lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

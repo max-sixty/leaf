@@ -1279,11 +1279,11 @@ test("each contents row marks where its section's threads, questions, and change
   const readColor = () =>
     changed.first().evaluate((row) => getComputedStyle(row, "::after").backgroundColor);
   const drawn = await readColor();
-  for (const colourNow of ["rgba(0, 0, 0, 0)", drawn] as const) {
+  for (const colorNow of ["rgba(0, 0, 0, 0)", drawn] as const) {
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+H");
     await rendered(page);
-    expect(await readColor()).toBe(colourNow);
+    expect(await readColor()).toBe(colorNow);
   }
 
   await resized(page, 700, 900);

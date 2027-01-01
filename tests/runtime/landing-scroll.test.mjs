@@ -73,7 +73,7 @@ test("a box held at the band's foot travels only whole pixels", () => {
   // would snap a move of that fraction to 151 and carry the foot a pixel past the band.
   const growing = laidOut(450.578);
   keepInBand(growing.box);
-  assert.equal(growing.scroller.scrollTop, 150, "the held box travelled a fraction");
+  assert.equal(growing.scroller.scrollTop, 150, "the held box traveled a fraction");
   growing.scroller.remove();
 });
 

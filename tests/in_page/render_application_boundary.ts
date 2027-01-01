@@ -37,7 +37,7 @@ export function askedByWidget(): string {
 let opening: Promise<Element | null> | null = null;
 let destination: Element | null = null;
 
-/** Open the reply of the thread `id`, travelling to its place where `travel`
+/** Open the reply of the thread `id`, traveling to its place where `travel`
  *  (`threadActions.open`); `replyOpened` waits for the trip. */
 export function openReply(id: string, travel: boolean): void {
   const row = threadRow(id);

@@ -69,7 +69,7 @@ window:
 ```html
 <lf-group id="material-q">
   <h2>Which material for the housing?</h2>
-  <p>Aluminium costs three times as much and halves the weight.</p>
+  <p>Aluminum costs three times as much and halves the weight.</p>
   <table id="material-weights">
     …
   </table>

@@ -59,7 +59,7 @@ interface PageOptions {
   readonly agent?: string;
 }
 
-/** A page stamped as v1 by its session, with what the tests do to it. */
+/** A page published as v1 by its session, with what the tests do to it. */
 const makePage = Effect.fnUntraced(function* (options: PageOptions) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;

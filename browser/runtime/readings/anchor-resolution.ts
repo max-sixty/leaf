@@ -86,7 +86,7 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
+import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -318,7 +318,7 @@ export const addressedFocus = (source: Element, key: string) =>
 // once its pixels commit.
 export function revealAddressed(
   source: Element,
-  widget: TravelledWidget,
+  widget: TraveledWidget,
   key: string,
   mayReveal: () => boolean,
 ): Promise<void> | null {

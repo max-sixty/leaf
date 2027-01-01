@@ -69,7 +69,7 @@
    reply part without focus.
    A focused primary arrival uses page travel's ordinary arrival, which clears a
    surface covering the native reader before disclosure, focus and placement. A
-   travelling arrival captures its return place before it releases held content,
+   traveling arrival captures its return place before it releases held content,
    changes layout or records the opening, since the views drawing the thread change
    as it does. It commits that place only after the destination is reached.
 
@@ -82,7 +82,7 @@
    that opens the thread where it stands now records the opening, which changes the
    reading under the move, so its route runs on in travel's scope and lands on its own
    intent (`outlive`). A navigation to the thread under way lands the user itself
-   (`travellingTo`). */
+   (`travelingTo`). */
 import {
   Atom,
   AtomRegistry,
@@ -174,7 +174,7 @@ export type Navigation = {
  *  stands in, which a passive move's route outlives the move in (`outlive`). */
 export type TravelSteps = {
   navigate: (retained: UserIntent, thread: string | null) => Navigation;
-  travellingTo: (id?: string) => boolean;
+  travelingTo: (id?: string) => boolean;
   arrive: (...step: Parameters<Arrive>) => Effect.Effect<boolean>;
   scrollToThread: (
     id: string,
@@ -201,7 +201,7 @@ export function createThreadRoutes(
   opening: Opening,
   {
     navigate,
-    travellingTo,
+    travelingTo,
     arrive,
     scrollToThread,
     revealThread,
@@ -465,7 +465,7 @@ export function createThreadRoutes(
               );
             departure?.commit();
             const landed = selected.reader.destination(thread, request);
-            // A view the page itself scrolls can be further from the passage travelled to
+            // A view the page itself scrolls can be further from the passage traveled to
             // than the window holds, and then the user sees where they landed.
             if (navigationStep && arriving())
               scrollIntoView(landed, { block: "nearest" });
@@ -768,7 +768,7 @@ export function createThreadRoutes(
       if (
         on &&
         on.part !== "writing" &&
-        !travellingTo() &&
+        !travelingTo() &&
         renderedUnder(on.node, primaryNow()?.owner)
       ) {
         const at = placeOnPage(drawn.id, on);
@@ -849,7 +849,7 @@ export function createThreadRoutes(
   // a user on the thread goes on with it on the page, as Show on page takes it. A reply
   // the user was writing elsewhere goes on in the box of the view a seat's letting go
   // opens, which takes no focus. A travel
-  // to the thread lands the user itself (`travellingTo`), and a user who has gone on to
+  // to the thread lands the user itself (`travelingTo`), and a user who has gone on to
   // another drawn node since stays there.
   type Seats = ReadonlyMap<string, CardsOffer>;
   const sameSeat = (a: CardsOffer | undefined, b: CardsOffer | undefined) =>
@@ -869,7 +869,7 @@ export function createThreadRoutes(
         return;
       }
       const intent = retainUserIntent({ source: on.node });
-      if (travellingTo(thread.id)) return;
+      if (travelingTo(thread.id)) return;
       const at = focused(readAtom);
       if (at && at !== document.body && at !== on.node && drawnNode(at)) return;
       if (seated) {

@@ -128,8 +128,8 @@ function adoptServerDoc(server, state = server.state()) {
   });
 }
 
-/** Mount authored markup containing `<lf-suggestion>` through Leaf's real `Seat` +
- *  `drawRoot` + `SuggestionMount` pipeline (`mountTree`) backed by `createPageServer`.
+/** Mount authored markup containing `<lf-suggestion>` through Leaf's real `mountTree` +
+ *  `SuggestionMount` pipeline backed by `createPageServer`.
  *  @param {{ after: (fn: () => unknown) => void }} t
  *  @param {string} markup
  *  @param {{ layer?: any, keys?: boolean, server?: ReturnType<typeof createPageServer> }} [options] */
@@ -374,7 +374,7 @@ test("a pointer decision without button focus hands focus to Undo, and a remote 
   assert.equal(afterAsk?.cause, "return");
 });
 
-test("Suggestion names its own authored words ignoring runtime DOM chrome, falls back target for deletions, honours reduced motion, and answers digits from margin controls", async (t) => {
+test("Suggestion names its own authored words ignoring runtime DOM chrome, falls back target for deletions, honors reduced motion, and answers digits from margin controls", async (t) => {
   const recorded = [];
   const undos = [];
   reducedMotion = true;

@@ -324,7 +324,9 @@
       [data-lf-part="leaf"],
       [data-lf-part="blade"],
       [data-lf-part="lobe-left"],
-      [data-lf-part="lobe-right"]
+      [data-lf-part="lobe-right"],
+      [data-lf-part^="line-"],
+      [data-lf-part^="glint-line-"]
     ) {
       transform-box: view-box;
       transform-origin: 0px 0px;
@@ -334,12 +336,12 @@
         rotate var(--lf-motion-icon-pose) var(--lf-motion-ease),
         scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
-    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
-      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
-    }
-    :is([data-lf-part^="line-"], [data-lf-part^="glint-line-"]) {
-      transform-box: fill-box;
-      transform-origin: left center;
+    :is(
+      [data-lf-part="lobe-left"],
+      [data-lf-part="lobe-right"],
+      [data-lf-part^="line-"],
+      [data-lf-part^="glint-line-"]
+    ) {
       transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
   }

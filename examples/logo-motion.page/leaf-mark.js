@@ -3,35 +3,28 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// The whole mark as one evenodd path, which the "whole" mode moves as a single shape.
-const ORIGINAL_ICON_PATH =
-  "M27.4 3.4 C13.0 1.6, 3.6 11.5, 6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 C18.4 30.2, 30.2 15.6, 27.4 3.4 Z M7.22 26.60 C10.62 21.0, 17.62 9.0, 28.02 3.40 L26.78 3.40 C16.38 9.0, 9.38 21.0, 5.98 26.60 Z M21.56 8.58 H24.54 A1.02 1.02 0 0 1 24.54 10.62 H21.56 A1.02 1.02 0 0 1 21.56 8.58 Z M17.76 12.73 H23.55 A1.02 1.02 0 0 1 23.55 14.77 H17.76 A1.02 1.02 0 0 1 17.76 12.73 Z M14.57 16.88 H21.63 A1.02 1.02 0 0 1 21.63 18.92 H14.57 A1.02 1.02 0 0 1 14.57 16.88 Z M11.77 21.03 H15.18 A1.02 1.02 0 0 1 15.18 23.07 H11.77 A1.02 1.02 0 0 1 11.77 21.03 Z";
-
-// Anatomical parts derived verbatim from the cubic curves above.
 const STEM_PATH =
-  "M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z";
+  "M5.99 25.01 Q4.74 27.05, 3.64 28.84 A0.72 0.72 0 0 0 4.84 29.63 Q6.04 27.9, 7.59 26.06 Q6.31 26.06, 5.99 25.01 Z";
 const LOBE_LEFT_PATH =
-  "M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z";
+  "M5.61 25.42 C9.4 18.83, 16.27 8.86, 29.4 2.2 C16.5 2.4, 3.4 10.6, 5.8 25.3 Z";
 const LOBE_RIGHT_PATH =
-  "M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z";
-const BLADE_COMBINED_PATH =
-  "M27.4 3.4 C13.0 1.6, 3.6 11.5, 6.4 25.9 L7.7 26.8 C18.4 30.2, 30.2 15.6, 27.4 3.4 Z M7.22 26.60 C10.62 21.0, 17.62 9.0, 28.02 3.40 L26.78 3.40 C16.38 9.0, 9.38 21.0, 5.98 26.60 Z";
-const MIDRIB_CENTER_PATH = "M6.60 26.60 C10.00 21.00, 17.00 9.00, 27.40 3.40";
+  "M7.29 26.28 C10.3 19.57, 16.43 9.24, 29.4 2.2 C29.35 16.4, 19.9 30.2, 7.4 26.35 Z";
+const MIDRIB_CENTER_PATH = "M6.45 25.85 C9.85 19.20, 16.35 9.05, 29.40 2.20";
 // Trimmed slightly inside the tip so round stroke caps never protrude past the blade apex.
-const MIDRIB_INNER_PATH = "M7.15 25.70 C10.40 20.30, 17.05 9.15, 26.45 4.00";
+const MIDRIB_INNER_PATH = "M6.98 24.83 C10.14 18.89, 15.67 10.67, 25.68 4.35";
 
-const LINE_H = 2.04;
+const LINE_H = 2.52;
+const LINE_RX = 1.26;
 const LINES = [
-  { id: "line-1", x: 20.54, y: 8.58, w: 5.02, cy: 9.6 },
-  { id: "line-2", x: 16.74, y: 12.73, w: 7.83, cy: 13.75 },
-  { id: "line-3", x: 13.55, y: 16.88, w: 9.1, cy: 17.9 },
-  { id: "line-4", x: 10.75, y: 21.03, w: 5.45, cy: 22.05 },
+  { id: "line-1", x: 17.56, y: 9.1, w: 8.59, cy: 10.36 },
+  { id: "line-2", x: 12.14, y: 15.04, w: 11.58, cy: 16.3 },
+  { id: "line-3", x: 8.09, y: 20.98, w: 6.3, cy: 22.24 },
 ];
 
-const STEM_PIVOT = "4.55px 29.05px";
-const JUNCTION_PIVOT = "6.6px 26.6px";
+const STEM_PIVOT = "4.24px 29.24px";
+const JUNCTION_PIVOT = "6.45px 25.85px";
 const CENTER_PIVOT = "16px 16px";
-const MIDRIB_ANGLE = 41.7;
+const MIDRIB_ANGLE = 44;
 
 const svgEl = (tag, attrs = {}, children = []) => {
   const node = document.createElementNS(SVG_NS, tag);
@@ -58,17 +51,50 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
     "data-lm-mode": mode,
   });
 
+  const maskId = `${uid}-lines`;
+  const makeLinesMask = (withParts) =>
+    svgEl("defs", {}, [
+      svgEl(
+        "mask",
+        {
+          id: maskId,
+          maskUnits: "userSpaceOnUse",
+          x: -10,
+          y: -10,
+          width: 52,
+          height: 52,
+        },
+        [
+          svgEl("rect", { x: -10, y: -10, width: 52, height: 52, fill: "#fff" }),
+          ...LINES.map((l) => {
+            const rect = svgEl("rect", {
+              x: l.x,
+              y: l.y,
+              width: l.w,
+              height: LINE_H,
+              rx: LINE_RX,
+              fill: "#000",
+              ...(withParts ? { "data-lm-part": l.id } : {}),
+            });
+            if (withParts) {
+              rect.style.transformBox = "view-box";
+              rect.style.transformOrigin = `${l.x}px ${l.cy}px`;
+            }
+            return rect;
+          }),
+        ],
+      ),
+    ]);
+
   if (mode === "whole") {
     const whole = svgEl("g", { "data-lm-part": "whole" }, [
-      svgEl("path", {
-        class: "lm-tone",
-        "fill-rule": "evenodd",
-        d: ORIGINAL_ICON_PATH,
-      }),
+      svgEl("path", { class: "lm-tone", d: STEM_PATH }),
+      svgEl("path", { class: "lm-tone", d: LOBE_LEFT_PATH }),
+      svgEl("path", { class: "lm-tone", d: LOBE_RIGHT_PATH, mask: `url(#${maskId})` }),
     ]);
     whole.style.transformBox = "view-box";
     whole.style.transformOrigin = CENTER_PIVOT;
-    svg.append(whole);
+    svg.append(makeLinesMask(false), whole);
   } else if (mode === "stem") {
     const root = svgEl("g", { "data-lm-part": "leaf" });
     root.style.transformBox = "view-box";
@@ -80,59 +106,18 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
       d: STEM_PATH,
     });
     const blade = svgEl("g", { "data-lm-part": "blade" }, [
-      svgEl("path", {
-        class: "lm-tone",
-        "fill-rule": "evenodd",
-        d:
-          BLADE_COMBINED_PATH +
-          " " +
-          LINES.map(
-            (l) =>
-              `M${(l.x + 1.02).toFixed(2)} ${l.y.toFixed(2)} H${(l.x + l.w - 1.02).toFixed(2)} A1.02 1.02 0 0 1 ${(l.x + l.w - 1.02).toFixed(2)} ${(l.y + LINE_H).toFixed(2)} H${(l.x + 1.02).toFixed(2)} A1.02 1.02 0 0 1 ${(l.x + 1.02).toFixed(2)} ${l.y.toFixed(2)} Z`,
-          ).join(" "),
-      }),
+      svgEl("path", { class: "lm-tone", d: LOBE_LEFT_PATH }),
+      svgEl("path", { class: "lm-tone", d: LOBE_RIGHT_PATH, mask: `url(#${maskId})` }),
     ]);
     blade.style.transformBox = "view-box";
     blade.style.transformOrigin = JUNCTION_PIVOT;
 
     root.append(stem, blade);
-    svg.append(root);
+    svg.append(makeLinesMask(false), root);
   } else {
     // Full anatomical mode: stem + left lobe + right lobe (with true alpha-transparent
     // masked paragraph lines) + optional midrib/line highlight channels (opacity 0 at rest).
-    const maskId = `${uid}-lines`;
-    const maskRects = LINES.map((l) => {
-      const rect = svgEl("rect", {
-        x: l.x,
-        y: l.y,
-        width: l.w,
-        height: LINE_H,
-        rx: 1.02,
-        fill: "#000",
-        "data-lm-part": l.id,
-      });
-      rect.style.transformBox = "view-box";
-      rect.style.transformOrigin = `${l.x}px ${l.cy}px`;
-      return rect;
-    });
-
-    const mask = svgEl(
-      "mask",
-      {
-        id: maskId,
-        maskUnits: "userSpaceOnUse",
-        x: -10,
-        y: -10,
-        width: 52,
-        height: 52,
-      },
-      [
-        svgEl("rect", { x: -10, y: -10, width: 52, height: 52, fill: "#fff" }),
-        ...maskRects,
-      ],
-    );
-
-    const defs = svgEl("defs", {}, [mask]);
+    const defs = makeLinesMask(true);
 
     const root = svgEl("g", { "data-lm-part": "leaf" });
     root.style.transformBox = "view-box";
@@ -152,7 +137,7 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
 
     // Left lobe folds cleanly around the diagonal midrib axis.
     const lobeLeftFold = svgEl("g", { "data-lm-part": "lobe-left" }, [
-      svgEl("g", { transform: `rotate(${-MIDRIB_ANGLE}) translate(-6.6 -26.6)` }, [
+      svgEl("g", { transform: `rotate(${-MIDRIB_ANGLE}) translate(-6.45 -25.85)` }, [
         svgEl("path", { class: "lm-tone", d: LOBE_LEFT_PATH }),
       ]),
     ]);
@@ -160,7 +145,7 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
     lobeLeftFold.style.transformOrigin = "0px 0px";
     const lobeLeftAxis = svgEl(
       "g",
-      { transform: `translate(6.6 26.6) rotate(${MIDRIB_ANGLE})` },
+      { transform: `translate(6.45 25.85) rotate(${MIDRIB_ANGLE})` },
       [lobeLeftFold],
     );
 
@@ -171,7 +156,7 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
         y: l.y,
         width: l.w,
         height: LINE_H,
-        rx: 1.02,
+        rx: LINE_RX,
         "data-lm-part": `glint-${l.id}`,
         opacity: "0",
       });
@@ -181,7 +166,7 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
     });
 
     const lobeRightFold = svgEl("g", { "data-lm-part": "lobe-right" }, [
-      svgEl("g", { transform: `rotate(${-MIDRIB_ANGLE}) translate(-6.6 -26.6)` }, [
+      svgEl("g", { transform: `rotate(${-MIDRIB_ANGLE}) translate(-6.45 -25.85)` }, [
         svgEl("path", {
           class: "lm-tone",
           d: LOBE_RIGHT_PATH,
@@ -194,7 +179,7 @@ export function buildLeafSvg(mode = "veins", { guides = false } = {}) {
     lobeRightFold.style.transformOrigin = "0px 0px";
     const lobeRightAxis = svgEl(
       "g",
-      { transform: `translate(6.6 26.6) rotate(${MIDRIB_ANGLE})` },
+      { transform: `translate(6.45 25.85) rotate(${MIDRIB_ANGLE})` },
       [lobeRightFold],
     );
 
@@ -237,7 +222,7 @@ function buildGuidesOverlay() {
         y: l.y - 0.15,
         width: l.w + 0.3,
         height: LINE_H + 0.3,
-        rx: 1.15,
+        rx: LINE_RX + 0.15,
         fill: "none",
         stroke: "var(--lf-ok)",
         "stroke-width": "0.28",
@@ -245,16 +230,16 @@ function buildGuidesOverlay() {
       }),
     ),
     svgEl("circle", {
-      cx: "4.55",
-      cy: "29.05",
+      cx: "4.24",
+      cy: "29.24",
       r: "1.1",
       fill: "var(--lf-danger)",
       stroke: "var(--lf-paper)",
       "stroke-width": "0.35",
     }),
     svgEl("circle", {
-      cx: "6.6",
-      cy: "26.6",
+      cx: "6.45",
+      cy: "25.85",
       r: "0.75",
       fill: "var(--lf-warn)",
       stroke: "var(--lf-paper)",
@@ -775,7 +760,7 @@ export function playGesture(
       );
       if (useVeins) {
         run(
-          lines[2],
+          lines[1],
           [
             { transform: "scaleX(0.05)", easing: INK_EASE },
             {
@@ -787,8 +772,8 @@ export function playGesture(
           ],
           { duration: Math.round(350 * t), delay: Math.round(70 * t) },
         );
-        pulseGlint(2, Math.round(90 * t), Math.round(330 * t), "currentColor");
-        [0, 1, 3].forEach((idx, k) => {
+        pulseGlint(1, Math.round(90 * t), Math.round(330 * t), "currentColor");
+        [0, 2].forEach((idx, k) => {
           run(
             lines[idx],
             [
@@ -854,7 +839,7 @@ export function playGesture(
           { duration: total },
         );
         run(
-          lines[3],
+          lines[2],
           [
             { transform: "scaleX(1) scaleY(1)", easing: LEAF_EASE },
             {
@@ -872,8 +857,8 @@ export function playGesture(
           ],
           { duration: total },
         );
-        pulseGlint(3, Math.round(40 * t), Math.round(230 * t), "var(--lf-ok)");
-        pulseGlint(3, Math.round(290 * t), Math.round(230 * t), "var(--lf-ok)");
+        pulseGlint(2, Math.round(40 * t), Math.round(230 * t), "var(--lf-ok)");
+        pulseGlint(2, Math.round(290 * t), Math.round(230 * t), "var(--lf-ok)");
         shootMidrib(0, Math.round(420 * t), "var(--lf-ok)");
       }
       break;
@@ -941,7 +926,7 @@ export function playGesture(
         ];
         run(lobeL, openWide, { duration: Math.round(580 * t) });
         run(lobeR, openWide, { duration: Math.round(580 * t) });
-        [3, 2, 1, 0].forEach((idx, step) => {
+        [2, 1, 0].forEach((idx, step) => {
           run(
             lines[idx],
             [
@@ -1010,8 +995,8 @@ export function playGesture(
 
     case "walk": {
       total = Math.round(240 * t);
-      const activeIdx = walkStep % 4;
-      label = useVeins ? `line ${activeIdx + 1} of 4 tick` : "tiny step nod";
+      const activeIdx = walkStep % LINES.length;
+      label = useVeins ? `line ${activeIdx + 1} of 3 tick` : "tiny step nod";
       run(
         leaf,
         [
@@ -1088,7 +1073,7 @@ export function playGesture(
         run(lobeL, pinch, { duration: Math.round(360 * t) });
         run(lobeR, pinch, { duration: Math.round(360 * t) });
         // Strong staggered margin displacement so lines visibly snap off-axis and recover.
-        const offsets = [-2.6, 2.8, -2.3, 1.9];
+        const offsets = [-2.6, 2.8, -2.3];
         lines.forEach((line, i) => {
           const dx = (offsets[i] * a).toFixed(2);
           run(
@@ -1149,7 +1134,7 @@ export function playGesture(
         { duration: total },
       );
       if (useVeins) {
-        [2, 3].forEach((idx, k) => {
+        [1, 2].forEach((idx, k) => {
           run(
             lines[idx],
             [
@@ -1194,7 +1179,7 @@ export function playGesture(
       );
       if (useVeins) {
         run(
-          lines[2],
+          lines[1],
           [
             { transform: "scaleX(1)", opacity: 1, easing: "ease-in" },
             { transform: "scaleX(0.08)", opacity: 0.3, offset: 0.44, easing: INK_EASE },
@@ -1240,8 +1225,8 @@ export function playGesture(
         { duration: total },
       );
       if (useVeins) {
-        pulseGlint(3, 0, Math.round(140 * t), "currentColor");
-        pulseGlint(2, Math.round(110 * t), Math.round(160 * t), "currentColor");
+        pulseGlint(2, 0, Math.round(140 * t), "currentColor");
+        pulseGlint(1, Math.round(110 * t), Math.round(160 * t), "currentColor");
       }
       break;
     }
@@ -1251,7 +1236,7 @@ export function playGesture(
       label = "bookmark line tuck";
       if (useVeins) {
         run(
-          lines[3],
+          lines[2],
           [
             { transform: "scaleX(1)", easing: SOFT_EASE },
             { transform: "scaleX(0.42)", offset: 0.45, easing: INK_EASE },
@@ -1414,7 +1399,7 @@ function playWorkingLoop(svg, config, { run, animations }) {
         );
       }
     });
-    return { animations, duration: 2400, label: "reading lines 1→4", loop: true };
+    return { animations, duration: 2400, label: "reading lines 1→3", loop: true };
   }
   const target = leaf ?? svg;
   run(target, [{ transform: "rotate(-2.2deg)" }, { transform: "rotate(2.2deg)" }], {

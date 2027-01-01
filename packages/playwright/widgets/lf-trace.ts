@@ -960,26 +960,25 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
       .attr("aria-busy", pending && model.width !== 0 ? "true" : undefined)
       .children(
         withKeys(h, { title: "In a captured image", rows }, (keys) =>
-          keys
-            .scope(viewport)
-            .children(
-              canvas,
-              displayed
-                ? null
-                : h.p
-                    .class("lf-trace-missing-image")
-                    .children(
-                      pending
-                        ? "Loading image…"
-                        : model.shown
-                          ? "Image couldn’t be loaded"
-                          : "No image yet.",
-                    ),
-              sent &&
-                h.span
-                  .class("lf-trace-input-badge")
-                  .children(when + inputName(sent.input)),
-            ),
+          keys.scope(viewport).children(
+            canvas,
+            displayed
+              ? null
+              : h.p
+                  .class("lf-trace-missing-image")
+                  .children(
+                    pending
+                      ? "Loading image…"
+                      : model.shown
+                        ? "Image couldn’t be loaded"
+                        : "No image yet.",
+                  ),
+            sent &&
+              h.span
+                .class("lf-tag lf-trace-input-badge")
+                .attr("data-lf-tone", "accent")
+                .children(when + inputName(sent.input)),
+          ),
         ),
       ),
     size &&

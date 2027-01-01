@@ -269,6 +269,45 @@ test(
   },
 );
 
+test("a phrase in rendered Markdown stands where the same phrase stands on a page", async ({
+  page,
+  serve,
+}) => {
+  const [open, phrase, close] = ["The name שלום ", "עולם (2)", " is here."];
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<p id="plain">${open}<strong>${phrase}</strong>${close}</p>
+<lf-text-document id="file" label="a.md" preview="markdown"><pre>${open}**${phrase}**${close}</pre></lf-text-document>
+<lf-prose-diff id="diff" before="before" after="after"></lf-prose-diff>`,
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData("before", `${open.trim()}${close}\n`);
+  await served.setData("after", `${open}${phrase}${close}\n`);
+  await openPage(page, served.url);
+  for (const marked of ["#plain strong", "#file p strong", "#diff p ins"]) {
+    const line = page.locator(marked).locator("..");
+    await expect(line, marked).toBeVisible();
+    // Hebrew reads right to left, so the later word stands left of the one before it.
+    const [first, later] = await line.evaluate((node) =>
+      ["שלום", "עולם"].map((word) => {
+        const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const from = walk.currentNode.textContent!.indexOf(word);
+          if (from < 0) continue;
+          const range = document.createRange();
+          range.setStart(walk.currentNode, from);
+          range.setEnd(walk.currentNode, from + word.length);
+          return range.getBoundingClientRect().left;
+        }
+        throw new Error(`no ${word}`);
+      }),
+    );
+    expect(later, marked).toBeLessThan(first!);
+  }
+});
+
 test(
   "a drawing on an Arabic page looks as it does elsewhere",
   ALL_ENGINES,

@@ -165,6 +165,13 @@ lf-inbox {
     gap: var(--lf-sp-2);
   }
 
+  .lf-inbox-back-btn,
+  .lf-inbox-next-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+  }
+
   .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-back-btn {
     display: none;
   }
@@ -233,7 +240,7 @@ lf-inbox {
     flex: none;
     inline-size: 0.5rem;
     block-size: 0.5rem;
-    border-radius: 999px;
+    border-radius: 50%;
     border: 1.5px solid var(--lf-ok-ink);
     background: transparent;
   }
@@ -313,26 +320,6 @@ lf-inbox {
     flex-wrap: wrap;
     gap: var(--lf-sp-1);
     margin-inline-start: auto;
-  }
-
-  .lf-inbox-open-link {
-    display: inline-flex;
-    align-items: center;
-    padding: 0 var(--lf-sp-2);
-    min-block-size: var(--lf-control-height);
-    border: 1px solid transparent;
-    border-radius: var(--lf-r);
-    font: var(--lf-font-ui);
-    color: var(--lf-muted);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-
-  @media (hover: hover) {
-    .lf-inbox-open-link:hover {
-      color: var(--lf-ink);
-      background: var(--lf-surface);
-    }
   }
 
   .lf-inbox-stage-wrap {

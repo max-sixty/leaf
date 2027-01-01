@@ -2280,7 +2280,8 @@ img[data-lf-media-zoom] {
   anchor-scope: --lf-radio-last;
   min-inline-size: 0;
   margin: 0;
-  padding: 3px;
+  --lf-radio-pad: 3px;
+  padding: var(--lf-radio-pad);
   border: 0;
 }
 @container style(--lf-radio-group: 1) {
@@ -2294,20 +2295,18 @@ img[data-lf-media-zoom] {
     min-inline-size: 0;
     max-inline-size: 100%;
     margin: 0;
-    padding: 3px;
+    --lf-radio-pad: 3px;
+    padding: var(--lf-radio-pad);
     border: 0;
   }
   :where(fieldset > legend) {
     float: none;
-    margin: 0 0 3px;
+    /* On the track's edge, outside the fieldset's padding. */
+    margin: 0 calc(-1 * var(--lf-radio-pad, 0px)) 3px;
     padding: 0;
     color: var(--lf-ink);
     font: var(--lf-font-small);
     font-weight: 500;
-  }
-  /* On the track's edge, outside the fieldset's padding. */
-  :where(fieldset:has(> label > input[type="radio"]) > legend) {
-    margin-inline: -3px;
   }
   /* The track under every option. It ends with the last one each way, however long the
      legend is and whatever stands under the options, so each option brings the ground
@@ -2316,8 +2315,12 @@ img[data-lf-media-zoom] {
     content: "";
     position: absolute;
     inset: 0;
-    inset-block-end: calc(anchor(--lf-radio-last end, 3px) - 3px);
-    inset-inline-end: calc(anchor(--lf-radio-last end, 3px) - 3px);
+    inset-block-end: calc(
+      anchor(--lf-radio-last end, var(--lf-radio-pad)) - var(--lf-radio-pad)
+    );
+    inset-inline-end: calc(
+      anchor(--lf-radio-last end, var(--lf-radio-pad)) - var(--lf-radio-pad)
+    );
     z-index: -1;
     border-radius: var(--lf-r);
     background: var(--lf-radio-track);
@@ -2338,7 +2341,7 @@ img[data-lf-media-zoom] {
     padding: 4px var(--lf-control-pad);
     border: 1px solid transparent;
     background: var(--lf-radio-track);
-    box-shadow: 0 0 0 3px var(--lf-radio-track);
+    box-shadow: 0 0 0 var(--lf-radio-pad) var(--lf-radio-track);
     cursor: pointer;
     --lf-ring-at: var(--lf-focus-ring-inset);
     /* Forced colors paint a transparent border, which would frame every option as the

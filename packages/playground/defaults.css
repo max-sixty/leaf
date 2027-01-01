@@ -263,9 +263,10 @@ lf-playground[controls] {
     --lf-radio-group: 1;
     --lf-playground-heading: var(--lf-muted);
     --lf-playground-part: "Scene" / "";
-    /* What a setting's name takes over its control, a line and the 3px under it, and the
-     * height of a control: of the track options stand on, a field, a button or a box. */
-    --lf-playground-name: 1.25rem;
+    /* What a setting's name takes over its control, a line of the small font and the 3px
+     * under it, and the height of a control: of the track options stand on, a field, a
+     * button or a box. */
+    --lf-playground-name: calc(1.45 * var(--lf-text-xs) + 3px);
     --lf-playground-control: max(var(--lf-control-height) + 6px, var(--lf-target-min));
     display: flex;
     flex-wrap: wrap;
@@ -404,11 +405,10 @@ lf-playground[controls="rail"] {
   }
   /* The settings of a row hang from their names, so the names stand on one line and the
    * controls on the next, whatever stands under any of them. A control with no name
-   * keeps a name's room over it, and each is one height, so their words stand level. */
-  :where(fieldset > legend) {
-    line-height: calc(var(--lf-playground-name) - 3px);
-  }
-  :where(:scope > button, fieldset > button:not([command="--set"])) {
+   * keeps a name's room over it (`unnamedIn`, lf-playground.ts), and each is one height,
+   * so their words stand level. */
+  :where(:scope > button),
+  :where(fieldset > button:not([command="--set"])) {
     min-block-size: var(--lf-playground-control);
   }
   @container not style(--lf-playground-stacks: 1) {
@@ -416,17 +416,7 @@ lf-playground[controls="rail"] {
       align-content: center;
       min-block-size: var(--lf-playground-control);
     }
-    :where(
-      :is(:scope, fieldset):has(
-          > fieldset > legend,
-          > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-        )
-        > :is(
-          button,
-          label:has(> [type="checkbox"]),
-          fieldset:not(:has(> legend)):is(fieldset *, :has(> label > [type="radio"]))
-        )
-    ) {
+    :where([data-lf-playground-unnamed]) {
       box-sizing: border-box;
       min-block-size: var(--lf-playground-control);
       margin-block-start: var(--lf-playground-name);
@@ -444,7 +434,6 @@ lf-playground[controls="rail"] {
     gap: 3px;
     font: var(--lf-font-small);
     font-weight: 500;
-    line-height: calc(var(--lf-playground-name) - 3px);
   }
   :where(label:has(> input[type="range"])) {
     flex: 1 1 11rem;
@@ -764,23 +753,6 @@ lf-playground[controls="rail"] {
         grid-area: 1 / 2 / -1;
         align-self: start;
       }
-    }
-    /* Level with a control where they stand beside a setting, or beside a first section of
-     * them, rather than beside presets, which have no names. */
-    &
-      > :has(
-        > legend ~ label > [type="radio"],
-        > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-      )
-      + footer,
-    &
-      > :first-child:has(
-        > fieldset > legend,
-        > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-      )
-      ~ footer {
-      min-block-size: var(--lf-playground-control);
-      margin-block-start: var(--lf-playground-name);
     }
 
     /* In the gutter, taking no room from the row it stands beside. */

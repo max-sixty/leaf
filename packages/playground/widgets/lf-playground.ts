@@ -1405,13 +1405,55 @@ const optionsOf = (setting: SourceElement, id: string | undefined) =>
       : [{ node, query, small: own.find(({ tag }) => tag === "small") }];
   });
 
+const elements = (nodes: readonly SourceNode[]) =>
+  nodes.filter((node): node is SourceElement => typeof node !== "string");
+
+/** The controls with no name that share a row with a named one, and so keep a name's room
+ *  over them (`../defaults.css`). A footer shares the row of its form's first section, or
+ *  else of the setting before it. */
+function unnamedIn(children: readonly SourceNode[]) {
+  const unnamed = new Set<SourceElement>();
+  const within = (node: SourceElement) => elements(node.children);
+  const named = (node: SourceElement) =>
+    within(node).some(
+      (each) =>
+        each.tag === "legend" ||
+        (node.tag === "label" &&
+          isControl(each) &&
+          !["checkbox", "radio"].includes(attrOf(each, "type"))),
+    );
+  const mark = (row: readonly SourceElement[]) => {
+    if (row.some(named))
+      for (const each of row)
+        if (["button", "fieldset", "label"].includes(each.tag) && !named(each))
+          unnamed.add(each);
+  };
+  for (const form of elements(children).filter(({ tag }) => tag === "form")) {
+    const parts = within(form).filter((node) => attrOf(node, "type") !== "hidden");
+    const sections = parts.filter(
+      (node) =>
+        node.tag === "fieldset" &&
+        !within(node).some(
+          (each) =>
+            each.tag === "label" &&
+            within(each).some((field) => attrOf(field, "type") === "radio"),
+        ),
+    );
+    const settings = parts.filter((node) => !sections.includes(node));
+    for (const row of [settings, ...sections.map(within)]) mark(row);
+    const footer = parts.findIndex(({ tag }) => tag === "footer");
+    const before = parts[footer - 1];
+    const beside = before && (settings.includes(before) ? [before] : within(parts[0]!));
+    if (beside?.some(named)) unnamed.add(parts[footer]!);
+  }
+  return unnamed;
+}
+
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
  *  `../defaults.css`) as their names, as a `<legend>` would name them. The settings' own
  *  name goes to the fieldset that holds them all, or else to their form. */
 function headed(children: readonly SourceNode[], sent: SourceElement | undefined) {
   const names = new Map<SourceElement, string>();
-  const elements = (nodes: readonly SourceNode[]) =>
-    nodes.filter((node): node is SourceElement => typeof node !== "string");
   const name = (node: SourceElement, words: string) => {
     if (!("aria-label" in node.attrs)) names.set(node, words);
   };
@@ -1751,8 +1793,8 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 const saidBeside = (button: HTMLButtonElement) =>
   button.closest("[popover]")!.querySelector("output")!.innerText;
 
-/** An author's button as drawn, which may still take events. */
-const asButton = (drawn: ReturnType<typeof renderSource<Msg>>) =>
+/** An author's element as drawn, which may still take attributes and events. */
+const asElement = (drawn: ReturnType<typeof renderSource<Msg>>) =>
   drawn as PressButton<Msg>;
 
 // Each value reaches the live samples of the preview as it reaches the tag.
@@ -2055,10 +2097,12 @@ export const Playground = Html.component({
     const interactive = !props.readonly;
     const { submits, sent: sending, said, picks, drawn, plain } = partsOf(props);
     const children = props.children ?? [];
-    const named = Object.hasOwn(props.attrs ?? {}, "controls")
+    const controls = Object.hasOwn(props.attrs ?? {}, "controls");
+    const named = controls
       ? headed(children, sending)
       : new Map<SourceElement, string>();
-    const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
+    const unnamed = controls ? unnamedIn(children) : new Set<SourceElement>();
+    const laidOut = interactive && controls;
     const values = valuesOf(model.fields);
     const choose = props.state?.choose;
     const ready = Boolean(choose?.available);
@@ -2131,7 +2175,7 @@ export const Playground = Html.component({
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
-      const button = asButton(
+      const button = asElement(
         renderSource(h, node, {
           attrs: {
             class: buttonFace("symbol", node.attrs.class),
@@ -2213,7 +2257,7 @@ export const Playground = Html.component({
       const query = node.attrs.value ?? "";
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
-      const button = asButton(
+      const button = asElement(
         renderSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
@@ -2346,6 +2390,10 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
       if (typeof node === "string") return renderSource(h, node);
+      const own = asElement(drawOwn(node));
+      return unnamed.has(node) ? own.attr("data-lf-playground-unnamed", "") : own;
+    };
+    const drawOwn = (node: SourceElement): ReturnType<typeof renderSource<Msg>> => {
       const radio = picks.get(node)?.attrs;
       const attrs = {
         ...(radio && {

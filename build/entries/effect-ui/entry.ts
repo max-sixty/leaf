@@ -47,6 +47,7 @@ export {
   Subscription,
   UiAtom,
   UiSchema,
+  type View,
 } from "effect/ui";
 export {
   BrowserHost,

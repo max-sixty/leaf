@@ -64,6 +64,7 @@
     "../../server/render/render-probes/*.ts",
     "../../server/pages/static-export.js",
     "../../build/entries/**/*.mjs",
+    "../../build/entries/**/*.ts",
     "../../tests/in_page/*.ts",
     "../../tests/fixtures/widgets/*.ts",
     "../../tests/fixtures/packages/*/widgets/*.js",

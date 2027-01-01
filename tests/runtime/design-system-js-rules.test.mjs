@@ -756,3 +756,27 @@ test("repo ESLint flat config wires test-hygiene and runtime-reach rules to exac
     ["architecture/no-sleep-assertions", 3],
   ]);
 });
+
+test("repo ESLint flat config keeps bundled package widgets on the public typing boundary", async () => {
+  const eslint = new ESLint({
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    overrideConfigFile: ".config/eslint.config.mjs",
+  });
+  for (const forbidden of [
+    'import { Effect } from "effect";\nexport const x = Effect;\n',
+    'import type { View } from "effect/ui";\nexport type V = View.Input<never>;\n',
+    'export { type ServedLivePage } from "../../../browser/types/contract.js";\n',
+    'export * from "./../../../browser/types/contract.js";\n',
+    'export type V = import("effect/ui").View.Input<never>;\n',
+    'export const load = () => import("../../../browser/types/contract.js");\n',
+  ]) {
+    const [result] = await eslint.lintText(forbidden, {
+      filePath: "packages/fleet/widgets/probe.ts",
+    });
+    assert.equal(
+      result.messages.filter(({ ruleId }) => ruleId === "no-restricted-syntax").length,
+      1,
+      forbidden,
+    );
+  }
+});

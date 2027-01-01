@@ -13,7 +13,7 @@ import { adapt, serverVendorOutputs, type Adaptation } from "../vendor.ts";
 import { checkOutputs, compilerPaths } from "./build.ts";
 import { bundledPackages, checkModule, type BundleMetafile } from "./shipped.ts";
 
-type EffectUiModule = typeof import("../entries/effect-ui/entry.mjs");
+type EffectUiModule = typeof import("../entries/effect-ui/entry.ts");
 type TreesModule = typeof import("../entries/trees/entry.mjs");
 
 interface TsConfigFile {
@@ -152,7 +152,7 @@ test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json"
   ) as TsConfigFile;
   delete config.extends;
   config.compilerOptions.paths = {
-    "/vendor/effect-ui.js": [path.join(root, "build/entries/effect-ui/entry.mjs")],
+    "/vendor/effect-ui.js": [path.join(root, "build/entries/effect-ui/entry.ts")],
   };
   config.include = ["probe.ts"];
   await writeFile(path.join(scratch, "tsconfig.json"), JSON.stringify(config));

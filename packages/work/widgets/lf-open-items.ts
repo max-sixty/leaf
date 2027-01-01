@@ -11,7 +11,6 @@
  * `<id>@<eventId>`, so a re-answer or re-run shows again. Dismissing both kinds at
  * once records two events and takes two undos. Take up and Reverse record a
  * `task: true` `act` action that opens a task and moves the item into In progress. */
-import type { View } from "effect/ui";
 import {
   Atom,
   Command,
@@ -22,6 +21,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
 import {
   AgentName,

@@ -12,7 +12,7 @@
 
    The runtime's imports resolve through the same composed paths as a served page
    (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
-   vendored bundle is built from (`build/entries/effect-ui/entry.mjs`) without the
+   vendored bundle is built from (`build/entries/effect-ui/entry.ts`) without the
    bundle's `production` condition, so Effect UI's development checks run in tests and
    a widget and `effect/ui/testing` share one copy of it, as an app's components and
    their tests do.
@@ -378,7 +378,7 @@ const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: 
 // The bundle a page serves, however a module spells its path, and what a test loads
 // in its place.
 const BUNDLE = served("/vendor/effect-ui.js");
-const EFFECT_UI = resolve(import.meta.dir, "../../build/entries/effect-ui/entry.mjs");
+const EFFECT_UI = resolve(import.meta.dir, "../../build/entries/effect-ui/entry.ts");
 
 // `/widgets/<tag>.js` as a test registered it (test-widgets.mjs), by tag. Bun keeps a
 // module by its path, so each registration has a path of its own.

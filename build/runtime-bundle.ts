@@ -25,7 +25,7 @@ import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 
 export const EFFECT_UI = "vendor/effect-ui.js";
 const effectUiEntry = fileURLToPath(
-  new URL("entries/effect-ui/entry.mjs", import.meta.url),
+  new URL("entries/effect-ui/entry.ts", import.meta.url),
 );
 
 function browserPath(filePath: string): string {

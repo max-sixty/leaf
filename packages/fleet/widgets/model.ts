@@ -95,7 +95,8 @@ import {
   rewriteSameHostUrl,
   type HostBase,
 } from "/runtime/lib/same-host-url.js";
-import type { ServedLivePage } from "../../../browser/types/contract.js";
+import type { Atom } from "/vendor/effect-ui.js";
+import type { LivePages } from "/runtime/leaf.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
@@ -111,6 +112,8 @@ import {
   waitingChanged,
   waitingOn,
 } from "./listing.js";
+
+type ServedLivePage = NonNullable<Atom.Type<typeof LivePages.atom>>[number];
 
 export { buildPageTargetUrl, type HostBase };
 

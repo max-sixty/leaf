@@ -56,11 +56,9 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { clockTime } from "/runtime/lib/clock-time.js";
-import type {
-  CompleteUnion,
-  ServedActionWords,
-  ServedHistoryRow,
-} from "../../../browser/types/contract.js";
+
+type HistoryRow = Atom.Type<typeof PageHistory.atom>["events"][number];
+type ActionWords = Extract<HistoryRow, { readonly kind: "action" }>["action"];
 
 const NAME = 60;
 
@@ -79,8 +77,8 @@ function nameById(get: typeof readAtom, id: string | null | undefined): Inline {
 // Threads names it; a whole element by where it is.
 function placeName(
   get: typeof readAtom,
-  anchor: CompleteUnion<NonNullable<ServedHistoryRow["anchor"]>> | null | undefined,
-  about: ServedHistoryRow["about"],
+  anchor: HistoryRow["anchor"],
+  about: HistoryRow["about"],
 ): Inline {
   if (anchor?.quote && !anchor.item && about !== "design")
     return quotedInline(anchor.quote, NAME);
@@ -89,7 +87,7 @@ function placeName(
   return nameById(get, anchor?.element ?? null);
 }
 
-const actorOf = (row: ServedHistoryRow) =>
+const actorOf = (row: HistoryRow) =>
   row.author === "user"
     ? "Me"
     : row.author === "page"
@@ -101,13 +99,13 @@ const named = (words: string) => quoted(excerptWords(words, NAME));
 
 // The thread's name (`nameOf`), read from the thread as
 // it stands now, as every way there is.
-const topicOf = (get: typeof readAtom, served: ServedHistoryRow["thread"]): Inline => {
+const topicOf = (get: typeof readAtom, served: HistoryRow["thread"]): Inline => {
   const thread = served && readThreads(get).threads.find(({ id }) => id === served.id);
   return thread ? quotedInline(nameOf(get, thread), 48) : "a thread";
 };
 
 // What a widget action did, as the words before its widget and any after it.
-function actionPhrase(action: ServedActionWords): {
+function actionPhrase(action: ActionWords): {
   what: string;
   after?: string;
 } {
@@ -136,7 +134,7 @@ function actionPhrase(action: ServedActionWords): {
 // One served row as the words and the way there it is drawn with.
 function describe(
   get: typeof readAtom,
-  row: ServedHistoryRow,
+  row: HistoryRow,
 ): {
   what: string;
   after?: string;

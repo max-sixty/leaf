@@ -428,15 +428,16 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Starts a Claude Code session again in the background, where
-                  <code>claude --resume</code> joins it. In Antigravity’s app, waits
-                  until you open the app. With other agents, the page’s server stops
-                  when its session closes. A tab left open still shows the page. What
-                  you do there waits in that tab until the server is back, so keep the
-                  tab open until then, or you may lose it. Resume the session and send
-                  it any prompt: Leaf serves the page at the same address, and hands
-                  over whatever is still unanswered. Another session can also take the
-                  page over.
+                  Claude Code answers it without a terminal, in the permission mode you
+                  left, and says so if something needed your approval.
+                  <code>claude -c</code> opens the conversation with that answer in it.
+                  In Antigravity’s app, waits until you open the app. With other agents,
+                  the page’s server stops when its session closes. A tab left open still
+                  shows the page. What you do there waits in that tab until the server
+                  is back, so keep the tab open until then, or you may lose it. Resume
+                  the session and send it any prompt: Leaf serves the page at the same
+                  address, and hands over whatever is still unanswered. Another session
+                  can also take the page over.
                 </td>
               </tr>
             </tbody>
@@ -618,7 +619,7 @@
             profile. In Codex and Antigravity, Leaf also runs
             <code>codex app-server</code> or <code>agy</code> for a few seconds to name
             each comment thread. To wake an idle session it can run
-            <code>claude --bg --resume</code>, <code>codex queue</code> or Antigravity’s
+            <code>claude --resume</code>, <code>codex queue</code> or Antigravity’s
             <code>agentapi</code>.
           </p>
         </details>

@@ -288,12 +288,14 @@ comes back when the agent runs `leaf server start`.
 ### Nudging a session with no watcher
 
 A nudge is a message to a session that nothing is watching (`wake.ts`). To a Claude Code
-background job whose process has exited, or a terminal's conversation that no process
-has open, it is a `claude --bg --resume`, which runs the conversation in the background,
-where `claude --resume` in a terminal joins it. Claude Code runs it in the folder that
-command starts in, and only if the user trusts that folder, so Leaf starts a terminal's
-in the conversation's own (`folder` in the session's record) rather than where a `leaf`
-command last ran. Leaf sends one only once something saw the session's turn end, since a
+background job whose process has exited, it is a `claude --bg --resume`. To a terminal's
+conversation that no process has open, it is a `claude -p --resume`, which runs one turn
+and ends, and which `claude -c` and `claude --resume` in a terminal then show. The
+conversation keeps its model. Leaf starts it in the conversation's own folder (`folder`
+in the session's record), the only one Claude Code finds it from, and in the permission
+mode its transcript last had. Nobody is there to approve anything, so Leaf allows the
+commands the Leaf skill's `allowed-tools` lists, and asks the agent to say on the page
+what was refused. Leaf sends a nudge only once something saw the session's turn end, since a
 turn it merely stopped believing in may be in the middle of a long step. It sends one
 when input arrives that nothing else will carry, when an interrupt or the session's end
 leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,

@@ -6,6 +6,7 @@ import {
   parsePackageImport,
   readPackageCss,
   restyleChromeCss,
+  scopeThemeSelectors,
 } from "./css";
 
 describe("source/css", () => {
@@ -220,5 +221,53 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
         assert.match(refused.failure, /chrome\.css holds @scope/);
       }
     }
+  });
+
+  it("marks theme.css selectors for THEME_SCOPE across pseudo-elements, grouping rules, and nested @scope", () => {
+    const themeInput = [
+      ":root { --lf-paper: #faf9f5; }",
+      "html.dark h2, body { color: var(--lf-ink); }",
+      "a[data-lf-external]::after, p:before, ::selection { content: ''; }",
+      "select::picker(select):popover-open { border: 1px solid; }",
+      "ul>li::marker { padding: 0; }",
+      "@keyframes fade { to { opacity: 1; } }",
+      "@property --x { syntax: '<color>'; inherits: true; initial-value: red; }",
+      "@layer lf-reading-face {",
+      "  p { margin: 13px 0; }",
+      "  @scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) {",
+      "    pre { margin: 0; }",
+      "  }",
+      "  @scope (lf-playground[controls] > form) to (lf-playground) {",
+      "    input { border: 0; }",
+      "  }",
+      "}",
+      "@media screen { h1 { font-size: 2rem; } }",
+      "",
+    ].join("\n");
+
+    const inScope = ":where(:scope, :scope *)";
+    assert.strictEqual(
+      scopeThemeSelectors(themeInput),
+      [
+        `:root${inScope} { --lf-paper: #faf9f5; }`,
+        `html.dark h2${inScope}, body${inScope} { color: var(--lf-ink); }`,
+        `a[data-lf-external]${inScope}::after, p${inScope}:before, ${inScope}::selection { content: ''; }`,
+        `select${inScope}::picker(select):popover-open { border: 1px solid; }`,
+        `ul>li${inScope}::marker { padding: 0; }`,
+        "@keyframes fade { to { opacity: 1; } }",
+        "@property --x { syntax: '<color>'; inherits: true; initial-value: red; }",
+        "@layer lf-reading-face {",
+        `  p${inScope} { margin: 13px 0; }`,
+        `  @scope (.reading-prose${inScope}, .reading-prose [data-lf-authored]:not(.lf-markdown-body)${inScope}) {`,
+        "    pre { margin: 0; }",
+        "  }",
+        `  @scope (lf-playground[controls] > form${inScope}) to (lf-playground) {`,
+        "    input { border: 0; }",
+        "  }",
+        "}",
+        `@media screen { h1${inScope} { font-size: 2rem; } }`,
+        "",
+      ].join("\n"),
+    );
   });
 });

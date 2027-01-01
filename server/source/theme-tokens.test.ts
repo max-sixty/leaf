@@ -458,14 +458,19 @@ describe("server/source/theme-tokens", () => {
   );
 
   it.live(
-    "verifies every --lf- token and data-lf- attribute cited in skills/leaf docs is declared",
+    "verifies every --lf- token, .lf- class, and data-lf- attribute cited in skills/leaf docs is declared",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const rootDir = yield* pluginRoot();
 
-        const { properties: publicProps, attributes: publicAttrs } = publicStyling();
+        const {
+          properties: publicProps,
+          classes: publicCls,
+          attributes: publicAttrs,
+        } = publicStyling();
+        const allowedClasses = new Set([...publicCls, ...idiomClasses()]);
         const allowedAttributes = new Set([...publicAttrs, ...markAttributes()]);
         const widgetAttrPrefixes: Array<string> = [];
         for (const full of yield* globFiles(
@@ -489,11 +494,15 @@ describe("server/source/theme-tokens", () => {
         ];
 
         const documented = new Set<string>();
+        const documentedClasses = new Set<string>();
         const documentedAttrs = new Set<string>();
         for (const docPath of skillDocs) {
           const text = yield* fs.readFileString(docPath);
           for (const name of matchAllStrings(text, NAME_RE)) {
             if (name.startsWith("--lf-")) documented.add(name);
+          }
+          for (const cls of scriptClasses(text)) {
+            documentedClasses.add(cls);
           }
           for (const attr of extractSpelledDataLfAttributes(text)) {
             documentedAttrs.add(attr);
@@ -505,8 +514,17 @@ describe("server/source/theme-tokens", () => {
             "this reading has stopped finding tokens named in skills/leaf docs",
           ).toBe(true);
         }
+        for (const core of ["lf-tag", "lf-picked", "lf-scroll", "lf-recommended"]) {
+          expect(
+            documentedClasses.has(core),
+            "this reading has stopped finding classes named in skills/leaf docs",
+          ).toBe(true);
+        }
 
         const stale = [...documented].filter((name) => !publicProps.has(name)).sort();
+        const staleClasses = [...documentedClasses]
+          .filter((name) => !allowedClasses.has(name))
+          .sort();
         const staleAttrs = [...documentedAttrs]
           .filter(
             (name) =>
@@ -517,6 +535,10 @@ describe("server/source/theme-tokens", () => {
         expect(
           stale,
           `the references name properties not in $public-styling.properties: ${JSON.stringify(stale)}`,
+        ).toEqual([]);
+        expect(
+          staleClasses,
+          `the references name classes not in $public-styling.classes or browser/registry.json idioms: ${JSON.stringify(staleClasses)}`,
         ).toEqual([]);
         expect(
           staleAttrs,

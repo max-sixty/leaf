@@ -1,5 +1,4 @@
 /* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.ts. */
-@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes, and of its label: Leaf's ui
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
  * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
@@ -344,9 +343,7 @@
   opacity: 1;
 }
 
-}
 @layer lf-reading-face {
-@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
  * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
@@ -871,5 +868,4 @@ hgroup > p:first-child {
   font-variant-numeric: tabular-nums;
 }
 
-}
 }

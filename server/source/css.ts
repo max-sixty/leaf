@@ -962,13 +962,22 @@ export const parsePackageImport = (
   return Result.succeed({ target: targetValue, layer });
 };
 
-const CHROME_RESTYLE_GROUPS: ReadonlySet<string> = new Set([
+const RESTYLE_GROUPS: ReadonlySet<string> = new Set([
   "media",
   "supports",
   "container",
   "layer",
   "starting-style",
 ]);
+
+const LEGACY_PSEUDO_ELEMENTS: ReadonlySet<string> = new Set([
+  "before",
+  "after",
+  "first-line",
+  "first-letter",
+]);
+
+const IN_THEME_SCOPE = ":where(:scope, :scope *)";
 
 const hasScopeAtKeyword = (cvs: ReadonlyArray<ComponentValue>): boolean => {
   for (const cv of cvs) {
@@ -1074,10 +1083,7 @@ export const restyleChromeCss = (
         parts.push(
           `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${sourceOf(node)} } }`,
         );
-      } else if (
-        node.content !== undefined &&
-        CHROME_RESTYLE_GROUPS.has(node.lowerName)
-      ) {
+      } else if (node.content !== undefined && RESTYLE_GROUPS.has(node.lowerName)) {
         const inner = restyled(parseRuleList(node.content));
         parts.push(`${sheet.slice(node.offset, node.contentOffset)}{${inner}}`);
       } else {
@@ -1088,4 +1094,73 @@ export const restyleChromeCss = (
   };
 
   return Result.succeed(restyled(parseRuleList(cvs)));
+};
+
+const collectSelectorScopeOffsets = (
+  cvs: ReadonlyArray<ComponentValue>,
+  out: Array<number>,
+): void => {
+  const pushOne = (from: number, to: number): void => {
+    let start = from;
+    let end = to - 1;
+    while (start <= end && isWhitespaceNode(cvs[start]!)) start++;
+    while (end >= start && isWhitespaceNode(cvs[end]!)) end--;
+    if (start > end) return;
+    for (let i = start; i < end; i++) {
+      if (!isTokenType(cvs[i]!, TokenType.Colon)) continue;
+      const next = cvs[i + 1]!;
+      if (
+        isTokenType(next, TokenType.Colon) ||
+        (isIdent(next) && LEGACY_PSEUDO_ELEMENTS.has(next.value[4].value.toLowerCase()))
+      ) {
+        out.push(componentStartOffset(cvs[i]!));
+        return;
+      }
+    }
+    out.push(lastTokenEndOffset(cvs[end]!) + 1);
+  };
+
+  let segStart = 0;
+  for (let i = 0; i < cvs.length; i++) {
+    if (isTokenType(cvs[i]!, TokenType.Comma)) {
+      pushOne(segStart, i);
+      segStart = i + 1;
+    }
+  }
+  pushOne(segStart, cvs.length);
+};
+
+/**
+ * Append `:where(:scope, :scope *)` to each top-level selector (and each nested
+ * `@scope` start selector) so rules inside `THEME_SCOPE` still match `:root`,
+ * `html`, ancestors crossing `[data-lf-authored]`, and narrower `@scope` blocks
+ * with unchanged specificity.
+ */
+export const scopeThemeSelectors = (sheet: string): string => {
+  const offsets: Array<number> = [];
+  const walk = (nodes: ReadonlyArray<CssRuleNode>): void => {
+    for (const node of nodes) {
+      if (node.type === "qualified-rule") {
+        collectSelectorScopeOffsets(node.prelude, offsets);
+      } else if (node.type === "at-rule" && node.content !== undefined) {
+        if (node.lowerName === "scope") {
+          const first = meaningfulValues(node.prelude)[0];
+          if (first !== undefined && isSimpleBlockNode(first)) {
+            collectSelectorScopeOffsets(first.value, offsets);
+          }
+        } else if (RESTYLE_GROUPS.has(node.lowerName)) {
+          walk(parseRuleList(node.content));
+        }
+      }
+    }
+  };
+  walk(parseRuleList(tokenizeCss(sheet).cvs));
+
+  let out = "";
+  let cursor = 0;
+  for (const at of offsets) {
+    out += sheet.slice(cursor, at) + IN_THEME_SCOPE;
+    cursor = at;
+  }
+  return out + sheet.slice(cursor);
 };

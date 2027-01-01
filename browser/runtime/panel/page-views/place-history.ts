@@ -123,7 +123,12 @@ export function readLog(log: readonly ServedEvent[]) {
   // Each item in hand, with when it was last started, as its place in the log.
   const starts = new Map<string, number>();
   const causes = new Map<string, Cause | null>();
-  const said: (Said & { ids: string[]; anchor: Anchor | null })[] = [];
+  const said: (Said & {
+    /** The revision they saw as they did, where the event names it. */
+    revision: number | null;
+    ids: string[];
+    anchor: Anchor | null;
+  })[] = [];
   for (const [place, event] of log.entries()) {
     const { activation, responds, author, kind, ts } = event;
     followStarts(starts, event, () => place);
@@ -139,10 +144,12 @@ export function readLog(log: readonly ServedEvent[]) {
     if (event.undoes) starts.delete(event.undoes);
     if (author !== "user" || undone.has(event.id)) continue;
     const at = Date.parse(ts);
+    const revision = event.revision ?? null;
     const words = event.text ?? event.emoji;
     if ((kind === "comment" || kind === "reply") && words)
       said.push({
         at,
+        revision,
         words,
         thread: event.id,
         ids: [],
@@ -156,6 +163,7 @@ export function readLog(log: readonly ServedEvent[]) {
       const unit = meaning && meaning.unit !== widget ? [meaning.unit] : [];
       said.push({
         at,
+        revision,
         words: summary ?? (named ? `Chose ${named}` : "Made a choice"),
         thread: null,
         ids: [...unit, ...values, widget],
@@ -370,7 +378,7 @@ export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown
     );
     const pass = readingPass();
     const about = new Map<(typeof parts)[number], Said[]>();
-    for (const { ids, anchor, ...what } of said) {
+    for (const { ids, anchor, revision: _, ...what } of said) {
       const at = parts.length > 1 ? placeOf(ids, anchor, pass) : null;
       const part = parts.length > 1 ? at && partAt(parts, at) : parts[0];
       if (part) about.set(part, [...(about.get(part) ?? []), what]);

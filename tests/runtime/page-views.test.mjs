@@ -1,8 +1,9 @@
-/* What Place makes of the page's history: each part's rewrites, as its passages lived
-   them. */
+/* What Place and Life make of the page's history: each part's rewrites, as its passages
+   lived them, and each passage's own life. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { lifeOf } from "/runtime/panel/page-views/life-history.js";
 import { nextRevision } from "/runtime/panel/page-views/page-history.js";
 import { storyOf } from "/runtime/panel/page-views/place.js";
 import { readLog, writingsOf } from "/runtime/panel/page-views/place-history.js";
@@ -162,4 +163,65 @@ test("a choice says its own sentence, and a run of the same one ends with the da
     storyOf({ writings: [], said }).map(({ times }) => times),
     [1, 2],
   );
+});
+
+test("a passage's life holds each wording and the sentences each rewrite changed", () => {
+  const history = historyOf(
+    line(1, [0, 0, says(1, "boats", "One two. Three four."), says(2, "dogs", "Free.")]),
+    line(2, [0, 2, says(2, "dogs", "Free."), says(1, "boats", "One two. Three five.")]),
+    line(3, [0, 1]),
+  );
+  const said = (
+    /** @type {number | null} */ revision,
+    /** @type {string[]} */ ids,
+    quote = "",
+  ) => ({
+    // Revision 2 went live at 2000.
+    at: 2500,
+    revision,
+    words: "Why?",
+    thread: "c1",
+    ids,
+    quote,
+  });
+  const life = lifeOf(history, 0, [
+    said(1, ["dogs"]),
+    said(null, ["boats"], "five"),
+    said(3, []),
+  ]);
+  const [boats, dogs] = [1, 2].map((passage) => life.lives.get(passage));
+  // A move is no rewrite, and only the changed sentence is new.
+  assert.deepEqual([dogs?.born, dogs?.cut, dogs?.wordings.length], [0, 2, 1]);
+  assert.deepEqual([boats?.born, boats?.cut, boats?.wordings.length], [0, null, 2]);
+  assert.deepEqual(boats?.wordings[1]?.fresh, [[9 / 20, 1]]);
+  assert.deepEqual([life.room, life.ever], [5, 7.2]);
+  // Each of the user's words stands in the revision the log names, or else in the one of
+  // that time, and on the passage they named there, or on none where they spoke of the whole
+  // page.
+  assert.deepEqual(
+    life.marks.map(({ column, passage }) => [column, passage]),
+    [
+      [0, 2],
+      [1, 1],
+      [2, null],
+    ],
+  );
+});
+
+test("a life read in pieces is the one read whole", () => {
+  const history = historyOf(
+    line(1, [0, 0, says(1, null, "One two.")]),
+    line(2, [0, 1, says(1, null, "One three.")]),
+    line(3, [0, 1]),
+    line(4, [0, 0, says(2, null, "Four.")]),
+  );
+  let read = lifeOf({ revisions: [], whole: false }, 4, []);
+  for (const count of [1, 2, 4])
+    read = lifeOf(
+      { revisions: history.revisions.slice(0, count), whole: count === 4 },
+      4,
+      [],
+      read,
+    );
+  assert.deepEqual(read, lifeOf(history, 4, []));
 });

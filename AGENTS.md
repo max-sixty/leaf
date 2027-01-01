@@ -377,8 +377,9 @@ adds another branch or flag, ask first whether the approach is wrong.
   Never run the broad suite or whole browser tiers by hand on a shared host
   (`tests/AGENTS.md`, "Selecting checks", which also covers `pnpm run check`).
 - Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
-  hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
-  seconds. `npx prettier` rewraps lines the hooks won't restore.
+  hook on the files the branch changes, and CI runs them on every file;
+  `uv run pre-commit run -a` runs only the formatters and quick checks, in seconds.
+  `npx prettier` rewraps lines the hooks won't restore.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has

@@ -1287,15 +1287,9 @@ function person(h, model, letter, post) {
     .key(`person-${letter.id}`)
     .class(hand ? "person handed" : "person")
     .children(
-      h.header
+      itemMarks(h.header, letter.id, null, { label: `About ${letter.name}` })
         .key("head")
         .class("head")
-        .attrs(
-          itemMarks(letter.id, null, {
-            identity: letter.id,
-            label: `About ${letter.name}`,
-          }),
-        )
         .children(
           h.h2.key("name").children(letter.name),
           h.p
@@ -1919,10 +1913,8 @@ function pointView(h, model, letter, point, n, diary, post) {
   const able = !hand && part.available;
   const dueShown =
     point.due && Boolean(point.cal?.[now]?.on?.includes(`{${point.due}}`));
-  return h.article
-    .key(point.id)
+  return itemMarks(h.article, key, null, { label: `${letter.name}: ${title}` })
     .class(cls.filter(Boolean).join(" "))
-    .attrs(itemMarks(key, null, { identity: key, label: `${letter.name}: ${title}` }))
     .on("pointerenter", Msg.Lit({ point: point.id }))
     .on("pointerleave", Msg.Lit({ point: null }))
     .children(
@@ -2198,16 +2190,10 @@ function theirs(h, model, letter, post) {
       .on("click", Msg.Stepped({ by }))
       .children(symbolSvg(h, icon, "icon"));
   const kind = { you: "yours", them: "his", call: "note", met: "note" }[message.kind];
-  return h.article
+  return itemMarks(h.article, message.id, null, { label: spoken(letter, message) })
     .key("theirs")
     .ref(Letter)
     .class(`letter ${kind}`)
-    .attrs(
-      itemMarks(message.id, null, {
-        identity: message.id,
-        label: spoken(letter, message),
-      }),
-    )
     .children(
       h.header.key("top").children(
         h.p
@@ -2255,11 +2241,10 @@ function yours(h, model, letter, post, diary) {
   const behind = leftBehind(letter, state, parts, reply);
   const { over: typed } = retyped(letter, state, reply);
   const key = `${letter.id}/reply`;
-  const marks = itemMarks(key, null, {
-    identity: key,
+  const article = itemMarks(h.article, key, null, {
     label: `Your reply to ${letter.name}`,
   });
-  if (hand) return handed(h, letter, hand, post, marks);
+  if (hand) return handed(h, letter, hand, post, article);
   const press = (how, cls, words) =>
     h.button
       .key(how)
@@ -2268,10 +2253,9 @@ function yours(h, model, letter, post, diary) {
       .prop("disabled", how !== "none" && !text.trim())
       .on("click", Msg.Handed({ how }))
       .children(words);
-  return h.article
+  return article
     .key("yours")
     .class("letter yours reply")
-    .attrs(marks)
     .children(
       h.header
         .key("top")
@@ -2518,12 +2502,11 @@ const GOES = {
   none: "No reply",
 };
 
-function handed(h, letter, hand, post, marks) {
+function handed(h, letter, hand, post, article) {
   const next = onward(post, { ...h.props.state }, letter.id);
-  return h.article
+  return article
     .key("handed")
     .class("letter yours handed-over")
-    .attrs(marks)
     .children(
       h.header.key("top").children(h.p.class("post stands").children(GOES[hand.how])),
       h.div
@@ -2689,33 +2672,24 @@ function mailbox(h, post) {
               rows.map(([name, subject, body]) => {
                 const mail = mailKey(name, subject);
                 const on = Boolean(detailOf(state, "bring", mail)?.on);
-                return h.li
-                  .key(mail)
-                  .attrs(
-                    itemMarks(mail, null, {
-                      identity: mail,
-                      label: `${name}: ${subject}`,
-                    }),
-                  )
-                  .children(
-                    h.span.class("from").children(name),
-                    h.details
-                      .class("subject")
-                      .attr("data-lf-open-key", mail)
-                      .children(h.summary.children(subject), h.p.children(body)),
-                    !offer
-                      ? null
-                      : h.button
-                          .class(on ? "bring on" : "bring")
-                          .attr("type", "button")
-                          .attr("aria-pressed", String(on))
-                          .attr(
-                            "aria-label",
-                            `Find our history with ${name}: ${subject}`,
-                          )
-                          .on("click", Msg.Brought({ mail }))
-                          .children(on ? "Asked for" : "Find our history"),
-                  );
+                return itemMarks(h.li, mail, null, {
+                  label: `${name}: ${subject}`,
+                }).children(
+                  h.span.class("from").children(name),
+                  h.details
+                    .class("subject")
+                    .attr("data-lf-open-key", mail)
+                    .children(h.summary.children(subject), h.p.children(body)),
+                  !offer
+                    ? null
+                    : h.button
+                        .class(on ? "bring on" : "bring")
+                        .attr("type", "button")
+                        .attr("aria-pressed", String(on))
+                        .attr("aria-label", `Find our history with ${name}: ${subject}`)
+                        .on("click", Msg.Brought({ mail }))
+                        .children(on ? "Asked for" : "Find our history"),
+                );
               }),
             ),
           ),
@@ -2734,14 +2708,8 @@ function yesterdays(h, post, id) {
     .children(
       h.h2.children(each.name),
       h.p.class("result").children(each.result),
-      h.article
+      itemMarks(h.article, id, null, { label: `Yesterday’s letter to ${each.name}` })
         .class("letter yours")
-        .attrs(
-          itemMarks(id, null, {
-            identity: id,
-            label: `Yesterday’s letter to ${each.name}`,
-          }),
-        )
         .children(
           h.header.children(
             h.p

@@ -183,15 +183,11 @@ label[data-lf-playground-sent]:where(
   }
 }
 /* While a preset is under the pointer or the keys, each setting stands as a press would
- * leave it: the mark of a selected option moves to the one it would select, which wears a
- * pressed preset's blue where it is new, and the options it leaves out fade. The marks
- * stand in for `:checked`, which only the press moves. */
-:where(lf-playground form label) {
-  transition: opacity var(--lf-motion-disclosure) ease;
-}
-lf-playground label[data-lf-playground-would="off"] {
-  opacity: 0.35;
-}
+ * leave it, as the preview does: the mark of a selected option moves to the one it would
+ * select, which wears a pressed preset's blue. What a press would leave alone keeps its
+ * look, so only the difference moves as the pointer goes along the presets. The maintainer
+ * chose that over fading the rest. The marks stand in for `:checked`, which only the press
+ * moves. */
 lf-playground label[data-lf-playground-would="on"] {
   border-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
@@ -211,6 +207,7 @@ lf-playground input[type="checkbox"][data-lf-playground-would="on"] {
   background: var(--lf-accent);
 }
 lf-playground input[data-lf-playground-would="off"] {
+  border-color: var(--lf-muted);
   background: var(--lf-field);
   color: transparent;
 }
@@ -219,7 +216,7 @@ lf-playground input[data-lf-playground-would="off"] {
 lf-playground :is(select, textarea, input)[data-lf-playground-would="on"] {
   border-color: var(--lf-accent);
 }
-lf-playground output[data-lf-playground-would] {
+lf-playground form output[data-lf-playground-would] {
   color: var(--lf-accent);
 }
 /* What a press of the form's button found missing or wrong, until it is put right

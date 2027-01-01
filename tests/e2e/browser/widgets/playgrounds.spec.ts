@@ -2085,7 +2085,7 @@ test("playgrounds keep their own radios from the first paint", async ({
   expect(await fieldValues(page.locator("#second"))).toEqual({ mode: "a" });
 });
 
-test("a preset under the pointer or the keys shows each setting as a press would leave it", async ({
+test("a preset under the pointer or the keys shows the settings and the preview as a press would leave them", async ({
   page,
   serve,
 }) => {
@@ -2105,17 +2105,17 @@ test("a preset under the pointer or the keys shows each setting as a press would
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
 <label for="${controls}-gap">Gap <output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></label>
 <button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=serif">Plain</button><button>Use these settings</button></form>
-<form><fieldset><legend>Width</legend><label><input type="radio" name="width" value="wide" checked> Wide</label><label><input type="radio" name="width" value="phone"> Phone</label></fieldset></form><p>Preview</p>
-<output name="summary">Use <output for="gap"></output>.</output><output name="room" for="gap"></output></lf-playground></lf-group>`,
+<form><fieldset><legend>Width</legend><label><input type="radio" name="width" value="wide" checked> Wide</label><label><input type="radio" name="width" value="phone"> Phone</label></fieldset></form><p>Preview</p></lf-playground></lf-group>`,
       )
-      .join(""),
+      .join("") +
+      `<style>@container style(--lf-playground-field-size: large) { lf-playground > p { font-size: 30px; } }</style>`,
   );
   for (const controls of placed)
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
       // The options drawn as selected, by the edge a selected one has, those faded, the
-      // words under Size, the slider's number, the words that are sent, and what the form
+      // words under Size, the slider's number, how large the preview is, and what the form
       // holds.
       const read = () =>
         pg.evaluate((root) => {
@@ -2134,9 +2134,8 @@ test("a preset under the pointer or the keys shows each setting as a press would
               .map(({ name }) => name),
             words: root.querySelector("[data-lf-playground-shown]")?.textContent,
             gap: root.querySelector("form output")?.textContent,
-            sent: [...root.querySelectorAll<HTMLElement>("output[name]")].map(
-              (output) => output.innerText,
-            ),
+            large:
+              getComputedStyle(root.querySelector(":scope > p")!).fontSize === "30px",
             held: new URLSearchParams(
               [...new FormData(root.querySelector("form")!)].map(
                 ([name, value]): [string, string] => [name, String(value)],
@@ -2149,15 +2148,15 @@ test("a preset under the pointer or the keys shows each setting as a press would
         faded: [],
         words: "Fits a card",
         gap: "4",
-        sent: ["Use 4.", "4"],
+        large: false,
         held: "size=small&weight=light&face=sans&gap=4",
       };
       const aimed = {
         ...atRest,
         selected: ["Large", "Light", "Sans", "Wide"],
-        faded: ["Small", "Bold", "Serif"],
         words: "Fills a page",
         gap: "7",
+        large: true,
       };
       await expect.poll(read, { message: "on arrival" }).toEqual(atRest);
       // Words the user has selected in an option stay so as its marks come and go.
@@ -2183,21 +2182,49 @@ test("a preset under the pointer or the keys shows each setting as a press would
       await page.keyboard.press("Tab");
       await expect.poll(read, { message: "Tab moved on" }).toEqual(atRest);
       await preset.click();
-      const pressed = {
-        ...aimed,
-        sent: ["Use 7.", "7"],
-        held: "size=large&weight=light&face=sans&gap=7",
-      };
+      const pressed = { ...aimed, held: "size=large&weight=light&face=sans&gap=7" };
       await expect.poll(read, { message: "after Loud applied" }).toEqual(pressed);
-      // Pressing the next preset takes focus from the last one, and leaves its own marks.
+      // Pressing the next preset takes focus from the last one.
       await btn(pg, "Plain", true).click();
       await expect.poll(read, { message: "after Plain applied" }).toEqual({
         ...pressed,
         selected: ["Large", "Light", "Serif", "Wide"],
-        faded: ["Small", "Bold", "Sans"],
         held: "size=large&weight=light&face=serif&gap=7",
       });
     });
+});
+
+test("a preset under the pointer is neither sent nor left over an undo", async ({
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Preset under the pointer",
+    `<lf-group id="gap-q" label="How wide a gap?"><lf-playground id="gaps" controls="top"><form>
+<button id="wide" commandfor="gaps" command="--set" value="gap=7">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form><p>Gap of <output for="gap"></output></p>
+<output name="summary">Use <output for="gap"></output>.</output></lf-playground></lf-group>`,
+  );
+  const preview = page.locator("#gaps > p");
+  const wide = btn(page, "Wide", true);
+  await page.getByRole("slider").focus();
+  await wide.hover();
+  await expect(preview).toHaveText("Gap of 7");
+  await sending(page, "the gap", () => page.keyboard.press("1"));
+  expect((await lastAction(served)).detail).toMatchObject({
+    values: { gap: 4 },
+    says: { summary: "Use 4." },
+  });
+  await expect(preview).toHaveText("Gap of 4");
+
+  await page.mouse.move(0, 0);
+  await sending(page, "Wide", () => wide.click());
+  await expect(preview).toHaveText("Gap of 7");
+  await undo(page);
+  await expect(preview).toHaveText("Gap of 4");
 });
 
 test("a playground field written in the preview stands beside its item", async ({

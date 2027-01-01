@@ -22,10 +22,11 @@
  *
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
- * and on live samples), fills `<output for>`, marks what a preset sets, and
- * records, so that Undo takes back a reset too. A radio button's label and a preset hold
- * the properties of what they set, so that a style query, which takes the nearest value,
- * draws what is in them as it would stand once picked. */
+ * and on live samples), fills `<output for>`, and records, so that Undo takes back a reset
+ * too. A radio button's label and a preset hold the properties of what they set, so that a
+ * style query, which takes the nearest value, draws what is in them as it would stand once
+ * picked. While the user aims at a preset, all of these but the form hold what it would
+ * set, so the preview and the settings show the press before it is made. */
 import {
   AtomRegistry,
   Command,
@@ -426,7 +427,7 @@ const FormArgs = Schema.Struct({
   pointed: Schema.Number,
   /** Index of the currently selected option, or -1 if none of them is selected. */
   selectedAt: Schema.Number,
-  /** What the preset the user aims at would set. */
+  /** What the preset the user aims at would set, which every `<output for>` shows. */
   aimed: Values,
 });
 type FormArgs = typeof FormArgs.Type;
@@ -498,15 +499,11 @@ const reading = (
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
           );
-          const held = last[name ?? key];
-          // Only a slider's number has room to say another value without moving the words
-          // round it, and the words of an `<output name>` are sent.
-          const previews = slides && !slot.hasAttribute("name");
-          const value = (previews ? args.aimed[name ?? key] : undefined) ?? held;
+          const value = { ...last, ...args.aimed }[name ?? key];
           setAttrIfChanged(
             slot,
             "data-lf-playground-would",
-            same(value, held) ? null : "on",
+            same(value, last[name ?? key]) ? null : "on",
           );
           if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
@@ -875,6 +872,14 @@ const reading = (
             if (method?.toLowerCase() === "dialog") return;
             event.preventDefault();
             if (!button?.hasAttribute(SUBMIT_ATTR)) return;
+            // The pointer may rest on a preset while a key sends the form. The words sent
+            // with it may say what that preset would set, so they are read once they no
+            // longer do.
+            if (Object.keys(args.aimed).length) {
+              send(Message.StoppedAiming());
+              setTimeout(() => button.click());
+              return;
+            }
             if (!loaded) ran();
             report("user");
             const at = document.activeElement;
@@ -1529,6 +1534,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
   LeftPreset: { query: Schema.String },
+  /** The form is being sent while a preset is aimed at. */
+  StoppedAiming: {},
   /** The option or preset the user points at or steps onto, by its node's key. */
   AimedOption: {
     option: Schema.NullOr(Schema.String),
@@ -1857,10 +1864,13 @@ export const Playground = Html.component({
   },
   update: {
     Read: ($, { fields, seen, by, over: then, hand, needs, buttons }) => {
-      const model = { ...$.model, fields, seen, needs, buttons };
       const held = $.model.mine;
       const before = valuesOf($.model.fields);
       const moved = ({ name, value }: Field) => !same(before[name], value);
+      // Once the form moves, as on an undo, it shows, though the pointer may still be on
+      // a preset.
+      const aimed = fields.some(moved) ? null : $.model.aimed;
+      const model = { ...$.model, fields, seen, needs, buttons, aimed };
       const byHand = (field: Field) => field.name === hand && moved(field);
       // One that was theirs already and that this gesture leaves alone is theirs still.
       const own = (field: Field) =>
@@ -1967,6 +1977,7 @@ export const Playground = Html.component({
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     LeftPreset: ($, { query }) =>
       $.model.aimed === query ? $.evolve({ aimed: null }) : $,
+    StoppedAiming: ($) => $.evolve({ aimed: null }),
     // Aiming away from the options of the setting whose ⓘ was left closes its frames.
     AimedOption: ($, { option, setting }) =>
       $.evolve({
@@ -2083,31 +2094,18 @@ export const Playground = Html.component({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
     });
-    // While the pointer or the keys are on a preset, the sheet draws each setting as a
-    // press would leave it, from a mark on each control and on a radio's label: "on" for
-    // what the press would select or change, and "off" for a radio that would not be
-    // selected and a box that would lose its tick. A form that the preset sets nothing in,
-    // as the scene's, stands as it is.
+    // While the pointer or the keys are on a preset, the preview follows what it would
+    // set, and the sheet draws each setting as a press would leave it, from a mark on each
+    // control and on a radio's label: "on" for what the press would select or change, and
+    // "off" for what it would deselect.
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
     const then = { ...values, ...aimed };
-    const aimedForms = new Set(
-      model.fields.flatMap(({ name, form }) => (name in aimed ? [form] : [])),
-    );
-    const aimedFields = new Map(
-      model.fields.flatMap((field) =>
-        aimedForms.has(field.form) ? [[field.name, field]] : [],
-      ),
-    );
-    const wouldBe = (control: SourceElement) => {
-      const { name = "", value = "on" } = control.attrs;
-      const field = aimedFields.get(name);
-      if (!field) return undefined;
-      const type = attrOf(control, "type");
-      if (!["radio", "checkbox"].includes(type))
-        return same(then[name], field.value) ? undefined : "on";
-      const was = holdsOption(field.value, value);
-      if (holdsOption(then[name], value)) return was ? undefined : "on";
-      return was || type === "radio" ? "off" : undefined;
+    const wouldBe = ({ attrs, attrs: { name = "", value = "on" } }: SourceElement) => {
+      if (!(name in aimed)) return undefined;
+      const [was, will] = /^(radio|checkbox)$/i.test(attrs.type ?? "")
+        ? [holdsOption(values[name], value), holdsOption(then[name], value)]
+        : [false, !same(then[name], values[name])];
+      return was === will ? undefined : will ? "on" : "off";
     };
 
     const drawControl = (node: SourceElement) =>
@@ -2392,7 +2390,9 @@ export const Playground = Html.component({
       });
     };
 
-    const { attributes, properties } = appearanceOf(model.fields);
+    const { attributes, properties } = appearanceOf(
+      model.fields.map((field) => ({ ...field, value: then[field.name]! })),
+    );
 
     // Each submit button answers the playground's question by its digit in the form's
     // order. The digit works round the playground too where the user would send nothing

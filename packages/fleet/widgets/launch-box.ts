@@ -7,7 +7,16 @@
  * each new draft starts on the usual harness again: the user switches often, and a choice
  * kept from the last start would take words somewhere they didn't say. With nothing
  * chosen the words decide, as they do where the user names a harness in them. */
-import { Html, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { Draft, Focus, WidgetField } from "/runtime/leaf.js";
 import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
@@ -42,7 +51,7 @@ const choiceIn = (draft: { readonly payload?: unknown } | null): LaunchChoice =>
 
 const Message = UiSchema.TaggedEnum({
   Chose: { choice: LaunchChoice, last: Schema.Boolean },
-  Pointed: { pointed: Schema.Boolean },
+  Pointed: {},
   Finished: {},
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
 });
@@ -55,11 +64,33 @@ const BoxRef = Html.ref("Fleet.launchBox", "div");
 const toWords = () =>
   Focus.make({ ref: BoxRef, selector: "leaf-text", cause: "return" });
 
+// Return in the options goes back to the words, since an arrow has picked already. Heard on
+// its way down, because the kit's radio keeps the key and does nothing with it.
+const FinishOnReturn = Mount.makeStream(
+  "Fleet.finishOnReturn",
+  {},
+  (options: HTMLElement) =>
+    Stream.callback<typeof Message.Type>((queue) =>
+      Effect.map(Effect.abortSignal, (signal) =>
+        options.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            event.stopPropagation();
+            Queue.offerUnsafe(queue, Message.Finished());
+          },
+          { capture: true, signal },
+        ),
+      ),
+    ),
+);
+
 export const LaunchBox = Html.component({
   name: "FleetLaunchBox",
   props: Props,
-  // Whether a pointer opened the list of models. The list took focus from the words, so
-  // its pick gives it back; a key's pick may be one of several.
+  // Whether a pointer opened the list of models, whose pick then goes back to the words the
+  // list took focus from. A key's pick may be one of several, until Return.
   model: Schema.Struct({ pointed: Schema.Boolean }),
   message: Message,
   events: Events,
@@ -73,7 +104,7 @@ export const LaunchBox = Html.component({
   init: () => ({ pointed: false }),
   update: {
     Chose: ($, { choice, last }) => {
-      const chose = $.run(
+      const chose = $.evolve({ pointed: false }).run(
         Draft.set(launchDraft($.props.widget), {
           text: $.reads.draft?.text ?? "",
           payload: choice,
@@ -81,8 +112,7 @@ export const LaunchBox = Html.component({
       );
       return last ? chose.run(toWords()) : chose;
     },
-    Pointed: ($, { pointed }) => $.evolve({ pointed }),
-    // Return, which picks nothing itself: an arrow has picked already.
+    Pointed: ($) => $.evolve({ pointed: true }),
     Finished: ($) => $.run(toWords()),
     Sent: ($, { text, attempt }) =>
       attempt
@@ -117,57 +147,51 @@ export const LaunchBox = Html.component({
           RequestedSend: ({ text, attempt }) => Message.Sent({ text, attempt }),
         },
         slots: {
-          options: [
-            radioGroup(h, {
-              key: "harness",
-              label: "Harness",
-              items: HARNESSES,
-              value: ({ id }) => id,
-              checked: ({ id }) => id === harness,
-              // A model belongs to its harness, so another one starts on its usual model.
-              onPick: ({ id }) =>
-                Message.Chose({
-                  choice: id === usual ? {} : { harness: id },
-                  last: false,
-                }),
-              root: (group) =>
-                group
-                  .on("mousedown", () => undefined, keepsFocus)
-                  .on("keydown", ({ key }) =>
-                    key === "Enter" ? Message.Finished() : undefined,
-                  ),
-              render: (button, { name }) => button.children(name),
-            }),
-            offered.length
-              ? h.select
-                  .key(`model:${harness}`)
-                  .attrs(offerAttributes("select", "lf-fleet-launch-model"))
-                  .attr("aria-label", "Model")
-                  .value(choice.model ?? "")
-                  .on("pointerdown", () => Message.Pointed({ pointed: true }))
-                  .on("keydown", ({ key }) =>
-                    key === "Enter"
-                      ? Message.Finished()
-                      : Message.Pointed({ pointed: false }),
-                  )
-                  .on("change", ({ value }) =>
-                    Message.Chose({
-                      choice: value
-                        ? { harness, model: value }
-                        : harness === usual
-                          ? {}
-                          : { harness },
-                      last: pointed,
-                    }),
-                  )
-                  .children(
-                    h.option.attr("value", "").children("Usual model"),
-                    offered.map(({ id, name }) =>
-                      h.option.key(id).attr("value", id).children(name),
-                    ),
-                  )
-              : null,
-          ],
+          options: h.div
+            .key("options")
+            .class("lf-fleet-launch-options")
+            .onMount(FinishOnReturn({}))
+            .children(
+              radioGroup(h, {
+                key: "harness",
+                label: "Harness",
+                items: HARNESSES,
+                value: ({ id }) => id,
+                checked: ({ id }) => id === harness,
+                // A model belongs to its harness, so another one starts on its usual model.
+                onPick: ({ id }) =>
+                  Message.Chose({
+                    choice: id === usual ? {} : { harness: id },
+                    last: false,
+                  }),
+                root: (group) => group.on("mousedown", () => undefined, keepsFocus),
+                render: (button, { name }) => button.children(name),
+              }),
+              offered.length
+                ? h.select
+                    .key(`model:${harness}`)
+                    .attrs(offerAttributes("select", "lf-fleet-launch-model"))
+                    .attr("aria-label", "Model")
+                    .value(choice.model ?? "")
+                    .on("pointerdown", () => Message.Pointed())
+                    .on("change", ({ value }) =>
+                      Message.Chose({
+                        choice: value
+                          ? { harness, model: value }
+                          : harness === usual
+                            ? {}
+                            : { harness },
+                        last: pointed,
+                      }),
+                    )
+                    .children(
+                      h.option.attr("value", "").children("Usual model"),
+                      offered.map(({ id, name }) =>
+                        h.option.key(id).attr("value", id).children(name),
+                      ),
+                    )
+                : null,
+            ),
         },
       }),
     );

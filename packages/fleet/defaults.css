@@ -1379,6 +1379,10 @@ lf-fleet {
     background: none;
   }
 
+  .lf-fleet-launch-options {
+    display: contents;
+  }
+
   /* At the row's end, by the ⋯ that opens it. */
   .lf-fleet-launch-model {
     margin-inline-start: auto;

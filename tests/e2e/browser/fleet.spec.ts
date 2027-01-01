@@ -512,7 +512,10 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await expect(chosen("Antigravity")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(harness("Antigravity")).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(harness("Antigravity")).toBeHidden();
+  await expect(prompt).toBeFocused();
+  for (const key of ["Tab", "Enter", "Tab"]) await page.keyboard.press(key);
   await expect(models).toBeFocused();
   await models.selectOption("Gemini Neon (Low)");
   await page.keyboard.press("Enter");

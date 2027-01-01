@@ -112,7 +112,6 @@ export const optionsRow = <Msg, R>(
     side,
     withWords,
     floating = false,
-    focuses = true,
     onClose,
     onLeave,
   }: {
@@ -127,8 +126,6 @@ export const optionsRow = <Msg, R>(
      *  top layer it would be placed by script at each scroll, which reads the box where it
      *  stood before the scroll, and stay off it by a version's whole scroll. */
     readonly floating?: boolean;
-    /** Whether opening it takes the user there, or leaves them in their words. */
-    readonly focuses?: boolean;
     readonly onClose: () => Msg;
     readonly onLeave: (byFocus: boolean) => Msg;
   },
@@ -148,7 +145,8 @@ export const optionsRow = <Msg, R>(
       align: withWords ? "start" : "end",
       sideOffset: 4,
       collisionPadding: 8,
-      initialFocus: focuses,
+      // A pointer leaves the caret in words the choices go along with.
+      initialFocus: !withWords || open === "keyboard",
       ...(floating ? { topLayer: false } : { positionMethod: "fixed" }),
     },
     onEmit: {

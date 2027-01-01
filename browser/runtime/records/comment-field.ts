@@ -1747,7 +1747,6 @@ export const WidgetField = Html.component({
                   open: opened,
                   field: words,
                   side: "bottom",
-                  focuses: opened === "keyboard",
                   onClose: closes,
                   onLeave: closes,
                 },

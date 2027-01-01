@@ -229,6 +229,7 @@ test("write to Fleet's agent in a thread of its chat", async ({ person }) => {
   await person.open("Fleet", await serveFleet(person, events));
   await person.press("Fleet's list button");
   await person.press("Fleet's Summary");
+  await person.press("the Summary's options");
   await person.press("Fleet's Chat button");
   await person.press("the thread in the chat's list");
   await person.press("the thread's box");

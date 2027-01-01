@@ -16,6 +16,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Option,
   Renderer,
   Schema,
@@ -34,6 +35,7 @@ import {
 } from "/runtime/leaf.js";
 import type { LfInbox } from "../registry.js";
 import {
+  actionPress,
   buttonAttributes,
   buttonFace,
   offerAttributes,
@@ -41,6 +43,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { Press } from "/runtime/lib/effect-helpers.js";
 import { readParked } from "/runtime/lib/parked.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -81,7 +84,8 @@ const InboxModel = Schema.Struct({
   shown: Schema.NullOr(InboxDecision),
   afterShownKey: Schema.NullOr(Schema.String),
   expanded: Schema.Boolean,
-  search: Schema.String,
+  // The words Find filters by, null while it is shut.
+  search: Schema.NullOr(Schema.String),
   focusSeq: Schema.Number,
 });
 type InboxModel = typeof InboxModel.Type;
@@ -93,6 +97,8 @@ type InboxProps = typeof InboxProps.Type;
 const InboxMessage = UiSchema.TaggedEnum({
   SyncOpen: {},
   SetLayout: { layout: LayoutSchema },
+  OptionsOpened: {},
+  OptionsReturned: {},
   OpenDecision: { decision: InboxDecision },
   Reached: { decision: InboxDecision },
   Step: { delta: Schema.Number },
@@ -101,7 +107,8 @@ const InboxMessage = UiSchema.TaggedEnum({
   BackToQueue: {},
   ToggleExpanded: {},
   SetSearch: { value: Schema.String },
-  ClearSearch: {},
+  ToggledFind: {},
+  DismissSearch: {},
   ToggleParkedBand: {},
   ParkDecision: { decision: InboxDecision },
   FrameReturn: {},
@@ -115,6 +122,9 @@ const viewOf = (model: InboxModel, layout: Layout): ViewMode =>
   model.view ?? (layout === "split" ? "focus" : "queue");
 
 const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
+const SearchRef = Html.ref("Inbox.search", "input");
+const OptionsRef = Html.ref("Inbox.options", "button");
+const LayoutRef = Html.ref("Inbox.layout", "button");
 
 /** Puts focus on the selected queue row, or the inbox shell, so `j`/`k`/`Enter` answer. */
 const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
@@ -154,7 +164,7 @@ function partitionOf({
 }) {
   const all = reads.livePages ? flattenLiveDecisions(reads.livePages) : [];
   const parked = readParked(props.state);
-  const { open, parkedItems } = partitionDecisions(all, parked, model.search);
+  const { open, parkedItems } = partitionDecisions(all, parked, model.search ?? "");
   const walk = reads.kept.parkedOpen ? [...open, ...parkedItems] : open;
   return { all, parked, open, parkedItems, walk };
 }
@@ -204,7 +214,7 @@ export const Inbox = Html.component({
     shown: null,
     afterShownKey: null,
     expanded: false,
-    search: "",
+    search: null,
     focusSeq: 0,
   }),
 
@@ -234,6 +244,18 @@ export const Inbox = Html.component({
         selectedKey: selectedKey ?? (first ?? shown)?.key ?? null,
       }).run(InboxKept.set($.props, { ...$.reads.kept, layout }));
     },
+
+    // The box behind the bar's ⋯ works as an `lf-shot`'s Image options does: it opens on
+    // the layout that stands, the arrows pick, and a press or Return closes it and leaves
+    // the user on the ⋯.
+    OptionsOpened: ($) =>
+      $.run(
+        HtmlCommand.focus(
+          LayoutRef.at(layoutOf($.props, $.reads.kept)),
+          () => Component.noop,
+        ),
+      ),
+    OptionsReturned: ($) => $.run(Press.make({ ref: OptionsRef })),
 
     OpenDecision: ($, { decision }) =>
       $.evolve(opening($.model, partitionOf($).open, decision)),
@@ -282,7 +304,18 @@ export const Inbox = Html.component({
 
     SetSearch: ($, { value }) => $.evolve({ search: value }),
 
-    ClearSearch: ($) => $.evolve({ search: "" }),
+    ToggledFind: ($) =>
+      $.model.search === null
+        ? $.evolve({ search: "" }).run(
+            HtmlCommand.focus(SearchRef, () => Component.noop),
+          )
+        : $.evolve({ search: null }),
+
+    // Escape clears the words, and then shuts the empty field.
+    DismissSearch: ($) =>
+      $.model.search
+        ? $.evolve({ search: "" })
+        : $.evolve({ search: null }).run(FocusQueue.make({})),
 
     ToggleParkedBand: ($) =>
       $.run(
@@ -368,6 +401,9 @@ export const Inbox = Html.component({
     const openCount = open.length;
     const waiting = all.filter((d) => !isParked(d, parked)).length;
 
+    const finding = model.search !== null;
+    const backs = layout === "queue" && currentView === "focus";
+    const optionsId = h.id("options");
     const inboxKeys: RenderedKeys<InboxMessage> = {
       title: "In Decision Inbox",
       rows: [
@@ -396,14 +432,14 @@ export const Inbox = Html.component({
         },
         {
           id: "inbox.back",
-          title: "Back to queue",
+          title: backs
+            ? "Back to queue"
+            : model.search
+              ? "Clear search"
+              : "Close search",
           keys: ["Escape"],
-          when:
-            (layout === "queue" && currentView === "focus") || model.search.length > 0,
-          message:
-            layout === "queue" && currentView === "focus"
-              ? InboxMessage.BackToQueue()
-              : InboxMessage.ClearSearch(),
+          when: backs || finding,
+          message: backs ? InboxMessage.BackToQueue() : InboxMessage.DismissSearch(),
         },
       ],
     };
@@ -484,20 +520,85 @@ export const Inbox = Html.component({
                       : null,
                   ),
                 h.div.class("lf-inbox-controls").children(
-                  radioGroup(h, {
-                    key: "inbox-layout",
-                    className: "lf-inbox-layout-toggle",
-                    label: "Inbox layout",
-                    items: [
-                      { id: "queue" as const, label: "Queue" },
-                      { id: "split" as const, label: "Split" },
-                    ],
-                    value: (item) => item.id,
-                    checked: (item) => layout === item.id,
-                    disabled: readonly,
-                    onPick: (item) => InboxMessage.SetLayout({ layout: item.id }),
-                    render: (btn, item) => btn.children(item.label),
-                  }),
+                  finding
+                    ? searchFieldView(h, SEARCH_MARKS, {
+                        value: model.search ?? "",
+                        input: (field) =>
+                          field
+                            .ref(SearchRef)
+                            .class("lf-inbox-search")
+                            .value(model.search ?? "")
+                            .on("input", ({ value }) =>
+                              InboxMessage.SetSearch({ value }),
+                            ),
+                        onClear: InboxMessage.SetSearch({ value: "" }),
+                      }).key("search")
+                    : null,
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-inbox-find",
+                    "Find a question",
+                    { action: "find", key: "find" },
+                    (press) =>
+                      press
+                        .attr("aria-pressed", finding ? "true" : "false")
+                        .attr("disabled", readonly ? "" : undefined)
+                        .on("click", InboxMessage.ToggledFind()),
+                  ),
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-inbox-more",
+                    "Inbox options",
+                    { action: "more", key: "options" },
+                    (press) =>
+                      press
+                        .ref(OptionsRef)
+                        .attr("popovertarget", optionsId)
+                        .attr("disabled", readonly ? "" : undefined),
+                  ),
+                  h.div
+                    .key("options-box")
+                    .attrs(offerAttributes("div", "lf-inbox-options lf-popover"))
+                    .attrs({
+                      id: optionsId,
+                      popover: "auto",
+                      role: "group",
+                      "aria-label": "Inbox options",
+                    })
+                    .on("toggle", ({ open: opened }) =>
+                      opened ? InboxMessage.OptionsOpened() : undefined,
+                    )
+                    .children(
+                      h.span.attr("aria-hidden", "true").children("Layout"),
+                      radioGroup(h, {
+                        key: "inbox-layout",
+                        label: "Layout",
+                        items: [
+                          { id: "queue" as const, label: "Queue" },
+                          { id: "split" as const, label: "Split" },
+                        ],
+                        value: (item) => item.id,
+                        checked: (item) => layout === item.id,
+                        onPick: (item) => InboxMessage.SetLayout({ layout: item.id }),
+                        render: (btn, item) =>
+                          btn
+                            .ref(LayoutRef.at(item.id))
+                            .attrs({
+                              popovertarget: optionsId,
+                              popovertargetaction: "hide",
+                            })
+                            // The kit cancels a radio's Enter, which would press it as
+                            // Space does.
+                            .on("keydown", ({ key, repeat }) =>
+                              key === "Enter" && !repeat
+                                ? InboxMessage.OptionsReturned()
+                                : undefined,
+                            )
+                            .children(item.label),
+                      }),
+                    ),
                 ),
               ),
 
@@ -507,18 +608,6 @@ export const Inbox = Html.component({
                   .attr("aria-label", "Queue")
                   .children(
                     h.div.class("lf-inbox-queue-inner").children(
-                      searchFieldView(h, SEARCH_MARKS, {
-                        value: model.search,
-                        input: (field) =>
-                          field
-                            .class("lf-inbox-search")
-                            .value(model.search)
-                            .on("input", ({ value }) =>
-                              InboxMessage.SetSearch({ value }),
-                            ),
-                        onClear: InboxMessage.ClearSearch(),
-                      }),
-
                       loading || (openCount === 0 && parkedItems.length === 0)
                         ? h.p
                             .class("lf-rows-empty")

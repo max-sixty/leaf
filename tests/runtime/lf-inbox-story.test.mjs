@@ -5,7 +5,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
-import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  AtomRegistry,
+  Component,
+  Effect,
+  HtmlCommand,
+  Layer,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { LivePages, RecordAction } from "/runtime/leaf.js";
@@ -108,6 +114,11 @@ const ackMounts = (s) => {
   };
   walk(s.view);
 };
+
+const openFind = (s) =>
+  s
+    .click(HtmlLocator.role("button", { name: "Find a question" }))
+    .resolve(HtmlCommand.Focus, { found: true });
 
 const withKeys = (scene, kept = defaultKept) => {
   scene.shared(ScopeBindings, {});
@@ -299,6 +310,7 @@ test("the badge counts what waits regardless of search and drops on park", () =>
     s.expect(rows).toHaveCount(3);
     s.expect(badge).toHaveText("3");
 
+    openFind(s);
     // Search narrows rows to 1, then 0, while badge keeps total unparked count (3).
     s.type(search, "timeout");
     s.expect(rows).toHaveCount(1);
@@ -354,6 +366,7 @@ test("an empty split inbox renders queue view with No questions and Nothing matc
       "queue",
     );
     s.expect(Locator.className("lf-rows-empty")).toHaveText("No questions.");
+    openFind(s);
     s.type(HtmlLocator.role("searchbox", { name: "Find a question" }), "retry");
     s.expect(Locator.className("lf-rows-empty")).toHaveText("Nothing matches.");
   }));
@@ -438,6 +451,7 @@ test("HtmlPlay drives open, Show full page, Park, and Split layout Kept storage 
               summary: `Parked ${ROARING.title}`,
             },
           ]);
+          yield* play.click(HtmlLocator.role("button", { name: "Inbox options" }));
           yield* play.click(HtmlLocator.role("radio", { name: "Split" }));
           yield* TestHost.settle;
           assert.equal(InboxKept.read({ id: "inbox" }).layout, "split");
@@ -470,13 +484,15 @@ test("Story.explore: focusSeq monotonicity, afterShownKey, and park invariants h
       { _tag: "BackToQueue" },
       { _tag: "ToggleExpanded" },
       { _tag: "SetSearch", value: "timeout" },
-      { _tag: "ClearSearch" },
+      { _tag: "ToggledFind" },
+      { _tag: "DismissSearch" },
       { _tag: "ToggleParkedBand" },
       { _tag: "ParkDecision", decision: BACKOFF },
       { _tag: "FrameReturn" },
     ],
     commands: [
       [{ name: "Inbox.FocusQueue" }, { success: () => [Component.noop] }],
+      [HtmlCommand.Focus, { success: () => [{ found: true }] }],
       [RecordAction, { success: () => ["admitted"] }],
       [{ name: keepCmd({}).name }, { success: () => [Component.noop] }],
     ],

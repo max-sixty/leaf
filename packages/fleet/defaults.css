@@ -96,7 +96,7 @@ lf-fleet {
     background: var(--lf-shade);
   }
 
-  /* Room for the head's three groupings, and for a row's title and its marks. */
+  /* Room for a row's title and its marks. */
   .lf-fleet-rail {
     position: relative;
     flex: none;
@@ -124,7 +124,7 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  /* One line, clipped. An empty item holds it, so what the grouping leaves no room for
+  /* One line, clipped. An empty item holds it, so what the controls leave no room for
    * wraps out of sight whole. */
   .lf-fleet-name {
     flex: 1 1 0;
@@ -158,32 +158,17 @@ lf-fleet {
     margin-inline-start: var(--lf-sp-2);
   }
 
-  /* Three groupings share the head with the seat, so they take the small type. */
-  .lf-fleet-group {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
-  .lf-fleet-group > .lf-fleet-group-btn {
-    padding-inline: 6px;
-    font: var(--lf-font-small);
-    font-weight: 500;
-  }
-
   .lf-fleet-rail-close {
     display: none;
   }
 
-  .lf-fleet-group-btn {
-    padding: 2px var(--lf-sp-2);
-    min-block-size: 1.625rem;
-  }
-
+  /* New session's dialog stands beside these, whether or not Find has taken its
+   * button's room. */
   .lf-fleet-tools {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: var(--lf-sp-1);
-    padding: var(--lf-sp-2);
+    anchor-name: --lf-fleet-tools;
   }
 
   .lf-fleet-search-wrap {
@@ -191,12 +176,33 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  .lf-fleet-new {
-    display: inline-flex;
+  /* A ⋯ and the box that hangs below it. */
+  .lf-fleet-options {
     flex: none;
-    align-items: center;
-    gap: 2px;
-    anchor-name: --lf-fleet-new;
+    anchor-scope: --lf-fleet-options;
+  }
+
+  .lf-fleet-options > [popovertarget] {
+    anchor-name: --lf-fleet-options;
+  }
+
+  .lf-fleet-options-box:popover-open {
+    position: fixed;
+    position-anchor: --lf-fleet-options;
+    position-area: bottom span-left;
+    position-try-fallbacks: bottom span-right;
+    inset: auto;
+    display: grid;
+    gap: var(--lf-sp-1);
+    inline-size: max-content;
+    margin: var(--lf-sp-1) 0;
+    padding: var(--lf-sp-2);
+    font: var(--lf-font-ui);
+  }
+
+  .lf-fleet-options-box > span {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
 
   .lf-fleet-search {
@@ -427,12 +433,6 @@ lf-fleet {
 
   .lf-fleet-row-main > .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
-  }
-
-  /* On its choice's corner, where it comes and goes without moving the words. */
-  .lf-fleet-shows .lf-fleet-unread {
-    position: absolute;
-    inset: 1px 1px auto auto;
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -842,7 +842,7 @@ lf-fleet {
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in
-   * its own column. The switch in the head gives either the whole width. */
+   * its own column. The switch behind the head's ⋯ gives either the whole width. */
   .lf-fleet-summary {
     position: absolute;
     inset: 0;
@@ -867,8 +867,9 @@ lf-fleet {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    gap: var(--lf-sp-1);
     block-size: 2.75rem;
-    padding-inline-end: 1rem;
+    padding-inline-end: var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
   }
 
@@ -1369,7 +1370,7 @@ lf-fleet {
    * the ribbon. The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
-    position-anchor: --lf-fleet-new;
+    position-anchor: --lf-fleet-tools;
     top: calc(anchor(center, 5rem) - var(--lf-floating-row) / 2);
     left: anchor(right, 0px);
     right: 12px;

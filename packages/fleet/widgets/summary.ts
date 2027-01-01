@@ -18,8 +18,9 @@
  *
  * The chat is the user's threads with Fleet's agent (`messages.ts`).
  *
- * Goals and the chat stand side by side, and a switch gives either the whole width. A
- * narrow summary has room for one, so the switch there has no Both. A container query can't
+ * Goals and the chat stand side by side, and a switch behind the head's ⋯ gives either the
+ * whole width. Goals alone hides the chat, so the threads waiting there are marked beside
+ * the ⋯. A narrow summary has room for one side, so the switch there has no Both. A container query can't
  * say which choice stands, so script reads the summary's width (`Room`). */
 import {
   Command,
@@ -31,13 +32,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Announce, AnswerQuestion, asReadingRegion, itemMarks } from "/runtime/leaf.js";
-import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { keepsFocus, listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
 import { threadsForYou } from "./marks.js";
 import { ChatNews, ChatOpened, Messages } from "./messages.js";
+import { OptionsBox } from "./options-box.js";
 import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -337,24 +339,19 @@ export const Summary = Html.component({
           .key("head")
           .class("lf-fleet-summary-head")
           .children(
-            radioGroup(h, {
-              className: "lf-fleet-shows",
-              label: "Show",
-              items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
-              optionClass: "lf-fleet-group-btn",
-              value: ({ id }) => id,
-              checked: ({ id }) => id === shows,
-              onPick: ({ id }) => Message.PickedShows({ shows: id }),
-              // Goals alone hides the chat, so its choice says what waits there.
-              render: (button, { id, label }) =>
-                button
-                  .on("mousedown", () => undefined, keepsFocus)
-                  .children(
-                    label,
-                    id === "chat" && shows === "goals"
-                      ? threadsForYou(h, h.reads.news)
-                      : null,
-                  ),
+            shows === "goals" ? threadsForYou(h, h.reads.news) : null,
+            OptionsBox(h, {
+              key: "options",
+              props: {
+                name: "Summary options",
+                label: "Show",
+                items: narrow ? SHOWS.filter(({ id }) => id !== "both") : SHOWS,
+                value: shows,
+                readonly: false,
+              },
+              onEmit: {
+                Picked: ({ id }) => Message.PickedShows({ shows: id as SummaryShows }),
+              },
             }),
           ),
         h.div

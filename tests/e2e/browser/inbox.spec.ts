@@ -160,8 +160,6 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   // 1. Default Queue layout: the first open lands keyboard focus on the question so `1`
   //    answers natively and Mod+Z undoes in place.
   await openPage(page, queue.baseUrl);
-  const find = page.getByRole("searchbox", { name: "Find a question" });
-  await expect(find).toHaveAttribute("placeholder", "Find…");
   await expect(rows).toHaveCount(3);
   await rows.filter({ hasText: "Promote roaring bitmaps to default?" }).click();
   await expect(frameLoc.locator("#roaring-fig")).toBeVisible();
@@ -279,14 +277,14 @@ test("the queue is one Tab stop, on the row the user is at", async ({
   const rows = page.locator("lf-inbox .lf-inbox-row");
   await expect(rows).toHaveCount(3);
 
-  const search = page.locator("lf-inbox .lf-inbox-search");
-  await tabOnto(search);
+  const options = page.getByRole("button", { name: "Inbox options" });
+  await tabOnto(options);
   await page.keyboard.press("Tab");
   await expect(rows.first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(search).toBeFocused();
+  await expect(options).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(rows.nth(1)).toBeFocused();
 });
@@ -303,10 +301,75 @@ test("an inbox with nothing to show says so once", async ({ browser, serve }) =>
     await openPage(page, split.baseUrl);
     const body = page.locator("lf-inbox .lf-inbox-body");
     await expect(body).toHaveText("No questions.", { useInnerText: true });
-    await page.getByRole("searchbox").fill("retry");
+    await page.getByRole("button", { name: "Find a question" }).click();
+    await expect(page.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.type("retry");
     await expect(body).toHaveText("Nothing matches.", { useInnerText: true });
     await page.close();
   }
+});
+
+test("Find and the layouts wait in the bar until the user reaches for them", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
+  await open(MULTI_PAGE_HTML);
+  await open(SECTION_PAGE_HTML);
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await openPage(page, queue.baseUrl);
+  const rows = page.locator("lf-inbox .lf-inbox-row");
+  const shell = page.locator("lf-inbox .lf-inbox-shell");
+  const find = page.getByRole("button", { name: "Find a question" });
+  const field = page.getByRole("searchbox", { name: "Find a question" });
+  const options = page.getByRole("button", { name: "Inbox options" });
+  const split = page.getByRole("radio", { name: "Split" });
+  await expect(rows).toHaveCount(3);
+  await expect(field).toHaveCount(0);
+  await expect(split).toHaveCount(0);
+
+  // Find's field opens beside it and moves neither symbol.
+  const stood = await find.boundingBox();
+  await find.click();
+  await expect(field).toBeFocused();
+  expect(await find.boundingBox()).toEqual(stood);
+  await page.keyboard.type("timeout");
+  await expect(rows).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(rows.first()).toBeFocused();
+
+  await options.click();
+  await split.click();
+  await expect(split).toHaveCount(0);
+  await expect(options).toBeFocused();
+  await expect(shell).toHaveAttribute("data-lf-inbox-layout", "split");
+  await page.keyboard.press("Enter");
+  await expect(split).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(options).toBeFocused();
+  await expect(shell).toHaveAttribute("data-lf-inbox-layout", "queue");
+
+  // Queue shows the question that Split had open, with no list to filter.
+  await expect(shell).toHaveAttribute("data-lf-inbox-view", "focus");
+  await expect(find).toBeHidden();
+
+  const phone = await browser.newPage({
+    viewport: { width: 320, height: 700 },
+    hasTouch: true,
+  });
+  await openPage(phone, queue.baseUrl);
+  await phone.getByRole("button", { name: "Find a question" }).tap();
+  const search = phone.getByRole("searchbox", { name: "Find a question" });
+  await expect(search).toBeFocused();
+  await phone.keyboard.type("timeout");
+  await expect(phone.locator("lf-inbox .lf-inbox-row")).toHaveCount(1);
+  expect((await search.boundingBox())!.width).toBeGreaterThan(100);
 });
 
 test("a double tap that opens a question answers nothing in it", async ({
@@ -315,7 +378,10 @@ test("a double tap that opens a question answers nothing in it", async ({
 }) => {
   const open = (html: string, ...extra: string[]) =>
     serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
-  const review = await open(MULTI_PAGE_HTML);
+  // Without the words over them, the options stand at the height of the queue's rows.
+  const review = await open(
+    MULTI_PAGE_HTML.replace("<p>Sets the per-attempt RPC deadline.</p>", ""),
+  );
   await open(SECTION_PAGE_HTML);
   const queue = await open(INBOX_QUEUE_HTML, "inbox");
   const page = await browser.newPage({

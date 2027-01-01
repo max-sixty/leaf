@@ -74,7 +74,7 @@ lf-inbox {
     align-items: center;
     gap: var(--lf-sp-2);
     block-size: 2.75rem;
-    padding: 0 var(--lf-sp-3);
+    padding-inline: var(--lf-sp-3) var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
     background: var(--lf-field);
   }
@@ -116,16 +116,46 @@ lf-inbox {
   }
 
   .lf-inbox-controls {
-    flex: none;
+    flex: 1;
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-2);
-    margin-inline-start: auto;
+    justify-content: flex-end;
     min-inline-size: 0;
+    anchor-scope: --lf-inbox-options;
+  }
+
+  .lf-inbox-search-wrap {
+    flex: 0 1 18rem;
+    min-inline-size: 0;
+    margin-inline-end: var(--lf-sp-1);
   }
 
   .lf-inbox-search {
     inline-size: 100%;
+  }
+
+  .lf-inbox-more {
+    anchor-name: --lf-inbox-options;
+  }
+
+  /* The box hangs below the ⋯. */
+  .lf-inbox-options:popover-open {
+    position: fixed;
+    position-anchor: --lf-inbox-options;
+    position-area: bottom span-left;
+    position-try-fallbacks: bottom span-right;
+    inset: auto;
+    display: grid;
+    gap: var(--lf-sp-1);
+    inline-size: max-content;
+    margin: var(--lf-sp-1) 0;
+    padding: var(--lf-sp-2);
+    font: var(--lf-font-ui);
+  }
+
+  .lf-inbox-options > span {
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
   }
 
   .lf-inbox-body {
@@ -183,7 +213,8 @@ lf-inbox {
 
   @container style(--lf-inbox-one-pane: 1) {
     [data-lf-inbox-view="queue"] .lf-inbox-focus-pane,
-    [data-lf-inbox-view="focus"] .lf-inbox-queue-pane {
+    [data-lf-inbox-view="focus"]
+      :is(.lf-inbox-queue-pane, .lf-inbox-search-wrap, .lf-inbox-find) {
       display: none;
     }
   }
@@ -375,14 +406,19 @@ lf-inbox {
   }
 
   /* Narrow viewports (< 56rem, sidecar and phone): collapse Split into Queue → Focus,
-   * hide the layout toggle, and drop the top header bar while focused so phone chrome
+   * hide the ⋯ that holds the layouts, and drop the top header bar while focused so phone chrome
    * stays one compact bar. */
   @container lf-inbox (width < 56rem) {
     .lf-inbox-shell {
       --lf-inbox-one-pane: 1;
     }
 
-    .lf-inbox-layout-toggle {
+    .lf-inbox-more {
+      display: none;
+    }
+
+    /* The field takes the title's room. */
+    .lf-inbox-bar:has(.lf-inbox-search-wrap) .lf-inbox-title {
       display: none;
     }
 

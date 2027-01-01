@@ -115,6 +115,7 @@ lf-prose-diff > .lf-rows-empty {
 }
 
 .lf-prose-diff-attr {
+  unicode-bidi: normal;
   background: color-mix(in srgb, var(--lf-warn) 18%, transparent);
   border-bottom: 1.5px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
   border-radius: calc(var(--lf-r) / 2);

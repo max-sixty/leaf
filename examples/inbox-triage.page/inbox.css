@@ -358,6 +358,8 @@ lf-triage .body {
   grid-template-columns: minmax(0, 40rem) minmax(13rem, 17rem);
   gap: 20px clamp(20px, 3vw, 44px);
   margin-top: 16px;
+  /* The mail stands under its reply, however long the history beside them is. */
+  grid-template-rows: auto 1fr;
 }
 lf-triage .work > .needs {
   margin-bottom: 16px;

@@ -5,6 +5,7 @@ import { FileLock } from "../platform/file-lock";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   cmdReference,
+  extractAuthorDescription,
   LAYER_FILE,
   namedPackage,
   selectablePackages,
@@ -19,7 +20,6 @@ import {
   cmdPackageList,
   cmdPackageRun,
   cmdPackageTypes,
-  extractAuthorDescription,
   hasInlineScriptMetadata,
   resolveUvBinary,
   starterElementDeclaration,

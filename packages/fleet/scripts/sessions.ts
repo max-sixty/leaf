@@ -189,7 +189,7 @@ type Conversation = Readonly<{
 async function antigravitySessions(): Promise<readonly Session[]> {
   let endpoint: Endpoint;
   try {
-    endpoint = await antigravityEndpoint();
+    endpoint = antigravityEndpoint();
   } catch (error) {
     if (!(error instanceof FleetError)) throw error;
     return [];
@@ -440,13 +440,13 @@ const sendCodex: Send = async (session, text, env) => {
 };
 
 const sendAntigravity: Send = async (session, text, env) => {
-  const endpoint = await antigravityEndpoint();
+  const endpoint = antigravityEndpoint();
   // `send-message` succeeds for a conversation the app doesn't have.
   try {
     await antigravityCall(endpoint, "GetConversation", { conversationId: session });
   } catch (error) {
     throw new FleetError(
-      `Antigravity has no conversation ${session} to send to: ${message(error)}`,
+      `Couldn't find conversation ${session} to send to: ${message(error)}`,
     );
   }
   const sent = run(

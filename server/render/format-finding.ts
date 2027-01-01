@@ -1,9 +1,10 @@
 /**
- * Structured finding formatting and undrawn-part thread checks for browser
+ * Structured finding formatting and checks of the parts threads stand on for browser
  * render checks. Kept free of `server/storage/`, `server/source/`, and `bun:*`
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
   formatQuoted,
@@ -322,6 +323,19 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
         : `it drew no part at all. ${move} --text TEXT\`, for the whole visual`)
     );
   }),
+  "label-moved": advice((_at, v) => {
+    const element = str(v, "element");
+    const thread = str(v, "thread");
+    const was = formatQuoted(str(v, "was"));
+    return (
+      `open thread ${thread} was made on part ${str(v, "part")} of #${element}, labeled` +
+      ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
+      ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
+      ` still stands, or about ${was}? If it is about ${was}, move it with` +
+      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      " --text TEXT`"
+    );
+  }),
 };
 
 export interface FormattedRenderFinding extends SourceFinding {
@@ -364,8 +378,11 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
   };
 };
 
-/** Report open threads standing on a visual part that the drawn visual omitted. */
-export const undrawnThreadFindings = (
+/**
+ * Report open threads standing on a visual part that the drawn visual omitted, or whose
+ * label has moved: it has another now, while one other part has the one the user saw.
+ */
+export const threadPartFindings = (
   threads: ReadonlyArray<{
     readonly id: string;
     readonly resolved: unknown;
@@ -395,6 +412,28 @@ export const undrawnThreadFindings = (
             element: anchor.element,
             part: anchor.part,
             drew,
+          },
+        }),
+      );
+      continue;
+    }
+    const was = anchor.shown?.label;
+    if (was === undefined) continue;
+    // The comment keeps the label cut to a length.
+    const named = visual.parts.filter(
+      ({ label }) => excerptWords(label, [...was].length) === was,
+    );
+    const now = visual.parts.find(({ id }) => id === anchor.part)?.label;
+    if (now !== undefined && named.length === 1 && named[0]!.id !== anchor.part) {
+      findings.push(
+        makeFinding("label-moved", {
+          values: {
+            thread: thread.id,
+            element: anchor.element,
+            part: anchor.part,
+            was,
+            now,
+            to: named[0]!.id,
           },
         }),
       );

@@ -10,7 +10,6 @@ import {
   Schema,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import MarkdownIt from "markdown-it";
 import { FileLock } from "../platform/file-lock";
 import { runCommandCapture } from "../platform/detached";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
@@ -27,9 +26,11 @@ import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
+  AvailablePackageSchema,
   isShippedPackage,
   layerWidgets,
   namedPackage,
+  packageDeclarations,
   packageLayer,
   parsePackageDeclarations,
   readLayerPackages,
@@ -39,6 +40,7 @@ import {
   resolvePackages,
   selectablePackages,
   servedModules,
+  summarizePackage,
   utf8Text,
 } from "../source/layer";
 import {
@@ -61,7 +63,6 @@ import {
   HTML_NAME_RE,
   isElementName,
   mergeLayerDeclarations,
-  parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
   type ScriptRun,
@@ -95,25 +96,10 @@ const WIDGET_NAME_RULE =
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-// File-mode Markdown dialect for `instructions/author.md` summaries.
-const authorMarkdown = new MarkdownIt({ html: true, linkify: true });
-
 const PackageListEntrySchema = Schema.Struct({
-  name: Schema.String.annotateKey({ description: "selectable package name" }),
-  installed: Schema.Boolean.annotateKey({
-    description: "true when resolved from the user's package store",
-  }),
+  ...AvailablePackageSchema.fields,
   always: Schema.Boolean.annotateKey({
     description: "true for the default package composed into every page",
-  }),
-  description: Schema.String.annotateKey({
-    description: "first paragraph of instructions/author.md",
-  }),
-  entries: Schema.Array(Schema.String).annotateKey({
-    description: "declared registry keys",
-  }),
-  contracts: Schema.Array(Schema.String).annotateKey({
-    description: "declared $data.contracts ids",
   }),
 }).annotate({ identifier: "PackageListEntry" });
 
@@ -343,13 +329,6 @@ export const starterWidgetStyles = (tag: string): string =>
 export const hasInlineScriptMetadata = (source: string): boolean =>
   /^# \/\/\/ script\r?\n(?:(?!# \/\/\/\r?$)#(?: .*)?\r?\n)+# \/\/\/\r?$/m.test(source);
 
-/** First top-level paragraph of `instructions/author.md`, on one line. */
-export const extractAuthorDescription = (markdown: string): string => {
-  const tokens = authorMarkdown.parse(markdown, {});
-  const open = tokens.findIndex((t) => t.type === "paragraph_open" && t.level === 0);
-  return open < 0 ? "" : tokens[open + 1]!.content.trim().replace(/\s+/g, " ");
-};
-
 // --- Scripts ---
 
 interface ScriptFile {
@@ -489,34 +468,15 @@ export const cmdPackageList = Effect.fn("packages.cmdPackageList")(
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const packages: Array<typeof PackageListEntrySchema.Type> = [];
-    for (const { installed, name, root } of yield* selectablePackages()) {
-      const pkg = yield* readPackage(root);
-      const declarations = yield* packageDeclarations(pkg);
-      const data = declarations["$data"];
-      const contracts = Predicate.isObject(data) ? data["contracts"] : undefined;
-      packages.push({
-        name,
-        installed,
-        always: name === "default",
-        description: extractAuthorDescription(
-          new Map(pkg.instructions).get("author") ?? "",
-        ),
-        entries: Object.keys(declarations).filter((key) => !key.startsWith("$")),
-        contracts: Object.keys(contracts ?? {}),
-      });
-    }
+    const packages = yield* Effect.forEach(yield* selectablePackages(), (each) =>
+      Effect.map(summarizePackage(each), (summary) => ({
+        ...summary,
+        always: each.name === "default",
+      })),
+    );
     return { packages };
   },
 );
-
-const packageDeclarations = (pkg: {
-  readonly root: string;
-  readonly registryText: string | undefined;
-}) =>
-  Effect.fromResult(
-    parseRegistryDeclarations(pkg.registryText ?? "{}", `${pkg.root}/registry.json`),
-  ).pipe(Effect.mapError(findingsToRefusedError));
 
 /**
  * What `package init --widget` writes, the registry last so that an interrupted

@@ -274,13 +274,11 @@ export const renderPage = <T = void>(
           "/registry.json",
           servedTimeoutMs,
         );
-        const declarations = elementDeclarations(registry);
         const visualProviderProblems =
           options?.codeOnly === undefined
             ? yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
                 page,
                 "invalidVisualProviders",
-                declarations,
               )
             : [];
         if (visualProviderProblems.length > 0) {

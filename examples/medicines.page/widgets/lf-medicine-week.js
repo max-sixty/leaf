@@ -651,7 +651,7 @@ const press = ({ h, live }, message, cls = "") =>
     .attr("type", "button")
     .attr("disabled", live ? undefined : "")
     .on("click", message);
-const datum = (key, label) => itemMarks(key, null, { identity: key, label });
+const datum = (element, key, label) => itemMarks(element, key, null, { label });
 
 // ---- The box -------------------------------------------------------------------------
 
@@ -975,17 +975,14 @@ function drawer(ui, time, t) {
             )
             .children(
               sign(h, m, kind),
-              h.span
+              datum(
+                h.span, // A key stands once on the page, so a second time of day adds itself.
+                homes(m)[0].time === time.id
+                  ? `medicine/${m.id}`
+                  : `medicine/${m.id}/${time.id}`,
+                `${m.name} ${m.strength}`,
+              )
                 .class("what")
-                .attrs(
-                  datum(
-                    // A key stands once on the page, so a second time of day adds itself.
-                    homes(m)[0].time === time.id
-                      ? `medicine/${m.id}`
-                      : `medicine/${m.id}/${time.id}`,
-                    `${m.name} ${m.strength}`,
-                  ),
-                )
                 .children(h.b.children(lettered(h, m)), " ", said),
               " ",
               h.span.class("n").children(count),
@@ -1017,10 +1014,8 @@ function apart(ui) {
         const rowEl = what
           ? press(ui, Msg.Showed({ what }), `cup-row ${kind}`)
           : h.div.class(`cup-row ${kind}`);
-        return rowEl
-          .key(m.id)
+        return datum(rowEl, `medicine/${m.id}`, `${m.name} ${m.strength}`)
           .style({ "--first-cup": String(firstCup) })
-          .attrs(datum(`medicine/${m.id}`, `${m.name} ${m.strength}`))
           .children(
             h.span.class("cup-time").children("Not in the box"),
             h.span
@@ -1089,10 +1084,8 @@ function compartment(ui, well, t, lit) {
   const words = here.map(
     (m) => `${m.name}${DOSE[drawnAt(m, well)] ? ` ${DOSE[drawnAt(m, well)]}` : ""}`,
   );
-  return press(ui, Msg.Showed({ what: to }), "well")
-    .key(key)
+  return datum(press(ui, Msg.Showed({ what: to }), "well"), key, name)
     .ref(Well.at(`${t}-${day}`))
-    .attrs(datum(key, name))
     .attr("tabindex", model.cursor.time === t && model.cursor.day === day ? "0" : "-1")
     .on("focus", Msg.Reached({ time: t, day }))
     .attr("data-state", open ? "open" : done ? "done" : "ready")
@@ -1266,10 +1259,8 @@ function oneQuestion(ui, q) {
     datums: [`question/${q.id}`],
   });
   const count = q.papers.length + (thread ? 1 : 0);
-  return h.div
-    .key(q.id)
+  return datum(h.div, `question/${q.id}`, `${q.medicine.name}: ${q.title}`)
     .class("one-question")
-    .attrs(datum(`question/${q.id}`, `${q.medicine.name}: ${q.title}`))
     .children(
       h.h2.children(
         q.medicine.name,
@@ -2116,10 +2107,8 @@ function boxRow(ui, row, visits) {
   const { h, page } = ui;
   const span = row.last ? Math.min(SPAN, daysBetween(page.data.week, row.last) + 1) : 0;
   const due = visits.some((trip) => trip.due.includes(row));
-  return h.div
-    .key(row.id)
+  return datum(h.div, `box/${row.id}`, `${row.medicine.name} box`)
     .class(`box-row${row.waits ? " waits" : ""}${due ? " due" : ""}`)
-    .attrs(datum(`box/${row.id}`, `${row.medicine.name} box`))
     .children(
       h.span
         .class("box-name")
@@ -2185,10 +2174,8 @@ const PLACES = [
 function missingRow(ui, box) {
   const { h, page } = ui;
   const found = page.state.found?.[box.id]?.where;
-  return h.div
-    .key(box.id)
+  return datum(h.div, `box/${box.id}`, box.drug)
     .class("box-row lost")
-    .attrs(datum(`box/${box.id}`, box.drug))
     .children(
       h.span.class("box-name").children(h.b.children(box.drug), ` ${box.strength}`),
       h.span.class("lost-words").children(
@@ -2239,9 +2226,8 @@ function jobs(ui) {
           });
           return h.li.key(job.id).children(
             h.span.class("job-day").children(jobDay(job)),
-            h.span
+            datum(h.span, `job/${job.id}`, job.what)
               .class("job-what")
-              .attrs(datum(`job/${job.id}`, job.what))
               .children(
                 h.b.children(job.what),
                 h.span.children(job.detail),
@@ -2294,10 +2280,8 @@ function weightBar(ui) {
   const rule = page.data.patient.weightRule;
   const nextDay = addDays(entries.at(-1)?.day ?? page.data.today, 1);
   const typed = model.weighing[nextDay] ?? "";
-  return h.div
-    .key("weights")
+  return datum(h.div, "weights", "Morning weights")
     .class("weight-log")
-    .attrs(datum("weights", "Morning weights"))
     .children(
       h.div.class("weight-info").children(
         h.p.class("weight-summary").children(
@@ -2374,11 +2358,9 @@ function letters(ui) {
 function letter(ui, paper) {
   const { h } = ui;
   const { id, to, verb, empty, lines, items, day, text, sent, stale } = paper;
-  return h.article
-    .key(id)
+  return datum(h.article, `letter/${id}`, `To ${to}`)
     .attr("id", `${ui.id}-letter-${id.replaceAll("/", "-")}`)
     .class("letter")
-    .attrs(datum(`letter/${id}`, `To ${to}`))
     .children(
       h.h3.children(`To ${to}`),
       empty
@@ -2479,9 +2461,8 @@ function fridge(ui) {
           h.h2.children("For the fridge and the ambulance"),
           press(ui, Msg.Printed(), "go").children("Print"),
         ),
-      h.article
+      datum(h.article, "letter/fridge", "The fridge sheet")
         .class("fridge-sheet paper")
-        .attrs(datum("letter/fridge", "The fridge sheet"))
         .children(
           h.header.children(
             h.h3.children(patient.name),
@@ -2697,12 +2678,10 @@ function papersWhole(ui) {
   const { data } = page;
   const at = model.paper || undefined;
   const sheet = (kind, title, body) =>
-    h.div
-      .key(kind)
+    datum(h.div, `paper/${kind}`, title)
       .attr("id", paperId(ui, kind))
       .attr("popover", "auto")
       .class(`lf-popover whole-paper whole-${kind}`)
-      .attrs(datum(`paper/${kind}`, title))
       .children(
         h.div
           .class("whole-head")

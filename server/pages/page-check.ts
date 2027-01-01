@@ -249,12 +249,28 @@ export const summarizeBrowserCheck = (
   };
 };
 
+interface BrowserCheckOptions {
+  readonly render: boolean;
+  readonly screens: boolean;
+  /** When to give the browser up, `CHECK_LIMIT` by default. */
+  readonly limit?: Duration.Duration | undefined;
+}
+
+/** Many times what a check of a large page takes, and longer than each wait in it. */
+const CHECK_LIMIT = Duration.minutes(10);
+
+const overranFinding = (deadline: Duration.Input) =>
+  makeFinding("reading-overran", {
+    values: { seconds: Duration.toSeconds(deadline) },
+  });
+
 export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")(
   function* (
     pageDir: string,
     snapshot: CapturedPageSnapshot,
-    options: { readonly render: boolean; readonly screens: boolean },
+    options: BrowserCheckOptions,
   ) {
+    const limit = options.limit ?? CHECK_LIMIT;
     const gates = options.render ? ["page code", "render check"] : ["page code"];
     const { desktop, engine, scheme } = yield* readBrowserEnvironment(pageDir);
     const desktopVp: Viewport = { width: desktop.width, height: desktop.height };
@@ -299,6 +315,16 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
             scheme,
           },
           liveOrigins,
+        ).pipe(
+          Effect.timeoutOrElse({
+            duration: limit,
+            orElse: () =>
+              Effect.succeed({
+                pageCode: [overranFinding(limit)],
+                render: null,
+                screens: null,
+              }),
+          }),
         );
         const render =
           raw.render === null
@@ -442,7 +468,7 @@ export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* 
  */
 const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   pageDir: string,
-  options: { readonly render: boolean; readonly screens: boolean },
+  options: BrowserCheckOptions,
 ) {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
@@ -593,9 +619,7 @@ const unreadPass = (
 
 /** What a drawing that was given up at `deadline` comes to. */
 export const overranPass = (deadline: Duration.Input): RenderPass => {
-  const overran = makeFinding("reading-overran", {
-    values: { seconds: Duration.toSeconds(deadline) },
-  });
+  const overran = overranFinding(deadline);
   return {
     ...unreadPass("timed-out", [overran.code]),
     findings: [findingToJson(formatRenderFinding(overran), { text: true })],
@@ -604,7 +628,7 @@ export const overranPass = (deadline: Duration.Input): RenderPass => {
 
 /** Draw the page once for its handoff, giving up at `deadline`. */
 const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
-  checkPage(pageDir, { render: true, screens: false }).pipe(
+  checkPage(pageDir, { render: true, screens: false, limit: Duration.infinity }).pipe(
     Effect.map(({ report, read }): RenderPass => {
       if (read === null) {
         return unreadPass(

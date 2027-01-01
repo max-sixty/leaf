@@ -1,6 +1,7 @@
 /** What the render gate behind `leaf page check --render` finds on a page. */
 import http from "node:http";
 import path from "node:path";
+import { Duration } from "effect";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -742,6 +743,22 @@ test("motion that never ends is read where it starts", async ({
   );
   const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
   expect(findings).toEqual([]);
+});
+
+test("a page slow to draw each width is read at those it has time for", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage("Slow to resize", "<h1>Slow to resize</h1><p>Words.</p>"),
+  );
+  const { findings, complete } = await renderRevision(
+    watchedBrowser.unwatched,
+    served.url,
+    { sweepLimit: Duration.zero },
+  );
+  expect(complete).toBe(true);
+  expect(findings.map((f) => [f.code, f.values["read"]])).toEqual([["slow-resize", 1]]);
 });
 
 test("a widget that throws on the replay fails the check", async ({

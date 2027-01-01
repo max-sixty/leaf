@@ -923,9 +923,6 @@ const previewPlugin = ViewPlugin.define(
       });
     };
     ensureFormulas(view);
-    // A field that takes up the state of one being pressed hears no release.
-    if (view.state.field(livePreview).pressed)
-      queueMicrotask(() => view.dispatch({ effects: press.of(false) }));
     return {
       // The press that makes a double one selects a word, which holds the drawing by
       // itself. Firefox has selected its own word by then, and any transaction here would
@@ -934,19 +931,9 @@ const previewPlugin = ViewPlugin.define(
         release?.abort();
         release = new AbortController();
         if (count === 1) view.dispatch({ effects: press.of(true) });
-        const { signal } = release;
-        const letGo = (spec: TransactionSpec) => {
-          release?.abort();
-          view.dispatch(spec);
-        };
-        addEventListener("mouseup", (event) => letGo(released(view, event)), {
-          signal,
-        });
-        // Words dragged to another place and a context menu take the release with them,
-        // so the next key lets go too.
-        addEventListener("keydown", () => letGo({ effects: press.of(false) }), {
-          capture: true,
-          signal,
+        addEventListener("mouseup", (event) => view.dispatch(released(view, event)), {
+          once: true,
+          signal: release.signal,
         });
       },
       update(update) {
@@ -961,6 +948,12 @@ const previewPlugin = ViewPlugin.define(
     eventObservers: {
       mousedown(event) {
         if (event.button === 0) this.pressed(event.detail);
+      },
+      // A press can end with no release here: words dragged to another place and a
+      // context menu take it, and so does another field taking up this one's state.
+      keydown(_event, view) {
+        if (view.state.field(livePreview).pressed)
+          view.dispatch({ effects: press.of(false) });
       },
     },
   },

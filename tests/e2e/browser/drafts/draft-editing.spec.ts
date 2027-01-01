@@ -746,11 +746,11 @@ test("a draft edits where it reads", async ({ page, serve }) => {
         (el) =>
           (window as DraftWindow)
             .editorRoots!.get(el.querySelector("leaf-text")!)!
-            .querySelectorAll(".lf-md-pipe.lf-md-mark").length,
+            .querySelector(".lf-md-row-source")?.textContent,
       ),
-    ).toBeGreaterThan(0);
+    ).toBe("| Annex  |     12 |");
     expectDrawnNear(await draftAsDrawn(draft, words), editing, 0.01, {
-      keys: ["Chairs", "hall", "Annex", "Tables"],
+      keys: ["Chairs", "hall", "Tables"],
     });
 
     const lastLineTop = () =>

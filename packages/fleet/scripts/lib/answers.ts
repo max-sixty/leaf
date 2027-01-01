@@ -87,9 +87,13 @@ export const openThread = (
     ]),
   ).id;
 
-/** The launch's name on its row, cut to a thread title's length. */
-export const requestTitle = ({ detail }: Asked): string => {
-  const line = promptTitle(String(detail["prompt"] ?? ""));
+/** What the thread answering `asked` is called: the launch's name on its row, or the
+ *  session to end, cut to a thread title's length. */
+export const requestTitle = ({ verb, detail }: Asked): string => {
+  const line =
+    verb === "launch"
+      ? promptTitle(String(detail["prompt"] ?? ""))
+      : `End ${detail["title"]}`;
   return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
 };
 

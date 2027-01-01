@@ -9,11 +9,13 @@
  * - `rows PAGE` prints how to order Fleet's sessions, then the numbered sessions in the
  *   last order, each with its pages, marking new and changed ones.
  * - `set PAGE` reads `{"goals": [{"id": "...", "title": "...", "says": "..."}],
- *   "order": [{"row": N, "why": "...", "goal": "..."}]}` from standard input and writes
- *   it as the page's `fleet-order` data, which `<lf-fleet source="fleet-order">` draws.
- *   N is a session's number in the last listing `rows` printed. Without `goals`, the last
- *   ones stand; a session given no goal keeps its last, and one given no reason keeps its
- *   last while what waits on the user there is what it was.
+ *   "order": [{"row": N, "why": "...", "goal": "...", "finished": true}]}` from standard
+ *   input and writes it as the page's `fleet-order` data, which `<lf-fleet
+ *   source="fleet-order">` draws. N is a session's number in the last listing `rows`
+ *   printed. Without `goals`, the last ones stand; a session given no goal keeps its last,
+ *   and one given no reason keeps its last while what waits on the user there is what it
+ *   was. `finished` stands only while each order gives it, since nothing in a listing
+ *   shows that a session has taken up more work and put it down again.
  * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
  *   agent's last `set` or last wake, prints what changed on every page since, under each
  *   session's name, and exits. `changedRows` says which pages don't count, and why.
@@ -84,6 +86,14 @@ under the session's name, to the user, saying what waits across its pages or wha
 answering unblocks, for example "merge #10230 is one click" or "FYI only; nothing to
 decide". Don't restate the name or a page's title, and leave out whether its agent is
 working now, which the row shows and which changes without a new order.
+
+Mark a session "finished": true once it has done what the user asked of it and nothing it
+started is still going: its changes are merged or dropped, and it waits on no review, check
+or other session. The sidebar gathers these under Finished, each with your "why", where the
+user ends one with a single press and nobody checks it again. So go by how the session left
+its work, since one with nothing in hand may still have a pull request in review, and look
+at its page where this listing doesn't say. The "why" of a finished session says what came
+of it, such as "your pick, merged". An order that leaves the mark out takes it away.
 
 Group the sessions under "goals", which the sidebar and Fleet's summary show them by: a
 few broad things the user is working towards, that someone who has forgotten the sessions
@@ -310,7 +320,8 @@ function orderRequest(
         ),
       );
     if (before) {
-      lines.push(`    your last reason: ${before.why}`);
+      const mark = before.finished ? " (finished)" : "";
+      lines.push(`    your last reason: ${before.why}${mark}`);
       if (before.goal) lines.push(`    your last goal: ${before.goal}`);
     }
   }
@@ -347,7 +358,12 @@ async function set(page: string): Promise<void> {
     );
   const answer = (await Bun.stdin.json()) as {
     goals?: DataFleetOrder["goals"];
-    order: readonly { row?: unknown; why?: unknown; goal?: unknown }[];
+    order: readonly {
+      row?: unknown;
+      why?: unknown;
+      goal?: unknown;
+      finished?: unknown;
+    }[];
   };
   const last = await pageData<DataFleetOrder>(
     fleetListing(page).own.url,
@@ -357,7 +373,7 @@ async function set(page: string): Promise<void> {
   if (new Set(goals.map(({ id }) => id)).size < goals.length)
     throw new FleetError("Two goals have one id: give each its own");
   const placed = new Set<string>();
-  const order = answer.order.flatMap(({ row, why, goal }) => {
+  const order = answer.order.flatMap(({ row, why, goal, finished }) => {
     const session = sessions[Number(row) - 1];
     if (typeof row !== "number" || !session || placed.has(session.session)) return [];
     placed.add(session.session);
@@ -373,6 +389,7 @@ async function set(page: string): Promise<void> {
         title,
         why: words(String(why ?? kept?.why ?? "")),
         ...(goals.some(({ id }) => id === serves) && { goal: String(serves) }),
+        ...(finished === true && { finished }),
         waiting,
       },
     ];

@@ -336,6 +336,7 @@ export async function fleetAgentOrder(
     fleetRow(origin, "docs", "Docs sweep", "Codex", 0, 0, {
       activity: { detail: "Rewording", ...working },
     }),
+    fleetRow(origin, "boxes", "Number the nest boxes", "Claude", 0, 0),
   ];
   await serveFleetListing(page, ctx, pages);
 }

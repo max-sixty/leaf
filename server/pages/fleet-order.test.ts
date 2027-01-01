@@ -238,6 +238,38 @@ describe("packages/fleet/scripts/order.ts", () => {
   );
 
   inTempDir(
+    "keeps a session marked finished only while each order says so",
+    function* ({ path, dir }) {
+      const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
+      const ago = yield* anHourAgoIso;
+      const rows = ["a", "b"].map((key) =>
+        makeFleetRow(ORIGIN, key, key, "Claude", 0, 0, ago),
+      );
+      const marks = Effect.map(fleet.readSources, (sources) =>
+        (
+          sources["fleet-order"] as {
+            readonly value: {
+              readonly order: ReadonlyArray<Record<string, unknown>>;
+            };
+          }
+        ).value.order.map(({ finished }) => finished),
+      );
+      yield* runOrder(fleet, "rows", [rows]);
+      const order = [
+        { row: 1, why: "merged", finished: true },
+        { row: 2, why: "in review" },
+      ];
+      yield* runOrder(fleet, "set", [], JSON.stringify({ order }));
+      assert.deepStrictEqual(yield* marks, [true, undefined]);
+      const again = yield* runOrder(fleet, "rows", [rows]);
+      assert.include(again, "    your last reason: merged (finished)\n");
+      assert.include(again, "    your last reason: in review\n");
+      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1}, {"row": 2}]}');
+      assert.deepStrictEqual(yield* marks, [undefined, undefined]);
+    },
+  );
+
+  inTempDir(
     "marks a reply after the user read its thread, and wakes the holder once one asks",
     function* ({ fs, path, dir }) {
       const scriptsDir = yield* fleetScriptsDir;

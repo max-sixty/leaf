@@ -42,6 +42,13 @@
  * sessions stand as they would in Attention, those that need the user first, and the
  * folded bands stay as they are, below every goal.
  *
+ * Finished, below those at work, holds the quiet sessions the agent marked `finished` in
+ * its order, each with its reason, which says what came of the session, and an × that
+ * ends it (`finishedAs`). The mark is the agent's, since a session with nothing in hand
+ * may still have a pull request in review. The user presses × themselves (their pick,
+ * 30 Dec 2026, over closing each session as it finishes), and a session at work again
+ * leaves the band at once.
+ *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line
  * while something waits on the user there and nothing changed since the agent read it
@@ -174,11 +181,13 @@ type RailSlot = Readonly<{
 }>;
 
 /** A session's place in the agent's order: its rank, its reason, the goal it serves, and
- *  what waited on the user in its pages when the agent read them. */
+ *  what waited on the user in its pages when the agent read them, and whether it has
+ *  finished its work. */
 type AgentPlace = Readonly<{
   rank: number;
   why: string;
   goal: string | null;
+  finished: boolean;
   waiting: Waiting;
 }>;
 
@@ -198,7 +207,7 @@ const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
   antigravity: "Antigravity",
 };
 
-type CollapsibleBand = "quiet" | "stranded" | "parked" | "sessions";
+type CollapsibleBand = "finished" | "quiet" | "stranded" | "parked" | "sessions";
 
 export type RailSection = Readonly<{
   id: string;
@@ -424,8 +433,8 @@ function bandForRank(rank: number): RailBand {
 export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder {
   const order: Record<string, AgentPlace> = {};
   for (const [rank, place] of (value?.order ?? []).entries()) {
-    const { session, why, goal = null, waiting } = place;
-    order[session] ??= { rank, why, goal, waiting };
+    const { session, why, goal = null, finished = false, waiting } = place;
+    order[session] ??= { rank, why, goal, finished, waiting };
   }
   return order;
 }
@@ -447,6 +456,14 @@ export function agentReason(
     ? place.why
     : null;
 }
+
+/** What came of an entry whose session the agent says has finished, in the agent's words,
+ *  or null for any other: one that has something in hand or waiting is not finished,
+ *  whatever the agent said before. */
+export const finishedAs = (entry: RailEntry, order: AgentOrder): string | null => {
+  const place = order[entry.key];
+  return entry.band === "quiet" && place?.finished ? place.why : null;
+};
 
 function compareTitleThenKey(
   a: Pick<FleetPage, "title" | "page_key">,
@@ -686,6 +703,7 @@ export function buildRailSections(
     // The requests that stood as the reader entered the sidebar, each with whether it
     // stood in Needs attention, while they are in it.
     readonly heldRequests: Readonly<Record<string, boolean>> | null;
+    readonly finishedOpen: boolean;
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
@@ -765,12 +783,19 @@ export function buildRailSections(
     const byPlace = (a: RailEntry, b: RailEntry) =>
       rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
-    const folding = (band: "stranded" | "quiet", open: boolean) => {
-      const held = buckets[band].filter((entry) => entry.band !== band);
+    const done = (entry: RailEntry) => options.agentOrder[entry.key]?.finished === true;
+    const quiet = buckets.quiet.filter((entry) => !done(entry));
+    const folding = (
+      toggle: CollapsibleBand,
+      band: RailBand,
+      entries: readonly RailEntry[],
+      open: boolean,
+    ) => {
+      const held = entries.filter((entry) => entry.band !== band);
       return {
-        entries: buckets[band],
-        drawn: open ? buckets[band] : held,
-        fold: { toggle: band, count: buckets[band].length - held.length },
+        entries,
+        drawn: open ? entries : held,
+        fold: { toggle, count: entries.length - held.length },
         open,
       };
     };
@@ -792,21 +817,33 @@ export function buildRailSections(
       add("working", "Running", { entries: buckets.working });
     }
     add(
+      "finished",
+      "Finished",
+      folding(
+        "finished",
+        "quiet",
+        buckets.quiet.filter(done),
+        searching || options.finishedOpen,
+      ),
+    );
+    add(
       "stranded",
       "Open · no agent",
-      folding("stranded", searching || options.strandedOpen),
+      folding(
+        "stranded",
+        "stranded",
+        buckets.stranded,
+        searching || options.strandedOpen,
+      ),
     );
     add(
       "quiet",
       "Quiet",
       folding(
         "quiet",
-        searching ||
-          options.quietOpen ||
-          (buckets.needs_attention.length === 0 &&
-            buckets.unread.length === 0 &&
-            buckets.working.length === 0 &&
-            buckets.stranded.length === 0),
+        "quiet",
+        quiet,
+        searching || options.quietOpen || quiet.length === unparked.length,
       ),
     );
   }
@@ -948,6 +985,10 @@ export function fleetRequests(
       about: null,
     })),
     ...collect("end", state?.end, ({ title, page_key }) => ({
+      title: `End ${title}`,
+      about: page_key,
+    })),
+    ...collect("finish", state?.finish, ({ title, page_key }) => ({
       title: `End ${title}`,
       about: page_key,
     })),

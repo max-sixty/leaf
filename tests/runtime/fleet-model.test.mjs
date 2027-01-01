@@ -19,6 +19,7 @@ import {
   buildRailSections,
   dedupedUnreadThreads,
   entryPlaceParts,
+  finishedAs,
   fleetRequests,
   isHeld,
   isParked,
@@ -180,6 +181,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     railOrder: {},
     agentOrder: {},
     goals: [],
+    finishedOpen: true,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -468,6 +470,7 @@ const OPTIONS = {
   railOrder: {},
   agentOrder: {},
   goals: [],
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -597,6 +600,55 @@ test("the agent's rank orders rows within each group, with rows it left out last
   const { order: railOrder } = syncRailOrder(railEntries(pages), {}, {}, 0);
   // `d` ranks first, and stands first though its agent is at work.
   assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["d", "c", "a", "b"]);
+});
+
+test("a session marked finished stands under Finished only while it has nothing in hand", () => {
+  const order = agentOrder({
+    goals: [],
+    order: ["a", "b", "c"].map((session) => ({
+      session,
+      title: session,
+      why: "your pick, merged",
+      finished: session !== "c",
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const listed = (activity) =>
+    normalizePages(
+      [
+        livePage({ page_key: "a" }),
+        livePage({ page_key: "b", activity }),
+        livePage({ page_key: "c" }),
+      ],
+      BASE,
+    );
+  const drawn = (pages, slots) =>
+    sections(pages, slots, order).map((s) => [s.id, keys(s), s.open]);
+  const idle = listed({});
+  const first = syncRailOrder(railEntries(idle), {}, {}, 0);
+  assert.deepEqual(drawn(idle, first.order), [
+    ["finished", ["a", "b"], true],
+    ["quiet", ["c"], false],
+  ]);
+  assert.deepEqual(
+    railEntries(idle).map((entry) => finishedAs(entry, order)),
+    ["your pick, merged", "your pick, merged", null],
+  );
+
+  // `b` takes up more work: it can't be ended from its row, though the row keeps its
+  // place until the reader leaves the sidebar.
+  const busy = listed({ state: "running" });
+  const entries = railEntries(busy);
+  const b = entries.find(({ key }) => key === "b");
+  assert.equal(finishedAs(b, order), null);
+  const held = syncRailOrder(entries, {}, first.order, first.seq, true);
+  assert.deepEqual(drawn(busy, held.order)[0], ["finished", ["a", "b"], true]);
+  const released = syncRailOrder(entries, {}, held.order, held.seq);
+  assert.deepEqual(drawn(busy, released.order), [
+    ["working", ["b"], true],
+    ["finished", ["a"], true],
+    ["quiet", ["c"], false],
+  ]);
 });
 
 test("a new row places at once; another move waits while the move is held", () => {

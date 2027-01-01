@@ -40,7 +40,7 @@
         }
       },
       "fleet-order": {
-        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards, most worth their attention first: each a short `id` that stays the same from order to order, a `title`, and what stands there now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
+        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards, most worth their attention first: each a short `id` that stays the same from order to order, a `title`, and what stands there now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), whether it has done all the user asked of it (`finished`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes. A finished session with nothing in hand or waiting stands under Finished, with its reason and an × that ends it.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.ts set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.ts rows` listed them and records what the agent read."
         },
@@ -88,6 +88,9 @@
                   "goal": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "finished": {
+                    "type": "boolean"
                   },
                   "waiting": {
                     "type": "object",
@@ -283,6 +286,30 @@
         },
         "unit": "request",
         "task": true
+      },
+      "finish": {
+        "detail": {
+          "properties": {
+            "request": {
+              "type": "string",
+              "minLength": 1
+            },
+            "asked": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "page_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": ["request", "asked", "page_key", "title"]
+        },
+        "unit": "request",
+        "runs": "finish.ts"
       },
       "close": {
         "detail": {

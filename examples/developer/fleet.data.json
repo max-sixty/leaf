@@ -51,6 +51,17 @@
           "questions": [],
           "unread": []
         }
+      },
+      {
+        "session": "session-boxes",
+        "title": "Number the nest boxes",
+        "why": "All 30 numbered",
+        "goal": "survey",
+        "finished": true,
+        "waiting": {
+          "questions": [],
+          "unread": []
+        }
       }
     ]
   },

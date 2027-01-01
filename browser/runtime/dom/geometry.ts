@@ -969,8 +969,8 @@ function opens(at: DOMRect, holder: Element, style: CSSStyleDeclaration) {
 // Reads what decides where the marks on each of `boxes` stand besides the box's kind,
 // which only its layout says, and returns the write that says it on each, which
 // element-marks.css reads to draw them: the side the box reaches over a list marker on
-// (`markerReach`, `data-lf-beside-marker`), and whether a box clipping it would cut
-// marks standing outside it (`clipsMarks`, `data-lf-flush`). A mark's writer reads this
+// (`markerReach`, `data-lf-beside-marker`), and where its marks stand when the gap its
+// kind gives them has no room (`flushAt`, `data-lf-flush`). A mark's writer reads this
 // with its other reads and writes it with its other writes, so marking many boxes lays
 // the page out once.
 export function readMarkRoom(boxes: Element[]) {
@@ -980,7 +980,7 @@ export function readMarkRoom(boxes: Element[]) {
     return {
       box,
       side: left ? "left" : right ? "right" : null,
-      flush: clipsMarks(box, clips, Boolean(left || right)) ? "" : null,
+      flush: flushAt(box, clips, Boolean(left || right)),
     };
   });
   return () =>
@@ -989,6 +989,58 @@ export function readMarkRoom(boxes: Element[]) {
       setAttrIfChanged(box, RUNTIME_PAINT_ATTRIBUTE.flush, flush);
     });
 }
+// Where the marks on `box` stand when they have no room at the gap its kind gives them,
+// or null where they have: `inside` its edge where a clip would cut them (`clipsMarks`),
+// or on its edge where they would cover the box before or after it (`neighborWithin`), as
+// between rows. Words that start at the box's edge, with no padding to hold the marks off
+// them, would touch marks standing on it, so there (`words`) the marks keep a region's
+// gap at the sides, where no neighbor stands. The start side's padding says it for both,
+// since words line up at the start and end anywhere.
+// A box whose stamp is in force (`--lf-flush-at`) reads where the stamp stands its
+// marks, so it keeps the stamp while a mark shows. A painter reads before it marks, so a
+// fresh mark reads the box as its kind and layout leave it, and a stamp left on a box no
+// longer marked decides nothing.
+function flushAt(box: Element, clips: ClipCache, reaches: boolean) {
+  const style = getComputedStyle(box);
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+  if (style.getPropertyValue("--lf-flush-at"))
+    return box.getAttribute(RUNTIME_PAINT_ATTRIBUTE.flush);
+  const room = bandRoom(box);
+  if (room <= 0 && !reaches) return null;
+  if (clipsMarks(box, room, clips)) return "inside";
+  // An inline box stands among its line's words, and a kind that stands marks on the
+  // edge has no gap to give up.
+  if (style.display.startsWith("inline") || px("--lf-band-gap") <= 0) return null;
+  const neighbor = neighborWithin(box, room);
+  if (!neighbor) return null;
+  return neighbor === "above or below" &&
+    px("padding-inline-start") < px("--lf-focus-region-gap")
+    ? "words"
+    : "edge";
+}
+// Where the box before or after `box` stands if it is within `room` of it. One laid over
+// the box, as a badge in its corner is, is no neighbor, though two that share a border
+// overlap by its width.
+function neighborWithin(box: Element, room: number) {
+  const at = box.getBoundingClientRect();
+  const marked = markedOf(box, room);
+  const border = 2;
+  const near = [box.previousElementSibling, box.nextElementSibling].flatMap(
+    (sibling) => {
+      const its = sibling?.getBoundingClientRect();
+      return its && hasArea(its) && hasArea(intersect(marked, its)) ? [its] : [];
+    },
+  );
+  if (
+    near.some((its) => its.right <= at.left + border || its.left >= at.right - border)
+  )
+    return "beside";
+  if (
+    near.some((its) => its.bottom <= at.top + border || its.top >= at.bottom - border)
+  )
+    return "above or below";
+  return null;
+}
 // Whether the box clipping `box` would cut the marks Leaf draws outside it: on an axis
 // it clips, their room (`markedOf`) reaches past what it shows, which for a box that
 // scrolls is everything it scrolls through (`scrolledBox`), so a scroll never changes
@@ -996,24 +1048,17 @@ export function readMarkRoom(boxes: Element[]) {
 // whole inside its own box, and a clip further out cuts that box as it would the
 // marks. A box sticky on an axis doesn't stand where it would in what scrolls, so on
 // that axis it is read against what the clip shows, the scrollport it sticks in. Where
-// the clip would cut the marks, the box stands them inside its edge (element-marks.css,
-// `[data-lf-flush]`), as a table filling a scroll area does. A box's kind can't say
+// the clip would cut the marks, the box stands them inside its edge (`flushAt`), as a
+// table filling a scroll area does. A box's kind can't say
 // this, since it turns on what holds the box, and no CSS can: no selector asks whether
 // a box meets a clip's edge, and `overflow-clip-margin` lets a clip's contents paint
 // past it only for `overflow: clip`, never for a box that scrolls. The window is no
 // such clip: a box that a layout stands at the window's edge, as a full-height
 // workspace's body, says where its marks stand (layouts.css). Read half a pixel of the
 // box's own short, for the whole pixels of a scroll size.
-// A box whose stamp is in force (`--lf-flush-at`) reads where the stamp stands its
-// marks, so it keeps the stamp while a mark shows, standing the mark inside, whole,
-// until it goes. A painter reads before it marks, so a fresh mark reads the box as its
-// kind and layout leave it, and a stamp left on a box no longer marked decides nothing.
-// The stamp stands marks no further in than a box whose kind stands them inside, so
-// such a box takes it only to stop reaching over a list marker (`reaches`).
-function clipsMarks(box: Element, clips: ClipCache, reaches: boolean) {
-  if (getComputedStyle(box).getPropertyValue("--lf-flush-at")) return true;
-  const room = bandRoom(box);
-  if (room <= 0 && !reaches) return false;
+// A box whose kind stands its marks inside takes the stamp only to stop reaching over a
+// list marker, since the stamp stands them no further in.
+function clipsMarks(box: Element, room: number, clips: ClipCache) {
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
   const { cuts } = clipWalk(box, clips, false);
@@ -1128,7 +1173,7 @@ export const markedBox = (target: Element): Box | null =>
 // focus ring's ends inside the room `markedBox` keeps, and the engine snaps an
 // outline's width and offset to device pixels (a 1.5px band draws 1px wide at one
 // device pixel per CSS pixel), so the edge is read from what the part draws: its
-// outline, its border image beside a list marker (`--lf-band-edge`), or else the room,
+// outline, the border image it takes in place of one (`--lf-band-edge`), or else the room,
 // as round a drawing's part, whose band follows its shapes.
 export const drawnMarkBox = (target: Element): Box | null =>
   union(
@@ -1140,7 +1185,7 @@ export const drawnMarkBox = (target: Element): Box | null =>
           part,
           Math.max(0, px(style.outlineOffset) + px(style.outlineWidth)),
         );
-      if (part.hasAttribute(RUNTIME_PAINT_ATTRIBUTE.besideMarker))
+      if (style.borderImageSource !== "none")
         return markedOf(part, px(style.getPropertyValue("--lf-band-edge")));
       return markedOf(part);
     }),

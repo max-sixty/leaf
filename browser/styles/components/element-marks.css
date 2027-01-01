@@ -10,8 +10,8 @@
    stands"), so a ring a carrier draws on its own box stands there without restating
    it. A box that says nothing keeps the property's initial 0.
    Every box also states where Leaf's marks on it (below) would stand, whether or not
-   one shows: their gap (`--lf-band-gap`), inside where a clip would cut them
-   (`--lf-flush-at`, below), else the box's `--lf-ring-at`, else a region's gap,
+   one shows: their gap (`--lf-band-gap`), which is less where a clip or a neighbor
+   leaves them no room (`--lf-flush-at`, below), else the box's `--lf-ring-at`, else a region's gap,
    or a control's for a box that takes a press; and the room their band takes past the
    box's edge (`--lf-band-room`): the gap and the focus ring's width, the widest band
    Leaf draws, so the room is the same whichever mark shows. So a surface that stands
@@ -159,11 +159,36 @@
   outline: var(--lf-band-w, 1.5px) solid var(--lf-band-ink, var(--lf-mark-ink)) !important;
   outline-offset: var(--lf-band-gap) !important;
 }
+/* A box that stands closer to the one before or after it than its marks' room
+   (`[data-lf-flush]`, dom/geometry.js, `flushAt`), as rows sharing a ruled line do, stands
+   them on its edge, so they cover no neighbor. Where the box's words start at its edge
+   (`words`), the marks keep a region's gap from them at the sides. Only while a mark
+   shows, so a stamp left on a box no longer marked does nothing. Focus alone is an
+   outline (below), which stands one distance out on every side, so there it keeps the
+   gap. */
+:where([data-lf-flush="edge"]):where(
+  [data-lf-aimed],
+  [data-lf-traced],
+  [data-lf-proxied],
+  [data-lf-mark]
+) {
+  --lf-flush-at: 0px;
+}
+:where([data-lf-flush="words"]):where(
+  [data-lf-aimed],
+  [data-lf-traced],
+  [data-lf-proxied],
+  [data-lf-mark]:not([data-lf-mark="focus"])
+) {
+  --lf-flush-at: 0px;
+  --lf-band-reach-left: var(--lf-focus-region-gap);
+  --lf-band-reach-right: var(--lf-focus-region-gap);
+}
 /* A box beside a list marker (`[data-lf-beside-marker]`, dom/geometry.js, `markerReach`)
    reaches its marks over the marker by the list inset, on the side the stamp names,
    since the browser draws an outside marker beyond the item's box and an outline
-   stands the same distance out on every side. The box draws the band as a border image
-   instead, which stands where the outline would on the other sides and further out on
+   stands the same distance out on every side. Such a box, and one whose marks reach past
+   its words (`words`, above), draws the band as a border image instead, which stands where the outline would on the other sides and further out on
    that one. A border image stands outside the box or on its edge, never further in, so
    the band's room stops at 0. The image takes the place of any border the box draws of
    its own while the mark shows. Focus alone keeps the outline, so a page's
@@ -174,7 +199,7 @@
 :where([data-lf-beside-marker="right"]) {
   --lf-band-reach-right: var(--lf-list-inset);
 }
-:where([data-lf-beside-marker]):where(
+:where([data-lf-beside-marker], [data-lf-flush="words"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
@@ -191,13 +216,12 @@
     calc(var(--lf-band-edge) + var(--lf-band-reach-right)) var(--lf-band-edge)
     calc(var(--lf-band-edge) + var(--lf-band-reach-left)) !important;
 }
-/* A box a clip round it would cut its marks on (`[data-lf-flush]`, dom/geometry.js,
-   `clipsMarks`), as a table filling a scroll area or a column at a board's edge, stands
+/* A box a clip round it would cut its marks on (dom/geometry.js, `clipsMarks`), as a table filling a scroll area or a column at a board's edge, stands
    them one band inside its edge, ahead of what its kind says (tokens.css, "Where it
    stands"), and reaches over no list marker beside it, which the clip cuts too. Only
    while a mark shows, so the box's own outline keeps its place and a stamp left on a
    box no longer marked does nothing. */
-:where([data-lf-flush]):where(
+:where([data-lf-flush="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-proxied],
@@ -227,9 +251,10 @@
    clears this clip below and draws its 2px ring whole.
 
    The browser draws the veil round what a box paints, which can stop short of the box its
-   brackets stand round. Beside a list marker the veil spreads by half the brackets' reach
-   and shifts by the other half, which meets them at both sides, so the clip cuts nothing
-   there: the marker, and words too long for the item, are drawn past the sides. A
+   brackets stand round. Where the brackets reach past the box's sides, as beside a list
+   marker, the veil spreads by half their reach and shifts by the other half, which meets
+   them at both sides, so the clip cuts nothing there: the marker, and words too long for
+   the item, are drawn past the sides. A
    fieldset paints from halfway down its legend and a table paints only its grid, short by
    a height no rule can read, so there the veil spreads without limit. */
 :where(
@@ -304,7 +329,7 @@
     calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px
   );
-  &:where([data-lf-aimed][data-lf-beside-marker]) {
+  &:where([data-lf-aimed]):where([data-lf-beside-marker], [data-lf-flush="words"]) {
     --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
     --lf-aim-veil-shift: calc(
       (var(--lf-band-reach-right) - var(--lf-band-reach-left)) / 2
@@ -373,7 +398,7 @@
    theme's does. Drawn inside the row, the outline's brackets would have their clip cut
    a strip out of it, so the row's last cell draws them instead, over the whole row. A
    row's own pseudo-element would add a column, and authors label cells by `::before`. */
-:where(tr[data-lf-flush]):where(
+:where(tr[data-lf-flush="inside"]):where(
   [data-lf-aimed],
   [data-lf-traced],
   [data-lf-mark]:not([data-lf-mark="focus"])

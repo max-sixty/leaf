@@ -2085,7 +2085,7 @@ test("playgrounds keep their own radios from the first paint", async ({
   expect(await fieldValues(page.locator("#second"))).toEqual({ mode: "a" });
 });
 
-test("a preset under the pointer or the keys fades all it leaves out", async ({
+test("a preset under the pointer or the keys shows the settings and the preview as a press would leave them", async ({
   page,
   serve,
 }) => {
@@ -2099,81 +2099,141 @@ test("a preset under the pointer or the keys fades all it leaves out", async ({
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;caps=true">Loud</button>
-<fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small</label><label><input type="radio" name="size" value="large"> Large</label></fieldset>
+<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
-<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label>
-<div><label for="${controls}-gap">Gap</label><output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></div>
-<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=sans">Plain</button><button>Use these settings</button></form><p>Preview</p>
-<output name="summary">Use <output for="size"></output>.</output></lf-playground></lf-group>`,
+<label for="${controls}-gap">Gap <output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></label>
+<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=serif">Plain</button><button>Use these settings</button></form>
+<form><fieldset><legend>Width</legend><label><input type="radio" name="width" value="wide" checked> Wide</label><label><input type="radio" name="width" value="phone"> Phone</label></fieldset></form><p>Preview</p></lf-playground></lf-group>`,
       )
-      .join(""),
+      .join("") +
+      `<style>@container style(--lf-playground-field-size: large) { lf-playground > p { font-size: 30px; } }</style>`,
   );
   for (const controls of placed)
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      const readFaded = () =>
-        pg.evaluate((root) =>
-          [...root.querySelectorAll("form :is(legend, label, div > output)")]
-            .filter((each) => {
-              let at: Element | null = each;
-              while (at && getComputedStyle(at).opacity === "1") at = at.parentElement;
-              return at !== null;
-            })
-            .map((each) => each.textContent?.trim() ?? ""),
+      // The options drawn as selected, by the edge a selected one has, those faded, the
+      // words under Size, the slider's number, how large the preview is, and what the form
+      // holds.
+      const read = () =>
+        pg.evaluate((root) => {
+          const labels = [...root.querySelectorAll("form fieldset > label")].map(
+            (label) => ({
+              name: label.childNodes[1]?.textContent?.trim(),
+              style: getComputedStyle(label),
+            }),
+          );
+          return {
+            selected: labels
+              .filter(({ style }) => !style.borderTopColor.endsWith(", 0)"))
+              .map(({ name }) => name),
+            faded: labels
+              .filter(({ style }) => style.opacity !== "1")
+              .map(({ name }) => name),
+            words: root.querySelector("[data-lf-playground-shown]")?.textContent,
+            gap: root.querySelector("form output")?.textContent,
+            large:
+              getComputedStyle(root.querySelector(":scope > p")!).fontSize === "30px",
+            held: new URLSearchParams(
+              [...new FormData(root.querySelector("form")!)].map(
+                ([name, value]): [string, string] => [name, String(value)],
+              ),
+            ).toString(),
+          };
+        });
+      const atRest = {
+        selected: ["Small", "Light", "Sans", "Wide"],
+        faded: [],
+        words: "Fits a card",
+        gap: "4",
+        large: false,
+        held: "size=small&weight=light&face=sans&gap=4",
+      };
+      const aimed = {
+        ...atRest,
+        selected: ["Large", "Light", "Sans", "Wide"],
+        words: "Fills a page",
+        gap: "7",
+        large: true,
+      };
+      await expect.poll(read, { message: "on arrival" }).toEqual(atRest);
+      // Words the user has selected in an option stay so as its marks come and go.
+      const selected = () => page.evaluate(() => getSelection()?.toString());
+      await pg
+        .locator("label", { hasText: "Large" })
+        .evaluate((label) =>
+          getSelection()?.setBaseAndExtent(
+            label.childNodes[1]!,
+            1,
+            label.childNodes[1]!,
+            6,
+          ),
         );
-      const leftOut = [
-        "Small",
-        "Bold",
-        "Face",
-        "Sans",
-        "Serif",
-        "Page numbers",
-        "Gap",
-        "4",
-      ];
-      await expect.poll(readFaded, { message: "on arrival" }).toEqual([]);
-      await pg.evaluate((root) => {
-        const words = [...root.querySelectorAll("form label")].find(
-          (l) => l.textContent?.trim() === "Large",
-        )?.lastChild;
-        if (!words) throw new Error("missing Large text node");
-        getSelection()?.setBaseAndExtent(words, 1, words, 6);
-      });
       await preset.hover();
-      await expect.poll(readFaded, { message: "pointer on Loud" }).toEqual(leftOut);
-      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
+      await expect.poll(read, { message: "pointer on Loud" }).toEqual(aimed);
+      expect(await selected()).toBe("Large");
       await page.mouse.move(0, 0);
-      await expect.poll(readFaded, { message: "pointer left" }).toEqual([]);
-      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
+      await expect.poll(read, { message: "pointer left" }).toEqual(atRest);
+      expect(await selected()).toBe("Large");
       await tabOnto(preset);
-      await expect.poll(readFaded, { message: "Tab on Loud" }).toEqual(leftOut);
+      await expect.poll(read, { message: "Tab on Loud" }).toEqual(aimed);
       await page.keyboard.press("Tab");
-      await expect.poll(readFaded, { message: "Tab moved on" }).toEqual([]);
+      await expect.poll(read, { message: "Tab moved on" }).toEqual(atRest);
       await preset.click();
-      await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
-      await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
-      await expect.poll(readFaded, { message: "after Loud applied" }).toEqual(leftOut);
-      // Pressing the next preset takes focus from the last one, and leaves the fade.
+      const pressed = { ...aimed, held: "size=large&weight=light&face=sans&gap=7" };
+      await expect.poll(read, { message: "after Loud applied" }).toEqual(pressed);
+      // Pressing the next preset takes focus from the last one.
       await btn(pg, "Plain", true).click();
-      await expect
-        .poll(readFaded, { message: "after Plain applied" })
-        .toEqual([
-          "Size",
-          "Small",
-          "Large",
-          "Weight",
-          "Light",
-          "Bold",
-          "Serif",
-          "Capitals",
-          "Page numbers",
-          "Gap",
-          "4",
-        ]);
+      await expect.poll(read, { message: "after Plain applied" }).toEqual({
+        ...pressed,
+        selected: ["Large", "Light", "Serif", "Wide"],
+        held: "size=large&weight=light&face=serif&gap=7",
+      });
     });
+});
+
+test("a preset under the pointer is neither sent nor left over an undo", async ({
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Preset under the pointer",
+    `<lf-group id="gap-q" label="How wide a gap?"><lf-playground id="gaps" controls="top"><form>
+<button id="wide" commandfor="gaps" command="--set" value="gap=7">Wide</button>
+<label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
+<button>Use this gap</button></form><p>Gap of <output for="gap"></output></p>
+<output name="summary">Use <output for="gap"></output>.</output>
+<output name="drawn"></output></lf-playground></lf-group>
+<script>
+  const host = document.getElementById("gaps");
+  const gap = "data-lf-playground-field-gap";
+  new MutationObserver(() => {
+    host.querySelector('[name="drawn"]').textContent = "Drawn at " + host.getAttribute(gap);
+  }).observe(host, { attributeFilter: [gap] });
+</script>`,
+  );
+  const preview = page.locator("#gaps > p");
+  const wide = btn(page, "Wide", true);
+  await page.getByRole("slider").focus();
+  await wide.hover();
+  await expect(preview).toHaveText("Gap of 7");
+  await expect(page.locator('[name="drawn"]')).toHaveText("Drawn at 7");
+  await sending(page, "the gap", () => page.keyboard.press("1"));
+  expect((await lastAction(served)).detail).toMatchObject({
+    values: { gap: 4 },
+    says: { summary: "Use 4.", drawn: "Drawn at 4" },
+  });
+  await expect(preview).toHaveText("Gap of 4");
+
+  await page.mouse.move(0, 0);
+  await sending(page, "Wide", () => wide.click());
+  await expect(preview).toHaveText("Gap of 7");
+  await undo(page);
+  await expect(preview).toHaveText("Gap of 4");
 });
 
 test("a playground field written in the preview stands beside its item", async ({
@@ -5410,6 +5470,7 @@ test(
 
     // A press takes focus from one setting as the pointer is on another.
     await infoOf(page, "plain").click();
+    await expect(page.locator(SHOWN)).toBeVisible();
     await page.locator("#high").hover();
     await page.mouse.down();
     await rendered(page);

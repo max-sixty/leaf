@@ -33,8 +33,8 @@ new EditorView({
 
 ## Keys, presses and pastes
 
-- Return in a list or quote starts the next line with its marker. On a line that holds
-  only a marker, it ends the list or quote.
+- Return in a list or quote starts the next line with its marker. On an empty one, it ends
+  the list or quote and leaves an empty line below it.
 - Home and End stop at the words a line shows, and Home then goes to the line's start.
 - A press on a link, an image or a task's box puts the caret in its source.
 - Formatted text pasted from a page arrives as Markdown, with its links, emphasis, code and
@@ -48,23 +48,26 @@ An app that gives Return a job of its own, such as sending a message, binds it a
 
 ## Options
 
-`markdownEditor({ markdown, imageUrl })`
+`markdownEditor({ imageUrl })`
 
-- `markdown` says how the text is read:
-  - `"github"`, the default, reads it as GitHub renders a file. Front matter is drawn as
-    code, and HTML stays as typed.
-  - `"message"` reads it as a person types into a chat box or a comment. Return breaks the
-    line, and `__init__`, four leading spaces and a `---` under a line stay as typed.
 - `imageUrl(src)` gives the address to draw an image from, for one the page can't load as
   written, such as a path in a repository.
+
+## The Markdown it reads
+
+It reads what GitHub reads in a comment, but shows an HTML tag as typed. Each line you type
+stays a line of the editor.
 
 A formula is written as GitHub's ``$`x^2`$`` or a fenced block of `math`. `$x^2$` stays
 as typed, since a dollar sign is as often a price.
 
-## Showing a message once it is sent
+## Showing the text once it is written
 
-`renderMarkdown(text)` gives the HTML for a text that the editor reads as `"message"`, so
-the two agree on every construct. It runs in the browser.
+`renderMarkdown(text)` gives the HTML for a text as the editor reads it, so the two agree
+on every construct. It runs in the browser.
+
+A line break in a paragraph stays one, as in a GitHub comment.
+`renderMarkdown(text, { breaks: false })` joins the lines, as GitHub does in a file.
 
 The HTML is safe to put in a page: a tag in the text comes out as its words, and a link or
 image whose address isn't a web or mail one comes out as its words too. It carries no
@@ -91,6 +94,7 @@ lists the custom properties for colors, type and spacing. Set them on `.cm-edito
 - Each key reads the whole document again. On an M5 Max that takes 4 ms at 8 KB, 14 ms at
   40 KB and 33 ms at 120 KB.
 - Code isn't colored by language.
+- Front matter reads as a rule and a heading, as it does in a GitHub comment.
 - The parser and the paste conversion come inside the package, 70 KB compressed. Formulas
   add 75 KB, loaded when a document first holds one.
 

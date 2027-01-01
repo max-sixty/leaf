@@ -1,25 +1,26 @@
 /* Markdown reading of a field's draft, and its block/list/container structure.
  *
  * A draft is read by the same renderer that will draw the sent message or edited body
- * (`shared/markdown.js`). A last line holding nothing past its quotes' `>`, its items'
- * markers and a task's box (`BARE`) is read holding a word so it stands in whichever
- * block the next typed words will join; nothing is placed in the word itself. Both the
- * live preview and the editing commands share this reading through CodeMirror's
- * `reading` StateField.
+ * (`shared/markdown.js`), but for a line that holds only markers so far, which reads as
+ * it will once it holds a word (`read`). Both the live preview and the editing commands
+ * share this reading through CodeMirror's `reading` StateField.
  */
-import { EditorView, Facet, StateEffect, StateField } from "/vendor/codemirror.esm.js";
+import {
+  EditorView,
+  Facet,
+  StateEffect,
+  StateField,
+  Transaction,
+} from "/vendor/codemirror.esm.js";
 import { leadingColumns } from "../../shared/code-hang.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
-import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
+import type { EditorState, Line, Text } from "@codemirror/state";
 import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
 
 /** What an editor's owner tells it that its source doesn't say. */
 export type MarkdownEditorOptions = {
-  /** The Markdown the source is read as: a message's or a body's (`renderMarkdown`), or a
-   * Markdown file's, as GitHub renders one. */
-  readonly markdown?: "message" | "github";
   /** The address to draw a picture from, for the one its source writes. */
   readonly picture?: (src: string) => string;
   /** Whether a link leaves the page, and so takes the mark drawn after one. */
@@ -30,29 +31,12 @@ export const options = Facet.define<
   Required<MarkdownEditorOptions>
 >({
   combine: ([given]) => ({
-    markdown: "message",
     picture: (src) => src,
     leaves: () => false,
     ...given,
   }),
 });
 
-/** Whether the source reads as a Markdown file, rather than as a message or a body. */
-export const readsFile = (state: EditorState) =>
-  state.facet(options).markdown === "github";
-
-export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
-type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
-export type Placement = PlacedToken;
-type ItemPlacement = Placement &
-  BlockPlacement["list_item_open"] & { token: Token & { type: "list_item_open" } };
-type QuotePlacement = Placement &
-  BlockPlacement["blockquote_open"] & { token: Token & { type: "blockquote_open" } };
-export type ContainerPlacement = ItemPlacement | QuotePlacement;
-export const indentation = (text: string) =>
-  text.length - text.replace(/^[ \t]*/, "").length;
-export const trailingIndentation = (text: string) =>
-  text.length - text.replace(/[ \t]*$/, "").length;
 const arrive = StateEffect.define<null>();
 /** Whether the user has been in the editor yet. An editor that holds this shows no syntax
  * until they have, since its caret starts at the source's start. The text field holds none,
@@ -66,6 +50,18 @@ export const arrived = StateField.define({
     ),
 });
 
+export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
+type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
+export type Placement = PlacedToken;
+type ItemPlacement = Placement &
+  BlockPlacement["list_item_open"] & { token: Token & { type: "list_item_open" } };
+type QuotePlacement = Placement &
+  BlockPlacement["blockquote_open"] & { token: Token & { type: "blockquote_open" } };
+export type ContainerPlacement = ItemPlacement | QuotePlacement;
+export const indentation = (text: string) =>
+  text.length - text.replace(/^[ \t]*/, "").length;
+export const trailingIndentation = (text: string) =>
+  text.length - text.replace(/[ \t]*$/, "").length;
 // Whether a selection range reveals [from, to]: a collapsed caret touching the
 // construct (including just after its closing delimiter when `inclusiveEnd` is set, so
 // the user can delete what they see), or a non-empty highlight overlapping it without
@@ -83,28 +79,62 @@ export const reveals = (
       : range.from < to && range.to > from && !(range.from <= from && range.to >= to),
   );
 
-// The draft as the renderer reads it, placed. A last line holding nothing past its
-// quotes' `>`, its items' markers and a task's box (`BARE`) is where the next words will
-// be typed, so it is read holding a word, and stands in whichever block those words
-// will join, as a line of an open fence's code, and not in a list the line only trails;
-// a block that takes it ends past the draft. Nothing is placed in the word itself.
-export const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
-const read = (source: string, file: null | undefined) => {
-  const last = source.slice(source.lastIndexOf("\n") + 1);
-  if (!BARE.test(last)) return placedMarkdownTokens(source, file);
-  // In a Markdown file an empty line ends the blocks above it, except for an open fence.
-  // Words typed on a file's last line may join the block above, as a table's next row
-  // does, but most files end with an empty one, which is no row.
-  if (file === null && !last) {
-    const placed = placedMarkdownTokens(source, file);
-    const block = placed.findLast(({ token }) => token.block);
-    if (block?.token.type !== "fence" || (block.markers ?? []).length > 1)
-      return placed;
-  }
-  return placedMarkdownTokens(`${source}x`, file).filter(
-    ({ token, to }) => token.block || to <= source.length,
-  );
+const MARKS = String.raw`(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?`;
+/** A line holding nothing past its quotes' `>`, its items' markers and a task's box. */
+export const BARE = new RegExp(`^(?:[\\s>]|${MARKS})*$`);
+/** A line of markers that ends in one a word has yet to follow, or in the first keys of
+ * one. */
+const STARTING = new RegExp(
+  `^(?:[\\s>]|${MARKS})*(?:${MARKS}|[-+*=]{1,2}|\\d{1,9}[.)]|#{1,6})$`,
+);
+
+// Where the draft reads as if the word the user is about to type were there, if anywhere.
+// Both kinds of line read as they will be sent once the caret leaves them.
+//
+// - An empty last line, while the caret is on it, stands in whichever block its words will
+//   join, as a line of an open fence's code.
+// - A line that is `STARTING`, while the caret is at its end, since the user typed there
+//   (`typed`), reads as the line it is becoming. Markdown gives its first keys other
+//   meanings: a `-` under a line of words makes those words a heading, and the `*` of
+//   `- *word*` is a bullet in a bullet. The maintainer asked that a draft not pass through
+//   those.
+const nextWord = ({ doc, selection: { main } }: EditorState, typed: boolean) => {
+  const { to, text } = doc.lineAt(main.head);
+  const waits =
+    (to === doc.length && /^[\s>]*$/.test(text)) ||
+    (typed && main.head === to && STARTING.test(text));
+  return main.empty && waits ? to : null;
 };
+
+// The draft as the renderer reads it, placed, with a word at `word`. A block that takes the
+// word on an empty last line ends past the draft. Nothing is placed in the word itself, nor
+// is what only the word makes there: the line break after a `\` closing the line above, and
+// the code that four spaces would begin.
+function read(source: string, word: number | null): PlacedTokens {
+  if (word === null) return placedMarkdownTokens(source);
+  const { length } = source;
+  const placed = placedMarkdownTokens(`${source.slice(0, word)}x${source.slice(word)}`);
+  if (word < length) {
+    const back = (at: number) => (at > word ? at - 1 : at);
+    for (const each of placed) {
+      each.from = back(each.from);
+      each.to = back(each.to);
+      for (const span of [
+        ...(each.content ? [each.content] : []),
+        ...(each.markers ?? []),
+        ...(each.spelled ?? []),
+      ]) {
+        span[0] = back(span[0]);
+        span[1] = back(span[1]);
+      }
+    }
+  }
+  return placed.filter(({ token, to }) =>
+    to > length
+      ? token.block && !(token.type === "code_block" && token.content === "x\n")
+      : to < length || token.type !== "hardbreak",
+  );
+}
 
 const LIST = /^(bullet|ordered)_list_open$/;
 
@@ -166,20 +196,12 @@ function readItems(placed: PlacedTokens, doc: Text) {
 }
 
 // A code block's lines as its reading holds them, and the number of the source line
-// holding the first: the line after a fence's own, or the fence's own where words stand
-// on it (shared/markdown.js, `fence_words`).
-export function codeRows(state: EditorState, c: PlacedToken) {
-  const markers = c.markers ?? [];
-  const opening = state.doc.lineAt(c.from);
-  const inline = markers.length > 0 && (markers[0]?.[1] ?? 0) < opening.to;
-  const body = c.token.content.split("\n");
+// holding the first: a fence's is the line after its own.
+export function codeRows(state: EditorState, { token, from }: PlacedToken) {
+  const body = token.content.split("\n");
   if (body.at(-1) === "") body.pop();
-  return {
-    body,
-    opening,
-    inline,
-    first: opening.number + (markers.length && !inline ? 1 : 0),
-  };
+  const opening = state.doc.lineAt(from).number;
+  return { body, first: opening + (token.type === "fence" ? 1 : 0) };
 }
 
 // Calls `each` with every line of `doc` that holds a position from `from` up to `to`.
@@ -234,51 +256,49 @@ export function shownSpan(state: EditorState, c: Placement): [number, number] {
   return [c.from, c.to];
 }
 
-// Where a fence's line shows its code from, past its containers' markers and the
-// indent the code's reading drops (`decorate`); null for the fence's own line.
+// Where a line of code shows its code from, past its containers' markers and the indent the
+// code's reading drops (`decorate`); null for a fence's own line.
 function codeStart(
   state: EditorState,
   c: Placement,
   l: Line,
   containers: ContainerPlacement[],
 ) {
-  const { body, opening, inline, first } = codeRows(state, c);
+  const { body, first } = codeRows(state, c);
   const kept = body[l.number - first];
   if (kept === undefined) return null;
-  const start =
-    inline && l.number === opening.number
-      ? (c.markers?.[0]?.[1] ?? l.from)
-      : opened(l, containers);
+  const start = opened(l, containers);
   const lead = indentation(state.sliceDoc(start, l.to));
   return start + lead - Math.min(lead, indentation(kept));
 }
 
-// The words as the renderer that will draw them reads them (`read`). Taken again when
-// the words change. The preview and the keys read it from the state.
-const readField = (state: EditorState) => {
-  const { doc } = state;
-  const placed = read(doc.toString(), readsFile(state) ? null : undefined);
-  return { placed, items: readItems(placed, doc) };
+// The words as the renderer that will draw them reads them (`read`), taken again when they
+// change or the next word's place does. The preview and the keys read it from the state.
+const readField = (state: EditorState, word: number | null) => {
+  const placed = read(state.doc.toString(), word);
+  return { placed, items: readItems(placed, state.doc), word };
 };
 export type Reading = ReturnType<typeof readField>;
 export const reading = StateField.define({
-  create: readField,
-  update: (value, tr) =>
-    tr.docChanged || readsFile(tr.state) !== readsFile(tr.startState)
-      ? readField(tr.state)
-      : value,
+  create: (state) => readField(state, nextWord(state, false)),
+  update: (value, tr) => {
+    const typed = tr.docChanged
+      ? tr.annotation(Transaction.userEvent) !== undefined
+      : tr.state.selection.main.head === value.word;
+    const word = nextWord(tr.state, typed);
+    return tr.docChanged || word !== value.word ? readField(tr.state, word) : value;
+  },
 });
 
-// Whether a paragraph shows the spaces its source holds, those starting a line
-// included: a message's or a body's own paragraphs do (rendered.css, `.lf-msg-text > p`;
-// draft.css), and one in a list item, a quote or a Markdown file doesn't.
-export const showsSpaces = (state: EditorState, { type, level }: Token) =>
-  type === "paragraph_open" && level === 0 && !readsFile(state);
+// Whether a paragraph shows each space its source holds between its words: a message's or
+// a body's own paragraphs do (rendered.css, `.lf-msg-text > p`; draft.css), and one in a
+// list item or a quote doesn't.
+export const showsSpaces = ({ type, level }: Token) =>
+  type === "paragraph_open" && level === 0;
 
-// Whether an inline token is a task item's box, which the parser writes as HTML in place
-// of the brackets. A Markdown file's own tags are HTML too.
-export const taskBox = (state: EditorState, { token, from }: Placement) =>
-  token.type === "html_inline" && state.sliceDoc(from, from + 1) === "[";
+/** Whether a block is code, which holds its lines as typed. */
+export const isCode = (block: Placement | undefined) =>
+  block !== undefined && /^(?:fence|code_block)$/.test(block.token.type);
 
 // What a line holds as the field draws it: the quotes and list items holding it and
 // where their markers end, the leaf block it stands in, and where its shown words start,
@@ -295,23 +315,16 @@ export function lineParts(state: EditorState, line: Line) {
   // of theirs.
   const [hashes] = heading?.markers ?? [];
   let words = hashes && hashes[0] <= line.to ? Math.max(markers, hashes[1]) : markers;
-  if (!block || !showsSpaces(state, block.token))
-    words += indentation(state.sliceDoc(words, line.to));
+  words += indentation(state.sliceDoc(words, line.to));
   const box = placed.find(
-    (c) => c.from === words && c.to <= line.to && taskBox(state, c),
+    ({ token, from, to }) =>
+      token.type === "html_inline" && from === words && to <= line.to,
   );
   if (box && containers.some((c) => item(c) && c.from >= line.from))
     words = box.to + indentation(state.sliceDoc(box.to, line.to));
-  if (block?.token.type === "fence")
+  if (block && isCode(block))
     words = codeStart(state, block, line, containers) ?? words;
   return { containers, markers, block, words };
-}
-
-// Whether the line holding `at` stands in a fence, as the preview reads the draft.
-export function inFence(state: EditorState, at: number) {
-  const { placed, items } = state.field(reading);
-  const holds = holding(items, state.doc.lineAt(at));
-  return placed.some((c) => c.token.type === "fence" && holds(c));
 }
 
 /** The table's row that stands on `line`, its delimiter row not counted. */

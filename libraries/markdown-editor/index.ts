@@ -11,18 +11,9 @@ import {
   newLine,
 } from "/runtime/annotations/composing/markdown-editor.js";
 import { arrived } from "/runtime/annotations/composing/field-editor-reading.js";
-import { renderMarkdown as render } from "/runtime/shared/markdown.js";
+import { makeMarkdown } from "/runtime/shared/markdown.js";
 
 export type MarkdownEditorOptions = {
-  /**
-   * The Markdown the text is read as.
-   *
-   * - `"github"`, the default: as GitHub renders a Markdown file.
-   * - `"message"`: as a person types into a chat box or a comment. Return breaks the
-   *   line, and `__init__`, four leading spaces and a `---` under a line stay as typed.
-   *   `renderMarkdown` draws the same reading as HTML.
-   */
-  readonly markdown?: "github" | "message";
   /** The address to draw an image from, given the one in the text. */
   readonly imageUrl?: (src: string) => string;
 };
@@ -34,9 +25,9 @@ export type MarkdownEditorOptions = {
  * Its styles are in `codemirror-markdown-editor/style.css`.
  */
 export function markdownEditor(options: MarkdownEditorOptions = {}): Extension {
-  const { markdown = "github", imageUrl } = options;
+  const { imageUrl } = options;
   return [
-    editor({ markdown, ...(imageUrl && { picture: imageUrl }) }),
+    editor(imageUrl ? { picture: imageUrl } : {}),
     arrived,
     // Ahead of the editor's other keymaps, wherever this extension stands among them.
     Prec.high(keymap.of([{ key: "Enter", run: newLine }, ...markdownKeys])),
@@ -44,11 +35,19 @@ export function markdownEditor(options: MarkdownEditorOptions = {}): Extension {
   ];
 }
 
+let parser: ReturnType<typeof makeMarkdown> | undefined;
 /**
- * HTML for `text` as the editor reads it with `markdown: "message"`. It is safe to put in
- * a page: a tag in the text is shown as its words, and a link or image to anything but a
- * web or mail address is left as its words.
+ * HTML for `text` as the editor reads it. It is safe to put in a page: a tag in the text
+ * is shown as its words, and a link or image to anything but a web or mail address is left
+ * as its words.
+ *
+ * `breaks` says whether a line break in a paragraph stays one, as in a GitHub comment, or
+ * is a space, as in a file on GitHub.
  */
-export function renderMarkdown(text: string): string {
-  return render(text);
+export function renderMarkdown(
+  text: string,
+  { breaks = true }: { readonly breaks?: boolean } = {},
+): string {
+  parser ??= makeMarkdown();
+  return parser.set({ breaks }).render(text, { links: {} });
 }

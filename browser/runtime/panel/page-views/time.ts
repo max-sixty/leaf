@@ -52,7 +52,7 @@ import { timeOfDay } from "../../state/clock.js";
 import { pageUrl, readDocumentConfig, runtimeAtoms } from "../../state/context.js";
 import { pageSourceDrawn } from "../../state/page-source.js";
 import { ViewEvents, pageServerAtom } from "./dialog.js";
-import { logAtom } from "./page-history.js";
+import { pageLogAtom } from "./page-history.js";
 import {
   type History,
   type Line,
@@ -95,7 +95,7 @@ type Shown = History & { readonly standing: ReadonlySet<string> };
 const timeAtom = Atom.make((get): AsyncResult.AsyncResult<Shown, unknown> => {
   const agent = get(agentAtom);
   const trace = get(traceAtom);
-  const log = get(logAtom);
+  const log = get(pageLogAtom);
   get(pageSourceDrawn.atom);
   const known = AsyncResult.value(trace);
   if (Option.isNone(known)) return AsyncResult.initial(true);

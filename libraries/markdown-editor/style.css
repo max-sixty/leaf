@@ -51,10 +51,10 @@
     box-sizing: border-box;
   }
   /* CodeMirror stands a caret stop beside the cells a row's source is drawn over, where
-     Leaf's own CodeMirror has none. It shares their place in the grid, or it would take a
-     row of its own and push the rows below down. */
+     Leaf's own CodeMirror has none. It takes no room, or it would stand in the row as a
+     cell of its own. */
   .lf-md-shows-source > .cm-widgetBuffer {
-    grid-area: 1 / 1;
+    position: absolute;
   }
   /* The muted color is a share of the text's, so a quote in a quote keeps its quote's. */
   .lf-md-quote .lf-md-quote {

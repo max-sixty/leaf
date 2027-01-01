@@ -162,9 +162,7 @@ test(
         [
           ...(window as EditorRootsWindow)
             .editorRoots!.get(f)!
-            .querySelectorAll(
-              ".lf-md-row-source, .lf-md-table-rule.lf-md-shows-source",
-            ),
+            .querySelectorAll(".lf-md-shows-source .lf-md-row-source"),
         ].map((row) => row.textContent),
       );
     for (const [caret, source] of [

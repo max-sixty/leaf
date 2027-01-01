@@ -11,9 +11,10 @@ import { REPO_ROOT } from "../harness/session.ts";
 const APP = `
   import { EditorView, keymap } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-  import { markdownEditor } from "codemirror-markdown-editor";
+  import { markdownEditor, renderMarkdown } from "codemirror-markdown-editor";
   import "codemirror-markdown-editor/style.css";
-  window.view = new EditorView({
+  window.renderMarkdown = renderMarkdown;
+  new EditorView({
     parent: document.body,
     doc: "**Notes**",
     extensions: [history(), keymap.of([...defaultKeymap, ...historyKeymap]), markdownEditor()],
@@ -72,6 +73,15 @@ test("the Markdown editor's npm package draws and continues a list in an app's o
     await editor.locator(".lf-md-cell", { hasText: "one" }).click();
     await expect(editor.locator(".lf-md-row-source")).toHaveText("| one | two |");
     expect(await below.boundingBox()).toEqual(before);
+
+    expect(
+      await page.evaluate(() => {
+        const { renderMarkdown } = window as unknown as {
+          renderMarkdown(text: string, options?: { breaks: boolean }): string;
+        };
+        return [renderMarkdown("a\nb"), renderMarkdown("a\nb", { breaks: false })];
+      }),
+    ).toEqual([expect.stringContaining("a<br>b"), expect.stringContaining("a\nb")]);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

@@ -1,110 +1,146 @@
 # The editor's principles
 
-What a person writing in the editor can count on. Each principle is a rule, the exceptions
-to it with the reason for each, and the test that holds it. An exception that isn't listed
-is a bug. Before you list a new one, ask whether the design that needs it is wrong.
+These are the editor's promises to the person writing in it. An exception is a case where
+a promise isn't kept, with the reason. A case that breaks a promise and isn't listed is a
+bug. Before you add an exception, ask whether the design that needs it is wrong.
 
-## 1. The document is what was typed
+## 1. The text is exactly what you typed
 
-The editor draws over the source and never rewrites it. A key changes the source as it
+The editor changes how the text looks, and never the text. A key changes the text as it
 would in a plain text box.
+
+For example, `**bold**` is drawn in bold, and Backspace after it takes one `*`, leaving
+`**bold*`.
 
 Exceptions:
 
-- **Return in a list or quote** keeps the next line in it, with a marker or an indent. On a
-  line that holds only a marker, it ends the list or quote. Nearly everyone who starts a
-  list wants the next item.
-- **Cmd+] and Cmd+[** (Ctrl on other platforms) add and take two spaces at the start of
-  each selected line, as in a code editor, so Tab leaves the field from a list too.
-- **A paste** of several lines into a list or quote stays in it. A formatted one is written
-  as the Markdown that draws it, since the text alone loses its links and lists.
+- **Return in a list or a quote** starts the next line with a bullet, the next number or a
+  `>`, because nearly everyone who starts a list wants another item. On an empty item or
+  an empty line of one, Return ends the list. It leaves an empty line below the list,
+  because Markdown reads words right under a list or a quote as part of it.
+- **Cmd+Backspace on a Mac** deletes back to the first word of a list item, a quote or a
+  heading, and keeps its `-`, `>` or `#`. Pressed again, it deletes those too.
+- **Pasting several lines** into a list or a quote keeps them all in it.
+- **Pasting formatted text** writes the Markdown for it, because plain text would lose its
+  links and lists.
 
 Test: the "Record" rule in `tests/runtime/field-editor.test.mjs`.
 
-## 2. The draft reads as it will be sent
+## 2. What you see is what will be sent
 
-The parser that draws the finished text reads the draft. Each word stands where the
-finished text puts it, in the same type, except on a line that shows its source (3).
+While you write, each word is in the same place, and looks the same, as in the sent
+message.
 
 Exceptions:
 
-- **A blank line** is a row as tall as a line of words, so each Return shows a line.
-- **A table too wide for the field** shares its width among its columns as a grid does, so
-  its cells can wrap at other words.
+- **The line that shows its Markdown** (principle 3).
+- **A right-aligned column in a table too wide for the box** wraps, so you can see all of
+  its words. The sent table scrolls sideways instead.
+- **Code that runs over a line break**, `` `like
+  this` ``, keeps the break while you edit it. The sent message joins its lines.
+- **A line you have only begun**, such as a `-` or a `- *`, looks like the line it is
+  becoming while the caret is at its end. Markdown gives those first keys other meanings: a
+  `-` under a line of words makes that line a heading. Move the caret away and the line
+  looks as it will be sent.
 
 Test: "a draft edits where it reads" in `tests/e2e/browser/drafts/draft-editing.spec.ts`.
 
-## 3. Source shows where the caret is
+## 3. Markdown shows where the caret is
 
-A construct shows its source while the caret touches it or a selection takes in only part
-of it. The rest is drawn. Bold, code, a link, a formula, a picture and a row of a table
-are each one construct. So are the characters that open a line, such as a bullet's `-`, a
-number, a quote's `>` or a heading's `#`: the caret in an item's words leaves its bullet
-drawn.
+Put the caret in a bold word, some code, a link, a formula, a picture or a row of a table,
+or right beside one, and its Markdown shows. Move away and it hides. Selecting only part of
+one shows it too.
+
+The `-`, number, `>` or `#` that starts a line, or the four spaces that make a line code,
+are separate from the words after them. They show only when the caret is at them.
+
+```text
+Caret in a word:        • read the do▏cs
+Caret in a link:        • read [the do▏cs](https://example.com)
+Caret at the start:     ▏- read the docs
+```
+
+When you click, the Markdown shows or hides as you let go of the mouse button, so the words
+stay still under the pointer while it is down.
 
 Exceptions:
 
-- **While the mouse button is down**, no source shows or hides, so the words stay under the
-  pointer until it is released.
-- **The spaces that lead a line in a list or quote** show only with the line's marker. The
-  finished text drops them, and showing them would move the line's words each time the
-  caret came to it.
+- **The spaces that indent a later line of a list item or a quote** never show. The sent
+  message drops them, and showing them would move the words each time the caret came by.
+  The caret stands still while the arrow keys go through them.
 
 Tests: "a row of a table shows its source while the caret is in it" and "a heading shows
 its hashes only while the caret is in them" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.
 
-## 4. The caret moves no line but its own
+## 4. Moving the caret never moves another line
 
-Words make room for source on the line the caret comes to, and close up on the line it
-leaves. Every other line stays where it is.
+Showing Markdown can push words along on the caret's own line. Every other line stays
+still.
 
-Exceptions, where the source takes more rows than what it replaces, or fewer:
+Exceptions, where the Markdown takes more lines than what it replaces, or fewer:
 
-- **Source that wraps** onto another row, such as a link's long address or a link's
-  definition, moves the lines below it down.
-- **A picture** stays below its source while the source shows.
-- **A display formula** gives its place to the lines of its source.
+- **Markdown that wraps onto another line**, such as a link's long address, pushes the lines
+  below it down.
+- **A picture** stays visible below its Markdown.
+- **A formula on lines of its own** is replaced by the lines of its Markdown.
+- **A line you have only begun**, such as a `-` under a line of words, can restyle that line
+  as the caret leaves it (principle 2).
 
 Test: "the caret moves no line but its own" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.
 
-## 5. Arrow keys walk the source
+## 5. The arrow keys go through everything
 
-Left and Right move by one character, and Up and Down by one row. Each stops at everything
-the source holds, such as a table's `| --- |` row and the lines of a formula. Home goes to
-a line's first words, and from there to its start, where the line's marker shows. End goes
-to the end of the row.
+Left and Right move one character. Up and Down move one line on screen. They stop at all of
+the Markdown, such as a table's `| --- |` row or each line of a formula.
+
+Home goes to the line's first word, and pressed again, to the very start. End goes to the
+end of the line.
+
+```text
+Before:        • hello wo▏rld
+Home:          • ▏hello world
+Home again:    ▏- hello world
+```
 
 Exceptions:
 
-- **The spaces that never show** (3) take a press each, and the caret stands still.
-- **End in a table's row** goes to the last cell's words, and from there past the closing
-  `|`, since words typed after it are outside the table.
+- **End in a table's row** goes to the end of the last cell's words, `| a | b▏ |`. Pressed
+  again, it goes past the closing `|`. Words typed after that `|` are outside the table.
 
 Test: "arrow keys stop at every line and every character" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.
 
-## 6. The caret goes where it is put
+## 6. The caret goes where you click
 
-A press puts the caret beside the character under the pointer, on the side the pointer is
-nearer. It selects nothing unless the pointer is dragged past the middle of a character,
-as in a plain text box. A second press selects the word the first one was in. The next
-letter typed stands where the caret was drawn.
+The caret lands beside the character you clicked, on the nearer side. A click selects
+nothing unless you drag past the middle of a character, as in a plain text box. A double
+click selects the word you clicked. The next letter you type appears where the caret was.
 
 Exceptions:
 
-- **A quote's `>`** stands in the margin beside the quote's rule, so a press on it goes to
-  the line's first words.
+- **A quote's `>`** stands in the margin, beside the quote's line. A click there goes to the
+  line's first word.
+- **An empty line right under a list or a quote** takes what you type into it, because
+  Markdown reads those words as part of it. The first letter appears in line with the
+  words above it, right of where the caret was.
 
-Test: `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`, which presses as a hand does, moving
-a little before it lets go.
+Test: `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`, which clicks as a hand does, moving a
+little before it lets go.
 
-## 7. One Undo takes back one act
+## 7. One undo takes back one thing you did
 
-Undo gives back the words and the selection as they were before the last act. A run of
-typing is one act, and so is a paste, or a Return with the marker it writes.
+Undo puts back the words and the selection as they were. A run of typing counts as one
+thing. So does a paste, or a Return with the bullet it adds.
 
 No exceptions.
 
 Test: the "Undo" rule in `tests/runtime/field-editor.test.mjs`.
+
+## Shortcuts
+
+These keys are additions to a plain text box, so they aren't exceptions.
+
+- **Cmd+] and Cmd+[** (Ctrl on other systems) indent and unindent the selected lines by two
+  spaces. Tab goes to the next control on the page.

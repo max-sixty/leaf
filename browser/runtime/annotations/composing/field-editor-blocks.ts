@@ -9,12 +9,11 @@
 import {
   BARE,
   carried,
-  inFence,
   type ContainerPlacement,
+  isCode,
   item,
   lineParts,
   markerOn,
-  readsFile,
   type StateTarget,
 } from "./field-editor-reading.js";
 import type { TransactionSpec } from "@codemirror/state";
@@ -29,32 +28,29 @@ const nextItem = (c: ContainerPlacement) =>
 // lines and in its code. A task's next item is an open task. The numbers of the items
 // after a new one stay as typed, since the message numbers a list from its first.
 //
-// On a line that holds only markers, Return ends the innermost quote or list instead, as
-// it does in most editors that continue one, and the line goes on in the one around it.
+// On a line that holds only markers, or only an item's indent, Return ends the innermost
+// quote or list instead, as it does in most editors that continue one, and the line goes
+// on in the one around it. So Return alone always leads out of every list and quote. Words
+// right under a quote or a list read on into it, so an empty line stays between them.
 export function newLine(view: StateTarget) {
   const { state } = view;
   if (state.readOnly) return false;
   const { from, empty } = state.selection.main;
   const line = state.doc.lineAt(from);
-  const { block, containers, markers } = lineParts(state, line);
-  const code = inFence(state, from);
+  const { containers, markers, block } = lineParts(state, line);
+  const code = isCode(block);
   const put = (change: TransactionSpec) => {
     view.dispatch(state.update(change, { scrollIntoView: true, userEvent: "input" }));
     return true;
   };
   // A line left from its start, a blank one included, keeps its own markers.
   if (from === line.from || from < markers) return put(state.replaceSelection("\n"));
-  // In a Markdown file a marker alone on its line opens an item before its space is typed.
-  const text = readsFile(state) ? `${line.text} ` : line.text;
-  if (empty && !code && markers > line.from && BARE.test(text)) {
+  if (empty && !code && containers.length && line.text && BARE.test(line.text)) {
     const around = containers.slice(0, -1);
     const begin = around
       .map((c) => (item(c) && c === around.at(-1) ? nextItem(c) : carried(c)))
       .join("");
-    // In a Markdown file a line of words right under a quote or list reads on into it, so
-    // the line left empty stays, to part them.
-    const insert =
-      readsFile(state) && !item(around.at(-1)) ? `${begin.trimEnd()}\n${begin}` : begin;
+    const insert = item(around.at(-1)) ? begin : `${begin.trimEnd()}\n${begin}`;
     return put({
       changes: { from: line.from, to: line.to, insert },
       selection: { anchor: line.from + insert.length },
@@ -63,7 +59,5 @@ export function newLine(view: StateTarget) {
   const begin = containers
     .map((c) => (item(c) && !code && markerOn(c, line) ? nextItem(c) : carried(c)))
     .join("");
-  // The four spaces that make a Markdown file's line code are its marker.
-  const indent = block?.token.type === "code_block" ? "    " : "";
-  return put(state.replaceSelection(`\n${begin}${indent}`));
+  return put(state.replaceSelection(`\n${begin}`));
 }

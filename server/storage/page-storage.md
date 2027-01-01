@@ -45,8 +45,14 @@ In the page directory:
   refuse any other name. Every host serves media at the page root.
 
 - `data/` — one file per data source, `<source>.json`, which `leaf data set` replaces
-  and `leaf data clear` removes. The page holds a source exactly while its file exists,
-  and nothing keeps an earlier value.
+  and `leaf data clear` removes. The page holds a source exactly while its file exists.
+
+- `earlier-data/` — each value of a data source that stood while the user did something
+  on the page, such as a pick or a comment, kept as it was replaced or removed. It is
+  the source's file, compressed and named `<source>@<seq>.json.gz` by the last event of
+  the log then. So what the user saw as they wrote event N is the file with the lowest
+  `seq` from N up, or the current value where there is none. Nothing removes one, and
+  no reading of the page rests on them.
 
 - `files.json` — which local text files the page may show and save, as `leaf file bind`
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,

@@ -1428,7 +1428,10 @@ const FileEditorHost = Component.provide(
               bindings: bound.bindings,
               left: h.reads.place?.binding,
               labels: bound.labels,
-              writable: bound.writable,
+              // A read-only sample never takes the user's edits
+              // (records/widget-descriptors.ts), and a save isn't an action that
+              // the sample's read-only controller would refuse.
+              writable: bound.writable && !h.props.readonly,
               drafts: bound.drafts,
             },
           }),

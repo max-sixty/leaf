@@ -121,6 +121,7 @@ const StoredPageListingSchema = Schema.fromJsonString(
       session_name: fallback(Schema.NullOr(Schema.String), null),
       session_cwd: fallback(Schema.NullOr(Schema.String), null),
       agent: fallback(Schema.String, "Agent"),
+      opened: fallback(Schema.Boolean, true),
       activity: fallback(ServedCompactActivity, DEFAULT_COMPACT_ACTIVITY),
       questions: fallback(Schema.Array(QuestionRowSchema), []),
       threads: fallback(ThreadsCountSchema, { open: 0, unread: 0 }),

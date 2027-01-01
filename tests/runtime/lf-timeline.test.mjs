@@ -4,14 +4,15 @@
    the story's (lf-timeline-story.test.mjs). */
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { axisLeft } from "/runtime/lib/time-axis.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { settled as drawn } from "./timing.mjs";
 import { warmWidgetModules } from "/runtime/records/widget-loader.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readTimeline } from "../../packages/timeline/widgets/lf-timeline.js";
+
+const { mountTree } = useBoot();
 
 adoptRegistry({
   "lf-timeline": { content: "members" },

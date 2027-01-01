@@ -17,9 +17,8 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { renderingState } from "/runtime/base/rendering.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { indexSource, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -32,6 +31,8 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
 import { readingRegionOfBody } from "/runtime/readings/reading-regions.js";
+
+const { mountTree } = useBoot();
 
 const parseNodes = (html, options = {}) => {
   const doc = document.implementation.createHTMLDocument("");

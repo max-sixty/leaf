@@ -41,7 +41,9 @@ document.dispatchEvent = (event) =>
     ? true
     : origDocDispatch(event);
 
-await import("./boot.mjs");
+const { useBoot } = await import("./boot.mjs");
+const boot = useBoot();
+const { mountChrome, mountTree } = boot;
 await import("/runtime/annotations/composing/text-field.js");
 const {
   Announce,
@@ -65,7 +67,6 @@ const { readState } = await import("/runtime/host/state-feed.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 const { MAC } = await import("/runtime/lib/keys.js");
 const { wordsText } = await import("/runtime/base/voice.js");
-const { mountChrome } = await import("./chrome-root.mjs");
 const { byUser } = await import("./user-event.mjs");
 const { contents } = await import("/runtime/lib/effect-helpers.js");
 const { Html, Schema } = await import("/vendor/effect-ui.js");
@@ -93,7 +94,7 @@ const {
 } = await import("../../packages/default/widgets/lf-draft.js");
 const { acts } = await import("./acts.mjs");
 const { playTest } = await import("./effect-test.mjs");
-const { drawSettled, mountTree } = await import("./mount-tree.mjs");
+const { drawSettled } = await import("./mount-tree.mjs");
 const { defineTestWidget } = await import("./test-widgets.mjs");
 const { settled } = await import("./timing.mjs");
 const { clearBrowserStorage, createPageServer, documentServicesLayer } =
@@ -981,7 +982,9 @@ async function mountDraftApp(t, initialDrafts) {
       Layer.provideMerge(deliveryLayer),
     );
     const dispatch = commandDispatchLayer.pipe(
-      Layer.provideMerge(Layer.merge(acts({}), Layer.mergeAll(sending, undo, resume))),
+      Layer.provideMerge(
+        Layer.merge(acts({}, boot.context), Layer.mergeAll(sending, undo, resume)),
+      ),
     );
     docServices = openLayer(
       Layer.mergeAll(dispatch, undo, resume, sending, deliveryLayer),

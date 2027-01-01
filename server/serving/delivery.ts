@@ -649,14 +649,15 @@ const deliveryPreloadUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
-  registryUrl: string | undefined,
+  registry: boolean,
   reloads: boolean,
 ): string => {
   const textDecoder = new TextDecoder();
   const entries: Array<readonly [kind: string, href: string, text?: string]> = [];
-  const add = (kind: string, logicalPath: string, href = address(logicalPath)) => {
+  const add = (kind: string, logicalPath: string) => {
     const resource = resources.get(logicalPath);
     if (resource === undefined || resource.data.byteLength === 0) return;
+    const href = address(logicalPath);
     if (href === undefined) return;
     entries.push(
       reloads ? [kind, href, textDecoder.decode(resource.data)] : [kind, href],
@@ -668,7 +669,7 @@ const deliveryPreloadUrls = (
   if (mode === "overlay") {
     add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
-  if (registryUrl !== undefined) add("registry", "/registry.json", registryUrl);
+  if (registry || reloads) add("registry", "/registry.json");
   return runtimeElement(
     "script",
     { type: "application/json", "data-lf-preload-urls": true },
@@ -937,7 +938,7 @@ export const composeDocument = (options: {
           resources,
           delivery.address,
           mode,
-          delivery.preloadModules ? delivery.address("/registry.json") : undefined,
+          delivery.preloadModules === true,
           delivery.reloads === true,
         )
       : "") +

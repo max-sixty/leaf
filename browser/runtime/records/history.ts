@@ -851,21 +851,19 @@ export class History extends Context.Service<History, HistoryService>()(
         const fragment = () =>
           hash ? document.getElementById(fragmentId(hash)) : null;
         const restoration = beginRestoration(record, 0, fragment);
-        // The record returns the page to its place, so the browser leaves it there: Chromium
-        // puts a page drawn before its `load` back at the offset the entry saved, whatever
-        // has changed above. New entries take the mode of the one they're added from, and
-        // none of theirs is Leaf's to restore without a record, so it lasts for the arrival.
-        if (record) {
-          history.scrollRestoration = "manual";
-          const loaded = new Promise<void>((done) => {
-            if (document.readyState === "complete") done();
-            // Chromium restores just after the event.
-            else addEventListener("load", () => setTimeout(done), { once: true });
-          });
-          void Promise.all([restoration.settled, loaded]).then(() => {
-            history.scrollRestoration = "auto";
-          });
-        }
+        // Just after `load`, Chromium puts the page back at the offset the entry saved,
+        // whatever has changed above it, so it leaves alone a page the record has placed by
+        // then. The mode lasts for that moment only, since an entry added later takes it on
+        // and may have no record.
+        if (record && document.readyState !== "complete")
+          addEventListener(
+            "load",
+            () => {
+              history.scrollRestoration = "manual";
+              setTimeout(() => (history.scrollRestoration = "auto"));
+            },
+            { once: true },
+          );
         // Firefox goes on putting the page at the offset the entry saved as it grows,
         // until a scroll moves it. A press or a key ends the arrival but moves nothing,
         // so the first of them stops that scroll where the page stands

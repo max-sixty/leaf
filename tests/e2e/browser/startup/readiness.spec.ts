@@ -997,14 +997,10 @@ test("startup faults leave authored content readable and report the first fault"
     const page = await browser.newPage();
     await page.route("**/registry.json", refuse);
     await page.goto(askedAgain(shared.url), { waitUntil: "load" });
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-lf-startup-error",
-      /Failed to fetch/,
-    );
-    expect(await startupReadiness.call("startupFault", page)).toContain(
-      "Failed to fetch",
-    );
-    await consumeBrowserErrors(page, "Failed to fetch");
+    const unread = /Failed to fetch|NetworkError/;
+    await expect(page.locator("html")).toHaveAttribute("data-lf-startup-error", unread);
+    expect(await startupReadiness.call("startupFault", page)).toMatch(unread);
+    await consumeBrowserErrors(page, "Failed to fetch", "NetworkError");
   });
 });
 

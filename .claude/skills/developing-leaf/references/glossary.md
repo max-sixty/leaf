@@ -141,6 +141,7 @@ documents each thread command.
 | **Message** | One comment or reply in a thread | `msgs` |
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
+| **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
@@ -273,6 +274,13 @@ page's own boxes.
 | **Page views** | The window of ways to look at the page as a whole, a tab for each, opened from About this page; not a floating panel's **view** | `panel/page-views/dialog.ts` (`VIEWS`); “This page”, “Views” |
 | **Place** | The page view that shows the page in miniature, with the life of each part beside it | `panel/page-views/place.ts`; “Place” |
 | **Part** (of the page) | In Place, an element the author named with an id, a block in none, or a table's row, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
+| **Time** | The page view of its life as work between the user and the agent, along a line | “Time”; `PageTime`, `panel/page-views/time.ts` |
+| **Sitting** | A run of the user's acts, the agent's answers and time the page was on screen, with no pause of 30 minutes | “3 h in 7 sittings”; `time-history.ts` |
+| **Strand** | One act of the user's, or one task the agent opened, with all that came of it | `Strand` |
+| **Stretch on screen** | A time the page was in front of somebody, whoever it was | `on_screen`; `away` for the time between |
+| **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
+| **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with what the user said or chose in one place, its **remarks**, as one **mark** | `panel/page-views/life.ts`; “Life” |
+| **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

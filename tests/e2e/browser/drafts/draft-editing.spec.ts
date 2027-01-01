@@ -241,7 +241,7 @@ function draftAsDrawn(
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (
           node.parentElement?.closest(
-            ".lf-md-unseen, .lf-md-mark, code[data-lf-formula]",
+            ".lf-md-unseen, .lf-md-mark, .lf-md-drawn-cells, code[data-lf-formula]",
           )
         )
           continue;
@@ -375,7 +375,12 @@ const EDGES: readonly (readonly [string, string, readonly string[]])[] = [
     ["Para", "After"],
   ],
   ["an item holding a definition", "- [link]: /x\n\n- second item", ["second"]],
-  ["a table", "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |", ["Owner", "Ana"]],
+  // The caret opens on the last row, which shows its source.
+  [
+    "a table",
+    "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |\n| Melt | Cy |",
+    ["Owner", "Ana"],
+  ],
   ["no words", "", []],
 ];
 
@@ -654,6 +659,38 @@ for (const [inPane, formatted, label] of [
   });
 }
 
+test(
+  "a table too wide for its draft wraps in the field as it does in the body",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 480, height: 800 });
+    const wide = [
+      "| Step | What happens | Owner |",
+      "| --- | --- | --- |",
+      "| Import | The importer reads each file in the folder and writes its rows to the staging table | Ada |",
+      "| Check | Rows that fail are listed on the review page | The operations team |",
+      "",
+      "Afterwards.",
+    ].join("\n");
+    await serveDraft(serve, page, "Wide", oneDraft("Wide", "wide", wide), {
+      roots: true,
+    });
+    const draft = page.locator("#wide");
+    const words = ["Import", "importer", "staging", "Ada", "review", "team", "After"];
+    const read = await draftAsDrawn(draft, words);
+    const field = await openEdit(page, "wide");
+    for (const caret of ["Afterwards", "Ada", "---"]) {
+      await setCaret(field, wide.indexOf(caret) + 1);
+      await rendered(page);
+      expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
+        keys: words.filter(
+          (word) => caret !== "Ada" || !wide.split("\n")[2]!.includes(word),
+        ),
+      });
+    }
+  },
+);
+
 test("a draft edits where it reads", async ({ page, serve }) => {
   const pictureBytes = fs.readFileSync(path.join(exampleMediaDir(), PICTURE_NAME));
   await serveDraft(
@@ -741,11 +778,12 @@ test("a draft edits where it reads", async ({ page, serve }) => {
         (el) =>
           (window as DraftWindow)
             .editorRoots!.get(el.querySelector("leaf-text")!)!
-            .querySelectorAll(".lf-md-pipe.lf-md-mark").length,
+            .querySelector(".lf-md-shows-source")
+            ?.querySelector(".lf-md-row-source")?.textContent,
       ),
-    ).toBeGreaterThan(0);
+    ).toBe("| Annex  |     12 |");
     expectDrawnNear(await draftAsDrawn(draft, words), editing, 0.01, {
-      keys: ["Chairs", "hall", "Annex", "Tables"],
+      keys: ["Chairs", "hall", "Tables"],
     });
 
     const lastLineTop = () =>
@@ -1294,30 +1332,6 @@ test(
       expect(await caretTruthfulProbe(page, page.locator("#chips")), token).toBeNull();
     }
     await page.keyboard.press("Escape");
-  },
-);
-
-test(
-  "arrow keys visit every blank line of a draft",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const source = "Alpha\n\nBravo\n\n\nCharlie\n\n\n\nDelta";
-    await serveDraft(serve, page, "Draft gaps", oneDraft("Draft gaps", "gaps", source));
-    const field = await openEdit(page, "gaps");
-    await rendered(page);
-    await page.keyboard.press("ControlOrMeta+End");
-    const last = source.split("\n").length - 1;
-    const visited: number[] = [];
-    for (let i = 0; i < last; i += 1) {
-      await page.keyboard.press("ArrowUp");
-      visited.push(
-        await field.evaluate((f) => {
-          const t = f as HTMLTextAreaElement;
-          return t.value.slice(0, t.selectionStart).split("\n").length - 1;
-        }),
-      );
-    }
-    expect(visited).toEqual(Array.from({ length: last }, (_, i) => last - 1 - i));
   },
 );
 

@@ -493,6 +493,40 @@ export const ServedActionWords = named(
 );
 export type ServedActionWords = typeof ServedActionWords.Type;
 
+export const ServedAsk = Schema.Struct({
+  events: doc(
+    Strings,
+    "The user's events that waited together, in the order they came.",
+  ),
+  settled: doc(
+    NullableString,
+    "The event that settled them: an answer, a `done`, what closed their thread for the agent, or the harness giving up.",
+  ),
+  stopped: doc(
+    NullableString,
+    "The user's resolve that took their thread off the list while the agent still owes them.",
+  ),
+});
+export type ServedAsk = typeof ServedAsk.Type;
+
+export const ServedTurnsResponse = named(
+  "TurnsResponse",
+  Schema.Struct({
+    events: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        thread: Schema.optionalKey(Schema.String),
+        withdrawn: Schema.optionalKey(Schema.Literal(true)),
+        action: Schema.optionalKey(ServedActionWords),
+        version: Schema.optionalKey(Schema.String),
+      }),
+    ),
+    asks: Schema.Array(ServedAsk),
+  }),
+  "The response `GET /api/turns` gives: what the server's folds make of the log that `GET /api/events` gives raw (`turns.ts`). Each event that is in a thread, was taken back, is an action or is a message since edited is in `events` by its id, with its thread, what the action did and the edit whose words the message now has (`contentVersion`). `asks` is each thing the agent was asked.",
+);
+export type ServedTurnsResponse = typeof ServedTurnsResponse.Type;
+
 const ThreadRef = Schema.NullOr(Schema.Struct({ id: Schema.String }));
 const CommentAbout = Schema.NullOr(logged("comment", "about"));
 const CommentHolds = Schema.NullOr(logged("comment", "holds"));

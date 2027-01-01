@@ -17,8 +17,10 @@ import {
   agentReason,
   buildPageTargetUrl,
   buildRailSections,
+  goalsByNeed,
   dedupedUnreadThreads,
   entryPlaceParts,
+  finishedAs,
   fleetRequests,
   isHeld,
   isParked,
@@ -45,6 +47,7 @@ import {
   syncRailOrder,
   unreadIn,
   waitingTitle,
+  withGone,
   railRows,
   visiblePagesInSections,
 } from "../../packages/fleet/widgets/model.js";
@@ -72,6 +75,7 @@ function livePage(overrides = {}) {
     claim_session: rest.page_key ?? "p1",
     session_name: null,
     session_cwd: "/Users/max/workspace/leaf.feature",
+    turn: "turn-1",
     agent: "Claude",
     opened: true,
     questions: [],
@@ -183,6 +187,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     railOrder: {},
     agentOrder: {},
     goals: [],
+    finishedOpen: true,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -402,45 +407,55 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
       waiting: { questions: [], unread: [] },
     })),
   });
+  const byNeed = (asking) =>
+    goalsByNeed(railEntries(listing(asking)), {}, goals, order);
   const byGoal = (asking) =>
     buildRailSections(railEntries(listing(asking)), {
       ...OPTIONS,
       group: "goal",
-      goals,
+      goals: byNeed(asking),
       agentOrder: order,
     });
   const titles = ({ entries }) => entries.map(({ title }) => title);
-  // A session that asks stands above one at work, and one the agent hasn't placed last.
+  // The goal of the session ranked first leads, whatever order the goals came in. A
+  // session that asks stands above one at work, and one the agent hasn't placed last.
   assert.deepEqual(
     byGoal(["a", "b", "d"]).map((section) => [section.label, titles(section)]),
     [
-      ["Count the birds", ["A", "C"]],
       ["Fix the feeders", ["B"]],
+      ["Count the birds", ["A", "C"]],
       ["Everything else", ["D"]],
     ],
   );
   assert.deepEqual(
-    byGoal(["b"]).map(({ label }) => label),
-    ["Count the birds", "Fix the feeders", "Quiet"],
+    byGoal(["a"]).map(({ label }) => label),
+    ["Count the birds", "Quiet"],
   );
 
-  const asked = (asking) => summaryGoals(byGoal(asking), goals, order);
+  const asked = (asking) =>
+    summaryGoals(railEntries(listing(asking)), {}, byNeed(asking), order);
   const drawn = (summary) =>
     summary.map(({ title, questions }) => [
       title,
       questions.map(({ pageTitle, left }) => (left ? `${pageTitle}, left` : pageTitle)),
     ]);
   assert.deepEqual(drawn(asked(["a", "b", "d"])), [
-    ["Count the birds", ["A"]],
     ["Fix the feeders", ["B"]],
+    ["Count the birds", ["A"]],
     ["Everything else", ["D"]],
+  ]);
+  // Those with nothing to decide come under every question, as the agent gave them.
+  assert.deepEqual(drawn(asked(["d"])), [
+    ["Everything else", ["D"]],
+    ["Count the birds", []],
+    ["Fix the feeders", []],
   ]);
   // Under the reader, one that leaves keeps its place, and those asked since come last,
   // each after those that came before it.
   const once = heldGoals(asked(["a", "b"]), asked(["b", "d"]));
   assert.deepEqual(drawn(heldGoals(once, asked(["c", "d"]))), [
-    ["Count the birds", ["A, left"]],
     ["Fix the feeders", ["B, left"]],
+    ["Count the birds", ["A, left"]],
     ["Just asked", ["D", "C"]],
   ]);
 });
@@ -471,6 +486,7 @@ const OPTIONS = {
   railOrder: {},
   agentOrder: {},
   goals: [],
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -480,7 +496,7 @@ const OPTIONS = {
 };
 
 function sections(pages, railOrder, order = {}, search = "") {
-  return buildRailSections(railEntries(pages), {
+  return buildRailSections(railEntries(pages, {}, order), {
     ...OPTIONS,
     search,
     railOrder,
@@ -600,6 +616,112 @@ test("the agent's rank orders rows within each group, with rows it left out last
   const { order: railOrder } = syncRailOrder(railEntries(pages), {}, {}, 0);
   // `d` ranks first, and stands first though its agent is at work.
   assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["d", "c", "a", "b"]);
+});
+
+test("a session marked finished stands under Finished only while it has nothing in hand", () => {
+  const order = agentOrder({
+    goals: [],
+    order: ["a", "b", "c"].map((session) => ({
+      session,
+      title: session,
+      why: "your pick, merged",
+      ...(session !== "c" && { finished: { turn: "turn-1" } }),
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const listed = (b) =>
+    normalizePages(
+      [
+        livePage({ page_key: "a" }),
+        livePage({ page_key: "b", ...b }),
+        livePage({ page_key: "c" }),
+      ],
+      BASE,
+    );
+  const drawn = (pages, slots) =>
+    sections(pages, slots, order).map((s) => [s.id, keys(s), s.open]);
+  const idle = listed({});
+  const first = syncRailOrder(railEntries(idle, {}, order), {}, {}, 0);
+  assert.deepEqual(drawn(idle, first.order), [
+    ["finished", ["a", "b"], true],
+    ["quiet", ["c"], false],
+  ]);
+  assert.deepEqual(
+    railEntries(idle, {}, order).map((entry) => finishedAs(entry, order)),
+    ["your pick, merged", "your pick, merged", null],
+  );
+
+  // `b` takes up more work: it can't be ended from its row, though the row keeps its
+  // place until the reader leaves the sidebar.
+  const busy = listed({ turn: "turn-2", activity: { state: "running" } });
+  const entries = railEntries(busy, {}, order);
+  const b = entries.find(({ key }) => key === "b");
+  assert.equal(finishedAs(b, order), null);
+  const held = syncRailOrder(entries, {}, first.order, first.seq, true);
+  assert.deepEqual(drawn(busy, held.order)[0], ["finished", ["a", "b"], true]);
+  const released = syncRailOrder(entries, {}, held.order, held.seq);
+  assert.deepEqual(drawn(busy, released.order), [
+    ["working", ["b"], true],
+    ["finished", ["a"], true],
+    ["quiet", ["c"], false],
+  ]);
+
+  // Once it stops, the agent hasn't judged what that turn left.
+  const stopped = listed({ turn: "turn-2" });
+  const settled = syncRailOrder(railEntries(stopped, {}, order), {}, released.order, 9);
+  assert.deepEqual(drawn(stopped, settled.order), [
+    ["finished", ["a"], true],
+    ["quiet", ["b", "c"], false],
+  ]);
+});
+
+test("a session that leaves the listing keeps a row in its place, with nothing to act on", () => {
+  const pages = ["asks", "done", "next"].map((page_key) =>
+    livePage({ page_key, questions: page_key === "asks" ? [QUESTION] : [] }),
+  );
+  const order = agentOrder({
+    goals: [],
+    order: ["asks", "done", "next"].map((session) => ({
+      session,
+      title: session,
+      why: "merged",
+      ...(session !== "asks" && { finished: { turn: "turn-1" } }),
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const held = railEntries(normalizePages(pages, BASE), {}, order);
+  const slots = syncRailOrder(held, {}, {}, 0);
+  const entries = withGone(
+    railEntries(normalizePages([pages[2]], BASE), {}, order),
+    held,
+  );
+  const railOrder = syncRailOrder(entries, {}, slots.order, slots.seq, true).order;
+  const built = (finishedOpen) =>
+    buildRailSections(entries, {
+      ...OPTIONS,
+      railOrder,
+      agentOrder: order,
+      finishedOpen,
+    });
+  const drawn = (finishedOpen) =>
+    built(finishedOpen).map((s) => [s.id, s.drawn.map(({ key }) => key)]);
+  assert.deepEqual(drawn(true), [
+    ["needs_attention", ["asks"]],
+    ["finished", ["done", "next"]],
+  ]);
+  // A folded band stays folded over it.
+  assert.deepEqual(drawn(false)[1], ["finished", []]);
+
+  const shown = (key) => entries.find((entry) => entry.key === key);
+  assert.equal(shown("done").session, null);
+  assert.equal(rowSubtitle(shown("done"), "attention", "merged").text, "Gone");
+  assert.equal(finishedAs(shown("done"), order), null);
+  assert.equal(finishedAs(shown("next"), order), "merged");
+  assert.deepEqual(shown("asks").pages[0].questions, []);
+  assert.deepEqual(
+    visiblePagesInSections(built(true)).map(({ page_key }) => page_key),
+    ["next"],
+  );
 });
 
 test("a new row places at once; another move waits while the move is held", () => {

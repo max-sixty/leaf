@@ -16,7 +16,6 @@ import {
   Layer,
   Option,
   PlatformError,
-  Redacted,
   Schema,
   Scope,
   Stream,
@@ -65,6 +64,7 @@ import {
   fakeProcLayer,
   hookLines as hook,
   writeServiceRecord,
+  mockSpawnerLayer,
 } from "./test-helpers";
 import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Presence } from "./presence";
@@ -642,29 +642,17 @@ describe("agents/claims contracts", () => {
       // 1. Background job nudge resumes via `claude --bg --resume` ONLY when worker is dead.
       const spawned: Array<ReadonlyArray<string>> = [];
       let spawnedIn: string | undefined;
-      const stubSpawner = Layer.succeed(
-        ChildProcessSpawner.ChildProcessSpawner,
-        ChildProcessSpawner.make((cmd) =>
-          Effect.sync(() => {
-            if (cmd._tag === "StandardCommand") {
-              const args = cmd.args.map((a) =>
-                typeof a === "string" ? a : Redacted.value(a),
-              );
-              spawned.push([cmd.command, ...args]);
-              spawnedIn = cmd.options.cwd;
-            }
-            return {
-              unref: Effect.void,
-            } as unknown as ChildProcessSpawner.ChildProcessHandle;
-          }),
-        ),
-      );
+      const stubSpawner = mockSpawnerLayer((command, args, cwd) => {
+        spawned.push([command, ...args]);
+        spawnedIn = cwd;
+        return {};
+      });
       const workerRec = p.join(claudeCfg, "sessions", "999999999.json");
       const jobH: HarnessInstance = {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        saved: { kind: "job", dir: p.join(dir, "job"), cwd: dir },
+        saved: { kind: "job", dir: p.join(dir, "job") },
       };
       const spEnv = { XDG_STATE_HOME: st, CLAUDE_CONFIG_DIR: claudeCfg };
 
@@ -712,7 +700,7 @@ describe("agents/claims contracts", () => {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        saved: { kind: "conversation", cwd: dir, pid },
+        saved: { kind: "conversation", folder: dir, pid },
       });
       yield* inEnv(
         spEnv,
@@ -735,7 +723,7 @@ describe("agents/claims contracts", () => {
       assert.strictEqual(spawnedIn, dir);
       const removed = {
         ...conversationH(),
-        saved: { kind: "conversation", cwd: p.join(dir, "removed") },
+        saved: { kind: "conversation", folder: p.join(dir, "removed") },
       } as const;
       yield* inEnv(
         spEnv,

@@ -97,7 +97,7 @@ variants:
         - held-out
     vars:
       prompt: file://prompts/night-bus.md
-  # Modelled on the public roster and email handoff at
+  # Modeled on the public roster and email handoff at
   # https://support.parkrun.com/hc/en-us/articles/20047438282642-3-3-How-do-I-volunteer
   # Try on a phone as a first-time volunteer who wants to run. You can
   # offer to pack up on May 1, put out signs on May 8

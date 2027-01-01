@@ -463,7 +463,7 @@ test("a drawing wider than its column is laid out for it or fades where cut", as
     // still darker than the ground. Each edge is read with a node centered across it,
     // so its fill reaches past the fade's 32px wherever the fonts put the nodes.
     const holder = page.locator("#calls .lf-diagram-drawing");
-    const centreAcross = (side: "start" | "end") =>
+    const centerAcross = (side: "start" | "end") =>
       holder.evaluate((el, at) => {
         const { left, right } = el.getBoundingClientRect();
         const centers = [...el.querySelectorAll("g.pele-node")]
@@ -478,14 +478,14 @@ test("a drawing wider than its column is laid out for it or fades where cut", as
       expect(cut.edge).toBeGreaterThan(cut.fill + 3);
       expect(cut.edge).toBeLessThan(cut.ground - 3);
     };
-    await centreAcross("end");
+    await centerAcross("end");
     await expect(holder).toHaveAttribute("data-lf-more-after", "");
     await rendered(page);
     const end = await readCutEdge(page, "end");
     expectNear(end.ground, end.groundInside, 1.99);
     expectFaded(end);
 
-    await centreAcross("start");
+    await centerAcross("start");
     await expect(holder).toHaveAttribute("data-lf-more-before", "");
     await rendered(page);
     expectFaded(await readCutEdge(page, "start"));

@@ -380,7 +380,7 @@ export function overCharacter(node: Node, at: number, x: number, y: number) {
 // directly.
 //
 // `landingBand` is where a landing may put something: the shown band less the
-// `scroll-padding` the scroller declares, which is also what `scrollIntoView` honours,
+// `scroll-padding` the scroller declares, which is also what `scrollIntoView` honors,
 // and less the chrome standing across what it lands (`landingBand`'s header). The root
 // states its top apart (`landingInsets`), which its padding copies but for while a
 // floating editor holds focus, when the browser's own caret reveal is given none.
@@ -780,7 +780,7 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
 // band the scroller states, else the `scroll-padding` it declares. The root states
 // Leaf's minimum clearance in `--lf-landing-top` (base.css), which a floating editor's
 // override hides from the browser alone; taking the larger of it and the root's
-// `scroll-padding-top` honours a page's own `scroll-padding-top` while still clearing
+// `scroll-padding-top` honors a page's own `scroll-padding-top` while still clearing
 // Leaf's head room and root headers. The root's foot takes the larger of the page's own
 // `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
 // reaches the browser: as the root's padding, a band across the whole window would have

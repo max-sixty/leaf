@@ -273,7 +273,7 @@ test("in Fleet, open a page from the list, reply on it, and go back", async ({
   expect(await openOther(), "The list led back to the same page").not.toBe(opened);
 });
 
-const PROGRAMME = `<lf-playground id="sign" label="How should the sign read?" controls="top"><form>
+const PROGRAM = `<lf-playground id="sign" label="How should the sign read?" controls="top"><form>
   <fieldset><label><span>Words</span><input type="text" name="words" value=""></label>
   <label><span>Size, <output for="size">12</output> pt</span><input type="range" name="size" min="0" max="24" value="12"></label></fieldset>
   <footer><button>Use this sign</button></footer></form><p>The sign hangs by the door.</p></lf-playground>`;
@@ -285,7 +285,7 @@ test("scroll slowly and with a flick, starting on a slider and on a chart", asyn
     library(
       person,
       "Scrolling",
-      `${PROGRAMME}
+      `${PROGRAM}
 <lf-chart id="loans"><pre>{ariaLabel: "Loans by month", marks: [Plot.barY([{month: "Jan", loans: 31}, {month: "Feb", loans: 26}, {month: "Mar", loans: 12}], {x: "month", y: "loans"})]}</pre></lf-chart>`,
     ),
   );
@@ -319,7 +319,7 @@ test("search a table, and type in a playground's field", async ({ person }) => {
       `<h1>The shelves</h1><lf-filter id="find-tool" by="Shelf"><table id="tools">
 <thead><tr><th>Tool</th><th>Shelf</th></tr></thead><tbody>
 <tr><td>Clamp</td><td>A</td></tr><tr><td>Drill</td><td>B</td></tr><tr><td>Plane</td><td>B</td></tr><tr><td>Saw</td><td>C</td></tr>
-</tbody></table></lf-filter><p>${LONG}</p>${PROGRAMME}<p>${LONG}</p><p>${LONG}</p><p>${LONG}</p>`,
+</tbody></table></lf-filter><p>${LONG}</p>${PROGRAM}<p>${LONG}</p><p>${LONG}</p><p>${LONG}</p>`,
       { head: person.head("The shelves") },
     ),
   );

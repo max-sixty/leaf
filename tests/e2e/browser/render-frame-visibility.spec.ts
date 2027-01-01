@@ -30,7 +30,7 @@ interface SampleProbeWindow extends Window {
 }
 
 interface NavigationProbeWindow extends Window {
-  travelled?: Promise<unknown>;
+  traveled?: Promise<unknown>;
 }
 
 test("a window sample scrolled past its first screen stays visible", async ({
@@ -186,16 +186,16 @@ test("a framed page moves nobody until the user enters it", async ({ page, serve
   // once travel has landed and put focus wherever it was going to.
   await embedded.evaluate(() => {
     const win = window as NavigationProbeWindow;
-    win.travelled = new Promise((resolve) => {
+    win.traveled = new Promise((resolve) => {
       window.navigation.addEventListener("navigatesuccess", resolve, { once: true });
     });
   });
   await go.click();
 
   const hash = await embedded.evaluate(async () => {
-    const travelled = (window as NavigationProbeWindow).travelled;
-    if (!travelled) throw new Error("missing travelled promise");
-    await travelled;
+    const traveled = (window as NavigationProbeWindow).traveled;
+    if (!traveled) throw new Error("missing traveled promise");
+    await traveled;
     return location.hash;
   });
   expect(hash).toBe("#far");

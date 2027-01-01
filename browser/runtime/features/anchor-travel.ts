@@ -442,7 +442,7 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
  *  has landed, for what the route hands on, until a newer navigation starts. While a
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
- *  (`travellingTo`). A run starts its route at once, so a card a press opens draws in the
+ *  (`travelingTo`). A run starts its route at once, so a card a press opens draws in the
  *  press's own task (Effect 4.2.2, `FiberHandle.ts`, `run`: the fiber "runs synchronously
  *  until it suspends, yields, or completes", and replacing it "requests interruption of
  *  the previous fiber without waiting for its cleanup"). Rejected: one `mode: "switch"` Command, which starts the
@@ -483,7 +483,7 @@ export const navigations = Effect.gen(function* () {
   };
   // Whether a navigation, to the thread `id` names where given, may still land the user
   // itself.
-  const travellingTo = (id?: string) =>
+  const travelingTo = (id?: string) =>
     Boolean(
       latest &&
       (id === undefined ||
@@ -491,14 +491,14 @@ export const navigations = Effect.gen(function* () {
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );
-  return { navigate, returnUnder, travellingTo };
+  return { navigate, returnUnder, travelingTo };
 });
 
 function createAnchorTravel({
   opening,
   navigate,
   returnUnder,
-  travellingTo,
+  travelingTo,
   notifications,
   history,
   scope,
@@ -897,7 +897,7 @@ function createAnchorTravel({
 
   const threads = createThreadRoutes(opening, {
     navigate,
-    travellingTo,
+    travelingTo,
     arrive,
     revealThread: drawThread,
     scrollToThread,

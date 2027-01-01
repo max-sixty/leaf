@@ -4,7 +4,7 @@
 // protected reading/control landmarks.
 //
 // Scope. The sensor credits movement the browser's own placement mechanisms produce,
-// modelled in general for any markup, never for one shape Leaf ships: scrolling,
+// modeled in general for any markup, never for one shape Leaf ships: scrolling,
 // which layout coordinates remove, except where it carries the control a gesture was
 // made on (Scrolls a gesture makes); sticky positioning, through its scroller's travel;
 // CSS anchor positioning, through its anchor's scroll; and native animation that a
@@ -3690,7 +3690,7 @@ export function watchShifts({
   const writtenPoint = (selection, axis, size = selection.size) =>
     selection.point[axis] -
     (selection.edges[axis] === axis ? 0 : size[axis === "left" ? "width" : "height"]);
-  // How far `anchor` travelled by scrolling alone while `node`, a box it carries, kept
+  // How far `anchor` traveled by scrolling alone while `node`, a box it carries, kept
   // its offset from it between `from` and `to`. Chrome applies an anchor's scroll to
   // what it carries in the next rendering update, after the frame's callbacks, where
   // the watch reads, so a reading that finds the anchor scrolled can find the box

@@ -159,4 +159,4 @@ variants:
         Proposed fixes, in order: (1) checkout stops retrying payments calls and shows
         "try again" instead; (2) payments retries ledger at most twice with exponential
         backoff and jitter; (3) ledger sheds load with 503 and Retry-After above 200
-        in-flight requests, which payments honours.
+        in-flight requests, which payments honors.

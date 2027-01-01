@@ -9,10 +9,10 @@ import {
   CASES as PIN_CASES,
   events as pinCaseEvents,
   PIN_VIEWPORTS,
-  type PinReading as PinCatalogueReading,
-  source as pinCatalogueSource,
+  type PinReading as PinCatalogReading,
+  source as pinCatalogSource,
   unaccepted as pinCaseUnaccepted,
-  VIEWPORTS as PIN_CATALOGUE_VIEWPORTS,
+  VIEWPORTS as PIN_CATALOG_VIEWPORTS,
 } from "../../../../dev/ts/commands/_placement/pin-cases.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
@@ -102,7 +102,7 @@ A label on the canvas.</p></main></body></html>`;
 const FOOTER_QUESTION_PAGE = leafPage(
   "an Ask in a pane's footer",
   `<div id="ask-split"><lf-pane id="ask-pane" label="Summary"><div id="ask-body">
-  <p>The change, summarised in a paragraph long enough to read as one.</p>
+  <p>The change, summarized in a paragraph long enough to read as one.</p>
   <div style="height: 1200px"></div>
   <lf-group id="body-ask" label="Which follow-up comes first?">
     <h3 id="body-ask-h">Which follow-up comes first?</h3>
@@ -1384,8 +1384,8 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const served = await serve(pinCatalogueSource(), { events: pinCaseEvents() });
-    for (const viewportName of PIN_CATALOGUE_VIEWPORTS) {
+    const served = await serve(pinCatalogSource(), { events: pinCaseEvents() });
+    for (const viewportName of PIN_CATALOG_VIEWPORTS) {
       const vp = PIN_VIEWPORTS[viewportName];
       await test.step(viewportName, async () => {
         const page = await openNewPage(browser, served.url, {
@@ -1400,7 +1400,7 @@ test.describe("pin seating, folding, and controls", () => {
             "read",
             page,
             pinCaseAnchors(item),
-          )) as PinCatalogueReading;
+          )) as PinCatalogReading;
           const found = pinCaseUnaccepted(item, reading, viewportName);
           if (found.length > 0) faults[item.name] = found;
         }

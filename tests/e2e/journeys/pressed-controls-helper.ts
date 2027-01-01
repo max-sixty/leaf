@@ -147,19 +147,19 @@ export async function pressEachControl(
       const standing = await gestures();
       await page.mouse.click(...point);
       await rendered(page);
-      const travelling = await controlAt(page, point);
+      const traveling = await controlAt(page, point);
       const after = await gestures();
       const added = after
         .filter((entry) => !standing.includes(entry))
         .map((entry) => JSON.parse(entry) as [string, string]);
-      if (added.length === 0 || !travelling) return;
+      if (added.length === 0 || !traveling) return;
       sent.push(...added.map(([, kind]) => ({ name: next.name, kind })));
-      if (travelling.face !== before.face) {
-        flicker = travelling.face;
+      if (traveling.face !== before.face) {
+        flicker = traveling.face;
         return;
       }
       // The same control, still standing, takes a second press.
-      if (travelling.mark !== mark || added.length > 1) return;
+      if (traveling.mark !== mark || added.length > 1) return;
       await pastADoublePress(page);
       await page.mouse.click(...point);
       await rendered(page);
@@ -174,14 +174,14 @@ export async function pressEachControl(
         await rendered(page);
         if ((await gestures()).length > 0)
           failures.push(
-            `${next.name}: a second press while the first travelled sent nothing`,
+            `${next.name}: a second press while the first traveled sent nothing`,
           );
       });
       await roundTrip(page);
     }
     if (flicker !== null && (await controlAt(page, point))?.face !== flicker) {
       failures.push(
-        `${next.name}: ${before.face} before the press, ${String(flicker)} while its gesture travelled`,
+        `${next.name}: ${before.face} before the press, ${String(flicker)} while its gesture traveled`,
       );
     }
   }

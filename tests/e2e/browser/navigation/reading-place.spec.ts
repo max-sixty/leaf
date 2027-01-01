@@ -2240,10 +2240,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     }
   });
 
-  test("back returns from a question the walk travelled to", async ({
-    page,
-    serve,
-  }) => {
+  test("back returns from a question the walk traveled to", async ({ page, serve }) => {
     const filler = times(60, (n) => `<p>Filler paragraph ${n}.</p>`);
     const html = leafPage(
       "Back from an ask",

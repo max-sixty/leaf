@@ -738,7 +738,7 @@ for (const [where, dark] of [
   ["style attribute", "padding: 20px"],
   ["stylesheet", DARK],
 ] as const) {
-  test(`marked words follow a revision that recolours their ground (${where})`, async ({
+  test(`marked words follow a revision that recolors their ground (${where})`, async ({
     page,
     serve,
   }) => {
@@ -768,7 +768,7 @@ const STEPS = [
   'message = "resend now"',
   "another = 'resend now'",
 ].join("\n");
-const OWN_COLOURS_PAGE = leafPage(
+const OWN_COLORS_PAGE = leafPage(
   "own colors",
   `<h1 id="t">Own colors</h1>
 <p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
@@ -784,7 +784,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     `hiding annotations gives marked words their own colors back in ${colorScheme}`,
     { tag: colorScheme === "dark" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
-      const served = await serve(OWN_COLOURS_PAGE, {
+      const served = await serve(OWN_COLORS_PAGE, {
         events: [
           commentOn(MARKED.mark),
           commentOn(["snippet", "return"]),

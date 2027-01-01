@@ -104,7 +104,7 @@ export const draws = (element: Element) =>
 // `display: contents` wrapper, shows as what its contents paint, so its bounds are
 // theirs (`contentsBox`). Its own rect is (0,0) at the document's origin, which is not
 // a degenerate box but a wrong one: it reads as a real place at the top of the page, so
-// whatever measured it travelled there.
+// whatever measured it traveled there.
 //
 // Every light widget `WidgetHost` draws stands in a box that displays as contents
 // (`/runtime/leaf.js`), and the wrong answer is the platform's rather than any

@@ -265,7 +265,7 @@ export function placeKept(...boxes: Element[]) {
 watchScrollEnds((box) => {
   if (box.getRootNode() !== document) return;
   const leafStarted = started.delete(box);
-  const travelled = leafStarted || (scrollSteps.get(box) ?? 0) > 1;
+  const traveled = leafStarted || (scrollSteps.get(box) ?? 0) > 1;
   scrollSteps.delete(box);
   if (skipped(box)) return;
   const top = box.scrollTop;
@@ -276,9 +276,9 @@ watchScrollEnds((box) => {
     from !== undefined &&
     ((top < from && top >= scrollLimit(box) - 1) || widths.get(box) !== width);
   widths.set(box, width);
-  if ((travelled || (from !== top && !laidOut)) && kept.get(box) !== top) {
+  if ((traveled || (from !== top && !laidOut)) && kept.get(box) !== top) {
     chooseScroll(box);
-    if (travelled && !leafStarted) steered.set(choices);
+    if (traveled && !leafStarted) steered.set(choices);
   }
   ended.set(box, top);
   kept.delete(box);
@@ -513,7 +513,7 @@ export type EndKeeper = {
 // stood at flattened the rubber band of every flick into it. Content the reader opens in
 // the box is no news at its end: a reading that finds content shown since the last one
 // (it lost its `hidden`, or a disclosure opened) after the reader pressed a disclosure
-// in the box (a `<summary>`, or a button with `aria-expanded`), or travelled into hidden content there (`beforematch`, which
+// in the box (a `<summary>`, or a button with `aria-expanded`), or traveled into hidden content there (`beforematch`, which
 // Leaf's travel and the browser's find fire), leaves the reader where they stand. A
 // summary's fold opens so in a card's transcript, and following its growth carried the
 // reader past the press or the message they had gone to. Content shown otherwise, as

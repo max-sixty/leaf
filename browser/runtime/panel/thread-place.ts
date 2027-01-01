@@ -22,7 +22,7 @@ import { layoutPx } from "../lib/dom-diff.js";
 import { windowHoldsCardWith } from "../readings/content-layout.js";
 import { leafSurface } from "../readings/passages.js";
 import { scrollersOf } from "../readings/scroll-containers.js";
-import { travelling } from "../records/thread/destination.js";
+import { traveling } from "../records/thread/destination.js";
 import { inRewrite } from "../records/thread/message-edit.js";
 import { threadDestination } from "../records/thread/placement.js";
 import { panelAnchoredAtom } from "./icon.js";
@@ -93,7 +93,7 @@ export const makeThreadPlace = (panel: PanelStoreService, read: AtomRead) => {
     const above = inPanel(get) ? keyboard : null;
     const height = above?.height ?? layoutWindow().bottom;
     const last = Option.getOrNull(get.self<ThreadPlace | null>());
-    const landing = travelling(get);
+    const landing = traveling(get);
     const kept = last?.opening === opening ? last : null;
     // A keyboard covers part of the window, or shortens it, as in Fleet, whose frame ends
     // above the keyboard.

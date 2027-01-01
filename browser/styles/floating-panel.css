@@ -1525,11 +1525,12 @@
     --lf-top-covered: 0px;
     --lf-landing-room: 0px;
     --lf-rows-bleed: var(--lf-thread-pad);
+    --lf-fp-foot: 6px;
     grid-area: 1 / 1;
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
-    padding: 8px var(--lf-rows-bleed) 6px;
+    padding: 8px var(--lf-rows-bleed) var(--lf-fp-foot);
     box-sizing: border-box;
     scrollbar-width: thin;
   }
@@ -1818,6 +1819,14 @@
       margin-block-start: 8px;
     }
   }
+  /* The view's foot padding is room under a last row. A folded band that ends the view
+     takes it up, so the band meets the view's bottom edge as it does the sides. The
+     margin is the band's own, since a change to the view's padding as the band arrives
+     would suppress the scroll anchoring that holds the row being read (controls.css,
+     `.lf-rows-group`). */
+  .lf-fp-view .lf-rows-group:last-child > .lf-rows-head:last-child {
+    margin-block-end: calc(-1 * var(--lf-fp-foot));
+  }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }
@@ -1839,7 +1848,6 @@
     display: block;
   }
   .lf-fp-work-line {
-    align-content: center;
     grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
     /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
     @media (pointer: coarse) {

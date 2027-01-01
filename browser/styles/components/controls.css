@@ -2700,10 +2700,11 @@ img[data-lf-media-zoom] {
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its
    end (`.lf-row-end`: a status, a time, a key, an arrow). The lead is muted and centered
    on the name's first line, its numbers ending together; the end is muted, in the small font
-   as every qualifier in the chrome is, on the first line's baseline. Every row has the same padding, at least 30px
-   tall, and reaches the target minimum under a finger. A row takes this layout by naming its
-   main part, so a way back or a command in the reference keeps its own; one that offers
-   nothing, such as a Page Map status, lays out as a row with `.lf-row-plain`.
+   as every qualifier in the chrome is, on the first line's baseline. Every row has the
+   same padding, is at least 30px tall, and reaches the target minimum under a finger,
+   its words centered in the height those minimums add. A row takes this layout by naming
+   its main part, so a way back or a command in the reference keeps its own; one that
+   offers nothing, such as a Page Map status, lays out as a row with `.lf-row-plain`.
 
    The rows of a list (`.lf-rows`) share its columns through subgrid, wrappers included,
    so names start and are cut on one edge, and rows meet edge to edge. The gaps are the
@@ -2713,6 +2714,7 @@ img[data-lf-media-zoom] {
   display: grid;
   grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
   align-items: baseline;
+  align-content: center;
   box-sizing: border-box;
   width: 100%;
   min-height: max(30px, var(--lf-target-min));

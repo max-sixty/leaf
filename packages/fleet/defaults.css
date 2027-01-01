@@ -235,6 +235,12 @@ lf-fleet {
     margin-block-start: 10px;
   }
 
+  /* A folded band that ends the list takes up the list's foot padding, so it meets the
+   * rail's bottom edge once the list is scrolled to its end. */
+  .lf-fleet-band:last-child > .lf-rows-head:last-child {
+    margin-block-end: calc(-1 * var(--lf-sp-2));
+  }
+
   .lf-fleet-band > .lf-rows-head,
   .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
     padding-inline: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead))
@@ -1037,10 +1043,6 @@ lf-fleet {
     .lf-row-lead {
       inline-size: 6px;
     }
-  }
-
-  .lf-fleet-thread {
-    align-content: center;
   }
 
   .lf-fleet-thread > .lf-row-main {

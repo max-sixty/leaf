@@ -12,7 +12,8 @@
    then writes. Each fold answers from its arguments alone, so `tests/runtime/` runs them
    without a browser. */
 
-import { clamp, overlaps, overlapsAcross, shifted, union } from "../../lib/rect.js";
+import { clamp, overlapsAcross, shifted, union } from "../../lib/rect.js";
+import { overlaps } from "../../shared/rect.js";
 
 import type { Box } from "../../base/box.js";
 

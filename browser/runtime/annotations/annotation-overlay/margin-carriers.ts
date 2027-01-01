@@ -40,7 +40,7 @@ import {
   stuckOrFixed,
 } from "../../dom/css-anchors.js";
 import { clippedRect, shownBand, shownParts } from "../../dom/geometry.js";
-import { clippingAxes } from "../../lib/rect.js";
+import { clippingAxes } from "../../shared/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { layoutPx } from "../../lib/dom-diff.js";
 import { standStore } from "../../readings/target-paint-geometry.js";

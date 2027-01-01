@@ -2,14 +2,13 @@
  * (`runtime/lib/embed-stage.ts`) so switching pages or updating the sidebar never
  * reparents or reloads visited frames.
  *
- * Once a frame loads, its recorded URL drops `?t=` (matching Leaf's bootstrap cookie
- * handoff). Returning to a loaded frame with no deep-link leaves `iframe.src` untouched
- * so scroll position and in-frame state stay intact; passing `target` or `thread` writes
- * only the hash-updated URL for a same-document jump (including re-clicking the same
- * deep link, detected via `focusSeq`, while leaving unrelated page updates alone), and
- * going to a `target` asks the page to put the user on that question
- * (`base/embed-host.ts`, `land`); a changed origin (such as a server restart on a new
- * port) reloads with the fresh URL.
+ * Returning to a loaded frame with no deep-link leaves `iframe.src` untouched so scroll
+ * position and in-frame state stay intact; passing `target` or `thread` writes only the
+ * hash-updated URL (dropping `?t=` once loaded, matching Leaf's bootstrap cookie handoff)
+ * for a same-document jump (including re-clicking the same deep link, detected via
+ * `focusSeq`, while leaving unrelated page updates alone), and going to a `target` asks
+ * the page to put the user on that question (`base/embed-host.ts`, `land`); a changed
+ * origin (such as a server restart on a new port) reloads with the fresh URL.
  * A shown page that leaves the list, as when its server stops, comes with no title or
  * URL, and its frame stands as it is.
  *
@@ -23,7 +22,7 @@
  * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { Focus, onLocationChange, replaceEntry } from "/runtime/leaf.js";
-import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
+import { createEmbedStagePool } from "/runtime/lib/embed-stage.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId, SUMMARY } from "./model.js";
 
 export type FocusSurface = "hub" | "page";
@@ -81,9 +80,6 @@ export function makeStageMount<Msg>(callbacks: {
             container,
             frameClass: "lf-fleet-frame",
             signal,
-            onLoad: (entry) => {
-              entry.url = stripToken(entry.url);
-            },
             onReturn: () => send(callbacks.onReturn()),
             focusFrame: (iframe) => Focus.to(iframe, "move"),
           });

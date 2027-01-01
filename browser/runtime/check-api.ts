@@ -135,6 +135,7 @@ export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js"
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
 export { observeQueuedWork } from "./shared/queued-work.js";
+export { carriedBy, clippingAxes } from "./shared/rect.js";
 export {
   builtIn,
   closedOver,

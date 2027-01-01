@@ -14,7 +14,8 @@
    observers nothing, so its `toggle` is heard too. */
 import { frameFor, watchArrivals } from "../dom/arrivals.js";
 import { sizeObserver } from "../lib/frame-pass.js";
-import { inlineStyle, setAttrIfChanged, layoutPx } from "../lib/dom-diff.js";
+import { setAttrIfChanged, layoutPx } from "../lib/dom-diff.js";
+import { inlineStyle } from "../shared/dom-diff.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";

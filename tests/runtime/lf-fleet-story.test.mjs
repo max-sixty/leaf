@@ -589,12 +589,12 @@ test("after a page's last answer leaves Needs attention, StepPage steps from whe
 
     // Stepping forward (`j`) lands on Mount the poles; stepping back (`k`) lands on Cut the film.
     s.send({ _tag: "StepPage", delta: 1, enter: false })
-      .resolve(Focus, Component.noop)
+      .resolve(HtmlCommand.Focus, { found: true })
       .resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, poles);
 
     s.send({ _tag: "StepPage", delta: -1, enter: false })
-      .resolve(Focus, Component.noop)
+      .resolve(HtmlCommand.Focus, { found: true })
       .resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, cut);
   });
@@ -910,7 +910,7 @@ test("per-unit Park/Unpark handles concurrent parked entries, moves to pageAfter
     const sigFilm = record.command.args.detail.as;
     assert.ok(typeof sigFilm === "string" && sigFilm.length > 0);
     s.resolve(RecordAction, Component.noop)
-      .resolve(Focus, Component.noop)
+      .resolve(HtmlCommand.Focus, { found: true })
       .resolve(HtmlCommand.ScrollIntoView, { found: true });
     assert.equal(s.model.selectedKey, poles);
 
@@ -1701,6 +1701,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
     ],
     commands: [
       [Focus, { success: () => [Component.noop] }],
+      [HtmlCommand.Focus, { success: () => [{ found: true }] }],
       [HtmlCommand.ScrollIntoView, { success: () => [{ found: true }] }],
       [RecordAction, { success: () => ["admitted", "refused", "unrecorded"] }],
       [{ name: "Fleet.focusSearch" }, { success: () => [Component.noop] }],

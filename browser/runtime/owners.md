@@ -94,7 +94,7 @@ where a package answers with the browser's own call instead.
 | Whether a click came from the keyboard                                                                     | `base/pointer.js` `pressIsKeyboardActivation`                                             |
 | Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                                  |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                    |
-| Which arrow means back along a row, in the text direction of the node it lays out in                       | `lib/keys.js` `rowArrows`                                                                 |
+| Which arrow means back along a row, in the text direction of the node it lays out in                       | `shared/keys.js` `rowArrows`                                                              |
 | Vertical list walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) and widget walk rows                       | `lib/keys.js` `walkStepRows`, `rowWalkKeys`                                               |
 | Whether any of a node is in front of the user                                                              | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                       |
 | Whether a box, one with no height included, stands wholly above or below the window                        | `dom/geometry.js` `outOfWindow`                                                           |
@@ -125,8 +125,8 @@ where a package answers with the browser's own call instead.
 | Whether the user can scroll a box, and which overflow lets them                                            | `lib/scroll-range.js` `userScrolls`, `userScrollsDown`, `userScrollport`                  |
 | The innermost box scrolling a node vertically, past out-of-flow escapes                                    | `dom/geometry.js` `verticalScroller`                                                      |
 | The box an input scrolls, along the chain native scrolling follows                                         | `readings/scroll-containers.js` `inputScroller`, `scrollChainOf`                          |
-| Which axes a box clips                                                                                     | `lib/rect.js` `clippingAxes`                                                              |
-| How far a box translated along an axis, excluding in-place growth or shrink                                | `lib/rect.js` `carriedBy`                                                                 |
+| Which axes a box clips                                                                                     | `shared/rect.js` `clippingAxes`                                                           |
+| How far a box translated along an axis, excluding in-place growth or shrink                                | `shared/rect.js` `carriedBy`                                                              |
 | Whether a box is at its scroll end                                                                         | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                          |
 | The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `lib/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`              |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                                    | `dom/geometry.js` `scrolledBox`                                                           |

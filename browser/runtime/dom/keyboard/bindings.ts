@@ -23,7 +23,8 @@ import {
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../../base/state-atom.js";
-import { MAC, rowArrows } from "../../lib/keys.js";
+import { MAC } from "../../lib/keys.js";
+import { rowArrows } from "../../shared/keys.js";
 import { documentHoldsKeysAtom, focusDestination, focused } from "../focus.js";
 
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"

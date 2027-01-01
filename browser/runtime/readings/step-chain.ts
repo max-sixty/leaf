@@ -6,7 +6,7 @@ import { finishGlides } from "../dom/arrivals.js";
 import { landingBand, shownRect, type ClipCache } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterBrowserScroll, atScrollEnd, stepTo } from "../dom/scrolling.js";
-import { intersect } from "../lib/rect.js";
+import { intersect } from "../shared/rect.js";
 import { scrollChainOf } from "./scroll-containers.js";
 
 export const readingStep = (box: Element, clips: ClipCache) => {

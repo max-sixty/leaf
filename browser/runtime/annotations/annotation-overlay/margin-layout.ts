@@ -132,7 +132,8 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
+import { layoutPx } from "../../lib/dom-diff.js";
+import { inlineStyle } from "../../shared/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { registry } from "../../state/registry.js";

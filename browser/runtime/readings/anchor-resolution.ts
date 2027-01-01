@@ -21,7 +21,7 @@ import {
   targetElement,
   passageGeometry,
 } from "./resolved-target.js";
-import { overlaps } from "../lib/rect.js";
+import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";

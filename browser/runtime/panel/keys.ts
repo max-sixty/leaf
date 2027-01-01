@@ -35,7 +35,7 @@ import {
   versionsAtom,
   versionsOffered,
 } from "../features/version-picker.js";
-import { overlaps } from "../lib/rect.js";
+import { overlaps } from "../shared/rect.js";
 import { under } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";

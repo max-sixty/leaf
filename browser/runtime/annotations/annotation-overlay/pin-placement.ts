@@ -44,7 +44,8 @@ import {
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, placeRow, candidatesBy } from "./margin-placement.js";
-import { hasArea, overlaps, shifted, union } from "../../lib/rect.js";
+import { hasArea, shifted, union } from "../../lib/rect.js";
+import { overlaps } from "../../shared/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";

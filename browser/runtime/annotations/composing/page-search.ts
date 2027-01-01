@@ -66,8 +66,8 @@ import {
   type PageMode,
 } from "../../dom/page-modes.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { syncAttrMap } from "../../lib/dom-diff.js";
-import { holds } from "../../lib/rect.js";
+import { syncAttrMap } from "../../shared/dom-diff.js";
+import { holds } from "../../shared/rect.js";
 import {
   holdingElement,
   isNativeLayer,

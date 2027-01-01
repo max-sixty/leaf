@@ -7,16 +7,8 @@ import { excludedByInert, renderedParent, skipped } from "../shared/shadow-tree.
 import { uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../shared/shadow-tree.js";
-import {
-  BOX_EDGES,
-  clippingAxes,
-  contains,
-  hasArea,
-  holds,
-  intersect,
-  overlapsAcross,
-  union,
-} from "../lib/rect.js";
+import { hasArea, overlapsAcross, union } from "../lib/rect.js";
+import { BOX_EDGES, clippingAxes, contains, holds, intersect } from "../shared/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
 import { unpaintedHeaders } from "./root-headers.js";

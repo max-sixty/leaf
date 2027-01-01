@@ -1,9 +1,6 @@
-/* The keys a control answers, read from the control: whether a key is the input method's
-   instead, what activates a button, the press a control claims for itself, platform
-   modifier detection, passive modifier observation, the arrows that step back and ahead
-   along a row of controls in its text direction, and the arrow-walk rows for a vertical
-   list. */
-import { type Html, ListNavigation } from "/vendor/effect-ui.js";
+/* Public keyboard and pointer predicates and vertical-list walk helpers for controls
+   and widgets. Runtime-internal keyboard helpers live in `shared/keys.js`. */
+import type { Html } from "/vendor/effect-ui.js";
 import { capitalized } from "./text-format.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
@@ -33,24 +30,9 @@ export const plainPress = (event: MouseEvent) =>
   !event.metaKey &&
   !event.shiftKey;
 
-// Whether a key is pressed with no modifier, for itself rather than an input method.
-export const plainKey = ({ shift, ctrl, alt, meta, composing }: Html.KeyPayload) =>
-  !shift && !ctrl && !alt && !meta && !composing;
-
 // The same plain primary press on an Effect UI pointer/click handler payload.
 export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPayload) =>
   button === 0 && !alt && !ctrl && !meta && !shift;
-
-// The arrows that step back (`previous`) and ahead (`next`) along a row of controls
-// (`ListNavigation.arrowKeys`). Back is the side the row's words run from: left in
-// left-to-right text and right in right-to-left text, where the first item stands at the
-// right, as the ARIA tabs, toolbar and slider patterns ask. Read from the directionality
-// of the node the row lays out in (`:dir()`), which the `dir` attributes around it
-// decide, as the theme's direction rules read it; a `direction` set in CSS alone moves
-// neither. Reading the computed `direction` instead would recalculate style for whatever
-// other work has written to the document before it.
-export const rowArrows = (node: Element) =>
-  ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
 
 const WALK_STEPS = [
   ["ArrowUp", "previous"],
@@ -83,26 +65,3 @@ export const rowWalkKeys = <Msg>(
     travels: true as const,
     message: message(row.keys[0]!),
   }));
-
-// Observe whether a modifier state holds without claiming keys: reads keydown and keyup
-// passively in capture (before a focused field stops keys at its host) and clears when
-// the window loses focus or the tab hides, both of which steal keyup.
-export function watchModifier(
-  held: (event: KeyboardEvent) => boolean,
-  onChange: (on: boolean) => void,
-) {
-  const controller = new AbortController();
-  const { signal } = controller;
-  const read = (event: KeyboardEvent) => onChange(held(event));
-  addEventListener("keydown", read, { capture: true, signal });
-  addEventListener("keyup", read, { capture: true, signal });
-  addEventListener("blur", () => onChange(false), { signal });
-  document.addEventListener(
-    "visibilitychange",
-    () => {
-      if (document.hidden) onChange(false);
-    },
-    { signal },
-  );
-  return () => controller.abort();
-}

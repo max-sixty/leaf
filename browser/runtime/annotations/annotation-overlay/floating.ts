@@ -94,7 +94,7 @@ import { registered } from "../../lib/effect-helpers.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
 import { afterScript } from "../../base/rendering.js";
 import { sameFields } from "../../base/snapshot.js";
-import { contains } from "../../lib/rect.js";
+import { contains } from "../../shared/rect.js";
 import {
   marginLaidOut,
   pageExtent,

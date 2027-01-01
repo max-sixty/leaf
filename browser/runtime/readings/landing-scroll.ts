@@ -129,7 +129,7 @@ import { atLayoutPrecision } from "../lib/dom-diff.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { carriersOf, scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
-import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
+import { clippingAxes, nearestScrollBy } from "../shared/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
   nativeLayerHolding,

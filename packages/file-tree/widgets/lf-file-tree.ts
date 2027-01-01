@@ -78,7 +78,7 @@ import {
 } from "/runtime/leaf.js";
 import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
-import { setAttrIfChanged, syncAttrsIfChanged } from "/runtime/lib/dom-diff.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { signedCount } from "/runtime/lib/text-format.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
@@ -304,7 +304,8 @@ const DrawTrees = Mount.makeStream(
           setAttrIfChanged(named, "aria-label", next.label || "Files");
           // Firefox makes a box that scrolls a Tab stop, ahead of the row it holds.
           setAttrIfChanged(named, "tabindex", "-1");
-          syncAttrsIfChanged(named, last?.keys ?? {}, next.keys);
+          for (const name of Object.keys({ ...last?.keys, ...next.keys }))
+            setAttrIfChanged(named, name, next.keys[name]);
         };
         // Trees starts from the args the mount started with, and `changes` starts with
         // the latest args, which may be newer.

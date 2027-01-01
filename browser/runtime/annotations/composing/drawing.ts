@@ -23,7 +23,8 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents, type ClipCache } from "../../dom/geometry.js";
-import { clamp, overlaps } from "../../lib/rect.js";
+import { clamp } from "../../lib/rect.js";
+import { overlaps } from "../../shared/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import { excerptWords } from "../../lib/text-format.js";
 import {

@@ -15,7 +15,7 @@
 import type * as Checks from "/runtime/check-api.js";
 import { CARET_KEYS, PRESSES, WORKS } from "/runtime/dom/control-selectors.js";
 import { elementAxes, scrollAxes } from "/runtime/dom/element-axes.js";
-import { carriedBy, clippingAxes } from "/runtime/lib/rect.js";
+import { carriedBy, clippingAxes } from "/runtime/shared/rect.js";
 import { builtIn, renderedParent, skipped } from "/runtime/shared/shadow-tree.js";
 import { watchShifts } from "../shift_watch.js";
 import { watchSwaps } from "../swap_watch.js";

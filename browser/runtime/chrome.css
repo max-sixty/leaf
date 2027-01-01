@@ -1251,6 +1251,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
         flex: none;
         overflow: visible;
       }
+      /* Last, as it goes where there is little to show. */
+      > .lf-time-frame {
+        order: 1;
+      }
     }
   }
   .lf-time-caption {

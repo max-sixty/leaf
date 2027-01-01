@@ -47,6 +47,15 @@ import {
   makeWebsiteWebHandler,
   writeTestManifest,
 } from "./test-fixtures";
+import { Publications } from "./storage";
+
+/** The page store of a container behind leaf.page's edge, for a test of what its
+ * documents name rather than of what it saves. */
+const savesNothing = Publications.of({
+  open: () => Effect.succeed(false),
+  settle: () => Effect.void,
+  holdDrafts: (_pageDir, drafts) => Effect.succeed(drafts),
+});
 
 const makeStubHarness = (options?: {
   readonly attached?: Array<string>;
@@ -203,7 +212,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
   );
 
   it.effect(
-    "serves product and example routes, stamps delivery & body digests, and handles release assets",
+    "serves product and example routes, stamps delivery & body digests, and names the files the edge holds",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -263,7 +272,6 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         const revEvents = revisionEvents(yield* readEvents(exampleDir));
         const rev2Name = revEvents.get(2)!.activation!;
         const rev3Name = revEvents.get(3)!.activation!;
-        const rev4Name = revEvents.get(4)!.activation!;
 
         const manifest = yield* writeTestManifest(site, {
           "/": { directory: "_leaf/pages/index", kind: "product" },
@@ -279,6 +287,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         const attached: Array<string> = [];
         const ask = yield* makeWebsiteWebHandler({ siteRoot: site }).pipe(
           Effect.provideService(WebsiteCodexHarness, makeStubHarness({ attached })),
+          Effect.provideService(Publications, savesNothing),
         );
 
         // H3 + H2: prewarm populates ServingRuntime's shared execCache BEFORE first GET.
@@ -360,6 +369,13 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         // The release root holds the site build's bundle, not this container's chunks.
         expect(rev1Html).not.toContain('rel="modulepreload"');
 
+        // With no edge in front, as in `site previews`, a document names this server's files.
+        const alone = yield* makeWebsiteWebHandler({ siteRoot: site });
+        const aloneHtml = yield* alone(
+          `/examples/decision/revisions/${rev1Name}.html`,
+        ).pipe(Effect.flatMap((r) => Effect.promise(() => r.text())));
+        expect(aloneHtml).toContain(`data-lf-entry="/examples/decision/revisions/`);
+
         const rev2Res = yield* ask(`/examples/decision/revisions/${rev2Name}.html`);
         const rev2Html = yield* Effect.promise(() => rev2Res.text());
         expect(rev2Html).toContain(`data-lf-entry="${releasePrefix}/leaf.js"`);
@@ -377,44 +393,6 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         expect(rev4Html).toContain(
           '<link rel="modulepreload" href="/examples/decision/revisions/',
         );
-
-        // Release-addressed assets serve immutable + CORS + SHA-256 + Leaf-Session/Release.
-        for (const logical of ["/leaf.js", "/runtime/leaf.js"]) {
-          const assetRes = yield* ask(`${releasePrefix}${logical}`);
-          expect(assetRes.status).toBe(200);
-          expect(assetRes.headers.get("Leaf-Session")).toBe("active");
-          expect(assetRes.headers.get("Leaf-Release")).toBe("0".repeat(64));
-          expect(assetRes.headers.get("Cache-Control")).toBe(
-            "public, max-age=31536000, immutable",
-          );
-          expect(assetRes.headers.get("Access-Control-Allow-Origin")).toBe("*");
-          const body = new Uint8Array(
-            yield* Effect.promise(() => assetRes.arrayBuffer()),
-          );
-          expect(assetRes.headers.get("Leaf-Body-SHA256")).toBe(sha256Hex(body));
-          expect(body).toEqual(
-            new Uint8Array(execAfterPrewarm.resources.get(logical)!.data),
-          );
-        }
-
-        // A sample's page may read them from its opaque origin.
-        const preflight = yield* ask(`${releasePrefix}/leaf.js`, {
-          method: "OPTIONS",
-        });
-        expect(preflight.ok).toBe(true);
-        expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("*");
-        expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("*");
-
-        // Unpublished release-addressed paths return 404.
-        for (const badPath of [
-          `${releasePrefix}/api/state`,
-          `${manifest.pages["/examples/decision"]!.assets}/revisions/r9-0000000000000000/leaf.js`,
-          `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev2Name}/leaf.js`,
-          `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev4Name}/leaf.js`,
-        ]) {
-          const bad = yield* ask(badPath);
-          expect(bad.status).toBe(404);
-        }
 
         // Comment from earlier release lands once (idempotent) and stamps container release.
         const comment = {

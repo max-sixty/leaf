@@ -153,7 +153,10 @@ export const siteMetadata = (
 export const hostedPageRequest = (
   manifest: SiteManifest,
   publicRoot: string,
-  request: Pick<
+  {
+    atEdge,
+    ...request
+  }: Pick<
     PageRequestContext,
     | "source"
     | "liveSamples"
@@ -163,7 +166,11 @@ export const hostedPageRequest = (
     | "dispatch"
     | "noteEventFindings"
     | "onFault"
-  >,
+  > & {
+    /** Whether leaf.page's edge answers the browser, and so holds the release's files,
+     * as it does wherever the page store that saves a visitor's pages exists. */
+    readonly atEdge: boolean;
+  },
 ): PageRequestContext => {
   const page = manifest.pages[publicRoot]!;
   const pageRoot = publicRoot === "/" ? "" : publicRoot;
@@ -179,7 +186,9 @@ export const hostedPageRequest = (
     serverId: serverIdOf(manifest),
     token: "",
     extraHead: siteMetadata(pageRoot, page),
-    assetRoot: (revision) => publishedRevisionRoot(request.source, page, revision),
+    ...(atEdge && {
+      assetRoot: (revision) => publishedRevisionRoot(request.source, page, revision),
+    }),
   };
 };
 

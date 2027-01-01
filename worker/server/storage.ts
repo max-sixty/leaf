@@ -579,6 +579,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       });
 
       const ctx = hostedPageRequest(manifest, root, {
+        atEdge: true,
         source: snapshotSource,
         liveSamples: emptySamples,
         requestUrl: fullUrl,

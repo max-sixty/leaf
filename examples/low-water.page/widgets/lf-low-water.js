@@ -821,15 +821,8 @@ function coast(h, scene) {
         const low = sameDay(scene, place.id);
         const next = goodFrom(scene, place.id, low);
         const on = place.id === scene.settled.place.id;
-        return h.button
-          .key(place.id)
+        return itemMarks(h.button, `place/${place.id}`, null, { label: place.name })
           .class(on ? "spot on" : "spot")
-          .attrs(
-            itemMarks(`place/${place.id}`, null, {
-              identity: `place/${place.id}`,
-              label: place.name,
-            }),
-          )
           .attr("type", "button")
           .attr("aria-pressed", String(on))
           .style({
@@ -912,14 +905,10 @@ function strip(h, model, scene) {
                   ? (view.arrive + view.off) / 2
                   : view.low.ms;
             const { weekday } = local(view.turn);
-            return h.button
-              .key(id)
+            return itemMarks(h.button, id, null, { label: viewLabel(scene, view) })
               .ref(Flag.at(id))
               .class(
                 `flag ${kind}${on ? " on" : ""}${view.weather.spoils ? " rough" : ""}${talked.includes(id) ? " talked" : ""}`,
-              )
-              .attrs(
-                itemMarks(id, null, { identity: id, label: viewLabel(scene, view) }),
               )
               .attr("type", "button")
               .attr("tabindex", on ? "0" : "-1")
@@ -951,15 +940,10 @@ function strip(h, model, scene) {
               );
           }),
           away.map(({ id, day, from, to, place }) =>
-            h.button
-              .key(id)
+            itemMarks(h.button, id, null, {
+              label: `${dateOf(from)}, held at ${place.name}`,
+            })
               .class(day === chosen.low.day ? "flag held away below" : "flag held away")
-              .attrs(
-                itemMarks(id, null, {
-                  identity: id,
-                  label: `${dateOf(from)}, held at ${place.name}`,
-                }),
-              )
               .attr("type", "button")
               .attr("tabindex", "-1")
               .attr("data-ms", String(Math.round((from + to) / 2)))
@@ -1017,16 +1001,11 @@ function strip(h, model, scene) {
               const key = `${settled.place.id}/${ledge.id}`;
               const on = settled.counts?.id === ledge.id;
               const reading = activeLedge?.id === ledge.id && !on;
-              return h.button
-                .key(ledge.id)
+              return itemMarks(h.button, key, null, {
+                label: `${ledge.name} at ${settled.place.name}, ${feet(ledge.ft)}`,
+              })
                 .class(
                   `ledge${on ? " on" : ""}${reading ? " reading" : ""}${ledge.id === "path" ? " path" : ""}${ledge.unsure ? " unsure" : ""}${talked.includes(key) ? " talked" : ""}`,
-                )
-                .attrs(
-                  itemMarks(key, null, {
-                    identity: key,
-                    label: `${ledge.name} at ${settled.place.name}, ${feet(ledge.ft)}`,
-                  }),
                 )
                 .attr("type", "button")
                 .attr("aria-pressed", String(on))
@@ -1955,15 +1934,8 @@ function families(h, scene) {
       h.ul.children(
         people.map(({ id, who, party, answer: a, says, limit, answered, remind }) => {
           const famThread = threadOn(threads, `family/${id}`);
-          return h.li
-            .key(id)
+          return itemMarks(h.li, `family/${id}`, null, { label: who })
             .class(a || "quiet")
-            .attrs(
-              itemMarks(`family/${id}`, null, {
-                identity: `family/${id}`,
-                label: who,
-              }),
-            )
             .children(
               h.p
                 .class("who")

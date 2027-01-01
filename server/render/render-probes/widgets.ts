@@ -1,5 +1,6 @@
 import {
   ADDRESSABLE,
+  declaredElements,
   DIRECT_PRESSES,
   inChrome,
   drawnItems,
@@ -98,18 +99,13 @@ export function invalidPaints() {
 
 // state/visual-parts.js reads each declaration, so a part the gate accepts is one the page
 // can anchor and travel to.
-export const invalidVisualProviders = (
-  declarations: Readonly<Record<string, WidgetDeclaration>>,
-) =>
-  Object.entries(declarations)
-    .filter(([, entry]) => entry.visual)
-    .flatMap(([tag]) =>
-      [...document.querySelectorAll(tag)].map((el) => ({
-        code: "visual-parts",
-        at: locate(el),
-        problems: visualPartProblems(el),
-      })),
-    )
+export const invalidVisualProviders = () =>
+  declaredElements(document, (entry) => entry.visual)
+    .map((el) => ({
+      code: "visual-parts",
+      at: locate(el),
+      problems: visualPartProblems(el),
+    }))
     .filter((instance) => instance.problems.length);
 
 // What each widget draws now, by its id (`records/render-reading.ts`): `parts`, the parts

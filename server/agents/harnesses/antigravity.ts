@@ -682,7 +682,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           return false;
         }
         const [exe, subcommand] = command;
-        const ok = yield* spawnObserved(
+        yield* spawnObserved(
           exe,
           [
             subcommand,
@@ -700,13 +700,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             onFailure: options.onFailure,
           },
         );
-        if (!ok) {
-          options.onUnavailable?.(
-            "spawn_failed",
-            `failed to spawn ${exe} ${subcommand} send-message`,
-          );
-        }
-        return ok;
+        return true;
       });
 
     const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> => {

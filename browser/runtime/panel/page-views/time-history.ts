@@ -10,7 +10,7 @@
  * user waited. */
 import type { ServedTraceResponse } from "../../../types/contract.js";
 import { elapsed } from "../../lib/time-axis.js";
-import { type PageLog, readPageLog } from "./page-log.js";
+import type { PageLog } from "./page-log.js";
 import {
   type Halt,
   PAUSE,
@@ -68,14 +68,12 @@ const scaleFor = (length: number) =>
   (SCALES.find((minutes) => minutes * MINUTE >= length) ?? SCALES.at(-1)!) * MINUTE;
 const ENDS = { done: "Done", failed: "Failed", dropped: "Dropped" };
 
-function readStrands(log: PageLog) {
-  const { steps, wordsOf } = readPageLog(log);
+function readStrands({ steps, wordsOf, asks }: PageLog) {
   const strands: Strand[] = [];
   // The strand of each event and task, and the latest in each thread.
   const strandOf = new Map<string, Strand>();
   const latestIn = new Map<string, Strand>();
   // What waited together, by each of its acts, and by the event that ended the wait.
-  const { asks } = log.turns;
   const askOf = new Map(asks.flatMap((ask) => ask.events.map((id) => [id, ask])));
   const endedBy = Map.groupBy(asks, ({ settled, stopped }) => settled ?? stopped);
   for (const step of steps) {

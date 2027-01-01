@@ -26,7 +26,7 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { loadSelectableWidgetPackages, readPageCandidate } from "../source/layer";
+import { optionalPackages, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -870,23 +870,24 @@ const addUnknownWidgetHints = Effect.fnUntraced(function* (
   FileSystem.FileSystem | Path.Path
 > {
   if (!findings.some((f) => f.code === "unknown-widget")) return findings;
-  const providers = yield* loadSelectableWidgetPackages();
-  if (providers.size === 0) return findings;
+  const optional = yield* optionalPackages();
   return findings.map((f) => {
     if (f.code !== "unknown-widget" || f.at === undefined) return f;
     const tag = f.at.slice(1, -1).split(" ", 1)[0]!;
-    const packages = providers.get(tag);
+    const packages = optional
+      .filter(({ entries }) => entries.includes(tag))
+      .map(({ name }) => name);
     const line =
       f.values !== undefined && "line" in f.values
         ? (f.values as { readonly line?: unknown }).line
         : undefined;
-    if (packages === undefined || packages.length === 0 || typeof line !== "number") {
+    if (packages.length === 0 || typeof line !== "number") {
       return f;
     }
     return makeCheckFinding(
       "unknown-widget",
       f.at,
-      { line, packages: [...packages] },
+      { line, packages },
       f.samples !== undefined ? { samples: f.samples } : undefined,
     );
   });

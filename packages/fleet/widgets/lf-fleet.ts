@@ -63,8 +63,8 @@
  * in a session's `···`, saying how many pages it takes where the session holds several,
  * and the × on a finished session's row record the `end` action naming one of the
  * session's pages, which gives Fleet's agent a task (`instructions/author.md`): it ends
- * that session in its harness, or asks the user first where ending it would lose work. Close page, in the `···` of each page beneath its
- * session's row, records the `close` action naming that page: Fleet's agent asks the
+ * that session in its harness, or asks the user first where ending it would lose work.
+ * Close page, in the `···` of each page beneath its session's row, records the `close` action naming that page: Fleet's agent asks the
  * session holding it to close it. No confirmation precedes either press, since the
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
  * harness keeps an ended session's conversation.
@@ -379,8 +379,8 @@ const FleetModel = Schema.Struct({
   // Whether the reader has left the window or hidden the tab.
   away: Schema.Boolean,
   // The entries, the agent's order and goals, what waited on the user in each row, and the
-  // requests and which needed them, as they stood when the reader last entered the sidebar or the
-  // summary (`inEntries`), with the questions the summary has shown since, or null before
+  // requests and which needed them, as they stood when the reader last entered the sidebar
+  // or the summary (`inEntries`), with the questions the summary has shown since, or null before
   // the listing came.
   held: Schema.NullOr(
     Schema.Struct({
@@ -1015,8 +1015,8 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
   ];
 }
 
-/** What a row says of a request: Leaf's `words` until it is answered, and then the
- *  answer's. */
+/** What a row says of a request: Leaf's `words` until the agent answers, and then the
+ *  agent's. */
 const requestLine = ({ line, failed }: FleetRequest, words: string): RowSubtitle => ({
   text: line ?? words,
   voice: line === null ? "leaf" : "agent",
@@ -2026,8 +2026,8 @@ export const Fleet = Html.component({
       const { fields, record, focus } = parking($, entry);
       return $.evolve(fields).run(record, ...focus);
     },
-    // End session names one of the session's pages, by which `scripts/end.ts` finds the
-    // session.
+    // End session names one of the session's pages, by which Fleet's agent finds the
+    // session (`scripts/end.ts`).
     EndSession: ($, { key }) => {
       const entry = railOf($).entries.find((each) => each.key === key);
       if (!entry) return $.model;

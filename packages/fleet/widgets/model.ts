@@ -33,8 +33,9 @@
  * title (`isHeld`), and one held in a folded band draws its row under that band's
  * heading (`drawn`), since the fold would hide a session that has come to need the
  * user. A session that leaves the listing keeps its row too, reading "Gone" (`withGone`),
- * so the × of the next one stays under the pointer as those already ended go. A new entry is the exception: it places at once, at the end of its group until
- * the agent ranks it, since holding it would hide it. A filter shows the entries it
+ * so the × of the next one stays under the pointer as those already ended go. A new entry
+ * is the exception: it places at once, at the end of its group until the agent ranks it,
+ * since holding it would hide it. A filter shows the entries it
  * matches in that same order.
  *
  * New leads the list, whatever it is grouped by: the sessions the user started from New
@@ -49,12 +50,12 @@
  * folded bands stay as they are, below every goal.
  *
  * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
- * in its order, each with its reason, which says what came of the session, and an × that
- * asks Fleet's agent to end it (`finishedAs`), as End session does (their pick, 1 Jan 2027,
- * over ending it on the press: the agent checks first, by the same path). The mark is the agent's, since a session with nothing in hand
- * may still have a pull request in review, and it lapses once the session takes another
- * turn (`stillFinished`). The user presses × themselves (their pick, 30 Dec 2026, over
- * closing each session as it finishes).
+ * in its order, each with its reason, which says what came of the session, and an ×
+ * (`finishedAs`). The mark is the agent's, since a session with nothing in hand may still
+ * have a pull request in review, and it lapses once the session takes another turn
+ * (`stillFinished`). The × asks Fleet's agent to end the session, as End session does (the
+ * maintainer's pick, 1 Jan 2027, over ending it on the press). The agent never ends one
+ * unasked (the maintainer's pick, 30 Dec 2026).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line

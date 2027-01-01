@@ -3732,7 +3732,8 @@ test("a draft draws what its message shows for the source", async ({ page, serve
     );
   const message = view.locator(".lf-msg-text").first();
   const sent = await readWordsAndRules(message, words, false);
-  expect(sent["foxtrot"]!.x).toBeGreaterThan(sent["alpha"]!.x);
+  // The spaces a line starts with are dropped.
+  expectNear(sent["foxtrot"]!.x, sent["alpha"]!.x, 0.5);
   const sentWords = await readShownWords(message, false);
   const box = page.locator('.lf-fp-field leaf-text[name="reply"]');
   await writeField(box, SPELLED);

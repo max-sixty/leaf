@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare five cycling routes through Bramblewick and set your preferences for future trips.">
+  <title>Switchback | Ride home</title>
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/commute.js"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="4"/><circle cx="18.5" cy="16.5" r="4"/><path d="m5.5 16.5 4-8 3.5 8H5.5m7.5 0 3-6m2.5 6-3.6-11H18M7 8.5h5"/></symbol>
+    <symbol id="i-hill" viewBox="0 0 24 24"><path d="m2 20 9-15 9 15H2m13-8 2-3 5 8M8 10l3 2 2-2"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="m4 11 2-5h12l2 5M4 18v2m16-2v2M3 12l1-1h16l1 1v6H3zM6 14.5h2m8 0h2"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><path d="M12 6.5v.1m0 5.4v.1m0 5.4v.1" stroke-width="2.7"/></symbol>
+    <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M6 21h6M9 21V7a4 4 0 0 1 8 0m-3 2h6l-1.5-2h-3zM15 12l-1 2m3-2v3m2-3 1 2"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 10 18-7-7 18-3.5-7.5L3 10Zm7.5 3.5L21 3"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6zm6-3v15m6-12v15"/></symbol>
+  </svg>
+
+  <header class="masthead" id="masthead">
+    <div class="shell masthead-inner">
+      <div class="wordmark"><span class="brand-icon"><svg class="icon"><use href="#i-bike"/></svg></span> Switchback</div>
+      <div class="city"><span></span>Bramblewick <i></i> Fictional city</div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" id="trip">
+      <div>
+        <h1>The ride <em>home.</em></h1>
+        <p>Five routes home from work. Set your priorities to find the ride that suits you.</p>
+      </div>
+      <div class="trip-card" aria-label="A roughly 9 kilometre commute from Foundry Works to Juniper Court">
+        <div class="trip-top"><svg id="trip-bike" class="icon" aria-hidden="true"><use href="#i-bike"/></svg> <span>Evening commute</span><strong>≈ 9 km</strong></div>
+        <div class="trip-bottom">Foundry Works <svg id="trip-arrow" class="icon" aria-hidden="true"><use href="#i-arrow"/></svg> Juniper Court</div>
+      </div>
+    </section>
+
+    <lf-playground id="commute" label="Which route preferences should I use for your future bike trips?">
+      <div class="workspace">
+        <section id="route-map" class="panel map-panel" aria-labelledby="map-heading">
+          <div class="map-head">
+            <h2 id="map-heading"><svg class="icon"><use href="#i-map"/></svg> Route map</h2>
+            <button class="map-toggle" id="all-routes" type="button" aria-pressed="true"><span class="toggle-light"></span>All routes</button>
+          </div>
+          <figure class="city-figure" id="bramblewick-map">
+            <svg class="city-map lf-drawing" viewBox="0 0 780 440" preserveAspectRatio="none" role="img" aria-labelledby="city-map-title city-map-desc">
+              <title id="city-map-title">Street map of Bramblewick</title>
+              <desc id="city-map-desc">Five routes connect Foundry Works in the southwest to Juniper Court in the northeast across the River Wren. The selected route is emphasized.</desc>
+              <g id="city-art"></g>
+            </svg>
+          </figure>
+          <div class="map-caption" id="map-caption" aria-live="polite"></div>
+        </section>
+
+        <form class="panel priorities" id="weights">
+          <div class="weights-head">
+            <h2>Ride priorities</h2>
+            <button type="reset" class="reset">Reset</button>
+          </div>
+          <p class="weights-intro">Higher weights matter more in the ranking.</p>
+          <div class="sliders">
+            <div class="slider-row" id="hills-priority">
+              <span class="factor-icon"><svg class="icon"><use href="#i-hill"/></svg></span>
+              <label for="hills">Hills <small>Less climbing</small></label>
+              <output for="hills" data-weight="hills">3</output>
+              <input aria-describedby="weight-scale" type="range" id="hills" name="hills" min="0" max="5" value="3">
+            </div>
+            <div class="slider-row" id="traffic-priority">
+              <span class="factor-icon"><svg class="icon"><use href="#i-car"/></svg></span>
+              <label for="traffic">Traffic <small>Less time on busy roads</small></label>
+              <output for="traffic" data-weight="traffic">4</output>
+              <input aria-describedby="weight-scale" type="range" id="traffic" name="traffic" min="0" max="5" value="4">
+            </div>
+            <div class="slider-row" id="signals-priority">
+              <span class="factor-icon"><svg class="icon"><use href="#i-signal"/></svg></span>
+              <label for="signals">Traffic lights <small>Fewer signalized junctions</small></label>
+              <output for="signals" data-weight="signals">2</output>
+              <input aria-describedby="weight-scale" type="range" id="signals" name="signals" min="0" max="5" value="2">
+            </div>
+            <div class="slider-row" id="lighting-priority">
+              <span class="factor-icon"><svg class="icon"><use href="#i-lamp"/></svg></span>
+              <label for="lighting">Street lighting <small>More of the route lit</small></label>
+              <output for="lighting" data-weight="lighting">3</output>
+              <input aria-describedby="weight-scale" type="range" id="lighting" name="lighting" min="0" max="5" value="3">
+            </div>
+          </div>
+          <p class="weight-scale" id="weight-scale"><span><b>0</b> Ignore</span><span><b>5</b> High priority</span></p>
+          <button class="send" id="send-weights" type="submit">Send my weights <svg class="icon"><use href="#i-send"/></svg></button>
+          <p class="send-note" id="send-status" role="status"></p>
+        </form>
+      </div>
+      <section id="route-comparison" class="comparison" aria-labelledby="comparison-heading">
+        <div class="comparison-head">
+          <div><h2 id="comparison-heading">Compare routes</h2><p>Select a route to trace it on the map.</p></div>
+          <button class="best-button" id="follow-best" type="button" hidden>Show best match <svg class="icon"><use href="#i-arrow"/></svg></button>
+        </div>
+        <div class="comparison-grid">
+          <div class="panel route-table" id="ranked-routes">
+            <div class="table-head" aria-hidden="true"><span>Route</span><span>Climb</span><span>Busy roads</span><span>Signals</span><span>Lit</span></div>
+            <div id="route-list"></div>
+          </div>
+          <article class="panel route-detail" id="route-detail" aria-label="Selected route details"></article>
+        </div>
+        <details id="ranking-method" class="method">
+          <summary>How routes are ranked</summary>
+          <p>Each route gets a penalty for climbing, distance on busy roads, traffic signals and unlit distance as a share of the route. The planner divides those measures by 100 m, 3 km, 12 signals and 60 percentage points respectively, multiplies each by your weight and adds the results. The lowest total ranks first. Shorter routes break ties, including when you set every weight to zero.</p>
+          <p>Streets, ride times, distances and conditions are illustrative estimates for this fictional city.</p>
+        </details>
+      </section>
+    </lf-playground>
+  </main>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try pocket money rules for two kids, compare weekly payouts, and send your picks for a fridge note.">
+  <title>Pocket Money Planner</title>
+  <link rel="stylesheet" href="/page/styles.css">
+  <script src="/page/planner.js" defer></script>
+</head>
+<body>
+<main class="planner">
+  <header class="topbar">
+    <a class="brand" href="#home"><span class="brand-icon" aria-hidden="true"></span> Family money</a>
+    <a class="jump" href="#week-preview">Jump to preview <span aria-hidden="true">↘</span></a>
+  </header>
+
+  <section class="hero" id="home">
+    <div>
+      <p class="kicker"><span></span> Family planner</p>
+      <h1>Pocket money<span>.</span></h1>
+      <p class="intro">Try out the rules and see what each child would get in a normal week and a bad one.</p>
+    </div>
+    <div class="hero-note"><span aria-hidden="true">✎</span> Starter amounts are examples</div>
+  </section>
+
+  <lf-playground id="pocket-plan" label="Which rules should go on the fridge?">
+    <form id="pocket-rules" class="rules-form">
+      <section class="rules panel" id="rule-editor" aria-labelledby="rules-heading">
+        <header class="panel-heading">
+          <h2 id="rules-heading">Pocket money rules</h2>
+          <p>Set a weekly amount for each child, then choose the extras.</p>
+        </header>
+        <fieldset class="base" id="weekly-base">
+          <legend>Weekly base</legend>
+          <div class="base-grid">
+            <label for="base-seven">Age 7 <span class="money-field"><span aria-hidden="true">$</span><input id="base-seven" name="base-seven" type="number" inputmode="decimal" min="0" max="999" step=".01" value="4" required></span></label>
+            <label for="base-ten">Age 10 <span class="money-field"><span aria-hidden="true">$</span><input id="base-ten" name="base-ten" type="number" inputmode="decimal" min="0" max="999" step=".01" value="6" required></span></label>
+          </div>
+        </fieldset>
+
+        <div class="rule" id="chores-rule">
+          <span class="tile tile-green" aria-hidden="true">✓</span>
+          <div class="rule-description"><label for="chores-on" class="rule-name">Pay for chores</label><p id="chores-info">Add a little for each completed chore.</p></div>
+          <input class="switch" role="switch" id="chores-on" name="chores-on" type="checkbox" aria-label="Pay for chores" aria-describedby="chores-info" checked>
+          <label class="rule-amount" for="chore-pay"><span class="money-field"><span aria-hidden="true">$</span><input id="chore-pay" name="chore-pay" type="number" inputmode="decimal" min="0" max="999" step=".01" value="1" required aria-label="Pay per chore"></span><span>per chore</span></label>
+        </div>
+        <div class="rule" id="savings-rule">
+          <span class="tile tile-blue" aria-hidden="true">↗</span>
+          <div class="rule-description"><label for="match-on" class="rule-name">Savings match</label><p id="match-info">Add a bonus to the money they save.</p></div>
+          <input class="switch" role="switch" id="match-on" name="match-on" type="checkbox" aria-label="Savings match" aria-describedby="match-info" checked>
+          <label class="rule-amount" for="match-rate"><span class="money-field percent"><input id="match-rate" name="match-rate" type="number" inputmode="numeric" min="0" max="1000" step="1" value="50" required aria-label="Savings match percent"><span aria-hidden="true">%</span></span><span>of money saved</span></label>
+        </div>
+        <div class="rule" id="breakage-rule">
+          <span class="tile tile-rust" aria-hidden="true">−</span>
+          <div class="rule-description"><label for="breakage-on" class="rule-name">Dock for broken things</label><p id="breakage-info">Deduct a set amount for each breakage.</p></div>
+          <input class="switch" role="switch" id="breakage-on" name="breakage-on" type="checkbox" aria-label="Dock for broken things" aria-describedby="breakage-info" checked>
+          <label class="rule-amount" for="breakage-fee"><span class="money-field"><span aria-hidden="true">$</span><input id="breakage-fee" name="breakage-fee" type="number" inputmode="decimal" min="0" max="999" step=".01" value="2" required aria-label="Deduction per breakage"></span><span>per breakage</span></label>
+        </div>
+      </section>
+
+    </form>
+
+    <section class="preview panel" id="week-preview" aria-labelledby="preview-heading">
+      <header class="panel-heading preview-heading">
+        <div><h2 id="preview-heading">Week preview</h2><p>How much each child gets in total.</p></div>
+        <span class="live"><span></span> Live preview</span>
+      </header>
+      <div class="preview-body">
+        <table class="payouts" id="weekly-payouts">
+          <thead><tr><th scope="col"><span class="sr-only">Child</span></th><th scope="col"><span class="week-icon normal-icon" aria-hidden="true">☀</span> Normal week</th><th scope="col"><span class="week-icon bad-icon" aria-hidden="true">☁</span> Bad week</th></tr></thead>
+          <tbody id="payout-rows"></tbody>
+        </table>
+        <details class="disclosure" id="math">
+          <summary>See the breakdown</summary>
+          <div id="payout-breakdown"></div>
+          <p class="fineprint">Deductions can take pay down to $0. The match goes into savings and applies only to money set aside from that week’s pay.</p>
+        </details>
+        <details class="disclosure scenarios" id="examples">
+          <summary>Edit example weeks</summary>
+          <p class="fineprint">Set the chores, savings and breakages to try for each child.</p>
+          <form id="scenario-form">
+            <div id="scenario-fields">
+            <fieldset class="scenario-set" id="normal-7-scenario">
+              <legend>Normal · Age 7</legend>
+              <label for="normal-7-chores">Chores<input class="scenario-input" id="normal-7-chores" name="normal-7-chores" type="number" min="0" max="99" step="1" inputmode="numeric" value="2" required></label>
+              <label for="normal-7-saved">Saved ($)<input class="scenario-input" id="normal-7-saved" name="normal-7-saved" type="number" min="0" max="999" step=".01" inputmode="decimal" value="1" required></label>
+              <label for="normal-7-breaks">Breakages<input class="scenario-input" id="normal-7-breaks" name="normal-7-breaks" type="number" min="0" max="99" step="1" inputmode="numeric" value="0" required></label>
+            </fieldset>
+            <fieldset class="scenario-set" id="normal-10-scenario">
+              <legend>Normal · Age 10</legend>
+              <label for="normal-10-chores">Chores<input class="scenario-input" id="normal-10-chores" name="normal-10-chores" type="number" min="0" max="99" step="1" inputmode="numeric" value="3" required></label>
+              <label for="normal-10-saved">Saved ($)<input class="scenario-input" id="normal-10-saved" name="normal-10-saved" type="number" min="0" max="999" step=".01" inputmode="decimal" value="2" required></label>
+              <label for="normal-10-breaks">Breakages<input class="scenario-input" id="normal-10-breaks" name="normal-10-breaks" type="number" min="0" max="99" step="1" inputmode="numeric" value="0" required></label>
+            </fieldset>
+            <fieldset class="scenario-set" id="bad-7-scenario">
+              <legend>Bad · Age 7</legend>
+              <label for="bad-7-chores">Chores<input class="scenario-input" id="bad-7-chores" name="bad-7-chores" type="number" min="0" max="99" step="1" inputmode="numeric" value="1" required></label>
+              <label for="bad-7-saved">Saved ($)<input class="scenario-input" id="bad-7-saved" name="bad-7-saved" type="number" min="0" max="999" step=".01" inputmode="decimal" value="0" required></label>
+              <label for="bad-7-breaks">Breakages<input class="scenario-input" id="bad-7-breaks" name="bad-7-breaks" type="number" min="0" max="99" step="1" inputmode="numeric" value="1" required></label>
+            </fieldset>
+            <fieldset class="scenario-set" id="bad-10-scenario">
+              <legend>Bad · Age 10</legend>
+              <label for="bad-10-chores">Chores<input class="scenario-input" id="bad-10-chores" name="bad-10-chores" type="number" min="0" max="99" step="1" inputmode="numeric" value="1" required></label>
+              <label for="bad-10-saved">Saved ($)<input class="scenario-input" id="bad-10-saved" name="bad-10-saved" type="number" min="0" max="999" step=".01" inputmode="decimal" value="0.5" required></label>
+              <label for="bad-10-breaks">Breakages<input class="scenario-input" id="bad-10-breaks" name="bad-10-breaks" type="number" min="0" max="99" step="1" inputmode="numeric" value="1" required></label>
+            </fieldset>
+            </div>
+          </form>
+        </details>
+      </div>
+    </section>
+      <section id="fridge" class="fridge" aria-labelledby="fridge-heading">
+        <div><h2 id="fridge-heading">Ready for the fridge?</h2><p id="fridge-copy" aria-live="polite">Send your settings and I’ll write a kid-friendly fridge note.</p></div>
+        <div class="send-wrap"><button id="send-rules" class="send" type="submit" form="pocket-rules">Send rules <span aria-hidden="true">→</span></button></div>
+      </section>
+  </lf-playground>
+
+  <footer class="page-foot"><a href="#home">Family money</a><span>Weekly estimates in dollars</span></footer>
+</main>
+</body>
+</html>

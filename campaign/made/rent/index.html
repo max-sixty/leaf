@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare buying a two-bed flat to let with keeping the same cash in the bank over ten years.">
+  <title>Let it or bank it?</title>
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/calculator.js"></script>
+</head>
+<body>
+  <main class="sheet">
+    <header class="masthead">
+      <span class="mast-label"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span> Buy-to-let calculator</span>
+      <span class="mast-meta">10-year projection <span aria-hidden="true">/</span> GBP</span>
+    </header>
+    <header class="intro" id="introduction">
+      <h1>Let it or bank it?</h1>
+      <p>Compare buying a two-bed flat to let with leaving the same starting cash in the bank.</p>
+    </header>
+
+    <lf-group id="scenario-question" label="Which flat scenario should I review?">
+      <lf-playground id="flat-scenario" label="Which flat scenario should I review?">
+        <div class="dashboard">
+          <form id="assumptions" class="panel inputs">
+            <div class="panel-heading">
+              <h2>Your assumptions</h2>
+              <button class="reset" type="reset">Reset</button>
+            </div>
+            <p class="input-note">Start with this example or enter your own figures.</p>
+            <div class="fields">
+              <label for="price">Purchase price<span class="field"><span>£</span><input id="price" name="price" type="number" inputmode="decimal" value="240000" min="1" max="100000000" step="any" required></span></label>
+              <label for="deposit">Deposit<span class="field tail"><input id="deposit" name="deposit" type="number" inputmode="decimal" value="25" min="0" max="100" step="any" required><span>%</span></span></label>
+              <label for="mortgage-rate">Mortgage rate<span class="field tail"><input id="mortgage-rate" name="mortgage_rate" type="number" inputmode="decimal" value="4.5" min="0" max="100" step="any" required><span>% / yr</span></span></label>
+              <label for="rent">Monthly rent<span class="field"><span>£</span><input id="rent" name="rent" type="number" inputmode="decimal" value="1450" min="0" max="1000000" step="any" required></span></label>
+              <label for="empty-weeks">Empty weeks<span class="field tail"><input id="empty-weeks" name="empty_weeks" type="number" inputmode="decimal" value="3" min="0" max="52" step="any" required><span>/ yr</span></span></label>
+              <label for="repairs">Repairs<span class="field"><span>£</span><input id="repairs" name="repairs" type="number" inputmode="decimal" value="1500" min="0" max="10000000" step="any" required><span>/ yr</span></span></label>
+              <label for="bank-rate">Bank savings rate<span class="field tail"><input id="bank-rate" name="bank_rate" type="number" inputmode="decimal" value="3.5" min="0" max="100" step="any" required><span>% / yr</span></span></label>
+              <label for="growth">Flat price growth<span class="field tail"><input id="growth" name="growth" type="number" inputmode="decimal" value="2" min="-100" max="100" step="any" required><span>% / yr</span></span></label>
+            </div>
+            <details id="other-assumptions" class="advanced">
+              <summary>Mortgage term &amp; other costs</summary>
+              <div class="fields">
+                <label for="term">Mortgage term<span class="field tail"><input id="term" name="term" type="number" inputmode="numeric" value="25" min="1" max="50" step="1" required><span>years</span></span></label>
+                <label for="running-costs">Other running costs<span class="field"><span>£</span><input id="running-costs" name="running_costs" type="number" inputmode="decimal" value="1800" min="0" max="10000000" step="any" required><span>/ yr</span></span></label>
+                <label for="buying-costs">Buying costs<span class="field"><span>£</span><input id="buying-costs" name="buying_costs" type="number" inputmode="decimal" value="8000" min="0" max="100000000" step="any" required></span></label>
+                <label for="selling-costs">Selling costs<span class="field tail"><input id="selling-costs" name="selling_costs" type="number" inputmode="decimal" value="2" min="0" max="100" step="any" required><span>% of sale</span></span></label>
+              </div>
+              <p>Use buying costs for any purchase tax and fees you expect, and running costs for service charges, insurance and management.</p>
+            </details>
+            <footer class="send-area">
+              <button class="send" id="send-scenario" type="submit">Send scenario for review <span aria-hidden="true">↗</span></button>
+              <p id="send-note">Send your figures when you’re ready for me to check what you might have missed.</p>
+              <output name="projection" id="submitted-projection" hidden></output>
+            </footer>
+          </form>
+
+          <section class="panel results" id="projection" aria-labelledby="projection-heading">
+            <div class="result-top">
+              <div>
+                <h2 id="projection-heading">After 10 years</h2>
+                <p class="verdict" id="verdict" role="status"><strong id="difference">—</strong><span id="winner"></span></p>
+              </div>
+              <span class="basis">Before tax</span>
+            </div>
+            <div class="result-data" id="result-data">
+              <div class="totals lf-compare">
+                <div class="total flat-total" id="flat-total"><span class="series-key flat-key" aria-hidden="true"></span><span>Buy to let</span><strong id="flat-value"></strong></div>
+                <div class="total bank-total" id="bank-total"><span class="series-key bank-key" aria-hidden="true"></span><span>Keep in bank</span><strong id="bank-value"></strong></div>
+              </div>
+              <figure class="chart" id="wealth-chart">
+                <figcaption class="chart-label">Value if you cashed out each year</figcaption>
+                <div id="plot"></div>
+              </figure>
+              <dl class="quick-stats">
+                <div id="starting-cash"><dt>Starting cash</dt><dd id="upfront-value"></dd></div>
+                <div id="mortgage-payment"><dt>Initial mortgage / mo</dt><dd id="payment-value"></dd></div>
+                <div id="first-year-cash"><dt>Year 1 rental cash flow</dt><dd id="cashflow-value"></dd></div>
+              </dl>
+            </div>
+            <p id="invalid-message" class="invalid-message" hidden>Enter a value within the allowed range for every assumption to see the comparison.</p>
+          </section>
+        </div>
+      </lf-playground>
+    </lf-group>
+
+    <div class="support">
+      <section class="panel supporting" id="workings">
+        <h2>How the comparison works</h2>
+        <p>Both routes start with the deposit plus buying costs. The flat’s value at each year end is its estimated sale price, less selling costs and mortgage still owed, plus any rental surplus saved at the bank rate.</p>
+        <p>The bank compounds annually. When rent falls short of costs and mortgage payments, both routes get the same extra cash at year end. The flat uses it to cover the shortfall and the bank keeps it as a deposit.</p>
+        <details id="annual-breakdown">
+          <summary>See the year-by-year figures</summary>
+          <div data-scrollable="start" class="table-wrap" tabindex="0" role="region" aria-label="Year-by-year projection">
+            <table id="annual-table">
+              <thead><tr><th scope="col">Year</th><th scope="col">Rental cash flow</th><th scope="col">Mortgage left</th><th scope="col">Buy to let</th><th scope="col">Bank</th></tr></thead>
+              <tbody id="annual-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+      <section class="panel supporting" id="model-limits">
+        <h2>What could change the result?</h2>
+        <p>The model uses a fixed-rate repayment mortgage and holds rent, vacancy and running costs steady. Figures are in pounds of the day.</p>
+        <p>Income tax, tax on bank interest and tax on sale gains are outside the projection. Check the lease for major works or letting restrictions, and price in any rate reset or refinancing fees.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

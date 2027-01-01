@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clinic SMS reminder</title>
+    <meta
+      name="description"
+      content="Preview and settle the clinic appointment reminder SMS as a patient sees it on their phone."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/app.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <header class="page-header" id="page-intro">
+        <h1>Settle the clinic appointment reminder SMS</h1>
+        <p class="lede">
+          At a 12% no-show rate, one in eight slots goes unused. Preview Maya Patel's
+          Thursday 10:30 AM reminder on her phone, then send me the version to set up.
+        </p>
+      </header>
+
+      <lf-group id="reminder-decision">
+        <h2>Which reminder text and schedule should we set up?</h2>
+        <p class="decision-note">
+          Starts on our recommended baseline. Press <strong>Set up this reminder</strong> and
+          I'll prepare the final template and schedule for your clinic's messaging system.
+        </p>
+
+        <lf-playground id="reminder-builder" controls="rail" data-width="available">
+          <form id="reminder-choices">
+            <fieldset id="reminder-presets">
+              <button
+                type="button"
+                id="preset-nudge"
+                commandfor="reminder-builder"
+                command="--set"
+                value="tone=neutral&amp;cost=clinic&amp;timing=48h&amp;cancel=link"
+              >
+                Cost nudge
+                <small>Recommended: direct tone, $160 clinic cost, 48 hrs ahead, cancel link</small>
+              </button>
+              <button
+                type="button"
+                id="preset-warm"
+                commandfor="reminder-builder"
+                command="--set"
+                value="tone=warm&amp;cost=none&amp;timing=24h&amp;cancel=link"
+              >
+                Warm &amp; short
+                <small>First-name tone, no cost line, 24 hrs ahead, fits 1 SMS segment</small>
+              </button>
+              <button
+                type="button"
+                id="preset-formal"
+                commandfor="reminder-builder"
+                command="--set"
+                value="tone=formal&amp;cost=fee&amp;timing=72h&amp;cancel=phone"
+              >
+                Formal + fee
+                <small>Title &amp; surname, $50 no-show fee, 72 hrs ahead, call desk to cancel</small>
+              </button>
+            </fieldset>
+
+            <fieldset id="reminder-settings">
+              <fieldset id="setting-tone">
+                <legend>Formality</legend>
+                <label id="tone-warm">
+                  <input type="radio" name="tone" value="warm" />
+                  Warm
+                  <small>First name and friendly wording; feels personal and low-pressure</small>
+                </label>
+                <label id="tone-neutral">
+                  <input type="radio" name="tone" value="neutral" checked />
+                  Direct
+                  <small>Clear, neutral clinic wording; shortest text and easiest to scan</small>
+                </label>
+                <label id="tone-formal">
+                  <input type="radio" name="tone" value="formal" />
+                  Formal
+                  <small>Title, surname, and full date; matches specialist practices, longer text</small>
+                </label>
+              </fieldset>
+
+              <fieldset id="setting-cost">
+                <legend>Missed-slot cost</legend>
+                <label id="cost-none">
+                  <input type="radio" name="cost" value="none" />
+                  Omit cost
+                  <small>Pure reminder; shortest length and usually stays within 1 SMS segment</small>
+                </label>
+                <label id="cost-clinic">
+                  <input type="radio" name="cost" value="clinic" checked />
+                  Clinic cost ($160)
+                  <small>States what an empty slot costs the clinic and another patient; cuts no-shows without feeling punitive</small>
+                </label>
+                <label id="cost-fee">
+                  <input type="radio" name="cost" value="fee" />
+                  Patient fee ($50)
+                  <small>Warns of a $50 fee for missed visits or cancellations under 24 hrs</small>
+                </label>
+              </fieldset>
+
+              <fieldset id="setting-timing">
+                <legend>When it goes out</legend>
+                <label id="timing-72h">
+                  <input type="radio" name="timing" value="72h" />
+                  72 hrs before
+                  <small>Mon 9:00 AM — most time to backfill a cancellation, easier to forget by Thursday</small>
+                </label>
+                <label id="timing-48h">
+                  <input type="radio" name="timing" value="48h" checked />
+                  48 hrs before
+                  <small>Tue 9:00 AM — enough lead time to offer a cancelled slot to the waitlist</small>
+                </label>
+                <label id="timing-24h">
+                  <input type="radio" name="timing" value="24h" />
+                  24 hrs before
+                  <small>Wed 10:30 AM — freshest in memory, tighter window to backfill a slot</small>
+                </label>
+                <label id="timing-dual">
+                  <input type="radio" name="timing" value="dual" />
+                  48 hrs + morning of
+                  <small>Tue 9:00 AM full text plus Thu 7:30 AM short nudge (doubles SMS count)</small>
+                </label>
+              </fieldset>
+
+              <fieldset id="setting-cancel">
+                <legend>Cancel or reschedule</legend>
+                <label id="cancel-link">
+                  <input type="radio" name="cancel" value="link" checked />
+                  Cancel link
+                  <small>One-tap reschedule/cancel URL; frees slots early for waitlisted patients</small>
+                </label>
+                <label id="cancel-reply">
+                  <input type="radio" name="cancel" value="reply" />
+                  Reply C / R
+                  <small>No link to tap; patient texts C to cancel or R to reschedule in-thread</small>
+                </label>
+                <label id="cancel-phone">
+                  <input type="radio" name="cancel" value="phone" />
+                  Call desk only
+                  <small>No self-serve cancel; fewer impulsive cancels, more silent no-shows</small>
+                </label>
+              </fieldset>
+            </fieldset>
+
+            <footer>
+              <button type="submit">Set up this reminder</button>
+              <button type="reset">Reset</button>
+              <output name="reminder-text" id="rendered-output"></output>
+            </footer>
+          </form>
+
+          <form id="phone-scene">
+            <fieldset id="scene-controls">
+              <fieldset id="scene-view">
+                <legend>Phone view</legend>
+                <label id="view-both">
+                  <input type="radio" name="view" value="both" checked />
+                  Both screens
+                </label>
+                <label id="view-messages">
+                  <input type="radio" name="view" value="messages" />
+                  Messages
+                </label>
+                <label id="view-lockscreen">
+                  <input type="radio" name="view" value="lockscreen" />
+                  Lock screen
+                </label>
+              </fieldset>
+              <fieldset id="scene-theme">
+                <legend>Phone screen</legend>
+                <label id="phone-light">
+                  <input type="radio" name="phone-theme" value="light" checked />
+                  Light
+                </label>
+                <label id="phone-dark">
+                  <input type="radio" name="phone-theme" value="dark" />
+                  Dark
+                </label>
+              </fieldset>
+            </fieldset>
+          </form>
+
+          <div id="phone-stage">
+            <div class="sms-metrics" id="sms-metrics" aria-live="polite">
+              <span class="metric-item">
+                <span class="metric-label">Length:</span>
+                <span class="metric-pill" id="metric-segments">214 chars · 2 SMS segments</span>
+              </span>
+              <span class="metric-item">
+                <span class="metric-label">Lock screen:</span>
+                <span class="metric-pill" id="metric-lock">Clipped on lock screen</span>
+              </span>
+              <span class="metric-item">
+                <span class="metric-label">Sends:</span>
+                <strong id="metric-schedule">Tue 9:00 AM (48 hrs ahead)</strong>
+              </span>
+            </div>
+
+            <div class="lf-compare" id="phone-compare" data-view="both">
+              <figure id="fig-messages" class="phone-figure">
+                <figcaption>
+                  <strong>Messages thread</strong>
+                  <p>What Maya reads after opening the text</p>
+                </figcaption>
+                <div class="phone-frame" id="phone-messages" data-phone-theme="light">
+                  <div class="phone-screen">
+                    <div class="phone-statusbar">
+                      <span class="js-status-time">9:00</span>
+                      <span class="phone-island" aria-hidden="true"></span>
+                      <span class="status-icons" aria-hidden="true">
+                        <svg id="msg-signal-icon" width="14" height="10" viewBox="0 0 14 10" fill="currentColor">
+                          <rect x="0" y="6" width="2.5" height="4" rx="0.8" />
+                          <rect x="3.8" y="4" width="2.5" height="6" rx="0.8" />
+                          <rect x="7.6" y="2" width="2.5" height="8" rx="0.8" />
+                          <rect x="11.4" y="0" width="2.5" height="10" rx="0.8" />
+                        </svg>
+                        <svg id="msg-battery-icon" width="20" height="10" viewBox="0 0 20 10" fill="none">
+                          <rect x="0.7" y="0.7" width="16" height="8.6" rx="2.2" stroke="currentColor" stroke-width="1.2" opacity="0.55" />
+                          <rect x="2.3" y="2.3" width="11.5" height="5.4" rx="1" fill="currentColor" />
+                          <rect x="17.8" y="3.2" width="1.6" height="3.6" rx="0.8" fill="currentColor" opacity="0.55" />
+                        </svg>
+                      </span>
+                    </div>
+
+                    <div class="msg-header">
+                      <span class="msg-back" aria-hidden="true">&#8249;</span>
+                      <span class="msg-avatar" aria-hidden="true">CG</span>
+                      <span class="msg-contact">Cedar Grove Clinic</span>
+                      <span class="msg-sub">SMS · 48291</span>
+                    </div>
+
+                    <div class="msg-thread" id="msg-thread-body"></div>
+
+                    <div class="msg-composer" aria-hidden="true">
+                      <span class="msg-plus">+</span>
+                      <span class="msg-field">Text Message</span>
+                    </div>
+                    <span class="phone-homebar" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <small id="msg-caption-note"></small>
+              </figure>
+
+              <figure id="fig-lockscreen" class="phone-figure">
+                <figcaption>
+                  <strong>Lock screen alert</strong>
+                  <p>First impression when the phone buzzes</p>
+                </figcaption>
+                <div class="phone-frame" id="phone-lockscreen" data-phone-theme="light">
+                  <div class="phone-screen lock-screen">
+                    <div class="phone-statusbar">
+                      <span class="js-status-time">9:00</span>
+                      <span class="phone-island" aria-hidden="true"></span>
+                      <span class="status-icons" aria-hidden="true">
+                        <svg id="lock-signal-icon" width="14" height="10" viewBox="0 0 14 10" fill="currentColor">
+                          <rect x="0" y="6" width="2.5" height="4" rx="0.8" />
+                          <rect x="3.8" y="4" width="2.5" height="6" rx="0.8" />
+                          <rect x="7.6" y="2" width="2.5" height="8" rx="0.8" />
+                          <rect x="11.4" y="0" width="2.5" height="10" rx="0.8" />
+                        </svg>
+                        <svg id="lock-battery-icon" width="20" height="10" viewBox="0 0 20 10" fill="none">
+                          <rect x="0.7" y="0.7" width="16" height="8.6" rx="2.2" stroke="currentColor" stroke-width="1.2" opacity="0.55" />
+                          <rect x="2.3" y="2.3" width="11.5" height="5.4" rx="1" fill="currentColor" />
+                          <rect x="17.8" y="3.2" width="1.6" height="3.6" rx="0.8" fill="currentColor" opacity="0.55" />
+                        </svg>
+                      </span>
+                    </div>
+
+                    <div class="lock-clock-wrap">
+                      <div class="lock-date" id="lock-date">Tuesday, January 12</div>
+                      <div class="lock-time" id="lock-time">9:00</div>
+                    </div>
+
+                    <div class="lock-notifs">
+                      <div class="lock-card" id="lock-card-primary">
+                        <div class="lock-card-head">
+                          <span class="lock-app-icon" aria-hidden="true">
+                            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 2C4.13 2 1 4.58 1 7.75c0 1.48.68 2.83 1.8 3.84L2 14.5l3.08-1.15c.9.26 1.89.4 2.92.4 3.87 0 7-2.58 7-5.75S11.87 2 8 2z" />
+                            </svg>
+                          </span>
+                          <span class="lock-sender">Cedar Grove Clinic</span>
+                          <span class="lock-ago">now</span>
+                        </div>
+                        <div class="lock-body" id="lock-body-primary"></div>
+                      </div>
+
+                      <div class="lock-card is-followup" id="lock-card-followup" hidden>
+                        <div class="lock-card-head">
+                          <span class="lock-app-icon" aria-hidden="true">
+                            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 2C4.13 2 1 4.58 1 7.75c0 1.48.68 2.83 1.8 3.84L2 14.5l3.08-1.15c.9.26 1.89.4 2.92.4 3.87 0 7-2.58 7-5.75S11.87 2 8 2z" />
+                            </svg>
+                          </span>
+                          <span class="lock-sender">Cedar Grove Clinic</span>
+                          <span class="lock-ago">Thu 7:30 AM</span>
+                        </div>
+                        <div class="lock-body" id="lock-body-followup"></div>
+                      </div>
+                    </div>
+
+                    <span class="phone-homebar" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <small id="lock-caption-note"></small>
+              </figure>
+            </div>
+          </div>
+        </lf-playground>
+      </lf-group>
+
+      <section class="tradeoffs" id="lever-tradeoffs">
+        <h2>What each choice changes for a 12% no-show rate</h2>
+        <div class="lf-scroll">
+          <table class="tradeoff-table" id="tradeoff-summary">
+            <thead>
+              <tr>
+                <th>Choice</th>
+                <th>What helps attendance</th>
+                <th>Main tradeoff</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr id="row-tone">
+                <td>Formality</td>
+                <td>Direct or warm wording puts the day, time, and doctor in the first line of the lock-screen alert.</td>
+                <td>Formal openings ("Dear Ms. Patel, we are writing to confirm...") push the cancel action past the 4-line lock-screen fold.</td>
+              </tr>
+              <tr id="row-cost">
+                <td>Missed-slot cost</td>
+                <td>Naming the specific cost to the clinic ($160) cut missed appointments by ~25% in NHS hospital trials without creating resentment.</td>
+                <td>Adding any cost sentence pushes most messages past 160 characters (2 SMS segments, doubling carrier fees). A patient fee ($50) also requires a clear policy at booking.</td>
+              </tr>
+              <tr id="row-timing">
+                <td>Send timing</td>
+                <td>48 hours ahead gives the front desk a full business day to fill cancelled slots from the waitlist; adding a morning-of nudge catches same-day forgetfulness.</td>
+                <td>72 hours leaves more time to forget; 24 hours leaves little time to rebook; dual reminders double SMS spend.</td>
+              </tr>
+              <tr id="row-cancel">
+                <td>Cancel option</td>
+                <td>A one-tap link or SMS reply ("C" / "R") converts silent no-shows into early cancellations you can rebook.</td>
+                <td>Calling the desk only discourages easy cancels, so busy patients who can't call during clinic hours simply don't show up.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="tradeoff-note">
+          Sample patient, doctor, clinic name, $160 slot cost, $50 fee, and short URL are placeholders —
+          I'll swap in your clinic's real details when setting up the version you pick.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

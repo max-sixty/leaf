@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The Salt Ledger — Order</title>
+    <meta
+      name="description"
+      content="Explore chapter orders for The Salt Ledger (18 chapters, 1987 & 2024 timelines): compare word counts, pacing, and what the reader knows by when."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/app.js"></script>
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="masthead" id="masthead">
+        <div>
+          <h1 class="masthead-title">The Salt Ledger — Chapter Order</h1>
+        </div>
+        <p class="masthead-meta">
+          <span>18 chapters · 82,400 words</span>
+          <span><span class="legend-dot past"></span>1987 · Low Tide (9 ch · 41,600 w)</span>
+          <span><span class="legend-dot present"></span>2024 · The Inquest (9 ch · 40,800 w)</span>
+        </p>
+      </header>
+
+      <lf-group id="choose-order">
+        <h2 class="decision-title">Which chapter order should we use for The Salt Ledger?</h2>
+        <p class="decision-hint">
+          Try presets or reorder chapters below, then press <strong>Send this order</strong>—I'll lock in your sequence for the scene-by-scene beat sheet.
+        </p>
+
+        <lf-playground id="order-workbench">
+          <form id="order-form">
+            <input
+              type="hidden"
+              id="chapter-order-input"
+              name="order"
+              value='["p1","n1","p2","n2","p3","n3","p4","n4","p5","n5","p6","n6","p7","n7","p8","n8","p9","n9"]'
+            />
+            <input
+              type="hidden"
+              id="preset-name-input"
+              name="preset"
+              value="alternating"
+            />
+            <output name="summary" id="order-summary" class="sr-only"></output>
+
+            <div class="control-bar" id="control-bar">
+              <fieldset class="preset-group" aria-label="Order presets">
+                <span class="preset-label">Presets</span>
+                <button
+                  type="button"
+                  id="preset-alternating"
+                  class="preset-btn"
+                  data-preset="alternating"
+                  aria-pressed="true"
+                >
+                  Alternating
+                </button>
+                <button
+                  type="button"
+                  id="preset-chronological"
+                  class="preset-btn"
+                  data-preset="chronological"
+                  aria-pressed="false"
+                >
+                  Strictly Chronological
+                </button>
+                <button
+                  type="button"
+                  id="preset-act-blocks"
+                  class="preset-btn"
+                  data-preset="act-blocks"
+                  aria-pressed="false"
+                >
+                  Act Blocks (3+3)
+                </button>
+                <button
+                  type="button"
+                  id="preset-present-led"
+                  class="preset-btn"
+                  data-preset="present-led"
+                  aria-pressed="false"
+                >
+                  Present-Led Flashback
+                </button>
+              </fieldset>
+
+              <div class="submit-bar">
+                <label for="order-note" class="sr-only">Optional note about your chosen order</label>
+                <input
+                  type="text"
+                  id="order-note"
+                  name="note"
+                  class="note-input"
+                  placeholder="Optional note (e.g. keep Ch 14 before 15)…"
+                />
+                <button type="submit" name="decision" value="use-order" class="btn-primary">
+                  Send this order
+                </button>
+                <button type="reset" class="btn-ghost">Reset</button>
+              </div>
+            </div>
+          </form>
+
+          <p id="preset-description" class="decision-hint" style="margin-bottom: 0.7rem;"></p>
+
+          <div class="metrics-strip" id="metrics-strip" aria-live="polite"></div>
+
+          <div class="workbench-grid" id="workbench-grid">
+            <section class="panel" id="sequence-panel" aria-labelledby="sequence-heading">
+              <div class="panel-head">
+                <h3 id="sequence-heading">Reading Sequence (1 → 18)</h3>
+                <p class="panel-head-note">Drag, use ↑ / ↓, or Alt+Arrows · Click to inspect</p>
+              </div>
+              <ol class="chapter-list" id="chapter-list"></ol>
+            </section>
+
+            <div class="analysis-stack">
+              <section class="panel" id="wordcount-panel" aria-labelledby="wordcount-heading">
+                <div class="panel-head">
+                  <h3 id="wordcount-heading">How Word Counts Fall</h3>
+                  <p class="panel-head-note">Chapter length, 25/50/75% marks, and timeline flow</p>
+                </div>
+                <div class="panel-body">
+                  <div class="chart-wrap lf-scroll" id="wordcount-chart"></div>
+                  <p class="chart-caption">Reading order (Ch 1 → 18) · Dashed line: avg 4,578 w · Green dots: first reveal of a secret · Click any bar to inspect</p>
+                  <div class="balance-bar-wrap" id="timeline-balance"></div>
+                </div>
+              </section>
+
+              <section class="panel" id="knowledge-panel" aria-labelledby="knowledge-heading">
+                <div class="panel-head">
+                  <h3 id="knowledge-heading">What the Reader Knows — By When</h3>
+                  <p class="panel-head-note">Scrub or click any chapter to inspect the reader's mind</p>
+                </div>
+                <div class="panel-body">
+                  <form id="scene-form" class="scrubber-form">
+                    <label for="reader-pos" class="scrubber-label" id="reader-pos-label">
+                      After Ch 9
+                    </label>
+                    <input
+                      type="range"
+                      id="reader-pos"
+                      name="readerPos"
+                      class="scrubber-range"
+                      min="1"
+                      max="18"
+                      step="1"
+                      value="9"
+                    />
+                    <span class="scrubber-meta" id="reader-pos-meta"></span>
+                  </form>
+
+                  <div class="knowledge-columns" id="reader-state-panel"></div>
+
+                  <div class="reveal-table-wrap lf-scroll">
+                    <table class="reveal-table" id="reveal-schedule">
+                      <thead>
+                        <tr>
+                          <th>Secret / Fact</th>
+                          <th>Planted</th>
+                          <th>Revealed</th>
+                          <th>Source</th>
+                          <th>Order Effect</th>
+                        </tr>
+                      </thead>
+                      <tbody id="reveal-table-body"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </lf-playground>
+      </lf-group>
+
+      <details class="outline-disclosure" id="full-outline">
+        <summary>Full 18-Chapter Outline Reference (by Timeline)</summary>
+        <div class="outline-grid">
+          <section class="outline-col" id="outline-past">
+            <h4><span class="legend-dot past"></span>1987 · Low Tide (9 chapters · 41,600 words)</h4>
+            <ol class="outline-list">
+              <li id="ref-p1"><strong>1987 · I — The Stranded Cutter</strong> (Oct 11 · Thomas · 4,800 w): A salvage cutter grounds on the outer shoal in calm weather; Thomas suspects the published tide table is wrong.</li>
+              <li id="ref-p2"><strong>1987 · II — Bronze in the Cistern</strong> (Oct 12 · Clara · 4,400 w): Clara helps unload unmarked crates at dusk and hides the real bill of lading inside the outer beacon's cistern.</li>
+              <li id="ref-p3"><strong>1987 · III — Ninety Minutes Off</strong> (Oct 13 · Thomas · 4,600 w): Checking the harbourmaster's almanac against the buoy gauge, Thomas proves Arthur Halstead's clerk falsified the tide chart.</li>
+              <li id="ref-p4"><strong>1987 · IV — The Diver's Price</strong> (Oct 14 · Clara · 4,200 w): Salvage diver Callum threatens to report the bronze unless he gets a third share; Arthur offers to settle him quietly.</li>
+              <li id="ref-p5"><strong>1987 · V — Storm Warning</strong> (Oct 15 · Thomas · 5,200 w): As barometers plunge, Thomas confronts Arthur in the customs house; Arthur reveals he already holds the lien on the Venn cottage.</li>
+              <li id="ref-p6"><strong>1987 · VI — The Tin Behind the Boathouse</strong> (Oct 16 · Clara · 4,500 w): With the gale hitting the seawall, Clara fetches kerosene from the shed and bolts the boatyard doors from the inside.</li>
+              <li id="ref-p7"><strong>1987 · VII — Ashes of the Ledger</strong> (Oct 16 · Clara · 4,900 w): Clara burns the salvage ledger before Arthur's men can seize it, accepting ruin so her daughter and future granddaughter keep the cottage.</li>
+              <li id="ref-p8"><strong>1987 · VIII — The Empty Coat</strong> (Oct 17 · Thomas · 5,100 w): At first light, Thomas leaves his oilskin coat snagged on the breakwater pilings and rows out into the channel fog with forged papers.</li>
+              <li id="ref-p9"><strong>1987 · IX — The Seawall Agreement</strong> (Nov 2 · Clara · 3,900 w): Arthur signs the town's new seawall contract over the blackened pilings; Clara keeps her silence as concrete is poured over the flats.</li>
+            </ol>
+          </section>
+
+          <section class="outline-col" id="outline-present">
+            <h4><span class="legend-dot present"></span>2024 · The Inquest (9 chapters · 40,800 words)</h4>
+            <ol class="outline-list">
+              <li id="ref-n1"><strong>2024 · I — Estate of Clara Venn</strong> (Nov 4 · Mara · 5,400 w): Mara returns to Kestrel Reach to clear Clara's cottage and finds a salt-crusted tide clock stopped ninety minutes fast.</li>
+              <li id="ref-n2"><strong>2024 · II — The Dredging Permit</strong> (Nov 5 · Mara · 4,300 w): Town engineers begin trenching the 1987 seawall; retired magistrate Arthur Halstead warns Mara not to dig into harbour records.</li>
+              <li id="ref-n3"><strong>2024 · III — The Beacon Cistern</strong> (Nov 6 · Mara · 4,700 w): Climbing the condemned outer light, Mara pries open the cistern hatch and pulls out a waxed canvas tube holding a 1987 cargo manifest.</li>
+              <li id="ref-n4"><strong>2024 · IV — Bones in the Silt</strong> (Nov 8 · Mara · 4,600 w): Dredgers pull human remains from beneath the 1987 concrete footings; the town assumes Thomas Venn has finally surfaced.</li>
+              <li id="ref-n5"><strong>2024 · V — The Postmark from Lisbon</strong> (Nov 9 · Mara · 4,100 w): Under UV light at the county archive, Mara deciphers the note from the tide clock: her grandfather's handwriting, dated May 2019.</li>
+              <li id="ref-n6"><strong>2024 · VI — Forensics of the Flats</strong> (Nov 10 · Mara · 4,500 w): The coroner's dental chart rules out Thomas Venn; a brass diving weight found with the ribs identifies the dead man as Callum.</li>
+              <li id="ref-n7"><strong>2024 · VII — The Arson Inspector's File</strong> (Nov 11 · Mara · 4,400 w): Mara uncovers the suppressed 1987 fire marshal's addendum showing kerosene inside the locked boatyard—and assumes Arthur lit it.</li>
+              <li id="ref-n8"><strong>2024 · VIII — Confrontation at the Seawall</strong> (Nov 12 · Mara · 5,600 w): Mara brings the manifest and coroner's report to Arthur at the harbour; he confesses to the tide chart and Callum, but reveals Clara burned the yard.</li>
+              <li id="ref-n9"><strong>2024 · IX — High Water</strong> (Nov 14 · Mara · 3,200 w): With the inquest opened, Mara resets the tide clock to true harbour time and mails a single photograph of the restored cottage to Lisbon.</li>
+            </ol>
+          </section>
+        </div>
+      </details>
+    </main>
+  </body>
+</html>

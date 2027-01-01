@@ -689,6 +689,10 @@ const ServedPageListing = named(
       "The claimant session's working directory, or null.",
     ),
     agent: doc(Schema.String, "The agent's display name (`presence.pageAgent`)."),
+    opened: doc(
+      Schema.Boolean,
+      "Whether a person has ever had the page open in a browser (`records/reader.ts`).",
+    ),
     activity: ServedCompactActivity,
     questions: doc(
       Schema.Array(

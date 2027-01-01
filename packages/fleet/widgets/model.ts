@@ -1129,14 +1129,15 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** What an entry's tooltip says of where its session works, and the word for its turning
- *  ring. */
+/** What an entry's tooltip says of where its session works, and on what while its ring
+ *  turns, which it can where the harness shows the session waiting, as while agents it
+ *  started work on. */
 export const entryPlaceParts = ({
   standing,
   pages: [page],
 }: Pick<RailEntry, "standing" | "pages">): readonly string[] =>
   standing.mark === "running"
-    ? [...pageMetaParts(page), "Working"]
+    ? [...pageMetaParts(page), standing.text]
     : pageMetaParts(page);
 
 /** The line a page's row's tooltip adds to its title: what waits on the user there, after

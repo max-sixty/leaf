@@ -49,7 +49,6 @@ import {
 import { safeUnquote } from "../source/urls";
 import { VIEWER_LOCK, canonicalPath } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
-import { resourceResponse } from "./assets";
 import type { ConnectionHttpClient } from "./connections";
 import {
   PageRequest,
@@ -67,7 +66,7 @@ import {
   makeLivePageSource,
 } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime, type ServingResource } from "./runtime";
+import { ServingRuntime } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_HTML,
@@ -456,7 +455,6 @@ interface StartPageServerCommonOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
-  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
   readonly runScript?: PageRequestContext["runScript"] | undefined;
 }
 
@@ -646,11 +644,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       }
       if (!isSupportedPageMethod(method)) {
         return yield* jsonError(`unsupported method ${method}`, 501, true);
-      }
-
-      const extra = options.extraResources?.get(decodedPagePath);
-      if ((method === "GET" || method === "HEAD") && extra !== undefined) {
-        return yield* resourceResponse(extra);
       }
 
       const ctx: PageRequestContext = {

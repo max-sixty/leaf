@@ -1687,6 +1687,34 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             </div>
           </section>
 
+          <section id="bg-theme-elements">
+            <h2><strong>Plain elements take the theme</strong></h2>
+            <p id="bg-theme-elements-guide">
+              The highlight, slider, frame and pop-up here have no styles of their own.
+              Compare them with the page around them in either color scheme. Press Tab
+              until you reach the slider: the focus ring fits it. Press
+              <strong>What changed</strong> to open the pop-up.
+            </p>
+            <p id="bg-theme-highlight">
+              The last boat back leaves at <mark>18:40</mark>, ten minutes earlier than
+              last year.
+            </p>
+            <p id="bg-theme-slider">
+              <label>Seats held back <input type="range" max="10" value="4" /></label>
+            </p>
+            <iframe
+              id="bg-theme-frame"
+              title="Tide times"
+              width="300"
+              height="80"
+              srcdoc="<meta name='color-scheme' content='light dark'><p>High tide 06:12 and 18:35</p>"
+            ></iframe>
+            <p>
+              <button type="button" popovertarget="bg-theme-popup">What changed</button>
+            </p>
+            <div id="bg-theme-popup" popover>Two boats now leave at noon.</div>
+          </section>
+
           <section id="bg-reader-view">
             <h2><strong>The reader's window</strong></h2>
             <p id="bg-reader-view-guide">
@@ -1697,7 +1725,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <strong>Diagnostics</strong> there says which Leaf and browser you have,
               the errors you were shown and whether the page is too wide, and leaves out
               the page's link and title. Copy them, or open an issue on GitHub with them
-              filled in.
+              filled in. To find out why the page did something odd, on a local server
+              press <strong>Turn on inspector</strong> there, do the same thing again,
+              and open the inspector from the window's upper right. It lists what ran
+              and what caused it.
             </p>
           </section>
 

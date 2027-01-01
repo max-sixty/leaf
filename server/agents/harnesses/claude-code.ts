@@ -38,6 +38,7 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
+  type LastAnswer,
   type NudgeOptions,
   isRegularFile,
   linesHolding,
@@ -148,6 +149,20 @@ const ClaudeSettingsSchema = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown),
 );
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
+
+// An answer, or the message Claude Code writes in its place where a request failed.
+const ClaudeAnswerSchema = Schema.fromJsonString(
+  Schema.Struct({
+    type: Schema.Literal("assistant"),
+    timestamp: Schema.DateTimeUtcFromString,
+    message: Schema.Struct({ model: Schema.String }),
+    isApiErrorMessage: Schema.optional(Schema.Boolean),
+    error: Schema.optional(Schema.String),
+  }),
+);
+const decodeClaudeAnswer = Schema.decodeUnknownOption(ClaudeAnswerSchema);
+// Room for a turn's last answers and what Claude Code writes after them.
+const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 
 export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
@@ -434,6 +449,37 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (Option.isNone(instant)) return null;
         return { state: mapped, since: DateTime.formatIso(instant.value) };
       });
+
+    const lastAnswer = (
+      harness: HarnessInstance,
+      opened: DateTime.Utc,
+      closed: DateTime.Utc,
+    ): Effect.Effect<LastAnswer | null> =>
+      Effect.gen(function* () {
+        const transcript = yield* transcriptPath(harness.session);
+        if (transcript === undefined) return null;
+        const saved = Bun.file(transcript);
+        const tail = yield* Effect.tryPromise(() =>
+          saved.slice(Math.max(0, saved.size - TRANSCRIPT_TAIL_BYTES)).text(),
+        );
+        const answers = tail
+          .split("\n")
+          .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)))
+          .filter(
+            ({ timestamp }) =>
+              DateTime.isGreaterThanOrEqualTo(timestamp, opened) &&
+              DateTime.isLessThanOrEqualTo(timestamp, closed),
+          );
+        const last = answers.at(-1);
+        if (last === undefined) return null;
+        const answered = answers.findLast(
+          ({ isApiErrorMessage }) => !isApiErrorMessage,
+        );
+        return {
+          model: answered?.message.model ?? null,
+          failed: last.isApiErrorMessage ? (last.error ?? "unknown") : null,
+        };
+      }).pipe(Effect.orElseSucceed(() => null));
 
     const watchesBetweenTurns = (): Effect.Effect<boolean> =>
       Effect.gen(function* () {
@@ -758,6 +804,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       owner,
       sessionName,
       liveTurn,
+      lastAnswer,
       watchesBetweenTurns,
       movedFrom,
       nudge,

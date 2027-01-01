@@ -373,7 +373,7 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
 
       for (const [revision] of revisions) {
         const statePath = `/_leaf/state/${key}--r${revision}.json`;
-        const state = yield* initialState(pageDir, release, revision).pipe(
+        const state = yield* initialState(pageDir, revision).pipe(
           Effect.mapError(asUserError),
         );
         readings.set(revision, state);

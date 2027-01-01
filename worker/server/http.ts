@@ -53,7 +53,6 @@ import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/samples";
 import { resolveEffectiveOrigin } from "../../server/serving/security";
-import { PageServices } from "../../server/serving/service-record";
 import { requireLayerRecord } from "../../server/source/layer";
 import { REVISION_NAME_RE, revisionPath } from "../../server/source/page-paths";
 import { safeUnquote } from "../../server/source/urls";
@@ -188,7 +187,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
   }) {
     const scope = yield* Scope.Scope;
     const runtime = yield* ServingRuntime;
-    const pageServices = yield* PageServices;
     const fullContext = yield* Effect.context<WebsiteRouteServices | Scope.Scope>();
     const serviceContext = Context.omit(Scope.Scope, Tracer.ParentSpan)(fullContext);
     const withServices = Effect.provideContext(serviceContext);
@@ -215,18 +213,11 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
         Effect.gen(function* () {
           yield* requireLayerRecord(pageDir).pipe(withServices);
-          const preview = yield* pageServices
-            .readPreview(pageDir)
-            .pipe(Effect.orElseSucceed(() => undefined));
           const source = yield* makeLivePageSource(pageDir, {
-            preview,
             publication: PUBLICATION,
-            release: manifest.release,
           }).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           const liveSamples = yield* makeSampleRegistry((childDir) =>
-            makeLivePageSource(childDir, {
-              release: manifest.release,
-            }).pipe(withServices),
+            makeLivePageSource(childDir).pipe(withServices),
           ).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           return { pageDir, source, liveSamples };
         }),

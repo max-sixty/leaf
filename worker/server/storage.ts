@@ -62,11 +62,7 @@ import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { makeSampleRegistry } from "../../server/serving/samples";
 import { shouldCarryDeliveryHeaders } from "../../server/serving/security";
-import {
-  PageServices,
-  PREVIEW_FILE,
-  SERVICE_FILE,
-} from "../../server/serving/service-record";
+import { SERVICE_FILE } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { RevisionCache, latestRevision } from "../../server/source/revisions";
 import { MEDIA_DIR, safeUnquote } from "../../server/source/urls";
@@ -126,7 +122,6 @@ const UNRECORDED: ReadonlySet<string> = new Set([
   DRAFTS_LOCK,
   SERVICE_FILE,
   SERVER_LOCK,
-  PREVIEW_FILE,
   OBSERVATIONS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   DRAFTS_FILE,
@@ -512,7 +507,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   const pathService = yield* Path.Path;
   const runtime = yield* ServingRuntime;
   const revisionCache = yield* RevisionCache;
-  const pageServices = yield* PageServices;
 
   const pageDir = tx.pageDir;
   const revision = latestRevision(tx.events);
@@ -521,9 +515,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   }
   const loaded = yield* revisionCache.load(pageDir, revision, tx.events);
   const frozenDrafts = yield* readDrafts(pageDir);
-  const preview = yield* pageServices
-    .readPreview(pageDir)
-    .pipe(Effect.orElseSucceed(() => undefined));
 
   const captured = yield* capturePageSnapshot(
     pageDir,
@@ -534,8 +525,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       tx,
       process: false,
       publication: PUBLICATION,
-      preview,
-      release: manifest.release,
       drafts: frozenDrafts,
       sourceError: activationError,
     },

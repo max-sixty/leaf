@@ -82,7 +82,6 @@ const PublishedManifestSchema = Schema.Struct({
 });
 
 const PublishedStateSchema = Schema.Struct({
-  release: Schema.String,
   browser: Schema.Struct({
     views: Schema.Record(Schema.String, Schema.Unknown),
   }),
@@ -331,7 +330,6 @@ describe("built site and edge shells", () => {
         ),
       );
       expect(Object.hasOwn(state.browser.views, revision)).toBe(true);
-      expect(state.release).toBe(release);
     }
   });
 

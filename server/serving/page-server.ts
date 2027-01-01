@@ -82,7 +82,6 @@ import {
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
 } from "./security";
-import type { ServedReading } from "./served-state";
 import {
   PageServices,
   type PreviewRecord,
@@ -474,7 +473,6 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
         readonly pageDir: string;
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
-        readonly publication?: ServedReading["publication"] | undefined;
       }
     | { readonly snapshot: PageSource }
   );
@@ -532,7 +530,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
-      publication: options.publication,
     });
   }
 

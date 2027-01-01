@@ -20,7 +20,6 @@ import {
 } from "../../server/serving/document-markers";
 import { SERVED_PATH_RE } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
-import { PageServices } from "../../server/serving/service-record";
 import { grantedFiles } from "../../server/source/file-bindings";
 import {
   latestRevision,
@@ -94,10 +93,8 @@ export const noscriptFallback = (composedHtml: string): string => {
  */
 export const initialState = Effect.fn("liveShell.initialState")(function* (
   pageDir: string,
-  release: string,
   viewRevision?: number,
 ) {
-  const pageServices = yield* PageServices;
   const canonicalDir = yield* canonicalPath(pageDir);
   const events = yield* readEvents(canonicalDir);
   const active = latestRevision(events);
@@ -108,9 +105,6 @@ export const initialState = Effect.fn("liveShell.initialState")(function* (
   }
   const latest = yield* loadRevision(canonicalDir, active, events);
   const data = yield* boundData(canonicalDir, latest.reading.registry, events);
-  const preview = yield* pageServices
-    .readPreview(canonicalDir)
-    .pipe(Effect.orElseSucceed(() => undefined));
   const files = yield* grantedFiles(canonicalDir);
 
   const captured = yield* capturePageSnapshot(
@@ -122,8 +116,6 @@ export const initialState = Effect.fn("liveShell.initialState")(function* (
       process: false,
       data,
       publication: PUBLICATION,
-      preview,
-      release,
       files,
     },
   );

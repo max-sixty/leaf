@@ -761,7 +761,6 @@ describe("site verify", () => {
                 payload: {
                   active: { revision: 1, url: "revisions/1.html" },
                   layer: { identity: "layer-1" },
-                  release,
                   browser: { basis: { through_seq: 3 } },
                   events: [],
                 },
@@ -773,7 +772,6 @@ describe("site verify", () => {
                 payload: {
                   active: { revision: 1, url: "revisions/1.html" },
                   layer: { identity: "layer-1" },
-                  release,
                   browser: { basis: { through_seq: 0 } },
                   events: [],
                 },

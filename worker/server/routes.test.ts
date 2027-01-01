@@ -155,8 +155,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         yield* fs.utimes(revFile, 1_700_000_000, 1_700_000_000);
 
         const release = "a".repeat(64);
-        const state = yield* initialState(pageDir, release);
-        expect(state.release).toBe(release);
+        const state = yield* initialState(pageDir);
         expect(state.publication).toEqual({ agent: "Agent" });
         expect(state.active?.activated_at).toBe(revEv.ts);
         expect(state.files["notes"]).toBeDefined();
@@ -225,7 +224,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         const rev1Name = revisionEvents(yield* readEvents(exampleDir)).get(
           1,
         )!.activation!;
-        const init = yield* initialState(exampleDir, "0".repeat(64));
+        const init = yield* initialState(exampleDir);
         const releaseLayerId = init.layer.identity;
 
         // Create revision 2 (document-only change -> shares rev1 edge tree),

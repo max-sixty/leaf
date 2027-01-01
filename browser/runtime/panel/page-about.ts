@@ -232,8 +232,6 @@ const AboutOpeningSchema = Schema.Struct({
   /** Whether the page has raised an error, which the diagnostics then open to show. */
   failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
-  /** Whether the page's inspector is on, or null where it has none. */
-  inspector: Schema.NullOr(Schema.Boolean),
   place: EntryPlaceSchema,
 });
 type AboutOpening = typeof AboutOpeningSchema.Type;
@@ -252,7 +250,6 @@ const openingAbout = Atom.writable(
       diagnostics: pageDiagnostics(get, errors),
       failed: errors.length > 0,
       rows: aboutRows(get),
-      inspector: get(inspectorAtom),
       place: placeHere(),
     });
   },
@@ -363,6 +360,7 @@ export const AboutPage = Html.component({
   model: Schema.Struct({ closing: Schema.Boolean }),
   message: AboutMessage,
   events: DialogEvents,
+  reads: { inspector: Inspector },
 }).make({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
@@ -371,14 +369,12 @@ export const AboutPage = Html.component({
         ? $.model
         : $.set({ closing: true }).run(DismissAbout.make({ view })),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
-    // A modal dialog would keep the inspector's frame inert.
-    PressedInspector: ($) =>
-      $.set({ closing: true })
-        .run(Inspector.set(!$.props.opening.inspector))
-        .run(DismissAbout.make({ view: null })),
+    // The dialog holds the inspector's frame inert until the user closes it.
+    PressedInspector: ($) => $.run(Inspector.set(!$.reads.inspector)),
   },
   view: (h, { closing }) => {
-    const { key, diagnostics, failed, rows, inspector } = h.props.opening;
+    const { key, diagnostics, failed, rows } = h.props.opening;
+    const { inspector } = h.reads;
     const copied = diagnosticsText(diagnostics);
     return modalDialog(h, {
       ref: DialogRef,

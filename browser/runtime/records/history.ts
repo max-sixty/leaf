@@ -368,7 +368,6 @@ export type Restoration = {
   run: (work: () => PromiseLike<unknown>) => Promise<void>;
   owes: () => boolean;
   countFromNow: () => void;
-  settled: Promise<void>;
 };
 
 type HistoryHost = Readonly<{
@@ -789,7 +788,6 @@ export class History extends Context.Service<History, HistoryService>()(
         const intent = retainUserIntent({ count, since });
         const moved = () => count() !== since;
         const stands = () => !ended && !moved();
-        const settled: PromiseWithResolvers<void> = Promise.withResolvers();
         const restoration: Restoration = {
           record,
           intent: restrictUserIntent(intent, stands),
@@ -810,12 +808,10 @@ export class History extends Context.Service<History, HistoryService>()(
           countFromNow: () => {
             idle = entryInputCount() - since;
           },
-          settled: settled.promise,
         };
         let held = 0;
         const settle = () => {
           if (restoring === restoration) restoring = null;
-          settled.resolve();
         };
         restoring = restoration;
         return restoration;

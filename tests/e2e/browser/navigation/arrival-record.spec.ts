@@ -46,6 +46,7 @@ import {
   consumeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
+import { LINE_END } from "../aim/helpers.ts";
 import { executableRevision } from "../projection/helpers.ts";
 import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
@@ -1236,12 +1237,11 @@ test(
 
     // A revision Leaf reloads into. The user has left the field, which the reload waits for.
     await page.getByRole("heading", { name: "Late" }).click();
-    const birth = await page.evaluate(() => performance.timeOrigin);
+    const birth = await born(page);
     await served.publish(2, executableRevision(source, "two"), "Revise");
-    await page.waitForFunction((was) => performance.timeOrigin !== was, birth);
-    await presented();
+    await nextDocumentParsed(page, birth, true);
     await note.click();
-    await note.press("End");
+    await note.press(LINE_END);
     await page.keyboard.type(" five");
     await finishLoading();
     await page.keyboard.type(" six");

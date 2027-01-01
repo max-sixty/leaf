@@ -358,7 +358,7 @@
     const named = document.createElement("meta");
     named.id = location.hash.slice(1);
     document.head.append(named);
-    addEventListener("DOMContentLoaded", () => named.remove(), { once: true });
+    onceParsed(() => named.remove());
   }
 
   const preloadUrls = document.querySelector<HTMLScriptElement>(

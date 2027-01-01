@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Build the packages Leaf publishes to npm, each from its directory under `npm/`, into
- * `dist/npm/<package name>/`. `npm publish` takes that directory as it stands. Nothing
- * else in Leaf reads the output, and Leaf itself runs the same modules from source.
+ * Build the packages Leaf publishes to npm, each from its directory under `libraries/`,
+ * into `dist/npm/<package name>/`. `npm publish` takes that directory as it stands.
+ * Nothing else in Leaf reads the output, and Leaf itself runs the same modules from
+ * source.
  *
  * A package's `index.ts` imports the runtime by the addresses a page does. The build
  * bundles what it reaches, `/vendor/` bundles included, since some are adapted
@@ -27,7 +28,7 @@ import {
 import { build } from "./esbuild.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const source = path.join(root, "npm");
+const source = path.join(root, "libraries");
 const runtime = path.join(root, "browser/runtime");
 const ADMITTED =
   /^(?:(?:shared|lib)\/|annotations\/composing\/(?:markdown-editor|field-editor-)[^/]*$)/;
@@ -45,8 +46,8 @@ const styles: Readonly<Record<string, (own: string) => string>> = {
     `${own}\n.cm-editor.lf-markdown {\n${markdownStyles}\n${documentStyles}\n}\n`,
 };
 
-/** Build the package in `npm/<directory>` into `out/<its name>`. Answers where, and the
- * packages it imports. */
+/** Build the package in `libraries/<directory>` into `out/<its name>`. Answers where,
+ * and the packages it imports. */
 export async function buildPackage(
   directory: string,
   out: string,
@@ -87,7 +88,7 @@ export async function buildPackage(
     const module = path.relative(runtime, path.join(root, input));
     if (!module.startsWith("..") && !ADMITTED.test(module))
       throw new Error(
-        `npm/${directory} reaches ${input}, which can know of a Leaf page. Pass it what the page knows as an option.`,
+        `libraries/${directory} reaches ${input}, which can know of a Leaf page. Pass it what the page knows as an option.`,
       );
   }
 
@@ -98,7 +99,7 @@ export async function buildPackage(
   const style = styles[directory];
   if (style) {
     const { code } = transform({
-      filename: `npm/${directory}/style.css`,
+      filename: `libraries/${directory}/style.css`,
       code: Buffer.from(style(await read("style.css"))),
       targets: BROWSERS,
     });

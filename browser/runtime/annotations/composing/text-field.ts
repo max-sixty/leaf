@@ -9,42 +9,21 @@
  * the character it names, an inline or display formula as Temml MathML
  * (readings/formulas.js), a picture as the picture, drawn after its source while the
  * caret is in it, and a link that leaves the page with the mark a message draws after
- * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
- * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * backslash, an entity's name, a formula's LaTeX, a picture's source) is
- * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
- * mouse drags hold the current preview until mouseup so dragging across prose does not
- * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the
- * table; the spaces that lead a line, and those round a cell's words, which the message
- * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
- * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
- * caret after its trailing space is ready to type content, so even an empty new item
- * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. That line then stands as typed, its indent included and with no list's
- * inset, and so does a line that so far holds only a marker's start: a list's inset
- * shows only with its bullet or number. The constructs come from the renderer that sends the message
- * (`markdownTokens`), never from a second grammar, so the preview and the message agree
- * on what is a link, a heading or code.
+ * one (base/links.js). A link's reference definition stays as typed (`DRAWN` in
+ * field-editor-preview.js lists what is drawn).
  *
- * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
- * always the source, which is what the log holds. A key does what it does in a textarea,
- * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
- * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
- * Cmd+] and Cmd+[ (Ctrl off a Mac) add and take two spaces at the start of each selected
- * line, which nests a list item or takes it out.
- * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
- * containers it lands in.
+ * `libraries/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows
+ * a construct's source, what stays still as the caret moves, and where the keys take
+ * it.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
  * marked `body`. It draws each heading at its level's size and a table in the table's
  * type, as the body's reading face does (prose-face.css), and a quote and a code block at
  * the theme's insets, as the body does (rendered.css).
  *
- * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line. The user chose this for how dependable it is: a line's
- * height follows from the words alone, so no caret move, click or selection lays a run
- * out again, except a list item's as its marker shows, since the line then leaves the
- * list's inset. A body the field edits in place draws its blocks by the same rule: a line of
+ * Every line of the source is a row, and every blank line a row of the words' height.
+ * The maintainer chose this for how dependable it is: a line's height follows from its
+ * own words. A body the field edits in place draws its blocks by the same rule: a line of
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,

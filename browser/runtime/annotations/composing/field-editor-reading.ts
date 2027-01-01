@@ -215,13 +215,6 @@ export const carried = (c: ContainerPlacement) =>
 export const carriedLine = (containers: ContainerPlacement[]) =>
   `\n${containers.map(carried).join("")}`;
 
-// The number of the last line a block holds: the draft's last where the block takes in
-// the word the field reads a bare last line as holding (`read`).
-export const lastLine = (state: EditorState, block: Placement) =>
-  block.to > state.doc.length
-    ? state.doc.lines
-    : state.doc.lineAt(Math.max(block.from, block.to - 1)).number;
-
 // The source an inline token's words show from and to: a code span's between the
 // padding its reading strips, and a text's past the backslash of an escape opening it.
 export function shownSpan(state: EditorState, c: Placement): [number, number] {
@@ -320,3 +313,9 @@ export function inFence(state: EditorState, at: number) {
   const holds = holding(items, state.doc.lineAt(at));
   return placed.some((c) => c.token.type === "fence" && holds(c));
 }
+
+/** The table's row that stands on `line`, its delimiter row not counted. */
+export const tableRow = (state: EditorState, line: Line) =>
+  state
+    .field(reading)
+    .placed.find((c) => c.token.type === "tr_open" && c.from === line.from);

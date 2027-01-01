@@ -1,6 +1,7 @@
 /* The styles the Markdown editor's drawing takes (markdown-editor.js), as the text of a
  * sheet, since the text field loads its own styles before the editor. They read the `--lf-`
- * tokens, which a Leaf page sets, and the npm package its own (npm/markdown-editor/style.css).
+ * tokens, which a Leaf page sets, and the npm package its own
+ * (libraries/markdown-editor/style.css).
  */
 
 export const markdownStyles = `
@@ -94,46 +95,44 @@ export const markdownStyles = `
      its widest cell and the table only as wide as its columns, set and ruled as the
      sent table's cells are (prose-face.css, \`th, td\`), a name in one breaking where it
      must as there. The head's lower padding is the delimiter row's line, its rule that
-     line's border, so the two stand as high as the sent head; once shown, the
-     delimiter's source stands for the rule in the same room, so showing it moves
-     nothing, and it asks for no width, so it widens no column, running on past the
-     table where it is longer, until the caret is on it. A \`|\` takes no room: the one
-     opening a cell hangs into the padding before its words, the one closing the row
-     after them. A grid's columns share out a width too narrow for them otherwise than a
-     table's do, so a table that must wrap its cells, as on a phone, wraps them at other
-     words than the sent one. Rejected: rows and cells displayed as a table's, which
-     matched the sent columns but not yet its rows' heights, and can't take the padding
-     under its last row. */
-  .lf-md-table { display: grid; grid-template-columns: repeat(var(--lf-table-columns), auto);
-    justify-content: start; font-family: var(--lf-sans); font-style: normal;
-    font-variant-numeric: tabular-nums; }
-  .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
-    grid-column: 1 / -1; line-height: 1.5; }
-  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
-    border-block-end: 1px solid var(--lf-rule); }
+     line's border, so the two stand as high as the sent head. A grid's columns share out a
+     width too narrow for them otherwise than a table's do, so a table that must wrap its
+     cells, as on a phone, wraps them at other words than the sent one.
+     A row that shows its source draws it over the row's cells, which stand unseen and keep
+     its place. The source runs on past the table to the field's edge, through a last
+     column that takes the room the table leaves. The delimiter's source stands for the
+     rule, in the same room.
+     Rejected: rows and cells displayed as a table's, which matched the sent columns but
+     not yet its rows' heights. */
+  .lf-md-table { display: grid;
+    grid-template-columns: repeat(var(--lf-table-columns), auto) minmax(0, 1fr);
+    font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
+  .lf-md-table-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -2;
+    line-height: 1.5; border-block-end: 1px solid var(--lf-rule); }
+  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal; }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
-  .lf-md-table-row:not(.lf-md-table-short) > .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
+  .lf-md-table-row:not(.lf-md-table-short) .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
     padding-inline-end: var(--lf-table-edge); }
-  /* A row short of cells carries its rule on across the columns it lacks, above the
-     room a last row keeps under it. */
-  .cm-line.lf-md-table-short {
-    background: linear-gradient(var(--lf-rule), var(--lf-rule)) 0 100% / 100% 1px
-      no-repeat content-box; }
-  .lf-md-cell code { padding: 0; background: none; font-size: 0.9em;
+  :is(.lf-md-cell, .lf-md-row-source) code { padding: 0; background: none; font-size: 0.9em;
     overflow-wrap: anywhere; }
   .lf-md-align-right { text-align: end; }
   .lf-md-align-center { text-align: center; }
-  .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre; }
-  .lf-md-pipe-open { justify-content: flex-end; }
-  .cm-line.lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
-    font-weight: 600; }
-  .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
-  .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
+  .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
+    justify-content: flex-end; }
+  .lf-md-shows-source { grid-column: 1 / -1; border-block-end-color: transparent; }
+  .lf-md-shows-source:not(.lf-md-table-head, .lf-md-table-rule)::after { content: "";
+    grid-area: 1 / 1 / auto / -2; align-self: end; margin-block-end: -1px;
+    border-block-end: 1px solid var(--lf-rule); }
+  .lf-md-row-source { grid-area: 1 / 1 / auto / -1; min-inline-size: 0;
+    padding-block: 8px; }
+  .lf-md-drawn-cells { display: contents; visibility: hidden; }
+  .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
+    font-weight: 600; border: 0; }
+  .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
+  .lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
     font-size: var(--lf-text-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-rule); }
-  .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
-  .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
-    overflow-wrap: anywhere; }
+    padding-inline: var(--lf-table-edge); }
+  .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's
      edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */
   .cm-line.lf-md-one-row { white-space: pre; contain: inline-size; }

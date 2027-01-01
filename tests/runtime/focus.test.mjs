@@ -11,7 +11,7 @@
    nothing out. */
 
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { byUser } from "./user-event.mjs";
 import { settled } from "./timing.mjs";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
@@ -49,18 +49,23 @@ const { entryInputCount, inputCount, userInputsLayer } =
   await import("/runtime/dom/user-inputs.js");
 const { Atom, Layer } = await import("/vendor/effect-ui.js");
 const { openLayer } = await import("./open-layer.mjs");
+const { openDocumentFixture } = await import("./document-fixture.mjs");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const runScoped = (layer) => {
   const scope = openLayer(layer);
   return () => scope.close();
 };
 // The root's hearing of the user, as a page that has drawn has it.
-runScoped(Layer.mergeAll(pressLayer, currentLocationLayer));
+const stopFocus = runScoped(Layer.mergeAll(pressLayer, currentLocationLayer));
 // The page's words, which a landing reads.
-provideDocumentLayer(document, coreServicesLayer);
+const core = openDocumentFixture(coreServicesLayer);
 let stopInputs = runScoped(userInputsLayer);
+after(async () => {
+  await stopInputs();
+  await core.close();
+  await stopFocus();
+});
 
 const heard = [];
 onLocationChange((node, cause) => heard.push([node, cause]));

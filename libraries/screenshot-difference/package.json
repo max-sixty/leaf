@@ -13,7 +13,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/max-sixty/leaf.git",
-    "directory": "npm/screenshot-difference"
+    "directory": "libraries/screenshot-difference"
   },
   "bugs": "https://github.com/max-sixty/leaf/issues",
   "type": "module",

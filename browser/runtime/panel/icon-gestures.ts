@@ -10,7 +10,6 @@ import {
   gestureAtom,
   type Moment,
 } from "../transport/notifications.js";
-import { documentContextFor } from "../base/document-context.js";
 
 const INK_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const LEAF_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -445,17 +444,22 @@ const questionTurnAtom = Atom.make((get): GestureBeat | null => {
 });
 // How long the icon's green check confirmation stands once Questions empties.
 const CLEARED_MS = 1200;
-const clearingAtom = Atom.make((get) => {
-  if (get(questionTurnAtom)?.moment !== "questions-empty") return Effect.succeed(false);
-  return Effect.sleep(CLEARED_MS).pipe(
-    Effect.as(false),
-    Effect.provideContext(documentContextFor(document)),
+
+/** Whether Questions emptied within `CLEARED_MS`, and nothing new has come to it since.
+ *  Accepts the sleep Effect so tests can bind it to `TestClock` without ambient context
+ *  overrides. */
+export function makeClearedAtom(
+  sleep: (ms: number) => Effect.Effect<void> = Effect.sleep,
+): Atom.Atom<boolean> {
+  const clearingAtom = Atom.make((get) => {
+    if (get(questionTurnAtom)?.moment !== "questions-empty")
+      return Effect.succeed(false);
+    return sleep(CLEARED_MS).pipe(Effect.as(false));
+  });
+  return Atom.keepAlive(
+    Atom.make((get): boolean => AsyncResult.isWaiting(get(clearingAtom))),
   );
-});
-/** Whether Questions emptied within `CLEARED_MS`, and nothing new has come to it since. */
-export const clearedAtom = Atom.keepAlive(
-  Atom.make((get): boolean => AsyncResult.isWaiting(get(clearingAtom))),
-);
+}
 
 /** Plays each moment on the anatomical leaf icon once while `host` stands: one told
  *  before the box stood plays as it does, and `answered` outlasts box remounts so a box

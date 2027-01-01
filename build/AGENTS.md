@@ -8,7 +8,7 @@ the server (`server/platform/shipped-js.ts`), so no compiled `.js` siblings are 
 
 # npm packages
 
-`pnpm run build:npm` builds each package under `npm/` into `dist/npm/`, which Git ignores.
+`pnpm run build:npm` builds each package under `libraries/` into `dist/npm/`, which Git ignores.
 Leaf runs the same modules from source, so a change to one needs no release, and reaches
 the apps that install the package only when the maintainer publishes it:
 

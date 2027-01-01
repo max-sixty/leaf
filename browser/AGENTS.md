@@ -82,13 +82,9 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. One typing key does more, as it does in other editors: Return in a list or
-  quote keeps the new line in it, with its marker or indent, and on a line that holds only
-  its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
-  this over more keys that act on a marker as the field draws it, such as a Backspace that
-  takes a bullet whole or a Tab that nests an item. Cmd+] and Cmd+[ indent a line and take
-  the indent off, as in a code editor, so Tab leaves the field from a list too. Check: the
-  "Record" rule in `tests/runtime/field-editor.test.mjs`.
+  end included. `../libraries/markdown-editor/PRINCIPLES.md` holds the editor's principles, this
+  one's exceptions among them. Read it before you change what the field draws or what a
+  key or a press does in it.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
@@ -124,8 +120,8 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
-  in words.
+- Only what concerns the whole page goes in the Leaf menu, whose rows name each action in
+  words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix

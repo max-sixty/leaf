@@ -45,6 +45,7 @@ import {
   panelControl,
   panelSettled,
   pressVisible,
+  PREVIEW,
   rendered,
   resized,
   scrollSettled,
@@ -616,7 +617,7 @@ test("a step to a captioned image clamps in the top bar with details popover", a
   const caption = viewer.locator(".lf-media-viewer-caption");
   await expect(viewer.locator(".lf-media-viewer-title")).toHaveText("Second frame.");
   await caption.hover();
-  await expect(caption).toHaveAttribute("title", `Second frame. ${longCaption.trim()}`);
+  await expect(page.locator(PREVIEW)).toHaveText(`Second frame. ${longCaption.trim()}`);
   await btn(viewer, "Image details").click();
   const details = viewer.getByRole("group", { name: "Image details" });
   await expect(details).toBeVisible();

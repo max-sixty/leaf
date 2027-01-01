@@ -39,6 +39,7 @@ import {
   oneFrame,
   openPage,
   pressVisible,
+  PREVIEW,
   refuse,
   rendered,
   resized,
@@ -1968,7 +1969,7 @@ test("a file row a revision brings reads its cut path", async ({
   const head = page.locator("lf-diff .lf-diff-head").first();
   await page.mouse.move(2, 2);
   await head.hover();
-  await expect(head).toHaveAttribute("title", filePath);
+  await expect(page.locator(PREVIEW)).toHaveText(filePath);
 
   await head.evaluate((node) => {
     (window as DiffWindow).retainedDiffHead = node;
@@ -1982,7 +1983,7 @@ test("a file row a revision brings reads its cut path", async ({
     await rendered(page);
     await page.mouse.move(2, 2);
     await head.hover();
-    await expect(head).toHaveAttribute("title", `${source} → ${filePath}`);
+    await expect(page.locator(PREVIEW)).toHaveText(`${source} → ${filePath}`);
     expect(
       await head.evaluate((node) => node === (window as DiffWindow).retainedDiffHead),
     ).toBe(true);
@@ -3024,14 +3025,14 @@ test("a file row says its whole path only while it cuts it", async ({
   const long = page.locator("lf-diff .lf-diff-head").nth(0);
   const short = page.locator("lf-diff .lf-diff-head").nth(1);
   await long.hover();
-  await expect(long).toHaveAttribute("title", filePath);
+  await expect(page.locator(PREVIEW)).toHaveText(filePath);
   await short.hover();
   expect(await short.getAttribute("title")).toBeNull();
 
   await resized(page, 1400, 844);
   await page.mouse.move(2, 2);
   await long.hover();
-  await expect(long).not.toHaveAttribute("title", filePath);
+  await expect(long).not.toHaveAttribute("title");
 });
 
 test("a table in a note keeps its words whole and a long note stays within a phone reader", async ({

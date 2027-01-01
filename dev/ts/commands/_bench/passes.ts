@@ -331,7 +331,7 @@ const countPass = (pass: Pass) =>
         const [[counts, runs], posts] = await withPosts(page, () =>
           counted(async () => {
             await act();
-            await told(page);
+            await (INPUTS[name]!.agent ? told(page) : ended(page));
           }),
         );
         for (const [fn, n] of Object.entries(runs)) {

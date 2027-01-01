@@ -647,8 +647,9 @@
      from, as an anchored comment box's stand away from its passage
      (annotation-chrome.css): over the box, or under it where the panel opens down from
      its seat (`data-lf-flipped`). The shelf stands its gap clear of the row's edge,
-     which is the box's edge while it wears the ring, from the panel's start edge, where
-     the box starts, or, inside an open panel, from where its words start. So attaching neither grows the box nor moves a word, in the page's
+     which is the box's edge while it wears the ring. It starts at the panel's start edge,
+     where the box does, or, inside an open panel, where its words do. So attaching
+     neither grows the box nor moves a word, in the page's
      field, an open thread's reply and the comment box seated in the field's place
      (`.lf-fp-response`) alike, one of which shows at a time. With no view open the
      row's edge is the panel's, so the shelf hangs outside the panel. With a view open, and

@@ -767,10 +767,10 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // Across the page, box by box, which names the one box a container lost. Down the
   // page, and the words a box holds itself, are its content's reading after this loop.
   //
-  // What the user loses is words, a control or a declared drawing (--lf-drawing), and they
-  // see it lost where the edge cuts through one. A wordless box past a clip is drawn so: a bar filled by
-  // sliding it, a cropped picture, a tint run out to an edge. Words wholly past it, with
-  // none cut, are put away until something brings them in, as a carousel's next slide is.
+  // What the user loses is words, a control or a declared drawing (--lf-drawing) that the
+  // edge hides, in a block it cuts through. A wordless box past a clip is drawn so: a bar
+  // filled by sliding it, a cropped picture, a tint run out to an edge. A block wholly
+  // past it is put away until something brings it in, as a carousel's next slide is.
   //
   // The nearest container and no further, because past it what an outer box sees is
   // that container's own edges, and the container answers the same question on its
@@ -802,10 +802,17 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         ? null
         : el.parentElement;
   };
-  // Each line of words, control and declared drawing in `el`, with the element holding it.
+  const blockOf: (el: Element) => Element = memo((el) => {
+    const over = /^(inline|contents)$/.test(styleOf(el).display)
+      ? renderedParent(el)
+      : null;
+    return over ? blockOf(over) : el;
+  });
+  // Each line of words, control and declared drawing in `el`, with the element holding it
+  // and the block its line is laid out in.
   const wordBoxes = memo((el) =>
     openRoots(el).flatMap((root) => {
-      const found: { box: DOMRect; holder: Element }[] = [];
+      const found: { box: DOMRect; holder: Element; block: Element }[] = [];
       const walk = document.createTreeWalker(
         root,
         NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
@@ -815,11 +822,13 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
           const whole =
             node.matches(FORM_CONTROL) ||
             styleOf(node).getPropertyValue("--lf-drawing").trim() === "1";
-          if (whole && visible(node)) found.push({ box: rectOf(node), holder: node });
+          if (whole && visible(node))
+            found.push({ box: rectOf(node), holder: node, block: node });
         } else if (node instanceof Text && node.data.trim()) {
           const holder = renderedParent(node);
           if (holder && visible(holder))
-            for (const box of contentsRects(node)) found.push({ box, holder });
+            for (const box of contentsRects(node))
+              found.push({ box, holder, block: blockOf(holder) });
         }
       }
       return found;
@@ -871,10 +880,10 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
     if (pastClip(b) <= 1) continue;
     const past = pastClip(contentBounds(el, b));
     if (past <= 1) continue;
-    const cut = wordBoxes(el).some(
-      ({ box: { left, right } }) =>
-        pastClip({ left, right }) > 1 && pastClip({ left: right, right: left }) < 0,
-    );
+    const cut = wordBoxes(el).some(({ box, block }) => {
+      const { left, right } = rectOf(block);
+      return pastClip(box) > 1 && pastClip({ left: right, right: left }) < 0;
+    });
     if (cut) lost.set(el, [past, a]);
   }
   for (const [el, [past, a]] of lost) {

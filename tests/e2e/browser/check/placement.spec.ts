@@ -334,7 +334,7 @@ customElements.define('stage-row', class extends HTMLElement {
   });
 });
 
-// What an edge cuts through is lost; what stands wholly past it waits to be shown.
+// A block an edge cuts through loses what it hides; one wholly past it waits to be shown.
 test("a clip is reported where it cuts words or a control, and not where it crops", async ({
   page,
   serve,
@@ -353,6 +353,7 @@ test("a clip is reported where it cuts words or a control, and not where it crop
 <div id="row" style="${box}"><div style="display: flex">
   <div id="card" style="flex: 0 0 200px">A card.</div>
   <div id="cut-card" style="flex: 0 0 200px">A card the edge cuts through.</div></div></div>
+<div id="figures" style="${box}"><p id="far" style="width: 500px; text-align: end">42</p></div>
 <div id="buttons" style="${box}"><div id="cut-button" style="width: 360px; text-align: right"><button>Go on</button></div></div>
 <div id="short" style="${box}; height: 2lh"><p style="margin: 0">One.<br>Two.<br>Three.</p></div>`,
     ),
@@ -362,6 +363,7 @@ test("a clip is reported where it cuts words or a control, and not where it crop
     "clipped-content <div id=short>",
     "clipped-out <div id=cut-button>",
     "clipped-out <div id=cut-card>",
+    "clipped-out <p id=far>",
   ]);
 });
 

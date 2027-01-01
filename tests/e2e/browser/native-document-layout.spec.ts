@@ -648,7 +648,7 @@ test("the check reports no sideways scroll where the page hides it", async ({
   browser,
   serve,
 }) => {
-  const wide = `<div style="width: 3000px">${"Wide words. ".repeat(40)}</div>`;
+  const wide = '<div style="width: 3000px; text-align: right">Wide</div>';
   for (const [head, past] of [
     ["", true],
     ["<style>body { overflow-x: hidden; }</style>", false],

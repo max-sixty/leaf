@@ -113,10 +113,16 @@ export const historyAtom: Atom.Atom<AsyncResult.AsyncResult<PageHistory, unknown
     );
   }).pipe(Atom.setIdleTTL("1 minute"));
 
-/** The page's whole log, oldest first. */
+/** The page's whole log, with the server's reading of its turns. */
 export const logAtom = Atom.make((get) => {
   get(runtimeAtoms.seq);
-  return get(pageServerAtom)!.requestJson("GET /api/events", {
-    what: "the page’s log",
-  });
+  const { requestJson } = get(pageServerAtom)!;
+  const what = "the page’s log";
+  return Effect.all(
+    {
+      events: requestJson("GET /api/events", { what }),
+      turns: requestJson("GET /api/turns", { what }),
+    },
+    { concurrency: 2 },
+  );
 }).pipe(Atom.setIdleTTL("1 minute"));

@@ -118,6 +118,7 @@ async function draftField(source, caret = source.length, body = false) {
       const line = view.state.doc.lineAt(range.head);
       return EditorSelection.cursor(forward ? line.to : line.from);
     },
+    coordsAtPos: () => null,
     moveVertically(range, forward) {
       const { doc } = view.state;
       const line = doc.lineAt(range.head);

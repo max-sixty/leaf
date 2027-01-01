@@ -9,42 +9,20 @@
  * the character it names, an inline or display formula as Temml MathML
  * (readings/formulas.js), a picture as the picture, drawn after its source while the
  * caret is in it, and a link that leaves the page with the mark a message draws after
- * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
- * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * backslash, an entity's name, a formula's LaTeX, a picture's source) is
- * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
- * mouse drags hold the current preview until mouseup so dragging across prose does not
- * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the
- * table; the spaces that lead a line, and those round a cell's words, which the message
- * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
- * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
- * caret after its trailing space is ready to type content, so even an empty new item
- * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. That line then stands as typed, its indent included and with no list's
- * inset, and so does a line that so far holds only a marker's start: a list's inset
- * shows only with its bullet or number. The constructs come from the renderer that sends the message
- * (`markdownTokens`), never from a second grammar, so the preview and the message agree
- * on what is a link, a heading or code.
+ * one (base/links.js). A link's reference definition stays as typed (`DRAWN` in
+ * field-editor-preview.js lists what is drawn).
  *
- * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
- * always the source, which is what the log holds. A key does what it does in a textarea,
- * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
- * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
- * Cmd+] and Cmd+[ (Ctrl off a Mac) add and take two spaces at the start of each selected
- * line, which nests a list item or takes it out.
- * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
- * containers it lands in.
+ * `npm/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
+ * construct's source, what stays still as the caret moves, and where the keys take it.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
  * marked `body`. It draws each heading at its level's size and a table in the table's
  * type, as the body's reading face does (prose-face.css), and a quote and a code block at
  * the theme's insets, as the body does (rendered.css).
  *
- * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line. The user chose this for how dependable it is: a line's
- * height follows from the words alone, so no caret move, click or selection lays a run
- * out again, except a list item's as its marker shows, since the line then leaves the
- * list's inset. A body the field edits in place draws its blocks by the same rule: a line of
+ * Every line of the source is a row, and every blank line a row of the words' height.
+ * The maintainer chose this for how dependable it is: a line's height follows from its
+ * own words. A body the field edits in place draws its blocks by the same rule: a line of
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
@@ -352,46 +330,44 @@ sheet.replaceSync(`
      its widest cell and the table only as wide as its columns, set and ruled as the
      sent table's cells are (prose-face.css, \`th, td\`), a name in one breaking where it
      must as there. The head's lower padding is the delimiter row's line, its rule that
-     line's border, so the two stand as high as the sent head; once shown, the
-     delimiter's source stands for the rule in the same room, so showing it moves
-     nothing, and it asks for no width, so it widens no column, running on past the
-     table where it is longer, until the caret is on it. A \`|\` takes no room: the one
-     opening a cell hangs into the padding before its words, the one closing the row
-     after them. A grid's columns share out a width too narrow for them otherwise than a
-     table's do, so a table that must wrap its cells, as on a phone, wraps them at other
-     words than the sent one. Rejected: rows and cells displayed as a table's, which
-     matched the sent columns but not yet its rows' heights, and can't take the padding
-     under its last row. */
-  .lf-md-table { display: grid; grid-template-columns: repeat(var(--lf-table-columns), auto);
-    justify-content: start; font-family: var(--lf-sans); font-style: normal;
-    font-variant-numeric: tabular-nums; }
-  .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
-    grid-column: 1 / -1; line-height: 1.5; }
-  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
-    border-block-end: 1px solid var(--lf-rule); }
+     line's border, so the two stand as high as the sent head. A grid's columns share out a
+     width too narrow for them otherwise than a table's do, so a table that must wrap its
+     cells, as on a phone, wraps them at other words than the sent one.
+     A row that shows its source draws it over the row's cells, which stand unseen and keep
+     its place. The source runs on past the table to the field's edge, through a last
+     column that takes the room the table leaves. The delimiter's source stands for the
+     rule, in the same room.
+     Rejected: rows and cells displayed as a table's, which matched the sent columns but
+     not yet its rows' heights. */
+  .lf-md-table { display: grid;
+    grid-template-columns: repeat(var(--lf-table-columns), auto) minmax(0, 1fr);
+    font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
+  .lf-md-table-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -2;
+    line-height: 1.5; border-block-end: 1px solid var(--lf-rule); }
+  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal; }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
-  .lf-md-table-row:not(.lf-md-table-short) > .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
+  .lf-md-table-row:not(.lf-md-table-short) .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
     padding-inline-end: var(--lf-table-edge); }
-  /* A row short of cells carries its rule on across the columns it lacks, above the
-     room a last row keeps under it. */
-  .cm-line.lf-md-table-short {
-    background: linear-gradient(var(--lf-rule), var(--lf-rule)) 0 100% / 100% 1px
-      no-repeat content-box; }
-  .lf-md-cell code { padding: 0; background: none; font-size: 0.9em;
+  :is(.lf-md-cell, .lf-md-row-source) code { padding: 0; background: none; font-size: 0.9em;
     overflow-wrap: anywhere; }
   .lf-md-align-right { text-align: end; }
   .lf-md-align-center { text-align: center; }
-  .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre; }
-  .lf-md-pipe-open { justify-content: flex-end; }
-  .cm-line.lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
-    font-weight: 600; }
-  .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
-  .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
+  .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
+    justify-content: flex-end; }
+  .lf-md-shows-source { grid-column: 1 / -1; border-block-end-color: transparent; }
+  .lf-md-shows-source:not(.lf-md-table-head, .lf-md-table-rule)::after { content: "";
+    grid-area: 1 / 1 / auto / -2; align-self: end; margin-block-end: -1px;
+    border-block-end: 1px solid var(--lf-rule); }
+  .lf-md-row-source { grid-area: 1 / 1 / auto / -1; min-inline-size: 0;
+    padding: 8px 0 8px var(--lf-table-edge); }
+  .lf-md-drawn-cells { display: contents; visibility: hidden; }
+  .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
+    font-weight: 600; border: 0; }
+  .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
+  .lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
     font-size: var(--lf-text-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-rule); }
-  .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
-  .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
-    overflow-wrap: anywhere; }
+    padding-inline: var(--lf-table-edge); }
+  .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's
      edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */
   .cm-line.lf-md-one-row { white-space: pre; contain: inline-size; }

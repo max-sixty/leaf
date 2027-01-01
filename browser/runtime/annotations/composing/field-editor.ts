@@ -9,10 +9,9 @@
  * state, as a compartment names a slot in a state's configuration rather than holding
  * one.
  *
- * The maintainer approved the user-visible live WYSIWYG Markdown hiding, hidden-syntax
- * editing ergonomics, and rewrite-parity behavior this editor delivers. That approval
- * covers the outcome users see rather than the implementation code itself, which stays
- * open to simpler designs that preserve the same behavior.
+ * `npm/markdown-editor/PRINCIPLES.md` states what a user can count on in the editor, with
+ * the exceptions. Read it before changing what the field draws, what stays still or what a
+ * key does. The code that keeps a principle is open to a simpler design.
  */
 import { leafEditorView } from "../editor-view.js";
 import * as codemirror from "/vendor/codemirror.esm.js";

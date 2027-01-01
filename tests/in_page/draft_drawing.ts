@@ -1,5 +1,6 @@
 /* Where a draft's box draws its caret and its glyphs, read for
-   `tests/e2e/browser/drafts/probes.ts`'s `caretTruthfulProbe` and `movedGlyphs`. */
+   `tests/e2e/browser/drafts/probes.ts`'s `caretTruthfulProbe` and `movedGlyphs`, and
+   which lines a caret moves (`editor-principles.spec.ts`, `draft-fuzz.spec.ts`). */
 import { type Decoration, EditorView, isolateHistory } from "/vendor/codemirror.esm.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
 
@@ -235,7 +236,7 @@ export function drawnGlyphs(draft: HTMLElement) {
     if (!(node instanceof Text)) continue;
     if (
       node.parentElement?.closest(
-        ".lf-md-unseen, .lf-md-mark, code[data-lf-formula], style",
+        ".lf-md-unseen, .lf-md-mark, .lf-md-drawn-cells, code[data-lf-formula], style",
       )
     )
       continue;
@@ -269,4 +270,105 @@ export function drawnGlyphs(draft: HTMLElement) {
     lastHeight,
     caretHeight,
   };
+}
+
+/** Where each line of the open draft stands and how its words are laid out in it, by
+ *  line number, and the lines the selection is on. The marks a line shows, or keeps
+ *  unseen, are left out. */
+export function laidLines(draft: HTMLElement) {
+  const view = editorView(editorRoot(draft.querySelector("leaf-text")!));
+  const { doc, selection } = view.state;
+  const box = draft.getBoundingClientRect();
+  const lines: Record<number, { top: number; words: number[] }> = {};
+  for (const line of view.contentDOM.querySelectorAll(".cm-line")) {
+    const { top } = line.getBoundingClientRect();
+    const words: number[] = [];
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest(".lf-md-unseen, .lf-md-mark, .lf-md-drawn-cells"))
+        continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects())
+        words.push(r.left - box.left, r.top - top, r.width);
+    }
+    lines[doc.lineAt(view.posAtDOM(line)).number] = { top: top - box.top, words };
+  }
+  const { from, to } = selection.main;
+  return { on: [doc.lineAt(from).number, doc.lineAt(to).number] as const, lines };
+}
+
+type LaidLines = ReturnType<typeof laidLines>;
+
+/** The lines that stand or lay out their words elsewhere in `after` than in `before`,
+ *  apart from those the selection was on or is on, each as the source it holds. With
+ *  `within`, a line that only stands higher or lower hasn't moved. */
+export function movedLines(
+  draft: HTMLElement,
+  { before, within = false }: { before: LaidLines; within?: boolean },
+) {
+  const after = laidLines(draft);
+  const own = (line: number) =>
+    [before, after].some(({ on: [first, last] }) => first <= line && line <= last);
+  const far = (a: number, b: number | undefined) =>
+    b === undefined || Math.abs(a - b) > 0.5;
+  const source = draft.querySelector("leaf-text")!.value.split("\n");
+  return Object.entries(before.lines)
+    .filter(([number, was]) => {
+      const is = after.lines[Number(number)];
+      return (
+        !own(Number(number)) &&
+        (!is ||
+          (!within && far(was.top, is.top)) ||
+          was.words.length !== is.words.length ||
+          was.words.some((at, n) => far(at, is.words[n])))
+      );
+    })
+    .map(([number]) => source[Number(number) - 1]!);
+}
+
+/** Puts the caret at each position of the open draft's source in turn, a task apart, and
+ *  returns each step that moved a line the caret wasn't on. */
+export async function movedByCaret(draft: HTMLElement) {
+  const field = draft.querySelector("leaf-text")!;
+  const { value } = field;
+  const moves: { at: string; moved: string[] }[] = [];
+  field.setSelectionRange(0, 0);
+  for (let at = 1; at <= value.length; at++) {
+    const before = laidLines(draft);
+    await new Promise((done) => setTimeout(done));
+    field.setSelectionRange(at, at);
+    const moved = movedLines(draft, { before });
+    if (moved.length)
+      moves.push({ at: `${value.slice(at - 8, at)}^${value.slice(at, at + 8)}`, moved });
+  }
+  return moves;
+}
+
+/** A point on a character the open draft draws, picked by `pick` in [0, 1), and the
+ *  offset in the source of that character, null where the field draws another in its
+ *  place, as for an entity. Characters under the draft's toolbar are left out. */
+export function drawnPoint(draft: HTMLElement, pick: number) {
+  const field = draft.querySelector("leaf-text");
+  if (!field) return null;
+  const view = editorView(editorRoot(field));
+  const walker = document.createTreeWalker(view.contentDOM, NodeFilter.SHOW_TEXT);
+  const points: { x: number; y: number; at: number | null }[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(node instanceof Text) || node.parentElement?.closest(".lf-md-drawn-cells"))
+      continue;
+    const drawn = node.parentElement?.closest('[contenteditable="false"]');
+    for (let i = 0; i < node.data.length; i += 1) {
+      if (!node.data[i]!.trim()) continue;
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const r = range.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const point = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      if (document.elementFromPoint(point.x, point.y) === field)
+        points.push({ ...point, at: drawn ? null : view.posAtDOM(node, i) });
+    }
+  }
+  return points[Math.floor(pick * points.length)] ?? null;
 }

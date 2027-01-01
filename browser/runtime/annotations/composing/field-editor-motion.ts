@@ -2,8 +2,8 @@
  * lines (`lineSteps`), and row edges stopping at shown words (`rowEdge`).
  */
 import { Direction, EditorSelection } from "/vendor/codemirror.esm.js";
-import { openingBefore } from "./field-editor-preview.js";
-import { lineParts, reading } from "./field-editor-reading.js";
+import { closingAfter, openingBefore } from "./field-editor-preview.js";
+import { lineParts, tableRow } from "./field-editor-reading.js";
 import type { SelectionRange } from "@codemirror/state";
 import type { BlockInfo, EditorView } from "@codemirror/view";
 
@@ -26,6 +26,8 @@ const headTo = (range: SelectionRange, moved: SelectionRange) =>
 // head (field-editor-preview.js, `decorate`). Where its step
 // passes over the line beside the caret's, the caret goes to that line instead, at
 // the goal column CodeMirror aimed for, found in its own map of line heights.
+// A display formula drawn in place of its lines is one block to CodeMirror, which enters
+// it at its foot from above, so a step into one goes to the nearest of its lines.
 // Without Shift, a selection collapses to its end that way, as CodeMirror's own step
 // does, the caret standing where the selection's highlight ended: at a wrap, the end
 // of the row above for its last end, and the start of the next for its first.
@@ -46,7 +48,19 @@ const lineStep =
         const beside = at >= 0 && at <= doc.length ? view.lineBlockAt(at) : null;
         const passed = (block: BlockInfo) =>
           step.head < block.from || step.head > block.to;
-        if (beside && passed(here) && passed(beside) && step.goalColumn !== undefined) {
+        if (beside?.widget && passed(here))
+          step = EditorSelection.cursor(
+            forward ? beside.from : beside.to,
+            0,
+            undefined,
+            step.goalColumn,
+          );
+        else if (
+          beside &&
+          passed(here) &&
+          passed(beside) &&
+          step.goalColumn !== undefined
+        ) {
           const head = view.posAtCoords(
             {
               x: view.contentDOM.getBoundingClientRect().left + step.goalColumn,
@@ -70,11 +84,28 @@ const lineStep =
       )
     )
       return false;
-    view.dispatch({
-      selection: moved,
-      scrollIntoView: true,
-      userEvent: "select",
-    });
+    const select = (selection: EditorSelection) =>
+      view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
+    const left = doc.lineAt(selection.main.head).number;
+    select(moved);
+    // A table's row lays out its source as the caret comes to it, so the caret goes to
+    // the character that then stands under the goal column.
+    const { main } = view.state.selection;
+    const line = doc.lineAt(main.head);
+    if (main.goalColumn === undefined || line.number === left) return true;
+    if (!tableRow(view.state, line)) return true;
+    const row = view.coordsAtPos(forward ? line.from : line.to);
+    if (!row) return true;
+    const head = view.posAtCoords(
+      {
+        x: view.contentDOM.getBoundingClientRect().left + main.goalColumn,
+        y: (row.top + row.bottom) / 2,
+      },
+      false,
+    );
+    const under = EditorSelection.cursor(head, 0, undefined, main.goalColumn);
+    if (head !== main.head)
+      select(view.state.selection.replaceRange(extend ? headTo(main, under) : under));
     return true;
   };
 
@@ -97,10 +128,11 @@ export const lineSteps = [
 // own bindings, after these, would go on to the ends of a wrapped line. On a line's
 // first row, a press toward the start stops at the first word the line shows, past
 // its markers and a heading's `#`, and the next press goes to the line's start, where
-// they show. A press toward the end stops before hidden syntax that opens the next
-// row, such as a code span's backtick, so a letter typed there joins the row's words
-// rather than the code. In a table's row they go to the first cell's words and the
-// last's.
+// they show. A press toward the end goes past hidden syntax that closes the line's last
+// words, such as a link's address, so Return there leaves the link whole. It stops before
+// hidden syntax that opens the next row, such as a code span's backtick, so a letter
+// typed there joins the row's words rather than the code. In a table's row a press
+// stops at the first cell's words or the last's, and the next goes on to the line's end.
 export const rowEdge =
   (
     edge: "start" | "end" | "left" | "right",
@@ -114,27 +146,30 @@ export const rowEdge =
     const selection = EditorSelection.create(
       state.selection.ranges.map((range) => {
         const line = state.doc.lineAt(range.head);
-        const cell = state
-          .field(reading)
-          .placed.find((c) => c.token.type === "tr_open" && c.from === line.from)
-          ?.markers?.at(forward ? -1 : 0);
+        const cell = tableRow(state, line)?.markers?.at(forward ? -1 : 0);
+        let moved: SelectionRange;
         if (cell) {
           // The field reads an empty line under a table as a row past the draft's end.
           const from = Math.min(cell[0], line.to);
           const words = state.sliceDoc(from, Math.min(cell[1], line.to));
-          const at = !words.trim()
-            ? Math.min(1, words.length)
-            : forward
-              ? words.trimEnd().length
-              : words.length - words.trimStart().length;
-          const caret = EditorSelection.cursor(from + at, forward ? -1 : 1);
-          return extend ? headTo(range, caret) : caret;
-        }
-        let moved = view.moveToLineBoundary(range, forward);
-        if (forward) {
+          const stop =
+            from +
+            (!words.trim()
+              ? Math.min(1, words.length)
+              : forward
+                ? words.trimEnd().length
+                : words.length - words.trimStart().length);
+          moved = forward
+            ? EditorSelection.cursor(range.head < stop ? stop : line.to, -1)
+            : EditorSelection.cursor(range.head > stop ? stop : line.from, 1);
+        } else if (forward) {
+          moved = view.moveToLineBoundary(range, true);
           const head = openingBefore(state, moved.head);
           if (head < moved.head) moved = EditorSelection.cursor(head, -1);
+          else if (closingAfter(state, head) === line.to)
+            moved = EditorSelection.cursor(line.to, -1);
         } else {
+          moved = view.moveToLineBoundary(range, false);
           const { words } = lineParts(state, line);
           if (moved.head <= words)
             moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);

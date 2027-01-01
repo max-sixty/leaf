@@ -241,7 +241,7 @@ function draftAsDrawn(
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (
           node.parentElement?.closest(
-            ".lf-md-unseen, .lf-md-mark, code[data-lf-formula]",
+            ".lf-md-unseen, .lf-md-mark, .lf-md-drawn-cells, code[data-lf-formula]",
           )
         )
           continue;
@@ -1294,30 +1294,6 @@ test(
       expect(await caretTruthfulProbe(page, page.locator("#chips")), token).toBeNull();
     }
     await page.keyboard.press("Escape");
-  },
-);
-
-test(
-  "arrow keys visit every blank line of a draft",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const source = "Alpha\n\nBravo\n\n\nCharlie\n\n\n\nDelta";
-    await serveDraft(serve, page, "Draft gaps", oneDraft("Draft gaps", "gaps", source));
-    const field = await openEdit(page, "gaps");
-    await rendered(page);
-    await page.keyboard.press("ControlOrMeta+End");
-    const last = source.split("\n").length - 1;
-    const visited: number[] = [];
-    for (let i = 0; i < last; i += 1) {
-      await page.keyboard.press("ArrowUp");
-      visited.push(
-        await field.evaluate((f) => {
-          const t = f as HTMLTextAreaElement;
-          return t.value.slice(0, t.selectionStart).split("\n").length - 1;
-        }),
-      );
-    }
-    expect(visited).toEqual(Array.from({ length: last }, (_, i) => last - 1 - i));
   },
 );
 

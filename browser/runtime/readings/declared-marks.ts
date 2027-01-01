@@ -97,7 +97,7 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
 
 // The size of the largest picture of the page's own an element names, which the picture's
 // address states (`<digest>.<width>x<height>.png`), so its room stands before it loads.
-const MEDIA_SIZE = /^\/media\/\w+\.(\d+)x(\d+)\.\w+$/;
+const MEDIA_SIZE = /^\/(?!\/)(?:.*\/)?media\/\w+\.(\d+)x(\d+)\.\w+$/;
 const mediaSize = (
   attrs: Readonly<Record<string, string>>,
 ): [string, string] | null => {

@@ -670,20 +670,19 @@ const deliveryPreloadUrls = (
 
 const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
 
-/** The document's entry. Where Leaf reloads a page (browser/runtime/transport/server-client.ts,
- *  `reloadDocument`), the browser keeps the old page on screen until the entry has run, and
- *  the entry brings every module the first draw waits for, so it draws in the task it runs
- *  in, before the browser can paint the document empty. */
+/** The document's entry: what draws the page's annotations, then Leaf itself. Where Leaf
+ *  reloads a page (browser/runtime/transport/server-client.ts, `reloadDocument`), the
+ *  browser keeps the old page on screen until the entry has run. The page draws in the task
+ *  the entry runs in, since boot waits on nothing there that hasn't arrived, so the browser
+ *  goes from the old page to the new one without painting an empty one between. */
 const entryModule = (address: Address, mode: string, reloads: boolean): string =>
-  reloads
-    ? runtimeElement(
-        "script",
-        { type: "module", blocking: "render" },
-        [...(mode === "overlay" ? [OVERLAY_MODULE] : []), "/leaf.js"]
-          .map((path) => `import ${JSON.stringify(address(path))};`)
-          .join("\n"),
-      )
-    : runtimeElement("script", { type: "module", src: address("/leaf.js") });
+  runtimeElement(
+    "script",
+    { type: "module", blocking: reloads ? "render" : undefined },
+    [...(mode === "overlay" ? [OVERLAY_MODULE] : []), "/leaf.js"]
+      .map((path) => `import ${JSON.stringify(address(path))};`)
+      .join("\n"),
+  );
 
 const deliveryModulePreloads = (
   resources: ReadonlyMap<string, ServingResource>,

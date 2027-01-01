@@ -1,4 +1,4 @@
-/* Leaf runtime boot: validation seams, optional overlay loading, the application, and
+/* Leaf runtime boot: validation seams, the application, and
    the document's root, which starts the page over what it drew (runtime/page-startup.js).
 
    Owner construction and application wiring live in runtime/application.ts. The
@@ -31,6 +31,7 @@ import {
   type ServerClientService,
 } from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer } from "./runtime/base/document-context.js";
+import { annotationRenderer } from "./runtime/base/annotation-renderer.js";
 import { prepareDocument, warmWidgetModules } from "./runtime/records/widget-loader.js";
 import {
   arrivalsOutstanding,
@@ -108,13 +109,6 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     serverClient = Context.get(coreContext, ServerClient);
 
     const initialDocument = captureInitialDocument();
-    // Start loading the overlay alongside `/registry.json` so neither blocks the other.
-    // Ignore a discarded rejection if `prepareDocument` exits early or fails.
-    const overlayImport =
-      config.annotationMode === "overlay"
-        ? import("./runtime/annotations/annotation-overlay/index.js")
-        : null;
-    overlayImport?.catch(() => {});
     // Keep the scope open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `reloadDocument`.
     if (
@@ -123,8 +117,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       ))
     )
       return;
-    // Start preloading widget modules as soon as `$modules` is adopted, without
-    // waiting for the overlay import to settle.
+    // Start preloading widget modules as soon as `$modules` is adopted.
     warmWidgetModules(initialDocument.fragment);
 
     // A published shell may bundle the entry without publishing its source modules beside
@@ -159,16 +152,14 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const annotationRenderer = overlayImport
-      ? yield* Effect.promise(() => overlayImport)
-      : null;
-    if (validationEntry && annotationRenderer) {
-      validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
-      validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
+    const renderer = annotationRenderer();
+    if (validationEntry && renderer) {
+      validationEntry.lfFloatingSelections = renderer.floatingSelections;
+      validationEntry.lfAnchorBox = renderer.anchorBox;
     }
 
     const rootLayer = Layer.mergeAll(
-      applicationLayer({ initialDocument, annotationRenderer }),
+      applicationLayer({ initialDocument, annotationRenderer: renderer }),
       AgeElement,
     ).pipe(Layer.provideMerge(Layer.succeedContext(coreContext)));
 
@@ -177,7 +168,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       ...document.adoptedStyleSheets,
       ...(config.offlineInteractive
         ? []
-        : [chromeSheet, ...(annotationRenderer ? [annotationSheet] : [])]),
+        : [chromeSheet, ...(renderer ? [annotationSheet] : [])]),
       marksSheet,
     ];
 

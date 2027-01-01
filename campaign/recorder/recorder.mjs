@@ -117,6 +117,27 @@ const drawStrip = async ({ shots, box, point, size }) => {
   return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
 };
 
+/** How much a box of the window differs between a fault's moments, as the film shows them:
+ *  a mean over its pixels' channels, before against during and before against after. */
+const compare = async ({ shots, box, size }) => {
+  const g = new OffscreenCanvas(box[2], box[3]).getContext("2d", { willReadFrequently: true });
+  const all = [];
+  for (const data of shots) {
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${data}`;
+    await img.decode();
+    const k = img.naturalWidth / size[0];
+    g.drawImage(img, box[0] * k, box[1] * k, box[2] * k, box[3] * k, 0, 0, box[2], box[3]);
+    all.push(g.getImageData(0, 0, box[2], box[3]).data);
+  }
+  const apart = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
+  return [apart(all[0], all[1]), apart(all[0], all[2])].map((n) => Math.round(n * 100) / 100);
+};
+// Findings that say something left and came back, which the film can contradict: a browser
+// may report a value in the middle of a transition, or a place before a stuck box is put
+// back, that it never draws.
+const RETURNS = new Set(["words", "fade", "jiggle", "paint", "preview-blink", "preview-plays", "preview-held"]);
+
 export async function run(page) {
   mkdirSync(OUT, { recursive: true });
   const engine = engineOf(page);
@@ -128,6 +149,7 @@ export async function run(page) {
   const report = { page: TAG, route: ROUTE, engine, size: view, elements: await call("elements"), frames: await call("frames"), holds: touch ? touch.holds : true, controls: 0, acts: [] };
   const camera = await film(page);
   const strips = [];
+  const checks = [];
   const drawn = new Map();
 
   const record = (ctl, rec, found, took) => {
@@ -137,6 +159,11 @@ export async function run(page) {
       const shots = moments(f, rec, frames);
       // What no picture caught may not have reached the screen.
       if (f.until !== null && !shots[1].frame) Object.assign(f, { unseen: true, sure: false });
+      if (RETURNS.has(f.kind) && shots.every((s) => s.frame) && f.box) {
+        const [l, t] = [Math.max(0, f.box[0] - 4), Math.max(0, f.box[1] - 4)].map(Math.round);
+        const box = [l, t, Math.round(Math.min(f.box[2] + 8, rec.size[0] - l)), Math.round(Math.min(f.box[3] + 8, rec.size[1] - t))];
+        if (box[2] > 2 && box[3] > 2) checks.push({ f, box, size: rec.size, shots: shots.map((s) => s.frame.data) });
+      }
       const where = (f.where?.[0] ?? f.by ?? "").toString().replace(/:\d+|#[\w-]+/g, "");
       const sig = [f.kind, f.phase, where, ctl.kind || ctl.type || ctl.tag].join("|");
       const had = drawn.get(sig) ?? [];
@@ -223,6 +250,16 @@ export async function run(page) {
         }
         ctl.box = spot.box;
         let { x, y } = spot;
+        const slide = async (move, x, y) => {
+          const goal = spot.value > 0.5 ? left + wide * 0.25 : left + wide * 0.75;
+          const real = spot.rtl ? left + wide - (goal - left) : goal;
+          for (let step = 1; step <= 5; step++) {
+            await move(x + ((real - x) * step) / 5, y);
+            await page.waitForTimeout(40);
+          }
+          await page.waitForTimeout(100);
+          return real;
+        };
         const slider = ctl.type === "range";
         const thumb = 9;
         const [left, wide] = [spot.box[0] + thumb, spot.box[2] - 2 * thumb];
@@ -260,8 +297,16 @@ export async function run(page) {
           await call("quiet", 200, 900);
         }
         if (ctl.tag === "select") {
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("ArrowDown");
+          // Chromium's list takes keys. The others' are out of reach, so the page hears of
+          // the pick as Playwright makes it.
+          if (engine === "chromium" && !touch) {
+            await page.keyboard.press("ArrowDown");
+            await page.keyboard.press("Enter");
+          } else {
+            const box = await page.evaluateHandle((key) => window.faults.node(key), ctl.key);
+            const next = await box.evaluate((e) => (e.selectedIndex + 1) % e.options.length);
+            await box.asElement().selectOption({ index: next });
+          }
           await call("quiet", 200, 900);
         }
         const at = await call("focused");
@@ -284,17 +329,6 @@ export async function run(page) {
         report.acts.push({ ...ctl, error: String(error).slice(0, 300), found: [] });
         await page.mouse.up().catch(() => {});
         await again();
-      }
-
-      async function slide(move, x, y) {
-        const goal = spot.value > 0.5 ? left + wide * 0.25 : left + wide * 0.75;
-        const real = spot.rtl ? left + wide - (goal - left) : goal;
-        for (let step = 1; step <= 5; step++) {
-          await move(x + ((real - x) * step) / 5, y);
-          await page.waitForTimeout(40);
-        }
-        await page.waitForTimeout(100);
-        return real;
       }
     }
   }
@@ -358,6 +392,8 @@ export async function run(page) {
           const one = await press(act, { from: on });
           const lands = one.after.at;
           const moves = ctl.type === "radio";
+          // WebKit's arrows stop at a group's last option, and there scroll the page.
+          if (moves && lands?.key === on.key) break;
           const of = { ...(moves && lands ? lands : on), box: (moves && lands ? lands : on).place, moves };
           const marks = judge(one.rec, of, { route: "keys", engine, before: one.before, after: one.after });
           const closed = await putAway(on, one.stood);
@@ -381,6 +417,12 @@ export async function run(page) {
   const desk = await page.context().newPage();
   for (const strip of strips)
     writeFileSync(`${OUT}/${strip.name}`, Buffer.from(await desk.evaluate(drawStrip, { ...strip, shots: strip.shots.map((s) => ({ ...s, data: s.data?.toString("base64") })) }), "base64"));
+  for (const { f, shots, ...rest } of checks) {
+    const [during, then] = await desk.evaluate(compare, { ...rest, shots: shots.map((d) => d.toString("base64")) });
+    f.drew = [during, then];
+    // Words may return beside something else that changed for good. The rest must go back.
+    if (during < 0.3 || (/fade|jiggle|paint/.test(f.kind) && then >= during)) Object.assign(f, { unseen: true, sure: false });
+  }
   await desk.close();
   writeFileSync(`${OUT}/${TAG}.json`, `${JSON.stringify(report, null, 1)}\n`);
   const all = report.acts.flatMap((a) => a.found);

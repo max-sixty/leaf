@@ -193,7 +193,7 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
 
   // ---------- dimmed ----------
   const dim = rec.changed
-    .filter((c) => c.region === "form" && !c.restless && c.runs.fade)
+    .filter((c) => c.region === "form" && c.holds && !c.restless && c.runs.fade)
     .map((c) => {
       const start = at(c.runs.fade, go - 1);
       const from = c.runs.fade.find(([t, v]) => t >= go && v < start * 0.7);

@@ -30,6 +30,8 @@ declare global {
     /** Parses started by `prepaint.js` for immutable sheets and `/registry.json`
      *  (`stylesheets.js`, `records/widget-loader.js`). */
     lfPreloadReads?: ReadonlyArray<readonly [string, Promise<string>]>;
+    /** Settles once the theme's `<link>` has loaded or failed (`prepaint.js`). */
+    lfThemeSettled?: Promise<void>;
     /** A live sample's connection to the page that frames it, once its host offers one;
      *  undefined in a document no host frames (`bootstrap.js`). */
     lfSampleConnection?: Promise<

@@ -1,11 +1,11 @@
-/* About this page: a dialog that says where the page is and whose it is, and the page
- * details a user pastes where they tell of a fault. The details (`pageDetails`) are
- * which Leaf, browser and page they have, the errors they were shown and how far the
- * page runs past the window. They stand folded unless the page has raised an error, and
- * the dialog's foot copies them, a line each (`detailsText`), or fills an issue with
- * them. They may be posted in public, so they never say what the page is or where: its
- * link and session are rows of their own, and `redacted` takes those, its title and any
- * path out of an error's words. */
+/* About this page: a dialog that says where the page is and whose it is, and the
+ * diagnostics a user pastes where they tell of a fault. The diagnostics
+ * (`pageDiagnostics`) say which Leaf, browser and page the user has, the errors they
+ * were shown and how far the page runs past the window. They stand folded unless the
+ * page has raised an error, and the dialog's foot copies them, a line each
+ * (`diagnosticsText`), or fills an issue with them. They may be posted in public, so
+ * they never say what the page is or where: its link and session are rows of their own,
+ * and `redacted` takes those, its title and any path out of an error's words. */
 import {
   Atom,
   Command,
@@ -122,8 +122,8 @@ const tooWide = () => {
 const FactSchema = Schema.Struct({ label: Schema.String, value: Schema.String });
 type Fact = typeof FactSchema.Type;
 
-/** The page details, with `errors`, newest first. */
-export function pageDetails(get: AtomRead, errors: readonly RaisedError[]): Fact[] {
+/** The page's diagnostics, with `errors`, newest first. */
+export function pageDiagnostics(get: AtomRead, errors: readonly RaisedError[]): Fact[] {
   const state = get(runtimeAtoms.state);
   const { commit, committed, installed } = state?.layer.producer ?? {};
   const packages = (state?.layer.packages ?? []).map((name) => name.split("/").at(-1));
@@ -172,16 +172,16 @@ export function pageDetails(get: AtomRead, errors: readonly RaisedError[]): Fact
   return facts.filter(({ value }) => value);
 }
 
-/** `details` as they are copied, a line each. */
-export const detailsText = (details: readonly Fact[]) =>
-  details.map(({ label, value }) => `${label}: ${value}`).join("\n");
+/** `diagnostics` as they are copied, a line each. */
+export const diagnosticsText = (diagnostics: readonly Fact[]) =>
+  diagnostics.map(({ label, value }) => `${label}: ${value}`).join("\n");
 
-const issueAddress = (details: string) =>
+const issueAddress = (diagnostics: string) =>
   `${NEW_ISSUE}?${new URLSearchParams({
-    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${details}\n\`\`\``,
+    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${diagnostics}\n\`\`\``,
   })}`;
 
-// What names the page and its session, which stays out of the page details.
+// What names the page and its session, which stays out of the diagnostics.
 const aboutRows = (get: AtomRead) => {
   const state = get(runtimeAtoms.state);
   const rows: (typeof AboutRow.Type)[] = [];
@@ -225,8 +225,8 @@ const AboutRow = Schema.Struct({
 
 const AboutOpeningSchema = Schema.Struct({
   key: Schema.Number,
-  details: Schema.Array(FactSchema),
-  /** Whether the page has raised an error, which the details then open to show. */
+  diagnostics: Schema.Array(FactSchema),
+  /** Whether the page has raised an error, which the diagnostics then open to show. */
   failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
   place: EntryPlaceSchema,
@@ -244,7 +244,7 @@ const openingAbout = Atom.writable(
     context.set(aboutReturn, focused(get));
     context.set(aboutOpening, {
       key: (context.get(aboutOpening)?.key ?? 0) + 1,
-      details: pageDetails(get, errors),
+      diagnostics: pageDiagnostics(get, errors),
       failed: errors.length > 0,
       rows: aboutRows(get),
       place: placeHere(),
@@ -330,8 +330,8 @@ export const AboutPage = Html.component({
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) => {
-    const { key, details, failed, rows } = h.props.opening;
-    const copied = detailsText(details);
+    const { key, diagnostics, failed, rows } = h.props.opening;
+    const copied = diagnosticsText(diagnostics);
     return modalDialog(h, {
       ref: DialogRef,
       className: "lf-about-dialog",
@@ -357,15 +357,15 @@ export const AboutPage = Html.component({
           (failed ? h.details.attr("open", "") : h.details).children(
             h.summary
               .attrs(offerAttributes("summary", "lf-disclosure-marker"))
-              .children("Details"),
-            factsView(h, details),
+              .children("Diagnostics"),
+            factsView(h, diagnostics),
           ),
         ),
       h.div.class("lf-dialog-foot").children(
         h.button
           .attrs(buttonAttributes("word"))
-          .onMount(PresentCopy({ value: copied, noun: "details" }))
-          .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy details"),
+          .onMount(PresentCopy({ value: copied, noun: "diagnostics" }))
+          .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy diagnostics"),
         h.a
           .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
           .attr("href", issueAddress(copied))

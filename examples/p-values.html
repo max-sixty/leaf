@@ -184,9 +184,13 @@
               <div class="claim" id="claim-chance" data-truth="false">
                 <fieldset class="lf-radio-group">
                   <legend>p = 0.03 means there’s a 3% chance that H₀ is true.</legend>
-                  <label><input type="radio" name="chance" value="true" /> True</label>
                   <label
-                    ><input type="radio" name="chance" value="false" /> False</label
+                    ><input type="radio" name="chance" value="true" required />
+                    True</label
+                  >
+                  <label
+                    ><input type="radio" name="chance" value="false" required />
+                    False</label
                   >
                 </fieldset>
                 <p class="why" role="status" hidden>
@@ -202,10 +206,12 @@
                     would turn up 3% of the time.
                   </legend>
                   <label
-                    ><input type="radio" name="definition" value="true" /> True</label
+                    ><input type="radio" name="definition" value="true" required />
+                    True</label
                   >
                   <label
-                    ><input type="radio" name="definition" value="false" /> False</label
+                    ><input type="radio" name="definition" value="false" required />
+                    False</label
                   >
                 </fieldset>
                 <p class="why" role="status" hidden>
@@ -216,8 +222,14 @@
               <div class="claim" id="claim-proof" data-truth="false">
                 <fieldset class="lf-radio-group">
                   <legend>p = 0.30 proves H₀ is true.</legend>
-                  <label><input type="radio" name="proof" value="true" /> True</label>
-                  <label><input type="radio" name="proof" value="false" /> False</label>
+                  <label
+                    ><input type="radio" name="proof" value="true" required />
+                    True</label
+                  >
+                  <label
+                    ><input type="radio" name="proof" value="false" required />
+                    False</label
+                  >
                 </fieldset>
                 <p class="why" role="status" hidden>
                   <strong></strong> It only says the data are unremarkable under H₀. For
@@ -228,8 +240,14 @@
               <div class="claim" id="claim-size" data-truth="false">
                 <fieldset class="lf-radio-group">
                   <legend>p = 0.001 means the effect is large.</legend>
-                  <label><input type="radio" name="size" value="true" /> True</label>
-                  <label><input type="radio" name="size" value="false" /> False</label>
+                  <label
+                    ><input type="radio" name="size" value="true" required />
+                    True</label
+                  >
+                  <label
+                    ><input type="radio" name="size" value="false" required />
+                    False</label
+                  >
                 </fieldset>
                 <p class="why" role="status" hidden>
                   <strong></strong> A tiny effect in a huge sample can give a tiny p.
@@ -243,9 +261,13 @@
                     With p = 0.03, you reject H₀ at the 5% level but not at the 1%
                     level.
                   </legend>
-                  <label><input type="radio" name="levels" value="true" /> True</label>
                   <label
-                    ><input type="radio" name="levels" value="false" /> False</label
+                    ><input type="radio" name="levels" value="true" required />
+                    True</label
+                  >
+                  <label
+                    ><input type="radio" name="levels" value="false" required />
+                    False</label
                   >
                 </fieldset>
                 <p class="why" role="status" hidden>

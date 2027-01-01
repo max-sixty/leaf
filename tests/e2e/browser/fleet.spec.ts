@@ -22,6 +22,7 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { drainBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
 
 const FLEET = leafPage(
@@ -564,6 +565,60 @@ const frameUnnamed = () => {
     },
   });
 };
+// Fleet's own page fills the window (packages/fleet/scripts/start.ts).
+const FILLING = FLEET.replace("<html", '<html class="fleet-page"').replace(
+  "</head>",
+  "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",
+);
+const coverFoot = (page: Page, height: number) =>
+  page.evaluate(
+    (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
+    height,
+  );
+
+test(
+  "on a phone held sideways, the chat's box shows between Fleet's bar and the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const page = await browser.newPage({
+      viewport: { width: 874, height: 362 },
+      hasTouch: true,
+      isMobile: browser.browserType().name() !== "firefox",
+    });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    const { url } = await serve(FILLING, {
+      ...ON_FLEET,
+      events: [{ kind: "comment", author: "user", revision: 1, text: "Which cut?" }],
+    });
+    await listPages(page, sessionPages({ "Cut the film": {} }));
+    await openPage(page, url);
+    await page.locator(".lf-fleet-ribbon-trigger").tap();
+    await page.locator(".lf-fleet-summary-row").tap();
+    const both = page.getByRole("radio", { name: "Both" });
+    await expect(both).toBeChecked();
+    const box = page.locator(".lf-fleet-chat leaf-text");
+    const shows = async () => {
+      await box.tap();
+      await expect(box).toBeFocused();
+      await coverFoot(page, 224);
+      const foot = () => box.evaluate((node) => node.getBoundingClientRect().bottom);
+      await expect.poll(foot).toBeLessThanOrEqual(362 - 224);
+      await expect(box).toBeInViewport({ ratio: 1 });
+      await box.blur();
+      await coverFoot(page, 0);
+      await expect(both).toBeChecked();
+    };
+    // A new thread's box, and then the one in a thread.
+    await shows();
+    await page.locator(".lf-fleet-title").tap();
+    await page.locator(".lf-fleet-thread").tap();
+    await expect(page.locator(".lf-fleet-log")).toBeVisible();
+    await shows();
+    // Leaf's icon stands on the pretend keyboard, which rises by no input of theirs.
+    drainBrowserErrors(page, { code: "moved-without-input" });
+  },
+);
+
 for (const named of [true, false])
   test(
     `the page in the frame ends above a phone's keyboard, where the browser ${named ? "names the frame" : "doesn't name the frame"}`,
@@ -576,12 +631,7 @@ for (const named of [true, false])
       const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
         lifetime: "persistent",
       });
-      // Fleet's own page fills the window (packages/fleet/scripts/start.ts).
-      const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
-        "</head>",
-        "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",
-      );
-      const fleet = await serve(start, {
+      const fleet = await serve(FILLING, {
         packages: ["ui", "fleet"],
         reading: false,
         lifetime: "persistent",
@@ -591,11 +641,7 @@ for (const named of [true, false])
       await openPage(page, fleet.url);
 
       const shown = page.locator(".lf-fleet-frame:not([inert])");
-      const cover = (height: number) =>
-        page.evaluate(
-          (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
-          height,
-        );
+      const cover = (height: number) => coverFoot(page, height);
       const foot = () =>
         shown.evaluate((frame) => frame.getBoundingClientRect().bottom);
       await expect.poll(foot).toBe(714);

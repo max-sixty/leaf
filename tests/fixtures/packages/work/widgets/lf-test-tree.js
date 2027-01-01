@@ -43,13 +43,10 @@ const TestTree = Html.component({
     const present = record !== undefined;
     return renderHost(h, (root) =>
       root.children(
-        h.details
+        itemMarks(h.details, id, h.props.value?.origin ?? null, {
+          identity: present ? id : null,
+        })
           .class("atlas-tree")
-          .attrs(
-            itemMarks(id, h.props.value?.origin ?? null, {
-              identity: present ? id : undefined,
-            }),
-          )
           .children(
             h.summary.children("Worktree evidence"),
             record

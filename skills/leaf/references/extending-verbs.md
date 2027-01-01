@@ -102,24 +102,25 @@ the next key there replaces the words kept. A Discard button runs `Draft.discard
 from `update` (or `registry.set(Draft.family(key), { discard: true })` inside a `Mount`),
 which Undo reverses, unlike writing `null`.
 
-**Rows of data.** Spread `itemMarks(key, origin, { label, identity })` into each row's
-`.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
-an answer whose `unit` is the key goes to the row. `label` is the row's name. `origin`
-comes from the input's reading, or is `null` for data the page didn't bind. Then:
+**Rows of data.** Draw each row as `itemMarks(h.li, key, origin, { label })`, and go on
+from the element it returns, so that the user can comment on the row, and Undo of an
+answer whose `unit` is the key goes to it. `label` is the row's name. `origin` comes from
+the input's reading, or is `null` for data the page didn't bind. Then:
 
-- With `identity`, a comment follows that subject wherever it moves and whatever its
-  numbers become. Give one where a row is a lasting thing, such as a server or a room.
-- Without `identity`, a comment is marked as about earlier data once the row's value
-  changes. For `origin`, pass `{ source, value }`: the `source` of the reading's
-  `origin`, and the row's `valueDigest` from `/runtime/lib/digest.js`, worked out as the
-  data arrives rather than in `view`. With the whole `origin`, a change to any row marks
-  the comments on every row.
+- A comment follows its row by `key`, wherever the row moves and whatever its numbers
+  become, so make the key say which thing the row is, as a server's name does.
+- Where a comment should instead be marked as about earlier data once the row's value
+  changes, pass `{ source, value }` for `origin`: the `source` of the reading's `origin`,
+  and the row's `valueDigest` from `/runtime/lib/digest.js`, worked out as the data
+  arrives rather than in `view`.
+- An element that shows one item after another, such as a card with a Next button, needs
+  a `.key("card")` of its own, or each item draws a new one and Next loses focus.
 - Each part of a row whose words change, such as its count or its note, needs marks of
   its own, with a key such as `room-3/count`. A comment on a few words of a row loses
   its place once new data rewrites those words, while one on a whole part keeps it.
-- Put the marks before your own `aria-description`, which their `label` would replace.
-- Give a row that isn't a control `tabindex: "-1"`. Otherwise `c`, after a press on the
-  row, comments on whatever holds it, or on the whole page.
+- `c` after a click comments on the whole page, unless the click visibly selects the row.
+  Where it does, give a row that isn't a control `tabindex: "-1"`, so that `c` comments
+  on it.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Have the view say so, since Leaf shows the user only why a source fails. Declare its

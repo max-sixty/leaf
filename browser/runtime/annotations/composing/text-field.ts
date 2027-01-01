@@ -56,6 +56,8 @@
  * That bracket bubbles across enclosing shadow stages, as a textarea's input does.
  * `lf-caret-move` says the user moved the caret or selection without editing, as an
  * arrow key does; a write to the selection triple fires nothing.
+ * `putIn(files, point)` puts in the words of files dropped on it, for an owner that takes
+ * the drop itself.
  * A box owner that takes pasted pictures intercepts paste in capture; otherwise the field pastes
  * the clipboard's text, including text carried beside a picture.
  * `naturalBlockSize` reads the field's intrinsic border-box block size in CSS pixels,
@@ -415,6 +417,24 @@ type FieldHeld =
       readonly scrolled: number;
       readonly module: FieldEditor;
     };
+
+// The words a file holds, or null where it isn't text. As in CodeMirror, two control
+// characters together tell a file that isn't; the type a browser gives doesn't, since it
+// comes from the system's other programs, so a CSV file can arrive as a spreadsheet. A PDF
+// or RTF file can be printable throughout, and its words aren't what it reads as. A folder
+// can't be read.
+const wordsOf = (file: File) =>
+  new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve(null);
+    reader.onload = () => {
+      const text = reader.result as string;
+      const wordless =
+        /[^\P{Cc}\t-\r\x7f-\x9f]{2}/u.test(text) || /^(?:%PDF-|\{\\rtf)/.test(text);
+      resolve(wordless ? null : text);
+    };
+    reader.readAsText(file);
+  });
 
 // The field's editor (field-editor.js), once CodeMirror under it has loaded. It loads as
 // soon as the page has presented, as an arrival the page answers for, so a field the
@@ -1166,6 +1186,32 @@ class LeafText extends HTMLElement {
         this.#emit("input");
       },
     );
+  }
+
+  /** Puts the words of `files`, dropped at a point of the window, in where they were
+   *  dropped, as one step of undo, and resolves with the files it put nothing in for. */
+  async putIn(
+    files: readonly File[],
+    { clientX: x, clientY: y }: Pick<MouseEvent, "clientX" | "clientY">,
+  ): Promise<File[]> {
+    const read = await Promise.all(files.map(wordsOf));
+    if (!this.#view) {
+      await loadEditor();
+      if (this.isConnected) this.#build();
+    }
+    const view = this.#view;
+    if (!view || this.#readOnly) return [...files];
+    const words = read.filter((text) => text !== null).join("\n");
+    if (words) {
+      const at = view.posAtCoords({ x, y }, false);
+      const changes = view.state.changes({ from: at, insert: words });
+      view.dispatch({
+        changes,
+        selection: { anchor: changes.mapPos(at, -1), head: changes.mapPos(at, 1) },
+        userEvent: "input.drop",
+      });
+    }
+    return files.filter((_file, index) => read[index] === null);
   }
 
   // Records a change the owner has just made outside the words as a step of the words'

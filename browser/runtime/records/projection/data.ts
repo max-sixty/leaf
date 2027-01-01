@@ -12,9 +12,9 @@
 
    - `data-lf-item`, the key: a non-empty string unique within the widget, which core
      never interprets;
-   - `data-lf-identity`, optional: a durable subject across source replacements,
-     independently of its key. Without it a datum a source supplied belongs to the value
-     it shows;
+   - `data-lf-identity`, a durable subject across source replacements: the item's key
+     unless the widget names another subject, holds the item to the value it shows, or
+     says it has none. Without it a datum a source supplied belongs to that value;
    - `data-lf-item-label`, optional: the human coordinate thread chrome reads, which
      the item's `aria-description` also says unless the item gives one of its own;
    - `data-lf-source`, the page source the value came from, where one supplied it, with
@@ -104,39 +104,45 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { pagePresented } from "../../base/page-readiness.js";
 import { widgetAt } from "../../base/widget-roots.js";
 import { dataRefusal } from "../../readings/anchor-resolution.js";
-import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Effect, Layer, Stream, type View } from "/vendor/effect-ui.js";
 import { PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
 
-/** The attributes that make an element a widget draws an item of its data: `key`, the
- *  item's key; `origin`, where the value it shows came from, as the input's reading
- *  carries it, or with the digest of the part it shows as `value` (lib/digest.js) where
- *  it shows less than the whole, or null for words no page source supplied; and
- *  optionally the item's `label` and its `identity`. Spread them in the same `.attrs()`
- *  as the item's other attributes, before any `aria-description` the item gives itself,
- *  which takes precedence over the label's. */
-export function itemMarks(
+/** Draws `element` as an item of the widget's data, and returns it: `key`, the item's key;
+ *  `origin`, where the value it shows came from, as the input's reading carries it, or
+ *  null for words no page source supplied; and optionally the item's `label` and its
+ *  `identity`, the key unless the widget gives another, or null for none. An `origin` of
+ *  `{ source, value }`, whose `value` is the digest of the part the item shows
+ *  (lib/digest.js), holds a comment to that value, so its item has no identity unless the
+ *  widget gives one. An element with no key of its own is keyed by the item, so a list that
+ *  reorders takes the user's focus and typing with the row. An `aria-description` set
+ *  after replaces the label's. It takes the element rather than returning attributes
+ *  so that no call can mark a row without keying it. */
+export function itemMarks<E extends View.ElementBuilder<any, any, any, any, any>>(
+  element: { readonly elementKey: string | undefined; key(key: string): E },
   key: string,
   origin: (Pick<DataOrigin, "source"> & Partial<DataOrigin>) | null,
   {
     label,
-    identity,
+    identity = origin?.value !== undefined && origin.revision === undefined
+      ? null
+      : key,
   }: {
     readonly label?: string | undefined;
-    readonly identity?: string | undefined;
+    readonly identity?: string | null | undefined;
   } = {},
-): Readonly<Record<string, string | undefined>> {
-  return {
+): E {
+  return element.key(element.elementKey ?? key).attrs({
     "data-lf-item": key,
     "data-lf-projection": "",
     "data-lf-item-label": label,
     "aria-description": label,
-    "data-lf-identity": identity,
+    "data-lf-identity": identity ?? undefined,
     [PAGE_PAINT_ATTRIBUTE.source]: origin?.source,
     [PAGE_PAINT_ATTRIBUTE.sourceRevision]:
       origin && identity ? origin.revision : undefined,
     [PAGE_PAINT_ATTRIBUTE.drawnValue]: identity ? undefined : origin?.value,
-  };
+  });
 }
 
 // The widget whose data `node` is part of, or holds where `node` is that widget: a

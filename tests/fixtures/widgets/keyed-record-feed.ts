@@ -35,12 +35,9 @@ const Feed = Html.component({
       root.children(
         h.div.style({ display: "contents" }).children(
           rows.map((row) =>
-            h.p
-              .key(`${row.id}-${row.updated}`)
-              .attrs(
-                itemMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }),
-              )
-              .children(`${row.label} ${row.updated}`),
+            itemMarks(h.p, `${row.id}-${row.updated}`, origin, {
+              identity: row.id,
+            }).children(`${row.label} ${row.updated}`),
           ),
         ),
       ),

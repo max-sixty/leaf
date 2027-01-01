@@ -1,0 +1,196 @@
+{
+  "flights": {
+    "checkIn": "16:00",
+    "sunset": "16:46",
+    "advised": "f1050",
+    "firstTrain": { "leaves": "05:33", "reaches": "06:02" },
+    "airportBy": 90,
+    "flights": [
+      {
+        "id": "f0605",
+        "name": "6:05 am",
+        "alarm": true,
+        "bag": 50,
+        "legs": [
+          { "kind": "home", "name": "Get ready", "from": "03:25", "to": "04:10" },
+          {
+            "kind": "taxi",
+            "name": "Taxi",
+            "from": "04:10",
+            "to": "04:32",
+            "cost": 52
+          },
+          { "kind": "airport", "name": "SFO", "from": "04:32", "to": "06:05" },
+          {
+            "kind": "flight",
+            "name": "Fly",
+            "from": "06:05",
+            "to": "08:14",
+            "cost": 138
+          },
+          {
+            "kind": "train",
+            "name": "Bag, Link train",
+            "from": "08:14",
+            "to": "09:37",
+            "cost": 6
+          }
+        ]
+      },
+      {
+        "id": "f0830",
+        "name": "8:30 am",
+        "alarm": true,
+        "bag": 0,
+        "legs": [
+          { "kind": "home", "name": "Get ready", "from": "05:36", "to": "06:21" },
+          {
+            "kind": "train",
+            "name": "BART",
+            "from": "06:21",
+            "to": "06:53",
+            "cost": 23
+          },
+          { "kind": "airport", "name": "SFO", "from": "06:53", "to": "08:30" },
+          {
+            "kind": "flight",
+            "name": "Fly",
+            "from": "08:30",
+            "to": "10:42",
+            "cost": 296
+          },
+          {
+            "kind": "train",
+            "name": "Bag, Link train",
+            "from": "10:42",
+            "to": "12:06",
+            "cost": 6
+          }
+        ]
+      },
+      {
+        "id": "f1050",
+        "name": "10:50 am",
+        "alarm": true,
+        "bag": 0,
+        "legs": [
+          { "kind": "home", "name": "Get ready", "from": "07:56", "to": "08:41" },
+          {
+            "kind": "train",
+            "name": "BART",
+            "from": "08:41",
+            "to": "09:13",
+            "cost": 23
+          },
+          { "kind": "airport", "name": "SFO", "from": "09:13", "to": "10:50" },
+          {
+            "kind": "flight",
+            "name": "Fly",
+            "from": "10:50",
+            "to": "13:02",
+            "cost": 238
+          },
+          {
+            "kind": "train",
+            "name": "Bag, Link train",
+            "from": "13:02",
+            "to": "14:27",
+            "cost": 6
+          }
+        ]
+      },
+      {
+        "id": "f1420",
+        "name": "2:20 pm",
+        "alarm": false,
+        "bag": 50,
+        "legs": [
+          { "kind": "home", "name": "Get ready", "from": "11:28", "to": "12:13" },
+          {
+            "kind": "train",
+            "name": "BART",
+            "from": "12:13",
+            "to": "12:45",
+            "cost": 23
+          },
+          { "kind": "airport", "name": "SFO", "from": "12:45", "to": "14:20" },
+          {
+            "kind": "flight",
+            "name": "Fly",
+            "from": "14:20",
+            "to": "16:31",
+            "cost": 198
+          },
+          {
+            "kind": "train",
+            "name": "Bag, Link train",
+            "from": "16:31",
+            "to": "17:57",
+            "cost": 6
+          }
+        ]
+      },
+      {
+        "id": "f1945",
+        "name": "7:45 pm",
+        "alarm": false,
+        "bag": 50,
+        "legs": [
+          { "kind": "home", "name": "Get ready", "from": "16:56", "to": "17:41" },
+          {
+            "kind": "train",
+            "name": "BART",
+            "from": "17:41",
+            "to": "18:13",
+            "cost": 23
+          },
+          { "kind": "airport", "name": "SFO", "from": "18:13", "to": "19:45" },
+          {
+            "kind": "flight",
+            "name": "Fly",
+            "from": "19:45",
+            "to": "21:54",
+            "cost": 176
+          },
+          {
+            "kind": "train",
+            "name": "Bag, Link train",
+            "from": "21:54",
+            "to": "23:13",
+            "cost": 6
+          }
+        ]
+      }
+    ],
+    "outings": [
+      {
+        "id": "market",
+        "name": "Pike Place stalls",
+        "opens": "09:00",
+        "shuts": "16:00",
+        "needs": 45
+      },
+      {
+        "id": "museum",
+        "name": "Art museum",
+        "opens": "10:00",
+        "shuts": "17:00",
+        "needs": 90
+      },
+      {
+        "id": "sunset",
+        "name": "Sunset on the bay",
+        "opens": "16:10",
+        "shuts": "16:46",
+        "needs": 30
+      },
+      {
+        "id": "dinner",
+        "name": "Dinner",
+        "opens": "17:00",
+        "shuts": "22:00",
+        "needs": 75
+      }
+    ]
+  }
+}

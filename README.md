@@ -77,8 +77,8 @@ Agents built these pages, and you can use each one, or any in the
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/40ee163e4c1466ba0f416d5c376c069c907b29ee/examples/example-notification-playground.jpg"></a><br>
-      Move the sliders on two notification designs and send the agent the settings you chose
+      <a href="https://leaf.page/examples/course-page/"><img alt="A course page for a print studio beside presets and choices for its layout, inks, type and picture" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/40ee163e4c1466ba0f416d5c376c069c907b29ee/examples/example-course-page.jpg"></a><br>
+      Try each layout, ink and typeface on a course page, and send the agent the design you chose
     </td>
     <td width="33%" valign="top">
       <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/40ee163e4c1466ba0f416d5c376c069c907b29ee/examples/example-wt-merge.jpg"></a><br>

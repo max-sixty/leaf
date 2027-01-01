@@ -993,8 +993,8 @@ export function readMarkRoom(boxes: Element[]) {
 // or null where they have: `inside` its edge where a clip would cut them (`clipsMarks`),
 // or on its edge where they would cover the box before or after it (`neighborWithin`), as
 // between rows. Words that start at the box's edge, with no padding or frame between,
-// would touch marks standing on it, so there (`words`) the marks keep a region's gap at
-// the sides, where no neighbor stands. The start side says it for both, since words line
+// would touch marks standing on it, so there (`words`) the marks keep their gap at the
+// sides, where no neighbor stands. The start side says it for both, since words line
 // up at the start and end anywhere.
 // A box whose stamp is in force (`--lf-flush-at`) reads where the stamp stands its
 // marks, so it keeps the stamp while a mark shows. A painter reads before it marks, so a

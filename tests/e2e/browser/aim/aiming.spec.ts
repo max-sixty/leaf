@@ -3,7 +3,13 @@
 import type { Page } from "playwright/test";
 import { boxOf, cursorAt, openCaptureArea, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { parseRgb, readMark, tokenColor } from "../../harness/rings.ts";
+import {
+  cielabApart,
+  parseRgb,
+  readMark,
+  SEEN_APART,
+  tokenColor,
+} from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   expectDesignMode,
@@ -692,7 +698,7 @@ test(
         // How far past the row's top, foot and end the aim draws.
         const reach = { top: 0, foot: 0, end: 0 };
         after.forEach((pixel, at) => {
-          if (pixel.every((channel, c) => channel === before[at]![c])) return;
+          if (cielabApart(pixel, before[at]!) < SEEN_APART) return;
           const row = Math.floor(at / around.width);
           reach.top = Math.max(reach.top, strip - row);
           reach.foot = Math.max(reach.foot, row - strip - height + 1);

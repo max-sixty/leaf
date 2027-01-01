@@ -162,10 +162,10 @@
 /* A box that stands closer to the one before or after it than its marks' room
    (`[data-lf-flush]`, dom/geometry.js, `flushAt`), as rows sharing a ruled line do, stands
    them on its edge, so they cover no neighbor. Where the box's words start at its edge,
-   with no padding or frame between (`words`), the marks keep a region's gap from them at
-   the sides, except focus alone: an outline (below), it stands one distance out on every
-   side, so it keeps the gap all round. Only while a mark shows, so a stamp left on a box
-   no longer marked does nothing. */
+   with no padding or frame between (`words`), the marks keep their gap at the sides,
+   except focus alone: an outline (below), it stands one distance out on every side, so
+   it keeps the gap all round. Only while a mark shows, so a stamp left on a box no
+   longer marked does nothing. */
 :where([data-lf-flush="edge"]):where(
   [data-lf-aimed],
   [data-lf-traced],
@@ -181,8 +181,8 @@
   [data-lf-mark]:not([data-lf-mark="focus"])
 ) {
   --lf-flush-at: 0px;
-  --lf-band-reach-left: var(--lf-focus-region-gap);
-  --lf-band-reach-right: var(--lf-focus-region-gap);
+  --lf-band-reach-left: var(--lf-ring-at, var(--lf-focus-region-gap));
+  --lf-band-reach-right: var(--lf-ring-at, var(--lf-focus-region-gap));
 }
 /* A box beside a list marker (`[data-lf-beside-marker]`, dom/geometry.js, `markerReach`)
    reaches its marks over the marker by the list inset, on the side the stamp names,

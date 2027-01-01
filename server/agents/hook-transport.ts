@@ -231,7 +231,9 @@ export class HookTransport extends Context.Service<
 
       /** The answers the agent owes before its turn ends. */
       const answersDue = (work: WorkState, { name }: HarnessInstance) =>
-        harnesses.specFor(name).endsWithTurn ? blockingAnswers(work) : turnAnswers(work);
+        harnesses.specFor(name).endsWithTurn
+          ? blockingAnswers(work)
+          : turnAnswers(work);
 
       const readPlans: HookTransportService["readPlans"] = Effect.fn(
         "HookTransport.readPlans",

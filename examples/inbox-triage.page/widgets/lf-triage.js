@@ -413,8 +413,9 @@ const Triage = Html.component({
     // ---- Changes to check -----------------------------------------------------------
 
     const moment = (value) => {
-      const { on, by, via, open: owed, text } = JSON.parse(value);
-      return `${fullDay(on)}, ${by}, ${via}: ${text}${owed ? " (open)" : ""}`;
+      const { on, by, via, open: owed, text, sure } = JSON.parse(value);
+      const notes = [owed && "open", sure].filter(Boolean).join(", ");
+      return `${fullDay(on)}, ${by}, ${via}: ${text}${notes && ` (${notes})`}`;
     };
     const says = (key, value) => {
       if (value === null) return null;
@@ -489,7 +490,12 @@ const Triage = Html.component({
                     .on("click", Msg.Opened({ mail: key, how: "press" }))
                     .children(mail.from)
                 : h.span.key("name").class("name").children("Principle"),
-              h.div.key("what").children(facts.map(change)),
+              h.div.key("what").children(
+                facts
+                  // A moment that only stopped bearing on the mail reads as it did.
+                  .filter(({ key, was, now }) => says(key, was) !== says(key, now))
+                  .map(change),
+              ),
               button(
                 "word",
                 "Put back",
@@ -535,10 +541,7 @@ const Triage = Html.component({
             ),
           h.span
             .class("line")
-            .children(
-              why ??
-                (mail.back ? reason(mail, "no answer") : mail.gist && lineOf(mail)),
-            ),
+            .children(why ?? (mail.back ? reason(mail) : mail.gist && lineOf(mail))),
         );
     const lineOf = ({ gist }) => renderSource(h, { ...gist, attrs: {} });
     const section = (key, name, rows, extra) =>
@@ -698,7 +701,10 @@ const Triage = Html.component({
         ...linked(mail, text.slice(at + rest.words.length)),
       ];
     };
-    const numberOf = (mail, id) => mail.rests.findIndex(({ on }) => on === id) + 1;
+    const numberOf = (mail, id) =>
+      mail.past
+        .filter((each) => mail.rests.some(({ on }) => on === each.id))
+        .findIndex((each) => each.id === id) + 1;
     const draft = (mail) => {
       const fact = `${mail.id}.draft`;
       const { to = `${mail.from} <${mail.attrs["data-address"]}>`, body } = addressed(
@@ -887,9 +893,12 @@ const Triage = Html.component({
                       .filter(({ attrs }) => attrs?.class === "needs")
                       .map((child) => renderSource(h, child)),
                   draft(mail),
-                  original.map((child) => renderSource(h, child)),
                 ),
               person(mail),
+              h.div
+                .key("original")
+                .class("original")
+                .children(original.map((child) => renderSource(h, child))),
             ),
         ],
       });

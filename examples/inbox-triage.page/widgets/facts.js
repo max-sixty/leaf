@@ -15,13 +15,17 @@ const tagged = (node, name) =>
   elementChildren(node?.children).find(({ tag }) => tag === name);
 const dated = (day, why) => (day ? [day, why].filter(Boolean).join(" ") : null);
 
+/** What `.needs` asks for: its question, short of the answers to it. */
+const asked = (node) =>
+  [...walkSourceElements(node.children)].find(({ tag }) => /^h\d$/.test(tag)) ?? node;
+
 const factsOf = (mail) => {
   const { attrs, needs, draft, person } = mail;
   const facts = {
     when: dated(attrs["data-when"] ?? "now", attrs["data-why"]),
     chase: dated(attrs["data-chase"], attrs["data-chase-why"]),
     invite: attrs["data-invite"] ?? null,
-    needs: needs ? line(needs) : null,
+    needs: needs ? line(asked(needs)) : null,
     draft: draftText(draft),
     who: person ? line(classed(person, "who") ?? person) : null,
   };

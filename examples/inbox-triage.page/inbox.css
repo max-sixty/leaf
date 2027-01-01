@@ -433,8 +433,8 @@ lf-triage .chase select {
   min-height: 0;
   padding: 0 2px;
 }
-lf-triage .work > .mail {
-  margin-top: 20px;
+lf-triage .original {
+  grid-column: 1;
   color: light-dark(#35434a, #c3ccd0);
   overflow-wrap: anywhere;
 }
@@ -450,6 +450,10 @@ lf-triage .work > .mail {
   padding: 0;
   border: 0;
   color: var(--soft);
+}
+
+lf-triage .person {
+  grid-area: 1 / 2 / span 2;
 }
 
 /* ---- The person behind it -------------------------------------------------------------- */
@@ -537,9 +541,8 @@ lf-triage .check .name {
   lf-triage .body {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* The moments a reply rests on stand over it. */
   lf-triage .person {
-    order: -1;
+    grid-area: auto;
   }
 }
 

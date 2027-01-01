@@ -217,12 +217,15 @@ export const ownTaskWord = (
 
 // Whose turn a thread is while it isn't resolved: the user's where the record that
 // speaks for it (`leading`) waits on them, else the agent's, with the record, whose
-// `state` says how the work stands. `threadLeading` gives it its words.
+// `state` says how the work stands, and `atWork` whether the agent is at work on it, with
+// no dialog of its own waiting on the user. `threadLeading` gives it its words.
 export function threadTurn(thread: ThreadRecord) {
   const record = thread.resolved ? null : thread.leading;
   if (!record) return null;
   const turn = record.next_actor === "user" ? ("user" as const) : ("agent" as const);
-  return { turn, record };
+  const atWork =
+    turn === "agent" && record.state === "running" && record.reason === null;
+  return { turn, record, atWork };
 }
 
 // Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and

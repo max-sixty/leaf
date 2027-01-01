@@ -140,7 +140,11 @@ const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
 const CHECK = "m3 8.25 3.15 3.15L13 4.75";
 
 const SYMBOLS: Record<string, readonly SvgShape[]> = {
-  activity: [circle({ cx: "8", cy: "8", r: "3", ...SOLID })],
+  // Work in hand: half filled, between a task not started (`ring`) and a reply's dot.
+  activity: [
+    circle({ cx: "8", cy: "8", r: "3.4", "stroke-width": "1.25" }),
+    path("M8 4.6a3.4 3.4 0 0 0 0 6.8z", SOLID),
+  ],
   add: [path("M8 3v10M3 8h10")],
   change: [
     path(

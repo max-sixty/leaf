@@ -466,6 +466,27 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
+/* The working dot: a thread the agent is at work in, half filled in the place of the dot
+   its reply will light (shared/symbols.js, `workingDot`). It stands still, since a mark
+   that runs on redraws the page for as long as the work lasts. Its edge falls outside
+   the unread dot's box, so a change of dot moves no name beside it. The symbol's circle
+   is half its square, so a square twice the dot's box fills the box at every size. */
+.lf-working-dot {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -1px;
+  border-radius: 50%;
+  background: var(--lf-paper);
+  color: var(--lf-accent);
+}
+.lf-working-symbol {
+  position: absolute;
+  inset: -50%;
+  inline-size: 200%;
+  block-size: 200%;
+}
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
    a standalone margin-rail draft, or a widget's Thread button) wear it in a faint gray
    (panel/icon-press.js, `marks`; features/margin-model.js, `hasDrafts`; tokens.css,
@@ -548,9 +569,10 @@ input[data-lf-voice="leaf"]::placeholder {
   order: 2;
   margin: calc(-1 * var(--lf-badge-reach)) calc(-1 * var(--lf-badge-reach)) 0 0;
 }
-.lf-badges > .lf-unread-dot {
+.lf-badges > :is(.lf-unread-dot, .lf-working-dot) {
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
+  margin: 0;
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'

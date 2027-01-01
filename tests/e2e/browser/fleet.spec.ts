@@ -1117,7 +1117,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a ring turns on a working session whose counts look like any other", async ({
+test("a working session wears a still half-filled mark, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1144,14 +1144,12 @@ test("a ring turns on a working session whose counts look like any other", async
     .locator(".lf-fleet-count");
   await expect(bafflesCounts).toHaveText([">_", "2"]);
 
-  const ring = page
+  const mark = page
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
-  expect(
-    await ring.evaluate((mark) =>
-      mark.getAnimations().map(({ playState }) => playState),
-    ),
-  ).toEqual(["running"]);
+  await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
+  // A mark that runs on redraws Fleet for as long as any session works.
+  expect(await mark.evaluate((node) => node.getAnimations().length)).toBe(0);
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");

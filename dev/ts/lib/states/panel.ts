@@ -975,13 +975,73 @@ export async function threadTaskOnIt(
   await onItAged(page);
 }
 
+// A thread answered and unread, one the agent has only said it will look at, and one it
+// has answered and still works in, beside the page's own.
+async function threadsStanding(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const { client, directory } = ctx.requireServed();
+  const asked: string[] = [];
+  for (const [text, element] of [
+    ["Who watches the queue over the weekend?", "off-lede"],
+    ["Check the resend against last week's stalls.", "off-facts"],
+    ["Why is the vendor's fix late?", "off-t-resync"],
+  ] as const) {
+    const posted = await client.post({
+      kind: "comment",
+      attempt: `stills-threads-standing-${asked.length}`,
+      text,
+      anchor: { element },
+    });
+    asked.push(String(posted["id"]));
+  }
+  const delivery = decodeDeliveryJsonSync(await ctx.leaf(["wait", directory]));
+  await watched(ctx);
+  const refs = new Map(
+    delivery.batches.flatMap((batch) =>
+      batch.events.map((event) => [event.id, event.answer?.ref] as const),
+    ),
+  );
+  for (const [at, words] of [
+    ["--done", "--text", "Ana does, from Friday evening to Monday morning."],
+    ["--progress", "--text", "Running last week's 212 stalls through the resend."],
+    [
+      "--text",
+      "Their release train slipped a week. I'm asking which one it's on now.",
+      "--task",
+      "Find the release it's on",
+      "--running",
+      "Waiting for their release manager",
+    ],
+  ].entries())
+    await ctx.leaf([
+      "thread",
+      "reply",
+      assertPresent(refs.get(asked[at]!), `no answer ref for thread ${at}`),
+      ...words,
+    ]);
+  await waitUntilReady(page, await client.state(), { through: "state" });
+}
+
 export async function threadsOnIt(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await agentOnAComment(page, ctx);
+  await threadsStanding(page, ctx);
   await goToThreads(page);
   await onItAged(page);
+}
+
+export async function threadsWalked(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await threadsStanding(page, ctx);
+  await keyboardModality(page);
+  await page.keyboard.press("t");
+  await ctx.expect(page.locator(".lf-fp-field .lf-stop").first()).toBeVisible();
+  await settle(page);
 }
 
 export async function threadsScrolled(page: Playwright.Page): Promise<void> {

@@ -12,6 +12,7 @@ import {
   wordsText,
 } from "/runtime/base/voice.js";
 import { statusNodes } from "/runtime/panel/panel-helpers.js";
+import { entryFace } from "/runtime/features/contribution-controls.js";
 import { StopPips } from "/runtime/records/walk-pips.js";
 import { sceneTest } from "./effect-test.mjs";
 
@@ -110,12 +111,15 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
         stops.map((stop) => "data-lf-current" in stop.attrs),
         [false, true, false],
       );
-      // News's one dot, green on a stop that waits on the user; the sheen's mark on work.
+      // News's one dot, green on a stop that waits on the user; the working dot on work.
       assert.equal(
         Locator.get(stops[0], Locator.className("lf-unread-dot")).attrs["data-lf-turn"],
         "user",
       );
-      assert.equal("data-lf-working" in stops[1].attrs, true);
+      assert.equal(
+        Locator.all(stops[1], Locator.className("lf-working-dot")).length,
+        1,
+      );
       // A reader who can't see the pips hears the walk's words as their name.
       assert.equal(strip.attrs.role, "img");
       assert.equal(strip.attrs["aria-label"], "Thread 2 of 3");
@@ -142,3 +146,28 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
   assert.equal(wordsText(run), "No g z shortcut");
   assert.equal(voiceOf(run), "leaf");
 });
+
+// The one dot a control has room for says what most needs the user: a reply they haven't
+// read, then words of theirs they haven't sent, then that the agent is at work.
+for (const [dot, reading] of [
+  ["lf-unread-dot", { unread: true, draft: true, working: true }],
+  ["lf-unread-dot", { draft: true, working: true }],
+  ["lf-working-dot", { working: true }],
+])
+  test(`a control's dot: ${Object.keys(reading).join(", ")}`, () => {
+    sceneTest(
+      seat("FaceSeat", (h) =>
+        entryFace(h, { symbol: "comment", count: 1, keys: [] }, reading),
+      ),
+      {},
+      (s) => {
+        const badges = s.get(Locator.className("lf-badges"));
+        assert.deepEqual(
+          ["lf-unread-dot", "lf-working-dot"].filter(
+            (name) => Locator.all(badges, Locator.className(name)).length,
+          ),
+          [dot],
+        );
+      },
+    );
+  });

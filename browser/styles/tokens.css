@@ -216,9 +216,9 @@
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
      with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
-     marker, the agent at work on the icon and in the bar beside a block, a plan's
-     progress, an unread dot for other agent news, and active UI toggles and current rows
-     (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
+     marker, the agent at work on the icon, in a thread's working dot and in the bar beside a
+     block, a plan's progress, an unread dot for other agent news, and active UI toggles
+     and current rows (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
      comment's, from the Alt aim that previews it through its draft to its thread, so a
      comment keeps one color while it is written and sent. Ink records what changed or is
      archived: what changed since the version compared wears --lf-muted, and a resolved

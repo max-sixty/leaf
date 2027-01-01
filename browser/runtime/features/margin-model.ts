@@ -31,7 +31,7 @@ import {
   contributionState,
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
-import { threadLeading, threadWords } from "../records/thread/workflow.js";
+import { threadLeading, threadTurn, threadWords } from "../records/thread/workflow.js";
 import { leafText, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
@@ -448,15 +448,23 @@ export const awaitingUser = (items: readonly AnnotationItem[]) =>
 // carries: each Thread's canonical `unread`, summed rather than re-derived.
 export const unreadIn = (items: readonly AnnotationItem[]) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
-// Whether any unread thread a reading carries also waits on the user: kept per item
-// so a read thread that waits on the user, beside an unread one on the same target that
-// doesn't, leaves the unread dot blue, matching the icon.
-export const unreadUserTurn = (items: readonly AnnotationItem[]) =>
-  items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether a reading carries an unsent draft the user put away: a standalone draft, or
 // a thread holding a reply or rewrite draft (records/draft-editors.js, `putAwayDraftsAtom`).
 export const hasDrafts = (items: readonly AnnotationItem[]) =>
   items.some((item) => item.kind === "draft" || Boolean(item.drafted));
+// What the dot on a reading's control says of it (contribution-controls.js, `entryFace`).
+// An unread thread's own turn colors it, so a read thread that waits on the user, beside
+// an unread one on the same target that doesn't, leaves it blue, matching the icon.
+export const dotOf = (items: readonly AnnotationItem[]) => ({
+  unread: unreadIn(items) > 0,
+  unreadUserTurn: items.some(
+    (item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention),
+  ),
+  working: items.some((item) =>
+    Boolean(item.thread && threadTurn(item.thread)?.atWork),
+  ),
+  draft: hasDrafts(items),
+});
 
 const withDraft = (line: Words | null, draft: boolean): Words | null => {
   if (!draft) return line;

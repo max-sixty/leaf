@@ -952,7 +952,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     & > * {
       grid-area: 1 / 1;
     }
-    & > .lf-unread-dot {
+    & > :is(.lf-unread-dot, .lf-working-dot) {
       place-self: start;
       box-shadow: 0 0 0 2px var(--lf-surface);
     }

@@ -6,6 +6,7 @@ import { selectableAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { renderInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
+import { workingDot } from "../shared/symbols.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
  *  marks"): what it is (`mark`), one waiting on the user, an open thread whose turn is
@@ -78,13 +79,14 @@ const stopBar = <Msg>(h: Html.H<Msg>, stop: StopMark, current: boolean) =>
     .class("lf-stop")
     .attr("data-lf-stop", stop.mark)
     .attr("data-lf-current", current ? "" : undefined)
-    .attr("data-lf-working", stop.working ? "" : undefined)
     .children(
       stop.unread
         ? h.span
             .class("lf-unread-dot")
             .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
-        : null,
+        : stop.working
+          ? workingDot(h)
+          : null,
     );
 
 // A stop that has left, as the pip it was, which drops out (floating-panel.css).

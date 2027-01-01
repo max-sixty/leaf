@@ -90,7 +90,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
                     ? "user"
                     : "thread",
                 unread: isNews(thread),
-                working: turn?.turn === "agent" && turn.record.state === "running",
+                working: turn?.atWork ?? false,
               },
               name: () => threadName(thread),
             };

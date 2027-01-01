@@ -52,11 +52,9 @@ import { boxElement, boxOnWidget, CommentOutlet } from "./composing/box.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import {
   awaitingUser,
-  hasDrafts,
+  dotOf,
   markedOutletOf,
   spokenContext,
-  unreadIn,
-  unreadUserTurn,
   type ThreadChoice,
 } from "../features/margin-model.js";
 import { actionPress } from "../lib/controls.js";
@@ -299,9 +297,8 @@ const ThreadMarkControl = Html.component({
             .on("click", MarkMessage.Pressed())
             .children(
               entryFace(h, entry, {
-                unread: unreadIn(items) > 0,
-                unreadUserTurn: unreadUserTurn(items),
-                draft: hasDrafts(items) || reading?.draft === "away",
+                ...dotOf(items),
+                ...(reading?.draft === "away" && { draft: true }),
               }),
             ),
       ),

@@ -50,6 +50,13 @@ export const symbolSvg = <Msg>(h: Html.H<Msg>, symbol: string, className: string
     .attrs(symbolAttributes(symbol, className))
     .children(symbolShapes(symbol).map((shape) => drawShape(h, shape)));
 
+/** The working dot: the symbol of work in hand on a box of its own, in the place of the
+ *  unread dot a thread's reply will light (styles/components/controls.css). */
+export const workingDot = <Msg>(h: Html.H<Msg>) =>
+  h.span
+    .class("lf-working-dot")
+    .children(symbolSvg(h, "activity", "lf-working-symbol"));
+
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);
   for (const [name, value] of Object.entries(shape[1])) node.setAttribute(name, value);

@@ -236,10 +236,12 @@ sheet.replaceSync(`
      against. Both layers share one grid cell, inside the host's padding. */
   .lf-field { display: grid; }
   .lf-field > * { grid-area: 1 / 1; min-width: 0; }
-  /* The field's content box clips overflow with a 2px margin for the caret at a line's
-     end: Firefox paints the caret from its offset onward and pulls it inside only a
-     scroll container, so a caret after a full line would otherwise be clipped away. */
-  .lf-field { overflow: clip; overflow-clip-margin: 2px; }
+  /* Words that can't wrap, as a wide table's, are cut at the field's edge. Firefox paints
+     a caret past that edge after a full line and the spaces typed after it, which hang
+     (above), where the other engines draw it inside the line, so the cut leaves room for
+     a few spaces and the caret (browser/browser-support.md, "A caret after a full line in
+     Firefox"). */
+  .lf-field { overflow: clip; overflow-clip-margin: 1em; }
   /* The placeholder is one line that never widens the box — a comment box sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */

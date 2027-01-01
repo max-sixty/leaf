@@ -153,6 +153,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-about-details", "review-a-plan", panel.pageAboutDetails, {
     region: ".lf-about-dialog",
   }),
+  makeState("page-place", "feature-gallery", panel.pagePlace, {
+    region: ".lf-page-views",
+  }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
     region: "#race",
   }),

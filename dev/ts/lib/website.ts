@@ -284,7 +284,8 @@ type OpenedSession =
       readonly failures: Array<RenderFinding>;
       readonly url: string;
       readonly stateUrl: string;
-      readonly state: PageStateSnapshot;
+      /** The release that answered, where a release did. */
+      readonly release: string | undefined;
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -307,10 +308,12 @@ export async function openUserSession(
       url,
       `${url} did not load for its agent`,
     );
-    const passiveRes = await readState(context.request, stateUrl);
-    let state = (await passiveRes.json()) as PageStateSnapshot;
+    let stateRes = await readState(context.request, stateUrl);
     if (!directAgent) {
-      const activation = activationUrl(url, state);
+      const activation = activationUrl(
+        url,
+        (await stateRes.json()) as PageStateSnapshot,
+      );
       let activationRes: Playwright.APIResponse;
       try {
         activationRes = await context.request.get(activation);
@@ -334,21 +337,19 @@ export async function openUserSession(
         );
       }
       const headers = release !== null ? { "Leaf-Release": release } : undefined;
-      const stateRes = await readState(context.request, stateUrl, headers);
+      stateRes = await readState(context.request, stateUrl, headers);
       if (stateRes.headers()["leaf-session"] !== "active") {
         throw userError(`${stateUrl} did not reach a private container for its agent`);
       }
-      state = (await stateRes.json()) as PageStateSnapshot;
     }
-    if (release !== null && state.release !== release) {
-      const served = state.release
-        ? `release ${state.release.slice(0, 8)}`
-        : "no release";
-      const reason = `served ${served}, not ${release.slice(0, 8)}`;
+    const served = stateRes.headers()["leaf-release"];
+    if (release !== null && served !== release) {
+      const named = served ? `release ${served.slice(0, 8)}` : "no release";
+      const reason = `served ${named}, not ${release.slice(0, 8)}`;
       return { ok: false, reason };
     }
     ready = true;
-    return { ok: true, context, page, failures, url, stateUrl, state };
+    return { ok: true, context, page, failures, url, stateUrl, release: served };
   } finally {
     if (!ready) await context.close().catch(() => undefined);
   }

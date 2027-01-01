@@ -80,9 +80,7 @@ export function readPageLog(log: readonly ServedEvent[]): PageLog {
     if (kind === "reply") return threads.get(parent ?? "") ?? parent ?? null;
     if (kind === "edit") return threads.get(message ?? "") ?? null;
     if (kind === "action" && widget && meaning?.scope === "thread")
-      return (
-        [...threads].find(([said]) => holds(byId.get(said)!, widget))?.[1] ?? null
-      );
+      return [...threads].find(([said]) => holds(byId.get(said)!, widget))?.[1] ?? null;
     return thread ?? null;
   };
 
@@ -146,7 +144,10 @@ export function readPageLog(log: readonly ServedEvent[]): PageLog {
         }
         if (kind === "action" && !thread) drops = take(place);
         // A cleared choice asks for nothing.
-        if (event.attention && !(event.kind === "action" && event.detail["value"] === null)) {
+        if (
+          event.attention &&
+          !(event.kind === "action" && event.detail["value"] === null)
+        ) {
           const acts = [...(waiting.get(place) ?? []), id];
           waiting.set(place, acts);
           placed.set(id, place);

@@ -588,9 +588,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const failed =
           active !== null &&
           wakeFailed(
-            sessionState?.nudgeBackoff?.[
-              pageKeyOfCanonical(yield* provide(canonicalPath(pageDir)))
-            ],
+            sessionState?.nudgeBackoff?.[pageKeyOfCanonical(active.claim.page)],
             turnEnding(active.session),
           );
 

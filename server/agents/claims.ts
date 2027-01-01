@@ -77,6 +77,9 @@ export interface ClaimsService {
   readonly isActive: (
     resolved: ResolvedClaim | null | undefined,
   ) => Effect.Effect<boolean>;
+  /** Whether a process has the claiming session open now. A harness this Leaf doesn't know
+   *  reads as open. */
+  readonly sessionOpen: (resolved: ResolvedClaim) => Effect.Effect<boolean>;
   readonly namesSession: (
     claim: PageClaim | null | undefined,
     sessionId: string,
@@ -196,6 +199,11 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         }
         return yield* harnesses.ownerLives(session.owner, session, claim.id);
       });
+
+      const sessionOpen: ClaimsService["sessionOpen"] = ({ claim, session }) => {
+        const holder = harnesses.fromClaim(claim, session);
+        return holder === null ? Effect.succeed(true) : harnesses.sessionOpen(holder);
+      };
 
       const publish: ClaimsService["publish"] = Effect.fn("Claims.publish")(function* (
         pageDir,
@@ -334,8 +342,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         const current = yield* holder(pageDir);
         if (current === null || claimantMatches(current.claim, harness)) return;
         // Nobody is at work in a session whose terminal the user closed.
-        const holding = harnesses.fromClaim(current.claim, current.session);
-        if (holding !== null && !(yield* harnesses.sessionOpen(holding))) return;
+        if (!(yield* sessionOpen(current))) return;
         return yield* new RefusedError({
           reason:
             `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +
@@ -352,6 +359,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         list,
         held,
         isActive,
+        sessionOpen,
         namesSession,
         holder,
         mayReceive,

@@ -16,7 +16,6 @@ import {
   Layer,
   Option,
   PlatformError,
-  Redacted,
   Schema,
   Scope,
   Stream,
@@ -65,6 +64,7 @@ import {
   fakeProcLayer,
   hookLines as hook,
   writeServiceRecord,
+  mockSpawnerLayer,
 } from "./test-helpers";
 import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Presence } from "./presence";
@@ -642,23 +642,11 @@ describe("agents/claims contracts", () => {
       // 1. Background job nudge resumes via `claude --bg --resume` ONLY when worker is dead.
       const spawned: Array<ReadonlyArray<string>> = [];
       let spawnedIn: string | undefined;
-      const stubSpawner = Layer.succeed(
-        ChildProcessSpawner.ChildProcessSpawner,
-        ChildProcessSpawner.make((cmd) =>
-          Effect.sync(() => {
-            if (cmd._tag === "StandardCommand") {
-              const args = cmd.args.map((a) =>
-                typeof a === "string" ? a : Redacted.value(a),
-              );
-              spawned.push([cmd.command, ...args]);
-              spawnedIn = cmd.options.cwd;
-            }
-            return {
-              unref: Effect.void,
-            } as unknown as ChildProcessSpawner.ChildProcessHandle;
-          }),
-        ),
-      );
+      const stubSpawner = mockSpawnerLayer((command, args, cwd) => {
+        spawned.push([command, ...args]);
+        spawnedIn = cwd;
+        return {};
+      });
       const workerRec = p.join(claudeCfg, "sessions", "999999999.json");
       const jobH: HarnessInstance = {
         name: "claude-code",

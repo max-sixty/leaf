@@ -680,6 +680,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const pageServices = yield* PageServices;
     const sessions = yield* Sessions;
     const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
     const delivery = yield* Delivery;
     const noteDeps = yield* Effect.context<
       | FileSystem.FileSystem
@@ -931,12 +932,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       handle.awaitShutdown.pipe(Effect.as("shutdown")),
       watchServiceLifetime(canonicalDir, handle.serverId, {
         lastRequestAt: handle.lastRequestAt,
-        sessionOpen: ({ claim, session }) => {
-          const harness = harnesses.fromClaim(claim, session);
-          return harness === null
-            ? Effect.succeed(true)
-            : harnesses.sessionOpen(harness);
-        },
+        sessionOpen: claims.sessionOpen,
       }),
     ).pipe(
       Effect.tap((reason) => end(0, reason)),

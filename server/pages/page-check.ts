@@ -24,13 +24,12 @@ import {
   localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
-import { getOrInsert, readEnv, shellQuote } from "../platform/util";
+import { readEnv } from "../platform/util";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
-import { makeCheckFinding } from "../records/findings";
 import { checkSource } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
@@ -65,13 +64,7 @@ import {
 } from "../source/layer-sheets";
 import { captureCandidateArtifact, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
-import {
-  DRAFTS_FILE,
-  PACKAGES_DIR,
-  canonicalPath,
-  expandHome,
-  statIfExists,
-} from "../storage/files";
+import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
@@ -580,25 +573,6 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   return { report, read } satisfies PageCheckOutcome;
 });
 
-/** What an author who has just edited a package needs beside a finding: the page reads the
- *  copy it took, which doesn't say where it came from. */
-const packageCopies = Effect.fn("pageCheck.packageCopies")(function* (pageDir: string) {
-  const record = yield* readLayerRecord(pageDir).pipe(Effect.orElseSucceed(() => null));
-  const selected = record?.packages ?? [];
-  const copyOf = (name: string) => {
-    const [, folder, copy] = name.split("/");
-    return folder === PACKAGES_DIR ? copy : undefined;
-  };
-  const copies = selected.flatMap((name) => copyOf(name) ?? []);
-  if (copies.length === 0) return [];
-  const flags = selected.map((name) => {
-    const copy = copyOf(name);
-    return `--package ${copy === undefined ? shellQuote(name) : `PATH/TO/${copy}`}`;
-  });
-  const command = ["leaf page init", ...flags, shellQuote(pageDir)].join(" ");
-  return [toSourceFinding(makeCheckFinding("package-copies", "", { copies, command }))];
-});
-
 /**
  * `leaf page check PAGE [--render]`: runs static + browser checks and remembers
  * completed `--render` readings for `page state` and the server's handoff pass.
@@ -621,12 +595,7 @@ export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
       ),
     );
   }
-  // A layer that can't be read says so, and how to take the packages again.
-  if (report.findings.every((f) => f.code === "layer-unavailable")) return report;
-  return {
-    ...report,
-    findings: [...report.findings, ...(yield* packageCopies(canonicalDir))],
-  };
+  return report;
 });
 
 export const READ_DEADLINE = Duration.minutes(30);

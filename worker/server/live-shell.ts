@@ -18,6 +18,7 @@ import {
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "../../server/serving/document-markers";
+import type { PageRequestContext } from "../../server/serving/context";
 import {
   type PageRouteServices,
   makePageRouteDispatcher,
@@ -51,7 +52,8 @@ export const resourcePaths = (exec: ExecutingArtifact): ReadonlySet<string> =>
   new Set([...exec.resources.keys(), ...Object.keys(exec.widgetAliases)]);
 
 /** Make the capture of what `source` answers at each of its documents, each revision's
- * state, its media and `paths`, by address beneath the page's root. */
+ * state, its media and `paths`, by address beneath the page's root. `assetRoot` says
+ * where a revision's documents find its files, null where they ask the page's server. */
 export const makeAnswerCapture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -64,6 +66,7 @@ export const makeAnswerCapture = Effect.gen(function* () {
   return Effect.fn("liveShell.captureAnswers")(function* (
     source: PageSource,
     page: HostedPage,
+    assetRoot: PageRequestContext["assetRoot"],
     paths: ReadonlyArray<string>,
   ) {
     const asked = new Set(["", ...paths]);
@@ -92,7 +95,7 @@ export const makeAnswerCapture = Effect.gen(function* () {
         const inside = `/${relPath.split("?", 1)[0]!}`;
         const response = yield* dispatch(
           hostedPageRequest(page, {
-            atEdge: true,
+            assetRoot,
             source,
             liveSamples,
             requestUrl,
@@ -247,12 +250,20 @@ export const publishPage = Effect.fn("liveShell.publishPage")(function* (
     yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
     yield* fs.writeFile(target, body, { flag: "wx" });
   });
+  const filesOf = new Map(
+    revisions.map(({ revision, name }) => [
+      revision,
+      `${entry.assets}/${revisionPath(name)}`,
+    ]),
+  );
   const capture = yield* makeAnswerCapture;
-  for (const { path, headers, body } of yield* capture(
+  const answers = yield* capture(
     source,
     { release, root, entry },
+    (revision) => Effect.succeed(filesOf.get(revision)!),
     [],
-  )) {
+  );
+  for (const { path, headers, body } of answers) {
     const revision = /^api\/state\?revision=(\d+)$/.exec(path)?.[1];
     if (revision !== undefined) {
       yield* write(states[revision]!, body);
@@ -268,10 +279,7 @@ export const publishPage = Effect.fn("liveShell.publishPage")(function* (
   }
   for (const { revision, name } of revisions) {
     const exec = yield* source.executingFor(revision);
-    const address = deliveryAddress(
-      root === "/" ? "" : root,
-      `${entry.assets}/${revisionPath(name)}`,
-    );
+    const address = deliveryAddress(root === "/" ? "" : root, filesOf.get(revision)!);
     for (const logical of resourcePaths(exec)) {
       yield* write(
         pathService.join(root, revisionPath(name), logical),

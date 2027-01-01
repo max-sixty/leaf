@@ -149,24 +149,18 @@ const siteMetadata = (
  * capture the answers the page store keeps. */
 export const hostedPageRequest = (
   { release, root, entry }: HostedPage,
-  {
-    atEdge,
-    ...request
-  }: Pick<
+  request: Pick<
     PageRequestContext,
     | "source"
     | "liveSamples"
+    | "assetRoot"
     | "requestUrl"
     | "runtime"
     | "shutdownSignal"
     | "dispatch"
     | "noteEventFindings"
     | "onFault"
-  > & {
-    /** Whether leaf.page's edge answers the browser, and so holds the release's files,
-     * as it does wherever the page store that saves a visitor's pages exists. */
-    readonly atEdge: boolean;
-  },
+  >,
 ): PageRequestContext => {
   const pageRoot = root === "/" ? "" : root;
   return {
@@ -181,9 +175,6 @@ export const hostedPageRequest = (
     serverId: serverIdOf({ release }),
     token: "",
     extraHead: siteMetadata(pageRoot, entry),
-    ...(atEdge && {
-      assetRoot: (revision) => publishedRevisionRoot(request.source, entry, revision),
-    }),
   };
 };
 

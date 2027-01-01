@@ -7,6 +7,7 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { Workspace } from "../../server/agents/test-helpers";
+import { cmdInit } from "../../server/pages/vendoring";
 import { launchBrowser } from "../../server/platform/playwright";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
@@ -266,6 +267,45 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           expect(yield* fs.exists(pathService.join(destination, mutable))).toBe(false);
         }
       }),
+  );
+
+  it.effect("gives each version its own files, whatever its page's packages were", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const { dir: root } = yield* Workspace;
+      const pageDir = pathService.join(root, "page");
+      const assets = pathService.join(root, "published");
+      const revise = (words: string) =>
+        fs
+          .writeFileString(
+            pathService.join(pageDir, "index.html"),
+            BASIC_PAGE_HTML.replace("Ship the", `${words} the`),
+          )
+          .pipe(Effect.andThen(activateSource(pageDir)));
+
+      // The second revision runs what the first does, and the last another layer.
+      yield* initPageFixture(pageDir, BASIC_PAGE_HTML);
+      expect((yield* revise("Send")).error).toBeNull();
+      yield* cmdInit(pageDir, { selected: ["default", "diagram"] });
+      expect((yield* revise("Launch")).error).toBeNull();
+
+      const entry = yield* publishPage(
+        pageDir,
+        assets,
+        "build",
+        "/examples/study",
+        CARD,
+      );
+      expect(entry.revisions.length).toBeGreaterThan(2);
+      for (const name of entry.revisions) {
+        const own = pathService.join(assets, "examples/study/revisions", name);
+        expect(yield* fs.readFileString(`${own}.html`)).toContain(
+          `data-lf-entry="${entry.assets}/revisions/${name}/leaf.js"`,
+        );
+        expect(yield* fs.exists(pathService.join(own, "leaf.js"))).toBe(true);
+      }
+    }),
   );
 
   it.effect("appends a script-free <noscript> fallback after </template>", () =>

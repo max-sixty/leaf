@@ -65,6 +65,7 @@ import {
   logAgent,
   PAGE_ROUTES,
   pageDirectories,
+  publishedRevisionRoot,
   readSiteManifest,
   serverIdOf,
 } from "./manifest";
@@ -281,7 +282,13 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
 
           const executeRoute = () => {
             const ctx = hostedPageRequest(page, {
-              atEdge: publications !== null,
+              // leaf.page's edge, which holds the release's files, stands in front wherever
+              // the page store that saves a visitor's pages exists.
+              assetRoot:
+                publications === null
+                  ? undefined
+                  : (revision) =>
+                      publishedRevisionRoot(holder.source, page.entry, revision),
               source: holder.source,
               liveSamples: holder.liveSamples,
               requestUrl: rawUrl,

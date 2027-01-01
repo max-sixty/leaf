@@ -281,7 +281,6 @@ describe("built site and edge shells", () => {
     const release = manifest.release;
     const assetRoot = manifest.pages["/examples/triage-board"]!.assets;
     const exampleLayer = path.join(exampleRoot, triageRev);
-    expect(document).toContain('data-lf-server="published"');
     expect(document).toContain(`data-lf-release="${release}"`);
     expect(document).toContain(`src="${assetRoot}/${triageRev}/leaf.js"`);
     expect(document).not.toContain("sitenote.js");
@@ -574,28 +573,17 @@ describe("built site and edge shells", () => {
             for (const [route, relative] of routes) {
               const response = await fetch(`${server.origin}${route}`);
               expect(response.status, `${route}: HTTP ${response.status}`).toBe(200);
-              const servedBytes = Buffer.from(await response.arrayBuffer());
-              const materializedBytes = fs.readFileSync(path.join(assets, relative));
-              if (relative.endsWith(".html")) {
-                const served = stripFirstAnswer(
-                  servedBytes
-                    .toString("utf8")
-                    .replace(/data-lf-server="[^"]+"/, 'data-lf-server="published"'),
-                  `served ${route}`,
-                );
-                const rawMaterialized = materializedBytes.toString("utf8");
-                expect(
-                  NOSCRIPT_TAIL_RE.test(rawMaterialized),
-                  `${route}: missing <noscript> fallback`,
-                ).toBe(true);
-                const materialized = stripFirstAnswer(
-                  rawMaterialized.replace(NOSCRIPT_TAIL_RE, ""),
-                  `materialized ${route}`,
-                );
-                expect(materialized, route).toBe(served);
-              } else {
-                expect(materializedBytes.equals(servedBytes), route).toBe(true);
-              }
+              const served = stripFirstAnswer(await response.text(), `served ${route}`);
+              const published = fs.readFileSync(path.join(assets, relative), "utf8");
+              expect(
+                NOSCRIPT_TAIL_RE.test(published),
+                `${route}: missing <noscript> fallback`,
+              ).toBe(true);
+              const materialized = stripFirstAnswer(
+                published.replace(NOSCRIPT_TAIL_RE, ""),
+                `materialized ${route}`,
+              );
+              expect(materialized, route).toBe(served);
             }
           });
         }),

@@ -467,10 +467,11 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     },
   );
 
+  const assetRoot = (rev: number) => publishedRevisionRoot(source, page.entry, rev);
   const paths = ["api/state", "api/drafts", "registry.json"];
   if (state.activity.answers.length === 0) paths.push("api/stream");
   for (const rev of (yield* source.revisionNames).keys()) {
-    if ((yield* publishedRevisionRoot(source, page.entry, rev)) !== null) continue;
+    if ((yield* assetRoot(rev)) !== null) continue;
     const exec = yield* source.executingFor(rev);
     for (const logical of resourcePaths(exec)) {
       if (!logical.startsWith(`/${MEDIA_DIR}/`)) {
@@ -478,7 +479,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       }
     }
   }
-  const answers = yield* capture(source, page, paths);
+  const answers = yield* capture(source, page, assetRoot, paths);
   return Object.fromEntries(
     answers.map(({ path, headers, body }) => [
       path,

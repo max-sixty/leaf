@@ -234,8 +234,16 @@ describe("render/widget-quality (`package check --render`)", () => {
       const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-outputs-" });
       const pkg = pathService.join(tmp, "package");
       yield* writeFiles(pkg, {
-        "registry.json": JSON.stringify(GIVER_REGISTRY),
+        "registry.json": JSON.stringify({
+          ...GIVER_REGISTRY,
+          "lf-untold": {
+            description: "Publishes outputs it never declared.",
+            content: "empty",
+            example: "<lf-untold></lf-untold>",
+          },
+        }),
         "widgets/lf-giver.js": yield* readWidgetFixture("output-on-press"),
+        "widgets/lf-untold.js": yield* readWidgetFixture("output-on-press"),
       });
       const findings = yield* widgetFindings(pkg, {
         XDG_STATE_HOME: pathService.join(tmp, "state"),
@@ -246,6 +254,8 @@ describe("render/widget-quality (`package check --render`)", () => {
         [
           ["invalid-output", "<lf-giver id=giver>", "pick"],
           ["invalid-output", "<lf-giver id=giver>", "picked"],
+          ["invalid-output", "<lf-untold>", "pick"],
+          ["invalid-output", "<lf-untold>", "picked"],
         ],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

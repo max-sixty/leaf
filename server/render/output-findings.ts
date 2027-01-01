@@ -13,8 +13,12 @@ import {
   type RenderFinding,
 } from "./findings";
 
-const formatList = (outputs: Readonly<Record<string, unknown>> = {}): string =>
-  Object.keys(outputs).map(formatQuoted).join(", ");
+const declaredOutputs = (registry: ComposedRegistry, tag: string): string => {
+  const names = Object.keys(elementDeclaration(registry, tag)?.outputs ?? {});
+  return names.length > 0
+    ? `only ${names.map(formatQuoted).join(", ")}`
+    : "none under `outputs`";
+};
 
 /** Judge widget output readings by the outputs their tags declare. */
 export const outputFindings = (
@@ -27,8 +31,8 @@ export const outputFindings = (
     const named = `output ${formatQuoted(reading.output)}`;
     const err =
       reading.contract === null
-        ? `${named} reaches no widget, since the declaration of <${reading.tag}> names only ` +
-          formatList(elementDeclaration(registry, reading.tag)?.outputs)
+        ? `${named} reaches no widget, since the declaration of <${reading.tag}> names ` +
+          declaredOutputs(registry, reading.tag)
         : payloadError(named, reading.contract, reading.value, registry);
     if (err !== null) {
       const rawModule =

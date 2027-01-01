@@ -399,7 +399,8 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
           return (JSON.parse(text) as { readonly value: unknown }).value;
         });
 
-        yield* cmdDataSet(pageDir, "speeds", ["unseen"]);
+        yield* cmdDataSet(pageDir, "speeds", ["only looked at"]);
+        yield* appendEvent(pageDir, { kind: "seen", author: "user", revision: 1 });
         yield* cmdDataSet(pageDir, "speeds", ["B is faster"]);
         assert.isFalse(yield* fs.exists(kept));
 

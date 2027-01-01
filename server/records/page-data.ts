@@ -27,7 +27,11 @@ import {
 import { boundPaths } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import { requirePageCandidate } from "../source/layer";
-import { type ComposedRegistry, HTML_NAME_RE } from "../source/registry";
+import {
+  type ComposedRegistry,
+  HTML_NAME_RE,
+  kindsDeclaring,
+} from "../source/registry";
 import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
 import { EARLIER_DATA_DIR, atomicReplaceFiles, isAbsentError } from "../storage/files";
 import type { EventRecord, PageLog } from "./events";
@@ -258,6 +262,9 @@ interface DataClearResult {
   readonly cleared: boolean;
 }
 
+// What the browser sends of the user with nothing done by them, such as what they read.
+const BOOKKEEPING = kindsDeclaring("bookkeeping");
+
 /**
  * Keep the value `source` holds, which is about to go, where the user did something
  * while it stood, so that a later reader can see what the page showed them
@@ -274,7 +281,7 @@ const keepActedOn = Effect.fnUntraced(function* (
     Option.flatMap(({ updated }) => parseRfc3339Micros(updated)),
   );
   const acted = Option.fromNullishOr(
-    events.findLast(({ author, kind }) => author === "user" && kind !== "read"),
+    events.findLast(({ author, kind }) => author === "user" && !BOOKKEEPING.has(kind)),
   ).pipe(Option.flatMap(({ ts }) => parseRfc3339Micros(ts)));
   if (Option.isNone(since) || Option.isNone(acted) || acted.value < since.value) return;
   const kept = pathService.join(pageDir, EARLIER_DATA_DIR);

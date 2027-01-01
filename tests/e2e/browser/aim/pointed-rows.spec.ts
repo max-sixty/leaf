@@ -149,16 +149,12 @@ test("a comment on a whole target stands by the row it was pointed at", async ({
   expectNear(at.card, at.row, 2 * at.height, at);
 });
 
-test("a comment pointed deep in a question takes the question's marker", async ({
+test("a comment pointed deep in a question stands beside the words pointed at", async ({
   page,
   serve,
 }) => {
-  // Commenting on a question hands it to the agent, so its question marker leaves.
   const served = await openSource(page, serve, TALL_QUESTION_PAGE, 1440, 900);
   await rendered(page);
-  const before = await rowsOn(page, "way");
-  expect(before.length).toBeGreaterThan(0);
-  for (const [, top] of before) expect(Math.abs(top)).toBeLessThanOrEqual(8);
   const pointed = page.locator("#way p").nth(25);
   await pointAt(page, pointed, "About this row.", { x: 20, y: 5 });
   expect((await lastEvent(served))["anchor"]).toEqual({ element: "way" });

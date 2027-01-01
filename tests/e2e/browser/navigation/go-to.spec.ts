@@ -2442,7 +2442,7 @@ test("a destination replaces the view standing, and the Page Map opens over it",
   await panelSettled(page, false);
 });
 
-test("go to filters keep the margin's questions and threads, and an empty one holds news back", async ({
+test("go to filters keep the margin's entries and threads, and an empty one holds news back", async ({
   page,
   serve,
 }) => {
@@ -2456,6 +2456,7 @@ test("go to filters keep the margin's questions and threads, and an empty one ho
         text: "A visible thread.",
         anchor: { element: "opts-decision" },
       },
+      commentOn("p1"),
     ],
   });
   // Answered, so the question waits on the user again rather than on the agent.
@@ -2465,20 +2466,20 @@ test("go to filters keep the margin's questions and threads, and an empty one ho
   const live = page.locator(".lf-live");
   const shown = page.locator(`${CHIPS}:visible`);
 
-  await test.step("m keeps the question's entry, t the thread's mark, which its code opens", async () => {
+  await test.step("m keeps the margin's entry, t the thread's mark with it, which its code opens", async () => {
     await armGoTo(page);
-    const question = await addressCode(page, "Margin entry", "opts-decision");
+    const entry = await addressCode(page, "Margin entry", "p1");
     const thread = await addressCode(page, "Control", "lf-margin-preview");
     await page.keyboard.press("m");
-    expect(await addressCodes(page)).toEqual([question]);
+    expect(await addressCodes(page)).toEqual([entry]);
     await page.keyboard.press("Escape");
     await page.keyboard.press("t");
-    expect(await addressCodes(page)).toEqual([thread]);
+    expect((await addressCodes(page)).sort()).toEqual([entry, thread].sort());
     await page.keyboard.type(thread);
     await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await goToAddress(page, "Margin entry", "opts-decision");
-    await expect(page.locator("#opts-decision")).toBeFocused();
+    await goToAddress(page, "Margin entry", "p1");
+    await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
     await page.keyboard.press("Escape");
   });
 

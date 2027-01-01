@@ -887,9 +887,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("alert-options-in-pane", "alert-review", widgets.optionsInPane),
   makeState("ideas-ask", "ideas-to-implement", cards.askByKeyboard),
-  makeState("pr-question-marker", "pr-walkthrough", cards.questionMarkerByKeyboard, {
-    region: "#pr-approval-decision",
-  }),
   makeState("steps", "security-boundary", diffCode.stepsInView, {
     region: "#security-contract-list",
   }),

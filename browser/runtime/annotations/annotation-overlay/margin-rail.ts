@@ -137,8 +137,8 @@ export type RowReading = {
   readonly forced: boolean;
   readonly folded: boolean;
   readonly agent: string;
-  // The kinds the page's current location selects at this row's target.
-  readonly selected: readonly string[];
+  // Whether the thread the user is in stands at this row's target.
+  readonly selected: boolean;
   // Which of this row's controls the card hangs from (`controlId`), if any.
   readonly opener: string | null;
   // The marker's place while it holds focus, which its name then says.
@@ -294,8 +294,8 @@ function markerName(entry: Entry, place: Place | null) {
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
 // for its own. Threads and drafts are labeled by their kind alone, so the entry's title
-// says whose turn they are and what they are about. A question's label, and a titled
-// task's, is its own words, so the title adds its kind.
+// says whose turn they are and what they are about. A titled task's label is its own
+// words, so the title adds its kind.
 function readingRecord(
   entry: Entry,
   choice: Choice | null | undefined,
@@ -697,7 +697,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const items = choice?.items ?? [];
         return {
           relation: relation(choice, reading.opener === id),
-          selected: choice && reading.selected.includes(choice.kind) ? "" : undefined,
+          selected: reading.selected && choice?.kind === "comment" ? "" : undefined,
           face: {
             unread: unreadIn(items) > 0,
             unreadUserTurn: unreadUserTurn(items),

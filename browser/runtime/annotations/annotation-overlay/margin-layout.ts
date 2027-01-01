@@ -6,12 +6,12 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
    drawings, and where none does, over the target itself (`pin-placement.js`, `placePins`).
-   The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
+   The maintainer chose rail-only display for status-only rows (`Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
    suggestions, changes, and margin contributions while the floating panel, option state,
-   and deck strips carry question and delivery status.
+   and deck strips carry delivery status.
    Hiding annotations reveals what a pin covers. User-held controls retain their seat.
    The stylesheet places each row from what this pass writes on it
    (annotation-theme.css, at .lf-margin-cluster): its posture as `data-lf-place`, and

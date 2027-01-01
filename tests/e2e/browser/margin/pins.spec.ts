@@ -1238,7 +1238,7 @@ test.describe("pin seating, folding, and controls", () => {
       '<lf-option id="opt-rollback" class="lf-recommended">Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
-    const expectRailKind = async (p: Page, kind: "question" | "sent") => {
+    const expectRailKind = async (p: Page, kind: "sent") => {
       const row = rowFor(p, "eu-west-ask");
       await expect(row).toHaveAttribute("data-lf-place", "rail");
       await expect(
@@ -1246,18 +1246,19 @@ test.describe("pin seating, folding, and controls", () => {
       ).toBeVisible();
     };
 
-    await test.step("desktop column rail replaces question marker with Queued on the group", async () => {
+    await test.step("a question on the group draws no marker, and its answer draws Queued there", async () => {
       const served = await serve(leafPage("Column group receipt", groupMarkup(true)));
       const page = await openNewPage(browser, served.url, {
         viewport: { width: 1440, height: 900 },
       });
-      await expectRailKind(page, "question");
+      await expect(page.locator('.lf-question-bar[data-lf-for="eu-west-ask"]')).toBeVisible();
+      await expect(rowFor(page, "eu-west-ask")).toHaveCount(0);
       await page.locator("#opt-rollback").click();
       await expectRailKind(page, "sent");
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
 
-    await test.step("workspace pane omits status-only question and Queued rows off-rail", async () => {
+    await test.step("workspace pane omits the status-only Queued row off-rail", async () => {
       const workspace = leafPage(
         "Workspace group receipt",
         '<div id="split"><lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>' +

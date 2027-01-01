@@ -1040,14 +1040,12 @@ test("non-thread entries raise no preview and design mode retires and suppresses
 
   await test.step("one information margin entry raises no preview", async () => {
     await resized(page, 1600, 900);
-    const questionMarker = page
-      .locator('.lf-margin-marker[data-lf-kinds="question"]')
-      .first();
-    await expect(questionMarker).not.toHaveAttribute("aria-controls", /.+/);
-    await expect(questionMarker).not.toHaveAttribute("aria-expanded", /.+/);
-    await questionMarker.hover();
+    const status = page.locator('.lf-margin-marker[data-lf-kinds="sent"]');
+    await expect(status).not.toHaveAttribute("aria-controls", /.+/);
+    await expect(status).not.toHaveAttribute("aria-expanded", /.+/);
+    await status.hover();
     await expect(preview).toBeHidden();
-    await questionMarker.click();
+    await status.click();
     await expect(preview).toBeHidden();
   });
 

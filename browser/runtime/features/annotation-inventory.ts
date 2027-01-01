@@ -776,12 +776,14 @@ export function createAnnotationInventory({
       add(collecting, target, {
         kind: "question",
         id: `question:${id}`,
+        // Its bar marks the question on the page (margin-bars.js). An entry beside that
+        // would only take the user to the block it stands by, so the Page Map alone lists
+        // it.
+        marker: false,
         // The group this row stands in already names the question; the row says why it is
         // there, since these are the questions the user owes.
         text: "Waiting on me",
         words: WAITING_ON_ME,
-        // The marker's own label is the question, which says more than the kind its
-        // glyph already shows: the widget's name.
         label: labelOf(target) || null,
         act: { kind: "question", id },
       });

@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ControlName from "../../../../dev/in_page/control_name.ts";
 import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
-import { openPanelThread, openThreads } from "../../harness/actions.ts";
+import { commentOn, openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -954,7 +954,7 @@ test("reduced motion draws focus rings immediately with no running transitions",
   expect(seen.ring.slice(0, 2)).toEqual([seen.want.split(/\s+/)[0], "solid"]);
 });
 
-test("a question margin marker wears its single focus ring whole beside trace brackets", async ({
+test("a margin marker wears its single focus ring whole beside trace brackets", async ({
   page,
   serve,
 }) => {
@@ -969,9 +969,10 @@ test("a question margin marker wears its single focus ring whole beside trace br
         </lf-options>
       </lf-group>`,
     ),
+    { events: [commentOn("decision")] },
   );
   await openPage(page, served.url);
-  const marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]');
+  const marker = page.locator('.lf-margin-entry[data-lf-kinds="comment"]');
   const decision = page.locator("#decision");
   await marker.hover();
   await expect(decision).toHaveAttribute("data-lf-traced", "");
@@ -985,7 +986,7 @@ test("a question margin marker wears its single focus ring whole beside trace br
       break;
     }
   }
-  expect(reached, "Tab did not reach the question's margin marker").toBe(true);
+  expect(reached, "Tab did not reach the margin marker").toBe(true);
   await rendered(page);
 
   await expect(decision).toHaveAttribute("data-lf-traced", "");
@@ -997,7 +998,7 @@ test("a question margin marker wears its single focus ring whole beside trace br
   const drawn = await ringsDrawn(page);
   const markerName = await controlName.call("named", marker);
   expect(drawn.some((ring) => ring.who === markerName)).toBe(true);
-  expect(ringFaults(drawn, "on the question's margin marker")).toEqual([]);
+  expect(ringFaults(drawn, "on the margin marker")).toEqual([]);
 });
 
 test("a scroller's continuation fade lifts for box marks without stripping nested fades", async ({

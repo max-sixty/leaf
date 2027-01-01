@@ -403,7 +403,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
 
 test("a widget's own question reading folds only Leaf's Waiting on me", () => {
   const generated = [
-    marker("question:ask", "question"),
+    marker("question:ask", "question", { marker: false }),
     marker("thread", "comment"),
     marker("draft:here", "draft"),
     marker("change", "change"),
@@ -597,7 +597,7 @@ test("focused owner exposes only its complete declared controls", () => {
 test("reading IDs belong to their contribution in both margin and Page Map", () => {
   const entry = inventory({
     items: [null, "first", "second"].map((owner) =>
-      marker("same", "question", { owner }),
+      marker("same", "change", { owner }),
     ),
   });
   const choices = readingChoices(entry);
@@ -667,14 +667,13 @@ test("Page Map orders waiting questions ahead of ordinary threads on the same ta
           reason: "question",
         },
       }),
-      marker("question:q", "question", { text: "Waiting on me" }),
+      marker("question:q", "question", { marker: false, text: "Waiting on me" }),
     ],
   });
-  // Margin keeps comment disclosures ahead of question markers so threads never fold
-  // behind …
+  // The margin shows the threads alone, since a bar marks the question.
   assert.deepEqual(
-    entry.items.map((item) => item.id),
-    ["fyi", "ask", "question:q"],
+    readingChoices(entry).map((choice) => choice.kind),
+    ["comment"],
   );
   // Page Map lists every item and puts actionable questions ahead of ordinary threads.
   const [group0] = map([entry]);
@@ -709,7 +708,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
 
 test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {
   // Status-only rows stay rail-only (even alongside a widget-owned ThreadMark thread).
-  for (const kind of ["question", "sent", "delivery", "waiting", "activity"]) {
+  for (const kind of ["sent", "delivery", "waiting", "activity"]) {
     assert.equal(
       railOnlyRow(
         inventory({ items: [marker("s", kind, { act: { kind: "reveal" } })] }),
@@ -722,7 +721,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
     railOnlyRow(
       inventory({
         items: [
-          marker("question:q", "question", { act: { kind: "question", id: "q" } }),
+          marker("s", "sent", { act: { kind: "reveal" } }),
           marker("t1", "comment", {
             act: { kind: "thread" },
             markOutlet: "outlet-1",
@@ -754,9 +753,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
     railOnlyRow(
       inventory({
         offers: [offer("sug", [control("accept")])],
-        items: [
-          marker("question:q", "question", { act: { kind: "question", id: "q" } }),
-        ],
+        items: [marker("s", "sent", { act: { kind: "reveal" } })],
       }),
     ),
     false,

@@ -148,9 +148,6 @@ const THREADS: ReadonlyArray<Face> = [
   }),
 ];
 
-// An unanswered question, whose row shows that it waits on the user.
-const ASKED = face("waiting-question", "A question waiting on the user");
-
 const CHOICES: ReadonlyArray<Face> = [
   face("queued", "A choice queued for the agent (Sent, in the old catalog)", {
     events: [choice("queued-1", "queued-options")],
@@ -243,9 +240,9 @@ const LATER = new Set<string>(["pointed", "focused"]);
 const SECTIONS: ReadonlyArray<GallerySection<Face>> = [
   { id: "threads", title: "Threads", items: THREADS },
   {
-    id: "questions-and-choices",
-    title: "Questions and choices",
-    items: [ASKED, ...CHOICES],
+    id: "choices",
+    title: "Choices",
+    items: CHOICES,
   },
   {
     id: "contributed-controls",
@@ -269,7 +266,6 @@ const fixture = (): string => {
     "</lf-options></lf-group>";
 
   const blocks = [
-    question(ASKED.name, `${ASKED.name}-options`, ASKED.says),
     ...CHOICES.map((f) => question(f.name, `${f.name}-options`, f.says)),
     ...THREADS.map((f) => `<p id="${f.name}">${escapeHtml(f.says)}</p>`),
     ...CONTRIBUTED.map((f) => `<p id="${f.name}">${escapeHtml(f.says)}</p>`),

@@ -191,9 +191,10 @@ and widen toward the end edge past `wide`, up to the full available margin.
 Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),
 comment, suggestion, and change markers sit as pins on their blocks when content reaches
 the right edge, leaving the full viewport width to the page. On `layout-column`, margin
-rows — including open questions and delivery receipts — sit in the free right margin. A workspace
-or narrow viewport has no rail: it pins interactive rows on their blocks, and leaves
-question and delivery status to the floating panel and widgets.
+rows — including delivery receipts — sit in the free right margin. A workspace or narrow
+viewport has no rail: it pins interactive rows on their blocks, and leaves delivery status
+to the floating panel and widgets. On every layout, a question waiting on the user has a
+green bar beside it.
 
 Reserve `data-rail="right"` on `body` for custom-layout prose or review pages that
 intentionally give up ~120px of viewport width for a dedicated right margin strip. Set

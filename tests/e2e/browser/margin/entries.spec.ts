@@ -53,23 +53,6 @@ const FACES_PAGE = leafPage(
     '<p id="delivered">An entry the agent took in.</p>',
 );
 
-const QUESTION_MARKERS_PAGE = leafPage(
-  "Question markers",
-  `<h1 id="h">Two open questions</h1>
-<lf-group id="short-ask" label="Where should sessions live?"><h2 id="short-ask-h">Where should sessions live?</h2>
-<lf-options id="short-choice">
-  <lf-option id="short-a" label="Keep the store"><strong>Keep the store</strong></lf-option>
-  <lf-option id="short-b" label="Signed tokens"><strong>Signed tokens</strong></lf-option>
-</lf-options></lf-group>
-<p id="between">Between the two questions, a paragraph of ordinary prose.</p>
-<lf-group id="long-ask" label="Should the nightly export keep writing one file per tenant, or roll every tenant into a single partitioned archive?"><h2 id="long-ask-h">Should the nightly export keep writing one file per tenant,
-or roll every tenant into a single partitioned archive?</h2>
-<lf-options id="long-choice">
-  <lf-option id="long-a" label="One file per tenant"><strong>One file per tenant</strong></lf-option>
-  <lf-option id="long-b" label="One archive"><strong>One archive</strong></lf-option>
-</lf-options></lf-group>`,
-);
-
 const HELD_ROWS = leafPage(
   "Margin controls held in place",
   `<h1 id="h">Feeder notes</h1>{added}
@@ -254,47 +237,6 @@ test.describe("margin entry faces, labeling, retention, and tracing", () => {
       accent,
     );
     await expect(delivered).toHaveCSS("box-shadow", "none");
-
-    const marker = rowFor(page, "ask").locator(".lf-margin-marker");
-    await page.keyboard.press("q");
-    await expect(marker).toHaveAttribute("data-lf-target-selected", "");
-    await expect(marker).toHaveCSS("box-shadow", "none");
-  });
-
-  test("a question marker names its question once the user points at it", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(QUESTION_MARKERS_PAGE);
-    await openPage(page, served.url);
-    await resized(page, 1440, 900);
-    const qMarker = (id: string) =>
-      rowFor(page, id).locator('.lf-margin-marker[data-lf-kinds~="question"]');
-
-    await page.keyboard.press("q");
-    await expect(qMarker("short-ask")).toHaveAttribute("data-lf-target-selected", "");
-    await expect(qMarker("long-ask")).not.toHaveAttribute(
-      "data-lf-target-selected",
-      /.*/,
-    );
-    await rendered(page);
-    await expect(page.locator(".lf-preview")).toHaveCount(0);
-
-    const question = await page
-      .locator("#long-ask h2")
-      .evaluate((h) => (h.textContent ?? "").replace(/\s+/g, " ").trim());
-    for (const [id, words] of [
-      ["short-ask", "Where should sessions live?"],
-      ["long-ask", question],
-    ] as const) {
-      const marker = qMarker(id);
-      await expect(marker.locator(".lf-margin-entry-symbol")).toHaveAttribute(
-        "data-lf-symbol",
-        "inbox",
-      );
-      await expect(marker).toHaveAttribute("title", `${words} · Question`);
-    }
-    await expect(qMarker("long-ask")).toHaveAccessibleName(/roll every tenant/);
   });
 
   test("an unchanged repaint keeps entry presses and shadow targets keep composed order", async ({

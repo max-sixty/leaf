@@ -153,7 +153,7 @@ const formatted = (options) => (day) =>
     .format(new Date(`${day.slice(0, 10)}T00:00Z`))
     .replace(",", "");
 const weekday = formatted({ weekday: "short" });
-const shortDay = formatted({ weekday: "short", day: "numeric" });
+const dayAndMonth = formatted({ weekday: "short", day: "numeric", month: "short" });
 const fullDay = formatted({ day: "numeric", month: "short", year: "numeric" });
 const longDay = formatted({ weekday: "long", day: "numeric", month: "long" });
 const dayAfter = (day, count) =>
@@ -359,6 +359,11 @@ const Triage = Html.component({
   view: (h, model) => {
     const page = read(h.props, h.reads.seen);
     const { today, groups, changes, agreed } = page;
+    /** A day by its weekday, and by its month too once that leaves it in doubt. */
+    const shortDay = (day) =>
+      day < dayAfter(today, 14)
+        ? dayAndMonth(day).replace(/ \w+$/, "")
+        : dayAndMonth(day);
     const can = live(h.props);
     const shown = model.day ? page.on(model.day) : null;
     const open =

@@ -366,6 +366,7 @@ const writeNeighborListing = Effect.fn("test.writeNeighborListing")(function* (
     session_name: null,
     session_cwd: null,
     agent: "Agent",
+    opened: true,
     activity: {
       presence: "away",
       state: "idle",

@@ -18,7 +18,8 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
-await import("./boot.mjs");
+const { useBoot } = await import("./boot.mjs");
+const boot = useBoot();
 const { Atom, Component, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 const { Story } = await import("effect/ui/testing");
 const {
@@ -36,7 +37,6 @@ const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
-const { getService } = await import("/runtime/base/document-context.js");
 const { focusDestination } = await import("/runtime/dom/focus.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
@@ -67,6 +67,7 @@ function box(t, draft, words = "", props = {}, keys = false) {
       ...props,
     },
     keys,
+    boot,
   );
 }
 
@@ -94,7 +95,7 @@ test("a box's Send follows whether it can send, and an error stands on its cover
   field.setProps({ busy: false });
   await drawn();
   assert.equal(send.getAttribute("aria-disabled"), "false");
-  const failure = getService(Errors).raiseError("Please review these words", {
+  const failure = boot.get(Errors).raiseError("Please review these words", {
     subject: draft,
     announce: false,
   });
@@ -134,7 +135,7 @@ test("each box's placeholder and Send follow where the user is and the errors ab
   assert.equal(first, "Comment 0 c");
   assert.match(second, /^Comment 1 ⏎/);
   assert.equal(third, "Comment 2");
-  const failure = getService(Errors).raiseError("Read these words", {
+  const failure = boot.get(Errors).raiseError("Read these words", {
     subject: "field-alone-1",
     announce: false,
   });
@@ -257,7 +258,7 @@ test("a press of the microphone, by pointer or by key, starts one dictation, and
   await starting.promise;
   await drawn();
   assert.equal(started, 1);
-  getService(EditorSessions).cancelDictation(draft);
+  boot.get(EditorSessions).cancelDictation(draft);
   microphone.focus();
   await drawn();
   starting = Promise.withResolvers();
@@ -414,7 +415,7 @@ test("a dictation listens on while an owner carries its session from one box to 
 
   // An owner keeps the session in its scope, as the comment surface keeps the comment's,
   // while the first box goes and across a task: the dictation goes on listening.
-  const sessions = getService(EditorSessions);
+  const sessions = boot.get(EditorSessions);
   const keep = () => {
     const scope = Scope.makeUnsafe();
     Effect.runSync(sessions.keep(session).pipe(Scope.provide(scope)));
@@ -512,7 +513,7 @@ test("a send seated outside its box is the box's send press: over an error it on
   const editor = field.editor();
   assert.equal(save.getAttribute("aria-label"), "Save");
   assert.equal(save.getAttribute("aria-disabled"), "false");
-  getService(Errors).raiseError("Read these words again", {
+  boot.get(Errors).raiseError("Read these words again", {
     subject: draft,
     announce: false,
   });
@@ -716,10 +717,9 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     const media = Promise.withResolvers();
     globalThis.fetch = async (url, options) =>
       String(url).endsWith("api/media") ? media.promise : answer(url, options);
-    const landed = getService(EditorSessions).upload(
-      draft,
-      Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
-    );
+    const landed = boot
+      .get(EditorSessions)
+      .upload(draft, Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]));
     await drawn();
     assert.equal(field.send().getAttribute("aria-disabled"), "false");
     const press = async (control) => {
@@ -781,10 +781,9 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
       const media = Promise.withResolvers();
       globalThis.fetch = async (url, options) =>
         String(url).endsWith("api/media") ? media.promise : answer(url, options);
-      const landed = getService(EditorSessions).upload(
-        draft,
-        Effect.succeed([new window.Blob(["gap"])]),
-      );
+      const landed = boot
+        .get(EditorSessions)
+        .upload(draft, Effect.succeed([new window.Blob(["gap"])]));
       const field = box(t, draft, words);
       await drawn();
       focusDestination(field.editor(), "move");
@@ -851,10 +850,9 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     const media = Promise.withResolvers();
     globalThis.fetch = async (url, options) =>
       String(url).endsWith("api/media") ? media.promise : answer(url, options);
-    const landed = getService(EditorSessions).upload(
-      draft,
-      Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
-    );
+    const landed = boot
+      .get(EditorSessions)
+      .upload(draft, Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]));
     await drawn();
     field.send().click();
     await drawn();
@@ -901,10 +899,12 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
       const fieldA = box(t, draftA, words);
       await drawn();
       focusDestination(fieldA.editor(), "move");
-      const landed = getService(EditorSessions).upload(
-        draftA,
-        Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
-      );
+      const landed = boot
+        .get(EditorSessions)
+        .upload(
+          draftA,
+          Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
+        );
       await drawn();
       fieldA.remove();
 
@@ -957,14 +957,12 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
         count += 1;
         return count === 1 ? first.promise : second.promise;
       };
-      const l1 = getService(EditorSessions).upload(
-        draft,
-        Effect.succeed([new window.Blob(["a"], { type: "image/png" })]),
-      );
-      const l2 = getService(EditorSessions).upload(
-        draft,
-        Effect.succeed([new window.Blob(["b"], { type: "image/png" })]),
-      );
+      const l1 = boot
+        .get(EditorSessions)
+        .upload(draft, Effect.succeed([new window.Blob(["a"], { type: "image/png" })]));
+      const l2 = boot
+        .get(EditorSessions)
+        .upload(draft, Effect.succeed([new window.Blob(["b"], { type: "image/png" })]));
       await drawn();
       assert.equal(field.box.querySelectorAll(".lf-compose-media-item").length, 2);
       field.send().click();
@@ -1014,14 +1012,12 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
       // Start both uploads so `session.uploads` remains non-empty when the first lands
       // and sets `session.landedDraft`; editing away and back to `landedDraft` must still
       // clear `landedDraft` and cancel the pending send.
-      const l1 = getService(EditorSessions).upload(
-        draft,
-        Effect.succeed([new window.Blob(["a"], { type: "image/png" })]),
-      );
-      const l2 = getService(EditorSessions).upload(
-        draft,
-        Effect.succeed([new window.Blob(["b"], { type: "image/png" })]),
-      );
+      const l1 = boot
+        .get(EditorSessions)
+        .upload(draft, Effect.succeed([new window.Blob(["a"], { type: "image/png" })]));
+      const l2 = boot
+        .get(EditorSessions)
+        .upload(draft, Effect.succeed([new window.Blob(["b"], { type: "image/png" })]));
       await drawn();
       first.resolve(Response.json({ ok: true, path: "/media/one.png" }));
       await l1;
@@ -1054,15 +1050,14 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
         String(url).endsWith("api/media") ? media.promise : answer(url, options);
       const keepScope = Scope.makeUnsafe();
       Effect.runSync(
-        getService(EditorSessions).keep(pageDraft).pipe(Scope.provide(keepScope)),
+        boot.get(EditorSessions).keep(pageDraft).pipe(Scope.provide(keepScope)),
       );
       t.after(() => Effect.runSync(Scope.close(keepScope, Exit.void)));
       const pageField = box(t, pageDraft, "");
       await drawn();
-      const uploaded = getService(EditorSessions).upload(
-        pageDraft,
-        Effect.succeed([new window.Blob(["png"])]),
-      );
+      const uploaded = boot
+        .get(EditorSessions)
+        .upload(pageDraft, Effect.succeed([new window.Blob(["png"])]));
       pageField.remove();
       const replyField = box(t, replyDraft, "");
       await drawn();
@@ -1097,7 +1092,7 @@ test("external draft edits under a thread stop active dictation so late transcri
   );
   const ctx = "page-under-thread-dictation";
   const keepScope = Scope.makeUnsafe();
-  Effect.runSync(getService(EditorSessions).keep(ctx).pipe(Scope.provide(keepScope)));
+  Effect.runSync(boot.get(EditorSessions).keep(ctx).pipe(Scope.provide(keepScope)));
   t.after(() => Effect.runSync(Scope.close(keepScope, Exit.void)));
   const field = box(t, ctx, "");
   await drawn();

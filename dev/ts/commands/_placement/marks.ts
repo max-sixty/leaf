@@ -61,6 +61,8 @@ const TABLE =
   "<table{id}><thead><tr><th>Kind</th><th>Where its marks stand</th></tr></thead><tbody>" +
   "<tr><td>Region</td><td>Outside its edge</td></tr>" +
   "<tr><td>Control</td><td>Outside, a control's gap off</td></tr></tbody></table>";
+const ruledRow = (id: string, padding: string, words: string) =>
+  `<li${id} style="margin: 0; border-bottom: 1px solid var(--lf-rule); padding: ${padding}">${words}</li>`;
 const PATCH = `<pre>\ndiff --git a/one.py b/one.py\n--- a/one.py\n+++ b/one.py\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/two.py b/two.py\n--- a/two.py\n+++ b/two.py\n@@ -1,1 +1,1 @@\n-old\n+new\n</pre>`;
 
 export const LAYOUTS: Readonly<Record<LayoutName, readonly [string, string, string]>> =
@@ -154,6 +156,18 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "column",
     "A list item beside its marker",
     "<ul><li{id}>A list item beside its marker.</li><li>Another item.</li></ul>",
+  ),
+  mc(
+    "column-row",
+    "column",
+    "A row of a ruled list",
+    `<ul style="list-style: none; padding: 0">${ruledRow("", "10px", "The row above.")}${ruledRow("{id}", "10px", "A row whose words stand in from its edge.")}${ruledRow("", "10px", "The row below.")}</ul>`,
+  ),
+  mc(
+    "column-flat-row",
+    "column",
+    "A row of a ruled list whose words start at its edge",
+    `<ul style="list-style: none; padding: 0">${ruledRow("", "10px 0", "The row above.")}${ruledRow("{id}", "10px 0", "A row whose words start at its edge.")}${ruledRow("", "10px 0", "The row below.")}</ul>`,
   ),
   mc(
     "column-link",

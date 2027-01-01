@@ -4110,7 +4110,8 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
 // Each kind of setting, by itself in a row with one whose options have words under them.
 const radios = (name: string, legend: string, one = "", two = "") =>
   `<fieldset id="${name}">${legend}<label><input type="radio" name="${name}" value="1" checked> One${one}</label><label><input type="radio" name="${name}" value="2"> Two${two}</label></fieldset>`;
-const BOXES = `<label><input type="checkbox" name="head"> Head</label><label><input type="checkbox" name="foot"> Foot</label>`;
+const boxes = (name: string, legend: string) =>
+  `<fieldset id="${name}">${legend}<label><input type="checkbox" name="${name} head"> Head</label><label><input type="checkbox" name="${name} foot"> Foot</label></fieldset>`;
 const SWATCH = `<i style="display: block; inline-size: 40px; block-size: 40px"></i>`;
 const SETTINGS: Record<string, string> = {
   plain: radios("plain", "<legend>Plain</legend>"),
@@ -4128,8 +4129,8 @@ const SETTINGS: Record<string, string> = {
   slider: `<label id="slider">Gap, <output for="gap">4</output> px <input type="range" name="gap" id="gap" value="4" max="9"></label>`,
   color: `<label id="color">Ink <input type="color" name="color"></label>`,
   box: `<label id="box"><input type="checkbox" name="box"> Show the grid</label>`,
-  boxes: `<fieldset id="boxes"><legend>Parts</legend>${BOXES}</fieldset>`,
-  "unnamed boxes": `<fieldset id="unnamed boxes">${BOXES}</fieldset>`,
+  boxes: boxes("boxes", "<legend>Parts</legend>"),
+  "unnamed boxes": boxes("unnamed boxes", ""),
   button: `<button id="button" type="button">Play</button>`,
 };
 // The two with a control of more than one line.

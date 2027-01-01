@@ -1295,7 +1295,12 @@ export const register: Register = (on, options) => {
     reported = undefined;
     ranSize = 0;
     show($, []);
-    const payload = { hook_event_name: "SessionEnd", session_id: e.sessionId };
+    // Claude Code has moved the saved conversation by now if the user quit in a worktree.
+    const payload = {
+      hook_event_name: "SessionEnd",
+      session_id: e.sessionId,
+      transcript_path: (await turnOf($))?.transcriptPath,
+    };
     await Promise.all([
       announce($),
       stopFollower(),

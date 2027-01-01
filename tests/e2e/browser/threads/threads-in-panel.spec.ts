@@ -195,6 +195,8 @@ test("a narrow window puts threads in the panel and keeps the choice", async ({
   await page.keyboard.press("t");
   await expect(view("near")).toBeFocused();
   await showOnPageBtn(page).click();
+  await expect(view("near")).toBeVisible();
+  await page.keyboard.press("Escape");
   await noPanelThread(page);
   await resized(page, 1440, 900);
   await page.keyboard.press("t");
@@ -204,9 +206,7 @@ test("a narrow window puts threads in the panel and keeps the choice", async ({
   await expect(view("near")).toBeVisible();
   await resized(page, 600, 900);
   await showOnPageBtn(page).click();
-  await noPanelThread(page);
-  await page.keyboard.press("t");
-  await expect(view("near")).toBeFocused();
+  await expect(view("near")).toBeVisible();
   await page.keyboard.press("t");
   await expect(view("mid")).toBeFocused();
   await resized(page, 1440, 900);
@@ -320,7 +320,7 @@ test("a click on either switch offers its way back", async ({ page, serve }) => 
   await expect(panelThread(page, roots.mid)).toBeFocused();
 });
 
-test("a press on words the panel opens over brings them clear", async ({
+test("a press or send on words the panel opens over brings them clear", async ({
   page,
   serve,
 }) => {
@@ -341,6 +341,26 @@ test("a press on words the panel opens over brings them clear", async ({
   await scrollSettled(page);
   const box = (await words.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual((await view.boundingBox())!.y + 1);
+
+  await pressKeys(page, "Escape", "Escape");
+  await noPanelThread(page);
+  const low = page.locator("p:text-is('Filler paragraph 10.')").first();
+  await low.evaluate((p) =>
+    scrollBy({
+      top: p.getBoundingClientRect().top - innerHeight + 90,
+      behavior: "instant",
+    }),
+  );
+  await scrollSettled(page);
+  await compose(page, "p:text-is('Filler paragraph 10.') >> nth=0");
+  await writeField(page.locator(".lf-response-control"), "Low passage note");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  await expect(page.locator(PANEL_THREAD)).toBeVisible();
+  await scrollSettled(page);
+  const lowBox = (await low.boundingBox())!;
+  expect(lowBox.y + lowBox.height).toBeLessThanOrEqual(
+    (await page.locator(".lf-fp-card").boundingBox())!.y + 1,
+  );
 });
 
 test("p moves a thread whose reply holds words the user left", async ({

@@ -56,8 +56,10 @@ come.
 
 The `handling` of an answer pressed on a widget says what to change on the page and when
 to settle the widget. Fold a decided suggestion into prose. Keep the ids of the content
-you retain, and the meaning of what the user decided. To ask again about a decision,
-follow the registry's `$invalidated`.
+you retain, and the meaning of what the user decided. Where a thread or later work
+changes a fact, status, or recommendation in a question the user has answered, correct it
+there too, settled or not. A thread anchored inside a settled question unfolds it, so they
+read the two side by side. To ask again about a decision, follow the registry's `$invalidated`.
 
 ## Make changes easy to find
 

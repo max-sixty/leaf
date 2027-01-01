@@ -17,13 +17,9 @@ A preset is a bundle: one button with `command="--set"` that sets several choice
 together, for a whole proposal that no single option gives. In Leaf's layout, give each
 setting a `<fieldset>` of its own with radio buttons, all in view, rather than a
 `<select>`. Name an option in a few words, and put what it means or costs in a `<small>`
-after them, in plain words, which stands under its name on a touch screen. The example
-of `lf-playground` has all of these.
-
-With `controls`, write `data-pictures="all"` on a setting's `<fieldset>` where its
-options are broad visual changes better compared together at once, such as color or
-layout. A second `<form>` (the scene) shows only each option's `<small>` words, with no
-pictures, since it sits directly above the live preview.
+after them, in plain words. With `controls`, Leaf shows those words in one line under the
+setting: the option's the reader points at or steps onto, or else the selected one's. The
+example of `lf-playground` has all of these.
 
 ## What reaches you
 
@@ -53,21 +49,26 @@ answer a button with the same `name` and its own
 
 ## Drawing the choices
 
-The reader compares drawings, so draw each option where they pick it. Where the drawing is
-small enough to repeat, such as a button, a line of text, a small chart or a Leaf widget
-in an inline `<lf-sample>`, put it in the option's own `<label>`, after its words. Leaf
-gives CSS there the values that option would set, with the other settings as the reader
-has them, and does the same in the button of a preset inside the playground. Each drawing
-then has its name beside it, and the list of choices is the whole comparison. Draw a
-control there as a `<span>`, since a real button or link takes the press that would pick
-the option.
+The reader compares drawings, so draw each option where they pick it. Where a setting's
+options can each be drawn small and still read, such as a color, a typeface, a layout's
+outline, a button, a line of text, a small chart or a Leaf widget in an inline
+`<lf-sample>`, put the drawing in each option's own `<label>`, after its words, and in
+each preset's button. Leaf gives CSS there the values that option would set, with the
+other settings as the reader has them. Each drawing then has its name beside it, and the
+row of options is the whole comparison. Draw every option of such a setting, or none.
+Draw a control there as a `<span>`, since a real button or link takes the press that
+would pick the option. An option that holds any element but its radio button and its
+`<small>` counts as drawn.
 
-For that, leave out `controls` and set the options out in a layout of your own, with
-Proposed in view beside or above them. Draw only as much of the thing as the choices
-change, so that a setting's options can be seen together.
+With `controls`, the thing the choices change stands once, after the form, and Leaf gives
+the choices a place beside or above it. Leave a setting undrawn where a small drawing
+can't be read, such as a list or a table, or where what the option changes shows only on
+the whole thing. Leaf then puts an ⓘ after each option's name, which opens a small picture
+of the part of the preview that the option changes.
 
-A drawing too big to repeat, such as a screen or a page in a frame, stands once, after the
-form, and `controls` gives the choices a place beside it.
+Without `controls`, set the options out in a layout of your own, with Proposed in view
+beside or above them, and draw only as much of the thing as the choices change, so that
+a setting's options can be seen together.
 
 CSS reads a setting from `--lf-playground-field-NAME` with a style query, which takes the
 value set nearest the drawing, so one set of rules draws every option. A name may have

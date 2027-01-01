@@ -140,12 +140,15 @@ export function succeeded(step: string, ran: Ran): Ran {
   throw new FleetError(`${step} failed: ${detail}`);
 }
 
-/** What a command of the Leaf running this one prints, run in `env` and given `stdin`,
+/** What a command of the Leaf running this one prints, run in `env` and `cwd` and given `stdin`,
  *  which `args` name with `--file -`: Bun hands it over as a socket on macOS, and Leaf
  *  reads no socket that a command doesn't name. */
 export const leaf = (
   args: readonly string[],
-  { env = process.env, ...given }: Readonly<{ env?: Environment; stdin?: string }> = {},
+  {
+    env = process.env,
+    ...given
+  }: Readonly<{ env?: Environment; cwd?: string; stdin?: string }> = {},
 ): string =>
   succeeded(
     `leaf ${args[0]} ${args[1]}`,

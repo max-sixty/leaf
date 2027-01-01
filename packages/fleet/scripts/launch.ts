@@ -29,7 +29,6 @@
  */
 import { basename, dirname, join } from "node:path";
 import {
-  answerShown,
   answerStarted,
   type Asked,
   askedBy,
@@ -45,7 +44,13 @@ import {
   message,
   runCommand,
 } from "./lib/command.ts";
-import { firstPage, givesPage, holdFirstPage, shownOn } from "./lib/first-page.ts";
+import {
+  firstPage,
+  givesPage,
+  holdFirstPage,
+  jobSession,
+  shownOn,
+} from "./lib/first-page.ts";
 import {
   antigravityCall,
   antigravityEndpoint,
@@ -301,22 +306,21 @@ export async function launchAsked(
   request: Readonly<Record<string, unknown>>,
   place?: string,
 ) {
-  const own = firstPage(fleet.page, asked);
-  const shown = shownOn(own.page, String(request["harness"]));
+  const harness = String(request["harness"]);
+  const own = firstPage(fleet.page, asked, harness);
+  const shown = shownOn(own.page, harness);
   const prompt = asked.detail["prompt"];
   const result = await launchSession({ ...request, prompt }, fleet.page, {
     ...(place === undefined ? {} : { place }),
     shown,
   });
   if (!result.ok) return result;
-  const { session_id, cwd } = result;
-  const harness = String(result.harness);
+  const { session_id: started, cwd } = result;
   try {
-    const session = await answerStarted(fleet, asked, { harness, session_id, cwd });
-    if (givesPage(harness)) {
-      holdFirstPage(own, asked, session);
-      await answerShown(fleet, asked, session);
-    }
+    if (started === null) throw new FleetError(`${harness} named no session it started`);
+    const session = givesPage(harness) ? jobSession(started) : started;
+    await answerStarted(fleet, asked, harness, session);
+    if (givesPage(harness)) holdFirstPage(own, { job: started, session, cwd });
     return result;
   } catch (error) {
     return { ...result, unshown: message(error) };

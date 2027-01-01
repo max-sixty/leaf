@@ -282,9 +282,12 @@ export const makeFleetPage = Effect.fnUntraced(function* (directory: string) {
     `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify(args) + "\\n");
+const calls = () =>
+  readFileSync(${JSON.stringify(callsPath)}, "utf8")
+    .split("\\n").filter(Boolean).map((l) => JSON.parse(l));
 const { CLAUDE_CODE_SESSION_ID: session, CLAUDE_JOB_DIR: job } = process.env;
 if (session)
-  appendFileSync(${JSON.stringify(givenPath)}, JSON.stringify({ session, job, args }) + "\\n");
+  appendFileSync(${JSON.stringify(givenPath)}, JSON.stringify({ session, job, cwd: process.cwd(), args }) + "\\n");
 if (args[0] === "page" && args[1] === "init") {
   mkdirSync(args.at(-1), { recursive: true });
 } else if (args[0] === "page" && args[1] === "list") {
@@ -292,15 +295,14 @@ if (args[0] === "page" && args[1] === "init") {
 } else if (args[0] === "page" && args[1] === "state") {
   const { pages } = JSON.parse(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
   const { url, harness = null, session_alive = false } = pages[0];
-  const work_lists = { tasks: [] };
+  const made = calls().some(([group, verb]) => group === "task" && verb === "create");
+  const work_lists = { tasks: made ? [{ id: "task1" }] : [] };
   console.log(JSON.stringify({ server: { url }, harness, session_alive, work_lists }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));
 } else if (args[0] === "thread" && args[1] === "create") {
   const created = () =>
-    readFileSync(${JSON.stringify(callsPath)}, "utf8")
-      .split("\\n").filter(Boolean).map((l) => JSON.parse(l))
-      .filter((c) => c[0] === "thread" && c[1] === "create");
+    calls().filter((c) => c[0] === "thread" && c[1] === "create");
   const id = \`t\${created().length}\`;
   const deadline = performance.now() + 1000;
   while (existsSync(${JSON.stringify(togetherPath)}) && created().length < 2) {
@@ -400,6 +402,7 @@ if (args[0] === "page" && args[1] === "init") {
       readJsonl<{
         readonly session: string;
         readonly job: string;
+        readonly cwd: string;
         readonly args: ReadonlyArray<string>;
       }>(givenPath).pipe(
         Effect.map((given) => given.filter(({ session }) => session === id)),

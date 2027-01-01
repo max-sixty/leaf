@@ -199,6 +199,7 @@ import {
   type StatusMark,
   type SweepStop,
   sweepStopLeft,
+  sectionRows,
   sessionKey,
   sessionPlace,
   sessionsWithoutPage,
@@ -698,7 +699,7 @@ function railOf(
     props.state,
     answers,
     reads.threads,
-    sessionsWithoutPage(sessions, [agent, ...entries.map(({ session }) => session)]),
+    entries.map(({ session }) => session),
   );
   const held = heldFor(model);
   const synced = syncRailOrder(
@@ -1505,8 +1506,7 @@ function renderUnpaged(
 }
 
 /** A request's row: what the user asked over how it stands, which opens the thread holding
- *  the answer where it has one. A launch reads "Starting" until its session has started,
- *  and then in the words its page's row goes on in. */
+ *  the answer where it has one. A launch reads "Starting" until its session has started. */
 function renderRequest(
   h: Html.H<FleetMessage>,
   request: FleetRequest,
@@ -2432,13 +2432,14 @@ export const Fleet = Html.component({
                 ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
-                section.requests.map((request) =>
-                  renderRequest(h, request, {
-                    revealed: model.revealed === request.id,
-                    readonly,
-                  }),
+                sectionRows(section).flatMap((row) =>
+                  "pages" in row
+                    ? drawEntry(row)
+                    : renderRequest(h, row, {
+                        revealed: model.revealed === row.id,
+                        readonly,
+                      }),
                 ),
-                section.drawn.flatMap(drawEntry),
                 section.open
                   ? section.sessions.map((session) =>
                       renderUnpaged(h, session, rowOptions),
@@ -2578,10 +2579,11 @@ export const Fleet = Html.component({
                 GlideRows({
                   order: [
                     ...rows.filter((key) => key === SUMMARY),
-                    ...sections.flatMap(({ id, requests: asked, drawn }) => [
-                      ...asked.map((request) => `${id}/${request.id}`),
-                      ...drawn.flatMap(entryRows),
-                    ]),
+                    ...sections.flatMap((section) =>
+                      sectionRows(section).flatMap((row) =>
+                        "pages" in row ? entryRows(row) : `${section.id}/${row.id}`,
+                      ),
+                    ),
                   ].join(" "),
                   glide: model.glide,
                 }),

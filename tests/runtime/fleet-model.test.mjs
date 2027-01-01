@@ -35,6 +35,7 @@ import {
   railEntries,
   rowTooltipDetail,
   rowSubtitle,
+  sectionRows,
   sessionsWithoutPage,
   steppingOrder,
   heldGoals,
@@ -1117,7 +1118,7 @@ test("a request stands from its press until it is settled, and a launch until it
     name: "",
     cwd: null,
   }));
-  const requests = fleetRequests(state, data, threads, running);
+  const requests = fleetRequests(state, data, threads);
   assert.deepEqual(
     requests.map(({ title, line, thread: opens }) => [title, line, opens]),
     [
@@ -1129,15 +1130,12 @@ test("a request stands from its press until it is settled, and a launch until it
   );
 
   // A launch that started a session stands for it until the session holds a page Fleet
-  // lists or runs no more, and the session has no second row. One whose session has held
-  // its page stands no more, though that page leaves the list.
-  const started = (unpaged) =>
-    fleetRequests(state, data, threads, unpaged)
+  // lists, and the session has no second row.
+  const started = (holding) =>
+    fleetRequests(state, data, threads, holding)
       .filter(({ session }) => session !== null)
       .map(({ session }) => session);
-  assert.deepEqual(started(running), ["docs"]);
-  assert.deepEqual(started(sessionsWithoutPage(running, ["docs"])), []);
-  assert.deepEqual(started([]), []);
+  assert.deepEqual([started(["importer"]), started(["docs"])], [["docs"], []]);
   const foot = (requests) =>
     buildRailSections([], { ...OPTIONS, requests, sessions: running }).flatMap(
       ({ sessions }) => sessions.map(({ session }) => session),
@@ -1179,7 +1177,7 @@ test("a request stands from its press until it is settled, and a launch until it
   // Once its answer needs the user, it has one, as they leave the sidebar.
   data.answers.r5 = answer("t5", "End it? Unpushed commits");
   threads.t5 = thread({ userTurn: true });
-  const waiting = { requests: fleetRequests(state, data, threads, running) };
+  const waiting = { requests: fleetRequests(state, data, threads) };
   assert.deepEqual(sections(waiting)[1], [
     "Needs attention",
     undefined,
@@ -1238,7 +1236,7 @@ test("a session New session started leads the list until the user has opened a p
   const shown = (listed, options) =>
     buildRailSections(listed, { ...OPTIONS, ...options }).map((section) => [
       section.label,
-      section.entries.map(({ title }) => title),
+      sectionRows(section).map(({ title }) => title),
     ]);
   const attention = (...titles) => ["Needs attention", ["elsewhere", ...titles]];
   assert.deepEqual(shown(entries()), [
@@ -1247,6 +1245,18 @@ test("a session New session started leads the list until the user has opened a p
   ]);
   for (const group of ["goal", "repo"])
     assert.deepEqual(shown(entries(), { group })[0], ["New", ["second", "first"]]);
+
+  // Each page takes its request's place, whichever session has its page first.
+  const starting = {
+    answers: {
+      "r-first": { line: "Codex is starting on this", failed: false, session: "first" },
+    },
+  };
+  const second = entries().filter(({ key }) => key === "second");
+  const requests = fleetRequests(state, starting, {}, ["second"]).filter(
+    ({ id }) => id === "r-first",
+  );
+  assert.deepEqual(shown(second, { requests }), [["New", ["second", "first"]]]);
 
   // Opening one moves it once the reader has left the sidebar, and no other row until then.
   const before = syncRailOrder(entries(), {}, {}, 0);

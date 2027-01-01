@@ -14,7 +14,8 @@
  *   later `watch PAGE` takes over. It includes the session running the script, named as
  *   `agent`, since that session can hold other pages. A session's changes are the
  *   worktrees and branches its agent named with `leaf session set`, or else the worktree
- *   it works in. Where a harness or Leaf fails, PAGE keeps the list it has until a later
+ *   it works in. It also takes a launch off its row once the session it started has held
+ *   a page or ended (`lib/answers.ts`, `dropRows`). Where a harness or Leaf fails, PAGE keeps the list it has until a later
  *   reading works. It exits with the error where its first reading fails, or `RETRIES`
  *   more in a row after one that failed.
  * - `send HARNESS SESSION` sends the message on standard input into a running session. It
@@ -47,6 +48,7 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DataFleetSessions } from "../registry.js";
+import { dropRows, sessionsWithRows } from "./lib/answers.ts";
 import { Changes, type Place, placeKey } from "./lib/changes.ts";
 import {
   canonical,
@@ -78,7 +80,7 @@ import {
   withCodex,
   withoutToken,
 } from "./lib/harnesses.ts";
-import { fleetServer, pageData } from "./lib/page.ts";
+import { fleetListing } from "./lib/page.ts";
 
 const USAGE = `usage: leaf package run fleet sessions.ts {list | watch PAGE | send HARNESS SESSION}
 
@@ -274,7 +276,11 @@ export async function watch(
   let acted = new Map<string, Session["acted"]>();
   let named = new Map<string, Named>();
   const changes = new Changes();
+  let held: DataFleetSessions | undefined;
   const update = async () => {
+    const { own: fleet, pages } = fleetListing(page);
+    // Before the harnesses' lists, which then hold each of these that still runs.
+    const rows = await sessionsWithRows(fleet.url);
     const sessions = await runningSessions();
     const moved = sessions.filter(
       ({ session, acted: at }) =>
@@ -301,9 +307,14 @@ export async function watch(
           .flatMap((place) => found.get(placeKey(place)) ?? []),
       })),
     };
-    // `new-session.ts` lists the session it starts, so compare with what the page holds.
-    const held = await pageData<DataFleetSessions>(fleetServer(page).url, SESSIONS);
     if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
+    held = value;
+    const settled = rows.filter(
+      (row) =>
+        !sessions.some(({ session }) => session === row) ||
+        pages.some(({ claim_session, url }) => claim_session === row && url !== null),
+    );
+    if (settled.length) await dropRows({ page, url: fleet.url }, settled);
     // Last, so that the reading after a failed one still finds what moved before it.
     acted = new Map(sessions.map(({ session, acted: at }) => [session, at]));
   };

@@ -25,7 +25,7 @@ echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}'
 
 The repository is one the user's words name, or else the one the task is about, and `~` where you can't tell. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one.
 
-A page error that names `new-session.ts` and the action means the script stopped before the session had its page, so the row may still read "Starting". It may have started the session first, so look for that (`leaf package run fleet sessions.ts list`) before you start it as above. If it is there, answer the request yourself, and ask that session for a page, as for an ask request.
+A page error that names `new-session.ts` and the action says what stopped the script. Where it names a session, that one has started, so ask it for a page, as for an ask request. Otherwise start the session as above.
 
 ## Answering a request
 

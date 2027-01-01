@@ -258,23 +258,31 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
   const agentsPath = path.join(env.binDir, "agents.json");
   const namedPath = path.join(env.binDir, "named.json");
   const storedPath = path.join(env.binDir, "stored.jsonl");
+  const listingPath = path.join(env.binDir, "pages.json");
 
-  // The page holds what `leaf data set` last stored.
+  // The page holds what `leaf data set` last stored of each source.
   const { port } = yield* startHttpStub(async () => {
     const stored = Bun.file(storedPath);
     const lines = (await stored.exists()) ? (await stored.text()).trim() : "";
-    const value = lines && JSON.parse(lines.split("\n").at(-1)!).value;
-    const sources = value ? { "fleet-sessions": { value } } : {};
+    const sources = Object.fromEntries(
+      lines
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+        .map(({ argv, value }) => [argv[3], { value }]),
+    );
     return Response.json({ data: { sources } });
   });
-  const served = { server: { url: `http://127.0.0.1:${port}/?t=key` } };
+  const fleet = path.join(dir, "fleet");
+  const url = `http://127.0.0.1:${port}/?t=key`;
+  const own = { page: fleet, url, claim_session: null };
   yield* writeFakeExe(
     env.binDir,
     "leaf",
     `if (argv[0] === "session") {
   process.stdout.write(readFileSync(${JSON.stringify(namedPath)}, "utf8"));
 } else if (argv[0] === "page") {
-  console.log(${JSON.stringify(JSON.stringify(served))});
+  process.stdout.write(readFileSync(${JSON.stringify(listingPath)}, "utf8"));
 } else {
   appendFileSync(${JSON.stringify(storedPath)}, JSON.stringify({ argv, value: JSON.parse(await Bun.stdin.text()) }) + "\\n");
 }`,
@@ -288,9 +296,12 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
   const state: {
     sessions: Array<ListedSession>;
     named: Array<Record<string, unknown>>;
+    /** The served pages beside Fleet's own. */
+    pages: Array<Record<string, unknown>>;
   } = {
     sessions: [],
     named: [],
+    pages: [],
   };
   const makeSession = (
     name: string,
@@ -316,6 +327,8 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
     }
     yield* fs.writeFileString(agentsPath, JSON.stringify(agents));
     yield* fs.writeFileString(namedPath, JSON.stringify({ sessions: state.named }));
+    const pages = [own, ...state.pages];
+    yield* fs.writeFileString(listingPath, JSON.stringify({ pages }));
   });
 
   const readStored = readJsonl<{
@@ -323,10 +336,7 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
     readonly value: Record<string, unknown>;
   }>(storedPath);
 
-  const startWatch = (
-    pageDir: string,
-    extraEnv?: Readonly<Record<string, string | undefined>>,
-  ) =>
+  const startWatch = (extraEnv?: Readonly<Record<string, string | undefined>>) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const scriptsDir = yield* fleetScriptsDir;
@@ -342,7 +352,7 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
               path.join(env.binDir, "codex"),
               `watch(process.argv[1], ${pause})`,
             ),
-            pageDir,
+            fleet,
           ],
           {
             env: { ...env.baseEnv, ...(extraEnv ?? {}) },
@@ -399,13 +409,15 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
       return { passed, step, lastWords, error };
     });
 
-  /** Store `value` as another program would. */
-  const store = (value: unknown) =>
-    fs.writeFileString(storedPath, `${JSON.stringify({ argv: [], value })}\n`, {
-      flag: "a",
-    });
+  /** Store `value` in `source` as another program would. */
+  const store = (source: string, value: unknown) =>
+    fs.writeFileString(
+      storedPath,
+      `${JSON.stringify({ argv: ["data", "set", fleet, source], value })}\n`,
+      { flag: "a" },
+    );
 
-  return { ...env, state, makeSession, write, readStored, store, startWatch };
+  return { ...env, fleet, state, makeSession, write, readStored, store, startWatch };
 });
 
 const makeWorkFixture = Effect.fnUntraced(function* (dir: string) {
@@ -472,7 +484,7 @@ const makeWorkFixture = Effect.fnUntraced(function* (dir: string) {
         ]
       > = [];
       yield* listed.write;
-      const watching = yield* listed.startWatch(path.join(root, "fleet"));
+      const watching = yield* listed.startWatch();
       for (let i = 0; i <= steps.length; i++) {
         yield* watching.passed;
         const storedList = yield* listed.readStored;
@@ -1373,13 +1385,12 @@ describe("packages/fleet/scripts/sessions.ts", () => {
 
   inTempDir(
     "watch writes the list as it changes until a later watch takes over",
-    function* ({ path, dir }) {
+    function* ({ dir }) {
       const listed = yield* makeListedFixture(dir);
-      const page = path.join(dir, "fleet");
 
       listed.state.sessions = [listed.makeSession("s1", null, 1)];
       yield* listed.write;
-      const first = yield* listed.startWatch(page, { CLAUDE_CODE_SESSION_ID: "s1" });
+      const first = yield* listed.startWatch({ CLAUDE_CODE_SESSION_ID: "s1" });
       yield* first.passed;
 
       const step = (next: typeof listed.state.sessions) =>
@@ -1391,23 +1402,62 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         });
       yield* step([listed.makeSession("s1", null, 2)]);
       yield* step([]);
-      // `new-session.ts` listed a session that has ended since.
-      yield* listed.store({ agent: null, sessions: [{ session: "gone" }] });
-      yield* step([]);
       const written = (yield* listed.readStored).map((e) => [e.argv, e.value] as const);
-      const later = yield* listed.startWatch(page, { CLAUDE_CODE_SESSION_ID: "s1" });
+      const later = yield* listed.startWatch({ CLAUDE_CODE_SESSION_ID: "s1" });
       yield* later.passed;
       assert.include(yield* first.lastWords, "A later `sessions.ts watch` keeps");
       yield* later.step;
       yield* later.passed;
 
-      const dataSet = ["data", "set", page, "fleet-sessions", "--file", "-"];
+      const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
       assert.deepStrictEqual(written, [
         [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }] }],
         [dataSet, { agent: null, sessions: [] }],
-        [[], { agent: null, sessions: [{ session: "gone" }] }],
-        [dataSet, { agent: null, sessions: [] }],
+      ]);
+    },
+  );
+
+  inTempDir(
+    "watch takes a launch off its row once its session has held a page or ended",
+    function* ({ dir }) {
+      const listed = yield* makeListedFixture(dir);
+      const started = (session: string) => ({ line: "Starting", failed: false, session });
+      const failed = { line: "Couldn’t start", failed: true, thread: "t1" };
+      const answers = {
+        new: started("new"),
+        paged: started("paged"),
+        ended: started("ended"),
+        failed,
+      };
+      yield* listed.store("fleet-answers", { answers });
+      listed.state.sessions = ["new", "paged"].map((name) =>
+        listed.makeSession(name, null, 1),
+      );
+      listed.state.pages = [
+        { page: "/p", url: "http://p/", claim_session: "paged" },
+        // Held, but not open to the user yet.
+        { page: "/n", url: null, claim_session: "new" },
+      ];
+      yield* listed.write;
+      const watching = yield* listed.startWatch();
+      yield* watching.passed;
+      yield* watching.step;
+      yield* watching.passed;
+
+      const held = { failed: false };
+      const written = (yield* listed.readStored).filter(
+        ({ argv }) => argv[3] === "fleet-answers",
+      );
+      assert.deepStrictEqual(written.slice(1).map(({ value }) => value), [
+        {
+          answers: {
+            new: started("new"),
+            paged: { ...held, session: "paged" },
+            ended: { ...held, session: "ended" },
+            failed,
+          },
+        },
       ]);
     },
   );
@@ -1429,7 +1479,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
             path.join(listed.binDir, "codex"),
           ),
           "watch",
-          path.join(dir, "fleet"),
+          listed.fleet,
         ],
         { env: listed.baseEnv },
       ).pipe(
@@ -1439,14 +1489,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         }),
       );
 
-      const working = yield* listed.startWatch(path.join(dir, "other-fleet"));
+      const working = yield* listed.startWatch();
       yield* working.passed;
-      yield* writeFakeExe(
-        listed.binDir,
-        "leaf",
-        `console.error("no such page"); process.exit(1);`,
-      );
-      assert.strictEqual(yield* runFail, "leaf session list failed: no such page\n");
       yield* writeFakeExe(
         listed.binDir,
         "claude",
@@ -1454,6 +1498,12 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       );
       assert.strictEqual(yield* working.error, "claude agents failed: signed out\n");
       assert.strictEqual(yield* runFail, "claude agents failed: signed out\n");
+      yield* writeFakeExe(
+        listed.binDir,
+        "leaf",
+        `console.error("no such page"); process.exit(1);`,
+      );
+      assert.strictEqual(yield* runFail, "leaf page list failed: no such page\n");
     },
   );
 

@@ -77,7 +77,11 @@ await runCommand(async () => {
     note(harness, page, action),
   ).catch((error) => ({ ok: false as const, error: message(error) }));
   if (result.ok) {
-    if ("unshown" in result) throw new FleetError(result.unshown);
+    if ("unshown" in result)
+      throw new FleetError(
+        `${HARNESS_NAMES[harness]} started session ${result.session_id}, which Fleet ` +
+          `doesn't show: ${result.unshown}`,
+      );
     return;
   }
   const name = HARNESS_NAMES[harness]!;

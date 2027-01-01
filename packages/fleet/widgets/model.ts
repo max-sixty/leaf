@@ -744,7 +744,6 @@ export function buildRailSections(
     quiet: [],
   };
   for (const entry of unparked) buckets[slot(entry).band].push(entry);
-  buckets.new.sort((a, b) => (b.launched ?? "").localeCompare(a.launched ?? ""));
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
@@ -774,7 +773,7 @@ export function buildRailSections(
   if (options.group === "repo") {
     const byRepo = new Map<string, RailEntry[]>();
     for (const entry of unparked) {
-      if (buckets.new.includes(entry)) continue;
+      if (slot(entry).band === "new") continue;
       const repo = entry.pages[0].repo || UNATTACHED_REPO;
       const list = byRepo.get(repo);
       if (list) list.push(entry);
@@ -909,13 +908,28 @@ export const entryRows = (entry: RailEntry): readonly string[] =>
     ? [entry.key, ...entry.pages.map((page) => page.page_key)]
     : [entry.pages[0].page_key];
 
+/** The requests and entries a section draws, in the order they stand: its requests first,
+ *  but under New one list of both, the latest asked for first, where a session's page
+ *  takes the place of the request for it. */
+export const sectionRows = ({
+  id,
+  requests,
+  drawn,
+}: RailSection): readonly (FleetRequest | RailEntry)[] => {
+  const rows = [...requests, ...drawn];
+  const asked = (row: FleetRequest | RailEntry) =>
+    ("pages" in row ? row.launched : row.asked) ?? "";
+  return id === "new" ? rows.sort((a, b) => asked(b).localeCompare(asked(a))) : rows;
+};
+
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections: readonly RailSection[]): readonly string[] =>
-  sections.flatMap(({ requests, drawn }) => [
-    ...requests.filter(({ thread }) => thread !== null).map(({ id }) => id),
-    ...drawn.flatMap(entryRows),
-  ]);
+  sections
+    .flatMap(sectionRows)
+    .flatMap((row) =>
+      "pages" in row ? entryRows(row) : row.thread === null ? [] : [row.id],
+    );
 
 export const visiblePagesInSections = (
   sections: readonly RailSection[],
@@ -951,14 +965,14 @@ export const launchedSessions = (
   );
 
 /** The user's requests whose answer stands unresolved or is still to come, newest first.
- *  A launch that started a session stands while that session is among `unpaged`, the
- *  running ones that hold no page, and its answer has words for the row, which it loses
- *  once the session has held its page. */
+ *  A launch that started a session stands until that session is among `holding`, those
+ *  that hold a page Fleet lists, or its answer loses its words for the row, as it does once
+ *  the session has held a page or ended. */
 export function fleetRequests(
   state: FleetState | undefined,
   data: DataFleetAnswers | null | undefined,
   threads: ThreadStatuses,
-  unpaged: readonly FleetSession[] = [],
+  holding: readonly (string | null)[] = [],
 ): readonly FleetRequest[] {
   const collect = <Detail extends { readonly asked: string }>(
     verb: string,
@@ -974,8 +988,7 @@ export function fleetRequests(
       const stands =
         session === null
           ? !thread?.resolved
-          : answer?.line !== undefined &&
-            unpaged.some((one) => one.session === session);
+          : answer?.line !== undefined && !holding.includes(session);
       if (!stands) return [];
       return [
         {

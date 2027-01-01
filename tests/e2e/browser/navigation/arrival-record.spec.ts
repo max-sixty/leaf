@@ -1179,6 +1179,77 @@ for (const width of [1200, 390])
     },
   );
 
+// Firefox goes to what the address names as `load` fires where it found no such element
+// while the document parsed (browser-support.md), and a late picture holds `load`. Chromium
+// never goes there again, and its `load` doesn't wait for what Leaf draws.
+test(
+  "what the user does before a page has loaded stands once it has",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
+    const source = leafPage(
+      "A late picture",
+      `<h1>Late</h1><p><label>Note <input id="note"></label></p>${LINES}<section id="stop" tabindex="-1"><h2>Stop</h2>${LINES}</section><p><img src="/page/late.svg" alt="Late"></p>`,
+    );
+    const served = await serve(executableRevision(source, "one"), {
+      files: { "page/late.svg": picture },
+    });
+    // Answered uncached, so the reload waits for it too.
+    let arrived = Promise.withResolvers<void>();
+    await page.route("**/page/late.svg?*", async (route) => {
+      await arrived.promise;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        headers: { "cache-control": "no-store" },
+        body: picture,
+      });
+    });
+    const presented = () => page.locator("[data-lf-presented]").waitFor();
+    const finishLoading = async () => {
+      if (browserName === "firefox")
+        expect(await page.evaluate(() => document.readyState)).toBe("interactive");
+      arrived.resolve();
+      await page.waitForLoadState("load");
+      await waitUntilReady(page);
+      arrived = Promise.withResolvers();
+    };
+    const note = page.locator("#note");
+
+    await page.goto(`${served.baseUrl}#stop`, { waitUntil: "domcontentloaded" });
+    await presented();
+    await expect(page.locator("#stop")).toBeInViewport();
+    await note.click();
+    await page.keyboard.type("one ");
+    await finishLoading();
+    await page.keyboard.type("two ");
+    await expect(note).toHaveValue("one two ");
+    await expect(note).toBeInViewport();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await presented();
+    await expect(note).toBeFocused();
+    await page.keyboard.type("three ");
+    await finishLoading();
+    await page.keyboard.type("four");
+    await expect(note).toHaveValue("one two three four");
+    await expect(note).toBeInViewport();
+
+    // A revision Leaf reloads into. The user has left the field, which the reload waits for.
+    await page.getByRole("heading", { name: "Late" }).click();
+    const birth = await page.evaluate(() => performance.timeOrigin);
+    await served.publish(2, executableRevision(source, "two"), "Revise");
+    await page.waitForFunction((was) => performance.timeOrigin !== was, birth);
+    await presented();
+    await note.click();
+    await note.press("End");
+    await page.keyboard.type(" five");
+    await finishLoading();
+    await page.keyboard.type(" six");
+    await expect(note).toHaveValue("one two three four five six");
+    await expect(note).toBeInViewport();
+  },
+);
+
 test(
   "a reload and a live version keep a tab panel's place and active tab",
   { tag: ["@firefox", "@webkit"] },

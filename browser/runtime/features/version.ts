@@ -1115,7 +1115,12 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           Effect.sync(() => {
             latestAsked.set(false);
             const marked = new URL(location.href);
-            marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
+            // The mark has the server hold the old page on screen until the runtime
+            // arrives. Firefox lays nothing out meanwhile, so it looks for a fragment's
+            // target only after `load`, which would undo what the user did since
+            // (prepaint.js, `named`).
+            if (!marked.hash)
+              marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
             history.reloadAt(marked);
           }).pipe(
             // The new document owns the continuation. Keeping this activation pending

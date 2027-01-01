@@ -78,6 +78,7 @@ import {
   isAbsentError,
   isWithinDir,
   lstatIfExists,
+  walkDirectoryFiles,
 } from "../../server/storage/files";
 import { sha256Hex } from "../../server/storage/state-home";
 import { SITE_ORIGIN } from "./constants";
@@ -412,46 +413,21 @@ const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
 });
 
 const isRecordedPath = (relPosix: string): boolean => {
-  if (relPosix.length === 0) return false;
   const parts = relPosix.split("/");
-  if (STAGED_NAME_RE.test(parts[parts.length - 1]!)) return false;
-  return !UNRECORDED.has(parts[0]!);
+  return !UNRECORDED.has(parts[0]!) && !parts.some((part) => STAGED_NAME_RE.test(part));
 };
 
-const recordFiles = Effect.fn("storage.recordFiles")(function* (pageDir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-
-  const found: Array<{ readonly relPath: string; readonly fullPath: string }> = [];
-  const walk = Effect.fnUntraced(function* (
-    dirPath: string,
-    relPrefix: string,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const entries = yield* fs
-      .readDirectoryEntries(dirPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-    for (const entry of entries) {
-      const fullPath = pathService.join(dirPath, entry.name);
-      const relPath = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
-      if (!isRecordedPath(relPath)) continue;
-      const info = yield* lstatIfExists(fullPath);
-      if (info === undefined) continue;
-      if (info.type === "Directory") yield* walk(fullPath, relPath);
-      else if (info.type === "File") found.push({ relPath, fullPath });
-    }
-  });
-
-  yield* walk(pageDir, "");
-  found.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
-  return found as ReadonlyArray<{
-    readonly relPath: string;
-    readonly fullPath: string;
-  }>;
-});
+/** The files of a page's directory that its record holds, which leaves out links. */
+const recordFiles = (pageDir: string) =>
+  walkDirectoryFiles(pageDir, { includeDotfiles: true, regularFilesOnly: true }).pipe(
+    Effect.flatMap(
+      Effect.filter(({ relPath, fullPath }) =>
+        isRecordedPath(relPath)
+          ? Effect.map(lstatIfExists(fullPath), (info) => info?.type === "File")
+          : Effect.succeed(false),
+      ),
+    ),
+  );
 
 const currentPageReading = Effect.fn("storage.currentPageReading")(function* (
   pageDir: string,

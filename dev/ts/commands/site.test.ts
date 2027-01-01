@@ -54,7 +54,6 @@ import { checkLinks, publishPages } from "./_site/build.ts";
 import { zipSync } from "fflate";
 import {
   carryRelease,
-  fileCount,
   savedTree,
   unpackArtifactZip,
   type WorkflowArtifact,
@@ -168,7 +167,7 @@ describe("site carry", () => {
     const before = fs.readFileSync(path.join(assets, SITE_MANIFEST), "utf8");
 
     const exit = await Effect.runPromiseExit(
-      carryRelease(assets, live, fileCount(assets) + fileCount(live) - 1).pipe(
+      carryRelease(assets, live, 2 * (3 + 1) - 1).pipe(
         Effect.provide(BunServices.layer),
       ),
     );

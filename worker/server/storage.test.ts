@@ -486,6 +486,7 @@ withStorage("worker/server/storage", (it) => {
         const blockedDir = pathService.join(pageDir, "secret-notes");
         yield* fs.makeDirectory(blockedDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(blockedDir, "kept.txt"), "kept");
+        yield* fs.symlink("kept.txt", pathService.join(blockedDir, "link.txt"));
         yield* fs.chmod(blockedDir, 0o000);
         const permResult = yield* pubs
           .settle(pageDir)
@@ -496,12 +497,14 @@ withStorage("worker/server/storage", (it) => {
         expect(permResult._tag).toBe("Failure");
         expect(store.state.publications).toHaveLength(2);
 
-        // Once readable again, settle succeeds and includes the file.
+        // Once readable again, settle succeeds and includes the file, though no link to it.
         yield* pubs.settle(pageDir);
         expect(store.state.publications).toHaveLength(3);
         expect(
-          store.state.committed.get("/example")!.record["secret-notes/kept.txt"],
-        ).toBeDefined();
+          Object.keys(store.state.committed.get("/example")!.record).filter((name) =>
+            name.startsWith("secret-notes/"),
+          ),
+        ).toEqual(["secret-notes/kept.txt"]);
       }),
   );
 

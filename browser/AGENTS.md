@@ -226,9 +226,13 @@ Each message says what to write. The rest is yours to weigh:
   another, the one that changes sets a token describing the box, and the one that reacts
   matches the token with a style query. A widget reads only its own box and the theme's
   tokens, so it behaves the same on a page with no Layout.
-- **Words share a baseline by layout alone.** Two font sizes centered on one line leave
-  their baselines slightly apart, and the maintainer chose to accept that. Add no strut,
-  offset or change to the row to close the gap.
+- **Words on one line share a baseline.** A row of words aligns its items by baseline,
+  and centers only what has no words of its own on the line, such as a dot, a symbol or a
+  count on its badge (`align-self: center`). Centering words of two sizes leaves the
+  larger lower, by about a pixel. Where a row can't align by baseline, change the row
+  rather than add a strut or an offset, which stays right only for the sizes it was
+  measured at. Check: `dev/in_page/baselines.ts`, which every browser test runs on the
+  page it leaves open and `leaf-dev stills` on both arms.
 - An explicit `inherit` of a property registered with `inherits: false` makes any style
   change on the parent restyle all its children. Register the property to inherit, and
   reset it where it shouldn't reach (`layouts.css`, `--lf-prose-measure`).

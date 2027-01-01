@@ -74,12 +74,22 @@ export const reveals = (
 // will join, as a line of an open fence's code, and not in a list the line only trails;
 // a block that takes it ends past the draft. Nothing is placed in the word itself.
 export const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
-const read = (source: string, file: null | undefined) =>
-  BARE.test(source.slice(source.lastIndexOf("\n") + 1))
-    ? placedMarkdownTokens(`${source}x`, file).filter(
-        ({ token, to }) => token.block || to <= source.length,
-      )
-    : placedMarkdownTokens(source, file);
+const read = (source: string, file: null | undefined) => {
+  const last = source.slice(source.lastIndexOf("\n") + 1);
+  if (!BARE.test(last)) return placedMarkdownTokens(source, file);
+  // In a Markdown file an empty line ends the blocks above it, except for an open fence.
+  // Words typed on a file's last line may join the block above, as a table's next row
+  // does, but most files end with an empty one, which is no row.
+  if (file === null && !last) {
+    const placed = placedMarkdownTokens(source, file);
+    const block = placed.findLast(({ token }) => token.block);
+    if (block?.token.type !== "fence" || (block.markers ?? []).length > 1)
+      return placed;
+  }
+  return placedMarkdownTokens(`${source}x`, file).filter(
+    ({ token, to }) => token.block || to <= source.length,
+  );
+};
 
 // Columns of leading whitespace, a tab reaching the next multiple of four, as the
 // renderer counts them.

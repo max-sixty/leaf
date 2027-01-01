@@ -82,6 +82,13 @@ test("GitHub's Markdown is drawn as GitHub reads it", () => {
   }
 });
 
+test("the empty line a file ends with stands in no block but an open fence", () => {
+  const { length } = drawn(github("| a |\n|---|\n| b |", 0));
+  assert.equal(drawn(github("| a |\n|---|\n| b |\n", 0)).length, length);
+  const state = github("```\na\n");
+  assert.equal(lineParts(state, state.doc.line(3)).block?.token.type, "fence");
+});
+
 test("indented code shows its indent while the caret is in it", () => {
   const source = "a\n\n    one\n\nz";
   assert.ok(drawn(github(source)).includes("hide:     "));
@@ -102,6 +109,7 @@ test("Return on an empty quoted line or item parts the next words from it", () =
     ["- a\n- ", "- a\n\n"],
     ["> - a\n> - ", "> - a\n>\n> "],
     ["1. a\n   - b\n   - ", "1. a\n   - b\n2. "],
+    ["- a\n", "- a\n\n"],
   ]) {
     const view = {
       state: github(source),

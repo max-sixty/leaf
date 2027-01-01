@@ -13,6 +13,6 @@ export declare function markdownBodyFragment(text: string): DocumentFragment;
 export declare const renderInlineMarkdown: (text: string) => string;
 export declare function markdownSourceOffset(body: HTMLElement, source: string, node: Node, offset: number, file?: YamlParser): number | null;
 export declare function makeMarkdown({ file, html, }?: {
-    file?: YamlParser | undefined;
+    file?: YamlParser | null | undefined;
     html?: boolean;
 }): MarkdownIt;

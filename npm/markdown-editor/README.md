@@ -3,6 +3,8 @@
 A [CodeMirror 6](https://codemirror.net/) extension that draws Markdown as it reads, and
 shows the syntax where the caret is. The document stays the Markdown source.
 
+<img width="560" alt="A caret moves through a short list and table. The stars, backticks, brackets and table bars it reaches show in the text, and are hidden again when it leaves. Return adds an item to the task list." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/29d6d2d804fb98d72e3f2a0eb0c3d6fef859dc15/npm/markdown-editor/demo.gif">
+
 It draws headings, emphasis, links, images, lists, task lists, quotes, code blocks, rules,
 tables and formulas.
 

@@ -14,8 +14,9 @@
      on a press, and as another tooltip opens under its root. `aims` hears the user aim
      at such places, as the kit hears a control: resting the pointer, and a step of the
      keyboard onto one.
-   - `titleWhereCut` gives a line that is no button the browser's own tooltip while its box
-     cuts it.
+   - Anything with a `title` shows its words in this face too, with no code of its own
+     (readings/title-tips.js), and `titleWhereCut` gives a line that is no button a title
+     while its box cuts it.
    - `placeLink` makes a link to a place on the page open the card that shows the place.
 
    A tooltip adds no element to the view beside its control (`contents`), so a style
@@ -109,8 +110,7 @@ const cutBoxInline = (box: Element): Inline =>
       );
 /** The inline markup `node` ends in an ellipsis, whole, or `""` where it shows all it
  *  says (skipping `.lf-quiet` suffixes). Preserves inline formatting (such as `<code>`
- *  and emphasis) inside truncated rows for HTML tooltips while `titleWhereCut` reads
- *  `inlineText` for native `title`. */
+ *  and emphasis) inside a truncated control, while `titleWhereCut` reads `inlineText`. */
 const cutInline = (node: Element): Inline =>
   joinInline([node, ...node.querySelectorAll("*")].filter(cuts).map(cutBoxInline), " ");
 /** Has `node` say the words it cuts as its `title` while the pointer is on it. */
@@ -323,17 +323,14 @@ export const tooltipFace = <Msg, R = never>(
   },
 ): View.Children<Msg, R> => [
   name || keys.length
-    ? h.span
-        .class("lf-preview-name")
-        .attr("part", "lf-preview-name")
-        .children(
-          h.span.class("lf-preview-word").children(name),
-          keys.map((steps) =>
-            h.span
-              .class("lf-preview-keys")
-              .children(steps.map((key) => h.kbd.class("lf-key-badge").children(key))),
-          ),
-        )
+    ? h.span.class("lf-preview-name").children(
+        h.span.class("lf-preview-word").children(name),
+        keys.map((steps) =>
+          h.span
+            .class("lf-preview-keys")
+            .children(steps.map((key) => h.kbd.class("lf-key-badge").children(key))),
+        ),
+      )
     : null,
   ...detail.map((line) =>
     line ? h.span.class("lf-preview-detail").children(line) : null,
@@ -367,9 +364,9 @@ const ControlTooltipMessage = UiSchema.TaggedEnum({
   PutAway: { below: Schema.Number },
 });
 
-// Whether the page lets a tooltip open on `target`, as `TooltipReading` answers; a
-// document that provides no reading refuses none.
-const opensAt = (target: Element) =>
+/** Whether the page lets a tooltip open on `target`, as `TooltipReading` answers; a
+ *  document that provides no reading refuses none. */
+export const opensAt = (target: Element) =>
   Effect.gen(function* () {
     const reading = yield* Effect.serviceOption(TooltipReading);
     return (
@@ -601,31 +598,21 @@ const PlacedTooltip = Html.component({
   },
   view: (h) => {
     const { at, side = "top", hoverable = false } = h.props;
-    return (
-      tooltipBox(h)
-        // The age draws its tooltip in a shadow root of its own, which the sheet reaches by
-        // part alone (preview.css, `::part(lf-preview)`).
-        .attr("part", "lf-preview")
-        .attr("data-lf-placed", hoverable ? undefined : "")
-        .popover("manual", true)
-        .attr("style", `${BOX};${Positioning.positionerStyle("fixed")}`)
-        .onMount(
-          Positioning.TrackPosition(
-            Positioning.trackArgs(
-              { sideOffset: TOOLTIP_GAP, positionMethod: "fixed" },
-              typeof at === "string"
-                ? { side, anchorSelector: at }
-                : { side, anchorSelector: ":root", anchorRect: at },
-            ),
-          ).pipe(Mount.map(() => Component.noop)),
-        )
-        .children(
-          h.div
-            .class("lf-preview-face")
-            .attr("part", "lf-preview-face")
-            .children(h.slots.face),
-        )
-    );
+    return tooltipBox(h)
+      .attr("data-lf-placed", hoverable ? undefined : "")
+      .popover("manual", true)
+      .attr("style", `${BOX};${Positioning.positionerStyle("fixed")}`)
+      .onMount(
+        Positioning.TrackPosition(
+          Positioning.trackArgs(
+            { sideOffset: TOOLTIP_GAP, positionMethod: "fixed" },
+            typeof at === "string"
+              ? { side, anchorSelector: at }
+              : { side, anchorSelector: ":root", anchorRect: at },
+          ),
+        ).pipe(Mount.map(() => Component.noop)),
+      )
+      .children(h.div.class("lf-preview-face").children(h.slots.face));
   },
 });
 

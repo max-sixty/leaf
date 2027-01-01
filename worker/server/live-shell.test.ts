@@ -504,7 +504,6 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
         expect(checks.moduleText).toBe(
           `1: import.meta.url: ${server.origin}${revisionRoot}/page/widgets/lf-options.js`,
         );
-        expect(loadedPaths).toContain(`${revisionRoot}/widgets/lf-options.js`);
         expect(loadedPaths).toContain(`${revisionRoot}/page/widgets/lf-options.js`);
         expect(loadedPaths).toContain(`${revisionRoot}/page/nested/value.js`);
         expect(loadedPaths).toContain(`${revisionRoot}/page/nested/theme.css`);

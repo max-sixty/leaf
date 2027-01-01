@@ -851,6 +851,10 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `unpointable \u2014 a comment aimed at a block with no id lands on the whole of the element named: ${authoredBlocks(v.elements)}; give each block its own id`,
   ),
+  "package-copies": defineTemplate(
+    (_at, v: { readonly copies: ReadonlyArray<string>; readonly command: string }) =>
+      `the page draws its own copies of ${v.copies.join(" and ")}, as they stood when it last took them, so what is said here of an edited package may be of the version before the edit; \`${v.command}\` takes them again`,
+  ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
       `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,

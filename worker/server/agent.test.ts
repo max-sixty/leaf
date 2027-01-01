@@ -588,7 +588,7 @@ withWebsite("worker/server/agent", (it) => {
         const c1 = yield* appendUserComment(pageDir, "First comment");
 
         const interrupts: Array<{ threadId: string; turnId: string }> = [];
-        let mode: "drop" | "silent" | "hang" = "drop";
+        let mode: "drop" | "silent" | "spent" | "hang" = "drop";
         const hangStarted = Promise.withResolvers<void>();
         const heldSockets: Array<MockAppServerSocket> = [];
 
@@ -620,6 +620,21 @@ withWebsite("worker/server/agent", (it) => {
             sock.send({ id, result: { turn: { id: turnId } } });
             if (mode === "drop") {
               sock.close();
+            } else if (mode === "spent") {
+              sock.send({
+                method: "turn/completed",
+                params: {
+                  threadId: params["threadId"],
+                  turn: {
+                    id: turnId,
+                    status: "failed",
+                    error: {
+                      message: "Your API key has reached its spend limit.",
+                      codexErrorInfo: "apiKeySpendLimitExceeded",
+                    },
+                  },
+                },
+              });
             } else if (mode === "hang") {
               heldSockets.push(sock);
               hangStarted.resolve();
@@ -670,6 +685,17 @@ withWebsite("worker/server/agent", (it) => {
           ),
         ).toBe(true);
         expect(interrupts.some((i) => i.turnId === "turn-silent")).toBe(true);
+
+        // OpenAI refuses the turn because the site's key has reached its spending limit.
+        mode = "spent";
+        const unpaid = yield* appendUserComment(pageDir, "A comment past the limit");
+        expect(yield* harness.attach(pageDir, unpaid.id)).toBe("thread-fail-1");
+        yield* harness.awaitFollowers;
+        events = yield* readEvents(pageDir);
+        expect(events.find((e) => e.responds === unpaid.id)).toMatchObject({
+          failure: "spend_limit",
+          text: FAILURE_ANSWERS.spend_limit,
+        });
 
         // Case 3: closing harness mid-turn drops App Server and waits for turn_failed!
         mode = "hang";

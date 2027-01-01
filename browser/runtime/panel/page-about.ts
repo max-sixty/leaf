@@ -1,11 +1,11 @@
 /* About this page: a dialog that says where the page is and whose it is, and the
- * diagnostics a user pastes where they tell of a fault. They (`pageDiagnostics`) are
- * which Leaf, browser and page they have, the errors they were shown and how far the
- * page runs past the window. They stand folded unless the page has raised an error, and
- * the dialog's foot copies them, a line each (`diagnosticsText`), or fills an issue with
- * them. They may be posted in public, so they never say what the page is or where: its
- * link and session are rows of their own, and `redacted` takes those, its title and any
- * path out of an error's words. */
+ * diagnostics a user pastes where they tell of a fault. The diagnostics
+ * (`pageDiagnostics`) say which Leaf, browser and page the user has, the errors they
+ * were shown and how far the page runs past the window. They stand folded unless the
+ * page has raised an error, and the dialog's foot copies them, a line each
+ * (`diagnosticsText`), or fills an issue with them. They may be posted in public, so
+ * they never say what the page is or where: its link and session are rows of their own,
+ * and `redacted` takes those, its title and any path out of an error's words. */
 import {
   Atom,
   Command,

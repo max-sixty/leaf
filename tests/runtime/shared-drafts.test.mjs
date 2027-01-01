@@ -112,50 +112,55 @@ effectTest("typing saves a draft about once a second", () =>
     yield* tab.settle();
     assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.text, words);
     const typing = saves() - opening;
-    assert.ok(typing <= 4, `${words.length} letters in 2.2 seconds took ${typing} saves`);
+    assert.ok(
+      typing <= 4,
+      `${words.length} letters in 2.2 seconds took ${typing} saves`,
+    );
   }),
 );
 
-effectTest("a draft's end, a move and a page hidden wait for no gap between saves", () =>
-  Effect.gen(function* () {
-    clearBrowserStorage();
-    const server = createPageServer({ html: LONG_HTML });
-    const tab = yield* openTab(server);
-    const stored = (ctx) => server.readDrafts().drafts[ctx]?.text;
-    const ctx = passageCtx();
-    saveDraft(ctx, "Kept earlier.", passagePayload());
-    yield* tab.settle();
+effectTest(
+  "a draft's end, a move and a page hidden wait for no gap between saves",
+  () =>
+    Effect.gen(function* () {
+      clearBrowserStorage();
+      const server = createPageServer({ html: LONG_HTML });
+      const tab = yield* openTab(server);
+      const stored = (ctx) => server.readDrafts().drafts[ctx]?.text;
+      const ctx = passageCtx();
+      saveDraft(ctx, "Kept earlier.", passagePayload());
+      yield* tab.settle();
 
-    // The words a draft takes in stand on the server as soon as the draft they leave ends.
-    saveDraft(PAGE_DRAFT, "T");
-    yield* tab.advance(0);
-    saveDraft(PAGE_DRAFT, "Typed");
-    moveDraft(ctx, PAGE_DRAFT, "Typed\n\nKept earlier.");
-    yield* tab.advance(0);
-    assert.equal(stored(ctx), undefined);
-    assert.equal(stored(PAGE_DRAFT), "Typed\n\nKept earlier.");
-    yield* tab.settle();
+      // The words a draft takes in stand on the server as soon as the draft they leave ends.
+      saveDraft(PAGE_DRAFT, "T");
+      yield* tab.advance(0);
+      saveDraft(PAGE_DRAFT, "Typed");
+      moveDraft(ctx, PAGE_DRAFT, "Typed\n\nKept earlier.");
+      yield* tab.advance(0);
+      assert.equal(stored(ctx), undefined);
+      assert.equal(stored(PAGE_DRAFT), "Typed\n\nKept earlier.");
+      yield* tab.settle();
 
-    // A draft put away while its words are on their way goes once they arrive.
-    const hold = tab.hold("/api/draft");
-    saveDraft(PAGE_DRAFT, "Put away");
-    const out = yield* Effect.promise(() => hold.next());
-    clearDraft(PAGE_DRAFT);
-    out.continue();
-    hold.release();
-    yield* tab.advance(0);
-    assert.equal(stored(PAGE_DRAFT), undefined);
-    yield* tab.settle();
+      // A draft put away while its words are on their way goes once they arrive.
+      const hold = tab.hold("/api/draft");
+      saveDraft(PAGE_DRAFT, "Put away");
+      const out = yield* Effect.promise(() => hold.next());
+      clearDraft(PAGE_DRAFT);
+      out.continue();
+      hold.release();
+      yield* tab.advance(0);
+      assert.equal(stored(PAGE_DRAFT), undefined);
+      yield* tab.settle();
 
-    saveDraft(PAGE_DRAFT, "A");
-    yield* tab.advance(0);
-    saveDraft(PAGE_DRAFT, "A phrase");
-    yield* tab.advance(0);
-    assert.equal(stored(PAGE_DRAFT), "A");
-    tab.setHidden(true);
-    yield* tab.advance(0);
-    assert.equal(stored(PAGE_DRAFT), "A phrase");
-  }),
+      saveDraft(PAGE_DRAFT, "A");
+      yield* tab.advance(0);
+      saveDraft(PAGE_DRAFT, "A phrase");
+      yield* tab.advance(0);
+      assert.equal(stored(PAGE_DRAFT), "A");
+      tab.setHidden(true);
+      yield* tab.advance(0);
+      assert.equal(stored(PAGE_DRAFT), "A phrase");
+    }),
 );
 
 effectTest("one shared options answer is recorded once across tabs", () =>

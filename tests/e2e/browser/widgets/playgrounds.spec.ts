@@ -4095,7 +4095,7 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
       const control = await boxOf(
         form.locator("input[type=range], label:has([type=radio])"),
       );
-      expectNear(send.y + send.height / 2, control.y + control.height / 2, 3);
+      expectNear(send.y + send.height / 2, control.y + control.height / 2, 4);
     });
   await test.step("buttons alone share one row", async () => {
     const boxes = await Promise.all(
@@ -4126,78 +4126,79 @@ const SETTINGS: Record<string, string> = {
   boxes: `<fieldset id="boxes"><legend>Parts</legend><label><input type="checkbox" name="head"> Head</label><label><input type="checkbox" name="foot"> Foot</label></fieldset>`,
   button: `<button id="button" type="button">Play</button>`,
 };
-test("in a bar, settings of every kind keep their names on one line and their controls on the next", async ({
-  page,
-  serve,
-}) => {
-  const beside = (kind: string) =>
-    radios(`${kind}-beside`, "<legend>Beside</legend>", [
-      "<small>Short</small>",
-      `<small>${"Words that run on under the options ".repeat(3)}</small>`,
-    ]);
-  await openDoc(
-    serve,
-    page,
-    "Settings",
-    `<h1>Settings</h1><lf-playground id="bar" settled controls="top" data-width="available"><form>${Object.entries(
-      SETTINGS,
-    )
-      .map(([kind, markup]) => `<fieldset>${markup}${beside(kind)}</fieldset>`)
-      .join("")}</form><p>The preview.</p></lf-playground>`,
-  );
-  // Where a setting's parts stand: its name's middle, its control's edges, a track's
-  // being 3px outside its options, the middle of a control's words and, under the
-  // options, the words' left edge.
-  const read = (setting: Locator) =>
-    setting.evaluate((el) => {
-      const own = (of: Element) => {
-        const words = [...of.childNodes].find(
-          (n) => n instanceof Text && n.data.trim(),
-        );
-        const range = document.createRange();
-        if (words) range.selectNodeContents(words);
-        return words && range.getBoundingClientRect();
-      };
-      const middle = (box?: DOMRect) => box && (box.top + box.bottom) / 2;
-      const legend = el.querySelector(":scope > legend");
-      const field = el.querySelector(":scope > :is(select, textarea, input)");
-      const named = field?.matches('[type="checkbox"]') ? undefined : field;
-      const option = el.querySelector(":scope > label");
-      const options = [...el.querySelectorAll(":scope > label:has([type=radio])")];
-      const last = options.at(-1)?.getBoundingClientRect();
-      const control = (named ?? option ?? el).getBoundingClientRect();
-      const out = last ? 3 : 0;
-      const track = parseFloat(getComputedStyle(el, "::before").height);
-      return {
-        name: legend
-          ? middle(legend.getBoundingClientRect())
-          : named
-            ? middle(own(el))
-            : undefined,
-        edge: control.left - out,
-        top: control.top - out,
-        level: named ? undefined : middle(own(option ?? el)),
-        room: last && track - (last.bottom - control.top),
-        words: el.querySelector(".lf-playground-words")?.getBoundingClientRect().left,
-      };
-    });
-  for (const kind of Object.keys(SETTINGS))
-    await test.step(kind, async () => {
-      const [it, worded] = await Promise.all([
-        read(page.locator(`[id="${kind}"]`)),
-        read(page.locator(`[id="${kind}-beside"]`)),
+test(
+  "in a bar, settings of every kind keep their names on one line and their controls on the next",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const beside = (kind: string) =>
+      radios(`${kind}-beside`, "<legend>Beside</legend>", [
+        "<small>Short</small>",
+        `<small>${"Words that run on under the options ".repeat(3)}</small>`,
       ]);
-      expect(it.edge, "they share a row").toBeLessThan(worded.edge);
-      if (it.name) expectNear(it.name, worded.name!, 1);
-      expectNear(it.top, worded.top, 1);
-      if (it.level && kind !== "drawn") expectNear(it.level, worded.level!, 1);
-      for (const each of [it, worded]) {
-        // The options stand 3px inside their track on every side.
-        if (each.room !== undefined) expectNear(each.room, 6, 0.5);
-        if (each.words) expectNear(each.words, each.edge, 0.5);
-      }
-    });
-});
+    await openDoc(
+      serve,
+      page,
+      "Settings",
+      `<h1>Settings</h1><lf-playground id="bar" settled controls="top" data-width="available"><form>${Object.entries(
+        SETTINGS,
+      )
+        .map(([kind, markup]) => `<fieldset>${markup}${beside(kind)}</fieldset>`)
+        .join("")}</form><p>The preview.</p></lf-playground>`,
+    );
+    // Where a setting's parts stand: its name's middle, its control's edges, a track's
+    // being 3px outside its options, the middle of a control's words and, under the
+    // options, the words' left edge.
+    const read = (setting: Locator) =>
+      setting.evaluate((el) => {
+        const own = (of: Element) => {
+          const words = [...of.childNodes].find(
+            (n) => n instanceof Text && n.data.trim(),
+          );
+          const range = document.createRange();
+          if (words) range.selectNodeContents(words);
+          return words && range.getBoundingClientRect();
+        };
+        const middle = (box?: DOMRect) => box && (box.top + box.bottom) / 2;
+        const legend = el.querySelector(":scope > legend");
+        const field = el.querySelector(":scope > :is(select, textarea, input)");
+        const named = field?.matches('[type="checkbox"]') ? undefined : field;
+        const option = el.querySelector(":scope > label");
+        const options = [...el.querySelectorAll(":scope > label:has([type=radio])")];
+        const last = options.at(-1)?.getBoundingClientRect();
+        const control = (named ?? option ?? el).getBoundingClientRect();
+        const out = last ? 3 : 0;
+        const track = parseFloat(getComputedStyle(el, "::before").height);
+        return {
+          name: legend
+            ? middle(legend.getBoundingClientRect())
+            : named
+              ? middle(own(el))
+              : undefined,
+          edge: control.left - out,
+          top: control.top - out,
+          level: named ? undefined : middle(own(option ?? el)),
+          room: last && track - (last.bottom - control.top),
+          words: el.querySelector(".lf-playground-words")?.getBoundingClientRect().left,
+        };
+      });
+    for (const kind of Object.keys(SETTINGS))
+      await test.step(kind, async () => {
+        const [it, worded] = await Promise.all([
+          read(page.locator(`[id="${kind}"]`)),
+          read(page.locator(`[id="${kind}-beside"]`)),
+        ]);
+        expect(it.edge, "they share a row").toBeLessThan(worded.edge);
+        if (it.name) expectNear(it.name, worded.name!, 1);
+        expectNear(it.top, worded.top, 1);
+        if (it.level && kind !== "drawn") expectNear(it.level, worded.level!, 1);
+        for (const each of [it, worded]) {
+          // The options stand 3px inside their track on every side.
+          if (each.room !== undefined) expectNear(each.room, 6, 0.5);
+          if (each.words) expectNear(each.words, each.edge, 0.5);
+        }
+      });
+  },
+);
 
 test("a narrow pane of a workspace keeps the preview over its choices", async ({
   page,

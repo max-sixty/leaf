@@ -524,12 +524,15 @@ lf-playground[controls="rail"] {
     flex: 1 0 100%;
     /* The setting's options set its width, not the longest words, which wrap. */
     inline-size: 0;
-    min-inline-size: calc(100% + 6px);
+    min-inline-size: 100%;
     display: grid;
+    margin: 0;
     /* On the track's edge, as the name is. */
-    margin: 0 -3px;
+    position: relative;
+    inset-inline-start: -3px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
+    text-wrap: pretty;
 
     & > * {
       grid-area: 1 / 1;
@@ -916,9 +919,10 @@ lf-playground[controls="rail"] {
       inline-size: 100%;
       max-inline-size: none;
     }
-    /* Options fill the rows they take. */
+    /* Options fill the rows they take, and their names stand on one edge. */
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
+      justify-content: start;
     }
     :where(textarea) {
       inline-size: 100%;

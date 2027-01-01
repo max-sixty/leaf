@@ -69,12 +69,13 @@ import {
   drawsText,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { holds, intersect } from "../shared/rect.js";
+import { holds, intersect, overlaps } from "../shared/rect.js";
 import { userScrollsDown } from "../shared/scroll-range.js";
-import { DRAWING, draws } from "../shared/shown-box.js";
+import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
+  isText,
   renderedOrder,
   renderedParent,
   closestAcross,
@@ -240,15 +241,31 @@ const elementsAt = (x: number, y: number, root: Document | ShadowRoot): Element[
     .flatMap((hit) =>
       hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
     );
-// The page's elements a box of the window shows, asked down a few columns of it, so words
-// in a narrow box between two of them can go unfound.
+// No wider than an icon.
+const ACROSS = 24;
+// The page's elements a box of the window shows, asked along rows closer than a line of
+// words is high. A row goes on past an element that holds no other, which answers alike
+// all the way across.
 export function shownIn({ left, right, top, bottom }: Box): Set<Element> {
   const shown = new Set<Element>();
-  for (const part of [1, 3, 5, 7])
-    for (let y = top + 1; y < bottom; y += 2 * PROBE) {
-      const hits = elementsAt(left + ((right - left) * part) / 8, y, document);
-      const hit = hits.find((at) => !inChrome(at) && !inUi(at));
-      if (hit) shown.add(hit);
+  const known = new Map<Element, boolean>();
+  const onPage = (at: Element) => {
+    if (!known.has(at)) known.set(at, !inChrome(at) && !inUi(at));
+    return known.get(at)!;
+  };
+  const across = Math.min(ACROSS, (right - left) / 4);
+  for (let y = top + 1; y < bottom; y += 2 * PROBE)
+    for (let x = left + across / 2; x < right; x += across) {
+      const top = document.elementFromPoint(x, y);
+      // The whole pile costs the browser about twice the topmost element alone.
+      const hit =
+        top && !top.shadowRoot && onPage(top)
+          ? top
+          : elementsAt(x, y, document).find(onPage);
+      if (!hit) continue;
+      shown.add(hit);
+      if (!hit.firstElementChild)
+        x = Math.max(x, hit.getBoundingClientRect().right - across / 2);
     }
   return shown;
 }
@@ -458,8 +475,8 @@ export function seenWhereRead(block: Element): (node: Element) => boolean {
 }
 
 // The sections whose words or pictures the user sees, by id in page order: the
-// addressable element around each text block and each drawing on screen, on the page
-// and in every reading region it shows. A comment on the page as a whole records them
+// addressable element around each text block, each element with words of its own outside
+// one and each drawing on screen, on the page and in every reading region it shows. A comment on the page as a whole records them
 // (events.md, `viewing`), so on a page that shows one section at a time, "this one"
 // still says which, even of a slide that is only a chart. An id a script or a shadow
 // tree repeats is listed once, since the record refuses a repeated id.
@@ -469,6 +486,14 @@ export function sectionsInView() {
   const runs = pageRuns();
   const { runsAt } = pageBlocks();
   const sections = new Set<Element>();
+  const holdsWords = (hit: Element) =>
+    drawsText(hit) &&
+    [...hit.childNodes].some(
+      (node) =>
+        isText(node) &&
+        node.data.trim() &&
+        contentsRects(node).some((line) => overlaps(line, window)),
+    );
   for (const hit of shownIn(window)) {
     const block = blockAt(hit);
     const words = (block && runsAt.get(block)) ?? [];
@@ -477,7 +502,7 @@ export function sectionsInView() {
       return lineAt(segments, startOf(segments, hit), window.top, window.bottom, range);
     })
       ? block
-      : closestAcross(hit, DRAWING);
+      : (closestAcross(hit, DRAWING) ?? (!block && holdsWords(hit) ? hit : null));
     const named = shows && closestAcross(shows, ADDRESSABLE);
     if (named) sections.add(named);
   }

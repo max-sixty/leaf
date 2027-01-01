@@ -1861,6 +1861,34 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     expect(seen).toContain("p200");
   });
 
+  test("the sections in view hold whatever shows words, however narrow or plain", async ({
+    page,
+    serve,
+  }) => {
+    const source = leafPage(
+      "Narrow and plain",
+      '<div style="display: flex; gap: 70px">' +
+        '<div id="stat" style="width: 50px"><svg width="20" height="20">' +
+        '<circle cx="10" cy="10" r="9"/></svg><span>42</span></div>' +
+        '<table id="table" style="width: 60px"><tr><td>a</td><td>1</td></tr></table>' +
+        '<div id="card" style="width: 60px"><p>A card</p></div>' +
+        '<div id="plain" style="width: 60px">Words</div>' +
+        '<div id="blank" style="width: 60px"><div style="height: 40px"></div></div></div>' +
+        '<div id="wide">Words that stand in a box of no text element.</div>' +
+        '<div style="height: 2000px"></div><div id="below">Words below the window.</div>',
+    );
+    await openPage(page, (await serve(source)).url);
+    await resized(page, 1280, 720);
+    await rendered(page);
+    expect(await reading.call("sectionsInViewRead", page)).toEqual([
+      "stat",
+      "table",
+      "card",
+      "plain",
+      "wide",
+    ]);
+  });
+
   test("a reading after a scroll reads a sticky box anywhere its block lets it move", async ({
     page,
     serve,

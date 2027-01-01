@@ -18,9 +18,9 @@ const stretch = (sequence: number, ts: string) => ({
   observed_at: ts,
   ms: 4000,
   last_input_ms: 1000,
-  // What no view reads.
   passages: [{ words: "0123456789abcdef", ms: 4000 }],
   focused: true,
+  // What no view reads.
   revision: 1,
   sequence,
   source: "client",
@@ -75,7 +75,15 @@ it.live("answers in order with the rows a view reads, and nothing else", () =>
       // The live file repeats a row a browser sent twice.
       yield* fs.writeFileString(`${pageDir}/observations.jsonl`, jsonl(last, first));
 
-      const shown = ["type", "ts", "observed_at", "ms", "last_input_ms"];
+      const shown = [
+        "type",
+        "ts",
+        "observed_at",
+        "ms",
+        "last_input_ms",
+        "focused",
+        "passages",
+      ];
       const { get } = yield* servePage(pageDir);
       const answer = yield* get("/api/trace");
       expect(answer.status).toBe(200);

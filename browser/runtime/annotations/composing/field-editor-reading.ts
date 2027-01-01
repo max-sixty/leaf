@@ -43,38 +43,40 @@ export const reveals = (
 const MARKS = String.raw`(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?`;
 /** A line holding nothing past its quotes' `>`, its items' markers and a task's box. */
 export const BARE = new RegExp(`^(?:[\\s>]|${MARKS})*$`);
-/** A line that holds only markers and ends in one a word has yet to follow, or in the
- * first keys of one. */
+/** A line of markers that ends in one a word has yet to follow, or in the first keys of
+ * one. */
 const STARTING = new RegExp(
   `^(?:[\\s>]|${MARKS})*(?:${MARKS}|[-+*=]{1,2}|\\d{1,9}[.)]|#{1,6})$`,
 );
 
-// The draft as the renderer reads it, placed, with a word (`x`) where the next one will be
-// typed:
+// Where the draft reads as if the word the user is about to type were there, if anywhere.
+// Both kinds of line read as they will be sent once the caret leaves them.
 //
-// - An empty last line stands in whichever block its words will join, as a line of an open
-//   fence's code, and not in a list the line only trails. A block that takes it ends past
-//   the draft.
-// - A line the user is typing that is `STARTING` (`typing` is the caret, at its end) reads
-//   as the line it is becoming. Markdown gives its first keys other meanings: a `-` under a
-//   line of words makes those words a heading, and the `*` of `- *word*` is a bullet in a
-//   bullet. The maintainer asked that a draft not pass through those.
-//
-// Nothing is placed in the word itself, nor is what only the word makes: the line break
-// after a `\` that closes the last line, and the code that four spaces would begin.
-function read(source: string, typing: number | null): PlacedTokens {
+// - An empty last line, while the caret is on it, stands in whichever block its words will
+//   join, as a line of an open fence's code.
+// - A line that is `STARTING`, while the caret is at its end, since the user typed there
+//   (`typed`), reads as the line it is becoming. Markdown gives its first keys other
+//   meanings: a `-` under a line of words makes those words a heading, and the `*` of
+//   `- *word*` is a bullet in a bullet. The maintainer asked that a draft not pass through
+//   those.
+const nextWord = ({ doc, selection: { main } }: EditorState, typed: boolean) => {
+  const { to, text } = doc.lineAt(main.head);
+  const waits =
+    (to === doc.length && /^[\s>]*$/.test(text)) ||
+    (typed && main.head === to && STARTING.test(text));
+  return main.empty && waits ? to : null;
+};
+
+// The draft as the renderer reads it, placed, with a word at `word`. A block that takes the
+// word on an empty last line ends past the draft. Nothing is placed in the word itself, nor
+// is what only the word makes there: the line break after a `\` closing the line above, and
+// the code that four spaces would begin.
+function read(source: string, word: number | null): PlacedTokens {
+  if (word === null) return placedMarkdownTokens(source);
   const { length } = source;
-  const empty = /(?:^|\n)[\s>]*$/.test(source);
-  const inside = typing ?? length;
-  const words = typing !== null || empty ? "x" : "";
-  const placed = placedMarkdownTokens(
-    source.slice(0, inside) +
-      words +
-      source.slice(inside) +
-      (inside < length && empty ? "x" : ""),
-  );
-  if (inside < length) {
-    const back = (at: number) => (at > inside ? at - 1 : at);
+  const placed = placedMarkdownTokens(`${source.slice(0, word)}x${source.slice(word)}`);
+  if (word < length) {
+    const back = (at: number) => (at > word ? at - 1 : at);
     for (const each of placed) {
       each.from = back(each.from);
       each.to = back(each.to);
@@ -239,31 +241,21 @@ function codeStart(
   return start + lead - Math.min(lead, indentation(kept));
 }
 
-// The words as the renderer that will draw them reads them (`read`). The preview and the
-// keys read it from the state.
-const readField = ({ doc }: EditorState, typing: number | null) => {
-  const placed = read(doc.toString(), typing);
-  return { placed, items: readItems(placed, doc), typing };
+// The words as the renderer that will draw them reads them (`read`), taken again when they
+// change or the next word's place does. The preview and the keys read it from the state.
+const readField = (state: EditorState, word: number | null) => {
+  const placed = read(state.doc.toString(), word);
+  return { placed, items: readItems(placed, state.doc), word };
 };
 export type Reading = ReturnType<typeof readField>;
-// The caret, where it ends a line that is `STARTING`.
-const typingAt = ({ doc, selection: { main } }: EditorState) => {
-  const line = doc.lineAt(main.head);
-  return main.empty && main.head === line.to && STARTING.test(line.text)
-    ? main.head
-    : null;
-};
-// Taken again when the words change, and when the caret leaves a line the user was
-// typing, which then reads as it will be sent, as words the field is given do.
 export const reading = StateField.define({
-  create: (state) => readField(state, null),
+  create: (state) => readField(state, nextWord(state, false)),
   update: (value, tr) => {
-    const typing = typingAt(tr.state);
-    if (tr.docChanged)
-      return readField(tr.state, tr.annotation(Transaction.userEvent) ? typing : null);
-    return value.typing === null || value.typing === typing
-      ? value
-      : readField(tr.state, null);
+    const typed = tr.docChanged
+      ? tr.annotation(Transaction.userEvent) !== undefined
+      : tr.state.selection.main.head === value.word;
+    const word = nextWord(tr.state, typed);
+    return tr.docChanged || word !== value.word ? readField(tr.state, word) : value;
   },
 });
 

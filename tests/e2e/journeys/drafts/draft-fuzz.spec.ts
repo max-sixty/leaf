@@ -417,9 +417,11 @@ async function play(
   // The reopened field takes up the selection the user closed on, which can be a
   // range, as a Redo leaves one over the words it brings back. A range reveals the
   // markup of the constructs it touches, while `drawnGlyphs` sets aside only a
-  // collapsed caret's line, so read with the caret collapsed at the end.
+  // collapsed caret's line, so read with the caret collapsed at the end. It goes there from
+  // the start, since a line the user has only begun reads as sent once the caret leaves it.
   await editor.evaluate((f) => {
     const ta = f as HTMLTextAreaElement;
+    ta.setSelectionRange(0, 0);
     ta.setSelectionRange(ta.value.length, ta.value.length);
   });
   await rendered(page);

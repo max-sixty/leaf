@@ -121,21 +121,30 @@ const retired = (get: AtomRead, scope: OutputScope, id: string): boolean => {
   );
 };
 
-/** Read a producer's published outputs by id: message-local first, then page-level.
- *  When `scope` is a message whose authored `Source` defines `producerId`, wait for
- *  the message-local producer rather than leaking a same-id page producer before it
- *  publishes. A retired producer publishes nothing. */
+/** The scope of the widget that `id`, written in `scope`, names: message-local first,
+ *  then page-level. When `scope` is a message whose authored `Source` defines `id`, it
+ *  is the message's own before that widget publishes, rather than a page widget's with
+ *  the same id. */
+export const scopeNaming = (
+  get: AtomRead,
+  scope: OutputScope,
+  id: string,
+): OutputScope =>
+  scope.kind === "message" &&
+  (readSourceIndex(get, scope).byId.has(id) ||
+    get(outputAtom(widgetKey(scope, id))) !== null)
+    ? scope
+    : PAGE_OUTPUT_SCOPE;
+
+/** Read a producer's published outputs by id, in the scope the id names (`scopeNaming`).
+ *  A retired producer publishes nothing. */
 export function readWidgetOutput(
   get: AtomRead,
   scope: OutputScope,
   producerId: string,
 ): PublishedOutput | null {
   if (!producerId) return null;
-  const local =
-    scope.kind === "message" &&
-    (readSourceIndex(get, scope).byId.has(producerId) ||
-      get(outputAtom(widgetKey(scope, producerId))) !== null);
-  const at = local ? scope : PAGE_OUTPUT_SCOPE;
+  const at = scopeNaming(get, scope, producerId);
   return retired(get, at, producerId)
     ? null
     : get(outputAtom(widgetKey(at, producerId)));

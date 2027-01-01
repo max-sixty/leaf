@@ -354,15 +354,14 @@ sheet.replaceSync(`
   .lf-md-align-center { text-align: center; }
   .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
     justify-content: flex-end; }
-  .lf-md-row-room { display: table-cell; vertical-align: top; padding-block: 8px; }
-  .lf-md-row-source { display: block; inline-size: 100cqi; margin-inline-end: -100cqi; }
+  .lf-md-row-source { display: block; padding-block: 8px;
+    inline-size: 100cqi; margin-inline-end: -100cqi; }
   .lf-md-drawn-cells { display: contents; visibility: hidden; }
   .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; border: 0; }
-  .lf-md-table-head :is(.lf-md-cell, .lf-md-row-room) { padding-block-end: 0; }
+  .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
   .lf-md-table-rule { white-space: pre; font-size: var(--lf-text-label); line-height: 8px; }
-  .lf-md-table-rule .lf-md-row-room { padding-block: 0; }
-  .lf-md-table-rule .lf-md-row-source { overflow: clip; }
+  .lf-md-table-rule .lf-md-row-source { padding-block: 0; overflow: clip; }
   .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's
      edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */

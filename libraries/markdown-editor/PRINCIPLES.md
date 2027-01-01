@@ -15,8 +15,8 @@ For example, `**bold**` is drawn in bold, and Backspace after it takes one `*`, 
 Exceptions:
 
 - **Return in a list or a quote** starts the next line with a bullet, the next number or a
-  `>`, because nearly everyone who starts a list wants another item. On an empty item,
-  Return ends the list.
+  `>`, because nearly everyone who starts a list wants another item. On an empty item or
+  an empty line of one, Return ends the list.
 - **Cmd+Backspace on a Mac** deletes back to the first word of a list item, a quote or a
   heading, and keeps its `-`, `>` or `#`. Pressed again, it deletes those too.
 - **Pasting several lines** into a list or a quote keeps them all in it.
@@ -60,7 +60,7 @@ Exceptions:
 
 - **The spaces that indent a later line of a list item or a quote** never show. The sent
   message drops them, and showing them would move the words each time the caret came by.
-  The arrow keys still step through them, one press each, and the caret stands still.
+  The caret stands still while the arrow keys go through them.
 
 Tests: "a row of a table shows its source while the caret is in it" and "a heading shows
 its hashes only while the caret is in them" in

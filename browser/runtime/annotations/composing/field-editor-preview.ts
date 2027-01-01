@@ -119,10 +119,7 @@ const cellFaces = {
 } as const;
 // A row's source in one line across the table: a cell of no width, whose words run on over
 // the cells after it. The delimiter row's stands there always, unseen until the caret comes.
-const rowSource = [
-  Decoration.mark({ class: "lf-md-row-room", inclusive: true }),
-  Decoration.mark({ class: "lf-md-row-source", inclusive: true }),
-];
+const rowSource = Decoration.mark({ class: "lf-md-row-source", inclusive: true });
 // Those cells, unseen, each a line of `cells`. They keep the table's columns as wide as
 // they were drawn and the row at least as tall, so showing its source moves no other row.
 // A caret stop beside them (`cm-widgetBuffer`) would stand in the table as one more cell.
@@ -651,7 +648,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         ).range(rule.from),
       );
       leads.push([rule.from, token.level]);
-      for (const mark of rowSource) runs.push(mark.range(rule.from, rule.to));
+      runs.push(rowSource.range(rule.from, rule.to));
       add(after(rule.from, token.level), rule.to, shown ? dim : unseen);
     } else if (isBlockPlacement(placement, "tr_open") && table && from < table.to) {
       // A row's cells are the source between its `|`s the renderer's split found
@@ -684,7 +681,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
             side: 1,
           }).range(row.to),
         );
-        for (const mark of rowSource) runs.push(mark.range(row.from, row.to));
+        runs.push(rowSource.range(row.from, row.to));
         for (const [a, b] of spans) {
           if (pipe(a - 1)) add(a - 1, a, dim);
           if (b === spans.at(-1)?.[1] && pipe(b)) add(b, b + 1, dim);

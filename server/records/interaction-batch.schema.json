@@ -158,6 +158,28 @@
     "revision": {
       "type": "number"
     },
+    "ms": {
+      "type": "number"
+    },
+    "last_input_ms": {
+      "type": "number"
+    },
+    "focused": {
+      "type": "boolean"
+    },
+    "passages": {
+      "items": {
+        "properties": {
+          "words": {
+            "description": "The digest of a passage's words (`valueDigest`), never the words.",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "ms": {
+            "type": "number"
+          }
+        }
+      }
+    },
     "allocation": {
       "type": "number"
     },

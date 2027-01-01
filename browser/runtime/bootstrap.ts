@@ -39,6 +39,7 @@ import type {
   const marks = ["_leaf-reload", "_leaf-recovered", "t"].filter((mark) =>
     arrived.searchParams.has(mark),
   );
+  arrived.hash ||= arrived.searchParams.get("_leaf-reload") ?? "";
   for (const mark of marks) arrived.searchParams.delete(mark);
   // A page opened at the server's root, or at an address that isn't its own, takes its
   // own (`pageRoot` in server/serving/service-record.ts). A redirect would do that too,

@@ -544,10 +544,16 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       function reloadDocument() {
         registry.set(unload, "asked");
-        window.lfHoldPage();
-        // An address with a fragment would otherwise only scroll to it.
+        // The browser keeps a picture of this page for the document that replaces it, which
+        // shows it until it has drawn (prepaint.js). It keeps none over `location.reload()`,
+        // so the page is replaced by itself. The address carries its fragment in the mark,
+        // which bootstrap.js puts back, since the browser would scroll to one it arrived at.
+        const pictured = new CSSStyleSheet();
+        pictured.replaceSync("@view-transition { navigation: auto }");
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, pictured];
         const marked = new URL(location.href);
-        marked.searchParams.set("_leaf-reload", "");
+        marked.searchParams.set("_leaf-reload", marked.hash);
+        marked.hash = "";
         location.replace(marked);
       }
 

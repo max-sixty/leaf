@@ -243,24 +243,22 @@
   // read off the root the server declares in the canonical link, so a draft typed on
   // the live root is the draft on each of its version addresses; "" where that root is
   // the origin's own. An export, which has no server and no link, is its own address.
-  // A reload Leaf asks for keeps the page the user was reading on screen until the new
-  // document has drawn it, as a view transition between the two: a picture of the old
-  // page stands over the new one until the arrival has landed (page-startup.js) or the
-  // animation ends. Both documents take these rules, and only for that reload
-  // (transport/server-client.js, `reloadDocument`).
-  const HELD = `@view-transition { navigation: auto }
-@keyframes lf-held { to { opacity: 1 } }
-::view-transition { pointer-events: none }
-::view-transition-group(*) { animation: none }
-::view-transition-old(*) { animation: lf-held 10s }
-::view-transition-new(*) { display: none }`;
-  window.lfHoldPage = () => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(HELD);
-    document.adoptedStyleSheets.push(sheet);
-  };
-  if (new URLSearchParams(location.search).has("_leaf-reload")) {
-    window.lfHoldPage();
+  // Where this document takes over from another of the same page, as one Leaf reloads
+  // (transport/server-client.js, `reloadDocument`) or a step Back past that reload does,
+  // the page the user was reading stays on screen until this one has drawn it: a view
+  // transition lays a picture of the old page over this one, and it goes once the
+  // arrival has landed (page-startup.js), or when its animation ends.
+  const from = window.navigation?.activation?.from;
+  const fromHere = from?.url && new URL(from.url).pathname === location.pathname;
+  if (fromHere) {
+    const held = new CSSStyleSheet();
+    held.replaceSync(`@view-transition { navigation: auto }
+      @keyframes lf-held { to { opacity: 1 } }
+      ::view-transition { pointer-events: none }
+      ::view-transition-group(*) { animation: none }
+      ::view-transition-old(*) { animation: lf-held 10s }
+      ::view-transition-new(*) { display: none }`);
+    document.adoptedStyleSheets = [held];
     const drawn = new Promise<void>((resolve) => {
       window.lfReleasePage = resolve;
     });
@@ -269,6 +267,11 @@
     });
     window.addEventListener("lf-startup-fault", () => window.lfReleasePage?.());
   }
+  // Firefox fails the leaving document's half of the transition, as the document is
+  // hidden by then, and would report it as the page's own error.
+  window.addEventListener("pageswap", ({ viewTransition }) => {
+    viewTransition?.ready.catch(() => {});
+  });
 
   // The runtime's stores read it from here (state/storage.js).
   const canonical = document.querySelector<HTMLLinkElement>(
@@ -320,11 +323,18 @@
       // A tab whose storage is blocked keeps no checkpoint.
     }
   };
-  const take = (at: string) => {
+  const forget = (at: string) => {
     try {
-      const kept = sessionStorage.getItem(CHECKPOINT + at);
       sessionStorage.removeItem(CHECKPOINT + at);
-      return JSON.parse(kept || "null") as { controls?: Carried[] | undefined } | null;
+    } catch {
+      // A tab whose storage is blocked keeps no checkpoint.
+    }
+  };
+  const kept = (at: string) => {
+    try {
+      return JSON.parse(sessionStorage.getItem(CHECKPOINT + at) || "null") as {
+        controls?: Carried[] | undefined;
+      } | null;
     } catch {
       // What the tab can't keep or read is no checkpoint.
       return null;
@@ -337,11 +347,17 @@
   // the document's, wherever in it the user stands: the runtime reads them here, and a
   // document whose runtime hasn't started passes them on as it goes, with the record of
   // the entry it leaves from, so a reload into a page that couldn't start loses none.
+  //
+  // A step between two documents of the page, as Back past a reload of Leaf's, arrives at
+  // another entry than the one left, whose checkpoint holds the page's words and values.
   const arrivedAt = window.navigation?.currentEntry?.key;
-  const checkpoint = arrivedAt ? take(arrivedAt) : null;
-  if (checkpoint) {
-    const { controls: _, ...record } = checkpoint;
+  const arrived = arrivedAt ? kept(arrivedAt) : null;
+  const controls = fromHere ? kept(from.key)?.controls : arrived?.controls;
+  const checkpoint = arrived || controls ? { ...arrived, controls } : null;
+  if (arrived) {
+    const { controls: _, ...record } = arrived;
     window.navigation.updateCurrentEntry({ state: record });
+    forget(arrivedAt!);
   }
   const passOn = () => {
     if (checkpoint)
@@ -356,12 +372,7 @@
   // otherwise trade for the older checkpoint.
   const shown = () => {
     const at = window.navigation?.currentEntry?.key;
-    if (!at || document.visibilityState !== "visible") return;
-    try {
-      sessionStorage.removeItem(CHECKPOINT + at);
-    } catch {
-      // A tab whose storage is blocked keeps no checkpoint.
-    }
+    if (at && document.visibilityState === "visible") forget(at);
   };
   addEventListener("pagehide", passOn);
   addEventListener("pageshow", shown);

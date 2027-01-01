@@ -20,7 +20,8 @@ declare global {
     /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
      *  storage (prepaint.js, records/history.js). */
     lfCheckpoint: {
-      /** The checkpoint of the entry this document arrived at, taken as it started. */
+      /** The checkpoint of the entry this document arrived at, taken as it started, with
+       *  the page's words and values as the document before it left them. */
       readonly arrived: object | null;
       /** The key of the entry this document arrived at, read as it started. */
       readonly arrivedAt: string | undefined;
@@ -30,9 +31,7 @@ declare global {
     /** Parses started by `prepaint.js` for immutable sheets and `/registry.json`
      *  (`stylesheets.js`, `records/widget-loader.js`). */
     lfPreloadReads?: ReadonlyArray<readonly [string, Promise<string>]>;
-    /** Keep this document on screen through the reload that follows (`prepaint.js`). */
-    lfHoldPage: () => void;
-    /** Show this document in place of the one a reload held on screen (`prepaint.js`). */
+    /** Show this document in place of the one a reload kept on screen (`prepaint.js`). */
     lfReleasePage?: () => void;
     /** Settles once the theme's `<link>` has loaded or failed (`prepaint.js`). */
     lfThemeSettled?: Promise<void>;

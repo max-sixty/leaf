@@ -318,7 +318,7 @@
     "instructions": "Set at to the line number as the parent numbers it: 1-based by default, or the source number declared in lines. The note stands under that line, so a note about a key, field or definition names the line it starts on."
   },
   "lf-chart": {
-    "description": "An Observable Plot chart authored with Plot\u2019s API and sized to its place in the page.",
+    "description": "Quantities on a scale, drawn with Observable Plot: bars, lines, areas, dots or cells whose values the reader can point at and comment on.",
     "attributes": {
       "properties": {
         "data-height": {

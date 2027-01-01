@@ -1261,7 +1261,7 @@ test("a thread's words where something else takes the pointer preview that", asy
   expect(readings).toEqual({
     inside: "Destination details",
     equal: "Destination details",
-    titled: null,
+    titled: "Inspect the rollout",
     gloss: null,
     prose: "On prose",
   });

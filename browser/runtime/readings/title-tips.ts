@@ -47,17 +47,21 @@ const placeOf = (node: Element): Element => {
   return root instanceof ShadowRoot ? placeOf(root.host) : node;
 };
 
+// What the tooltip says, and which opening it is, which marks the place it stands by, so
+// one that moves from one title to the next is placed afresh.
+const Tip = Schema.Struct({ words: Schema.String, opening: Schema.Number });
 const TitleMessage = UiSchema.TaggedEnum({
-  Opened: { words: Schema.String },
+  Opened: { tip: Tip },
   Left: {},
 });
 
 const HearTitles = Subscription.make("titles", null, () =>
-  listenEvents<{ node: Element; words: string } | null>((send, signal) => {
+  listenEvents<{ node: Element; tip: typeof Tip.Type } | null>((send, signal) => {
     // What the pointer is on, the title held there, and what the tooltip stands for.
     let at: HTMLElement | null = null;
     let held: { node: HTMLElement; words: string; aria: string | null } | null = null;
     let shown: HTMLElement | null = null;
+    let opening = 0;
     let wait: ReturnType<typeof setTimeout> | undefined;
     const says = (node: HTMLElement) =>
       node.title || (held?.node === node && held.words) || "";
@@ -80,8 +84,11 @@ const HearTitles = Subscription.make("titles", null, () =>
     const show = (node: HTMLElement | null) => {
       clearTimeout(wait);
       if (shown) placeOf(shown).removeAttribute(TITLED);
-      if (node) placeOf(node).setAttribute(TITLED, "");
-      if (node || shown) send(node && { node, words: says(node) });
+      if (node) {
+        opening += 1;
+        placeOf(node).setAttribute(TITLED, String(opening));
+        send({ node, tip: { words: says(node), opening } });
+      } else if (shown) send(null);
       shown = node;
     };
     const leave = () => {
@@ -142,7 +149,7 @@ const HearTitles = Subscription.make("titles", null, () =>
     Stream.mapEffect((aim) =>
       Effect.gen(function* () {
         return aim && (yield* opensAt(aim.node))
-          ? TitleMessage.Opened({ words: aim.words })
+          ? TitleMessage.Opened({ tip: aim.tip })
           : TitleMessage.Left();
       }),
     ),
@@ -152,22 +159,22 @@ const HearTitles = Subscription.make("titles", null, () =>
 /** The tooltip of the title the user points at, which the document's root draws. */
 export const TitleTip = Html.component({
   name: "TitleTip",
-  model: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Tip),
   message: TitleMessage,
 }).make({
   init: () => null,
   update: {
-    Opened: (_$, { words }) => words,
+    Opened: (_$, { tip }) => tip,
     Left: () => null,
   },
   subscriptions: () => [HearTitles],
-  view: (h, words) => {
-    const [name, ...detail] = words?.split("\n") ?? [];
+  view: (h, tip) => {
+    const [name, ...detail] = tip?.words.split("\n") ?? [];
     return contents(h, [
-      words === null
+      tip === null
         ? null
         : placedTip(h, {
-            at: `[${TITLED}]`,
+            at: `[${TITLED}="${tip.opening}"]`,
             name,
             detail,
             dismissed: TitleMessage.Left(),

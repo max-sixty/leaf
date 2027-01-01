@@ -193,7 +193,11 @@ const ShowRevision = Mount.makeStream(
       );
       frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML}`;
     };
-    const show = async (name: string, page: Document | null, element: string | null) => {
+    const show = async (
+      name: string,
+      page: Document | null,
+      element: string | null,
+    ) => {
       await loaded;
       if (page) draw(name, page);
       await loaded;
@@ -461,7 +465,7 @@ const storyView = (h: H, history: Shown, shown: Moment, blank: boolean) => {
       : null,
     strand.thread || history.standing.has(strand.element ?? "")
       ? h.button
-          .attrs(buttonAttributes("commit"))
+          .attrs(buttonAttributes("word"))
           .on("click", TimeMessage.Travelled())
           .children("Show on page")
       : null,

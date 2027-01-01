@@ -1242,6 +1242,15 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     min-height: 0;
     > button {
       align-self: start;
+      margin-inline-start: calc(-1 * var(--lf-control-pad));
+    }
+    /* A phone has no room for the rows to scroll beside the picture, so all of it does. */
+    @container (width < 40rem) {
+      overflow: auto;
+      > .lf-time-moments {
+        flex: none;
+        overflow: visible;
+      }
     }
   }
   .lf-time-caption {

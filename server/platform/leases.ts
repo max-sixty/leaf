@@ -15,7 +15,6 @@ import {
   Layer,
   Option,
   Path,
-  Predicate,
   Schema,
   type Scope,
 } from "effect";
@@ -48,18 +47,16 @@ export const protocolOrder = (a: string, b: string): number => {
   return major - otherMajor || minor - otherMinor;
 };
 
-/** The protocols one Leaf opens: its major version's, or before 1.0 only its own. */
+/** The protocols whose pages one Leaf's successors open: its major version's, or before
+ *  1.0 only its own. */
 export const protocolRange = (protocol: string): string => {
   const [major] = protocolNumbers(protocol);
   return major === 0 ? protocol : String(major);
 };
 
-/**
- * Where `protocol` stands from this Leaf's: 0 where this Leaf opens its pages, and
- * otherwise below 0 for an earlier one and above 0 for a later one.
- */
-export const protocolGap = (protocol: string, own = KERNEL_PROTOCOL): number =>
-  protocolRange(protocol) === protocolRange(own) ? 0 : protocolOrder(protocol, own);
+/** Whether this Leaf opens a page at `protocol`: one of its range, no later than its own. */
+export const opensProtocol = (protocol: string, own = KERNEL_PROTOCOL): boolean =>
+  protocolRange(protocol) === protocolRange(own) && protocolOrder(protocol, own) <= 0;
 
 export type AdapterLeaseContent = {
   readonly protocol: string;
@@ -182,11 +179,9 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
         if (leasePath === undefined || leasePath.length === 0) return false;
         const trimmed = yield* readHeldText(locks, fsService, leasePath);
         if (trimmed === undefined) return false;
-        const protocol = Option.match(decodeJsonObject(trimmed), {
-          onNone: () => trimmed,
-          onSome: (content) => content["protocol"],
-        });
-        return Predicate.isString(protocol) && protocolGap(protocol) === 0;
+        if (trimmed === KERNEL_PROTOCOL) return true;
+        const decoded = decodeJsonObject(trimmed);
+        return Option.isSome(decoded) && decoded.value["protocol"] === KERNEL_PROTOCOL;
       });
 
       return Leases.of({

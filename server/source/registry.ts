@@ -17,7 +17,7 @@ import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { givesAnswer, isQuiet } from "../../browser/runtime/shared/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { KERNEL_PROTOCOL, protocolGap } from "../platform/leases";
+import { KERNEL_PROTOCOL, opensProtocol, protocolOrder } from "../platform/leases";
 import {
   RefusedError,
   type SourceFinding,
@@ -120,7 +120,7 @@ export interface PageRegistry {
 
 // --- Kernel facts & shared vocabulary constants ---
 
-export { KERNEL_PROTOCOL, protocolGap };
+export { KERNEL_PROTOCOL, opensProtocol, protocolOrder };
 export const HTML_NAME: string = defaultKernelRegistry.$names.html;
 export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
@@ -624,11 +624,16 @@ const FINDING_TEMPLATES = {
     GUARANTEES.readAsWritten,
   ),
   "newer-protocol": plain(
-    (v: { readonly page: string; readonly leaf: string; readonly protocol: string }) =>
-      `${v.page} was initialized by a Leaf newer than this one (${v.leaf},` +
-      ` at page protocol ${v.protocol}), so this Leaf can neither serve nor` +
-      " write the page. Use a newer Leaf; in Claude Code, /reload-plugins loads" +
-      " the installed copy.",
+    (v: {
+      readonly page: string;
+      readonly leaf: string;
+      readonly protocol: string;
+      readonly recorded: string;
+    }) =>
+      `a newer Leaf wrote ${v.page}, at page protocol ${v.recorded}, and this one` +
+      ` (${v.leaf}) opens pages up to ${v.protocol}, so it can neither serve nor write` +
+      " the page. Use a newer Leaf: in Claude Code, run `claude plugin update" +
+      " leaf@leaf`, then /reload-plugins in each session left open.",
     GUARANTEES.readAsWritten,
   ),
   "layer-facts": declared(

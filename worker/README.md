@@ -221,6 +221,9 @@ A deploy reaches an open tab only once its visitor reloads or acts, and for its 
 minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert leaves the page
 protocol's range or moves the session store's format (`worker/src/store-format.json`).
+A page saved at a later minor version than the one the site goes back to isn't opened:
+its visitor gets the published page, with their unsent words, and their next change
+replaces the page they had.
 
 Where the change added a session class, keep that class in the revert: every class
 `worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the

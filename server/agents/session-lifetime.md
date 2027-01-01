@@ -76,7 +76,7 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   started, since nothing reaches the agent before the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
-  running it is in this page protocol's range, since a Leaf outside it can't read
+  running it speaks this page protocol, since a Leaf at any other protocol can't read
   or deliver from the page. On Codex, the adapter holds the session's `.wait` lease with
   JSON install provenance and protocol metadata, distinguishing it from a standalone
   watch (which writes only the protocol number).
@@ -360,24 +360,23 @@ Codex, Pi and Antigravity replace their one copy in place, so the next hook runs
 A page server, the Codex adapter and Pi's watch outlive the hooks that start them. None
 checks for an update or starts its own successor: each loads its whole copy as it starts
 (`storage/loaded-copy.ts`) and goes on running it, as does Pi's pages follower until the
-page protocol leaves its range. So between an update and the session's next prompt, the
-page still serves, still takes input and still wakes the session, all under the old
-copy. That prompt's hook runs the new one and has the session's servers and adapter
-replaced by the new copy's while the turn runs (`reconnect.ts`), as does the first hook
-of any kind to run a copy at another path. Where an update has Codex ask the user to
-trust the plugin's hooks again, no hook runs until they do, so the move waits for the
-prompt after that.
+page protocol moves. So between an update and the session's next prompt, the page still
+serves, still takes input and still wakes the session, all under the old copy. That
+prompt's hook runs the new one and has the session's servers and adapter replaced by the
+new copy's while the turn runs (`reconnect.ts`), as does the first hook of any kind to
+run a copy at another path. Where an update has Codex ask the user to trust the plugin's
+hooks again, no hook runs until they do, so the move waits for the prompt after that.
 
 A new server usually reloads the page's open tabs, and the prompt is often a message the
 user has just sent from one of them. So a move leaves the server of a page that a tab is
 showing (`viewer.lock`, [page-storage.md](../storage/page-storage.md)) until a prompt
-finds it out of sight. Copies whose protocol ranges match share the page meanwhile. A
-turn's end doesn't try again, since that is when the user comes back to read; it moves
-servers only as the first hook from a new path. A move also leaves alone a server that
-some other git checkout started, and a developer preview's. The server keeps its
-address. A page the new copy can't serve stays with the server it has, and the prompt
-says why. A page no session holds stays on the Leaf that serves it until `leaf server
-start` or a session claims it.
+finds it out of sight. Copies at one protocol share the page meanwhile. A turn's end
+doesn't try again, since that is when the user comes back to read; it moves servers only
+as the first hook from a new path. A move also leaves alone a server that some other git
+checkout started, and a developer preview's. The server keeps its address. A page the
+new copy can't serve stays with the server it has, and the prompt says why. A page no
+session holds stays on the Leaf that serves it until `leaf server start` or a session
+claims it.
 
 **Whose page it is to change.** While a session holding a page is open, only it serves
 the page or changes its layer record, whether the page's server is up or down
@@ -387,21 +386,20 @@ on the page or serve it, and another session's `leaf server start` takes the pag
 Whether the session that a claim names still holds the page is read from that session's
 own record, by the same rule for every harness.
 
-**When the page protocol left its range.** A page from an earlier range is renewed by
-the first hook or writing command of the session that holds it
-(`../source/layer-registry.md`, "Page protocol"). Until then its input waits, though a
-watch or adapter of the old copy still wakes the session for it.
+**When the page protocol moved.** A page at an older protocol is renewed by the first
+hook or writing command of the session that holds it (`../source/layer-registry.md`,
+"Page protocol"). Until then its input waits, though a watch or adapter of the old copy
+still wakes the session for it.
 
-**When a command's protocol range is later than the hooks'.** Hooks hand over nothing
-the user writes on a page past their own range. So each hook records the root of the
-copy it runs, and a copy at another root and a later range, such as a checkout's or a
-newer installed one run by its path, neither renews a page the session holds nor takes
-one for it. The refusal comes before the page changes, and names the launcher of the
-copy the hooks run (`refusePastHooks`). Copies in one range, as from 1.0 two minor
-versions are, share pages freely: each keeps in the page's files what only the other
-knows. Any copy may change or serve a page no session holds, and a developer preview is
-exempt. Nothing is refused in a session whose hooks have recorded no root, as
-Antigravity's record none before its first claim.
+**When a command's protocol is later than the hooks'.** Hooks hand over nothing the user
+writes on a page at a later protocol than their own. So each hook records the root of
+the copy it runs, and a copy at another root and a later protocol, such as a checkout's
+or a newer installed one run by its path, neither renews a page the session holds nor
+takes one for it. The refusal comes before the page changes, and names the launcher of
+the copy the hooks run (`refusePastHooks`). Copies at one protocol share pages freely,
+any copy may change or serve a page no session holds, and a developer preview is exempt.
+Nothing is refused in a session whose hooks have recorded no root, as Antigravity's
+record none before its first claim.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the
 others, so that a broken launcher is reported once. Each prompt still tries its own

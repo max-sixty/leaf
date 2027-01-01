@@ -117,10 +117,8 @@ const refusePackageTarget = Effect.fnUntraced(function* (
 });
 
 /**
- * Refuse a page whose log names a revision whose manifest file is missing, that carries
- * an unreadable `drafts.json`, or that is outside this Leaf's protocol range with event
- * kinds in its log that this Leaf doesn't know. Inside the range, such a kind is one a
- * later minor version added.
+ * Refuse a page whose event log holds unknown event kinds, names a revision
+ * whose manifest file is missing, or carries an unreadable `drafts.json`.
  */
 export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function* (
   pageDir: string,
@@ -136,13 +134,7 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
   for (const ev of events) {
     if (!knownKinds.has(ev.kind)) unknown.add(ev.kind);
   }
-  const inRange = yield* readLayerRecord(pageDir).pipe(
-    Effect.map((record) => record !== null),
-    Effect.catchTag("RefusedError", ({ findings }) =>
-      Effect.succeed(findings?.[0]?.code === "layer-unavailable"),
-    ),
-  );
-  if (unknown.size > 0 && !inRange) {
+  if (unknown.size > 0) {
     return yield* pageUnreadable(
       `its log holds events of types this Leaf doesn't know: ${[...unknown].sort().join(", ")}`,
       pageDir,
@@ -212,7 +204,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   const named = selectedInput !== undefined;
   let previousPackages: ReadonlyArray<string> | null = null;
   if (!fresh) {
-    const layerRec = yield* readLayerRecord(pageDir).pipe(
+    const layerRec = yield* readLayerRecord(pageDir, "write").pipe(
       Effect.catchTag("RefusedError", (err) => {
         const codes = (err.findings ?? []).map((f) => f.code);
         // Naming the packages afresh replaces a record that can't be read.

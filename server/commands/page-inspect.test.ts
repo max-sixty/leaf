@@ -555,7 +555,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           readonly error: string;
           readonly findings: ReadonlyArray<{ readonly code: string }>;
         };
-        assert.include(newerJson.error, "initialized by a Leaf newer than this one");
+        assert.include(newerJson.error, "a newer Leaf wrote");
         assert.strictEqual(newerJson.findings[0]?.code, "newer-protocol");
 
         // Unavailable package in layer.json refuses with layer-unavailable finding and repair instructions.

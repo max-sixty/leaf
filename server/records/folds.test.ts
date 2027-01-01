@@ -651,54 +651,6 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID",
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("an answer stands where a later minor version of its verb recorded more", () => {
-    const doc = parseSourceDocument(
-      `<main><lf-board id="b"><lf-column id="col"><lf-card id="a">A</lf-card></lf-column></lf-board></main>`,
-    );
-    const board = BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject;
-    const moveSpec = (board["verbs"] as Record<string, Record<string, unknown>>)[
-      "move"
-    ]!;
-    const state = stateDefinition("lf-board", board, moveSpec);
-    const later = {
-      ...state,
-      detail: {
-        ...(state.detail as RegistryObject),
-        properties: {
-          ...((state.detail as RegistryObject)["properties"] as RegistryObject),
-          why: { type: "string" },
-        },
-      },
-    };
-    const standing = (detail: Record<string, unknown>) => {
-      const moved = ev({
-        kind: "action",
-        id: "mv1",
-        seq: 1,
-        ts: NOW,
-        author: "user",
-        revision: 1,
-        widget: "b",
-        verb: "move",
-        detail,
-        meaning: { scope: "page", unit: "a", depends: ["b", "a", "col"], state: later },
-      });
-      const { spoken } = createSourceReading(doc, BOARD_AND_DRAFT_REG);
-      const read = stateProjection(
-        [moved],
-        doc.byId,
-        spoken,
-        BOARD_AND_DRAFT_REG,
-        null,
-      );
-      return [read.actions.size, read.stopped.length];
-    };
-    expect(standing({ unit: "a", value: "col", rank: "h", why: "late" })).toEqual([
-      1, 0,
-    ]);
-    expect(standing({ unit: "a", value: "col", why: "late" })).toEqual([0, 1]);
-  });
-
   test("onceAsked and replacedBindings read activation records", () => {
     const events: Array<EventRecord> = [
       ev({

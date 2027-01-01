@@ -17,7 +17,7 @@ import {
   KERNEL_PROTOCOL,
   Leases,
   WAITER_LOCK,
-  protocolGap,
+  opensProtocol,
   readAdapterLeaf,
 } from "./leases";
 
@@ -127,17 +127,18 @@ await Effect.runPromise(
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it("opens every page of its own major version, and before 1.0 only its own minor's", () => {
-    for (const [page, own, gap] of [
-      ["1.0", "1.12", 0],
-      ["1.12", "1.0", 0],
-      ["1.12", "2.0", -1],
-      ["10.0", "9.3", 1],
-      ["0.103", "0.103", 0],
-      ["0.99", "0.103", -1],
-      ["0.103", "1.0", -1],
+  it("opens the pages of its own major version up to its own minor, and before 1.0 only its own", () => {
+    for (const [page, own, opens] of [
+      ["1.0", "1.12", true],
+      ["1.12", "1.12", true],
+      ["1.12", "1.9", false],
+      ["1.12", "2.0", false],
+      ["2.0", "1.12", false],
+      ["0.103", "0.103", true],
+      ["0.99", "0.103", false],
+      ["0.103", "1.0", false],
     ] as const)
-      assert.strictEqual(Math.sign(protocolGap(page, own)), gap, `${page} in ${own}`);
+      assert.strictEqual(opensProtocol(page, own), opens, `${page} in ${own}`);
   });
 
   it.live("supports adapter lease provenance and protocol checks", () =>

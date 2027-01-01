@@ -44,6 +44,7 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
+import { writeRefusal } from "../../server/records/admission";
 import { DRAFTS_RECORD } from "../../server/records/drafts-record";
 import { DraftsHost, DraftsHostError, readDrafts } from "../../server/serving/drafts";
 import type {
@@ -55,6 +56,7 @@ import { ServingRuntime } from "../../server/serving/runtime";
 import { SERVICE_FILE } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { grantedFiles } from "../../server/source/file-bindings";
+import { requireLayerRecord, writeLayerRecord } from "../../server/source/layer";
 import { RevisionCache, latestRevision } from "../../server/source/revisions";
 import { MEDIA_DIR } from "../../server/source/urls";
 import {
@@ -867,7 +869,6 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
 
   for (const [root, record] of Object.entries(snapshot.records)) {
     if (!(root in manifest.pages)) continue;
-    restoredRoots.add(root);
     const directory = directories.get(root)!;
     const targets: Array<{
       readonly content: PagePublication["record"][string];
@@ -882,7 +883,8 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
       }
       targets.push({ content, target });
     }
-    yield* fs.remove(directory, { recursive: true, force: true });
+    const published = `${directory}.published`;
+    if (yield* fs.exists(directory)) yield* fs.rename(directory, published);
     for (const { content, target } of targets) {
       yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
       yield* fs.writeFile(
@@ -892,6 +894,19 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
       yield* fs.utimes(target, content.modified, content.modified);
       fileCount += 1;
     }
+    // The release that saved the page may be at another protocol in this one's range.
+    const behind = yield* writeRefusal(directory);
+    if (behind?.code === "newer-protocol") {
+      // The site went back to this release, which can't open the page.
+      yield* logAgent("page_restore_newer", { page: root });
+      yield* fs.remove(directory, { recursive: true, force: true });
+      yield* fs.rename(published, directory);
+      continue;
+    }
+    if (behind !== null)
+      yield* writeLayerRecord(directory, yield* requireLayerRecord(directory));
+    restoredRoots.add(root);
+    yield* fs.remove(published, { recursive: true, force: true });
   }
 
   for (const [root, drafts] of Object.entries(snapshot.drafts)) {

@@ -222,8 +222,6 @@ lf-option > dl.lf-facts {
     padding: 0;
     color: var(--lf-muted);
     font: var(--lf-font-small);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
   }
   & dt:not(:first-child) {
     margin-top: 6px;

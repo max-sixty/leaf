@@ -578,8 +578,9 @@
      - A box packed edge to edge (a list row, framed button, or search field): one band
        inside its edge, at --lf-focus-ring-inset.
 
-     The runtime stands marks one band inside a box where a clip would cut them outside
-     (`[data-lf-flush]`, element-marks.css).
+     Where a box has no room for its marks at that gap, the runtime stands them closer: one
+     band inside it where a clip would cut them, and on its edge where they would cover the
+     box before or after it, as between rows (`[data-lf-flush]`, element-marks.css).
 
      The width is a token of its own because the ring is drawn outside the box it names,
      so a scroll region reserves room for it. --lf-focus-ring and --lf-focus-shadow are

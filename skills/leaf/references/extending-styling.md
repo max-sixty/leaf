@@ -145,9 +145,9 @@ on it too. Leaf's ink has to read on it, near black in the light scheme and near
 in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
 
 Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
-Reach the page around it as `html.dark & [part~="panel"]`. Pills, dots and round marks
-don't follow `--lf-r`, so a theme with square corners everywhere sets `border-radius: 0`
-there and in `overrides.css`.
+Reach the page around it as `html.dark & [part~="panel"]`. Dots, thin indicator bars and
+round marks don't follow `--lf-r`, so a theme with square corners everywhere sets
+`border-radius: 0` there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.

@@ -14,11 +14,12 @@ import { renderHost, widgetProps } from "/runtime/leaf.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { shallowSigs } from "/runtime/records/projection/presentation.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { servedGestureCases, servedState } from "../served.mjs";
+
+const { mountTree } = useBoot();
 
 const RESTATED = "data-lf-invalidated";
 const spec = { unit: "widget" };

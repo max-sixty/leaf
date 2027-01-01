@@ -33,6 +33,7 @@
 
   .lf-fleet-list,
   .lf-fleet-goals,
+  .lf-fleet-threads,
   .lf-fleet-log {
     overscroll-behavior: none;
   }
@@ -428,10 +429,10 @@ lf-fleet {
     margin-inline-end: var(--lf-sp-1);
   }
 
+  /* On its choice's corner, where it comes and goes without moving the words. */
   .lf-fleet-shows .lf-fleet-unread {
-    display: inline-block;
-    margin-inline-start: var(--lf-sp-1);
-    vertical-align: middle;
+    position: absolute;
+    inset: 1px 1px auto auto;
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -496,6 +497,19 @@ lf-fleet {
     flex: none;
     margin-inline-end: var(--lf-sp-1);
     font: var(--lf-font-small);
+  }
+
+  /* A finished row's × stands level with its title, where other rows show their counts,
+   * and always shows, since ending sessions is what its band is for. */
+  .lf-fleet-end-btn {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 4px;
+    z-index: 1;
+  }
+
+  .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
+    padding-inline-end: var(--lf-target-min);
   }
 
   /* The pages of a session holding several stand under its own row, indented on a line
@@ -563,7 +577,8 @@ lf-fleet {
     inset-inline-end: var(--lf-sp-2);
   }
 
-  .lf-fleet-more-btn {
+  .lf-fleet-more-btn,
+  .lf-fleet-end-btn {
     inline-size: var(--lf-target-min);
     block-size: var(--lf-target-min);
     min-inline-size: var(--lf-target-min);
@@ -606,6 +621,21 @@ lf-fleet {
     /* So the words after a title keep no place clear of it. */
     .lf-fleet-row-main > .lf-fleet-sub-text:last-child {
       margin-inline-end: 0;
+    }
+
+    /* The × stands beside the ···, each as tall as the row. */
+    .lf-fleet-end-btn {
+      inset-block: 0;
+      inset-inline-end: var(--lf-target-min);
+      block-size: auto;
+    }
+
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row {
+      padding-inline-end: calc(2 * var(--lf-target-min) + var(--lf-sp-1));
+    }
+
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
+      padding-inline-end: 0;
     }
 
     /* Requests and Summary have no ··· to keep clear of. */
@@ -940,7 +970,8 @@ lf-fleet {
     }
   }
 
-  /* The chat: a bar over the thread shown, its messages, and the one box at its foot. */
+  /* The chat: the list of threads, or a bar over the one shown and its messages, and the
+   * one box at the foot of either. */
   .lf-fleet-chat {
     /* Where the thread's column starts, which the bar's title and controls keep to. */
     --lf-fleet-column: max(var(--lf-sp-2), (100% - 46rem) / 2);
@@ -949,7 +980,6 @@ lf-fleet {
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     min-block-size: 0;
     border-inline-start: 1px solid var(--lf-rule);
-    anchor-name: --lf-fleet-chat;
   }
 
   .lf-fleet-summary[data-lf-shows="chat"] > .lf-fleet-chat {
@@ -966,11 +996,11 @@ lf-fleet {
 
     > h2 {
       flex: 1;
-      display: flex;
       min-inline-size: 0;
       margin: 0;
-      /* Its words start where the messages' do. */
-      padding-inline-start: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font: inherit;
       font-weight: 600;
     }
@@ -980,65 +1010,46 @@ lf-fleet {
     }
   }
 
-  .lf-fleet-title {
+  /* What waits in the others keeps its room, so the title stands still as it comes. */
+  .lf-fleet-back {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
-    min-inline-size: 0;
-    margin-inline-start: -11px;
-    padding-inline: 10px var(--lf-sp-1);
-    font: inherit;
-    anchor-name: --lf-fleet-title;
+    padding-inline: var(--lf-sp-1);
 
-    > span:first-child {
-      color: var(--lf-ink);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    > :not(:first-child) {
-      flex: none;
+    > span {
+      display: grid;
+      align-items: center;
+      min-inline-size: var(--lf-fleet-count-size);
     }
   }
 
-  /* It keeps its room, so a long title isn't cut shorter as the mark arrives. */
-  .lf-fleet-title-mark {
-    display: grid;
-    align-items: center;
-    min-inline-size: var(--lf-fleet-count-size);
-  }
-
-  /* The menu of threads stands over the messages, under the title, and scrolls inside
-   * itself above the box. Its height comes from the window, since as a finger lands Safari
-   * lays out one taken from `anchor-size()` at its full length, and it loses its scroll. */
   .lf-fleet-threads {
-    position: fixed;
-    inset: calc(anchor(--lf-fleet-title bottom) + var(--lf-sp-1)) auto auto
-      anchor(--lf-fleet-title left);
-    inline-size: calc(anchor-size(--lf-fleet-chat width) - 2 * var(--lf-sp-2));
-    max-inline-size: 28rem;
-    max-block-size: calc(100dvh - var(--lf-keyboard, 0px) - 12.5rem);
-    margin: 0;
-    padding: var(--lf-sp-1);
+    grid-row: 1 / 3;
     overflow-y: auto;
-    overscroll-behavior: contain;
-    font: var(--lf-font-ui);
+    padding-inline: max(0px, (100% - 46rem) / 2);
 
-    /* Its rows are drawn once it is open. */
-    &:empty {
-      visibility: hidden;
+    .lf-fleet-open + .lf-fleet-open {
+      border-block-start: 1px solid var(--lf-rule);
     }
 
-    > ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
+    .lf-fleet-open > .lf-fleet-thread {
+      padding-block: var(--lf-sp-2);
+    }
+
+    /* As wide as the rows, past what a page's own headings measure. */
+    h3 {
+      max-inline-size: none;
     }
 
     .lf-row-lead {
-      inline-size: 6px;
+      inline-size: var(--lf-fleet-lead);
+      justify-items: center;
     }
+  }
+
+  .lf-fleet-thread {
+    padding-inline: var(--lf-sp-2) var(--lf-sp-3);
   }
 
   .lf-fleet-thread > .lf-row-main {
@@ -1051,11 +1062,6 @@ lf-fleet {
     font-weight: 600;
   }
 
-  /* It has no time at its end, so its name runs the row's width. */
-  .lf-fleet-thread:not(:has(> .lf-row-end)) > .lf-row-main {
-    grid-column: main / -1;
-  }
-
   .lf-fleet-thread[data-lf-settled] > .lf-row-main {
     color: var(--lf-muted);
   }
@@ -1064,8 +1070,10 @@ lf-fleet {
     color: var(--lf-ok-ink);
   }
 
+  /* Two lines whatever they hold, so news in a row moves none of the others. */
   .lf-fleet-thread-line {
     grid-column: main / -1;
+    block-size: 2lh;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1092,19 +1100,21 @@ lf-fleet {
     padding: var(--lf-sp-2) var(--lf-sp-2) 0;
   }
 
-  /* A pixel to scroll, without which a short thread would pass a finger on to the window,
-   * whatever its `overscroll-behavior`. */
+  /* A pixel to scroll, without which a short list or thread would pass a finger on to the
+   * window, whatever its `overscroll-behavior`. */
   @media (pointer: coarse) {
+    .lf-fleet-threads,
     .lf-fleet-log {
       position: relative;
+    }
 
-      &::after {
-        content: "";
-        position: absolute;
-        inset-block-start: 0;
-        inline-size: 1px;
-        block-size: calc(100% + 1px);
-      }
+    .lf-fleet-threads::after,
+    .lf-fleet-log::after {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inline-size: 1px;
+      block-size: calc(100% + 1px);
     }
   }
 
@@ -1146,11 +1156,13 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* A new thread's box, and the words in it, stand where a thread's own do. */
+  /* The box under the list, and the words in it, stand where a thread's own do, inside the
+   * padding its messages have. */
   .lf-fleet-foot {
     grid-row: 3;
     box-sizing: border-box;
-    padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
+    max-inline-size: calc(46rem + 2 * var(--lf-sp-2));
+    padding: var(--lf-sp-1) calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
 
     leaf-text {
       padding-inline-start: 7px;

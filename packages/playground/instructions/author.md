@@ -21,6 +21,11 @@ after them, in plain words. With `controls`, Leaf shows those words in one line 
 setting: the option's the reader points at or steps onto, or else the selected one's. The
 example of `lf-playground` has all of these.
 
+Put a one-shot action on the preview, such as replaying an animation, in the scene too, as
+an unstyled `<button type="button">` after its settings. To head such buttons, give them a
+`<fieldset>` with its own `<legend>`, and put it and the settings' fieldsets inside one
+outer `<fieldset>`, which keeps them on one row.
+
 ## What reaches you
 
 The example's button sends:

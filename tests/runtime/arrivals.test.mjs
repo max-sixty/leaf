@@ -13,7 +13,8 @@ globalThis.requestAnimationFrame = (callback) => {
 };
 globalThis.cancelAnimationFrame = (id) => frames.delete(id);
 
-await import("./boot.mjs");
+const { useBoot } = await import("./boot.mjs");
+useBoot();
 const {
   watchOwner,
   watchArrivalsIn,

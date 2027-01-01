@@ -17,7 +17,9 @@ export interface FleetRow {
   readonly claim_session: string;
   readonly session_name: string | null;
   readonly session_cwd: string;
+  readonly turn: string | null;
   readonly agent: string;
+  readonly opened: boolean;
   readonly activity: Record<string, unknown>;
   readonly questions: Array<{
     readonly id: string;
@@ -46,6 +48,7 @@ export const fleetRow = (
     readonly session?: string;
     readonly name?: string;
     readonly activity?: Readonly<Record<string, unknown>>;
+    readonly opened?: boolean;
   },
 ): FleetRow => {
   const anHourAgo = DateTime.formatIso(
@@ -59,7 +62,9 @@ export const fleetRow = (
     claim_session: session,
     session_name: options?.name ?? null,
     session_cwd: `/Users/max/workspace/aviary.${options?.session ?? key}`,
+    turn: null,
     agent,
+    opened: options?.opened ?? true,
     activity: {
       presence: "here",
       state: "idle",
@@ -168,17 +173,11 @@ export async function fleetRowMarks(
   await serveFleetListing(page, ctx, pages);
 }
 
-const STARTED = [
-  "Started a Claude Code session in `~/workspace/leaf` with your prompt.",
-  "Started · Claude Code in leaf",
-  false,
-] as const;
-
+// The words of the thread that answers a launch that failed, and of its row.
 const FAILED = [
   "Claude Code won't start in `~/work` until you trust the folder. Open it there " +
     "once, and tell me when it's done.",
   "Couldn't start: folder untrusted",
-  true,
 ] as const;
 
 export async function fleetRequests(
@@ -193,11 +192,11 @@ export async function fleetRequests(
       number,
       string,
       Readonly<Record<string, string>>,
-      readonly [string, string, boolean] | null,
+      readonly [string, string] | string | null,
     ]
   > = [
     [9, "launch", { prompt: "Find why the bench test flakes on CI" }, FAILED],
-    [6, "launch", { prompt: "Reword the docs" }, STARTED],
+    [6, "launch", { prompt: "Reword the docs" }, "docs"],
     [1, "end", { page_key: "survey", title: "Feeder survey notes" }, null],
     [0, "launch", { prompt: "Port the importer to the new API" }, null],
   ];
@@ -213,7 +212,11 @@ export async function fleetRequests(
       attempt: request,
     });
     if (answer === null) continue;
-    const [words, line, failed] = answer;
+    if (typeof answer === "string") {
+      answers[request] = { failed: false, session: answer };
+      continue;
+    }
+    const [words, line] = answer;
     const opened = await ctx.leaf(
       [
         "thread",
@@ -223,12 +226,12 @@ export async function fleetRequests(
         detail["prompt"]!,
         "--text",
         words,
-        ...(failed ? ["--question"] : []),
+        "--question",
       ],
       { session: "stills-agent" },
     );
     const thread = decodeJsonSync(EventRecord, opened, "thread create").id;
-    answers[request] = { thread, line, failed };
+    answers[request] = { thread, line, failed: true };
   }
   await asAgent(ctx, "data", "set", [
     "fleet-answers",
@@ -245,7 +248,12 @@ export async function fleetRequests(
     1,
   );
   const survey = fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2);
-  await serveFleetListing(page, ctx, [importer, survey]);
+  const docs = fleetRow(origin, "docs", "Reword the docs", "Claude", 0, 0, {
+    session: "docs",
+    opened: false,
+    activity: { state: "running", detail: "Claude Code is starting on this" },
+  });
+  await serveFleetListing(page, ctx, [importer, survey, docs]);
 }
 
 /** Open the `···` menu of the row titled `title`. */
@@ -336,16 +344,17 @@ export async function fleetAgentOrder(
     fleetRow(origin, "docs", "Docs sweep", "Codex", 0, 0, {
       activity: { detail: "Rewording", ...working },
     }),
+    fleetRow(origin, "boxes", "Number the nest boxes", "Claude", 0, 0),
   ];
   await serveFleetListing(page, ctx, pages);
 }
 
-/** The Summary, its chat on a new thread, with three others: a long one the agent is at
- *  work on, and two that wait on the user. */
-export async function fleetSummary(
+/** The Summary, its chat on the list of threads: two that wait on the user, a long one the
+ *  agent is at work on, and a resolved one. Answers the id of the long one. */
+const openSummary = async (
   page: Playwright.Page,
   ctx: DriveContext,
-): Promise<void> {
+): Promise<string> => {
   const served = ctx.requireServed();
   const ask = async (attempt: string, text: string) => {
     const asked = await served.client.post({ kind: "comment", attempt, text });
@@ -353,6 +362,13 @@ export async function fleetSummary(
   };
   const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
     asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
+  const seed = await ask("stills-asked-seed", "how much seed is left?");
+  await reply(seed, "Two bags, enough for a fortnight.");
+  await served.client.post({
+    kind: "resolve",
+    attempt: "stills-settled-seed",
+    thread: seed,
+  });
   const merged = await ask(
     "stills-asked-merge",
     "did anything get merged without a review? and why is the count so slow?",
@@ -405,33 +421,31 @@ export async function fleetSummary(
   await reply(bracket, "The 60 mm one. Shall I order three?", "--question");
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
-  await ctx
-    .expect(page.locator(".lf-fleet-chat").getByLabel("2 other threads for you"))
-    .toBeVisible();
+  // A phone shows the goals alone.
+  await ctx.expect(page.locator(".lf-fleet-goal").first()).toBeVisible();
   await settle(page);
-}
-
-const openMenu = async (page: Playwright.Page, ctx: DriveContext) => {
-  await page.locator(".lf-fleet-title").click();
-  await ctx.expect(page.locator(".lf-fleet-thread")).toHaveCount(3);
-  await settle(page);
+  return slow;
 };
 
-/** The Summary with the menu of the chat's threads open. */
+export async function fleetSummary(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openSummary(page, ctx);
+}
+
+/** The Summary's chat over the whole width, on its list. */
 export async function fleetThreads(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
-  await openMenu(page, ctx);
+  await page.getByRole("radio", { name: /^Chat/ }).click();
+  await settle(page);
 }
 
-const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
-  await openMenu(page, ctx);
-  await page
-    .locator(".lf-fleet-thread", { hasText: "why is the count" })
-    .last()
-    .click();
+const openCount = async (page: Playwright.Page, ctx: DriveContext, thread: string) => {
+  await page.evaluate((id) => void (location.hash = `thread=${id}`), thread);
   const log = page.locator(".lf-fleet-log");
   await ctx.expect(log.getByText("Opening each photo")).toBeVisible();
   await page.locator(".lf-fleet-summary-head").click({ position: { x: 4, y: 4 } });
@@ -449,8 +463,7 @@ export async function fleetThread(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await fleetSummary(page, ctx);
-  await openCount(page, ctx);
+  await openCount(page, ctx, await openSummary(page, ctx));
 }
 
 /** The Summary's chat over the whole width, with a thread open. */
@@ -458,9 +471,9 @@ export async function fleetChat(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await fleetSummary(page, ctx);
+  const slow = await openSummary(page, ctx);
   await page.getByRole("radio", { name: /^Chat/ }).click();
-  await openCount(page, ctx);
+  await openCount(page, ctx, slow);
 }
 
 /** The Summary once one of its questions is answered there. */

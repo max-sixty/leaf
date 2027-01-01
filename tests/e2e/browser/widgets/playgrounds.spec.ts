@@ -5108,6 +5108,26 @@ test("a finger on an option sets it, under the words of the one that stands", as
   await expect(page.locator(SHOWN)).toBeVisible();
 });
 
+test("a finger on the middle of a short preset sets it", async ({ browser, serve }) => {
+  const preset = (id: string, tone: string) =>
+    `<button id="${id}" commandfor="look" command="--set" value="tone=${tone}">${id}</button>`;
+  const served = await serve(
+    lookPage('<p id="said"></p>', DRAWS, GOLD).replace(
+      "<fieldset>",
+      `<fieldset>${preset("Flat", "loud")}${preset("Soft", "plain")}</fieldset><fieldset>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await openPage(page, served.url);
+  await expect(infoOf(page, "Flat")).toBeVisible();
+  await page.locator("#Flat").tap({ force: true });
+  await expect(page.locator("#said")).toHaveText("loud at 30");
+  await expect(page.locator(PICTURES)).toHaveCount(0);
+});
+
 // Each save leaves the page to keep the words and what the log held as they were typed.
 test("words typed as a save lands survive a reload where the tab's storage has room for one copy", async ({
   page,

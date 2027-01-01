@@ -551,6 +551,11 @@ lf-playground[controls="rail"] {
     );
     margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
     padding: 0;
+
+    /* A finger's reach stops short of the name, where a tap picks the option. */
+    &::after {
+      inset-inline-start: 0;
+    }
   }
   /* The buttons. */
   :where(footer) {

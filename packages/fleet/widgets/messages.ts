@@ -1,17 +1,23 @@
-/* The Summary's chat: the user's threads with Fleet's agent, one at a time.
+/* The Summary's chat: the user's threads with Fleet's agent, as a list and the one they
+ * open from it.
  *
- * The chat is always in one thread, or on a new one the user has yet to send. The bar over
- * it holds the thread's title, which opens a menu of all of them, its Resolve, and + for a
- * new thread. One box stands at the foot in every state, and what the user sends from it
- * goes to the thread it was written in. Leaving a box keeps its words.
+ * The chat shows the list first. A thread the user opens takes its place, under a bar with
+ * Back, the thread's title and its Resolve. Back, or the browser's own, returns them to
+ * the row they left by, with the list scrolled as it was, and so does resolving the thread.
+ * One box stands at the foot of both. Under the list it starts a thread, which the user
+ * goes into, and in a thread it is that thread's reply box. Leaving a box keeps its words.
  *
- * The chat opens on the thread it last showed, or on a new one where that thread is
- * resolved or there was none. What waits in the others never moves the user: a mark beside
- * the title says that it does, and the menu puts it first. The menu lists the threads that
- * wait on the user, each with its question, then those with something unread, then the
- * rest, each by its latest message, and the resolved ones last. A thread the agent resolved
- * stands among the unread ones until the user has read the answer to what they wrote there.
- * The rows stay as they were when the menu opened until it opens again.
+ * A row gives a thread's title and age over two lines of words: the question it asks the
+ * user, what the agent is doing in it, or else its latest message. The threads that wait
+ * on the user come first, then those with something unread, then the rest, each by its
+ * latest message. The resolved ones come last, by their titles alone. A thread the agent
+ * resolved stands among the unread ones until the user has read the answer to what they
+ * wrote there. What waits in the others shows beside Back while the user is in one.
+ *
+ * The rows hold their places and heights while the user is among Fleet's entries (`held`,
+ * lf-fleet.ts, `inEntries`), and a thread that starts then joins under the open ones. They
+ * come into order once the user leaves or looks away. A resolved thread the user has opened
+ * again stands among the open ones when they come back to the list.
  *
  * The threads are the Fleet page's own, and Leaf draws each as it draws any thread
  * (`ThreadPart`), so its reply box, folded messages and edits are the ones the user knows.
@@ -20,9 +26,8 @@
  * While the view shows it is the page's reader (`PrimaryThreadView`), so each way Leaf has
  * to reach a thread lands here: a link, `t`, a comment just sent on a goal. As a chat
  * (`keeps`), it takes `c` too, wherever the user stands on nothing else to comment on.
- * Back returns through the threads the user opened, and past the first to what the chat
- * showed before it (`rest`). Showing a page ends the view and closes the thread open in
- * it. Until then Leaf's own panel is the reader. */
+ * Showing a page ends the view and closes the thread open in it, which the chat shows
+ * again once the user comes back. Until then Leaf's own panel is the reader. */
 import {
   Atom,
   Command,
@@ -30,7 +35,6 @@ import {
   Effect,
   Equal,
   Html,
-  HtmlCommand,
   Mount,
   Option,
   Renderer,
@@ -50,49 +54,23 @@ import {
   ThreadPart,
   nameOf,
   rowWalk,
+  scrollIntoView,
   WidgetField,
 } from "/runtime/leaf.js";
 import { actionPress, buttonAttributes } from "/runtime/lib/controls.js";
-import { keepsFocus, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { otherThreads } from "./marks.js";
+import { GlideRows } from "./glide.js";
+import { otherThreads, statusMark, unreadDot } from "./marks.js";
 import type { Unread } from "./model.js";
-
-/** What the chat shows, beside a thread by its key, while the user starts one. */
-export const NEW = "new";
-
-const Thread = Schema.Struct({
-  key: Schema.String,
-  name: Schema.String,
-  /** Whether it is resolved, and the user has read what the agent resolved it with. */
-  settled: Schema.Boolean,
-  resolved: Schema.Boolean,
-  /** Whether the next move is the user's, and whether it holds something unread. */
-  waits: Schema.Boolean,
-  unread: Schema.Boolean,
-  /** Whether its box holds words the user hasn't sent. */
-  drafted: Schema.Boolean,
-  /** What it asks the user, or what the agent is doing in it. */
-  line: Schema.NullOr(Schema.String),
-  about: Schema.NullOr(Schema.Struct({ item: Schema.String, label: Schema.String })),
-  /** When it was settled, or else its latest message came or was last edited. */
-  at: Schema.NullOr(Schema.String),
-});
-type Thread = typeof Thread.Type;
-type Reading = Readonly<{
-  ready: boolean;
-  /** The key of the thread Leaf has open. */
-  opened: string | null;
-  threads: readonly Thread[];
-}>;
 
 // Which threads hold a draft, which only its first and last letters change.
 const draftedAtom = Atom.make((get) => [...readThreads(get).drafted.keys()]).pipe(
   Atom.withEquality(Equal.equals),
 );
-const chatThreadsAtom = Atom.make((get): Reading => {
+const chatThreadsAtom = Atom.make((get) => {
   const { phase, threads, open } = readThreads(get);
   const drafted = get(draftedAtom);
   return {
@@ -102,7 +80,7 @@ const chatThreadsAtom = Atom.make((get): Reading => {
     // box that started it stands ready for them here, with its words.
     threads: threads
       .filter(({ root }) => !root.withdrawing)
-      .map((thread): Thread => {
+      .map((thread) => {
         const { leading, resolved } = thread;
         const { item, shown } = thread.anchor ?? {};
         const last = thread.turns.at(-1);
@@ -113,31 +91,47 @@ const chatThreadsAtom = Atom.make((get): Reading => {
           resolved && !(unread && answers && resolved.author !== "user")
             ? resolved.ts
             : null;
-        const running = resolved
-          ? []
-          : [
-              ...thread.tasks.map(
-                ({ state, start }) => state === "running" && start?.text,
-              ),
-              ...thread.workflows.map(
-                ({ state, detail }) => state === "running" && detail,
-              ),
-            ];
+        const doing =
+          !resolved &&
+          [
+            ...thread.tasks.map(
+              ({ state, start }) => state === "running" && start?.text,
+            ),
+            ...thread.workflows.map(
+              ({ state, detail }) => state === "running" && detail,
+            ),
+          ].find(Boolean);
         return {
           key: thread.id,
           name: inlineText(nameOf(get, thread)),
+          /** Whether it is resolved, and the user has read what the agent resolved it with. */
           settled: settled !== null,
           resolved: Boolean(resolved),
           waits: asks !== null,
           unread,
           drafted: drafted.includes(thread.id),
-          line: asks ? inlineText(nameOf(get, asks)) : running.find(Boolean) || null,
+          /** Whether the next move is the agent's, and whether it says it is at work. */
+          agent: doing
+            ? ("running" as const)
+            : !resolved && leading?.next_actor === "agent"
+              ? ("asked" as const)
+              : null,
+          /** What it asks the user, what the agent is doing in it, or its latest message,
+           *  but for a thread named by its one message, which has no more to say. */
+          line: asks
+            ? inlineText(nameOf(get, asks))
+            : doing ||
+              (thread.turns.length > 1 || thread.title ? last?.body.text : null) ||
+              null,
           about: item ? { item, label: shown?.label ?? item } : null,
+          /** When it was settled, or else its latest message came or was last edited. */
           at: settled ?? last?.edited?.ts ?? last?.ts ?? null,
         };
       }),
   };
 });
+type Reading = Atom.Type<typeof chatThreadsAtom>;
+type Thread = Reading["threads"][number];
 export const ChatThreads = UiAtom.share(chatThreadsAtom, { name: "FleetChat.threads" });
 
 /** The key of the thread Leaf has open. */
@@ -146,71 +140,63 @@ export const ChatOpened = UiAtom.share(
   { name: "FleetChat.opened" },
 );
 
-/** The threads that wait on the user or hold something they haven't read. */
-const forUser = ({ threads }: Reading) =>
-  threads.filter(({ settled, waits, unread }) => !settled && (waits || unread));
+/** Whether a thread waits on the user or holds something they haven't read. */
+const forUser = ({ settled, waits, unread }: Thread) => !settled && (waits || unread);
 /** What the threads hold for the user: how many wait on them or have something they
  *  haven't read, and whether one waits. */
 export const ChatNews = UiAtom.share(
   Atom.make((get): Unread => {
-    const waiting = forUser(get(chatThreadsAtom));
+    const waiting = get(chatThreadsAtom).threads.filter(forUser);
     return { count: waiting.length, userTurn: waiting.some(({ waits }) => waits) };
   }).pipe(Atom.withEquality(Equal.equals)),
   { name: "FleetChat.news" },
 );
 
-const later = (a: string | null, b: string | null) =>
-  Date.parse(b ?? "") - Date.parse(a ?? "") || 0;
-// The menu's rows, over the heading of the resolved ones and under it.
-const Menu = Schema.Struct({
-  open: Schema.Array(Thread),
-  settled: Schema.Array(Thread),
-});
-/** The menu's rows in its order (the header). */
-const inOrder = ({ threads }: Reading): typeof Menu.Type => {
-  const rank = ({ waits, unread }: Thread) => (waits ? 0 : unread ? 1 : 2);
-  return {
-    open: threads
-      .filter(({ settled }) => !settled)
-      .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at)),
-    settled: threads.filter(({ settled }) => settled).sort((a, b) => later(a.at, b.at)),
-  };
+// The list's rows, each by its thread's key and by whether it stands under Resolved.
+const Rows = Schema.Array(
+  Schema.Struct({ key: Schema.String, settled: Schema.Boolean }),
+);
+type Rows = typeof Rows.Type;
+/** The rows in the list's order (the header). */
+const inOrder = ({ threads }: Reading): Rows => {
+  const rank = ({ settled, waits, unread }: Thread) =>
+    settled ? 3 : waits ? 0 : unread ? 1 : 2;
+  return [...threads]
+    .sort(
+      (a, b) => rank(a) - rank(b) || Date.parse(b.at ?? "") - Date.parse(a.at ?? ""),
+    )
+    .map(({ key, settled }) => ({ key, settled }));
+};
+/** The rows held where they stood, with a thread that starts after the other open ones, and
+ *  one open again joining those while the list is out of `sight`. */
+const standing = (rows: Rows, reading: Reading, sight: boolean): Rows => {
+  const held = new Map(rows.map((row) => [row.key, row]));
+  for (const row of inOrder(reading))
+    if (!held.has(row.key) || !(sight || row.settled)) held.set(row.key, row);
+  return [...held.values()].sort((a, b) => Number(a.settled) - Number(b.settled));
 };
 
-// Where the menu's closing puts the user in the thread.
-const Part = Schema.Literals(["thread", "reply"]);
 const Message = UiSchema.TaggedEnum({
   LaidOut: { token: Schema.Number },
   Reached: { token: Schema.Number, thread: Schema.String },
   Arrived: {},
-  PressedNew: {},
-  Started: {},
   Sent: { text: Schema.String, attempt: Schema.String },
   Resolved: { thread: Schema.String, resolved: Schema.Boolean },
-  Toggled: { open: Schema.Boolean },
   Walked: { binding: Schema.String },
-  Picked: { thread: Schema.String, part: Part },
-  Left: { thread: Schema.String, part: Part },
+  Picked: { thread: Schema.String, writes: Schema.Boolean },
+  WentBack: {},
+  Closed: {},
   WantedLatest: { writes: Schema.Boolean },
 });
 type Message = typeof Message.Type;
 const Events = UiSchema.TaggedEnum({
-  Showed: { shown: Schema.String },
+  Showed: { shown: Schema.NullOr(Schema.String) },
   Reached: {},
 });
 
-// A new thread is an entry of its own, so Back returns to the thread the user left for it.
-// The entry comes first, since the thread closing takes its name out of the one shown.
-const AddEntry = Command.make("FleetChat.addEntry", {}, () =>
-  Effect.sync(() => {
-    history.pushState(null, "", location.href);
-    return Message.Started();
-  }),
-);
-
 const ChatRef = Html.ref("FleetChat.chat", "div");
 const LogRef = Html.ref("FleetChat.log", "div");
-const MenuRef = Html.ref("FleetChat.menu", "nav");
+const ListRef = Html.ref("FleetChat.list", "nav");
 const RowRef = Html.ref("FleetChat.row", "button");
 
 // Puts the user in the box, which is the chat's last field, after any message being
@@ -233,6 +219,58 @@ const FocusBox = Command.make(
       return Component.noop;
     }),
 );
+// Steps back to the list where it stands just behind, which closes the thread as the
+// browser's own Back does, and leaves Forward to it. Otherwise the thread closes where it is.
+const GoBack = Command.make("FleetChat.goBack", {}, () =>
+  Effect.sync(() => {
+    const list = new URL(location.href);
+    list.searchParams.delete("thread");
+    list.hash = "";
+    // Safari before 26.2 has no `navigation`.
+    const at = window.navigation?.currentEntry?.index ?? 0;
+    const behind = window.navigation?.entries()[at - 1];
+    if (
+      !behind?.sameDocument ||
+      behind.url !== list.href ||
+      behind.url === location.href
+    )
+      return Message.Closed();
+    history.back();
+    return Component.noop;
+  }),
+);
+// Puts the user on the row of the thread they have left for the list, once any step of the
+// browser's that closed it has put them where they were.
+const FocusRow = Command.make(
+  "FleetChat.focusRow",
+  { args: { thread: Schema.String } },
+  ({ thread }) =>
+    Effect.gen(function* () {
+      yield* nextDraw;
+      yield* Effect.tryPromise(
+        async () => window.navigation?.transition?.finished,
+      ).pipe(Effect.ignore);
+      const refs = yield* Renderer.Refs;
+      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(thread)));
+      if (!row) return Component.noop;
+      Focus.to(row, "return");
+      // A row that shows in part leaves the list scrolled as it was.
+      const pane = row.closest("nav")!.getBoundingClientRect();
+      const { top, bottom } = row.getBoundingClientRect();
+      if (bottom <= pane.top || top >= pane.bottom)
+        scrollIntoView(row, { block: "nearest" });
+      return Component.noop;
+    }),
+);
+// Leaf opens a thread the user starts in the entry they stand on. This one takes the
+// list's place, so it gets an entry of its own, and the browser's Back leaves it for the
+// list.
+const AddEntry = Command.make("FleetChat.addEntry", {}, () =>
+  Effect.sync(() => {
+    history.pushState(null, "", location.href);
+    return Component.noop;
+  }),
+);
 const ToLatest = Command.make("FleetChat.toLatest", {}, () =>
   Effect.gen(function* () {
     yield* nextDraw;
@@ -242,79 +280,75 @@ const ToLatest = Command.make("FleetChat.toLatest", {}, () =>
     return Component.noop;
   }),
 );
-// The menu's closing puts the user back where they opened it from, so it goes before they
-// are taken to the thread.
-const LeaveMenu = Command.make(
-  "FleetChat.leaveMenu",
-  { args: { thread: Schema.String, part: Part } },
-  ({ thread, part }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      Option.getOrNull(yield* refs.lookup(MenuRef))?.hidePopover();
-      return Message.Left({ thread, part });
-    }),
-);
 const WalkRows = Command.make(
   "FleetChat.walkRows",
   { args: { binding: Schema.String } },
   ({ binding }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const menu = Option.getOrNull(yield* refs.lookup(MenuRef));
+      const list = Option.getOrNull(yield* refs.lookup(ListRef));
       rowWalk({
         id: "fleet.threads",
         noun: "Thread",
-        rows: () => [...(menu?.querySelectorAll("button") ?? [])],
+        rows: () => [...(list?.querySelectorAll("button") ?? [])],
       })(binding);
       return Component.noop;
     }),
 );
 
+const Model = Schema.Struct({
+  // The thread in the list's place, by its key, or null where the list shows.
+  shown: Schema.NullOr(Schema.String),
+  // The list's rows, or null until the page has its threads.
+  rows: Schema.NullOr(Rows),
+  // The thread Leaf had open as the threads last changed.
+  opened: Schema.NullOr(Schema.String),
+  // Whether the box has sent the thread Leaf is about to open.
+  sent: Schema.Boolean,
+  ready: Schema.Number,
+  release: Schema.Number,
+});
+/** Gives the list its place back, with the user on the row of the thread they were in, or
+ *  in the box where there is none. */
+const toList = <R>(
+  step: Component.Step<typeof Model.Type, Message, typeof Events.Type, R>,
+  from: string | null,
+) =>
+  step
+    .evolve({ shown: null })
+    .emit(Events.Showed({ shown: null }))
+    .run(
+      from === null ? FocusBox.make({ lost: true }) : FocusRow.make({ thread: from }),
+    );
+
 export const Messages = Html.component({
   name: "FleetChat",
   props: Schema.Struct({
     widget: Schema.String,
-    // What the chat last showed, which it opens on.
-    shown: Schema.String,
+    // The thread the chat last showed, by its key, or null for the list. It opens there.
+    shown: Schema.NullOr(Schema.String),
     // The goals and questions drawn beside the chat, which a thread about one links to.
     linked: Schema.Array(Schema.String),
     // Whether the goals have the chat's place too.
     hidden: Schema.Boolean,
+    // Whether the rows hold their places, and a count of the times they settled (`GlideRows`).
+    held: Schema.Boolean,
+    glide: Schema.Number,
   }),
-  model: Schema.Struct({
-    // The thread shown, by its key, or `NEW`; null until the page has its threads.
-    shown: Schema.NullOr(Schema.String),
-    // What it shows while Leaf has no thread open.
-    rest: Schema.String,
-    // The thread Leaf had open as the threads last changed.
-    opened: Schema.NullOr(Schema.String),
-    // Whether the thread shown is resolved, and whether it was as the user was in it,
-    // which closes it in Leaf though the chat still shows it: the address names it no
-    // more, so the page opens on a new thread.
-    resolved: Schema.Boolean,
-    done: Schema.Boolean,
-    // Whether the box has sent the thread Leaf is about to open.
-    sent: Schema.Boolean,
-    // The menu's rows as they stood when it opened, so none moves under the user's aim, or
-    // null while it is shut.
-    menu: Schema.NullOr(Menu),
-    ready: Schema.Number,
-    release: Schema.Number,
-  }),
+  model: Model,
   message: Message,
   events: Events,
   reads: {
     threads: { provider: ChatThreads, onChange: () => Message.Arrived() },
   },
 }).make({
+  onPropsChange: (props, previous) =>
+    props.held === previous.held ? undefined : Message.Arrived(),
   init: () => ({
     shown: null,
-    rest: NEW,
+    rows: null,
     opened: null,
-    resolved: false,
-    done: false,
     sent: false,
-    menu: null,
     ready: 0,
     release: 0,
   }),
@@ -322,17 +356,18 @@ export const Messages = Html.component({
     LaidOut: ($, { token }) => {
       const reading = $.reads.threads;
       const ready = Math.max($.model.ready, token);
-      if ($.model.shown !== null || !reading.ready) return $.evolve({ ready });
+      if ($.model.rows || !reading.ready) return $.evolve({ ready });
       const last = threadAt(reading, $.props.shown);
-      const shown = last && !last.resolved ? last.key : NEW;
-      return $.evolve({ ready, shown, rest: shown });
+      return $.evolve({
+        ready,
+        shown: $.model.shown ?? (last && !last.settled ? last.key : null),
+        rows: () => inOrder(reading),
+      });
     },
     Reached: ($, { token, thread }) => {
       const step = $.evolve({
         ready: Math.max($.model.ready, token),
         shown: thread,
-        resolved: threadAt($.reads.threads, thread)?.resolved ?? false,
-        done: false,
         sent: false,
       })
         .emit(Events.Showed({ shown: thread }))
@@ -342,174 +377,132 @@ export const Messages = Html.component({
     Arrived: ($) => {
       const reading = $.reads.threads;
       const { opened } = reading;
-      const { model } = $;
-      // New messages join at the end, where they move nothing the user is reading, so the
-      // chat shows each as it comes.
-      const release = model.release + 1;
-      if (model.shown === null) return $.evolve({ opened, release });
-      // One the user took back, or the server refused, leaves its words in the box.
-      const stands = threadAt(reading, model.shown);
-      const back =
-        stands &&
-        model.shown === model.opened &&
-        opened === null &&
-        !$.props.hidden &&
-        !model.done;
-      const thread = back ? threadAt(reading, model.rest) : stands;
-      const shown = thread?.key ?? NEW;
-      const resolved = thread?.resolved ?? false;
+      const { model, props } = $;
+      const { shown } = model;
       const step = $.evolve({
-        shown,
-        rest: opened === null ? shown : model.rest,
         opened,
-        resolved,
-        done: resolved && (model.done || !model.resolved),
-        release,
+        rows: (rows) =>
+          rows &&
+          (props.held ? standing(rows, reading, shown === null) : inOrder(reading)),
+        // New messages join at the end, where they move nothing the user is reading, so the
+        // chat shows each as it comes.
+        release: model.release + 1,
       });
-      if (shown === model.shown) return step;
-      const moved = step.emit(Events.Showed({ shown }));
-      return back ? moved : moved.run(FocusBox.make({ lost: true }));
+      if (shown === null || !model.rows) return step;
+      // One the user took back, or the server refused, leaves its words in the box.
+      const gone = !threadAt(reading, shown);
+      const closed = model.opened === shown && opened === null && !props.hidden;
+      return gone || closed ? toList(step, gone ? null : shown) : step;
     },
-    PressedNew: ($) => $.run(AddEntry.make({})),
-    Started: ($) =>
-      $.evolve({ shown: NEW, rest: NEW, resolved: false, done: false })
-        .emit(Events.Showed({ shown: NEW }))
-        .run(FocusBox.make({ lost: false })),
     Sent: ($, { text, attempt }) =>
       $.evolve({ sent: true }).run(
+        AddEntry.make({}),
         ThreadAction.make({ action: { kind: "start", text, attempt } }),
       ),
-    Resolved: ($, { thread, resolved }) =>
-      $.run(ThreadAction.make({ action: { kind: "resolve", thread, resolved } })),
-    Toggled: ($, { open }) => {
-      if (!open) return $.evolve({ menu: null });
-      const { shown } = $.model;
-      return $.evolve({ menu: inOrder($.reads.threads) })
-        .run(
-          Focus.make({
-            ref: MenuRef,
-            selector: shown === NEW ? "button" : "[aria-current]",
-            cause: "move",
-          }),
-        )
-        .run(
-          HtmlCommand.scrollIntoView(RowRef.at(shown ?? NEW), noop, {
-            block: "nearest",
-          }),
-        );
+    Resolved: ($, { thread, resolved }) => {
+      const step = $.run(
+        ThreadAction.make({ action: { kind: "resolve", thread, resolved } }),
+      );
+      return resolved ? step.run(GoBack.make({})) : step;
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
-    Picked: ($, { thread, part }) => $.run(LeaveMenu.make({ thread, part })),
-    // Opening the thread shown would put one the user resolved back in the address.
-    Left: ($, { thread, part }) => {
-      if (thread !== $.model.shown) return $.run(OpenThread.make({ thread, part }));
-      return part === "reply" ? $.run(FocusBox.make({ lost: false })) : $;
-    },
+    Picked: ($, { thread, writes }) =>
+      $.run(OpenThread.make({ thread, part: writes ? "reply" : "thread" })),
+    WentBack: ($) => $.run(GoBack.make({})),
+    Closed: ($) => toList($, $.model.shown),
     WantedLatest: ($, { writes }) => {
       const step = $.run(ToLatest.make({}));
       return writes ? step.run(FocusBox.make({ lost: false })) : step;
     },
   },
   view: (h, model) => {
-    const { widget, linked, hidden } = h.props;
+    const { widget, linked, hidden, glide } = h.props;
     const reading = h.reads.threads;
-    const { shown } = model;
+    const { shown, rows } = model;
     const open = threadAt(reading, shown);
-    const others = forUser(reading).filter((thread) => thread !== open);
-    const menu = h.id("menu");
-    const name = open?.name ?? (shown === null ? "" : "New thread");
+    const byKey = new Map(reading.threads.map((thread) => [thread.key, thread]));
+    const drawn = (rows ?? []).flatMap(({ key, settled }) => {
+      const thread = byKey.get(key);
+      return thread ? [{ thread, settled }] : [];
+    });
 
-    const title = reading.threads.length
-      ? h.button
-          .attrs(buttonAttributes("word", "lf-fleet-title"))
-          .attr("popovertarget", menu)
-          // From the box, so the menu's closing returns the user to their words.
-          .on("mousedown", () => undefined, keepsFocus)
-          // `dom/layer-stack.js` updates `aria-expanded` on `popovertarget` triggers.
-          .attr("aria-expanded", "false")
-          .children(
-            h.span.children(name),
-            symbolSvg(h, "down", "lf-action-symbol"),
-            h.span.class("lf-fleet-title-mark").children(otherThreads(h, others)),
-          )
-      : name;
-
-    const row = ({ key, name, settled, waits, unread, drafted, line, at }: Thread) =>
-      h.li.key(key).children(
-        h.button
-          .ref(RowRef.at(key))
-          .attrs(buttonAttributes("row", "lf-fleet-thread"))
-          .attr("aria-current", key === shown ? "true" : undefined)
-          .attr("data-lf-settled", settled ? "" : undefined)
-          .attr("data-lf-fleet-unread", !settled && (waits || unread) ? "" : undefined)
-          // A press puts the caret in the thread's reply, but not a finger's, which would
-          // raise the keyboard over what they opened to read.
-          .on("click", ({ pointerType }) =>
-            Message.Picked({
-              thread: key,
-              part: pointerType === "touch" ? "thread" : "reply",
-            }),
-          )
-          .children(
-            h.span.class("lf-row-lead").children(
-              !settled && (waits || unread)
-                ? h.span
-                    .class("lf-fleet-unread")
-                    .attr("data-lf-fleet-turn", waits ? "user" : undefined)
-                    .attr("role", "img")
-                    .attr("aria-label", waits ? "Your turn" : "Unread")
-                : null,
+    const row = ({ thread, settled }: (typeof drawn)[number], at: number) => {
+      const { key, name, waits, agent, drafted, line } = thread;
+      const news = forUser(thread);
+      const press = h.div
+        .key(key)
+        .class(!settled && "lf-fleet-open")
+        .attr("data-lf-glide", key)
+        .children(
+          h.button
+            .ref(RowRef.at(key))
+            .attrs(buttonAttributes("row", "lf-fleet-thread"))
+            // Tab enters the list at its first row, and the arrows go on from there.
+            .attr("tabindex", at ? "-1" : "0")
+            .attr("data-lf-settled", thread.settled ? "" : undefined)
+            .attr("data-lf-fleet-unread", news ? "" : undefined)
+            // A press puts the caret in the thread's reply, but not a finger's, which would
+            // raise the keyboard over what they opened to read.
+            .on("click", ({ pointerType }) =>
+              Message.Picked({ thread: key, writes: pointerType !== "touch" }),
+            )
+            .children(
+              h.span.class("lf-row-lead").children(
+                news
+                  ? unreadDot(h, waits, waits ? "Your turn" : "Unread")
+                  : thread.settled && !settled
+                    ? h.span
+                        .attr("role", "img")
+                        .attr("aria-label", "Resolved")
+                        .children(symbolSvg(h, "check", "lf-action-symbol"))
+                    : agent && statusMark(h, agent),
+              ),
+              h.span.class("lf-row-main").children(name),
+              drafted
+                ? h.span.class("lf-row-end lf-fleet-thread-draft").children("Draft")
+                : thread.at &&
+                    h.span
+                      .class("lf-row-end")
+                      .children(h.el("lf-age").attr("datetime", thread.at)),
+              settled ? null : h.span.class("lf-fleet-thread-line").children(line),
             ),
-            h.span.class("lf-row-main").children(name),
-            drafted
-              ? h.span.class("lf-row-end lf-fleet-thread-draft").children("Draft")
-              : line || !at
-                ? null
-                : h.span
-                    .class("lf-row-end")
-                    .children(h.el("lf-age").attr("datetime", at)),
-            line ? h.span.class("lf-fleet-thread-line").children(line) : null,
-          ),
-      );
-    const threads = withKeys(
+        );
+      return settled && !drawn[at - 1]?.settled
+        ? [h.h3.key("resolved").class("lf-rows-head").children("Resolved"), press]
+        : press;
+    };
+    const list = withKeys(
       h,
       {
-        title: "In the menu of threads",
-        rows: [
-          ...rowWalkKeys("fleet.threads", "thread", (binding) =>
-            Message.Walked({ binding }),
-          ),
-          {
-            id: "fleet.threads.write",
-            title: "Write in the chat",
-            keys: ["c"],
-            message: Message.Picked({ thread: shown ?? NEW, part: "reply" }),
-          },
-        ],
+        title: "In the list of threads",
+        rows: rowWalkKeys("fleet.threads", "thread", (binding) =>
+          Message.Walked({ binding }),
+        ),
       },
       (keys) =>
         keys
           .scope(h.nav)
-          .key("menu")
-          .ref(MenuRef)
-          .attr("id", menu)
-          .class("lf-popover lf-fleet-threads")
-          .attr("popover", "auto")
+          .key("threads")
+          .ref(ListRef)
+          .class("lf-fleet-threads")
           .attr("aria-label", "Threads")
-          .on("toggle", ({ open }) => Message.Toggled({ open }))
+          // It keeps its place while a thread has its room, for the way back.
+          .attr("hidden", open ? "" : undefined)
+          .pipe(asReadingRegion({ name: "fleet-threads" }))
           .children(
-            model.menu
-              ? h.ul.key("open").class("lf-rows").children(model.menu.open.map(row))
+            rows && (drawn[0]?.settled ?? true)
+              ? h.p.key("none").class("lf-rows-empty").children("No open threads.")
               : null,
-            model.menu?.settled.length
-              ? [
-                  h.h3.key("resolved").class("lf-rows-head").children("Resolved"),
-                  h.ul
-                    .key("settled")
-                    .class("lf-rows")
-                    .children(model.menu.settled.map(row)),
-                ]
-              : null,
+            h.div
+              .key("rows")
+              .class("lf-rows lf-rows-group")
+              .onMount(
+                GlideRows({
+                  order: [shown, ...drawn.map(({ thread }) => thread.key)].join(" "),
+                  glide,
+                }),
+              )
+              .children(drawn.flatMap(row)),
           ),
     );
 
@@ -517,7 +510,7 @@ export const Messages = Html.component({
       ready: model.ready,
       release: model.release,
       keeps: true,
-      hidden: hidden || shown === NEW || model.done,
+      hidden: hidden || shown === null,
     }).pipe(
       Mount.map((event) =>
         event._tag === "Open"
@@ -526,20 +519,39 @@ export const Messages = Html.component({
       ),
     );
 
-    // The second press of a double one would work what has taken the button's place.
-    const once = (message: Message) => (press: { readonly clickCount: number }) =>
-      press.clickCount > 1 ? undefined : message;
     const resolve =
       open && Message.Resolved({ thread: open.key, resolved: !open.resolved });
+    const others = reading.threads.filter(
+      (thread) => thread !== open && forUser(thread),
+    );
     const bar = (keys: WidgetKeys) =>
-      keys
-        .scope(h.header)
-        .key("bar")
-        .class("lf-fleet-chat-bar")
-        .children(
-          h.h2.children(title),
-          open && resolve
-            ? actionPress(
+      open && resolve
+        ? keys
+            .scope(h.header)
+            .key("bar")
+            .class("lf-fleet-chat-bar")
+            .children(
+              actionPress(
+                h,
+                "word",
+                "lf-fleet-back",
+                undefined,
+                { key: "back", name: "Back to your threads" },
+                (press) =>
+                  keys
+                    .control(press, "fleet.chat.back")
+                    .attr("aria-label", "Back to your threads")
+                    .attr("aria-describedby", h.id("others"))
+                    .on("click", Message.WentBack())
+                    .children(
+                      symbolSvg(h, "previous", "lf-action-symbol"),
+                      h.span
+                        .attr("id", h.id("others"))
+                        .children(otherThreads(h, others)),
+                    ),
+              ),
+              h.h2.children(open.name),
+              actionPress(
                 h,
                 "symbol",
                 undefined,
@@ -550,20 +562,13 @@ export const Messages = Html.component({
                     .control(press, "fleet.chat.resolve")
                     .attr("data-lf-disc", "")
                     .attr("data-lf-tone", open.resolved ? "positive" : "ink")
-                    .on("click", once(resolve)),
-              )
-            : null,
-          open
-            ? actionPress(
-                h,
-                "symbol",
-                undefined,
-                "New thread",
-                { action: "add", key: "new" },
-                (press) => press.on("click", Message.PressedNew()),
-              )
-            : null,
-        );
+                    // The second press of a double one would take it back.
+                    .on("click", ({ clickCount }) =>
+                      clickCount > 1 ? undefined : resolve,
+                    ),
+              ),
+            )
+        : null;
 
     return withKeys(
       h,
@@ -577,6 +582,12 @@ export const Messages = Html.component({
                 keys: ["r"],
                 message: resolve,
               },
+              {
+                id: "fleet.chat.back",
+                title: "Back to your threads",
+                keys: ["Escape"],
+                message: Message.WentBack(),
+              },
             ]
           : [],
       },
@@ -586,8 +597,8 @@ export const Messages = Html.component({
           .class("lf-fleet-chat")
           .onMount(reader)
           .children(
+            list,
             bar(keys),
-            threads,
             open
               ? keys
                   .scope(h.div)
@@ -631,8 +642,9 @@ export const Messages = Html.component({
                       ),
                 )
               : null,
-            shown === NEW
-              ? h.div
+            open || !rows
+              ? null
+              : h.div
                   .key("foot")
                   .class("lf-fleet-foot")
                   .children(
@@ -643,7 +655,7 @@ export const Messages = Html.component({
                         verb: "question",
                         name: "new-thread",
                         label: "New thread",
-                        hint: "Ask anything…",
+                        hint: "Ask something new…",
                         sends: "send",
                       },
                       onEmit: {
@@ -651,8 +663,7 @@ export const Messages = Html.component({
                           attempt ? Message.Sent({ text, attempt }) : undefined,
                       },
                     }),
-                  )
-              : null,
+                  ),
           ),
     );
   },

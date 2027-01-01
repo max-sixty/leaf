@@ -2,7 +2,7 @@
  * owner-cancellation vs child AbortError retirement, reset/destroy release tracking,
  * and `DocumentState` readiness (`host/sample.ts`). */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 
 // Set the served page root and bootstrap entry before loading `context.js`.
 const canonical = document.createElement("link");
@@ -15,15 +15,15 @@ document.head.append(canonical, entry);
 
 const { Effect } = await import("/vendor/effect-ui.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { captureDocumentEntry, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
+const { captureDocumentBoundary } = await import("/runtime/base/document-context.js");
+const { openDocumentFixture } = await import("./document-fixture.mjs");
 const { mountSample: publicMountSample } = await import("/runtime/leaf.js");
 const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
-provideDocumentLayer(document, coreServicesLayer);
+const core = openDocumentFixture(coreServicesLayer);
+after(() => core.close());
 const sampleRuntime = await Effect.runPromise(
-  ensureSampleRuntime(captureDocumentEntry(document)),
+  captureDocumentBoundary(document).sampleRuntime,
 );
 const mountSample = (frame, options) => sampleRuntime.mountSample(frame, options);
 markPagePresented();

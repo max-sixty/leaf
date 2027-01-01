@@ -2,17 +2,9 @@
    (tests/e2e/browser/application-boundary/thread-readers.spec.ts), and what Leaf tells a
    reader each thread holds. The reader's module and a test's calls import this module
    from one URL, so they share it within a document. */
-import {
-  getService,
-  heldThreadsAtom,
-  readAtom,
-  ThreadActions,
-} from "/runtime/check-api.js";
-import { type Context } from "/vendor/effect-ui.js";
+import { heldThreadsAtom, readAtom, threadActions } from "/runtime/check-api.js";
 
-type Register = Context.Service.Shape<
-  typeof ThreadActions
->["registerThreadPresentation"];
+type Register = ReturnType<typeof threadActions>["registerThreadPresentation"];
 type Spec = { reveal: Parameters<Register>[1] };
 
 // What the registration opens threads through, so replacing its `reveal` steers it.
@@ -27,7 +19,7 @@ const exposed = () => {
  *  registration opens threads through its `reveal`, so a test that replaces it steers
  *  the reader. The reader's module calls this before it defines its widget. */
 export function exposeReader(): void {
-  const actions = getService(ThreadActions);
+  const actions = threadActions();
   const register = actions.registerThreadPresentation;
   Object.assign(actions, {
     registerThreadPresentation: ((owner, reveal, keeps) => {

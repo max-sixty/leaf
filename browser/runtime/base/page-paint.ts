@@ -52,7 +52,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // `"control"` delegated inner control; dom/focus-box.js, element-marks.css, surfaces.css).
   focusFace: "data-lf-focus-face",
   // On a marked box whose marks reach over a list marker (dom/geometry.js, `markerReach`),
-  // and on one whose marks a clip round it would cut outside it (`clipsMarks`), which
+  // and on one whose marks have no room at their kind's gap (`flushAt`), which
   // element-marks.css reads to draw them.
   besideMarker: "data-lf-beside-marker",
   flush: "data-lf-flush",

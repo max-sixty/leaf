@@ -28,7 +28,6 @@ export type HostOperation =
       readonly env: HostSessionEnv;
       readonly token?: string | undefined;
       readonly port?: number | undefined;
-      readonly publication?: Readonly<{ readonly agent: string }> | undefined;
     }
   | {
       readonly op: "outputFindings";

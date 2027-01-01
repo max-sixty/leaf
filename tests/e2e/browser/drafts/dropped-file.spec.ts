@@ -1,6 +1,6 @@
 /** A file dropped on a box from outside the browser: a picture goes the way a pasted one
- *  does, wherever on the box it lands and whether or not the user was in it, and a text
- *  file puts its words in. Only Chromium lets a test drop a real file. */
+ *  does, wherever on the box it lands and whether or not the user was in it, a text file
+ *  puts its words in, and the box says that it can't take any other. Only Chromium lets a test drop a real file. */
 import type { Page, TestInfo } from "playwright/test";
 import fs from "node:fs";
 import { center, openDevtools, panelField } from "../../harness/actions.ts";
@@ -64,6 +64,22 @@ test("a picture dropped on a box stands in it, and a text file puts its words in
   await expect
     .poll(() => box!.evaluate((field) => (field as HTMLInputElement).value))
     .toContain("door");
+});
+
+test("a box says that it can't take a PDF dropped on it", async ({
+  page,
+  serve,
+}, info) => {
+  await openPage(page, (await serve(LONG_PAGE)).url);
+  const field = panelField(page);
+  await field.click();
+  await page.keyboard.type("See this ");
+  const pdf = Buffer.from("%PDF-1.7\n\x00\x01\x02\x03", "latin1");
+  await dropFile(page, info, "quote.pdf", pdf, await center(field));
+  await expect(page.locator(".lf-fp-field .lf-compose-error")).toHaveText(
+    "Files other than images can’t be attached",
+  );
+  await expect(field).toHaveJSProperty("value", "See this ");
 });
 
 test("a box that takes no picture says so of a dropped one", async ({

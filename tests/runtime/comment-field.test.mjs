@@ -1166,7 +1166,7 @@ test("Story.explore: CommentField error-cover, busy, uploading, refused-media, a
       send: { alternate: false, lands: true },
     },
     { _tag: "RemovedMedia", index: 0 },
-    { _tag: "Pasted", pictures: [new window.Blob(["img"], { type: "image/png" })] },
+    { _tag: "Pasted", files: [new window.Blob(["img"], { type: "image/png" })] },
   ];
 
   // 1. Error cover standing: NO interleaving ever emits RequestedSend (SOUL.md: never
@@ -1260,7 +1260,7 @@ test("Story.explore: CommentField error-cover, busy, uploading, refused-media, a
           send: null,
         },
         { _tag: "RemovedMedia", index: 0 },
-        { _tag: "Pasted", pictures: [new window.Blob(["img"], { type: "image/png" })] },
+        { _tag: "Pasted", files: [new window.Blob(["img"], { type: "image/png" })] },
       ],
       commands: fieldCommands,
       transition: ({ before, message, after }) => {

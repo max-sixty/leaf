@@ -387,7 +387,7 @@ const FieldModel = Schema.Struct({
 });
 type Model = typeof FieldModel.Type;
 
-const Pictures = Schema.Array(Schema.instanceOf(window.Blob));
+const Files = Schema.Array(Schema.instanceOf(window.Blob));
 const FieldMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Composing: { on: Schema.Boolean },
@@ -417,7 +417,7 @@ const FieldMessage = UiSchema.TaggedEnum({
   RemovedMedia: { index: Schema.Number },
   UndidStroke: {},
   RemovedDrawing: {},
-  Pasted: { pictures: Pictures },
+  Pasted: { files: Files },
 });
 type Msg = (typeof FieldMessage)["Type"];
 
@@ -608,7 +608,7 @@ class BoxActs extends Command.Service<BoxActs>()("CommentField.acts", {
   },
 }) {}
 class Upload extends Command.Service<Upload>()("CommentField.upload", {
-  args: { draft: Schema.String, pictures: Pictures },
+  args: { draft: Schema.String, pictures: Files },
 }) {}
 const fieldServices = Layer.mergeAll(
   BoxActs.toLayer(
@@ -662,8 +662,15 @@ const fieldServices = Layer.mergeAll(
 const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>
   BoxActs.make({ act, draft: props.draft, words }).pipe(Command.asNoop);
 
-const picturesOf = (files: Iterable<File>) =>
-  [...files].filter((file) => file.type.startsWith("image/"));
+const isPicture = (file: Blob) => file.type.startsWith("image/");
+
+// Whether the editor can't put in the words of `file`, by its own test of a dropped one's
+// text (CodeMirror's `handlers.drop`), or it can't be read, as a folder can't.
+const isWordless = (file: File) =>
+  file.text().then(
+    (text) => /[^\P{Cc}\t-\r]{2}/u.test(text),
+    () => true,
+  );
 
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
@@ -770,22 +777,31 @@ const AttachEditor = Mount.makeStream(
               },
               options,
             );
-            // Pictures dropped anywhere on the box go the way pasted ones do, ahead of the
-            // editor, which would read them as text. Off the words, a browser drops a file
-            // only where `dragover` is cancelled, and otherwise opens it itself.
+            // Files dropped anywhere on the box go the way pasted ones do, ahead of the
+            // editor, but for text files dropped on the words, which the editor puts in.
+            // Off the words, a browser drops a file only where `dragover` is cancelled, and
+            // otherwise opens it itself.
             const box = editor.closest<HTMLElement>(".lf-compose-seat")!;
             const allowFiles = (event: DragEvent) => {
               if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
             };
-            const takePictures = (event: DragEvent) => {
-              const pictures = picturesOf(event.dataTransfer?.files ?? []);
-              if (!pictures.length) return;
-              event.preventDefault();
-              focusDestination(editor, "return");
-              send(FieldMessage.Pasted({ pictures }));
+            const takeFiles = (event: DragEvent) => {
+              const files = [...(event.dataTransfer?.files ?? [])];
+              if (!files.length) return;
+              const take = () => {
+                focusDestination(editor, "return");
+                send(FieldMessage.Pasted({ files }));
+              };
+              if (files.some(isPicture) || event.target !== editor) {
+                event.preventDefault();
+                take();
+              } else
+                void Promise.all(files.map(isWordless)).then((wordless) => {
+                  if (!signal.aborted && wordless.includes(true)) take();
+                });
             };
             box.addEventListener("dragover", allowFiles, options);
-            box.addEventListener("drop", takePictures, { capture: true, signal });
+            box.addEventListener("drop", takeFiles, { capture: true, signal });
             if (args.cuts) titleWhereCut(editor, signal);
             const putMedia: SessionField["putMedia"] = (from, to, kept, stoodAt = {}) =>
               send(
@@ -1310,23 +1326,27 @@ const CommentFieldNoDeps = Html.component({
     UndidStroke: ($) => $.emit(CommentFieldEvents.RequestedUndoStroke()),
     RemovedDrawing: ($) =>
       $.emit(CommentFieldEvents.RequestedRemoveDrawing()).run(ReturnToWords.make({})),
-    // Pasting pictures is the user coming back to the box. A box that takes none says
-    // why, over an earlier refusal too, so every paste is answered.
-    Pasted: ($, { pictures }) => {
+    // Pasting files is the user coming back to the box. It takes pictures, and says so of
+    // any other file, and a box that takes none says why, over an earlier refusal too, so
+    // every paste is answered.
+    Pasted: ($, { files }) => {
       const passed = $.run(acting("pass", $.props));
       if ($.props.busy) return passed;
+      const pictures = files.filter(isPicture);
       const refusal = $.props.refusesMedia;
-      return refusal
-        ? passed.run(acting("refuse", $.props, refusal))
-        : passed
+      if (pictures.length && refusal)
+        return passed.run(acting("refuse", $.props, refusal));
+      const taken = pictures.length
+        ? passed
             .run(acting("stop-dictating", $.props))
             .run(RememberWriting.make({}))
-            .run(
-              Upload.make({
-                draft: $.props.draft,
-                pictures: [...pictures],
-              }).pipe(Command.asNoop),
-            );
+            .run(Upload.make({ draft: $.props.draft, pictures }).pipe(Command.asNoop))
+        : passed;
+      return pictures.length < files.length
+        ? taken.run(
+            acting("refuse", $.props, "Files other than images can’t be attached"),
+          )
+        : taken;
     },
   },
   view: (h, model) => {
@@ -1435,10 +1455,7 @@ const CommentFieldNoDeps = Html.component({
       // the paste as text; a paste of words alone is the editor's.
       .on(
         "paste",
-        ({ files }) => {
-          const pictures = picturesOf(files);
-          return pictures.length ? FieldMessage.Pasted({ pictures }) : undefined;
-        },
+        ({ files }) => (files.length ? FieldMessage.Pasted({ files }) : undefined),
         { preventDefault: true },
       )
       .onMount(

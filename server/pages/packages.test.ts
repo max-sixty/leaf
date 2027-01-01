@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { FileLock } from "../platform/file-lock";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   cmdReference,
   LAYER_FILE,
@@ -126,15 +127,13 @@ describe("package check on TypeScript widgets", () => {
         yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-with-" }),
       );
       const [ci, gate] = [pathService.join(tmp, "ci"), pathService.join(tmp, "gate")];
-      const write = (path: string, value: unknown) =>
-        fs.writeFileString(pathService.join(tmp, path), JSON.stringify(value));
       const publish = (field: string) => {
         const schema = { type: "object", properties: { [field]: {} } };
         const builds = { description: "The newest build.", schema };
-        return write("ci/registry.json", { $data: { contracts: { builds } } });
+        return writeJsonFile(pathService.join(ci, "registry.json"), { $data: { contracts: { builds } } });
       };
       const read = (...contracts: ReadonlyArray<string>) =>
-        write("gate/registry.json", {
+        writeJsonFile(pathService.join(gate, "registry.json"), {
           "lf-gate": {
             ...starterElementDeclaration("lf-gate"),
             inputs: Object.fromEntries(
@@ -147,7 +146,6 @@ describe("package check on TypeScript widgets", () => {
           severity === "error" ? [values?.["rule"] ?? code] : [],
         ),
       );
-      yield* fs.makeDirectory(ci);
       yield* publish("state");
       yield* cmdPackageInit(gate, ["lf-gate"]);
       yield* read("builds", "metrics");

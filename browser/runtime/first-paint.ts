@@ -70,7 +70,8 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
     if (node.tag === "iframe")
       for (const src of ["src", "srcdoc"]) element.removeAttribute(src);
     const views = node.children.filter(
-      (child): child is MarkableElement => typeof child !== "string" && Boolean(child.view),
+      (child): child is MarkableElement =>
+        typeof child !== "string" && Boolean(child.view),
     );
     for (const [at, member] of views.entries()) {
       drawn.get(member)!.setAttribute("data-lf-view", "");

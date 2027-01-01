@@ -351,9 +351,7 @@ export function walkSource(
   };
 
   return sealed(
-    raw.map((node) =>
-      typeof node === "string" ? node : freezeNode(node, false),
-    ),
+    raw.map((node) => (typeof node === "string" ? node : freezeNode(node, false))),
   );
 }
 

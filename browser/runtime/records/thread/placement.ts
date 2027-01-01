@@ -394,7 +394,7 @@ export function readThreads(
         const at = pagePlaces.get(thread.id);
         if (at) scoped.set(thread.id, at);
       }
-      return (places = Object.freeze(scoped));
+      return (places = scoped);
     },
   };
 }

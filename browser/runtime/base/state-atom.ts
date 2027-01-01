@@ -18,7 +18,6 @@ import {
   AtomRegistry,
   Effect,
   Option,
-  type Reactivity,
   Scheduler,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -181,21 +180,17 @@ export const eventInvalidation = (
 /** Has the reading `get` belongs to read again once any of `keys` is invalidated
  *  (`invalidateKeys`), for as long as that reading stands; a read made once
  *  (`readAtom`) registers nothing. */
-export function followKeys(
-  get: AtomRead,
-  keys: readonly unknown[],
-  reactivity: Reactivity.Reactivity = documentRuntime.reactivity,
-) {
+export function followKeys(get: AtomRead, keys: readonly unknown[]) {
   if (!("addFinalizer" in get) || !keys.length) return;
   const reading = get as Atom.AtomContext;
-  reading.addFinalizer(reactivity.registerUnsafe(keys, () => reading.refreshSelf()));
+  reading.addFinalizer(
+    documentRuntime.reactivity.registerUnsafe(keys, () => reading.refreshSelf()),
+  );
 }
 
 /** Has every reading registered under any of `keys` read again, in one batch. */
-export function invalidateKeys(
-  keys: Iterable<unknown>,
-  reactivity: Reactivity.Reactivity = documentRuntime.reactivity,
-) {
+export function invalidateKeys(keys: Iterable<unknown>) {
   const touched = [...keys];
-  if (touched.length) Atom.batch(() => reactivity.invalidateUnsafe(touched));
+  if (touched.length)
+    Atom.batch(() => documentRuntime.reactivity.invalidateUnsafe(touched));
 }

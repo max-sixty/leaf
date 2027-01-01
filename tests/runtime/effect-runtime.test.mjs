@@ -869,49 +869,6 @@ test("openDocumentLayer enforces a write-once boundary per document and allows r
   }
 });
 
-effectTest(
-  "makeClearedAtom instances with separate sleep bindings stay isolated across registries",
-  (t) =>
-    Effect.gen(function* () {
-      const clock = yield* Clock.Clock;
-      const regA = AtomRegistry.make();
-      const regB = AtomRegistry.make();
-      const notifA = openLayer(
-        Notifications.layer(() => false),
-        Context.make(AtomRegistry.AtomRegistry, regA),
-      );
-      const notifB = openLayer(
-        Notifications.layer(() => false),
-        Context.make(AtomRegistry.AtomRegistry, regB),
-      );
-      t.after(async () => {
-        await notifA.close();
-        await notifB.close();
-        regA.reset();
-        regB.reset();
-      });
-      const gate = Promise.withResolvers();
-      t.after(() => gate.resolve());
-      const atomA = makeClearedAtom((ms) =>
-        Effect.sleep(ms).pipe(Effect.provideService(Clock.Clock, clock)),
-      );
-      const atomB = makeClearedAtom(() => Effect.promise(() => gate.promise));
-      t.after(regA.subscribe(atomA, () => {}));
-      t.after(regB.subscribe(atomB, () => {}));
-
-      notifA.get(Notifications).gesture("questions-empty");
-      assert.equal(regA.get(atomA), true);
-      assert.equal(regB.get(atomB), false);
-
-      notifB.get(Notifications).gesture("questions-empty");
-      assert.equal(regB.get(atomB), true);
-
-      yield* TestClock.adjust(1200);
-      assert.equal(regA.get(atomA), false);
-      assert.equal(regB.get(atomB), true);
-    }),
-);
-
 test("readThreads lazy getters keep narrow dependencies so thread-only readers skip draft updates", async () => {
   const { readThreads } = await import("/runtime/annotations/thread-widgets.js");
   const { clearDraft, replyContext, saveDraft } =

@@ -179,7 +179,7 @@ export function readThreads(
           const thread = draft.part === "reply" && threadNamed(draft.name, state);
           if (thread) words.set(thread.id, get(draftAtom(draft.context))?.text ?? "");
         }
-        return Object.freeze(words);
+        return words;
       },
       get open() {
         return drawn(get)?.id ?? null;
@@ -214,7 +214,7 @@ export function readThreads(
         const datum = anchor && datumOf(anchor, placement);
         if (datum && placement?.status !== "outdated") datums.set(id, datum);
       }
-      return Object.freeze(datums);
+      return datums;
     },
     get composing() {
       return readActiveComposition(get, region);

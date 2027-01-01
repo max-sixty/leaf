@@ -23,23 +23,18 @@ type SyncEditorSessions = Readonly<{
  *  fields here so `base/` remains at the bottom of `runtimeLayers`. */
 export interface DocumentBoundary {
   readonly scope: Scope.Scope;
-  readonly views?: Context.Service.Shape<typeof Views>;
-  readonly editorSessions?: SyncEditorSessions;
-  readonly replaceEntry?: (
+  readonly views: Context.Service.Shape<typeof Views>;
+  readonly editorSessions: SyncEditorSessions;
+  readonly replaceEntry: (
     url?: string | URL | null | undefined,
     state?: unknown,
   ) => void;
-  readonly flushLayout?: () => void;
-  readonly reportPageError?: (error: unknown, context?: string) => void;
-  readonly sampleRuntime?: Effect.Effect<SampleRuntimeService>;
+  readonly flushLayout: () => void;
+  readonly reportPageError: (error: unknown, context?: string) => void;
+  readonly sampleRuntime: Effect.Effect<SampleRuntimeService>;
 }
 
 const documentBoundaries = new WeakMap<Document, DocumentBoundary>();
-
-const isBoundaryOpen = (
-  boundary: DocumentBoundary | null | undefined,
-): boundary is DocumentBoundary =>
-  Boolean(boundary && boundary.scope.state._tag !== "Closed");
 
 /** Build `layer` against `doc`'s shared scheduler and registry inside the active Scope
  *  without publishing into `documentBoundaries` (used to acquire an optional mounting
@@ -59,19 +54,17 @@ export const buildDocumentBaseLayer = <A, E = never, R = never>(
 /** Snapshot `doc`'s currently open root boundary before crossing an async boundary. */
 export const captureDocumentBoundary = (doc: Document): DocumentBoundary | null => {
   const boundary = documentBoundaries.get(doc);
-  return isBoundaryOpen(boundary) ? boundary : null;
+  return boundary && boundary.scope.state._tag !== "Closed" ? boundary : null;
 };
 
 /** Read one bound synchronous capability from `doc`'s active root boundary. */
 export function documentCapability<K extends keyof DocumentBoundary>(
   key: K,
   doc: Document = document,
-): NonNullable<DocumentBoundary[K]> {
+): DocumentBoundary[K] {
   const boundary = captureDocumentBoundary(doc);
-  const capability = boundary?.[key];
-  if (capability === undefined)
-    throw new Error(`Document boundary is missing ${String(key)}`);
-  return capability as NonNullable<DocumentBoundary[K]>;
+  if (!boundary) throw new Error(`No open document boundary for ${key}`);
+  return boundary[key];
 }
 
 /** Open `doc`'s single composition-root Scope with `layer`, binding its synchronous
@@ -84,15 +77,14 @@ export const openDocumentLayer = <A, R = never>(
   bind: (
     context: Context.Context<AtomRegistry.AtomRegistry | A>,
     scope: Scope.Scope,
-    doc: Document,
   ) => Effect.Effect<DocumentBoundary>,
 ): Effect.Effect<Context.Context<AtomRegistry.AtomRegistry | A>, never, Scope.Scope> =>
   Effect.gen(function* () {
+    if (captureDocumentBoundary(doc))
+      throw new Error("Document boundary is already open");
     const scope = yield* Effect.scope;
     const context = yield* buildDocumentBaseLayer(doc, layer);
-    if (isBoundaryOpen(documentBoundaries.get(doc)))
-      throw new Error("Document boundary is already open");
-    const boundary = yield* bind(context, scope, doc);
+    const boundary = yield* bind(context, scope);
     documentBoundaries.set(doc, boundary);
     yield* Scope.addFinalizer(
       scope,

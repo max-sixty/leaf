@@ -88,7 +88,6 @@ import {
   Context,
   Effect,
   Layer,
-  Reactivity,
   Scheduler,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -200,39 +199,14 @@ const SAVED = "\u0000saved:";
 // reading of another doesn't, by its key (base/state-atom.js, `followKeys`).
 const placedKey = (key: string) => `placed:${key}`;
 
-/** Per-registry placement index published while an `AnchorPlacement` Layer is open.
- *  Mutations update `placed` and `names` in place and notify only touched keys via
- *  `reactivity`, keeping selective invalidation while isolating separate registries. */
+/** The placement index, published while an `AnchorPlacement` Layer is open. A reading
+ *  moves `placed` and `names` in place and tells only the keys it touched. */
 type PlacementIndex = {
   readonly placed: Map<string, Placement>;
   names: Map<string, Thread>;
-  readonly reactivity: Reactivity.Reactivity;
-  closed: boolean;
 };
 
 const placementIndexAtom = Atom.keepAlive(Atom.make<PlacementIndex | null>(null));
-
-const readPlacedAt = (
-  index: PlacementIndex,
-  get: AtomRead,
-  id: string | null | undefined,
-) => {
-  if (id == null) return undefined;
-  const key = index.names.get(id)?.id ?? id;
-  followKeys(get, [placedKey(key)], index.reactivity);
-  return index.placed.get(key);
-};
-
-const readSavedAt = (index: PlacementIndex, get: AtomRead, context: string) => {
-  const key = SAVED + context;
-  followKeys(get, [placedKey(key)], index.reactivity);
-  return index.placed.get(key);
-};
-
-const readPendingAt = (index: PlacementIndex, get: AtomRead) => {
-  followKeys(get, [placedKey(DRAFT)], index.reactivity);
-  return index.placed.get(DRAFT);
-};
 
 // What placement follows (the header), each part one value while it stands as it was, so
 // a reading that moves none of them places nothing: the threads; the anchor the comment
@@ -262,7 +236,7 @@ function createAnchorPlacement(
   following: () => PlacementInput | null,
   moves: () => void,
 ) {
-  const { placed, reactivity } = index;
+  const { placed } = index;
   // What the last reading placed: the threads, by id, and the drafts' anchors, the saved
   // ones' and the comment box's (`DRAFT`), each filed by the quote it names and by its
   // section; and what is placed again that placement has yet to tell.
@@ -417,27 +391,18 @@ function createAnchorPlacement(
   // which those reading each through `get` read again, and say whether any was.
   function told(again: ReadonlySet<string>) {
     if (!again.size) return false;
-    invalidateKeys([...again].map(placedKey), reactivity);
+    invalidateKeys([...again].map(placedKey));
     return true;
   }
-  const tracks = (id: string) => index.names.has(id);
-  const placeUnread = (id: string) => {
-    if (!tracks(id)) placeAgain();
-  };
   return Object.freeze({
     read,
     placeAgain,
-    placeUnread,
+    // Every anchor placed again where the last reading didn't place the thread with this
+    // id or name, as a route to a thread started in its task asks.
+    placeUnread: (id: string) => {
+      if (!index.names.has(id)) placeAgain();
+    },
     hear,
-    // Where a thread stands, read through `get`, or once with `readAtom`: by a thread
-    // placement has yet to read too, which it then hears placed.
-    placedAt: (get: AtomRead, id: string | null | undefined) =>
-      readPlacedAt(index, get, id),
-    // Where the saved comment draft with this context stands, placed as a thread is.
-    savedAt: (get: AtomRead, context: string) => readSavedAt(index, get, context),
-    // Where the comment box's anchor stands.
-    pendingAt: (get: AtomRead) => readPendingAt(index, get),
-    tracks,
   });
 }
 
@@ -469,25 +434,10 @@ export class AnchorPlacement extends Context.Service<
       Effect.gen(function* () {
         const walk = yield* PageWalk;
         const registry = yield* AtomRegistry.AtomRegistry;
-        const index: PlacementIndex = {
-          placed: new Map(),
-          names: new Map(),
-          reactivity: yield* Reactivity.make,
-          closed: false,
-        };
-        const previous = registry.get(placementIndexAtom);
-        Atom.batch(() => registry.set(placementIndexAtom, index));
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            index.closed = true;
-            if (registry.get(placementIndexAtom) === index)
-              Atom.batch(() =>
-                registry.set(
-                  placementIndexAtom,
-                  previous && !previous.closed ? previous : null,
-                ),
-              );
-          }),
+        const index: PlacementIndex = { placed: new Map(), names: new Map() };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => registry.set(placementIndexAtom, index)),
+          () => Effect.sync(() => registry.set(placementIndexAtom, null)),
         );
         const follows = followed(pending);
         const { hear, ...placement } = createAnchorPlacement(
@@ -537,21 +487,20 @@ const asksToPlaceAgain = (event: Event) => {
   );
 };
 
+const placedUnder = (get: AtomRead, key: string) => {
+  followKeys(get, [placedKey(key)]);
+  return get(placementIndexAtom)?.placed.get(key);
+};
 /** Where a thread stands, by its id or a name it goes by, read through `get`. */
-export const placedThread = (get: AtomRead, id: string | null | undefined) => {
-  const index = get(placementIndexAtom);
-  return index ? readPlacedAt(index, get, id) : undefined;
-};
+export const placedThread = (get: AtomRead, id: string | null | undefined) =>
+  id == null
+    ? undefined
+    : placedUnder(get, get(placementIndexAtom)?.names.get(id)?.id ?? id);
 /** Where the saved comment draft with this context stands, read through `get`. */
-export const savedDraftPlace = (get: AtomRead, context: string) => {
-  const index = get(placementIndexAtom);
-  return index ? readSavedAt(index, get, context) : undefined;
-};
+export const savedDraftPlace = (get: AtomRead, context: string) =>
+  placedUnder(get, SAVED + context);
 /** Where the comment box's anchor stands, read through `get`. */
-export const pendingPlacement = (get: AtomRead) => {
-  const index = get(placementIndexAtom);
-  return index ? readPendingAt(index, get) : undefined;
-};
-/** Whether the last placement placed the thread with this id or name, read through `get`. */
+export const pendingPlacement = (get: AtomRead) => placedUnder(get, DRAFT);
+/** Whether the last placement placed the thread with this id or name. */
 export const placesThread = (get: AtomRead, id: string) =>
   get(placementIndexAtom)?.names.has(id) ?? false;

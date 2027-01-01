@@ -2126,8 +2126,8 @@ export type PageWalkService = {
  * tells what changed on `changes`. A reading of one element walks that element whenever
  * it is asked (`textNodesUnder`, `collect`). What it keeps goes when the walk hears a
  * change to the page's words or what they are read through. Code outside Effect reaches
- * it through passages' functions, which look it up in the document's context
- * (`pageWalk`).
+ * it through passages' functions, which look it up in the document's
+ * boundary (`pageWalk`).
  *
  * The browser tells the walk of a change a microtask late, so a reading in the task that
  * made one takes the records first (`drain`), in the one place every reading of the page
@@ -2218,7 +2218,7 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
 }
 declare module "../base/document-context.js" {
   interface DocumentBoundary {
-    readonly pageWalk?: PageWalkService;
+    readonly pageWalk: PageWalkService;
   }
 }
 

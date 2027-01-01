@@ -449,7 +449,7 @@ const CLEARED_MS = 1200;
  *  Accepts the sleep Effect so tests can bind it to `TestClock` without ambient context
  *  overrides. */
 export function makeClearedAtom(
-  sleep: (ms: number) => Effect.Effect<void> = (ms) => Effect.sleep(ms),
+  sleep: (ms: number) => Effect.Effect<void> = Effect.sleep,
 ): Atom.Atom<boolean> {
   const clearingAtom = Atom.make((get) => {
     if (get(questionTurnAtom)?.moment !== "questions-empty")

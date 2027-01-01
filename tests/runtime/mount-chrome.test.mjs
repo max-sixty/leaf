@@ -732,7 +732,6 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
 
   class BootState extends Context.Service()("leaf/TestBootState") {}
   let bootReady = false;
-  let mergedContext = null;
   pendingMount = runScopedMount(
     Effect.gen(function* () {
       const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
@@ -742,9 +741,8 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
           throw error;
         },
       ).pipe(Effect.provideContext(coreContext));
-      mergedContext = Context.merge(coreContext, envContext);
       const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
-        Layer.provideMerge(Layer.succeedContext(mergedContext)),
+        Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
       );
       yield* mountDocument(
         withChrome(rootLayer),
@@ -782,29 +780,6 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   assert.ok(
     mountedBeforeChrome >= 1,
     "DevTools MessageLog attaches to LeafDocument root",
-  );
-
-  // A separately mounted chrome root inherits the DevTools environment only when given
-  // that context explicitly (no ambient document context leakage).
-  const chromeHost = document.createElement("div");
-  document.body.append(chromeHost);
-  const secondProps = createStateAtom({ count: 2 });
-  const secondView = mountChrome(Count, chromeHost, secondProps.atom, {
-    context: mergedContext,
-  });
-  t.after(() => {
-    secondView.close();
-    secondProps.dispose();
-    chromeHost.remove();
-  });
-  assert.equal(
-    registered.length,
-    2,
-    "DevTools Controllables attaches to explicit-context mountChrome roots",
-  );
-  assert.ok(
-    devTags.filter((tag) => tag === "Mounted").length > mountedBeforeChrome,
-    "DevTools MessageLog attaches to explicit-context mountChrome roots",
   );
 });
 

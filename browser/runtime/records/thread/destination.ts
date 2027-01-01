@@ -667,15 +667,13 @@ export function createThreadDestinations({
 }
 
 export const threadDestinationsLayer = (
-  options: Omit<Parameters<typeof createThreadDestinations>[0], "placeFirst"> & {
-    placeFirst?: (id: string) => void;
-  },
+  options: Omit<Parameters<typeof createThreadDestinations>[0], "placeFirst">,
 ) =>
   Layer.unwrap(
     Effect.map(AnchorPlacement, (placement) => {
       const { layer, ...destinations } = createThreadDestinations({
-        placeFirst: placement.placeUnread,
         ...options,
+        placeFirst: placement.placeUnread,
       });
       return Layer.merge(Layer.succeed(ThreadDestinations, destinations), layer);
     }),

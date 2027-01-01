@@ -61,24 +61,33 @@ export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
 export { contributionEntries, registerContribution } from "./features/contributions.js";
 export { NOTICE_MS } from "./transport/notifications.js";
-import type { DocumentDiagnostics } from "./document-root.js";
+import { Notifications, type NotificationsService } from "./transport/notifications.js";
+import { Errors, type ErrorsService } from "./transport/errors.js";
+import {
+  InteractionLog,
+  type InteractionLogService,
+} from "./transport/interaction-log.js";
+import { StateFeed } from "./host/state-feed.js";
+import type { DiagnosticServices } from "./document-root.js";
 import {
   captureDocumentBoundary,
   documentCapability,
 } from "./base/document-context.js";
 
-const diagnostics = (): DocumentDiagnostics => documentCapability("diagnostics");
+const service = <I extends DiagnosticServices, S>(tag: Context.Key<I, S>): S =>
+  Context.get(documentCapability("diagnostics"), tag);
 
-export const notice: DocumentDiagnostics["notice"] = (...args) =>
-  diagnostics().notice(...args);
-export const raiseError: DocumentDiagnostics["raiseError"] = (...args) =>
-  diagnostics().raiseError(...args);
-export const passErrors: DocumentDiagnostics["passErrors"] = (...args) =>
-  diagnostics().passErrors(...args);
-export const recordInteraction: DocumentDiagnostics["recordInteraction"] = (...args) =>
-  diagnostics().recordInteraction(...args);
-export const onClockTick: DocumentDiagnostics["onClockTick"] = (listener) =>
-  diagnostics().onClockTick(listener);
+export const notice = (...args: Parameters<NotificationsService["notice"]>) =>
+  service(Notifications).notice(...args);
+export const raiseError = (...args: Parameters<ErrorsService["raiseError"]>) =>
+  service(Errors).raiseError(...args);
+export const passErrors = (...args: Parameters<ErrorsService["passErrors"]>) =>
+  service(Errors).passErrors(...args);
+export const recordInteraction = (
+  ...args: Parameters<InteractionLogService["record"]>
+) => service(InteractionLog).record(...args);
+export const onClockTick = (listener: () => void) =>
+  service(StateFeed).onClockTick(listener);
 export {
   readingRegions,
   shownRegionBounds,
@@ -173,8 +182,8 @@ export {
   placeNode,
   restorePlace,
 } from "./readings/reading-place.js";
-export const replaceEntry: DocumentDiagnostics["replaceEntry"] = (url, state) =>
-  diagnostics().replaceEntry(url, state);
+export const replaceEntry = (url?: string | URL | null | undefined, state?: unknown) =>
+  service(History).replaceEntry(url, state);
 // The events the runtime says that the suite listens for: a command's run ending, the
 // page's interface standing, and, as a type only, since its owner loads the text field, a
 // field's own edit.
@@ -198,9 +207,8 @@ export { scopedMediaUrl } from "./records/media.js";
 // starts and reads beside a navigation. A reading before the document's root opens,
 // as a probe of a reload's new document can make while its widgets load, finds none.
 export const pendingRestoration = () =>
-  captureDocumentBoundary(document)?.diagnostics?.pendingRestoration() ?? null;
-export const reloadAt: DocumentDiagnostics["reloadAt"] = (url) =>
-  diagnostics().reloadAt(url);
+  captureDocumentBoundary(document) && service(History).pendingRestoration();
+export const reloadAt = (url: URL) => service(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";
@@ -211,7 +219,7 @@ export { walkPosition, widgetPlace } from "./records/walk-position.js";
 // conversations about a place.
 export { conversationsAbout, partOver } from "./records/thread/placement.js";
 // Every anchor placed again as the page stands, as a draw that can move one asks.
-export const placeAgain = () => diagnostics().placeAgain();
+export const placeAgain = () => service(AnchorPlacement).placeAgain();
 export { nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
 export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
@@ -254,7 +262,7 @@ export {
 } from "./base/reading-continuity.js";
 
 export { servedElements } from "./features/version.js";
-export const showLatest = () => diagnostics().showLatest();
+export const showLatest = () => service(Versions).showLatest();
 
 export { pageRange } from "./dom/native-selection.js";
 // The mounted application's diagnostic operations: render probes and in-page helpers
@@ -262,12 +270,20 @@ export { pageRange } from "./dom/native-selection.js";
 export { leafServicesLayer } from "./host/leaf-services.js";
 export { PAGE_OUTPUT_SCOPE } from "./state/page-source.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
-export const threadActions = () => diagnostics().threadActions();
-export const navigateToDatum: DocumentDiagnostics["navigateToDatum"] = (...args) =>
-  diagnostics().navigateToDatum(...args);
-export const serverClient = () => diagnostics().serverClient();
-export const leafServicesContext = () => diagnostics().leafServicesContext();
+export const threadActions = () => service(ThreadActions);
+export const navigateToDatum = (
+  ...args: Parameters<Context.Service.Shape<typeof PageNavigation>["navigateToDatum"]>
+) => service(PageNavigation).navigateToDatum(...args);
+export const serverClient = () => service(ServerClient);
+export const leafServicesContext = () => documentCapability("diagnostics");
 import { readAtom, type AtomRead } from "./base/state-atom.js";
+import { Context } from "/vendor/effect-ui.js";
+import { History } from "./records/history.js";
+import { AnchorPlacement } from "./records/thread/anchor-placement.js";
+import { Versions } from "./features/version.js";
+import { ThreadActions } from "./records/thread/actions.js";
+import { CommandDispatch, PageNavigation } from "./records/app-services.js";
+import { ServerClient } from "./transport/server-client.js";
 import type { WidgetCommand } from "./records/pending/dispatch.js";
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";
 import { applicationState } from "./state/semantic-state.js";
@@ -289,6 +305,6 @@ export const dispatchWidget = (owner: Element, command: WidgetCommand) => {
     throw new Error(
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
-  const delivery = diagnostics().dispatchWidget(descriptor, command);
+  const delivery = service(CommandDispatch).dispatchWidget(descriptor, command);
   return delivery ? { reading: readWidget(owner), delivery } : null;
 };

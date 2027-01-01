@@ -5835,14 +5835,8 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
   const dispatchScope = openLayer(dispatchLayer, boot.context);
   const dispatchWidget = (owner, command) => {
     const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
-    if (!descriptor)
-      throw new Error(
-        `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
-      );
-    const delivery = dispatchScope
-      .get(CommandDispatch)
-      .dispatchWidget(descriptor, command);
-    return delivery ? { reading: readWidget(owner), delivery } : null;
+    const delivery = dispatchScope.get(CommandDispatch).dispatchWidget(descriptor, command);
+    return delivery && { reading: readWidget(owner), delivery };
   };
 
   const localId = `page-local-${tags}`;

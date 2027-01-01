@@ -243,8 +243,7 @@ export async function mountSample(
 ): Promise<SampleHost> {
   options.signal.throwIfAborted();
   const boundary = captureDocumentBoundary(frame.ownerDocument ?? document);
-  const sampleRuntime = boundary?.sampleRuntime;
-  if (!boundary || !sampleRuntime) throw new Error(CLOSED);
+  if (!boundary) throw new Error(CLOSED);
   const exit = await Effect.runPromise(
     Effect.forkIn(
       Effect.suspend(() => {
@@ -252,14 +251,13 @@ export async function mountSample(
           !options.window && growthIsSeen(frame) ? Promise.withResolvers<void>() : null;
         if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
         return Effect.gen(function* () {
-          const arrival = Promise.withResolvers<void>();
-          deferredArrival(arrival.promise);
-          return yield* Effect.gen(function* () {
-            const runtime = yield* sampleRuntime;
-            yield* Effect.promise(() => Promise.resolve());
-            options.signal.throwIfAborted();
-            return runtime.mountSample(frame, options, landing && landing.resolve);
-          }).pipe(Effect.ensuring(Effect.sync(() => arrival.resolve())));
+          // The page counts the sample's arrival from here; the host counts it once it starts.
+          const run = Effect.runPromiseWith(yield* Effect.context<never>());
+          const runtime = yield* Effect.promise(() =>
+            deferredArrival(run(boundary.sampleRuntime)),
+          );
+          options.signal.throwIfAborted();
+          return runtime.mountSample(frame, options, landing && landing.resolve);
         }).pipe(Effect.onError(() => Effect.sync(() => landing?.resolve())));
       }),
       boundary.scope,

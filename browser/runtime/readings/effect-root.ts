@@ -9,11 +9,11 @@
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
    with the services the component's type still asks for and the Scope the root stands
    until it closes, so a view under it that needs a service its caller's context lacks
-   fails to type-check there: the document's context (base/document-context.js), which
-   holds the document's shared `AtomRegistry`, so `UiAtom` readers and writers across
-   roots and widgets share one reactive graph per document, the services the root's
-   Layers build and any optional `DevTools.layer()` context composed into them
-   (`browser/leaf.ts`). The root draws its first view as the Effect runs, and a later
+   fails to type-check there: the Layer built by `openDocumentLayer`
+   (base/document-context.js), which holds the document's shared `AtomRegistry`, so `UiAtom`
+   readers and writers across roots and widgets share one reactive graph per document, the
+   services the root's Layers build and any optional `DevTools.layer()` context composed
+   into them (`browser/leaf.ts`). The root draws its first view as the Effect runs, and a later
    `setProps` or `send` in Effect UI's flush, a microtask later and before the browser's
    next frame. Each root provides:
 

@@ -669,7 +669,7 @@ test("readThreads exposes deeply frozen threads, message bodies, and keys that o
     ),
   );
   const collection = readThreads(readAtom);
-  assert.equal(deepFrozen(collection), true);
+  assert.equal(deepFrozen(collection.threads), true);
   assert.equal(collection.threads, readThreads(readAtom).threads);
   assert.equal(JSON.stringify(collection).includes('"html"'), false);
   assert.equal(collection.threads[0].msgs[0].text, "**Decision**");

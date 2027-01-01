@@ -664,7 +664,7 @@ describe("agents/claims contracts", () => {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        saved: { kind: "job", dir: p.join(dir, "job"), cwd: dir },
+        saved: { kind: "job", dir: p.join(dir, "job") },
       };
       const spEnv = { XDG_STATE_HOME: st, CLAUDE_CONFIG_DIR: claudeCfg };
 
@@ -712,7 +712,7 @@ describe("agents/claims contracts", () => {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        saved: { kind: "conversation", cwd: dir, pid },
+        saved: { kind: "conversation", folder: dir, pid },
       });
       yield* inEnv(
         spEnv,
@@ -735,7 +735,7 @@ describe("agents/claims contracts", () => {
       assert.strictEqual(spawnedIn, dir);
       const removed = {
         ...conversationH(),
-        saved: { kind: "conversation", cwd: p.join(dir, "removed") },
+        saved: { kind: "conversation", folder: p.join(dir, "removed") },
       } as const;
       yield* inEnv(
         spEnv,

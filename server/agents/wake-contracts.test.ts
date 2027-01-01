@@ -10,8 +10,11 @@ import {
   Equal,
   Fiber,
   FileSystem,
+  Layer,
   Path,
+  PlatformError,
 } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import type { FileLock } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
@@ -909,6 +912,72 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                 wrapHarnesses: harnessOverrides({
                   nudge: (line) => Effect.sync(() => (nudges.push(line()), true)),
                 }),
+              },
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "a closed terminal reopens in its own folder",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-folder-" });
+        const sid = "cc-folder";
+        const project = path.join(dir, "project");
+        const config = path.join(dir, "claude");
+        const saved = path.join(dir, `${sid}.jsonl`);
+        const startedIn: Array<string | undefined> = [];
+        const cannotStart = ChildProcessSpawner.make((command) =>
+          Effect.suspend(() => {
+            if (command._tag === "StandardCommand") startedIn.push(command.options.cwd);
+            return Effect.fail(
+              PlatformError.systemError({
+                _tag: "NotFound",
+                module: "ChildProcess",
+                method: "spawn",
+              }),
+            );
+          }),
+        );
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const harnesses = yield* Harnesses;
+          const page = yield* initPage(path.join(dir, "page"));
+          yield* fs.makeDirectory(project);
+          yield* fs.writeFileString(saved, "{}\n");
+          yield* writeJsonFile(path.join(config, "sessions", "1.json"), {
+            sessionId: sid,
+            pid: process.pid,
+            cwd: project,
+          });
+          // Its last command on the page ran in another folder.
+          yield* claimSession(page, { id: sid, cwd: path.join(dir, "elsewhere") });
+          yield* harnesses.reconcileTurn(
+            (yield* harnesses.fromEnv)!,
+            { hook_event_name: "UserPromptSubmit", transcript_path: saved },
+            yield* sessions.promptTurn(sid),
+          );
+          yield* sessions.endHarnessInstance(sid);
+          yield* fs.remove(path.join(config, "sessions", "1.json"));
+
+          yield* appendComment(page, "Ship on Monday?");
+          yield* (yield* Wake).wakeSession(sid);
+          assert.deepStrictEqual(startedIn, [project]);
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              envFor("claude-code", path.join(dir, "state"), sid, {
+                CLAUDE_CONFIG_DIR: config,
+              }),
+              {
+                spawner: Layer.succeed(
+                  ChildProcessSpawner.ChildProcessSpawner,
+                  cannotStart,
+                ),
               },
             ),
           ),

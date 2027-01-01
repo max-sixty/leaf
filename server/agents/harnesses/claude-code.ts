@@ -324,7 +324,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         session: claim.id,
         agent: claim.agent,
         ...(owner?.kind === "job" || owner?.kind === "conversation"
-          ? { saved: { ...owner, cwd: claim.cwd } }
+          ? { saved: { ...owner, folder: session?.folder } }
           : {}),
       };
     };
@@ -654,22 +654,18 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (!(yield* reopens(harness))) return false;
         const { saved } = harness;
         // This runs the conversation in a background session, which a terminal can join
-        // with `claude --resume`. A job goes back to its own folder, and a conversation
-        // to the one it worked in, unless that is a worktree removed since.
-        const cwd =
-          saved?.kind === "conversation" &&
-          (yield* fs.exists(saved.cwd).pipe(Effect.orElseSucceed(() => false)))
-            ? saved.cwd
-            : undefined;
-        return yield* spawnObserved(
-          "claude",
-          ["--bg", "--resume", harness.session, text],
-          {
-            cwd,
-            env: SCRUBBED_IDENTITY_OVERLAY,
-            onFailure: options.onFailure,
-          },
-        );
+        // with `claude --resume`. A job goes back to its own folder by itself. A
+        // conversation runs where this starts, so in its own folder too, which the user
+        // has trusted, unless that is a worktree removed since.
+        const folder = saved?.kind === "conversation" ? saved.folder : undefined;
+        const kept =
+          folder !== undefined &&
+          (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false)));
+        return yield* spawnObserved("claude", ["--bg", "--resume", harness.session, text], {
+          cwd: kept ? folder : undefined,
+          env: SCRUBBED_IDENTITY_OVERLAY,
+          onFailure: options.onFailure,
+        });
       });
 
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
@@ -711,8 +707,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       before: SessionLifecycle | null,
     ): Effect.Effect<SessionLifecycle | null> =>
       Effect.gen(function* () {
+        const running = yield* currentRecord(harness.session);
         const expected = yield* sessions
-          .recordTranscript(before, payload.transcript_path)
+          .recordTranscript(before, payload.transcript_path, running?.cwd)
           .pipe(Effect.orElseSucceed(() => before));
         const turn = payload.turn_id ?? "";
         if (

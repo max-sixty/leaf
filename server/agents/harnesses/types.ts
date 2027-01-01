@@ -133,7 +133,7 @@ export interface HarnessInstance {
   /** What input can start the session again from once no process runs it. */
   readonly saved?:
     | (Extract<SessionOwner, { kind: "job" | "conversation" }> & {
-        readonly cwd: string;
+        readonly folder?: string | undefined;
       })
     | undefined;
   readonly appServerPid?: number | undefined;

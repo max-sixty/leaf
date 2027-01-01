@@ -343,10 +343,11 @@ export interface SessionsService {
     sessionId: string,
     transcriptPath?: string,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
-  /** Keep where the harness says it saves the session's conversation. */
+  /** Keep where the harness says it saves the session's conversation and runs it. */
   readonly recordTranscript: (
     expected: SessionLifecycle | null,
     transcriptPath: string | null | undefined,
+    folder?: string | null,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   /** The file whose changes are the session's prompts, stops and end. */
   readonly lifecycleFile: (sessionId: string) => string;
@@ -596,6 +597,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ...(record?.transcriptPath !== undefined
                   ? { transcriptPath: record.transcriptPath }
                   : {}),
+                ...(record?.folder !== undefined ? { folder: record.folder } : {}),
                 turn: { kind: "open", id: randomHex(8), openedAt: opened },
               },
               reopened ? record.revision + 1 : 1,
@@ -1076,19 +1078,20 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const recordTranscript = Effect.fn("Sessions.recordTranscript")(function* (
         expected: SessionLifecycle | null,
         transcriptPath: string | null | undefined,
+        folder?: string | null,
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
-        if (
-          !isSessionLive(expected) ||
-          !transcriptPath ||
-          expected.transcriptPath === transcriptPath
-        ) {
-          return expected;
-        }
+        if (!isSessionLive(expected)) return expected;
+        const saved = {
+          ...expected,
+          ...(transcriptPath ? { transcriptPath } : {}),
+          ...(folder ? { folder } : {}),
+        };
+        if (Equal.equals(saved, expected)) return expected;
         return yield* withSessionLock(expected.id, () =>
           Effect.gen(function* () {
             const current = yield* readLifecycle(expected.id);
             return current !== null && sameSessionStamp(current, expected)
-              ? yield* writeLifecycleLocked({ ...current, transcriptPath })
+              ? yield* writeLifecycleLocked(saved)
               : expected;
           }),
         );

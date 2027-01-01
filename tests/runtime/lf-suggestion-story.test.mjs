@@ -31,7 +31,9 @@ globalThis.matchMedia = window.matchMedia = (query) => {
   };
 };
 
-await import("./boot.mjs");
+const { useBoot } = await import("./boot.mjs");
+const boot = useBoot();
+const { mountTree } = boot;
 const { RecordAction, UndoAction } = await import("/runtime/leaf.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
@@ -64,7 +66,7 @@ const { acts } = await import("./acts.mjs");
 const { effectTest, playTest, storyTest } = await import("./effect-test.mjs");
 const { createPageServer, documentServicesLayer } =
   await import("./in-process-page.mjs");
-const { drawSettled, mountTree } = await import("./mount-tree.mjs");
+const { drawSettled } = await import("./mount-tree.mjs");
 const { defineTestWidget } = await import("./test-widgets.mjs");
 const { settled } = await import("./timing.mjs");
 const { servedRegistry } = await import("../served.mjs");
@@ -569,7 +571,7 @@ effectTest(
         makeUndo.pipe(
           Effect.provide(
             Layer.merge(
-              acts({ send: sending.send, post: sending.post }),
+              acts({ send: sending.send, post: sending.post }, boot.context),
               Layer.succeedContext(deliveryCtx),
             ),
           ),
@@ -579,7 +581,7 @@ effectTest(
       const dispatchLayer = commandDispatchLayer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
-            acts({}),
+            acts({}, boot.context),
             Layer.succeedContext(deliveryCtx),
             Layer.succeed(Undo, undoService),
           ),

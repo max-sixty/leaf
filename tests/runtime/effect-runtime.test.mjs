@@ -2,6 +2,7 @@
    `AtomRegistry` wired into `mountChrome` (`UiAtom.share`). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as Clock from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Atom,
@@ -33,25 +34,19 @@ import {
 } from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { readPageControls, registerPageControl } from "/runtime/base/page-controls.js";
-import { clearedAtom } from "/runtime/panel/icon-gestures.js";
+import { makeClearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
 import { answering } from "./acts.mjs";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { mountChrome } from "./chrome-root.mjs";
-import { mountTree } from "./mount-tree.mjs";
-import { effectTest, provideDocumentTestLayer, storyTest } from "./effect-test.mjs";
+import { openLayer } from "./open-layer.mjs";
+import { effectTest, storyTest } from "./effect-test.mjs";
 import { handsBusy, userInputsLayer } from "/runtime/dom/user-inputs.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
-import {
-  documentContextFor,
-  getService,
-  provideDocumentLayer,
-} from "/runtime/base/document-context.js";
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { Versions } from "/runtime/features/version.js";
@@ -61,8 +56,11 @@ import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState, servedThread } from "../served.mjs";
 import { settled } from "./timing.mjs";
 import { PanelStore } from "/runtime/panel/panel-state.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
+
+const boot = useBoot();
+const { mountChrome, mountTree } = boot;
 
 test("an Effect UI instance that fails is offered to the document's faults, which a blank child would otherwise hide", async (t) => {
   const doc = document.implementation.createHTMLDocument("failing");
@@ -97,7 +95,7 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   const box = doc.createElement("div");
   Effect.runSync(
     mountRoot(Outer, {}, box, { key: "outer" }).pipe(
-      Effect.provideContext(documentContextFor(doc)),
+      Effect.provideContext(documentRuntimeFor(doc).context),
       Scope.provide(scope),
     ),
   );
@@ -285,11 +283,15 @@ const withLayoutRest = (t, layout) => {
 
 // A floating panel over a page with no thread, list or search of its own.
 const floatingPanel = () =>
-  answering(createPanel, {
-    commentOn: () => {},
-    showsOnPage: () => false,
-    commands: {},
-  });
+  answering(
+    createPanel,
+    {
+      commentOn: () => {},
+      showsOnPage: () => false,
+      commands: {},
+    },
+    boot.context,
+  );
 
 // The panel as the document's root draws it: the panel's Feature (panel.js,
 // `features`), in its slot.
@@ -376,8 +378,8 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
   });
   t.after(stop);
 
-  await getService(ServerClock).tickClock(() => {});
-  await getService(ServerClock).tickClock(() => {});
+  await boot.get(ServerClock).tickClock(() => {});
+  await boot.get(ServerClock).tickClock(() => {});
   assert.equal(notifications, 0);
 });
 
@@ -510,8 +512,9 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
       };
     }),
   );
-  t.after(provideDocumentLayer(doc, probeLayer));
-  getService(ProbeService, doc).run();
+  const probe = openLayer(probeLayer, documentRuntimeFor(doc).context);
+  t.after(() => probe.close());
+  probe.get(ProbeService).run();
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(serviceMode, "async");
@@ -545,7 +548,7 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   const box = doc.createElement("div");
   await Effect.runPromise(
     mountRoot(UiProbe, {}, box, { key: "ui-probe" }).pipe(
-      Effect.provideContext(documentContextFor(doc)),
+      Effect.provideContext(documentRuntimeFor(doc).context),
       Scope.provide(scope),
     ),
   );
@@ -636,8 +639,11 @@ effectTest(
   "the check for an emptied Questions stands its own time through other moments",
   (t) =>
     Effect.gen(function* () {
-      yield* provideDocumentTestLayer();
-      const say = getService(Notifications);
+      const clock = yield* Clock.Clock;
+      const clearedAtom = makeClearedAtom((ms) =>
+        Effect.sleep(ms).pipe(Effect.provideService(Clock.Clock, clock)),
+      );
+      const say = boot.get(Notifications);
       const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
       t.after(stop);
       const cleared = () => readAtom(clearedAtom);
@@ -794,12 +800,12 @@ test("each press of Threads' notice, as threads keep arriving, settles the list 
   document.body.append(container);
   const view = mountChrome(panelRoot(floatingPanel()), container, Atom.make({}));
   t.after(() => {
-    getService(PanelStore).closeRoutes();
+    boot.get(PanelStore).closeRoutes();
     view.close();
     container.remove();
     applicationState.adopt(servedState());
   });
-  getService(PanelStore).pushRoute({ view: "threads" });
+  boot.get(PanelStore).pushRoute({ view: "threads" });
   await view.committed();
   const notice = () => container.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => container.querySelector(`[data-lf-walk-key="${key}"]`);
@@ -822,4 +828,107 @@ test("each press of Threads' notice, as threads keep arriving, settles the list 
   await settled();
   assert.equal(notice(), null);
   assert.equal(document.activeElement, row("three"));
+});
+
+test("openDocumentLayer enforces a write-once boundary per document and allows reopening after close", async () => {
+  const { captureDocumentBoundary, openDocumentLayer } =
+    await import("/runtime/base/document-context.js");
+  const doc = document.implementation.createHTMLDocument("write-once");
+  const scopeA = Scope.makeUnsafe();
+  const scopeB = Scope.makeUnsafe();
+  const scopeC = Scope.makeUnsafe();
+  const bind = (_ctx, scope) => Effect.succeed({ scope });
+  try {
+    Effect.runSync(
+      openDocumentLayer(doc, Layer.empty, bind).pipe(Scope.provide(scopeA)),
+    );
+    const boundaryA = captureDocumentBoundary(doc);
+    assert.ok(boundaryA);
+    assert.throws(
+      () =>
+        Effect.runSync(
+          openDocumentLayer(doc, Layer.empty, bind).pipe(Scope.provide(scopeB)),
+        ),
+      /already open/,
+    );
+    assert.equal(captureDocumentBoundary(doc), boundaryA);
+
+    await Effect.runPromise(Scope.close(scopeA, Exit.void));
+    assert.equal(captureDocumentBoundary(doc), null);
+
+    Effect.runSync(
+      openDocumentLayer(doc, Layer.empty, bind).pipe(Scope.provide(scopeC)),
+    );
+    const boundaryC = captureDocumentBoundary(doc);
+    assert.ok(boundaryC);
+    assert.notEqual(boundaryC, boundaryA);
+  } finally {
+    await Effect.runPromise(Scope.close(scopeC, Exit.void));
+    await Effect.runPromise(Scope.close(scopeB, Exit.void));
+    await Effect.runPromise(Scope.close(scopeA, Exit.void));
+  }
+});
+
+test("readThreads lazy getters keep narrow dependencies so thread-only readers skip commentable updates", async () => {
+  const { readThreads } = await import("/runtime/annotations/thread-widgets.js");
+  const reg = documentRuntime.registry;
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                servedThread([
+                  {
+                    id: "narrow-t",
+                    seq: 1,
+                    ts: "2026-12-02T12:00:00+00:00",
+                    author: "user",
+                    revision: 1,
+                    kind: "comment",
+                    text: "Narrow dependency check",
+                  },
+                ]),
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+  let threadOnlyRuns = 0;
+  let commentableRuns = 0;
+  const threadOnly = Atom.make((get) => {
+    threadOnlyRuns += 1;
+    return readThreads(get).threads.length;
+  });
+  const commentableOnly = Atom.make((get) => {
+    commentableRuns += 1;
+    return readThreads(get).commentable;
+  });
+  const initialHostAvailable = applicationState.peek().effective.hostAvailable;
+  const stopThreads = reg.mount(threadOnly);
+  const stopCommentable = reg.mount(commentableOnly);
+  try {
+    assert.equal(reg.get(threadOnly), 1);
+    assert.equal(reg.get(commentableOnly), initialHostAvailable);
+    const beforeThreadRuns = threadOnlyRuns;
+    const beforeCommentableRuns = commentableRuns;
+
+    applicationState.setHostAvailable(!initialHostAvailable);
+    assert.equal(reg.get(commentableOnly), !initialHostAvailable);
+    assert.equal(commentableRuns, beforeCommentableRuns + 1);
+    assert.equal(threadOnlyRuns, beforeThreadRuns);
+
+    applicationState.setHostAvailable(initialHostAvailable);
+    assert.equal(reg.get(commentableOnly), initialHostAvailable);
+    assert.equal(threadOnlyRuns, beforeThreadRuns);
+  } finally {
+    stopThreads();
+    stopCommentable();
+    applicationState.setHostAvailable(initialHostAvailable);
+    applicationState.adopt(servedState());
+  }
 });

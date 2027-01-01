@@ -18,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { readFileSync } from "node:fs";
 
 import {
@@ -36,6 +36,8 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { pageSourceAtom } from "/runtime/state/page-source.js";
 import { registerWidgetMeta, sourceNodeById } from "/runtime/state/widget-output.js";
 import { says } from "../../browser/widgets/lf-suggestion.js";
+
+useBoot();
 
 registerWidgetMeta("lf-suggestion", { says });
 

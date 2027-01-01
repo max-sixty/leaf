@@ -18,6 +18,7 @@ export interface FleetRow {
   readonly session_name: string | null;
   readonly session_cwd: string;
   readonly agent: string;
+  readonly opened: boolean;
   readonly activity: Record<string, unknown>;
   readonly questions: Array<{
     readonly id: string;
@@ -46,6 +47,7 @@ export const fleetRow = (
     readonly session?: string;
     readonly name?: string;
     readonly activity?: Readonly<Record<string, unknown>>;
+    readonly opened?: boolean;
   },
 ): FleetRow => {
   const anHourAgo = DateTime.formatIso(
@@ -60,6 +62,7 @@ export const fleetRow = (
     session_name: options?.name ?? null,
     session_cwd: `/Users/max/workspace/aviary.${options?.session ?? key}`,
     agent,
+    opened: options?.opened ?? true,
     activity: {
       presence: "here",
       state: "idle",
@@ -168,17 +171,11 @@ export async function fleetRowMarks(
   await serveFleetListing(page, ctx, pages);
 }
 
-const STARTED = [
-  "Started a Claude Code session in `~/workspace/leaf` with your prompt.",
-  "Started · Claude Code in leaf",
-  false,
-] as const;
-
+// The words of the thread that answers a launch that failed, and of its row.
 const FAILED = [
   "Claude Code won't start in `~/work` until you trust the folder. Open it there " +
     "once, and tell me when it's done.",
   "Couldn't start: folder untrusted",
-  true,
 ] as const;
 
 export async function fleetRequests(
@@ -193,11 +190,11 @@ export async function fleetRequests(
       number,
       string,
       Readonly<Record<string, string>>,
-      readonly [string, string, boolean] | null,
+      readonly [string, string] | string | null,
     ]
   > = [
     [9, "launch", { prompt: "Find why the bench test flakes on CI" }, FAILED],
-    [6, "launch", { prompt: "Reword the docs" }, STARTED],
+    [6, "launch", { prompt: "Reword the docs" }, "docs"],
     [1, "end", { page_key: "survey", title: "Feeder survey notes" }, null],
     [0, "launch", { prompt: "Port the importer to the new API" }, null],
   ];
@@ -213,7 +210,11 @@ export async function fleetRequests(
       attempt: request,
     });
     if (answer === null) continue;
-    const [words, line, failed] = answer;
+    if (typeof answer === "string") {
+      answers[request] = { failed: false, session: answer };
+      continue;
+    }
+    const [words, line] = answer;
     const opened = await ctx.leaf(
       [
         "thread",
@@ -223,12 +224,12 @@ export async function fleetRequests(
         detail["prompt"]!,
         "--text",
         words,
-        ...(failed ? ["--question"] : []),
+        "--question",
       ],
       { session: "stills-agent" },
     );
     const thread = decodeJsonSync(EventRecord, opened, "thread create").id;
-    answers[request] = { thread, line, failed };
+    answers[request] = { thread, line, failed: true };
   }
   await asAgent(ctx, "data", "set", [
     "fleet-answers",
@@ -245,7 +246,12 @@ export async function fleetRequests(
     1,
   );
   const survey = fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2);
-  await serveFleetListing(page, ctx, [importer, survey]);
+  const docs = fleetRow(origin, "docs", "Reword the docs", "Claude", 0, 0, {
+    session: "docs",
+    opened: false,
+    activity: { state: "running", detail: "Claude Code is starting on this" },
+  });
+  await serveFleetListing(page, ctx, [importer, survey, docs]);
 }
 
 /** Open the `···` menu of the row titled `title`. */

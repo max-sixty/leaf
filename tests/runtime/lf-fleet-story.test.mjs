@@ -13,6 +13,9 @@ import {
   Layer,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { clearDraft, replyContext, saveDraft } from "/runtime/records/drafts.js";
+import { servedState, servedThread } from "../served.mjs";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   Announce,
@@ -23,7 +26,6 @@ import {
   PrimaryThreadView,
   ThreadAction,
 } from "/runtime/leaf.js";
-import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,
@@ -38,12 +40,7 @@ import {
   ChatThreads,
   Messages,
 } from "../../packages/fleet/widgets/messages.js";
-import {
-  playTest,
-  provideDocumentTestLayer,
-  sceneTest,
-  storyTest,
-} from "./effect-test.mjs";
+import { playTest, sceneTest, storyTest } from "./effect-test.mjs";
 
 const NOW = "2026-12-30T19:00:00.000Z";
 const FOUR_MIN_AGO = "2026-12-30T18:56:00.000Z";
@@ -63,6 +60,7 @@ const rawPage = (
     detail = "",
     ts = FOUR_MIN_AGO,
     presence = "here",
+    opened = true,
   } = {},
 ) => ({
   page_key: key,
@@ -72,6 +70,7 @@ const rawPage = (
   session_name: name,
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
   agent: "Claude",
+  opened,
   activity: {
     presence,
     state,
@@ -461,7 +460,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     }),
   };
 
-  // 1. Unanswered launches stand newest first with "Requested", no empty notice, and no button.
+  // 1. Unanswered launches stand newest first with "Starting", no empty notice, and no button.
   sceneTest(Fleet, fleetProps({ state: launches }), (s) => {
     setupFleetScene(s, { pages: [] });
     s.expect(Locator.className("lf-fleet-list-empty")).toHaveCount(0);
@@ -469,8 +468,8 @@ test("launch requests stand until answered/resolved, and stand for their session
       .all(Locator.className("lf-fleet-request"))
       .map((node) => Locator.textOf(node));
     assert.equal(reqRows.length, 2);
-    assert.match(reqRows[0], /^Reword the docs.*Requested/);
-    assert.match(reqRows[1], new RegExp(`^${PROMPT}.*Requested`));
+    assert.match(reqRows[0], /^Reword the docs.*Starting/);
+    assert.match(reqRows[1], new RegExp(`^${PROMPT}.*Starting`));
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
 
     // 2. Agent answers r-1 as failed with a user-turn question thread -> moves to Needs attention
@@ -510,9 +509,10 @@ test("launch requests stand until answered/resolved, and stand for their session
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
   });
 
-  // 3. Answered launch naming a running session stands as that session's row (hiding
-  //    "Sessions without a page"), shows "Ask for a page" on it, opens its thread,
-  //    and yields once the session's live page arrives.
+  // 3. A launch that started a session goes on in its row under New, with nothing to
+  //    press, and yields to the session's page, which stands there until the user has
+  //    opened it. Until the page does, the folded Sessions without a page lists the
+  //    session too, for the user to ask one that never takes its page.
   const startedState = {
     launch: unitMap({
       "r-flake": { request: "r-flake", asked: NOW, prompt: PROMPT },
@@ -523,8 +523,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     answers: {
       answers: {
         "r-flake": {
-          thread: "t-ok",
-          line: "Started · Claude Code",
+          line: "Claude Code is starting on this",
           failed: false,
           session: "flake",
         },
@@ -533,27 +532,41 @@ test("launch requests stand until answered/resolved, and stand for their session
     sessions: { agent: null, sessions: [running("flake", PROMPT)] },
   });
   sceneTest(Fleet, startedProps, (s) => {
-    setupFleetScene(s, {
-      pages: [],
-      threads: { "t-ok": { resolved: true, userTurn: false, unread: false } },
-    });
-    s.expect(Locator.text("Sessions without a page", { exact: false })).toHaveCount(0);
-    const launchBtn = rowBtn(PROMPT);
-    s.expect(launchBtn).toHaveText(/Started · Claude Code/);
-    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toExist();
-    s.click(launchBtn)
-      .expectExact(OpenThread.make({ thread: "t-ok" }))
-      .resolve(OpenThread, Component.noop);
-
-    // Once the session opens a live page, the launch row disappears and the page stands.
-    s.shared(
-      FleetLivePages,
-      fleetPages(
-        rawPage("f".repeat(32), "Bench flake", { session: "flake", name: PROMPT }),
-      ),
-    );
+    setupFleetScene(s, { pages: [] });
+    const unpaged = HtmlLocator.role("button", { name: /^Sessions without a page/ });
+    s.expect(unpaged).toHaveCount(1);
+    const starting = Locator.className("lf-fleet-request");
+    s.expect(starting).toHaveText(new RegExp(`^${PROMPT}.*Claude Code is starting`));
     s.expect(rowBtn(PROMPT)).toHaveCount(0);
-    s.expect(rowBtn("Bench flake")).toExist();
+    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toHaveCount(0);
+
+    const listed = (opened) =>
+      s.shared(
+        FleetLivePages,
+        fleetPages(
+          rawPage("f".repeat(32), "Bench flake", {
+            session: "flake",
+            state: "running",
+            detail: "Claude Code is starting on this",
+            opened,
+          }),
+        ),
+      );
+    const band = (label) =>
+      Locator.make(`${label} band`, (root) =>
+        Locator.elements(root).filter(
+          (node) =>
+            (node.attrs.class ?? "").includes("lf-fleet-band ") &&
+            Locator.textOf(node).startsWith(label),
+        ),
+      );
+    listed(false);
+    s.expect(starting).toHaveCount(0);
+    s.expect(unpaged).toHaveCount(0);
+    s.expect(band("New")).toHaveText(/Bench flake.*Claude Code is starting on this/);
+    listed(true);
+    s.expect(band("New")).toHaveCount(0);
+    s.expect(band("Running")).toHaveText(/Bench flake/);
   });
 });
 
@@ -1611,134 +1624,165 @@ test("the bar says what waits elsewhere, and its Resolve goes back to the list w
 test("the chat reads whose turn a thread is, the agent's line in it and what is left to read", async () => {
   const makeThread = (
     id,
-    {
-      turns,
-      title = id,
-      leading = null,
-      resolved = null,
-      unread = [],
-      tasks = [],
-      root = {},
-    },
+    { turns, title = id, leading = null, resolved = null, unread = {} },
   ) => {
-    const drawn = turns.map(([author, text, ts], n) => ({
-      id: `${id}-${n}`,
-      key: `${id}-${n}`,
+    const msgs = turns.map(([author, text, ts], n) => ({
+      id: n ? `${id}-${n}` : id,
       kind: n ? "reply" : "comment",
       author,
       text,
       ts,
-      body: { text },
+      seq: n + 1,
+      revision: 1,
     }));
-    return {
-      key: id,
-      id,
+    return servedThread(msgs, {
       title,
-      anchor: null,
-      resolved,
+      ...(leading ? { leading } : {}),
+      ...(resolved ? { resolved } : {}),
       unread,
-      leading,
-      tasks,
-      workflows: [],
-      msgs: drawn,
-      root: { ...drawn[0], ...root },
-      turns: drawn,
-    };
+    });
   };
   const asked = ["user", "did it merge?", "2026-12-30T18:50:00Z"];
   const answered = ["agent", "Yes, at noon.", "2026-12-30T18:56:00Z"];
-  const byAgent = { author: "agent", ts: "2026-12-30T18:57:00Z" };
-  const reading = {
-    phase: "ready",
-    open: null,
-    drafted: new Map([["works", "half a thought"]]),
-    threads: [
-      makeThread("works", {
-        turns: [asked, answered],
-        tasks: [{ state: "running", start: { text: "Checking pole 9 of 14" } }],
-      }),
-      makeThread("asks", {
-        turns: [asked, answered],
-        leading: {
-          next_actor: "user",
-          state: "waiting",
-          source: { kind: "message", id: "asks-1" },
-          prompt: { text: "Wood or steel?" },
-        },
-      }),
-      // The one message of a thread with no title of its own names it.
-      makeThread("sent", {
-        turns: [asked],
-        title: null,
-        leading: { next_actor: "agent", state: "waiting" },
-      }),
-      // The user has yet to read the answer the agent resolved it with.
-      makeThread("answered", {
-        turns: [asked, answered],
-        unread: ["answered-1"],
-        resolved: byAgent,
-      }),
-      // The agent opened and resolved it alone, or the user resolved it.
-      makeThread("alone", {
-        turns: [answered],
-        unread: ["alone-0"],
-        resolved: byAgent,
-      }),
-      makeThread("closed", {
-        turns: [asked, answered],
-        unread: ["closed-1"],
-        resolved: { ...byAgent, author: "user" },
-      }),
-      makeThread("withdrawn", { turns: [asked], root: { withdrawing: true } }),
-    ],
+  const byAgent = {
+    id: "res-agent",
+    kind: "resolve",
+    author: "agent",
+    ts: "2026-12-30T18:57:00Z",
+    seq: 10,
   };
-  await playTest(
-    Messages,
-    messagesProps(),
-    () =>
-      Effect.gen(function* () {
-        yield* TestHost.settle;
-        const { threads } = documentRuntime.registry.get(ChatThreads.atom);
-        const read = Object.fromEntries(
-          threads.map(({ key, waits, unread, drafted, settled, agent, line, at }) => [
-            key,
-            { waits, unread, drafted, settled, agent, line, at },
-          ]),
-        );
-        const quiet = {
-          waits: false,
-          unread: false,
-          drafted: false,
-          settled: false,
-          agent: null,
-          line: answered[1],
-          at: answered[2],
-        };
-        assert.deepEqual(read, {
-          works: {
-            ...quiet,
-            drafted: true,
-            agent: "running",
-            line: "Checking pole 9 of 14",
+  const worksDraft = replyContext("works");
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                makeThread("works", { turns: [asked, answered] }),
+                makeThread("asks", {
+                  turns: [asked, ["agent", "Wood or steel?", answered[2]]],
+                  leading: "q-asks",
+                }),
+                // The one message of a thread with no title of its own names it.
+                makeThread("sent", {
+                  turns: [asked],
+                  title: null,
+                  leading: "task-sent",
+                }),
+                // The user has yet to read the answer the agent resolved it with.
+                makeThread("answered", {
+                  turns: [asked, answered],
+                  unread: { "answered-1": "answered-1" },
+                  resolved: byAgent,
+                }),
+                // The agent opened and resolved it alone, or the user resolved it.
+                makeThread("alone", {
+                  turns: [answered],
+                  unread: { alone: "alone" },
+                  resolved: byAgent,
+                }),
+                makeThread("closed", {
+                  turns: [asked, answered],
+                  unread: { "closed-1": "closed-1" },
+                  resolved: { ...byAgent, id: "res-user", author: "user" },
+                }),
+                makeThread("withdrawn", { turns: [asked] }),
+              ],
+            },
+            questions: [
+              {
+                id: "q-asks",
+                thread: "asks",
+                next_actor: "user",
+                state: "waiting",
+                source: { kind: "message", id: "asks-1" },
+                prompt: { text: "Wood or steel?" },
+              },
+            ],
+            tasks: [
+              {
+                id: "task-works",
+                source: { kind: "task", id: "task-works", subject: { kind: "page" } },
+                thread: "works",
+                state: "running",
+                start: { text: "Checking pole 9 of 14" },
+              },
+              {
+                id: "task-sent",
+                source: {
+                  kind: "update",
+                  id: "sent",
+                  subject: { kind: "thread", id: "sent" },
+                },
+                thread: "sent",
+                next_actor: "agent",
+                state: "waiting",
+              },
+            ],
           },
-          asks: { ...quiet, waits: true, line: "Wood or steel?" },
-          sent: { ...quiet, agent: "asked", line: null, at: asked[2] },
-          answered: { ...quiet, unread: true },
-          alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
-          closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
-        });
-      }),
-    {
-      layer: Layer.mergeAll(
-        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-        Layer.effectDiscard(
-          provideDocumentTestLayer(
-            Layer.succeed(ThreadActions, { readThreads: () => reading }),
-          ),
-        ),
-      ),
-    },
+        },
+      },
+    }),
   );
+  saveDraft(worksDraft, "half a thought");
+  applicationState.enqueue(
+    {
+      kind: "undo",
+      undoes: "withdrawn",
+      author: "user",
+      revision: 1,
+      attempt: "undo-withdrawn",
+    },
+    "now",
+  );
+  try {
+    await playTest(
+      Messages,
+      messagesProps(),
+      () =>
+        Effect.gen(function* () {
+          yield* TestHost.settle;
+          const { threads } = documentRuntime.registry.get(ChatThreads.atom);
+          const read = Object.fromEntries(
+            threads.map(({ key, waits, unread, drafted, settled, agent, line, at }) => [
+              key,
+              { waits, unread, drafted, settled, agent, line, at },
+            ]),
+          );
+          const quiet = {
+            waits: false,
+            unread: false,
+            drafted: false,
+            settled: false,
+            agent: null,
+            line: answered[1],
+            at: answered[2],
+          };
+          assert.deepEqual(read, {
+            works: {
+              ...quiet,
+              drafted: true,
+              agent: "running",
+              line: "Checking pole 9 of 14",
+            },
+            asks: { ...quiet, waits: true, line: "Wood or steel?" },
+            sent: { ...quiet, agent: "asked", line: null, at: asked[2] },
+            answered: { ...quiet, unread: true },
+            alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+            closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+          });
+        }),
+      {
+        layer: Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+      },
+    );
+  } finally {
+    applicationState.refuse("undo-withdrawn");
+    clearDraft(worksDraft);
+    applicationState.adopt(servedState());
+  }
 });
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------

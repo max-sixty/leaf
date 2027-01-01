@@ -553,6 +553,10 @@ const CAPTURE_FINDING_TEMPLATES = {
   "dependency-unreadable": capture(
     (v: { readonly error: string }) => `cannot capture dependency: ${v.error}`,
   ),
+  "module-missing": capture(
+    () =>
+      "the package has no such file. To import another package's module, name it from the root, as in `/widgets/<tag>.js`",
+  ),
   "module-type": capture((v: { readonly specifier?: string }) =>
     v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)
       ? "a module dependency must be JavaScript or JSON. A `.ts` file works only under widgets/, imported by its `.js` path"

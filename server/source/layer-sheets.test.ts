@@ -185,6 +185,28 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
           assert.include(refused.reason, "widgets/lf-options-setled.js");
           assert.notInclude(refused.reason, helperRel);
         }
+
+        // 5. A module's import of a file the layer lacks is refused, and a file it has,
+        //    its own or a package's under it, or might have, isn't.
+        const importing = (name: string, specifier: string) =>
+          writeFiles(pathService.join(tmp, name), {
+            "registry.json": "{}",
+            [helperRel]: `import ${JSON.stringify(specifier)};\n`,
+            "widgets/own.js": "export {};\n",
+          }).pipe(
+            Effect.andThen(readPackageBytes(pathService.join(tmp, name))),
+            Effect.flatMap(checkPackageLayer),
+            Effect.result,
+          );
+        for (const [name, specifier, stands] of [
+          ["beside", "./own.js", true],
+          ["under", "./option-face.js", true],
+          ["another", "/widgets/lf-another.js", true],
+          ["absent", "./missing.js", false],
+        ] as const) {
+          const outcome = yield* importing(name, specifier);
+          assert.strictEqual(outcome._tag, stands ? "Success" : "Failure", name);
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

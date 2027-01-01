@@ -1,7 +1,7 @@
 /* Markdown reading of a field's draft, and its block/list/container structure.
  *
  * A draft is read by the same renderer that will draw the sent message or edited body
- * (`lib/markdown.js`). A last line holding nothing past its quotes' `>`, its items'
+ * (`shared/markdown.js`). A last line holding nothing past its quotes' `>`, its items'
  * markers and a task's box (`BARE`) is read holding a word so it stands in whichever
  * block the next typed words will join; nothing is placed in the word itself. Both the
  * live preview and the editing commands share this reading through CodeMirror's
@@ -9,10 +9,10 @@
  */
 import { StateField } from "/vendor/codemirror.esm.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
-import { placedMarkdownTokens, isBlockPlacement } from "../../lib/markdown.js";
+import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
 import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";
-import type { BlockPlacement, PlacedToken } from "../../lib/markdown.js";
+import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
 
 export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
 export type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
@@ -132,7 +132,7 @@ export function itemEnd(placed: PlacedTokens, item: Placement, doc: Text) {
 
 // A code block's lines as its reading holds them, and the number of the source line
 // holding the first: the line after a fence's own, or the fence's own where words stand
-// on it (lib/markdown.js, `fence_words`).
+// on it (shared/markdown.js, `fence_words`).
 export function codeRows(state: EditorState, c: PlacedToken) {
   const markers = c.markers ?? [];
   const opening = state.doc.lineAt(c.from);

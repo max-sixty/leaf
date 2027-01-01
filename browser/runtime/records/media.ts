@@ -101,7 +101,7 @@ import {
   joinInline,
   normalizeInline,
   type Inline,
-} from "../lib/inline.js";
+} from "../shared/inline.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {

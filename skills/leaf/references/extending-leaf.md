@@ -14,7 +14,8 @@ check tells you. The rest is in the code under `leaf --root`:
   and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
   exports `says`, `itemLabel`, `standIn`, `select`).
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
-  `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
+  `browser/runtime/lib/`, or of the `browser/runtime/shared/` module it re-exports, such
+  as `controls.ts` and `digest.ts`.
 - **Styling names**: `$public-styling` in `browser/runtime/kernel-registry.json`
   (tokens, classes, and `data-lf-*` attributes, alongside `$marks` and
   `browser/registry.json` idioms), with token values in `browser/styles/tokens.css` and

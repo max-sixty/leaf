@@ -7,11 +7,11 @@ import { leafSurface } from "../../readings/passages.js";
 import { under, upFrom } from "../../lib/composed-tree.js";
 import { shadowHost } from "../../shared/shadow-host.js";
 import { builtIn } from "../../shared/shadow-tree.js";
-import { DRAWING } from "../../lib/shown-box.js";
+import { DRAWING } from "../../shared/shown-box.js";
 import { MAX_DRAWING_FRAME_DEPTH } from "./drawing-record.js";
 import type { Drawing, DrawingInk } from "./drawing-record.js";
 
-// Ink drawn over a drawing (lib/shown-box.js, `DRAWING`) is recorded in that drawing's
+// Ink drawn over a drawing (shared/shown-box.js, `DRAWING`) is recorded in that drawing's
 // own frame (dom/element-frame.js): its intrinsic pixels or SVG units where it has them,
 // else its box, so the ink follows the drawing as it moves or scales. A semantic figure,
 // paragraph or widget can hold several drawings; its comment identity does not choose

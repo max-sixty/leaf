@@ -20,7 +20,7 @@ import { layoutWindow } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { pageRange, userCaret } from "../dom/native-selection.js";
 import { SCROLL_SLACK, pageScroller } from "../dom/scrolling.js";
-import { scrollLimit } from "../lib/scroll-range.js";
+import { scrollLimit } from "../shared/scroll-range.js";
 import { under } from "../lib/composed-tree.js";
 import { closestAcross, renderedOrder } from "../shared/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";

@@ -1,5 +1,5 @@
 /* Leaf's shared Markdown dialect rules: one canonical parser configuration for both
-   the browser runtime (`browser/runtime/lib/markdown.ts`) and the Bun server
+   the browser runtime (`browser/runtime/shared/markdown.ts`) and the Bun server
    (`server/source/passages.ts`), free of DOM globals and `/vendor/` imports.
 
    What a person writes on a page, a message, or a draft's body keeps the line breaks

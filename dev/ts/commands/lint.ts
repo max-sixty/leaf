@@ -75,7 +75,7 @@ const ALLOW_PAGE_KEYS = new Set([
 ]);
 const ALLOW_RENDERING_GLOBALS = new Set([
   // Owns the frame-pass scheduler and size observer wrappers.
-  "browser/runtime/lib/frame-pass.ts",
+  "browser/runtime/shared/frame-pass.ts",
   // Counts pending rendering callbacks for Leaf's settled reading.
   "browser/runtime/base/rendering.ts",
   // Prepaint runs before the module graph, so it cannot call the scheduler.

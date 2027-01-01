@@ -38,7 +38,7 @@ import {
   Reactivity,
   Scheduler,
 } from "/vendor/effect-ui.js";
-import { reportedFailure } from "../lib/failure.js";
+import { reportedFailure } from "../shared/failure.js";
 
 /** A fault Leaf's own code met: the `reason` it failed with, under the `label` that
  *  says what failed. */

@@ -57,9 +57,9 @@ async function renderFrame() {
 // Run before the `?copy=` GC test dynamically imports extra copies of `arrivals.js`,
 // each of which registers its own document-level `reportUnheardIn` listener.
 test("an lf-hold that does not bubble or cross its shadow stage reports its element's failure", async () => {
-  const { HOLD } = await import("/runtime/lib/widget-events.js");
+  const { HOLD } = await import("/runtime/shared/widget-events.js");
   const { mountShadowRoot } = await import("/runtime/shadow-root.js");
-  const { failureContext, failureOf } = await import("/runtime/lib/failure.js");
+  const { failureContext, failureOf } = await import("/runtime/shared/failure.js");
 
   const host = document.createElement("lf-verdict");
   host.id = "verdict";

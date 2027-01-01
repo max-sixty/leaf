@@ -2,10 +2,29 @@
    `lib/keys.js`. */
 
 import { type Html, ListNavigation } from "/vendor/effect-ui.js";
+import { capitalized } from "./text-format.js";
 
 // Whether a key is pressed with no modifier, for itself rather than an input method.
 export const plainKey = ({ shift, ctrl, alt, meta, composing }: Html.KeyPayload) =>
   !shift && !ctrl && !alt && !meta && !composing;
+
+const WALK_STEPS = [
+  ["ArrowUp", "previous"],
+  ["ArrowDown", "next"],
+  ["Home", "first"],
+  ["End", "last"],
+] as const;
+
+// The four vertical-walk entries (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a list:
+// each step's dotted id (`${id}.next`), key, title (`Next ${noun}`), and whether a held
+// key repeats. Callers map these to their own row shape (`RenderedKeys` or `KeyRow`).
+export const walkStepRows = (id: string, noun: string) =>
+  WALK_STEPS.map(([key, step]) => ({
+    id: `${id}.${step}`,
+    keys: [key],
+    title: `${capitalized(step)} ${noun.toLowerCase()}`,
+    repeat: key.startsWith("Arrow"),
+  }));
 
 // The arrows that step back (`previous`) and ahead (`next`) along a row of controls
 // (`ListNavigation.arrowKeys`). Back is the side the row's words run from: left in

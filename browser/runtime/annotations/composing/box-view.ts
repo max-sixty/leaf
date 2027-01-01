@@ -58,7 +58,7 @@ import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
-import { actionSvg } from "../../lib/symbols.js";
+import { actionSvg } from "../../shared/symbols.js";
 import { inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";

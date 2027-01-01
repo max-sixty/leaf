@@ -5,7 +5,7 @@
    is a runtime owner, and `lib/` and `shared/` import no runtime owner, so this
    module stays in the runtime (browser/runtime/AGENTS.md, "The public library"). */
 import { elementKind, matchSiblings, type Sibling } from "../shared/sibling-match.js";
-import { differing } from "../lib/text-alignment.js";
+import { differing } from "../shared/text-alignment.js";
 import { labelWords } from "../lib/text-format.js";
 import { holdSelection, move } from "./dom-move.js";
 

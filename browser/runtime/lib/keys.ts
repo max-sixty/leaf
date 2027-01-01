@@ -1,7 +1,7 @@
 /* Public keyboard and pointer predicates and vertical-list walk helpers for controls
    and widgets. Runtime-internal keyboard helpers live in `shared/keys.js`. */
 import type { Html } from "/vendor/effect-ui.js";
-import { capitalized } from "./text-format.js";
+import { walkStepRows } from "../shared/keys.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -33,24 +33,6 @@ export const plainPress = (event: MouseEvent) =>
 // The same plain primary press on an Effect UI pointer/click handler payload.
 export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPayload) =>
   button === 0 && !alt && !ctrl && !meta && !shift;
-
-const WALK_STEPS = [
-  ["ArrowUp", "previous"],
-  ["ArrowDown", "next"],
-  ["Home", "first"],
-  ["End", "last"],
-] as const;
-
-// The four vertical-walk entries (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a list:
-// each step's dotted id (`${id}.next`), key, title (`Next ${noun}`), and whether a held
-// key repeats. Callers map these to their own row shape (`RenderedKeys` or `KeyRow`).
-export const walkStepRows = (id: string, noun: string) =>
-  WALK_STEPS.map(([key, step]) => ({
-    id: `${id}.${step}`,
-    keys: [key],
-    title: `${capitalized(step)} ${noun.toLowerCase()}`,
-    repeat: key.startsWith("Arrow"),
-  }));
 
 // Vertical-walk `RenderedKeys` rows for a widget list: `id` names the dotted command ids
 // (`${id}.next`), `noun` completes each title (`Next ${noun}`), and `message` builds

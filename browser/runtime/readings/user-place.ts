@@ -143,8 +143,8 @@ import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
 import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { scrollLimit } from "../lib/scroll-range.js";
-import { SetByLeaf } from "../lib/widget-events.js";
+import { scrollLimit } from "../shared/scroll-range.js";
+import { SetByLeaf } from "../shared/widget-events.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
 // what it stands for is (features/aria-details-host.js). The first rule matching the node that

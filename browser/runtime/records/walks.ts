@@ -62,7 +62,7 @@ import { answers, type Step } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { selectedPanel } from "../lib/controls.js";
+import { selectedPanel } from "../shared/controls.js";
 import { registered } from "../lib/effect-helpers.js";
 import { inlineText, type Inline } from "../lib/inline.js";
 import {

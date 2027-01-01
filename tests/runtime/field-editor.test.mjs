@@ -7,7 +7,7 @@ import process from "node:process";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { placedMarkdownTokens, renderMarkdown } from "/runtime/lib/markdown.js";
+import { placedMarkdownTokens, renderMarkdown } from "/runtime/shared/markdown.js";
 import { fieldState } from "/runtime/annotations/composing/field-editor.js";
 import { EditorView, keymap } from "/vendor/codemirror.esm.js";
 

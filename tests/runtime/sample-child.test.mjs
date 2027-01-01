@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 const { hearHost, registerSampleCommand } =
   await import("../../browser/runtime/host/sample-child.js");
 const { describeFailure, exceptionError, exceptionText } =
-  await import("../../browser/runtime/lib/exception.js");
+  await import("../../browser/runtime/shared/exception.js");
 
 const ordinary = new Error("ordinary failure");
 ordinary.name = "OrdinaryFailure";

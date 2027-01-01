@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/startup/projected-data.spec.ts does inside the page. */
-import { getService, PageNavigation } from "/runtime/check-api.js";
-import { failureBox, reportFailure } from "/runtime/lib/failure.js";
+import { failureBox, getService, PageNavigation } from "/runtime/check-api.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import type { ServedState } from "../../browser/types/contract.js";
 import { servedState } from "./served_state.js";

@@ -32,7 +32,7 @@ import { stillAsks } from "../shared/question.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
-import { dataBody } from "../lib/data-body.js";
+import { dataBody } from "../shared/data-body.js";
 import { scriptKind } from "../shared/script-kind.js";
 import { composedParentNode } from "../shared/shadow-tree.js";
 import { markdownSource } from "./page-markdown.js";

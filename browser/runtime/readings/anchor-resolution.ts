@@ -10,7 +10,7 @@
  * stand on their element as a fallback, or nowhere without one.
  */
 
-import { excerptWords, labelWords, lastWords } from "../lib/text-format.js";
+import { excerptWords, labelWords, lastWords } from "../shared/text-format.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
@@ -22,7 +22,7 @@ import {
   passageGeometry,
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
-import { DRAWING } from "../lib/shown-box.js";
+import { DRAWING } from "../shared/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
@@ -394,7 +394,7 @@ const declaredVisualTags = () => tagsDeclaring((entry) => entry.visual);
 const declaredVisualSelector = () => declaredVisualTags().join(",");
 
 // The selector of the elements that may be pictures: a widget that declares `visual`, or
-// a native drawing (lib/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a
+// a native drawing (shared/shown-box.js, `DRAWING`). A `figure` frames whatever it holds, a
 // table as readily as a drawing, so the drawing inside it is the picture. It leaves out
 // what `visualAt` gives to an element around it in the same tree: anything inside a
 // declared widget, which owns every hit inside it, and a drawing inside another drawing.

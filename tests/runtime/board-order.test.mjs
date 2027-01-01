@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { authoredRank, rankAt } from "/runtime/lib/rank.js";
+import { authoredRank, rankAt } from "/runtime/shared/rank.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { foldWidgetStates } from "/runtime/state/projection/model.js";
 

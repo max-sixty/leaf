@@ -95,7 +95,8 @@ where a package answers with the browser's own call instead.
 | Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                                  |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                    |
 | Which arrow means back along a row, in the text direction of the node it lays out in                       | `shared/keys.js` `rowArrows`                                                              |
-| Vertical list walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) and widget walk rows                       | `lib/keys.js` `walkStepRows`, `rowWalkKeys`                                               |
+| Vertical list walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`)                                            | `shared/keys.js` `walkStepRows`                                                           |
+| Vertical-walk `RenderedKeys` rows for a widget list                                                        | `lib/keys.js` `rowWalkKeys`                                                               |
 | Whether any of a node is in front of the user                                                              | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                       |
 | Whether a box, one with no height included, stands wholly above or below the window                        | `dom/geometry.js` `outOfWindow`                                                           |
 | Whether a size change there would move what is seen                                                        | `dom/geometry.js` `growthIsSeen`, `growthAfterIsSeen`                                     |
@@ -114,21 +115,21 @@ where a package answers with the browser's own call instead.
 | Where the bars beside a target stand, which a pin beside it keeps clear of                                 | `features/margin-bars.js` `barLane`                                                       |
 | Which box supplies each edge of what the page shows of an element: its own, a clip's, or the window's      | `dom/geometry.js` `shownRectHeld`                                                         |
 | What a node's contents are drawn in                                                                        | `lib/shown-box.js` `contentsRects`                                                        |
-| The parts an element shows as, through what draws no box, leaving what the browser skips                   | `lib/shown-box.js` `eachShownPart`                                                        |
-| What draws something to see without words, a native picture                                                | `lib/shown-box.js` `DRAWING`                                                              |
+| The parts an element shows as, through what draws no box, leaving what the browser skips                   | `shared/shown-box.js` `eachShownPart`                                                     |
+| What draws something to see without words, a native picture                                                | `shared/shown-box.js` `DRAWING`                                                           |
 | How an element's layout pixels map to the viewport, through every transform, and a box carried by it       | `dom/element-axes.js` `elementMatrix`, `elementBorderFrame`, `carriedBox`                 |
 | A viewport box projected into an iframe's own viewport                                                     | `dom/element-axes.js` `inFrameViewport`                                                   |
 | The size a style writes to hold an element as it stands: its own layout pixels, fraction included          | `dom/element-axes.js` `elementBorderFrame`                                                |
 | Whether a box is stuck, and the band sticky headers cover                                                  | `dom/geometry.js` `stuckBox`, `visibleBand`                                               |
 | How far a scroll of a box carries a node, which a sticky box around it rides only to its line              | `dom/geometry.js` `carried`                                                               |
 | Whether a box is a scroll container                                                                        | `dom/geometry.js` `scrollContainer`                                                       |
-| Whether the user can scroll a box, and which overflow lets them                                            | `lib/scroll-range.js` `userScrolls`, `userScrollsDown`, `userScrollport`                  |
+| Whether the user can scroll a box, and which overflow lets them                                            | `shared/scroll-range.js` `userScrolls`, `userScrollsDown`, `userScrollport`               |
 | The innermost box scrolling a node vertically, past out-of-flow escapes                                    | `dom/geometry.js` `verticalScroller`                                                      |
 | The box an input scrolls, along the chain native scrolling follows                                         | `readings/scroll-containers.js` `inputScroller`, `scrollChainOf`                          |
 | Which axes a box clips                                                                                     | `shared/rect.js` `clippingAxes`                                                           |
 | How far a box translated along an axis, excluding in-place growth or shrink                                | `shared/rect.js` `carriedBy`                                                              |
 | Whether a box is at its scroll end                                                                         | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                          |
-| The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `lib/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`              |
+| The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `shared/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`           |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                                    | `dom/geometry.js` `scrolledBox`                                                           |
 | When a box's scroll ends and whether the browser or Leaf's write moves it                                  | `dom/arrivals.js` `watchScrollEnds`, `browserScrolls` (_lint_)                            |
 | When the page shows Leaf's own scroll write, boxes anchored to what it moved included                      | `dom/arrivals.js` `scrollDrawn`                                                           |
@@ -162,7 +163,7 @@ where a package answers with the browser's own call instead.
 | The data a widget's input reads: its source or widget, contract and selected place, or none                | `state/registry.js` `inputBinding`                                                        |
 | Whether an element's body is one `<pre>` holding text, by its declared `content`                           | `shared/declared-fact.js` `bodyIsData`, `DATA_CONTENT`                                    |
 | Paint on the next frame, or watch a size                                                                   | `lib/frame-pass.js` `nextRender`, `nextFrame`, `sizeObserver` (_lint_)                    |
-| Write a DOM value only when it changed; a style property needs no guard (`lib/dom-diff.js` header)         | `lib/dom-diff.js` `setAttrIfChanged`                                                      |
+| Write a DOM value only when it changed; a style property needs no guard (`shared/dom-diff.js` header)      | `lib/dom-diff.js` `setAttrIfChanged`                                                      |
 | Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                            |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
@@ -170,9 +171,9 @@ where a package answers with the browser's own call instead.
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |
 | Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `renderInline`, `inlineText`                            |
-| Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                      |
+| Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `shared/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                   |
 | The word for an element's kind, a widget's own word for it included                                        | `lib/element-label.js` `addressableWord`                                                  |
-| The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                          |
+| The order a position container lists its units in, and the rank that puts a unit at an index               | `shared/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `shared/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `shared/thread-readings.js` `outletOf`, `isReactionChip`                                  |
 | Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `shared/work-status.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList`   |
@@ -186,8 +187,8 @@ where a package answers with the browser's own call instead.
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                              |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                                 |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                        | `features/margin-model.js` `threadMarks`                                                  |
-| A tooltip's face, place and waits, and the words a control's box cuts short                                | `lib/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                                  |
-| What a tooltip asks of the page: whether it may open, and the keys that press its control                  | `lib/tooltip.js` `TooltipReading`                                                         |
+| A tooltip's face, place and waits, and the words a control's box cuts short                                | `shared/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
+| What a tooltip asks of the page: whether it may open, and the keys that press its control                  | `shared/tooltip.js` `TooltipReading`                                                      |
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                                 |
 | What a thread says when pointed at, on its commented words and its rows                                    | `records/thread/messages.js` `ThreadsSay`                                                 |
 | The clock time behind an age                                                                               | `lib/clock-time.js` `clockTime`                                                           |

@@ -123,7 +123,7 @@ import {
   shiftedPin,
 } from "./margin-placement.js";
 import { clamp, shifted, union } from "../../lib/rect.js";
-import { DRAWING } from "../../lib/shown-box.js";
+import { DRAWING } from "../../shared/shown-box.js";
 import {
   passageBoxes,
   rangeContext,
@@ -132,10 +132,9 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { layoutPx } from "../../lib/dom-diff.js";
-import { inlineStyle } from "../../shared/dom-diff.js";
+import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
-import { LAYOUT } from "../../lib/widget-events.js";
+import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
@@ -1264,7 +1263,7 @@ function standLayout(
     );
     const parents = new Set<ParentNode>();
     // What a picture draws (a tag declaring `visual`) is the picture's to report as it
-    // moves (lib/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
+    // moves (shared/widget-events.js, `LAYOUT`), and the picture may draw it afresh inside a
     // size delivery (lf-chart.js), where a box the layer watched leaving the page is a
     // ResizeObserver loop error. So a row standing by a part of a picture has the
     // picture's box watched, and those around it, never a box the picture draws.

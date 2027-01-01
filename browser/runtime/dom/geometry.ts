@@ -15,7 +15,12 @@ import { unpaintedHeaders } from "./root-headers.js";
 import { reachable } from "./scrolling.js";
 import { upFrom } from "../lib/composed-tree.js";
 import { holdingElement, isHTML, isElement, isSVG } from "../shared/shadow-tree.js";
-import { contentsRects, draws, eachShownPart, elementBox } from "../lib/shown-box.js";
+import {
+  contentsRects,
+  draws,
+  eachShownPart,
+  elementBox,
+} from "../shared/shown-box.js";
 import {
   carriedBox,
   elementAxes,
@@ -31,7 +36,7 @@ import {
   scrollRange,
   userScrollsDown,
   windowHeight,
-} from "../lib/scroll-range.js";
+} from "../shared/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -73,7 +78,7 @@ const aboveKeyboard = (height: number, above = keyboard.above) =>
 /* Shared readings of the boxes the page actually shows.
 
    `shownBox` returns an element's own box, or for one with no box of its own the
-   union of the parts it shows as (`eachShownPart`, lib/shown-box.js). `shownParts`
+   union of the parts it shows as (`eachShownPart`, shared/shown-box.js). `shownParts`
    returns the visible elements on which an outline can be drawn, and `shownExtent` the
    box they cover together.
    `shownRect` clips an element's `shownBox` through scrolling ancestors' visible bands
@@ -387,7 +392,7 @@ export function overCharacter(node: Node, at: number, x: number, y: number) {
 // scroll though the user cannot, and which is the scroller a sticky box inside it sticks
 // in. The runtime asks it of what a motion scrolls and which boxes scroll what they
 // hold (`scrollsContent`), and of the boxes that hold sticky headers
-// (`scrollContainer`). `userScrollport` (lib/scroll-range.js) is the same test without
+// (`scrollContainer`). `userScrollport` (shared/scroll-range.js) is the same test without
 // `hidden`: what the user, rather than a script, can scroll.
 const scrollport = (overflow: string) => /^(auto|scroll|hidden)$/.test(overflow);
 export const scrollsBy = ({
@@ -803,7 +808,7 @@ function scrollPadding(style: CSSStyleDeclaration) {
     left: inset("Left"),
   };
 }
-// The box an element shows as (`elementBox`, lib/shown-box.js), and for the document's
+// The box an element shows as (`elementBox`, shared/shown-box.js), and for the document's
 // scroller the band of the window it shows.
 export function shownBox(el: Element): DOMRect {
   if (el === document.scrollingElement) {
@@ -836,7 +841,7 @@ export function shownBox(el: Element): DOMRect {
 // child of its own left to fall back to.
 //
 // The parts are the elements among the parts `el` shows as (`eachShownPart`,
-// lib/shown-box.js), so a shut tab's panel beneath `el` adds none of the words it holds.
+// shared/shown-box.js), so a shut tab's panel beneath `el` adds none of the words it holds.
 // Each child is asked whether it is chrome bounded at the element holding it, which for
 // a node slotted into a widget is its own parent rather than the slot it draws in.
 export function shownParts(el: Element): Element[] {

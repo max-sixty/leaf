@@ -21,7 +21,7 @@
  * - the boxes whose marks stand at a control's gap (`element-marks.css`) are the
  *   presses the runtime's gestures read (`PRESSES`, dom/control-selectors.js), and the
  *   pane bodies that keep their own size (`elements.css`) are what the runtime reads as
- *   drawing (`DRAWING_TAGS`, lib/shown-box.js). */
+ *   drawing (`DRAWING_TAGS`, shared/shown-box.js). */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -298,9 +298,9 @@ test("the boxes whose marks stand at a control's gap are the runtime's presses",
 
 test("the pane bodies that keep their own size are the runtime's drawings", async () => {
   // Read from the source, since the module measures boxes as it loads.
-  const module = await readFile(`${root}browser/runtime/lib/shown-box.ts`, "utf8");
+  const module = await readFile(`${root}browser/runtime/shared/shown-box.ts`, "utf8");
   const drawingTags = readStringArrayConst(
-    "browser/runtime/lib/shown-box.ts",
+    "browser/runtime/shared/shown-box.ts",
     module,
     "DRAWING_TAGS",
   );

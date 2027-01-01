@@ -10,8 +10,8 @@ import {
   pageDocument,
   readAtom,
   TEXT_BOX,
+  userScrollport,
 } from "/runtime/check-api.js";
-import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { upFrom } from "/runtime/lib/composed-tree.js";
 import { unwatched } from "./write_watch.js";
 

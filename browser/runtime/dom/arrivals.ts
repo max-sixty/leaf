@@ -83,8 +83,8 @@ import {
   treesUnder,
 } from "../shared/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
-import { fromEnd, scrollMoves } from "../lib/scroll-range.js";
-import { HOLD, LAYOUT } from "../lib/widget-events.js";
+import { fromEnd, scrollMoves } from "../shared/scroll-range.js";
+import { HOLD, LAYOUT } from "../shared/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
 /** The elements a watch holds: whether `is` one, every one `within` a tree, the ones a

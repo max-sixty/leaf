@@ -32,7 +32,7 @@ import { elementsIn } from "../base/elements-in.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy } from "./geometry.js";
-import { userScrollport } from "../lib/scroll-range.js";
+import { userScrollport } from "../shared/scroll-range.js";
 import { afterScript } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import {
@@ -41,7 +41,7 @@ import {
   sidewaysBlock,
 } from "../base/page-paint.js";
 import { SCROLL_SLACK, atScrollEnd } from "./scrolling.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT } from "../shared/widget-events.js";
 import { eventSource } from "../base/pointer.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 

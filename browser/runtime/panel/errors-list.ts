@@ -17,7 +17,7 @@ import { readAtom } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
 import { timeOfDay } from "../state/clock.js";
 import { PresentCopy } from "../transport/copy-control.js";
-import { actionName } from "../lib/symbols.js";
+import { actionName } from "../shared/symbols.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
 import { detailsText, pageDetails } from "./page-about.js";

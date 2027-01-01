@@ -1,11 +1,11 @@
 import {
   ThreadActions,
   declarationFor,
+  exceptionText,
   getService,
   readAtom,
   scrolling,
 } from "/runtime/check-api.js";
-import { exceptionText } from "/runtime/lib/exception.js";
 import { readThreads } from "/runtime/leaf.js";
 import { at } from "./locate.js";
 import { openRoots } from "./open-roots.js";

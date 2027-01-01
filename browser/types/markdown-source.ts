@@ -1,5 +1,5 @@
 import "markdown-it";
-import type { TokenSource } from "../runtime/lib/markdown.js";
+import type { TokenSource } from "../runtime/shared/markdown.js";
 
 declare module "markdown-it" {
   interface Token {

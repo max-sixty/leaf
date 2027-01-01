@@ -2,12 +2,12 @@
  * Declaration-driven state projection, position ranking, retirement outcomes,
  * and replaced-revision records.
  *
- * Imports `authoredRank` and `byRank` directly from `browser/runtime/lib/rank.ts`.
+ * Imports `authoredRank` and `byRank` directly from `browser/runtime/shared/rank.ts`.
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
  */
 import { Equal, Predicate } from "effect";
 import { foldedRecordValue, givesAnswer } from "../../browser/runtime/shared/question";
-import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
+import { authoredRank, byRank } from "../../browser/runtime/shared/rank";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";

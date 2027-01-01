@@ -1,6 +1,6 @@
 /* SVG drawings as data (`SvgShape`): Leaf's mark (`LEAF_SHAPES`) and its 16px symbols
    (`SYMBOLS`, keyed by symbol name). The panel's icon draws the mark live
-   (`lib/symbols.ts`), and the build writes `browser/icon.svg`, the tab's and the README's
+   (`shared/symbols.ts`), and the build writes `browser/icon.svg`, the tab's and the README's
    mark, from the same shapes (`leafIconSvg`, `build/browser/build.ts`), so the two can't
    draw different leaves. It has no imports, so the build and the server read it without
    the runtime's bundles; the server draws the key notice's Copy from `symbolMarkup`. */

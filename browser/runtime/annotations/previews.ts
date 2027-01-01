@@ -37,7 +37,7 @@ import {
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import { contents, listenEvents, objectRef } from "../lib/effect-helpers.js";
-import { LEAVE, LINK_PREVIEW, REST, TOOLTIP_GAP } from "../lib/tooltip.js";
+import { LEAVE, LINK_PREVIEW, REST, TOOLTIP_GAP } from "../shared/tooltip.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
 import { ThreadsSay } from "../records/thread/messages.js";

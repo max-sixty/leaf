@@ -1,7 +1,7 @@
 /* The platform's own keys at the focused control, as where the user is reads them
    (key-location.ts, `KeyLocation`'s `control`): a widget's typeahead, a disclosure
    standing open, and native activation. */
-import { ROLE_BUTTON_OFFER } from "../../lib/controls.js";
+import { ROLE_BUTTON_OFFER } from "../../shared/controls.js";
 import { PRESS } from "../../lib/keys.js";
 
 // A widget whose ARIA pattern types ahead moves to the item whose name starts with the
@@ -39,7 +39,7 @@ export const typesAhead = (control: Element | null) =>
 // editing. Modified presses stay
 // with the scopes: they are the browser's or Leaf's shortcuts, not activation. A span
 // Leaf offers as a button presses as a button does, by the default action
-// lib/controls.js gives it, so it is native activation here too.
+// shared/controls.js gives it, so it is native activation here too.
 const LINK = "a[href], area[href]";
 const ACTIVATION: readonly (readonly [string, readonly string[]])[] = [
   [LINK, ["Enter"]],

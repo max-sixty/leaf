@@ -77,7 +77,7 @@ import type { View } from "effect/ui";
 import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
-import { userScrollport } from "../lib/scroll-range.js";
+import { userScrollport } from "../shared/scroll-range.js";
 import { under } from "../lib/composed-tree.js";
 import {
   closestAcross,

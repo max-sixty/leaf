@@ -7,8 +7,8 @@ import {
   closedOver,
   isText,
   renderedParent,
+  userScrollport,
 } from "/runtime/check-api.js";
-import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { at, place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 

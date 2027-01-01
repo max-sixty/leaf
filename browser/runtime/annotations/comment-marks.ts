@@ -96,7 +96,7 @@ import {
   invalidation,
   readAtom,
 } from "../base/state-atom.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT } from "../shared/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";

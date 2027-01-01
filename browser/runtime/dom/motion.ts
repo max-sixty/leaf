@@ -30,7 +30,7 @@
 import { pagePresented } from "../base/page-readiness.js";
 import { inChrome } from "../base/ui-marks.js";
 import { layoutChanged } from "../lib/widget-events.js";
-import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { motionEasing, motionTime } from "../shared/motion-timing.js";
 import { elementBorderFrame } from "./element-axes.js";
 
 // CSS handles its own motion preference. Scripted animations check it here.
@@ -73,7 +73,7 @@ const GLIDES = ["translate", "transform", "scale", "rotate"];
 
 // The same door with the runtime's own surfaces' further timing: the theme's one curve
 // (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
-// a tint does and a surface reading its own curve with lib/motion-timing.js's
+// a tint does and a surface reading its own curve with shared/motion-timing.js's
 // `motionEasing` does.
 export function playMotion(
   el: Element,

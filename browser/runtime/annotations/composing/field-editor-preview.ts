@@ -29,9 +29,9 @@ import {
   formulasReady,
   hasFormulaClass,
   loadFormulas,
-} from "../../lib/formulas.js";
+} from "../../shared/formulas.js";
 import { opensElsewhere } from "../../base/links.js";
-import { isBlockPlacement } from "../../lib/markdown.js";
+import { isBlockPlacement } from "../../shared/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
@@ -496,7 +496,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
           : Decoration.replace({ widget }).range(from, to),
       );
     } else if (token.type === "html_inline") {
-      // A task item's box (lib/markdown.js), drawn in place of its brackets.
+      // A task item's box (shared/markdown.js), drawn in place of its brackets.
       if (reveals(state, from, to)) add(from, to, dim);
       else
         out.push(
@@ -545,7 +545,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       // draft's end ends, and holds none for a fence with no code. An end no fence line
       // stands for takes the padding on the code's own line.
       const { markers } = placement;
-      // Words on the opening line are the code's first line (lib/markdown.js,
+      // Words on the opening line are the code's first line (shared/markdown.js,
       // `fence_words`), which then takes the padding its fence line stood for.
       const { body, opening, inline, first: opened } = codeRows(state, placement);
       eachLine(state.doc, from, to, (each) => {
@@ -616,7 +616,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       add(after(rule.from, token.level), rule.to, shown ? dim : unseen);
     } else if (isBlockPlacement(placement, "tr_open") && table && from < table.to) {
       // A row's cells are the source between its `|`s the renderer's split found
-      // (lib/markdown.js), each drawn from the `|` before it to the next cell's, the
+      // (shared/markdown.js), each drawn from the `|` before it to the next cell's, the
       // first from the line's start and the last to its end, so the cells cover the
       // line. The cells past the head's count, which the message drops, stand in the
       // last column, hidden while the caret is away from the table, and a row the
@@ -818,7 +818,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       if (outside) out.push(insets[container.kind].range(outside.to));
     }
   }
-  // A link's definition is a line of space in the body (lib/markdown.js,
+  // A link's definition is a line of space in the body (shared/markdown.js,
   // `blank_lines`), so each of its lines stands one row tall while the caret is away
   // from it, its words cut at the field's edge, and wraps with the caret on it,
   // moving the rows below on a line the caret seldom visits, as a table's delimiter

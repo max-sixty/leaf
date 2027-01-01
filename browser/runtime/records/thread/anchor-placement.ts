@@ -110,7 +110,7 @@ import { alike, sameFields } from "../../base/snapshot.js";
 import { syncScheduler } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys, type AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { LAYOUT } from "../../lib/widget-events.js";
+import { LAYOUT } from "../../shared/widget-events.js";
 
 import type { CompleteUnion } from "../../../types/contract.js";
 import type { Anchor } from "../../../types/domain.js";

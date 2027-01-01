@@ -58,8 +58,7 @@
    opens on its newest entry. */
 import { skipped } from "../shared/shadow-tree.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { setAttrIfChanged } from "../lib/dom-diff.js";
-import { inlineStyle } from "../shared/dom-diff.js";
+import { inlineStyle, setAttrIfChanged } from "../shared/dom-diff.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";

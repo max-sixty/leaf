@@ -10,7 +10,7 @@
    the focused question through Leaf's canonical arrival rule so digits `1`–`9`, `c`,
    `⌘Z`, and `Escape` work natively inside the frame. */
 import { Atom, Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { parentFocusAtom, type FocusEmbedMessage } from "../base/embed-host.js";
+import { landingOwed, parentFocusAtom } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -117,7 +117,6 @@ export const focusModeLayer = ({
         const target = directive ? directive.target : asked;
         if (!target)
           return {
-            directive,
             focus: UNFOCUSED,
             slice: null,
             threadId: null,
@@ -126,23 +125,17 @@ export const focusModeLayer = ({
         // The page's revisions and state move the slice only while a target is focused.
         get(pageSourceAtom);
         return {
-          directive,
           focus: { target, expanded: directive?.expanded ?? false },
           ...resolveFocus(target, get),
           waiting: get(runtimeAtoms.phase) === "waiting",
         };
       });
 
-      let heard: FocusEmbedMessage | null = null;
-      // Whether the user has yet to be landed as the last directive asked.
-      let owed = false;
       let opened: string | null = null;
       yield* Stream.runForEach(
         Atom.toStream(focusAtom),
-        ({ directive, focus, slice, threadId, waiting }) =>
+        ({ focus, slice, threadId, waiting }) =>
           Effect.sync(() => {
-            if (directive !== heard && directive?.land) owed = true;
-            heard = directive;
             mark(focus, slice);
             if (
               focus.target?.startsWith("thread:") &&
@@ -152,11 +145,11 @@ export const focusModeLayer = ({
               opened = threadId;
               openThread(threadId);
             }
-            if (!slice || !owed) return;
+            if (!slice || !landingOwed.peek()) return;
             reveal(slice, () => true);
             // Once initial state has arrived, stop retrying even if this slice holds no
             // asking control so a later unrelated update can never steal focus.
-            if (landSlice(slice) || !waiting) owed = false;
+            if (landSlice(slice) || !waiting) landingOwed.set(false);
           }),
       ).pipe(Effect.forkScoped({ startImmediately: true }));
     }),

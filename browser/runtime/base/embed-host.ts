@@ -18,7 +18,7 @@ export const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export type EmbedMessage = { readonly type: "leaf-embed"; readonly kind: "return" };
 
-export type FocusEmbedMessage = Readonly<{
+type FocusEmbedMessage = Readonly<{
   readonly type: "leaf-embed";
   readonly kind: "focus";
   readonly target: string | null;
@@ -33,6 +33,11 @@ type ParentEmbedMessage =
 
 const hostOrigin = createStateAtom<string | null>(null);
 const parentFocus = createStateAtom<FocusEmbedMessage | null>(null);
+/** Whether the host has asked for the user to be put on its target (`land`) and the page
+ *  has yet to do it. The host repeats its latest directive, without `land`, at each
+ *  `load` of the frame, which Chromium also fires as the host changes the frame's
+ *  fragment, so the page can hear the repeat before it has started. */
+export const landingOwed = createStateAtom(false);
 
 function isParentEmbedMessage(data: unknown): data is ParentEmbedMessage {
   if (!data || typeof data !== "object") return false;
@@ -79,6 +84,7 @@ if (!inSample) {
       hearHostShows(event.data.shown);
       return;
     }
+    if (event.data.land) landingOwed.set(true);
     parentFocus.set({ ...event.data });
   });
 }

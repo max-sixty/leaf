@@ -328,13 +328,15 @@ test(
 
     await test.step("what the page writes meanwhile stands, and its click reads the title", async () => {
       await rests(at("only"), "Settings");
-      await at("only").evaluate((node) => (node.title = "Preferences"));
+      await at("only").evaluate((node) => node.setAttribute("title", "Preferences"));
       await rests(at("only"), "Preferences");
       await at("only").evaluate((node) => node.removeAttribute("title"));
       await at("away").hover();
       await expect(at("only")).not.toHaveAttribute("title");
       await at("icon").evaluate((node) =>
-        node.addEventListener("click", () => (document.title = node.title)),
+        node.addEventListener("click", () => {
+          document.title = node.getAttribute("title") ?? "";
+        }),
       );
       await at("icon").click();
       await expect(page).toHaveTitle(/Close Keeps your draft/);

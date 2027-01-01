@@ -8,9 +8,9 @@
  *
  * Every length is by the clock, a wait over a night included, since that is how long the
  * user waited. */
-import type { ServedEvent, ServedTraceResponse } from "../../../types/contract.js";
+import type { ServedTraceResponse } from "../../../types/contract.js";
 import { elapsed } from "../../lib/time-axis.js";
-import { readPageLog } from "./page-log.js";
+import type { PageLog } from "./page-log.js";
 import {
   type Halt,
   PAUSE,
@@ -69,8 +69,7 @@ const scaleFor = (length: number) =>
   (SCALES.find((minutes) => minutes * MINUTE >= length) ?? SCALES.at(-1)!) * MINUTE;
 const ENDS = { done: "Done", failed: "Failed", dropped: "Dropped" };
 
-function readStrands(log: readonly ServedEvent[]) {
-  const { steps, wordsOf } = readPageLog(log);
+function readStrands({ steps, wordsOf }: PageLog) {
   const strands: Strand[] = [];
   // The strand of each event and task, and the latest in each thread.
   const strandOf = new Map<string, Strand>();
@@ -237,7 +236,7 @@ const mostly = (halts: readonly Halt[], { from, to }: Stretch) =>
 
 /** `rows` are the page's private trace, or null where it has none. */
 export function readHistory(
-  log: readonly ServedEvent[],
+  log: PageLog,
   agent: string,
   rows: ServedTraceResponse | null,
 ) {

@@ -50,7 +50,7 @@ import { timeOfDay } from "../../state/clock.js";
 import { pageUrl, readDocumentConfig, runtimeAtoms } from "../../state/context.js";
 import { pageSourceDrawn } from "../../state/page-source.js";
 import { ViewEvents, pageServerAtom } from "./dialog.js";
-import { logAtom } from "./page-history.js";
+import { pageLogAtom } from "./page-history.js";
 import {
   type History,
   type Line,
@@ -89,12 +89,12 @@ type Shown = History & { readonly standing: ReadonlySet<string> };
 const timeAtom = Atom.make((get): AsyncResult.AsyncResult<Shown, unknown> => {
   const agent = get(agentAtom);
   const trace = get(traceAtom);
-  const log = get(logAtom);
+  const log = get(pageLogAtom);
   get(pageSourceDrawn.atom);
   const rows = AsyncResult.value(trace);
   if (Option.isNone(rows)) return AsyncResult.initial(true);
-  return AsyncResult.map(log, (events) => {
-    const history = readHistory(events, agent, rows.value);
+  return AsyncResult.map(log, (account) => {
+    const history = readHistory(account, agent, rows.value);
     const ids = history.strands.flatMap(({ element }) => element ?? []);
     return { ...history, standing: new Set(ids.filter((id) => elementById(id))) };
   });
@@ -158,7 +158,7 @@ const PointAt = Mount.makeStream("PageTime.pointAt", {}, (node: HTMLElement) =>
       const { left, width } = track.getBoundingClientRect();
       const bar = over("[data-lf-time-bar]")?.dataset["lfTimeBar"];
       return {
-        ...{ line: Number(track.dataset["line"]), x: clientX - left, width },
+        ...{ line: Number(track.dataset["lfTimeLine"]), x: clientX - left, width },
         bar: bar === undefined ? null : Number(bar),
         words: over("[data-lf-time-words]")?.dataset["lfTimeWords"] ?? null,
       };

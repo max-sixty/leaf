@@ -50,7 +50,7 @@ const row = (minute, ...words) => ({
 const block = (says) => ({ tag: "p", id: null, says, words: says });
 /** @param {number} minute */
 const acted = (minute) =>
-  /** @type {any} */ ({ id: "s", kind: "seen", author: "user", ts: at(minute) });
+  /** @type {any} */ ({ event: { author: "user" }, at: minute * MINUTE });
 /** @param {ReturnType<typeof standingsOf>} standings */
 const kinds = (standings) => standings.map((one) => one?.kind ?? null);
 

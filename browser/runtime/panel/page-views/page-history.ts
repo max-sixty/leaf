@@ -7,7 +7,7 @@
  * last. A view draws what has come and says how far that is. Once it is whole, a new
  * revision leaves it standing until the history with that revision in it is whole too.
  *
- * What happened around each revision is in the page's log (`logAtom`), which is read
+ * What happened around each revision is in the page's log (`pageLogAtom`), which is read
  * again each time it grows. Both are read while a view draws them and for a minute after,
  * so the views share one reading, as does the window opened again. */
 import {
@@ -21,6 +21,7 @@ import {
 import { pageUrl, runtimeAtoms } from "../../state/context.js";
 import type { ServerClientService } from "../../transport/server-client.js";
 import { pageServerAtom } from "./dialog.js";
+import { readPageLog } from "./page-log.js";
 import type {
   ServedHistoryPassage,
   ServedHistoryRevision,
@@ -113,10 +114,10 @@ export const historyAtom: Atom.Atom<AsyncResult.AsyncResult<PageHistory, unknown
     );
   }).pipe(Atom.setIdleTTL("1 minute"));
 
-/** The page's whole log, oldest first. */
-export const logAtom = Atom.make((get) => {
+/** What the page's whole log says happened (page-log.ts). */
+export const pageLogAtom = Atom.make((get) => {
   get(runtimeAtoms.seq);
-  return get(pageServerAtom)!.requestJson("GET /api/events", {
-    what: "the page’s log",
-  });
+  return get(pageServerAtom)!
+    .requestJson("GET /api/events", { what: "the page’s log" })
+    .pipe(Effect.map(readPageLog));
 }).pipe(Atom.setIdleTTL("1 minute"));

@@ -1494,7 +1494,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     fill: var(--lf-life-kept);
     stroke: var(--lf-life-cut);
     color: var(--lf-life-fresh);
-    &[data-lf-dimmed] {
+    &[data-lf-life-dimmed] {
       opacity: 0.45;
     }
   }
@@ -1511,6 +1511,12 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       stroke: var(--lf-paper);
       stroke-width: 1.5;
     }
+  }
+  .lf-life-marks .lf-life-count {
+    fill: var(--lf-paper);
+    font: var(--lf-font-fine);
+    text-anchor: middle;
+    dominant-baseline: central;
   }
   .lf-life-band {
     fill: color-mix(in oklab, var(--lf-ink) 75%, var(--lf-paper));

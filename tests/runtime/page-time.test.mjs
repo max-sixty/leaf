@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { readPageLog } from "/runtime/panel/page-views/page-log.js";
 import { readHistory } from "/runtime/panel/page-views/time-history.js";
 import { inside, readTrace } from "/runtime/panel/page-views/trace-reading.js";
 
@@ -140,7 +141,7 @@ const live = (revision, minute) =>
   event("activation", "page", `v${revision}`, minute, {
     ...{ revision, activation: `r${revision}-0` },
   });
-const read = (log, rows = null) => readHistory(log, "Claude", rows);
+const read = (log, rows = null) => readHistory(readPageLog(log), "Claude", rows);
 const storyOf = (strand) => strand.moments.map(({ words }) => words);
 const work = (strand) => minutes(strand.work);
 

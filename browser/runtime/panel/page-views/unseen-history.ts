@@ -26,11 +26,12 @@ import { closedOver, labelledBy } from "../../shared/shadow-tree.js";
 import { alignInlineText, type TextRun } from "../../shared/text-alignment.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { interactionLogAtom, pageServerAtom } from "./dialog.js";
-import { historyAtom, logAtom, type PageHistory } from "./page-history.js";
+import { historyAtom, pageLogAtom, type PageHistory } from "./page-history.js";
+import type { PageLog } from "./page-log.js";
 import { onPage, pictured, placeAtom, type PlacePart } from "./place-history.js";
 import { sum } from "./time-history.js";
 import { readPassages } from "./trace-reading.js";
-import type { ServedEvent, ServedTraceResponse } from "../../../types/contract.js";
+import type { ServedTraceResponse } from "../../../types/contract.js";
 
 type Box = PlacePart["box"];
 /** `new` has never been on the user's screen, and `changed` was, in earlier words. */
@@ -141,11 +142,11 @@ function wordingsOf(blocks: readonly Block[], { revisions }: PageHistory) {
 export function standingsOf(
   blocks: readonly Block[],
   history: PageHistory,
-  log: readonly ServedEvent[],
+  steps: PageLog["steps"],
   { shown, began }: ReturnType<typeof readShown>,
 ): (Standing | null)[] {
-  const unrecorded = log.some(
-    ({ author, ts }) => author === "user" && Date.parse(ts) < began,
+  const unrecorded = steps.some(
+    ({ event, at }) => event.author === "user" && at < began,
   );
   const shownFor = (words: string) => shown.get(valueDigest(words)) ?? 0;
   return wordingsOf(blocks, history).map((wordings, i) => {
@@ -297,7 +298,7 @@ export const unseenAtom = Atom.make((get) => {
     shown: get(traceAtom),
     history: get(historyAtom),
     place: get(placeAtom),
-    log: get(logAtom),
+    log: get(pageLogAtom),
   });
   if (AsyncResult.isFailure(read)) return Effect.failCause(read.cause);
   const { shown, history, place, log } = Option.getOrElse(
@@ -316,7 +317,7 @@ export const unseenAtom = Atom.make((get) => {
     return Effect.never;
   return Effect.gen(function* () {
     const { blocks, holding } = blocksOnPage();
-    const standings = standingsOf(blocks, history, log, shown);
+    const standings = standingsOf(blocks, history, log.steps, shown);
     const { area, parts } = place;
     const marks = marksOf(blocks, standings);
     const told = standings.filter((one) => one !== null);

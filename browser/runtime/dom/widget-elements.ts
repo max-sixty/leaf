@@ -481,6 +481,17 @@ function reachedForWords(el: Element) {
   return focus !== null && renderedUnder(focus, el);
 }
 
+// Whether this is a triple-click's third click, on words it selected. It selects their
+// whole block, whose ends can stand outside the control the words are in.
+function selectedBlock(event: MouseEvent) {
+  const sel = getSelection();
+  return (
+    event.detail > 2 &&
+    !!sel?.rangeCount &&
+    onSelectedWords(pageRange(sel), event.clientX, event.clientY)
+  );
+}
+
 document.addEventListener(
   "click",
   (ev) => {
@@ -499,7 +510,7 @@ document.addEventListener(
       );
     if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
       return;
-    if (reachedForWords(control)) {
+    if (reachedForWords(control) || selectedBlock(ev)) {
       ev.stopPropagation();
       ev.preventDefault();
     }

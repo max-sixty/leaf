@@ -43,6 +43,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
+  aimedAt,
   Announce,
   Focus,
   type WidgetComponent,
@@ -51,6 +52,7 @@ import {
   renderSource,
   Kept,
   Leaf,
+  UndoAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -813,6 +815,31 @@ const reading = (
             },
             { signal },
           );
+        // The second click of a double-click on a choice's word selects the word, and Leaf
+        // keeps it from the choice (dom/widget-elements.ts), so the first was on its way to
+        // the word too. Heard in capture, before Leaf stops it.
+        let picked: { label: Element; held: Values } | null = null;
+        window.addEventListener(
+          "click",
+          (event) => {
+            const target = event.target as Element;
+            // A label's click clicks its control too.
+            if (target.matches("input")) return;
+            const first = picked;
+            const label = target.closest("label");
+            picked =
+              label && event.detail === 1 && ours(event) ? { label, held: last } : null;
+            if (
+              first &&
+              first.label === label &&
+              event.detail > 1 &&
+              !aimedAt(event, label) &&
+              !same(first.held, last)
+            )
+              send(Message.ReachedForWords());
+          },
+          { capture: true, signal },
+        );
         // A press ends as Leaf says, which hears of a release the window missed. The browser
         // cancels it as a drag of its own begins, and not where the page prevented that.
         yield* registered(() =>
@@ -1594,6 +1621,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
+  /** A double-click on a choice's words selected a word, and its first click had set the
+   *  choice. */
+  ReachedForWords: {},
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
@@ -2014,6 +2044,8 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
+    ReachedForWords: ($) =>
+      $.model.unsent ? $ : $.run(UndoAction.make({ verb: "tune" })),
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       if (props.readonly) return $;

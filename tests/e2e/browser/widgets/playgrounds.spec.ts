@@ -3579,6 +3579,75 @@ test("one act of the user's is one step of Undo, however soon it is pressed", as
   }
 });
 
+test(
+  "a double-click on a choice's word selects it and leaves the answer as it was",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openDoc(
+      serve,
+      page,
+      "Frost",
+      `<h1>Frost</h1><lf-playground id="frost" label="Which cover?"><form>
+<fieldset><legend>Cover</legend>
+<label id="fleece"><input type="radio" name="cover" value="fleece" checked> Fleece overnight</label>
+<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label></fieldset>
+<label id="water"><input type="checkbox" name="water"> Water first</label>
+<input type="radio" name="when" value="dusk" id="at-dusk"><label id="dusk" for="at-dusk">Before dusk</label>
+<input type="hidden" name="cost" value="4"><button>Use it</button></form></lf-playground>
+<script>
+  const form = document.querySelector("#frost form");
+  form.addEventListener("input", () => {
+    form.elements.cost.value = form.elements.cover.value === "glass" ? "9" : "4";
+  });
+</script>`,
+    );
+    const held = () =>
+      page
+        .locator("#frost form")
+        .evaluate((form: HTMLFormElement) =>
+          JSON.stringify([...new FormData(form).entries()]),
+        );
+    const onWord = async (id: string, clickCount: number) => {
+      const { x, y } = await page.locator(`#${id}`).evaluate((label) => {
+        const word = document.createRange();
+        const text = [...label.childNodes].findLast((node) => node instanceof Text)!;
+        const at = text.textContent!.search(/\w/);
+        word.setStart(text, at);
+        word.setEnd(text, at + 4);
+        const box = word.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      });
+      await page.mouse.click(x, y, { clickCount });
+    };
+    const start = await held();
+    for (const [id, word] of [
+      ["glass", "Glass"],
+      ["fleece", "Fleece"],
+      ["water", "Water"],
+      ["dusk", "Before"],
+    ] as const)
+      for (const clicks of [2, 3])
+        await test.step(`${id}, ${clicks} clicks`, async () => {
+          await onWord(id, clicks);
+          // WebKit selects nothing on a third click in a label.
+          if (clicks === 2)
+            expect(await page.evaluate(() => getSelection()!.toString())).toContain(
+              word,
+            );
+          await expect.poll(held).toBe(start);
+          await roundTrip(page);
+          expect(await held()).toBe(start);
+        });
+    await test.step("one click, and a quick one on another choice, pick", async () => {
+      await onWord("glass", 1);
+      await expect(page.getByLabel("Glass cloches")).toBeChecked();
+      await onWord("water", 1);
+      await expect(page.getByLabel("Water first")).toBeChecked();
+      await expect(page.getByLabel("Glass cloches")).toBeChecked();
+    });
+  },
+);
+
 test("the agent gets what the form holds at the press (when=submit)", async ({
   page,
   serve,

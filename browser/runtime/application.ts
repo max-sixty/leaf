@@ -104,6 +104,7 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
+import { pressedOffLayer } from "./annotations/composing/comment-target.js";
 import { heldLayer } from "./annotations/composing/long-press.js";
 import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
@@ -543,6 +544,7 @@ export function applicationLayer({
               latestVersionRow,
               selectionLayer,
               heldLayer,
+              pressedOffLayer,
               pageGeometryLayer,
               marginOverlay?.following ?? Layer.empty,
               pageMapRow,

@@ -10,7 +10,8 @@
    itself (such as a diff line carrying `DATUM`). Pointer and focus share aimTargetAt,
    which reads the deepest focus: a datum is in the shadow tree, while its host is only the
    enclosing addressable element. Focus on a visual that holds focus on a part of its
-   own, as a chart on the point its keys reached, names that part (`focusTargetAt`).
+   own, as a chart on the point its keys reached, names that part (`focusTargetAt`), until
+   the user presses the visual elsewhere (`heldTarget`).
    Chrome owners translate their controls through placeOf. A focused thread belongs to
    its own reply route, and chrome with no page target leaves only a general page
    comment.
@@ -37,17 +38,21 @@
    the focused element of the parts it holds: each draw (`followLayout`), and each step
    of a widget's walk and its end (records/walk-position.ts, `widgetPlace`), as a chart's
    keys move its point. */
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import { eventSource } from "../../base/pointer.js";
 import { focused, shownFocus } from "../../dom/focus.js";
 import { changeCardOpenAt, removedTarget } from "../../features/margin-bars.js";
 import {
   aimTargetAt,
   captured,
   focusTargetAt,
+  visualAt,
 } from "../../readings/anchor-resolution.js";
 import { questionsAround, placeOf } from "../../records/current-target.js";
 import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
-import type { AtomRead } from "../../base/state-atom.js";
+import { createStateAtom, type AtomRead } from "../../base/state-atom.js";
+import { focusedVisualPart } from "../../state/visual-parts.js";
 import { DATUM, followFiling, followLayout } from "../../readings/passages.js";
 import { selectedPanel } from "../../shared/controls.js";
 import { under } from "../../lib/composed-tree.js";
@@ -93,6 +98,45 @@ function selectsWithin(get: AtomRead, held: Element) {
   );
 }
 
+// The part a visual's keys stood on as the user pressed the visual off that part, as on a
+// caption. Read as the press lands, since a visual that answers by the pointer
+// (`lfParts.at`) answers by where it is now.
+const pressedOff = createStateAtom<Readonly<{
+  visual: WeakRef<Element>;
+  stood: string;
+}> | null>(null);
+/** Hears those presses for as long as the document's root stands. */
+export const pressedOffLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const at = visualAt(eventSource(event), { unclaimed: false });
+        const stood = at && focusedVisualPart(at.element)?.id;
+        pressedOff.set(
+          stood && stood !== at.part?.id
+            ? { visual: new WeakRef(at.element), stood }
+            : null,
+        );
+      },
+      { capture: true, passive: true, signal },
+    );
+  }),
+);
+// What focus on `held` names. A visual says which of its parts its keys stand on and can't
+// say that the user has since pressed off it, so the visual is meant whole while it still
+// stands on that part. A press that moves it, as a chart's does, shows the part it took.
+function heldTarget(get: AtomRead, held: Element) {
+  const aim = focusTargetAt(held);
+  const off = get(pressedOff.atom);
+  return aim?.anchor.part &&
+    off?.visual.deref() === held &&
+    off.stood === aim.anchor.part
+    ? aimTargetAt(held)
+    : aim;
+}
+
 function activeCommentTarget(get: AtomRead) {
   const ringed = shownFocus(get);
   const held = ringed ?? focused(get);
@@ -113,7 +157,7 @@ function activeCommentTarget(get: AtomRead) {
         removedTarget(get, held, place) ??
         (changeCardOpenAt(get, place) ? aimTargetAt(place) : null)
       );
-    const aim = focusTargetAt(held);
+    const aim = heldTarget(get, held);
     return aim && (aim.anchor.part || (aim.anchor.item && held.matches(DATUM)))
       ? aim
       : null;
@@ -123,7 +167,7 @@ function activeCommentTarget(get: AtomRead) {
   if (panel) return aimTargetAt(panel);
   const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
   if (working) return aimTargetAt(working);
-  const aim = focusTargetAt(held);
+  const aim = heldTarget(get, held);
   if (!aim || aim.anchor.item || aim.anchor.part || aim.element === held) return aim;
   const group = groupHolding(get, held);
   return group ? aimTargetAt(group) : aim;

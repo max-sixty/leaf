@@ -965,7 +965,7 @@ describe("agents/session-lifecycle contracts", () => {
   );
 
   liveTest(
-    "reclaims a post-session running server with prompt cwd and moves only other-installed-copy servers across 8 cases",
+    "reclaims a post-session running server with prompt cwd and moves only other-installed-copy servers",
     "leaf-slc-move-",
     function* ({ dir, fs, p }) {
       // 1. Prompt reclaims page whose server outlived its session, recording prompt cwd and keeping server.
@@ -1076,11 +1076,10 @@ describe("agents/session-lifecycle contracts", () => {
                   const locks = yield* FileLock;
                   yield* locks.takeLease(p.join(page, VIEWER_LOCK));
                   yield* hook("claude-code", "UserPromptSubmit", "s1");
-                  yield* hook("claude-code", "Stop", "s1");
                   assert.deepStrictEqual(moved, [], name);
                 }),
               );
-              yield* hook("claude-code", "Stop", "s1");
+              yield* hook("claude-code", "UserPromptSubmit", "s1");
             } else {
               yield* hook("claude-code", "UserPromptSubmit", "s1");
             }

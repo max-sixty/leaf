@@ -37,7 +37,7 @@ import type { Inference } from "../../server/agents/inference/index";
 import type { Presence } from "../../server/agents/presence";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
 import type { FileLockError, LockTimeoutError } from "../../server/platform/file-lock";
-import { SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK } from "../../server/platform/leases";
+import { SERVER_LOCK, WAITER_LOCK } from "../../server/platform/leases";
 import { RefusedError, type RecordCorruptError } from "../../server/platform/refusals";
 import { elapsedMs, readEnv } from "../../server/platform/util";
 import {
@@ -126,7 +126,6 @@ const UNRECORDED: ReadonlySet<string> = new Set([
   DRAFTS_LOCK,
   SERVICE_FILE,
   SERVER_LOCK,
-  VIEWER_LOCK,
   PREVIEW_FILE,
   OBSERVATIONS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,

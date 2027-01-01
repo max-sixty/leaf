@@ -111,9 +111,8 @@ its pages at the same links.
 A running server keeps the Leaf it started under, and goes on taking the user's input,
 until the holding session's next prompt after an update or a `leaf server start` from
 another Leaf restarts it at the same URL and reloads open tabs. A prompt leaves the
-server of a page the user has on screen, which restarts as a later turn starts or ends
-with the page out of sight. To have the page use something only the newer Leaf has, run
-`leaf server start <page>`. In Codex, a prompt restarts a server only once the user has
+server of a page the user has on screen until a later prompt finds it out of sight. To
+have the page use something only the newer Leaf has, run `leaf server start <page>`. In Codex, a prompt restarts a server only once the user has
 trusted the updated hooks. No prompt restarts a page no
 session holds, so run `leaf server start <page>` for a persistent one.
 

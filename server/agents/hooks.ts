@@ -270,9 +270,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const emit = options?.emit ?? defaultEmitStdout;
 
-        // A prompt moves servers as it serves the session's pages again. The turn's end
-        // moves the ones the user was reading then and has since looked away from.
-        if ((moved && event !== "UserPromptSubmit") || event === "Stop") {
+        if (moved && event !== "UserPromptSubmit") {
           yield* reconnect.moveServers(hooked);
         }
 

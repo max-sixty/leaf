@@ -95,8 +95,8 @@ In the page directory:
   enabled, and the bytes match the server it names. The file stays after release.
 
 - `viewer.lock` — the running server's lease while a tab shows the page. A tab holds the
-  server's stream open only while it is visible, and the lease stands while any stream
-  does. A page in a frame its host has hidden still counts as shown.
+  server's stream open only while it is visible, and the lease stands while any tab's
+  stream does. A page in a frame its host has hidden still counts as shown.
 
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.

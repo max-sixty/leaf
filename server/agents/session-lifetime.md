@@ -363,8 +363,9 @@ hooks again, no hook runs until they do, so the move waits for the prompt after 
 
 A new server usually reloads the page's open tabs, and the prompt is often a message the
 user has just sent from one of them. So a move leaves the server of a page that a tab is
-showing (`viewer.lock`, [page-storage.md](../storage/page-storage.md)), and each turn's
-end tries again. Copies at one protocol share the page meanwhile. A move also leaves
+showing (`viewer.lock`, [page-storage.md](../storage/page-storage.md)) until a prompt
+finds it out of sight. Copies at one protocol share the page meanwhile. A turn's end
+doesn't try, since that is when the user comes back to read. A move also leaves
 alone a server that some other git checkout started, and a developer preview's. The
 server keeps its address. A page the new copy can't serve stays with the
 server it has, and the prompt says why. A page no session holds stays on the Leaf that

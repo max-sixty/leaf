@@ -48,6 +48,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordPoint,
 } from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
@@ -3615,22 +3616,9 @@ test(
   });
 </script>`,
     );
-    const held = () =>
-      page
-        .locator("#frost form")
-        .evaluate((form: HTMLFormElement) =>
-          JSON.stringify([...new FormData(form).entries()]),
-        );
-    const onWord = async (id: string, clickCount: number) => {
-      const { x, y } = await page.locator(`#${id}`).evaluate((label) => {
-        const word = document.createRange();
-        const text = [...label.childNodes].findLast((node) => node instanceof Text)!;
-        const at = text.textContent!.search(/\w/);
-        word.setStart(text, at);
-        word.setEnd(text, at + 4);
-        const box = word.getBoundingClientRect();
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      });
+    const held = () => fieldValues(page.locator("#frost"));
+    const onWord = async (id: string, word: string, clickCount: number) => {
+      const { x, y } = await wordPoint(page.locator(`#${id}`), word);
       await page.mouse.click(x, y, { clickCount });
     };
     const start = await held();
@@ -3642,20 +3630,20 @@ test(
     ] as const)
       for (const clicks of [2, 3])
         await test.step(`${id}, ${clicks} clicks`, async () => {
-          await onWord(id, clicks);
+          await onWord(id, word, clicks);
           // WebKit selects nothing on a third click in a label.
           if (clicks === 2)
             expect(await page.evaluate(() => getSelection()!.toString())).toContain(
               word,
             );
-          await expect.poll(held).toBe(start);
+          await expect.poll(held).toEqual(start);
           await roundTrip(page);
-          expect(await held()).toBe(start);
+          expect(await held()).toEqual(start);
         });
     await test.step("one click, and a quick one on another choice, pick", async () => {
-      await onWord("glass", 1);
+      await onWord("glass", "Glass", 1);
       await expect(page.getByLabel("Glass cloches")).toBeChecked();
-      await onWord("water", 1);
+      await onWord("water", "Water", 1);
       await expect(page.getByLabel("Water first")).toBeChecked();
       await expect(page.getByLabel("Glass cloches")).toBeChecked();
     });

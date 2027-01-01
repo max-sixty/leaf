@@ -822,24 +822,18 @@ const reading = (
         // The second click of a double-click on a choice's word selects the word, and Leaf
         // keeps it from the choice (dom/widget-elements.ts), so the first was on its way to
         // the word too. Heard in capture, before Leaf stops it.
-        let picked: { label: Element; held: Values } | null = null;
+        let picked: { label: Element | null; held: Values } | null = null;
         window.addEventListener(
           "click",
           (event) => {
             const target = event.target as Element;
             // A label's click clicks its control too.
             if (target.matches("input")) return;
+            const label = ours(event) ? target.closest("label") : null;
             const first = picked;
-            const label = target.closest("label");
-            picked =
-              label && event.detail === 1 && ours(event) ? { label, held: last } : null;
-            if (
-              first &&
-              first.label === label &&
-              event.detail > 1 &&
-              !aimedAt(event, label) &&
-              !same(first.held, last)
-            )
+            picked = event.detail === 1 ? { label, held: last } : null;
+            if (event.detail < 2 || !label || label !== first?.label) return;
+            if (!aimedAt(event, label) && !same(first.held, last))
               send(Message.ReachedForWords());
           },
           { capture: true, signal },

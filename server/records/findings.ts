@@ -857,10 +857,10 @@ const CHECK_TEMPLATES = {
   ),
   "relocated-anchor": defineTemplate(
     (_at, v: { readonly thread: string; readonly element: string | null }) =>
-      `open thread ${v.thread} anchor no longer resolves; its revision moves it ` +
+      `the words open thread ${v.thread} quotes are gone, so it ` +
       (v.element !== null
-        ? `to element ${formatQuoted(v.element)}; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
-        : "to a detached thread; a reply in it with --quote or --element places it again"),
+        ? `stands on element ${formatQuoted(v.element)}, which needs no message only to place it; your next reply in words in it has to say where it stands now: ${PLACEMENTS}`
+        : "stands in Threads, off the page; your next reply in it places it again with --quote or --element"),
   ),
   "dropped-quote": defineTemplate(
     (

@@ -1,9 +1,10 @@
 /* The floating panel (runtime/panel/panel.js): Leaf's chrome, one box over the foot
    of the page, which keeps no room for it (base.css).
 
-   The panel stands on the page's own ground, set off by the faintest shadow and a line
-   dark enough that an open view reads apart from the page it covers, which the
-   maintainer chose over a fainter one, with 12px corners. Its
+   The panel stands on Leaf's own paper (tokens.css, `--lf-box-paper`), which may be close
+   to the page's, so the faintest shadow and a line dark enough that an open view reads
+   apart from the page it covers set it off, which the maintainer chose over a fainter
+   line, with 12px corners. Its
    controls are set in the interface's compact font (`--lf-font-compact`, tokens.css), with
    the small font for what qualifies them, as every other list's ends and headings do,
    and what anyone wrote (questions, messages, a plan) in a thread's,
@@ -93,7 +94,6 @@
       calc(100% - var(--lf-fp-width) - var(--lf-fp-gutter) / 2 - var(--lf-safe-right))
     );
     font: var(--lf-font-compact);
-    color: var(--lf-ink);
   }
   /* While the user types in or presses the panel and the window above an on-screen
      keyboard holds less than a row plus its outer gaps (such as a small phone held
@@ -253,8 +253,8 @@
     position: relative;
   }
   /* While another window or a child frame holds focus (`dom/focus.js`,
-     `documentHoldsKeys`), the resting panel drops its shadow, takes the page's paper
-     for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
+     `documentHoldsKeys`), the resting panel drops its shadow, takes its bare paper for
+     its ground (the dark scheme's panel is otherwise a step lighter) and dims its
      symbols, so a reader can tell it from the panel that receives keys. An open view
      keeps its usual look. The words keep their color, because the status is already
      at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's

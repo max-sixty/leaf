@@ -14,7 +14,7 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { samplePng } from "../harness/rings.ts";
+import { samplePng, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   openPage,
@@ -78,6 +78,7 @@ function listed(
     claim_session: session ?? `session-${key}`,
     session_name: name,
     session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+    turn: null,
     agent: "Claude",
     opened: true,
     activity: {
@@ -1591,7 +1592,7 @@ test.describe("the summary", () => {
     await field.click();
     await expect(field).toBeFocused();
     expect(await ground(field)).not.toBe(panel);
-    expect(await ground(box)).toBe(await ground(field));
+    expect(await ground(box)).toBe(await tokenColor(page, "--lf-card"));
   });
 
   test.describe("as sessions ask and go quiet", () => {

@@ -95,6 +95,7 @@ import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
+import { spokenMessages } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
@@ -192,6 +193,7 @@ export interface PageFacts {
     readonly line: string | null;
   }>;
   readonly owed: ReadonlyArray<string>;
+  readonly openThreads: ReadonlyArray<string>;
   readonly text: string;
 }
 
@@ -387,6 +389,18 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     );
   }
 
+  const openThreads: Array<string> = [];
+  for (const thread of durable.threads.values()) {
+    if (thread.resolved !== null) continue;
+    const latest = spokenMessages(thread).findLast(
+      (m) => !m.progress && collapse(m.text ?? "").length > 0,
+    );
+    if (latest === undefined) continue;
+    openThreads.push(
+      `${thread.id} (${threadNamed(thread.id)}), latest ${latest.author} message ${latest.id}: "${collapse(latest.text ?? "")}"`,
+    );
+  }
+
   const page = durable.page;
   const rawText = page === null ? "" : budgetedPageText(page.passages());
   const title = reading.active?.reading.document.title ?? "";
@@ -398,6 +412,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     asked: [...askedMap.values()],
     started,
     owed,
+    openThreads,
     text: rawText.length > 0 ? pageText(rawText) : "",
   };
 });
@@ -448,6 +463,12 @@ export const formatPageBlock = (facts: PageFacts): string => {
     parts.push(
       "The agent's other open tasks, which the page lists in Tasks:\n" +
         bullets(facts.owed),
+    );
+  }
+  if (facts.openThreads.length > 0) {
+    parts.push(
+      "Open threads on the page, each with its latest message:\n" +
+        bullets(facts.openThreads),
     );
   }
   if (facts.text.length > 0) {

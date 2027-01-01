@@ -558,10 +558,9 @@ const Explorer = Html.component({
     return renderHost(h, (root) =>
       root.children(
         chart(h, model, activeFilters, reading, planets),
-        h.div
+        planetSet(h.div, ALL)
           .key("summary")
           .class("summary")
-          .attrs(planetSet(ALL))
           .children(showing(h, activeFilters, reading, planets)),
         filters(h, model, activeFilters, sort, reading),
         reading.shown.length
@@ -584,16 +583,17 @@ const itemLabel = (key) => {
   return on.length ? `Planets: ${on.map(lower).join(", ")}` : "Every planet";
 };
 
-// The marks that make an element stand for a set of planets, for a comment on the set.
-const planetSet = (key) =>
-  itemMarks(key, null, { identity: key, label: itemLabel(key) });
+// An element that stands for a set of planets, for a comment on the set.
+const planetSet = (element, key) =>
+  itemMarks(element, key, null, { label: itemLabel(key) });
 
 function showing(h, filters, { shown, without }, planets) {
   const key = spell(filters);
   const on = filterWords(filters);
-  return h.div
+  // One box whichever set it names, so a filter pressed off in it keeps its neighbors.
+  return (on.length ? planetSet(h.div, key) : h.div)
+    .key("showing")
     .class("showing")
-    .attrs(on.length ? planetSet(key) : {})
     .children(
       h.p
         .class("count")
@@ -1168,11 +1168,9 @@ function table(h, { rows, picked, aimed }, sort, { shown }) {
 
 function row(h, { row, name, values }, { picked, aimed }) {
   const [star, how] = values;
-  return h.div
-    .key(name)
+  return itemMarks(h.div, name, null, { label: name })
     .class(`row${picked === name ? " picked" : ""}${aimed === name ? " aimed" : ""}`)
     .attr("role", "row")
-    .attrs(itemMarks(name, null, { identity: name, label: name }))
     .on("pointerenter", ({ pointerType }) =>
       pointerType === "touch" ? undefined : Msg.PointedRow({ name }),
     )

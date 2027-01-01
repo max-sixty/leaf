@@ -118,19 +118,26 @@ const startAntigravityServer = (calls: Array<Record<string, unknown>>) =>
     });
   });
 
-const writeAntigravityDaemon = Effect.fnUntraced(function* (
+/** The Antigravity app, open with its server on `port`: the record it keeps, and a
+ *  process of its name. Killing that leaves the record, as a crash does. */
+const openAntigravity = Effect.fnUntraced(function* (
   home: string,
   port: number,
   token = "token",
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const daemon = path.join(home, ".gemini", "antigravity", "daemon");
   yield* fs.makeDirectory(daemon, { recursive: true });
+  const program = path.join(home, "language_server");
+  yield* fs.symlink("/bin/sleep", program);
+  const app = yield* spawner.spawn(ChildProcess.make(program, ["600"]));
   yield* fs.writeFileString(
     path.join(daemon, "hub_1.json"),
-    JSON.stringify({ httpPort: port, csrfToken: token }),
+    JSON.stringify({ pid: Number(app.pid), httpPort: port, csrfToken: token }),
   );
+  return app;
 });
 
 const runEndHeld = Effect.fnUntraced(function* (
@@ -220,8 +227,6 @@ const setupSessionsEnv = Effect.fnUntraced(function* (dir: string) {
   }
   const baseEnv: Record<string, string | undefined> = {
     ...SCRUBBED_IDENTITY_OVERLAY,
-    ANTIGRAVITY_LS_ADDRESS: undefined,
-    ANTIGRAVITY_CSRF_TOKEN: undefined,
     PATH: `${binDir}:/usr/bin:/bin`,
     HOME: home,
     CLAUDE_CONFIG_DIR: claudeDir,
@@ -834,7 +839,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
 
       const calls: Array<Record<string, unknown>> = [];
       const server = yield* startAntigravityServer(calls);
-      yield* writeAntigravityDaemon(home, server.port);
+      yield* openAntigravity(home, server.port);
 
       const [code, result] = yield* runLaunch(
         binDir,
@@ -852,12 +857,11 @@ describe("packages/fleet/scripts/launch.ts", () => {
         cwd: worktree,
       });
 
-      const [listed, created] = calls;
+      const [created] = calls;
       assert.deepStrictEqual(
-        [listed!["method"], created!["method"]],
-        ["ListConversations", "CreateConversation"],
+        [created!["method"], created!["token"]],
+        ["CreateConversation", "token"],
       );
-      assert.deepStrictEqual([listed!["token"], created!["token"]], ["token", "token"]);
       const body = created!["body"] as {
         projectId: string;
         prompt: ReadonlyArray<{ text: string }>;
@@ -1053,7 +1057,7 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
       yield* fs.makeDirectory(binDir);
       const calls: Array<Record<string, unknown>> = [];
       const server = yield* startAntigravityServer(calls);
-      yield* writeAntigravityDaemon(home, server.port);
+      yield* openAntigravity(home, server.port);
 
       const [code, result] = yield* runEndHeld(
         binDir,
@@ -1065,7 +1069,7 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
         { env: { HOME: home } },
       );
       assert.deepStrictEqual([code, result["ok"]], [0, true]);
-      const updated = calls[1]!;
+      const updated = calls[0]!;
       assert.deepStrictEqual(
         [updated["method"], updated["token"]],
         ["UpdateConversation", "token"],
@@ -1327,7 +1331,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
             })
           : new Response("{}", { status: 404 }),
       );
-      yield* writeAntigravityDaemon(home, server.port);
+      yield* openAntigravity(home, server.port);
 
       const [code, printed] = yield* runSessions(["list"], {
         env: { CLAUDE_CODE_SESSION_ID: "fleet-agent" },
@@ -1547,6 +1551,31 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       assert.deepStrictEqual(
         passes.map(([found]) => found["s1"]!.map(({ added }) => added)),
         [[0], [0], [1]],
+      );
+    },
+  );
+
+  inTempDir(
+    "watch keeps Antigravity's sessions while its open app fails to answer, and drops them once it has quit",
+    function* ({ dir }) {
+      const work = yield* makeWorkFixture(dir);
+      let status = 200;
+      // It goes on answering once the app has quit, as another program on its port would.
+      const server = yield* startHttpStub(() =>
+        Response.json({ conversations: [{ id: "conversation-1" }] }, { status }),
+      );
+      const app = yield* openAntigravity(work.listed.home, server.port);
+
+      const passes = yield* work.watchSteps(
+        Effect.sync(() => {
+          status = 500;
+        }),
+        app.kill(),
+      );
+
+      assert.deepStrictEqual(
+        passes.map(([found]) => Object.keys(found)),
+        [["conversation-1"], ["conversation-1"], []],
       );
     },
   );
@@ -1814,7 +1843,6 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
         const body = (await req.json()) as Record<string, unknown>;
         const method = new URL(req.url).pathname.split("/").pop() ?? "";
         const answers: Record<string, unknown> = {
-          ListConversations: { conversations: [] },
           GetConversation: { conversation: {} },
         };
         const found = method in answers && body["conversationId"] !== "gone";
@@ -1823,11 +1851,11 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
           headers: { "Content-Type": "application/json" },
         });
       });
-      yield* writeAntigravityDaemon(home, agServer.port);
+      yield* openAntigravity(home, agServer.port);
       assert.strictEqual((yield* send("antigravity", "conversation-1"))[0], 0);
       const [goneCode, goneRefused] = yield* send("antigravity", "gone");
       assert.strictEqual(goneCode, 1);
-      assert.include(String(goneRefused["error"]), "no conversation gone");
+      assert.include(String(goneRefused["error"]), "Couldn't find conversation gone");
 
       const [sent] = yield* readExeRuns(binDir, "agy");
       assert.deepStrictEqual(sent!.argv, [
@@ -1872,7 +1900,7 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
           headers: { "Content-Type": "application/json" },
         });
       });
-      yield* writeAntigravityDaemon(home, server.port, secret);
+      yield* openAntigravity(home, server.port, secret);
 
       const said = [
         yield* runSessions(["send", "antigravity", "closed"], { stdin: "hi" }),

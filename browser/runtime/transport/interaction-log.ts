@@ -9,16 +9,18 @@ import {
   FetchHttpClient,
   FiberHandle,
   HttpClient,
+  type HttpClientError,
   HttpClientRequest,
   HttpClientResponse,
   Layer,
   Schedule,
+  Semaphore,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
-import { UserInputs } from "../dom/user-inputs.js";
+import { heldSecret } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
@@ -27,13 +29,20 @@ import { objectIds, tabId } from "../base/ids.js";
 import { leafHttp } from "./leaf-http.js";
 
 type Interaction = { type: string; [field: string]: unknown };
-type QueuedInteraction = { body: string; bytes: number; repetitive: boolean };
+type QueuedInteraction = {
+  body: string;
+  bytes: number;
+  repetitive: boolean;
+  sequence: number;
+};
 export type InteractionLogService = Readonly<{
   record: (type: string, detail?: Record<string, unknown>) => void;
   /** Runs `record` of what a reader holds as the page is left, in time for the last
    *  batch the log sends. A reader's own `pagehide` listener runs after the log's, since
    *  Chromium calls a window's in the order they were added, capturing or not. */
   onLeave: (record: () => void) => () => unknown;
+  /** Sends what has been recorded so far, for a reader of the trace that needs it there. */
+  flush: Effect.Effect<void, HttpClientError.HttpClientError>;
 }>;
 
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
@@ -101,7 +110,6 @@ function targetValue(target: EventTarget | undefined) {
 function describe(
   root: string,
   event: Event & Partial<Pick<TouchEvent, "changedTouches">>,
-  secret: (node: EventTarget | null | undefined) => boolean,
 ) {
   const path = event.composedPath();
   const elements = path.filter((node) => node instanceof Element).slice(0, 8);
@@ -205,13 +213,17 @@ function describe(
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
   // Firefox says at the document that a selection in a field changed.
-  if (secret(target) || secret(deepFocus()))
+  if (heldSecret(target) || heldSecret(deepFocus()))
     for (const field of ["key", "code", "data", "clipboard", "value", "selection"])
       delete entry[field];
   return entry;
 }
 
-const nowhere: InteractionLogService = { record: () => {}, onLeave: () => () => {} };
+const nowhere: InteractionLogService = {
+  record: () => {},
+  onLeave: () => () => {},
+  flush: Effect.void,
+};
 
 export class InteractionLog extends Context.Service<
   InteractionLog,
@@ -221,7 +233,6 @@ export class InteractionLog extends Context.Service<
     InteractionLog,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const { secret } = yield* UserInputs;
       const http = leafHttp(yield* HttpClient.HttpClient);
       // A document with no declared root has no server to record to (an interactive
       // export, or a file opened on its own), and a read-only local snapshot server
@@ -294,6 +305,8 @@ export class InteractionLog extends Context.Service<
             ),
         );
 
+      // One batch at a time, since the queue drops the rows a batch held by their count.
+      const turnToSend = Semaphore.makeUnsafe(1);
       const flushOnce = () =>
         Effect.suspend(() => {
           const { count, body } = batch(0, 100_000);
@@ -328,7 +341,7 @@ export class InteractionLog extends Context.Service<
               }),
             ),
           );
-        });
+        }).pipe(turnToSend.withPermits(1));
 
       function schedule() {
         if (!queue.length) return;
@@ -368,7 +381,12 @@ export class InteractionLog extends Context.Service<
           });
           bytes = encoder.encode(body).length;
         }
-        append({ body, bytes, repetitive: repetitive.has(entry.type) });
+        append({
+          body,
+          bytes,
+          repetitive: repetitive.has(entry.type),
+          sequence: common.sequence,
+        });
         schedule();
       }
 
@@ -376,7 +394,7 @@ export class InteractionLog extends Context.Service<
         enqueue({ type, ...detail });
       };
 
-      const onCapture = (event: Event) => enqueue(describe(root, event, secret));
+      const onCapture = (event: Event) => enqueue(describe(root, event));
       const onCommandInvoked = (event: CustomEvent<Record<string, unknown>>) =>
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {
@@ -502,6 +520,14 @@ export class InteractionLog extends Context.Service<
           leaving.add(held);
           return () => leaving.delete(held);
         },
+        flush: Effect.suspend(() => {
+          const last = nextSequence;
+          return Effect.whileLoop({
+            while: () => queue.some(({ sequence }) => sequence <= last),
+            body: flushOnce,
+            step: () => {},
+          });
+        }),
       };
     }),
   );

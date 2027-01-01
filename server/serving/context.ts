@@ -65,6 +65,14 @@ export class PageRequest extends Context.Service<PageRequest, PageRequestContext
   "leaf/server/serving/PageRequest",
 ) {}
 
+/** Whether a browser opening a tab, or a frame, sent the request. */
+export const requestOpensTab = ({
+  method,
+  headers,
+}: HttpServerRequest.HttpServerRequest): boolean =>
+  (method === "GET" || method === "HEAD") &&
+  (headers["accept"] ?? "").includes("text/html");
+
 // --- JSON response & early-rejection helpers ---
 
 export const jsonOk = (

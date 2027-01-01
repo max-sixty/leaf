@@ -204,7 +204,7 @@ const startCodex: Start = async (cwd, prompt, model, env, notes) => {
 };
 
 const startAntigravity: Start = async (cwd, prompt, model, env, notes) => {
-  const endpoint = await antigravityEndpoint();
+  const endpoint = antigravityEndpoint();
   const here = canonical(cwd);
   const main = canonical(worktrees(cwd, env)[0]?.path ?? cwd);
   // The Antigravity project one of whose folders is the repository's main worktree.

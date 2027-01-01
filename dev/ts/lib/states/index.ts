@@ -162,6 +162,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-life", "feature-gallery", panel.pageLife, {
     region: ".lf-page-views",
   }),
+  makeState("page-unseen", "feature-gallery", panel.pageUnseen, {
+    region: ".lf-page-views",
+  }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
     region: "#race",
   }),

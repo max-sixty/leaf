@@ -396,6 +396,8 @@ const fieldsIn = (host: Element) => {
 
 const FormArgs = Schema.Struct({
   interactive: Schema.Boolean,
+  /** Whether a setting would take an ⓘ where its pictures can open (`Parts.plain`). */
+  infos: Schema.Boolean,
   /** The author's nodes, so a revision is read and filled again. */
   children: Schema.Any,
   mine: Settings,
@@ -597,9 +599,12 @@ const reading = (
       };
 
       // How many pictures can open, measured as the page loads, runs its scripts and is
-      // revised, and again where a picture found no room.
-      const measure = () =>
-        send(Message.MeasuredRoom({ room: picturesRoom(authoredPage(get), host) }));
+      // revised, and again where a picture found no room. It copies the whole page, so
+      // only a playground that would draw an ⓘ measures.
+      const measure = () => {
+        if (args.infos)
+          send(Message.MeasuredRoom({ room: picturesRoom(authoredPage(get), host) }));
+      };
       // Open iframe copies for the hovered setting, reused when moving across its options.
       let open: {
         frames: HTMLElement[];
@@ -954,6 +959,7 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
+          const remeasure = redrawn || next.infos !== args.infos;
           const sentMoved =
             !same(next.sent, args.sent) || next.delivered !== args.delivered;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
@@ -962,7 +968,7 @@ const reading = (
           if (!next.outcomes) open = null;
           args = next;
           if (redrawn || sentMoved) markSent();
-          if (redrawn) measure();
+          if (remeasure) measure();
           if (aimed) {
             open = null;
             void picture(aimed).catch((error: unknown) => {
@@ -2319,6 +2325,7 @@ export const Playground = Html.component({
         : null;
     const args = {
       interactive,
+      infos: laidOut && plain.size > 0,
       children,
       mine,
       acted,

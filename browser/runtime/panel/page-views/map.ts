@@ -4,7 +4,7 @@ import { Mount, Stream } from "/vendor/effect-ui.js";
 import { observeSize } from "../../lib/effect-helpers.js";
 import type { Place, PlacePart } from "./place-history.js";
 
-export const GAP = 28;
+const GAP = 28;
 /** The most the page is scaled to, past which it is no map. */
 const MOST = 0.62;
 export type Room = Readonly<{ width: number; height: number }>;

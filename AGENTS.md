@@ -205,7 +205,7 @@ it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `dev/in_page/`
 (including `tests/in_page/`), `build/` (plus `worker/README.md` for `leaf.page`).
 
-`npm/` holds the packages Leaf publishes to npm for apps that have no Leaf in them.
+`libraries/` holds the packages Leaf publishes to npm for apps that have no Leaf in them.
 
 The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
 is, something to look at, and how to install it. Leaving a fact out of them needs no

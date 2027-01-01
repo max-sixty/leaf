@@ -17,7 +17,8 @@ const PAGE = leafPage(
   `<h1 id="t">Where the heat goes</h1>
 <lf-chart id="losses" data-height="200"><pre>{ariaLabel: "Watts lost", marks: [Plot.barX([{place: "loft", watts: 265}, {place: "floor", watts: 240}], {x: "watts", y: "place"})]}</pre></lf-chart>
 <p><img id="plan" src="/media/${PICTURE}" alt="The floor plan" style="width: 100%; height: 180px"></p>
-<p id="note">The loft has no insulation.</p><div style="height: 1200px"></div>`,
+<p id="note">The loft has no insulation.</p>
+<lf-timeline id="works" label="Works"><lf-lane label="Loft"><lf-event id="works-lay" at="0" end="4000" label="Lay wool"></lf-event></lf-lane></lf-timeline><div style="height: 1200px"></div>`,
 );
 
 test("a finger held on a picture or a bar offers it, and moving on or a tap lets it go", async ({
@@ -65,6 +66,12 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
     .toBe(true);
   finger.lift([picture[0], picture[1] - 60]);
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+
+  // A part a widget draws as an HTML box, off its words.
+  const wool = await middleOf(page.locator("#works .lf-timeline-mark"));
+  finger.press(wool);
+  await expect(offer).toHaveAttribute("placeholder", /^Comment on .*Lay wool/);
+  finger.lift(wool);
 
   const bar = page.locator("#losses svg rect").last();
   const at = await middleOf(bar);

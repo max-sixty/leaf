@@ -391,8 +391,17 @@ lf-playground[controls="rail"] {
     }
   }
   :where(fieldset:has(> button)) {
-    align-items: center;
     row-gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height));
+  }
+  /* As tall as the fields and options beside it, so its words stand level with theirs. */
+  :where(
+    :is(:scope, fieldset):has(
+        > fieldset,
+        > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+      )
+      > button
+  ) {
+    min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))

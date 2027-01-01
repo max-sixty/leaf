@@ -4037,6 +4037,30 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   });
 });
 
+test("a button beside settings stands level with them, under their headings", async ({
+  page,
+  serve,
+}) => {
+  const button = `<button type="button">Start over</button>`;
+  await openDoc(
+    serve,
+    page,
+    "Scene",
+    `<h1>Scene</h1><lf-playground id="scene" settled controls="top"><form><fieldset>${TONE}${button}</fieldset><fieldset>${GAP}${button}</fieldset></form><p>The preview.</p></lf-playground>`,
+  );
+  const level = async (row: Locator, setting: string) => {
+    const [beside, pressed] = await Promise.all([
+      boxOf(row.locator(setting)),
+      boxOf(row.locator("> button")),
+    ]);
+    expect(pressed.x).toBeGreaterThan(beside.x + beside.width);
+    expectNear(pressed.y + pressed.height / 2, beside.y + beside.height / 2, 1);
+  };
+  const rows = page.locator("#scene > form > fieldset");
+  await level(rows.nth(0), "fieldset > label");
+  await level(rows.nth(1), "input");
+});
+
 test("a narrow pane of a workspace keeps the preview over its choices", async ({
   page,
   serve,

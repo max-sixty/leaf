@@ -84,7 +84,6 @@ async function runScopedMount(effect) {
   }
   return () => Effect.runPromise(Scope.close(scope, Exit.void));
 }
-import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";

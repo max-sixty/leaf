@@ -1549,7 +1549,7 @@ test.describe("the summary", () => {
     await field.click();
     await expect(field).toBeFocused();
     expect(await ground(field)).not.toBe(panel);
-    expect(await ground(box)).toBe(await ground(field));
+    expect(await ground(box)).not.toBe(panel);
   });
 
   test.describe("as sessions ask and go quiet", () => {

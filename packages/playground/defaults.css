@@ -401,8 +401,21 @@ lf-playground[controls="rail"] {
   :where(fieldset:has(> button)) {
     row-gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height));
   }
+  /* Nested non-radio fieldsets (such as a sibling Events button group beside Scene
+   * radios) have no 3px track padding, so their legends start flush with their controls. */
+  :where(fieldset fieldset:not(:has(> label > input[type="radio"]))) {
+    --lf-playground-legend-inline: 0px;
+  }
+  :where(fieldset fieldset > legend) {
+    margin-inline: var(--lf-playground-legend-inline, -3px);
+  }
+  :where(fieldset fieldset:has(> button):not(:has(> label > input[type="radio"]))) {
+    align-items: center;
+    gap: var(--lf-sp-2);
+  }
   /* As tall as the fields and options beside it, so its words stand level with theirs. */
   :where(fieldset ~ button),
+  :where(fieldset fieldset > button:not([commandfor])),
   :where(label:not(:has([type="checkbox"], [type="radio"])) ~ button),
   :where(
     button[type]:has(
@@ -411,6 +424,37 @@ lf-playground[controls="rail"] {
       )
   ) {
     min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
+  }
+  /* Maintainer's pick: Scene trigger buttons wear a framed neutral face beside framed
+   * Scene radios so they read as clickable event triggers, while chrome and secondary
+   * controls stay quiet (`controls.css`, "Face: Word"). */
+  :where(
+    :scope:where(form):not(
+        :has(button:not([type="button"], [type="reset"], [commandfor]))
+      )
+      button[type="button"]:not(
+        [commandfor],
+        .lf-playground-info,
+        [aria-pressed="true"],
+        [aria-checked="true"]
+      )
+  ) {
+    border-color: var(--lf-rule);
+    background-color: var(--lf-card);
+    color: var(--lf-ink);
+
+    &:where(:enabled:not([aria-disabled="true"])) {
+      @media (hover: hover) {
+        &:where(:hover) {
+          border-color: color-mix(in srgb, var(--lf-ink) 22%, var(--lf-rule));
+          background-color: var(--lf-field);
+        }
+      }
+      &:where(:active) {
+        border-color: color-mix(in srgb, var(--lf-ink) 30%, var(--lf-rule));
+        background-color: color-mix(in oklab, var(--lf-field), var(--lf-ink) 8%);
+      }
+    }
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -1065,7 +1109,7 @@ lf-playground[controls] > .lf-playground-pictures {
   margin: var(--lf-sp-1) 0;
   padding: var(--lf-sp-2);
   border: 0;
-  border-radius: calc(var(--lf-r) + var(--lf-sp-2));
+  border-radius: calc(var(--lf-r) * 2);
   background: var(--lf-card);
   color: var(--lf-ink);
   box-shadow:

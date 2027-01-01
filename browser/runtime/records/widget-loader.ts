@@ -97,18 +97,25 @@ export function adoptWidgetModule(
 }
 
 // `import()` rejects without saying where a syntax error is. A script of the same address
-// has the window's `error` event report its file, line and column.
-const importWidget = (tag: string) =>
-  import(widgetUrl(tag)).catch((reason: unknown) => {
-    if (reason instanceof SyntaxError) {
+// has the window's `error` event report its file, line and column. The document keeps a
+// module that failed to parse, so each later load of the address, such as a mount after a
+// warm-up that already failed, rejects with the same error, which is located only once.
+const locatedSyntaxErrors = new Set<string>();
+
+const importWidget = (tag: string) => {
+  const url = widgetUrl(tag);
+  return import(url).catch((reason: unknown) => {
+    if (reason instanceof SyntaxError && !locatedSyntaxErrors.has(url)) {
+      locatedSyntaxErrors.add(url);
       const script = document.createElement("script");
       script.type = "module";
-      script.src = widgetUrl(tag);
+      script.src = url;
       document.head.append(script);
       script.remove();
     }
     throw reason;
   });
+};
 
 const loadWidget = (tag: string) =>
   Component.lazy(tag, async (): Promise<Widget> => {

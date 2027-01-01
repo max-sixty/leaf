@@ -11,6 +11,7 @@
 
    Each service runs in the task of the input that asked. */
 import {
+  AtomRegistry,
   Command,
   type Context,
   Effect,
@@ -22,7 +23,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { CommandDispatch, PageNavigation } from "../records/app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
-import { documentContextFor } from "../base/document-context.js";
 import { fileRequestError } from "./file-api.js";
 import { Notifications } from "../transport/notifications.js";
 import {
@@ -43,7 +43,6 @@ import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
-import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { scopeNaming, type WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
 import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
@@ -503,6 +502,7 @@ export const leafServicesLayer = (
 ): Layer.Layer<
   LeafServices | PressMark,
   never,
+  | AtomRegistry.AtomRegistry
   | DocumentConfig
   | Notifications
   | ThreadActions
@@ -641,12 +641,14 @@ export const leafServicesLayer = (
       }),
     ),
     Invoke.toLayer(
-      Effect.succeed(({ to, command, value, label = "" }) =>
-        Effect.sync(() => {
-          const scope = scopeNaming(readAtom, identity.scope, to);
-          invokeWidget({ id: to, scope }, { command, value, label });
-        }),
-      ),
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        return ({ to, command, value, label = "" }) =>
+          Effect.sync(() => {
+            const scope = scopeNaming(registry.get, identity.scope, to);
+            invokeWidget({ id: to, scope }, { command, value, label });
+          });
+      }),
     ),
     Navigate.toLayer(
       Effect.gen(function* () {
@@ -669,36 +671,6 @@ export const leafServicesLayer = (
       }),
     ),
   );
-
-/** Provide Leaf's page-scoped services for a host element to an effect, as
- *  `effect.pipe(leafServices(element))`. */
-export const leafServices =
-  (element: Element) =>
-  <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
-    effect.pipe(
-      Effect.provide(
-        leafServicesLayer(
-          Object.freeze({
-            id: element.id,
-            tag: element.localName,
-            scope: PAGE_OUTPUT_SCOPE,
-          }),
-        ).pipe(
-          Layer.provide(
-            Layer.succeedContext(
-              documentContextFor<
-                | DocumentConfig
-                | Notifications
-                | ThreadActions
-                | CommandDispatch
-                | PageNavigation
-                | ServerClient
-              >(element.ownerDocument),
-            ),
-          ),
-        ),
-      ),
-    );
 
 const stripUndefined = (args: object) =>
   Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));

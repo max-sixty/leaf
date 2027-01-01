@@ -121,7 +121,7 @@ import {
   type RevisionPlan,
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-import { placeAgain } from "../records/thread/anchor-placement.js";
+import { AnchorPlacement } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
@@ -244,7 +244,7 @@ export function captureInitialDocument() {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-const authoredDocument = (
+export const authoredDocument = (
   url: string,
 ): Effect.Effect<Document, VersionLoadError, ServerClient> =>
   Effect.flatMap(ServerClient, (client) =>
@@ -806,6 +806,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const modes = yield* PageModes;
         const history = yield* History;
         const inputs = yield* UserInputs;
+        const placement = yield* AnchorPlacement;
         const continuity = yield* createVersionContinuity({
           serverClient,
           history,
@@ -1070,7 +1071,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 yield* firstReading((get) =>
                   get(pageSourceDrawn.atom) === plan.nodes ? true : null,
                 );
-                placeAgain();
+                placement.placeAgain();
               }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();
               restoreCarryScroll = restoreCarry(carry.records, inputs, carry.held);

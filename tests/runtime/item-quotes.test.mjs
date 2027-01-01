@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 
 import {
   aimTargetAt,
@@ -25,6 +25,8 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { findQuote, pageText, readingParts } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
+
+useBoot();
 
 Object.assign(registry, {
   "lf-w": { inputs: { text: { contract: "text-document", source: "source" } } },

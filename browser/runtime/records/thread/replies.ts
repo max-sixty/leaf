@@ -41,16 +41,16 @@ import { activeDraft, isReply, replyContext, threadDraft } from "../drafts.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { focused } from "../../dom/focus.js";
 import { SAY_ROW } from "./selectors.js";
-import { getService } from "../../base/document-context.js";
+import { documentCapability } from "../../base/document-context.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
+import { engagedAtom, sessionAt } from "../editor-sessions.js";
 import { registered } from "../../lib/effect-helpers.js";
 
 import type { InputField } from "../editor-sessions.js";
 import type { ThreadRecord } from "./thread-card.js";
 
-const sessions = () => getService(EditorSessions);
+const sessions = () => documentCapability("editorSessions");
 // The reply draft the box or Send `node` stands in names (editor-sessions.js,
 // `sessionAt`), or null for any other.
 const replyAt = (node: Element | null) => {
@@ -72,10 +72,11 @@ export const replyThreadKey = (node: Element | null) => {
 export const replyDraftsHold = (
   get: AtomRead,
   intact: (input: Element | undefined) => boolean,
+  fieldOf: (context: string, get: AtomRead) => Element | null,
 ) =>
   [...get(engagedAtom)].some((context) => {
     if (!isReply(context) || activeDraft(get, context) === null) return false;
-    const field = sessions().field(context, get);
+    const field = fieldOf(context, get);
     return field !== null && !intact(field);
   });
 

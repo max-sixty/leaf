@@ -31,7 +31,8 @@ In the page directory:
   the page selected. The log says which revisions there are: an event puts one live by
   naming it `rN-H` ([events.md](../records/events.md), "Revisions"). Its files are
   durable before that event, and nothing changes or removes one. A file no event leads
-  to is left from an activation that never landed and means nothing. A save that changes
+  to is left from an activation that never landed and means nothing. The page's history
+  (`source/page-history.ts`) reads every one of them back. A save that changes
   nothing makes no new revision. The Leaf serving the page supplies the runtime and the
   layer.
 
@@ -81,7 +82,10 @@ In the page directory:
   on it.
 
 - `observations.jsonl` — the page's private diagnostic trace ("Recording outcomes"). It
-  is never served and never enters page state. A browser row says which kind of control
+  never enters page state. The page's own server answers a browser holding the page's
+  key with three types of its rows, `on_screen`, `activity` and `server_exit`, and only
+  the fields a view reads (`GET /api/trace`, `serving/trace.ts`). Every other row is
+  never served, and a sample, a snapshot and leaf.page serve none. A browser row says which kind of control
   was used and when, and holds what the user typed, pasted or selected only where their
   settings set `full_trace = true`.
 

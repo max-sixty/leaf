@@ -802,7 +802,9 @@ export type ServedPageListing = {
     "claim_session": string | null;
     "session_name": string | null;
     "session_cwd": string | null;
+    "turn": string | null;
     "agent": string;
+    "opened": boolean;
     "activity": ServedCompactActivity;
     "questions": ReadonlyArray<{
         "id": string;
@@ -864,5 +866,4 @@ export type ServedState = ServedReading & {
         "producer"?: ServedProvenance;
     };
     "reading": string;
-    "release"?: string;
 };

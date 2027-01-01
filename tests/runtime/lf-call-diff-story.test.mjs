@@ -11,15 +11,17 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, Navigate } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   CallDiff,
   CallDiffClosed,
   CallDiffMessage,
 } from "../../packages/diff/widgets/lf-call-diff.js";
+
+const { mountTree } = useBoot();
 
 /** @param {string} label @param {number} line */
 const root = (label, line) => ({

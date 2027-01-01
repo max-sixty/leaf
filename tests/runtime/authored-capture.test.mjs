@@ -334,6 +334,8 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
   // Changed worktree with neither explicit count attrs nor child `<lf-diff>` returns null
   // from `resolveWorktreeCounts` and fails on `<lf-worktree>`.
   assert.equal(resolveWorktreeCounts({ status: "changed" }, 0, []), null);
+  // Partial counts with nothing to derive the rest from are unknown, not zero.
+  assert.equal(resolveWorktreeCounts({ status: "changed", files: "2" }, 0, []), null);
   /** @type {unknown[]} */
   const bareErrors = [];
   const onBareError = (event) => bareErrors.push(event.error);

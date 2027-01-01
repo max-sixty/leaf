@@ -176,7 +176,6 @@ import {
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../readings/focus-return.js";
-import { releaseFocus } from "../dom/focus-layers.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
@@ -204,7 +203,6 @@ import {
   revealFragment,
 } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
-import { fragmentId } from "../base/anchor-coordinate.js";
 import { pageWords } from "../readings/passages.js";
 import { focusByKey, focusKey } from "./form-preservation.js";
 import { draftFocus } from "./draft-editors.js";
@@ -370,7 +368,6 @@ export type Restoration = {
   run: (work: () => PromiseLike<unknown>) => Promise<void>;
   owes: () => boolean;
   countFromNow: () => void;
-  settled: Promise<void>;
 };
 
 type HistoryHost = Readonly<{
@@ -792,7 +789,6 @@ export class History extends Context.Service<History, HistoryService>()(
         const intent = retainUserIntent({ count, since, fallback });
         const moved = () => count() !== since;
         const stands = () => !ended && !moved();
-        const settled: PromiseWithResolvers<void> = Promise.withResolvers();
         const restoration: Restoration = {
           record,
           intent: restrictUserIntent(intent, stands),
@@ -813,12 +809,10 @@ export class History extends Context.Service<History, HistoryService>()(
           countFromNow: () => {
             idle = entryInputCount() - since;
           },
-          settled: settled.promise,
         };
         let held = 0;
         const settle = () => {
           if (restoring === restoration) restoring = null;
-          settled.resolve();
         };
         restoring = restoration;
         return restoration;
@@ -848,18 +842,7 @@ export class History extends Context.Service<History, HistoryService>()(
           isRestoredNavigation(navigation) && kept
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
-        // Firefox focuses a focusable element the address's fragment names just after the
-        // document's `load`, which boot doesn't wait for (browser/browser-support.md,
-        // "Firefox focuses a loaded document's fragment target"). Before the arrival lands,
-        // focus on whichever element bears the id, which a render may have drawn anew, is
-        // the arrival's own, so it leaves the arrival's intent standing. After it lands,
-        // that focus takes the user from where the arrival put them, so while they have done
-        // nothing since, they go back there. No browser detection: Chromium focuses no
-        // fragment target as the document loads, so the listener never hears that move.
-        const { hash } = location;
-        const fragment = () =>
-          hash ? document.getElementById(fragmentId(hash)) : null;
-        const restoration = beginRestoration(record, 0, fragment);
+        const restoration = beginRestoration(record, 0);
         // Firefox goes on putting the page at the offset the entry saved as it grows,
         // until a scroll moves it. A press or a key ends the arrival but moves nothing,
         // so the first of them stops that scroll where the page stands
@@ -874,43 +857,6 @@ export class History extends Context.Service<History, HistoryService>()(
               stop();
             });
           }
-        }
-        if (hash && document.readyState !== "complete") {
-          const { intent } = restoration;
-          // Where the arrival left the user and the page, read once it has landed and the
-          // document has loaded, whichever comes later, since Firefox scrolls to the element
-          // as it focuses it. A user the arrival left on nothing goes back to nothing.
-          let landed = false;
-          let loaded = false;
-          let landing: { at: Element | null; holdPlace: () => void } | null = null;
-          const readLanding = () => {
-            if (!landed || !loaded) return;
-            const at = deepFocus();
-            landing = {
-              at: at === document.body ? null : at,
-              holdPlace: holdReadingBlock(intent),
-            };
-          };
-          void restoration.settled.then(() => {
-            landed = true;
-            readLanding();
-          });
-          const keepLanding = ({ relatedTarget: from }: FocusEvent) => {
-            if (!landing) return;
-            const { at, holdPlace } = landing;
-            if (at ? !at.isConnected || !under(at, from as Node | null) : from) return;
-            const back = () => (at ? focusDestination(at, "return") : releaseFocus());
-            if (intent.handoff(back)) nextRender(holdPlace);
-          };
-          addEventListener(
-            "load",
-            () => {
-              loaded = true;
-              readLanding();
-              fragment()?.addEventListener("focus", keepLanding, { once: true });
-            },
-            { once: true },
-          );
         }
         return restoration;
       }
@@ -1153,9 +1099,8 @@ export class History extends Context.Service<History, HistoryService>()(
   );
 }
 
-// Once the browser has moved the page, as it applies a traversal or focuses a loaded
-// document's fragment target, the first block on screen goes back to where it stood as
-// this was called.
+// Once the browser has moved the page, as it applies a traversal, the first block on
+// screen goes back to where it stood as this was called.
 function holdReadingBlock(intent: UserIntent) {
   const mark = readingBlock() ?? document.documentElement;
   const stood = mark.getBoundingClientRect().top;

@@ -8,6 +8,8 @@ import {
   appendAgentReply,
   appendComment,
   center,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -421,6 +423,122 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(prompt).toHaveJSProperty("value", "");
   await expect(picture).toHaveCount(0);
   await page.keyboard.press("Escape");
+});
+
+test("new session starts in the harness and model picked from its ⋯", async ({
+  page,
+  serve,
+}) => {
+  await page.addInitScript(EDITOR_ROOTS);
+  const served = await serve(FLEET, ON_FLEET);
+  const model = (id: string, name: string) => ({ id, name });
+  await served.setData("fleet-sessions", {
+    agent: null,
+    sessions: [],
+    models: {
+      "claude-code": [model("opus", "Opus")],
+      antigravity: [
+        model("neon-high", "Gemini Neon (High)"),
+        model("neon-low", "Gemini Neon (Low)"),
+      ],
+    },
+  });
+  await openPage(page, served.url);
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  const prompt = textField(dialog, { name: "Prompt", exact: true });
+  const options = dialog.getByRole("button", { name: "Options", exact: true });
+  const harness = (name: string) => dialog.getByRole("radio", { name });
+  const models = dialog.getByRole("combobox", { name: "Model" });
+  const chosen = (name: string) =>
+    dialog.getByRole("button", { name: `Options: ${name}` });
+  await page.getByRole("button", { name: "New session" }).click();
+  await writeField(prompt, PROMPT);
+
+  // By pointer the caret stays in the words, and a pick moves nothing under it.
+  await options.click();
+  await expect(harness("Claude Code")).toBeChecked();
+  const places = async () => [await field(), await harness("Codex").boundingBox()];
+  const field = async () => (await prompt.boundingBox())!;
+  const before = await places();
+  await harness("Antigravity").click();
+  await expect(harness("Antigravity")).toBeChecked();
+  expect(await places()).toEqual(before);
+  await expect(prompt).toBeFocused();
+
+  // Escape puts the row away before the box, and so does writing on.
+  await page.keyboard.press("Escape");
+  await expect(harness("Codex")).toBeHidden();
+  await expect(chosen("Antigravity")).toBeVisible();
+  await chosen("Antigravity").click();
+  await expect(harness("Antigravity")).toBeChecked();
+  await page.keyboard.type(" once");
+  await expect(harness("Codex")).toBeHidden();
+  await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
+
+  // The words never run under the choice, which takes a row of its own once they reach it.
+  const standing = () =>
+    dialog.evaluate((box) => {
+      const roots = (window as unknown as EditorRootsWindow).editorRoots!;
+      const root = roots.get(box.querySelector("leaf-text")!)!;
+      const name = box.querySelector(".lf-field-chosen")!.getBoundingClientRect();
+      const walk = document.createTreeWalker(
+        root.querySelector(".cm-content")!,
+        NodeFilter.SHOW_TEXT,
+      );
+      const rows: DOMRect[] = [];
+      while (walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        rows.push(...range.getClientRects());
+      }
+      const beside = rows.filter((row) => row.bottom > name.top);
+      return beside.some((row) => row.right > name.left)
+        ? "under"
+        : beside.length > 0
+          ? "beside"
+          : "on its own row";
+    });
+  const stood = new Set<string>();
+  for (let word = 0; word < 16; word += 1) {
+    await page.keyboard.type(" again");
+    await rendered(page);
+    stood.add(await standing());
+  }
+  expect([...stood].toSorted()).toEqual(["beside", "on its own row"]);
+  await writeField(prompt, PROMPT);
+
+  // By key the row takes focus, and Return, as Escape, goes back to the words.
+  await page.keyboard.press("Tab");
+  await expect(chosen("Antigravity")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(harness("Antigravity")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(harness("Antigravity")).toBeHidden();
+  await expect(prompt).toBeFocused();
+  for (const key of ["Tab", "Enter"]) await page.keyboard.press(key);
+  await expect(harness("Antigravity")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(models).toBeFocused();
+  await models.selectOption("Gemini Neon (Low)");
+  await page.keyboard.press("Enter");
+  await expect(models).toBeHidden();
+  await expect(prompt).toBeFocused();
+  await expect(chosen("Antigravity · Gemini Neon (Low)")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // The choice stays with its words, and goes with them.
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(chosen("Antigravity · Gemini Neon (Low)")).toBeVisible();
+  await sending(page, "the launch", () => prompt.press("Enter"));
+  const [launch] = await requested(served, "launch");
+  expect(launch).toMatchObject({
+    prompt: PROMPT,
+    harness: "antigravity",
+    model: "neon-low",
+  });
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(options).toBeVisible();
 });
 
 const shownRow = (page: Page) =>

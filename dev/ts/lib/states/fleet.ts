@@ -520,18 +520,29 @@ export async function fleetRowTooltip(
   await restPastDwell(page);
 }
 
-export async function fleetComposerPicture(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+async function writeNewSession(page: Playwright.Page, words: string) {
   await openFleetSidebar(page);
   await page.getByRole("button", { name: "New session" }).click();
   const field = textField(page.getByRole("dialog", { name: "New session" }), "Prompt", {
     exact: true,
   });
   await field.click();
-  await page.keyboard.insertText("Make the empty state look like this");
+  await page.keyboard.insertText(words);
+  return field;
+}
+
+export async function fleetComposerPicture(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const field = await writeNewSession(page, "Make the empty state look like this");
   await pasteScreenshot(page, ctx, field);
+}
+
+export async function fleetComposerOptions(page: Playwright.Page): Promise<void> {
+  await writeNewSession(page, "Say when each version was made");
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page.getByRole("radio", { name: "Antigravity" }).click();
 }
 
 export async function fleetSessionMenu(

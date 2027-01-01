@@ -26,6 +26,7 @@ export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
 export const REVISIONS_DIR = "revisions";
 export const DATA_DIR = "data";
+export const EARLIER_DATA_DIR = "earlier-data";
 export const FILE_BINDINGS_FILE = "files.json";
 export const READER_FILE = "reader.json";
 export const DRAFTS_FILE = "drafts.json";
@@ -107,6 +108,7 @@ export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "revisions",
   "media",
   DATA_DIR,
+  EARLIER_DATA_DIR,
   "package-copies",
   OBSERVATIONS_ARCHIVE_DIR,
 ]);

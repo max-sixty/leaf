@@ -336,7 +336,7 @@ img:where([height]:not([width])) {
 }
 
 /* #region editorial */
-/* Supporting detail needs only its native disclosure marker. */
+/* Supporting detail needs only its disclosure marker. */
 details {
   padding-block: 8px;
   margin: var(--lf-block-gap) 0;
@@ -352,10 +352,22 @@ details + details {
 }
 /* #endregion */
 
+/* A summary's marker is the chevron Leaf's own disclosures wear (`.lf-disclosure-marker`,
+ * controls.css), set as the marker's image rather than drawn in `::before`, so a page that
+ * clears or replaces the native marker, or draws its own `::before`, gets what it wrote.
+ * A marker's image can't read `currentColor`, so it takes its color scheme's text color,
+ * softened to sit beside ink and muted words alike. WebKit needs its size in pixels. */
 summary {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--lf-text-sm);
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E");
+}
+summary:where(:dir(rtl)) {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10 3.5-4.5 4.5 4.5 4.5'/%3E%3C/svg%3E");
+}
+:where(details[open]) > summary {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6'/%3E%3C/svg%3E");
 }
 @media screen and (pointer: coarse) {
   summary {

@@ -96,11 +96,14 @@ export function read({ children, state }, seen) {
       .filter(Boolean)
       .sort((a, b) => b.n - a.n)[0];
     if (!own) return { now: authored, was, own: false };
-    if (own.over === authored) return { now: own.text, was: own.text, own: true };
-    const now =
-      own.text === null || own.over === null || authored === null
-        ? authored
-        : joined(own.over, own.text, authored);
+    if ((own.over ?? "") === (authored ?? ""))
+      return { now: own.text, was: own.text, own: true };
+    // A reply they wrote where there was none is theirs, whatever the agent drafts since.
+    const now = !own.over
+      ? own.text
+      : own.text && authored
+        ? joined(own.over, own.text, authored)
+        : authored;
     return { now, was: own.text, own: true };
   };
 

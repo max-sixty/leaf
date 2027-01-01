@@ -33,6 +33,7 @@ import {
   itemMarks,
   Kept,
   markdownSource,
+  readAtom,
   readThreads,
   RecordAction,
   renderHost,
@@ -88,9 +89,13 @@ const Msg = UiSchema.TaggedEnum({
   Agreed: { mail: Schema.NullOr(Schema.String), next: Schema.Boolean },
   AgreedToAll: { place: Schema.String },
   Edited: { of: Schema.NullOr(Schema.String) },
-  Discarded: {},
-  Closed: {},
-  Saved: { text: Schema.String, attempt: Schema.optional(Schema.String) },
+  Discarded: { of: Schema.String },
+  Closed: { of: Schema.String },
+  Saved: {
+    of: Schema.String,
+    text: Schema.String,
+    attempt: Schema.optional(Schema.String),
+  },
   AskedAlways: { mail: Schema.String },
   LookedRight: {},
   PutBack: { ids: Schema.NullOr(Schema.Array(Schema.String)) },
@@ -116,9 +121,7 @@ const Show = Command.make(
       if (!root) return;
       const views = viewsOf(root);
       const panel = views.members.find(({ id }) => id === mail);
-      if (panel && how !== "reveal") {
-        yield* views.show(panel);
-      }
+      if (panel && how !== "reveal") yield* views.show(panel);
       const row = rowOf(root, mail);
       if (!row) return;
       if (how === "step") Focus.to(row, "move");
@@ -137,7 +140,9 @@ const FocusIn = Command.make(
 );
 /** Takes the field away once its words have gone: Leaf keeps those of a field that goes
  *  first, in the page's own comment box. */
-const Close = Command.make("Triage.close", {}, () => Effect.succeed(Msg.Closed()));
+const Close = Command.make("Triage.close", { args: { of: Schema.String } }, ({ of }) =>
+  Effect.succeed(Msg.Closed({ of })),
+);
 const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
   const views = viewsOf(root);
   return Stream.concat(
@@ -189,7 +194,8 @@ const Triage = Html.component({
     /** On a phone, whether the open mail covers the list. */
     reading: Schema.Boolean,
     rule: Schema.NullOr(Schema.String),
-    editing: Schema.NullOr(Schema.String),
+    /** The mails and rules whose words are open to edit. */
+    editing: Schema.Array(Schema.String),
     said: Schema.Array(Schema.String),
   }),
   message: Msg,
@@ -198,7 +204,7 @@ const Triage = Html.component({
     talk: { provider: Talk },
   },
 }).make({
-  init: () => ({ open: null, reading: false, rule: null, editing: null, said: [] }),
+  init: () => ({ open: null, reading: false, rule: null, editing: [], said: [] }),
   update: (() => {
     const now = ($) => read($.props, $.reads.seen);
     const openIn = ($, { order }) =>
@@ -227,7 +233,6 @@ const Triage = Html.component({
     const go = ($, mail, how) =>
       $.evolve({
         open: mail,
-        editing: null,
         reading: how !== "step" || $.model.reading,
       }).run(Show.make({ mail, how }).pipe(Command.asNoop));
     // A closed field leaves the person on the mail, where the list's keys work.
@@ -243,7 +248,13 @@ const Triage = Html.component({
       );
     return {
       Arrived: ($, { open }) => {
-        const next = $.evolve({ open, reading: Boolean(open && location.hash) });
+        const { mails, rules } = now($);
+        // Words they were typing when the page closed are open again.
+        const editing = [...mails, ...rules]
+          .map(({ id }) => id)
+          .filter((id) => readAtom(Draft.family(field($, id)))?.text);
+        const reading = Boolean(open && location.hash);
+        const next = $.evolve({ open, reading, editing });
         return $.reads.seen
           ? next
           : next.run(Seen.set($.props, snapshot($.props.children)));
@@ -317,23 +328,28 @@ const Triage = Html.component({
         if (!found || found.gone || !live($.props)) return $.model;
         const words =
           typeof found.now === "string" ? found.now : (found.text?.now ?? "");
-        return $.evolve({ editing: id }).run(
-          Draft.set(field($, id), words),
-          FocusIn.make({ selector: "[data-editing] leaf-text" }).pipe(Command.asNoop),
+        const begun = $.model.editing.includes(id);
+        return $.evolve({
+          editing: begun ? $.model.editing : [...$.model.editing, id],
+        }).run(
+          ...(begun ? [] : [Draft.set(field($, id), words)]),
+          FocusIn.make({ selector: `[data-editing="${id}"] leaf-text` }).pipe(
+            Command.asNoop,
+          ),
         );
       },
-      Discarded: ($) => $.run(Draft.discard(field($, $.model.editing)), Close.make()),
-      Closed: ($) => $.evolve({ editing: null }).run(back($)),
-      Saved: ($, { text, attempt }) => {
+      Discarded: ($, { of }) => $.run(Draft.discard(field($, of)), Close.make({ of })),
+      Closed: ($, { of }) =>
+        $.evolve({ editing: $.model.editing.filter((id) => id !== of) }).run(back($)),
+      Saved: ($, { of, text, attempt }) => {
         const page = now($);
-        const of = $.model.editing;
         const rule = page.rules.find(({ id }) => id === of);
         const mail = page.mails.find(({ id }) => id === of);
         const over = rule ? rule.authored : (mail.authored.text ?? "");
         const was = rule ? rule.now : mail.text.now;
         const words = text.trim();
         if (!words || words === was)
-          return $.run(Draft.set(field($, of), null), Close.make());
+          return $.run(Draft.set(field($, of), null), Close.make({ of }));
         return $.run(
           RecordAction.make({
             verb: "words",
@@ -351,7 +367,7 @@ const Triage = Html.component({
                 ),
               ]
             : []),
-          Close.make(),
+          Close.make({ of }),
         );
       },
       AskedAlways: ($, { mail: id }) => {
@@ -485,7 +501,7 @@ const Triage = Html.component({
     const field = (of, label) =>
       h.div
         .key("field")
-        .attr("data-editing", "")
+        .attr("data-editing", of)
         .children(
           WidgetField(h, {
             key: "words",
@@ -500,13 +516,13 @@ const Triage = Html.component({
               refusesMedia: "Pictures can’t go in here",
             },
             onEmit: {
-              RequestedSend: ({ text, attempt }) => Msg.Saved({ text, attempt }),
+              RequestedSend: ({ text, attempt }) => Msg.Saved({ of, text, attempt }),
             },
           }),
           h.p
             .key("keep")
             .class("field-foot")
-            .children(button("word", "Discard", Msg.Discarded())),
+            .children(button("word", "Discard", Msg.Discarded({ of }))),
         );
 
     // ---- How they like it -----------------------------------------------------------
@@ -520,32 +536,28 @@ const Triage = Html.component({
             .filter(Boolean)
             .join(" "),
         },
-        children:
-          model.editing === each.id
-            ? [field(each.id, "How you like it")]
-            : [
-                ...(each.now === each.authored
-                  ? each.node.children.map((child) => renderSource(h, child))
-                  : [h.span.key("own").children(each.now)]),
-                h.span
-                  .key("tools")
-                  .class("rule-tools")
-                  .attr("data-lf-gen", "1")
-                  .children(
-                    decided > 0 &&
-                      h.button
-                        .key("count")
-                        .attrs(buttonAttributes("word", "count"))
-                        .attr("aria-pressed", model.rule === each.id ? "true" : "false")
-                        .attr(
-                          "aria-label",
-                          `${plural(decided, "mail")} decided by this`,
-                        )
-                        .on("click", Msg.PickedRule({ rule: each.id }))
-                        .children(plural(decided, "mail")),
-                    button("word", "Rewrite", Msg.Edited({ of: each.id }), "rewrite"),
-                  ),
-              ],
+        children: model.editing.includes(each.id)
+          ? [field(each.id, "How you like it")]
+          : [
+              ...(each.now === each.authored
+                ? each.node.children.map((child) => renderSource(h, child))
+                : [h.span.key("own").children(each.now)]),
+              h.span
+                .key("tools")
+                .class("rule-tools")
+                .attr("data-lf-gen", "1")
+                .children(
+                  decided > 0 &&
+                    h.button
+                      .key("count")
+                      .attrs(buttonAttributes("word", "count"))
+                      .attr("aria-pressed", model.rule === each.id ? "true" : "false")
+                      .attr("aria-label", `${plural(decided, "mail")} decided by this`)
+                      .on("click", Msg.PickedRule({ rule: each.id }))
+                      .children(plural(decided, "mail")),
+                  button("word", "Rewrite", Msg.Edited({ of: each.id }), "rewrite"),
+                ),
+            ],
       });
     };
     const rulesBox = h.section
@@ -736,7 +748,7 @@ const Triage = Html.component({
 
     const draft = (keys, mail, node) => {
       const { now, was, own } = mail.text;
-      const editing = model.editing === mail.id;
+      const editing = model.editing.includes(mail.id);
       const pending = mail.changes.includes("text");
       const paragraphs = (text) => text.split(/\n{2,}/);
       const body = editing

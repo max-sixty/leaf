@@ -1386,11 +1386,9 @@ test(
       await rendered(page);
       const { room, hang, space } = await readCaretMetrics(field);
       expect(room).toBeGreaterThanOrEqual(1);
-      // Firefox paints the caret after the spaces that hang past a full line, though a
+      // Firefox paints the caret after a space that hangs past a full line, though a
       // range there reads as standing at the line's end, so this reads the room itself.
-      expect(hang, "room for two spaces and the caret").toBeGreaterThanOrEqual(
-        2 * space + 1,
-      );
+      expect(hang, "room for a space and the caret").toBeGreaterThanOrEqual(space + 1);
     });
 
     await test.step("the caret after a list bullet is drawn", async () => {
@@ -1407,6 +1405,25 @@ test(
       [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
     });
+  },
+);
+
+// A rewrite keeps the least room at its lines' end of any comment box.
+test(
+  "a table too wide for a rewrite doesn't scroll it sideways",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(leafPage("Wide table", "<p>A passage.</p>"));
+    const thread = await appendComment(served, "A few words.");
+    await openPage(page, served.url);
+    const view = await openPanelThread(page, thread);
+    await view.locator(".lf-msg-text").dblclick();
+    const rewrite = view.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+    const row = `| ${Array(9).fill("internationalization").join(" | ")} |`;
+    await writeField(rewrite, `${row}\n${"|---".repeat(9)}|\n${row}`);
+    await rendered(page);
+    expect(await rewrite.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   },
 );
 

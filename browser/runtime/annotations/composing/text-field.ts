@@ -237,11 +237,12 @@ sheet.replaceSync(`
   .lf-field { display: grid; }
   .lf-field > * { grid-area: 1 / 1; min-width: 0; }
   /* Words that can't wrap, as a wide table's, are cut at the field's edge. Firefox paints
-     a caret past that edge after a full line and the spaces typed after it, which hang
+     a caret past that edge after a full line and the space typed after it, which hangs
      (above), where the other engines draw it inside the line, so the cut leaves room for
-     a few spaces and the caret (browser/browser-support.md, "A caret after a full line in
-     Firefox"). */
-  .lf-field { overflow: clip; overflow-clip-margin: 1em; }
+     a space and the caret (browser/browser-support.md, "A caret after a full line in
+     Firefox"). With more room than a comment box keeps at its lines' end, 7px in a
+     message's rewrite, a wide table would scroll the box sideways. */
+  .lf-field { overflow: clip; overflow-clip-margin: 6px; }
   /* The placeholder is one line that never widens the box — a comment box sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */

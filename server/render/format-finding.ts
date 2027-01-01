@@ -326,7 +326,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
       ` still stands, or about ${was}? If it is about ${was}, move it with` +
       ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
-      " --text TEXT\`"
+      " --text TEXT`"
     );
   }),
 };

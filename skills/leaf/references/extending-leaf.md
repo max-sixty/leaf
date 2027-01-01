@@ -22,22 +22,23 @@ check tells you. The rest is in the code under `leaf --root`:
 - **Widgets to start from**, in `packages/`: copy `lf-metric.ts` for a self-contained
   example, or read `lf-options.ts` (a choice and typed words) and `lf-diff.ts` (many rows
   that take comments) for larger patterns. A module in your package's `widgets/` or in
-  `page/widgets/` may be erasable TypeScript; Leaf strips its types without checking
-  them. Import `helper.ts` as `./helper.js`, and use `import type` for type-only imports.
-  Type-check `.ts` modules before `--render` with
-  `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" widgets`
-  (or `page/widgets`), which catches misspelled props and message fields that rendering
-  can miss. Run `leaf package types <package>` after editing `registry.json` to update
-  `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`),
-  and import any library in your package's `vendor/` as `../vendor/lib.js` beside a
-  `lib.d.ts` so the checker resolves it without replacing Leaf's `paths`. For editor
+  `page/widgets/` may be erasable TypeScript. Import `helper.ts` as `./helper.js`, and use
+  `import type` for type-only imports. `leaf package check` type-checks a package's `.ts`
+  modules, which catches misspelled props and message fields that rendering can miss. For
+  `page/widgets`, run
+  `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
+  Run `leaf package types <package>` after editing `registry.json` to update
+  `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
+  An import with no types, such as one by URL, is `any`: for a library in your package's
+  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For editor
   diagnostics and completions, point an uncommitted `.leaf` symlink at `leaf --root`
   (`ln -sfn "$(leaf --root)" .leaf`) and add a `tsconfig.json` that extends
   `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
-widget module, can change or go in any Leaf update, and no check reports the import.
+widget module, can change or go in any Leaf update, and a check may not report the
+import.
 
 ## Interface goals
 
@@ -95,7 +96,10 @@ and CSS.
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
 it refuses what the presses record. So try whatever appears only after an answer with
-`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` warnings too.
+`leaf page try`, on a page that uses the widget. Its script can fetch `/api/events` to
+test what wakes the agent: the event of an act that answers the question has
+`attention: true`, and that of a mark before it `attention: false`. Fix the check's
+`css-` and `js-` warnings too.
 
 ## Widget components and lifecycle
 

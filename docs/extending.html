@@ -450,13 +450,9 @@ leaf package check packages/signoff --render</code></pre>
               </dd>
               <dt><code>widgets/lf-signoff.ts</code></dt>
               <dd>
-                The module: what the widget draws, and what a press does. Leaf removes
-                erasable TypeScript types without checking them. Type-check
-                <code>.ts</code> modules with
-                <code
-                  >bun check --no-script -p "$(leaf
-                  --root)/browser/types/tsconfig.package.json" widgets</code
-                >. For editor diagnostics, link an uncommitted
+                The module: what the widget draws, and what a press does.
+                <code>package check</code> type-checks it, and Leaf strips the types
+                before a browser loads it. For editor diagnostics, link an uncommitted
                 <code>.leaf</code> symlink to <code>leaf --root</code> (<code
                   >ln -sfn "$(leaf --root)" .leaf</code
                 >) and add a <code>tsconfig.json</code> that extends

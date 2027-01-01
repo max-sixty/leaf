@@ -741,18 +741,20 @@ const typeErrors = Effect.fnUntraced(function* (pkg: PackageBytes) {
       reason: `\`bun check\` failed on ${pkg.root}: ${(checked.stderr || checked.stdout).trim()}`,
     });
   }
-  return errors.flatMap(([, rel, line, column, rule, message]): Array<SourceFinding> => {
-    if (rule === UNTYPED_IMPORT) return [];
-    const file = pathService.join(pkg.root, rel!);
-    return [
-      {
-        code: TYPE_ERROR,
-        severity: "error",
-        values: { file, line: Number(line), column: Number(column), rule, message },
-        text: `${file}:${line}: ${rule}: ${message}`,
-      },
-    ];
-  });
+  return errors.flatMap(
+    ([, rel, line, column, rule, message]): Array<SourceFinding> => {
+      if (rule === UNTYPED_IMPORT) return [];
+      const file = pathService.join(pkg.root, rel!);
+      return [
+        {
+          code: TYPE_ERROR,
+          severity: "error",
+          values: { file, line: Number(line), column: Number(column), rule, message },
+          text: `${file}:${line}: ${rule}: ${message}`,
+        },
+      ];
+    },
+  );
 });
 
 /**

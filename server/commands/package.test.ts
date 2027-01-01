@@ -432,6 +432,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         yield* fs.writeFileString(
           pathService.join(dirty, "widgets", "lf-choice.ts"),
           [
+            "declare class LeafElement {}",
             "class Choice extends LeafElement {}",
             'localStorage.setItem("x", "1");',
             'window.addEventListener("keydown", () => {});',
@@ -526,11 +527,12 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         assert.strictEqual(badRegJson.findings[0]?.at, "<lf-bad>");
         assert.include(badRegJson.findings[0]!.text, "refused so that");
 
-        // 5. Bare JS imports in package widgets are allowed (#11297).
+        // 5. Bare imports in a package's JavaScript are left to the browser (#11297).
         const barePkg = pathService.join(tmp, "bare-pkg");
         yield* runMainCli(["package", "init", barePkg, "--widget", "lf-bare"]);
+        yield* fs.remove(pathService.join(barePkg, "widgets", "lf-bare.ts"));
         yield* fs.writeFileString(
-          pathService.join(barePkg, "widgets", "lf-bare.ts"),
+          pathService.join(barePkg, "widgets", "lf-bare.js"),
           'import "some-bare-pkg";\nexport default {};\n',
         );
         const bareRes = yield* runMainCli(["package", "check", barePkg]);

@@ -208,6 +208,8 @@ describe("render/widget-quality (`package check --render`)", () => {
         [
           "press-threw|<lf-deletion id=deletion>|Reason",
           "press-threw|<lf-verdict id=verdict>|Yes",
+          // The types name the same fault, and the widgets are still drawn and pressed.
+          "type-error||",
         ],
         JSON.stringify(findings),
       );

@@ -21,12 +21,15 @@ body {
   color: var(--lf-ink);
   font: 400 14px/1.45 var(--says);
 }
-#mail :is(h1, h2, h3, h4, p, ul, ol, li, dl, dd) {
+#mail :is(h1, h2, h3, h4, p, ul, ol, dl, dd) {
   margin: 0;
   padding: 0;
   font-family: inherit;
   letter-spacing: normal;
   text-transform: none;
+}
+#mail li {
+  margin: 0;
 }
 #mail :is(ul, ol) {
   list-style: none;

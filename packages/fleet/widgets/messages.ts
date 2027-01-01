@@ -91,16 +91,25 @@ const chatThreadsAtom = Atom.make((get) => {
           resolved && !(unread && answers && resolved.author !== "user")
             ? resolved.ts
             : null;
-        const doing =
-          !resolved &&
-          [
-            ...thread.tasks.map(
-              ({ state, start }) => state === "running" && start?.text,
-            ),
-            ...thread.workflows.map(
-              ({ state, detail }) => state === "running" && detail,
-            ),
-          ].find(Boolean);
+        // The work the agent is at, each with its newest step's words and place in the log.
+        // Work with a `reason` has stalled, as where a dialog in the agent's window holds it.
+        const work = resolved
+          ? []
+          : [
+              ...thread.tasks.map(({ state, reason, start }) => ({
+                state,
+                reason,
+                text: start?.text,
+                seq: start?.seq,
+              })),
+              ...thread.workflows.map(({ state, reason, detail, detail_seq }) => ({
+                state,
+                reason,
+                text: detail,
+                seq: detail_seq,
+              })),
+            ].filter(({ state, reason }) => state === "running" && reason === null);
+        const doing = work.find(({ text }) => text)?.text;
         return {
           key: thread.id,
           name: inlineText(nameOf(get, thread)),
@@ -111,11 +120,12 @@ const chatThreadsAtom = Atom.make((get) => {
           unread,
           drafted: drafted.includes(thread.id),
           /** Whether the next move is the agent's, and whether it says it is at work. */
-          agent: doing
+          agent: work.length
             ? ("running" as const)
             : !resolved && leading?.next_actor === "agent"
               ? ("asked" as const)
               : null,
+          step: Math.max(0, ...work.map(({ seq }) => seq ?? 0)),
           /** What it asks the user, what the agent is doing in it, or its latest message,
            *  but for a thread named by its one message, which has no more to say. */
           line: asks
@@ -427,8 +437,9 @@ export const Messages = Html.component({
     });
 
     const row = ({ thread, settled }: (typeof drawn)[number], at: number) => {
-      const { key, name, waits, agent, drafted, line } = thread;
+      const { key, name, waits, agent, step, drafted, line } = thread;
       const news = forUser(thread);
+      const dot = news ? unreadDot(h, waits, waits ? "Your turn" : "Unread") : null;
       const press = h.div
         .key(key)
         .class(!settled && "lf-fleet-open")
@@ -448,14 +459,16 @@ export const Messages = Html.component({
             )
             .children(
               h.span.class("lf-row-lead").children(
-                news
-                  ? unreadDot(h, waits, waits ? "Your turn" : "Unread")
-                  : thread.settled && !settled
-                    ? h.span
-                        .attr("role", "img")
-                        .attr("aria-label", "Resolved")
-                        .children(symbolSvg(h, "check", "lf-action-symbol"))
-                    : agent && statusMark(h, agent),
+                agent === "running"
+                  ? statusMark(h, agent, { step, dot })
+                  : dot
+                    ? dot
+                    : thread.settled && !settled
+                      ? h.span
+                          .attr("role", "img")
+                          .attr("aria-label", "Resolved")
+                          .children(symbolSvg(h, "check", "lf-action-symbol"))
+                      : agent && statusMark(h, agent),
               ),
               h.span.class("lf-row-main").children(name),
               drafted

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The “Saved” toast</title>
+    <meta
+      name="description"
+      content="Try other ways for the notes app's “Saved” toast to come in, stay, leave and sit, beside how it is now."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/toast.js"></script>
+  </head>
+  <body>
+    <main>
+      <lf-group id="toast-question">
+        <h1>How should “Saved” come and go?</h1>
+        <div id="opening">
+          <p id="why">
+            Now it crosses 80 px at one speed, then stops dead: that’s the lurch. Press
+            <strong>Save</strong> in a note, or <kbd>⌘S</kbd> as you type. Proposed starts as
+            a copy of Existing and plays each change.
+          </p>
+          <p id="next">
+            <strong>Build this toast</strong> sends me your settings. I’ll change the app to
+            match, with tests, uncommitted. The note and the toast’s look and centering are
+            my guesses at your app.
+          </p>
+        </div>
+
+        <lf-playground id="toast">
+          <form id="toast-scene">
+            <button type="button" id="save-both" class="press">Save both notes</button>
+            <fieldset id="speed" class="lf-radio-group" aria-label="Speed of the motion">
+              <label id="speed-full"
+                ><input type="radio" name="speed" value="1" checked /> Full speed</label
+              >
+              <label id="speed-quarter"
+                ><input type="radio" name="speed" value="0.25" /> Quarter speed</label
+              >
+            </fieldset>
+          </form>
+
+          <div id="notes" class="lf-compare">
+            <figure id="existing">
+              <figcaption><strong>Existing</strong></figcaption>
+              <div class="note">
+                <div class="toolbar">
+                  <span class="name">Studio move</span>
+                  <span class="seat" role="status"></span>
+                  <button type="button" class="save">Save</button>
+                </div>
+                <textarea
+                  id="existing-text"
+                  class="text"
+                  aria-label="The note in Existing"
+                  spellcheck="false"
+                >
+Keys from Priya at 8:30 on the 14th, not before. The van is ours until noon, so the kiln and the two long benches go first.
+
+Still to do
+– Measure the back door for the kiln
+– Turn off the water at Fenn Street
+– Label the glaze boxes by cone, not by color
+
+Tomas has a ramp for the front step. Collect it from him on Friday.</textarea
+                >
+                <div class="stage" role="status"></div>
+              </div>
+            </figure>
+            <figure id="proposed">
+              <figcaption><strong>Proposed</strong></figcaption>
+              <div class="note">
+                <div class="toolbar">
+                  <span class="name">Studio move</span>
+                  <span class="seat" role="status"></span>
+                  <button type="button" class="save">Save</button>
+                </div>
+                <textarea
+                  id="proposed-text"
+                  class="text"
+                  aria-label="The note in Proposed"
+                  spellcheck="false"
+                >
+Keys from Priya at 8:30 on the 14th, not before. The van is ours until noon, so the kiln and the two long benches go first.
+
+Still to do
+– Measure the back door for the kiln
+– Turn off the water at Fenn Street
+– Label the glaze boxes by cone, not by color
+
+Tomas has a ramp for the front step. Collect it from him on Friday.</textarea
+                >
+                <div class="stage" role="status"></div>
+              </div>
+            </figure>
+          </div>
+
+          <form id="toast-choices">
+            <div id="whole">
+              <fieldset id="starts" aria-label="Whole designs to start from">
+                <button
+                  id="start-existing"
+                  class="start"
+                  commandfor="toast"
+                  command="--set"
+                  value="in=slide&amp;stay=2&amp;out=slide&amp;where=bottom&amp;undo=no"
+                >
+                  <span>Existing</span> <small>As it is now</small>
+                </button>
+                <button
+                  id="start-softer"
+                  class="start"
+                  commandfor="toast"
+                  command="--set"
+                  value="in=rise&amp;stay=2&amp;out=fade&amp;where=bottom&amp;undo=no"
+                >
+                  <span class="lf-recommended">Softer motion</span>
+                  <small>Ends the lurch, changes nothing else</small>
+                </button>
+                <button
+                  id="start-undo"
+                  class="start"
+                  commandfor="toast"
+                  command="--set"
+                  value="in=rise&amp;stay=5&amp;out=fade&amp;where=right&amp;undo=yes"
+                >
+                  <span>Time to undo</span> <small>A button, and 5 s to reach it</small>
+                </button>
+                <button
+                  id="start-none"
+                  class="start"
+                  commandfor="toast"
+                  command="--set"
+                  value="in=fade&amp;stay=typing&amp;out=fade&amp;where=toolbar&amp;undo=no"
+                >
+                  <span>No toast</span> <small>A word beside the note’s name</small>
+                </button>
+              </fieldset>
+              <div id="send">
+                <button class="press main">Build this toast</button>
+                <button type="reset" class="press">Reset</button>
+              </div>
+            </div>
+
+            <div id="settings">
+              <fieldset id="in">
+                <legend>Comes in</legend>
+                <label id="in-slide" class="choice"
+                  ><input type="radio" name="in" value="slide" checked />
+                  <span>Steady slide <i class="now">now</i></span>
+                  <svg class="path" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 25L42 5H51" />
+                  </svg>
+                  <small>80 px, 400 ms</small></label
+                >
+                <label id="in-ease" class="choice"
+                  ><input type="radio" name="in" value="ease" />
+                  <span>Slowing slide</span>
+                  <svg class="path" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 25C10.8 5 16.4 5 42 5H51" />
+                  </svg>
+                  <small>80 px, 400 ms</small></label
+                >
+                <label id="in-spring" class="choice"
+                  ><input type="radio" name="in" value="spring" />
+                  <span>Spring</span>
+                  <svg class="path" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 15C14.2 -0.6 25 5 38 5H51" />
+                  </svg>
+                  <small>40 px, 360 ms</small></label
+                >
+                <label id="in-rise" class="choice"
+                  ><input type="radio" name="in" value="rise" />
+                  <span>Rise and fade</span>
+                  <svg class="path fades-in" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 8C5.6 5.6 5.6 5 20 5H51" />
+                  </svg>
+                  <small>12 px, 180 ms</small></label
+                >
+                <label id="in-fade" class="choice"
+                  ><input type="radio" name="in" value="fade" />
+                  <span>Fade</span>
+                  <svg class="path fades-in" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 5H51" />
+                  </svg>
+                  <small>150 ms</small></label
+                >
+              </fieldset>
+
+              <fieldset id="stay">
+                <legend>Stays</legend>
+                <label id="stay-1" class="choice"
+                  ><input type="radio" name="stay" value="1" />
+                  <span>1 s</span>
+                  <span class="bar" style="--s: 1"></span
+                ></label>
+                <label id="stay-2" class="choice"
+                  ><input type="radio" name="stay" value="2" checked />
+                  <span>2 s <i class="now">now</i></span>
+                  <span class="bar" style="--s: 2"></span
+                ></label>
+                <label id="stay-5" class="choice"
+                  ><input type="radio" name="stay" value="5" />
+                  <span>5 s</span>
+                  <span class="bar" style="--s: 5"></span
+                ></label>
+                <label id="stay-typing" class="choice"
+                  ><input type="radio" name="stay" value="typing" />
+                  <span>Until you type</span>
+                  <span class="bar open" style="--s: 6.5"></span
+                ></label>
+              </fieldset>
+
+              <fieldset id="out">
+                <legend>Leaves</legend>
+                <label id="out-slide" class="choice"
+                  ><input type="radio" name="out" value="slide" checked />
+                  <span>Steady slide <i class="now">now</i></span>
+                  <svg class="path" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 5H10L50 25" />
+                  </svg>
+                  <small>80 px, 400 ms</small></label
+                >
+                <label id="out-ease" class="choice"
+                  ><input type="radio" name="out" value="ease" />
+                  <span>Quickening slide</span>
+                  <svg class="path" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 5H10C20 5 35 25 35 25" />
+                  </svg>
+                  <small>80 px, 250 ms</small></label
+                >
+                <label id="out-drop" class="choice"
+                  ><input type="radio" name="out" value="drop" />
+                  <span>Drop and fade</span>
+                  <svg class="path fades-out" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 5H10C16 5 25 8 25 8" />
+                  </svg>
+                  <small>12 px, 150 ms</small></label
+                >
+                <label id="out-fade" class="choice"
+                  ><input type="radio" name="out" value="fade" />
+                  <span>Fade</span>
+                  <svg class="path fades-out" viewBox="0 0 52 28" aria-hidden="true">
+                    <path d="M2 5H30" />
+                  </svg>
+                  <small>200 ms</small></label
+                >
+              </fieldset>
+
+              <fieldset id="where">
+                <legend>Sits</legend>
+                <label id="where-bottom" class="choice"
+                  ><input type="radio" name="where" value="bottom" checked />
+                  <span>Bottom center <i class="now">now</i></span>
+                  <svg class="map" viewBox="0 0 40 28" aria-hidden="true">
+                    <path d="M.5 .5H39.5V27.5H.5ZM.5 7.5H39.5" />
+                    <rect x="13" y="20" width="14" height="4" rx="2" />
+                  </svg>
+                  <small>Over the line you type</small></label
+                >
+                <label id="where-right" class="choice"
+                  ><input type="radio" name="where" value="right" />
+                  <span>Bottom right</span>
+                  <svg class="map" viewBox="0 0 40 28" aria-hidden="true">
+                    <path d="M.5 .5H39.5V27.5H.5ZM.5 7.5H39.5" />
+                    <rect x="23" y="20" width="14" height="4" rx="2" />
+                  </svg>
+                  <small>Over long lines’ ends</small></label
+                >
+                <label id="where-top" class="choice"
+                  ><input type="radio" name="where" value="top" />
+                  <span>Top center</span>
+                  <svg class="map" viewBox="0 0 40 28" aria-hidden="true">
+                    <path d="M.5 .5H39.5V27.5H.5ZM.5 7.5H39.5" />
+                    <rect x="13" y="10.5" width="14" height="4" rx="2" />
+                  </svg>
+                  <small>Over the top lines</small></label
+                >
+                <label id="where-toolbar" class="choice"
+                  ><input type="radio" name="where" value="toolbar" />
+                  <span>In the toolbar</span>
+                  <svg class="map" viewBox="0 0 40 28" aria-hidden="true">
+                    <path d="M.5 .5H39.5V27.5H.5ZM.5 7.5H39.5" />
+                    <rect x="13" y="2.5" width="12" height="3" rx="1.5" />
+                  </svg>
+                  <small>Over nothing</small></label
+                >
+              </fieldset>
+
+              <fieldset id="undo">
+                <legend>Offers</legend>
+                <label id="undo-no" class="choice"
+                  ><input type="radio" name="undo" value="no" checked />
+                  <span>No button <i class="now">now</i></span>
+                  <span class="toast small">Saved</span></label
+                >
+                <label id="undo-yes" class="choice"
+                  ><input type="radio" name="undo" value="yes" />
+                  <span>Undo</span>
+                  <span class="toast small">Saved <span class="undo">Undo</span></span>
+                  <small
+                    >Puts back the text of the save before, so the app has to keep it</small
+                  ></label
+                >
+              </fieldset>
+            </div>
+          </form>
+        </lf-playground>
+
+        <p id="less-motion">
+          For anyone whose system asks for less motion, I’ll make it fade whichever you pick.
+        </p>
+      </lf-group>
+    </main>
+  </body>
+</html>

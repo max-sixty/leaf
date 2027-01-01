@@ -1,0 +1,185 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f7f7f4, #12151f);
+  --lf-ink: light-dark(#1b2133, #e7e9f0);
+  --lf-accent: light-dark(#8a4f00, #ffc24d);
+  --red: light-dark(#b3261e, #ff8f80);
+  --lamp: #ffc24d;
+  --thumb: 16px;
+}
+body {
+  margin: 0;
+  background: var(--lf-surface);
+  color: var(--lf-ink);
+  font: 14px/1.4 var(--lf-sans);
+}
+main { max-inline-size: 1480px; margin-inline: auto; padding: 14px 28px 96px; }
+h1 { font-size: 24px; line-height: 1.2; letter-spacing: -0.015em; margin: 0; }
+h2 { font-size: 14px; line-height: 1.3; margin: 0; }
+p { margin: 0; }
+#top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-block-end: 14px; }
+#top p { color: var(--lf-muted); }
+#top a { color: var(--lf-accent); }
+.vh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The same three looks wherever a firing is drawn. */
+.dot { box-sizing: border-box; display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%; }
+.dot.page { background: var(--dot, var(--lf-ink)); }
+.dot.ticket { border: 1.5px solid var(--dot, var(--lf-ink)); opacity: 0.75; }
+.dot.silent { background: radial-gradient(circle, color-mix(in srgb, var(--dot, var(--lf-ink)) 45%, transparent) 1.6px, transparent 2.1px); }
+.letter { display: inline-grid; place-items: center; inline-size: 16px; block-size: 16px; border-radius: 3px; font-size: 11px; line-height: 1; }
+.letter.miss { background: var(--red); color: var(--lf-paper); }
+.miss { color: var(--red); }
+
+/* The rules */
+.starts { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 32px; }
+#alerts button:not([class]) { font: inherit; font-weight: 600; color: inherit; background: none; border: 1px solid var(--lf-rule); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+#alerts button:not([class]):hover { border-color: var(--lf-muted); }
+#alerts button[type="submit"]:not([class]) { background: var(--lf-ink); border-color: var(--lf-ink); color: var(--lf-paper); }
+#rules { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#rules th, #rules td { text-align: start; font-weight: inherit; padding: 4px 7px; }
+#rules thead th { color: var(--lf-muted); font-size: 12px; padding-block: 6px; white-space: nowrap; }
+#rules .n { text-align: end; inline-size: 30px; }
+#rules .pips { inline-size: 144px; white-space: nowrap; line-height: 0; }
+#rules td.pips { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--lf-ink) 5%, transparent) 0 16px, transparent 16px 32px) content-box; padding-block: 0; block-size: 42px; }
+#letters { display: block; }
+.over-letters { display: block; line-height: 1.4; }
+#rules tbody th { font-weight: 600; }
+#rules tbody th small { display: block; font-size: 12px; font-weight: 400; color: var(--lf-muted); }
+.rule { border-block-start: 1px solid var(--lf-rule); }
+.pips > * { display: inline-grid; place-items: center; inline-size: 16px; block-size: 16px; vertical-align: middle; }
+.pips .dot { inline-size: 10px; block-size: 10px; margin-inline: 3px; }
+#letters { color: var(--lf-ink); font-weight: 600; }
+/* In a cell the segmented control shrinks to one letter a line unless it is told not to. */
+#rules .pick { inline-size: 1px; padding-inline-end: 0; }
+.pick fieldset { margin: 0; inline-size: max-content; }
+
+.tryrow { display: grid; grid-template-columns: 1fr 118px; column-gap: 12px; align-items: end; padding-block-end: 4px; }
+#rules .try td { padding-block: 0; }
+.strip { position: relative; block-size: 24px; margin-inline: calc(var(--thumb) / 2); border-block-end: 1px solid var(--lf-rule); }
+.strip > * { position: absolute; inset-block-end: 0; translate: -50%; }
+.strip i { inline-size: 1.5px; block-size: 10px; background: var(--lf-ink); opacity: 0.6; }
+.strip i.under { opacity: 0.16; }
+.strip b { font-size: 11px; line-height: 12px; padding-block-end: 11px; background: linear-gradient(currentcolor, currentcolor) bottom / 2px 11px no-repeat; }
+.strip b.under { color: var(--red); }
+.strip .today { inline-size: 1px; block-size: 24px; border-inline-start: 1px dashed var(--lf-muted); }
+.try input { grid-column: 1; inline-size: 100%; margin: 0; block-size: 22px; appearance: none; background: none; cursor: pointer; }
+.try input::-webkit-slider-runnable-track { block-size: 3px; border-radius: 2px; background: var(--lf-rule); }
+.try input::-moz-range-track { block-size: 3px; border-radius: 2px; background: var(--lf-rule); }
+.try input::-webkit-slider-thumb { appearance: none; inline-size: var(--thumb); block-size: var(--thumb); margin-block-start: -6.5px; border: 0; border-radius: 50%; background: var(--lf-accent); }
+.try input::-moz-range-thumb { inline-size: var(--thumb); block-size: var(--thumb); border: 0; border-radius: 50%; background: var(--lf-accent); }
+.fires { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 12px; }
+.fires > * { display: block; white-space: nowrap; }
+.fires span { color: var(--lf-muted); }
+.rule:has(input[value="delete"]:checked) + .try .tryrow { opacity: 0.4; }
+
+#choices footer { display: flex; align-items: center; gap: 8px; border-block-start: 1px solid var(--lf-rule); background: var(--lf-surface); padding-block: 10px; }
+#choices footer p { flex: 1; min-block-size: 40px; font-variant-numeric: tabular-nums; }
+#choices footer button { white-space: nowrap; }
+
+/* The weeks */
+/* Leaf fades what a preset leaves alone while the pointer is on it, and takes this box,
+ * which holds the week's radios, for one of those. It is the result, so it stays. */
+.now { opacity: 1; }
+#scene { background: var(--lf-surface); }
+.weeks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border: 0; margin: 0; padding: 0; }
+.weeks label { position: relative; display: block; padding: 6px 10px; border: 1px solid var(--lf-rule); border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.weeks label:has(:checked) { border-color: var(--lf-ink); box-shadow: inset 0 0 0 1px var(--lf-ink); }
+.weeks label:has(:focus-visible) { outline: 2px solid var(--lf-accent); outline-offset: 2px; }
+.weeks input { position: absolute; opacity: 0; pointer-events: none; }
+.weeks b { font-size: 12px; }
+.tile { display: block; font-size: 12px; color: var(--lf-muted); }
+.tile > * { display: block; white-space: nowrap; }
+.tile strong { font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; color: var(--lf-ink); }
+.tile .miss { color: var(--red); font-weight: 600; }
+
+/* The week's nights */
+#nights { margin-block-start: 12px; }
+#nights h2 { display: inline; }
+.key { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin-inline-start: 10px; font-size: 12px; color: var(--lf-muted); }
+.key :not(:first-child) { margin-inline-start: 7px; }
+.key .bar { inline-size: 16px; block-size: 4px; border-radius: 2px; background: currentcolor; }
+#sky { color-scheme: dark; --dot: var(--lamp); --missed: #ff8f80; --lf-surface: #1d2541; margin-block-start: 6px; padding: 4px 12px 8px; border-radius: 8px; background: #1d2541; color: #dfe4f3; font-size: 12px; font-variant-numeric: tabular-nums; }
+.night { display: grid; grid-template-columns: 46px 1fr 44px 32px; align-items: center; block-size: 38px; }
+.night > span { white-space: nowrap; }
+.scale i { font-style: normal; }
+.night.head { block-size: 22px; color: #a9b2cf; }
+.night > b { text-align: end; font-size: 15px; }
+.night > b + span { text-align: end; color: #a9b2cf; }
+.night.head > b { font: inherit; }
+.scale { position: relative; block-size: 16px; }
+.scale span { position: absolute; translate: -50%; }
+.scale span:last-child { translate: -70%; }
+.plot, .scale { margin-inline: 8px; }
+.plot { position: relative; block-size: 100%; background: linear-gradient(#0c1124, #0c1124) 66.667% 0 / 37.5% 100% no-repeat; border-block-start: 1px solid #333d61; }
+.night:nth-child(2) .plot { border-block-start-color: transparent; }
+.plot .dot { position: absolute; inset-block-start: calc(16px + 6.5px * var(--lane)); margin-inline-start: -4px; }
+.plot .dot.lit { background: #fff; opacity: 1; scale: 1.15; }
+.plot .dot.ticket.lit { background: none; border-color: #fff; }
+.plot .dot.silent.lit { background: radial-gradient(circle, #fff 1.8px, transparent 2.3px); }
+.plot .bar { position: absolute; inset-block-start: 7px; block-size: 5px; min-inline-size: 5px; border-radius: 2px; background: #dfe4f3; }
+.plot .name { position: absolute; inset-block-start: 1px; line-height: 16px; font-size: 11.5px; white-space: nowrap; }
+.plot .missed { color: var(--missed); }
+.plot .bar.missed { background: var(--missed); }
+
+/* The incidents */
+#incidents { margin-block-start: 12px; }
+#found { list-style: none; margin: 4px 0 0; padding: 0; font-variant-numeric: tabular-nums; }
+#found li { display: grid; grid-template-columns: 20px 112px 1fr auto; gap: 6px; align-items: center; padding-block: 2px; border-block-start: 1px solid var(--lf-rule); }
+#found .when { color: var(--lf-muted); font-size: 12px; }
+#found .how.miss { font-weight: 600; }
+#found .how.late { color: var(--lf-accent); }
+
+.after { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px 48px; margin-block-start: 40px; }
+.after ul { margin: 6px 0 0; padding-inline-start: 18px; max-inline-size: 68ch; }
+.after li { margin-block: 3px; }
+
+@media (min-width: 1180px) {
+  .board { display: grid; grid-template-columns: minmax(600px, 1.12fr) minmax(480px, 1fr); gap: 0 36px; align-items: start; }
+  .now { position: sticky; inset-block-start: calc(var(--lf-top, 0px) + 8px); }
+}
+
+/* Stacked: the four weeks stay at the top, over the rules and then the nights. */
+@media (max-width: 1179.98px) {
+  main { padding-inline: 16px; }
+  #alerts { --above: var(--lf-top, 0px); --weeks: 104px; }
+  .board { display: flex; flex-direction: column; }
+  .now { display: contents; }
+  #scene { order: -1; box-shadow: -16px 0 var(--lf-surface), 16px 0 var(--lf-surface); position: sticky; inset-block-start: var(--above); z-index: 2; padding-block: 6px; }
+  #choices, #nights, #incidents { --lf-top: calc(var(--above) + var(--weeks)); isolation: isolate; }
+  #nights, #incidents { margin-block-start: 28px; }
+}
+@media (max-width: 640px) {
+  #alerts { --weeks: 92px; }
+  .weeks { gap: 4px; }
+  .weeks label { padding: 4px 6px; }
+  .tile { font-size: 11px; }
+  .tile strong { font-size: 20px; }
+  .starts { flex-wrap: wrap; margin-block-start: 8px; }
+  #rules, #rules tbody, #rules tr, #rules td, #rules th { display: block; }
+  #rules thead { display: none; }
+  #rules th, #rules td { padding: 0; }
+  #rules .rule { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; align-items: baseline; padding-block: 10px 8px; }
+  #rules tbody th { grid-column: 1; }
+  #rules .n { font-size: 13px; inline-size: auto; }
+  .pick fieldset { inline-size: 100%; }
+  #rules td.n::before { content: "fired "; color: var(--lf-muted); }
+  #rules td.n + td.n::before { content: "nights "; }
+  #rules .pick { grid-column: 1 / -1; inline-size: auto; }
+  #rules td.pips { grid-column: 1 / -1; inline-size: auto; block-size: auto; background: none; line-height: 1.4; }
+  #rules td.pips::before { content: "incidents "; font-size: 13px; color: var(--lf-muted); }
+  #rules td.pips:not(:has(.dot))::after { content: "none"; font-size: 13px; }
+  .pips .none { display: none; }
+  .pips .dot { position: relative; margin-inline: 2px 16px; }
+  .pips .dot::after { content: attr(data-letter); position: absolute; inset-inline-start: 13px; font: 600 12px/10px var(--lf-sans); }
+  #rules .pick label { flex: 1; text-align: center; min-block-size: 36px; }
+  #choices footer { flex-wrap: wrap; }
+  #choices footer p { flex-basis: 100%; }
+  .night { grid-template-columns: 42px 1fr 32px 26px; }
+  #sky { padding-inline: 8px; }
+  .scale i { display: none; }
+  .per { display: none; }
+  .plot .what { display: none; }
+  #found li { grid-template-columns: 20px 1fr auto; }
+  #found .when { grid-row: 2; grid-column: 2 / -1; margin-block-start: -4px; }
+}

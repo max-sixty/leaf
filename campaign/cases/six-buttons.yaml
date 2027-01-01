@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: six-buttons
+metadata:
+  purpose: "Playground campaign, round 1: six-buttons."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our app's main button says 'Get started'. I need it in German, French, Spanish,
+    Polish, Japanese and Finnish. Give me a few candidate wordings for each language,
+    let me pick one per language or type my own, and show all six buttons at their real
+    width in the header they sit in. I'll send you the set.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

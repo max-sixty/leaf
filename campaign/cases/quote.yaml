@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: quote
+metadata:
+  purpose: "Playground campaign, round 1: quote."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I'm an electrician quoting to rewire a three-bed house. Let me set the rooms,
+    sockets per room, my hourly rate, the margin on parts and whether to offer a fixed
+    price, and see the quote as the customer will read it. I'll send it to you to turn
+    into a PDF.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

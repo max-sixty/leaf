@@ -1,0 +1,407 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef1ee, #141715);
+  --lf-ink: light-dark(#1b221e, #e4e9e5);
+  --lf-accent: light-dark(#1d6b4c, #7ccba3);
+  --lf-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sheet: light-dark(#ffffff, #1e2320);
+  --bar: light-dark(#f7f9f7, #252b27);
+  --toast: light-dark(#232b26, #e8eee9);
+  --toast-ink: light-dark(#f4f8f5, #17201b);
+  --toast-act: light-dark(#9fe3c1, #14583c);
+}
+body {
+  margin: 0;
+  color: var(--lf-ink);
+  background: var(--lf-paper);
+  font: 15px/1.45 var(--lf-sans);
+}
+main {
+  max-width: 78rem;
+  margin: auto;
+  padding: 1rem 1.5rem 4rem;
+}
+h1 {
+  margin: 0 0 0.3rem;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+p {
+  margin: 0;
+}
+kbd {
+  font: inherit;
+  font-weight: 600;
+}
+#opening {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.5rem 1.25rem;
+  margin-block-end: 0.75rem;
+}
+#next,
+#less-motion {
+  color: var(--lf-muted);
+}
+#less-motion {
+  margin-block-start: 1.25rem;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The notes stay in view over the settings, which scroll under them. */
+#toast {
+  --top-outer: var(--lf-top);
+  --held: 21.5rem;
+  display: block;
+}
+/* On the line that names the notes, where Proposed leaves room for it. It stands in the
+   playground itself: in a box with the notes, pointing at a whole design fades the box. */
+#toast-scene {
+  position: sticky;
+  top: var(--lf-top);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  box-sizing: border-box;
+  width: fit-content;
+  height: 2.2rem;
+  margin-block-end: -2.2rem;
+  margin-inline-start: auto;
+}
+#toast-scene .press {
+  min-height: 1.75rem;
+  padding-block: 0.2rem;
+}
+#speed {
+  margin-inline-end: 3px;
+  font-size: 0.875rem;
+}
+#speed label {
+  padding-block: 0.1rem;
+}
+#notes {
+  position: sticky;
+  top: var(--lf-top);
+  z-index: 1;
+  gap: 1.25rem;
+  padding-block-end: 0.9rem;
+  background: var(--lf-paper);
+}
+#notes figure {
+  margin: 0;
+}
+#notes figcaption {
+  padding-block: 0.3rem 0.55rem;
+}
+#toast-choices {
+  --lf-top: calc(var(--top-outer) + var(--held));
+}
+#whole {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.25rem;
+  padding-block-end: 0.8rem;
+  border-block-end: 1px solid var(--lf-rule);
+}
+#starts,
+#send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 1rem 1.1rem;
+  padding-block-start: 0.75rem;
+}
+legend {
+  padding: 0 0 0.2rem 0.5rem;
+  font-weight: 650;
+}
+.press,
+.start {
+  font: 600 0.875rem/1.25 var(--lf-sans);
+  color: var(--lf-ink);
+  background: var(--sheet);
+  border: 1px solid var(--lf-rule);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.press {
+  min-height: 2.1rem;
+  padding: 0.35rem 0.85rem;
+}
+.press.main {
+  color: light-dark(#fff, #10251b);
+  background: var(--lf-accent);
+  border-color: transparent;
+}
+.start {
+  display: grid;
+  justify-items: start;
+  padding: 0.4rem 0.8rem;
+  text-align: start;
+}
+.start small,
+.choice small {
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--lf-muted);
+}
+.start:hover,
+.press:hover,
+.choice:hover {
+  border-color: var(--lf-accent);
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.choice input {
+  margin: 0;
+  accent-color: var(--lf-accent);
+}
+.choice small {
+  grid-area: 2 / 2;
+  align-self: start;
+}
+.choice > :nth-child(3):not(small) {
+  grid-area: 1 / 3;
+}
+.choice:has(small) > svg {
+  grid-row: span 2;
+}
+#undo-yes small {
+  grid-column: 2 / -1;
+}
+.choice:has(:checked),
+.start[aria-pressed="true"] {
+  background: var(--lf-accent-tint);
+  border-color: var(--lf-accent);
+}
+.now {
+  margin-inline-start: 0.2rem;
+  font-size: 0.75rem;
+  font-style: normal;
+  color: var(--lf-muted);
+}
+
+/* A note as the app might draw it. */
+.note {
+  --toolbar: 44px;
+  position: relative;
+  overflow: clip;
+  background: var(--sheet);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--lf-rule),
+    0 10px 28px -16px rgb(0 0 0 / 0.35);
+}
+.note .toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: var(--toolbar);
+  padding-inline: 1rem 0.5rem;
+  background: var(--bar);
+  border-block-end: 1px solid var(--lf-rule);
+  box-sizing: border-box;
+}
+.note .name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.note .seat {
+  flex: 1;
+  min-width: 0;
+}
+.note .save {
+  padding: 0.3rem 0.8rem;
+  font: 600 0.85rem/1.2 var(--lf-sans);
+  color: light-dark(#fff, #10251b);
+  background: var(--lf-accent);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.note .text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 16rem;
+  margin: 0;
+  padding: 1rem 1.1rem;
+  font:
+    15.5px/1.55 Charter,
+    "Iowan Old Style",
+    Georgia,
+    serif;
+  color: var(--lf-ink);
+  background: transparent;
+  border: 0;
+  resize: none;
+}
+.note .text:focus-visible {
+  outline: 0;
+}
+.note:has(.text:focus-visible) {
+  box-shadow:
+    0 0 0 2px var(--lf-accent),
+    0 10px 28px -16px rgb(0 0 0 / 0.35);
+}
+
+/* The toast slides from under the edge of this box. */
+.note .stage {
+  position: absolute;
+  inset: var(--toolbar) 0 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  height: 36px;
+  padding-inline: 0.95rem;
+  font: 500 0.875rem/1 var(--lf-sans);
+  white-space: nowrap;
+  color: var(--toast-ink);
+  background: var(--toast);
+  border-radius: 8px;
+}
+.stage .toast {
+  position: absolute;
+  inset-block-end: 20px;
+  inset-inline: 0;
+  width: max-content;
+  margin-inline: auto;
+  pointer-events: auto;
+  box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.45);
+}
+.stage .toast[data-where="right"] {
+  inset-inline: auto 20px;
+}
+.stage .toast[data-where="top"] {
+  inset-block: 12px auto;
+}
+.seat .toast {
+  height: auto;
+  padding: 0;
+  color: var(--lf-muted);
+  background: none;
+}
+.toast .undo {
+  margin: 0;
+  padding: 0.4rem 0;
+  font: 650 0.875rem/1 var(--lf-sans);
+  color: var(--toast-act);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.seat .toast .undo {
+  color: var(--lf-accent);
+}
+
+/* The drawing in each option. */
+.toast.small {
+  height: 20px;
+  padding-inline: 0.5rem;
+  gap: 0.4rem;
+  font-size: 0.7rem;
+  border-radius: 5px;
+}
+.toast.small .undo {
+  padding: 0;
+  font-size: inherit;
+}
+.path {
+  width: 52px;
+  height: 28px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+.path.fades-in {
+  mask: linear-gradient(to right, rgb(0 0 0 / 0.1), #000 40%);
+}
+.path.fades-out {
+  mask: linear-gradient(to right, #000 20%, rgb(0 0 0 / 0.1) 55%);
+}
+.bar {
+  display: inline-block;
+  width: calc(var(--s) * 8px);
+  height: 6px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.bar.open {
+  mask: linear-gradient(to right, #000 60%, transparent);
+}
+.map {
+  width: 40px;
+  height: 28px;
+  fill: none;
+  stroke: var(--lf-muted);
+}
+.map rect {
+  fill: currentColor;
+  stroke: none;
+}
+
+@media (width < 64rem) {
+  #toast-scene {
+    position: static;
+    height: auto;
+    margin: 0 0 0.25rem;
+  }
+}
+@media (width < 44rem) {
+  main {
+    padding-inline: 1rem;
+  }
+  /* One note at a time fits over the settings, so only Proposed stays. */
+  #notes {
+    display: contents;
+  }
+  #proposed {
+    position: sticky;
+    top: var(--lf-top);
+    z-index: 1;
+    padding-block-end: 0.75rem;
+    background: var(--lf-paper);
+  }
+}
+@media (height < 36rem) {
+  #toast {
+    --held: 0px;
+  }
+  #notes,
+  #proposed,
+  #toast-scene {
+    position: static;
+  }
+}

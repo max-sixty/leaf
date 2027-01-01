@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: histogram
+metadata:
+  purpose: "Playground campaign, round 1: histogram."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I have 2,000 response times with a long tail. Invent them. Let me choose the bin
+    width, the range, a log or linear axis and whether to mark the median and p95, and
+    see the histogram change. I'll send you the settings so the chart in our weekly
+    report uses them.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

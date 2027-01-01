@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Year 4 trip letter</title>
+<meta name="description" content="Try the apology, blame, length, cost help and opening of the Year 4 trip letter, edit it, and send the one to post.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/letter.js"></script>
+</head>
+<body>
+<main class="layout-column" id="top">
+<h1 id="title">Year 4 trip: which letter should parents get?</h1>
+<p id="lede">Change the settings to redraw the letter. Tap any paragraph to rewrite it; your words stay when settings change. Fill in your name, then send it to me.</p>
+<lf-playground id="letter" label="Which letter about the Year 4 trip should go to parents?" controls="rail">
+  <form id="choices">
+    <fieldset>
+      <fieldset id="opening"><legend>Opens with</legend>
+        <label id="open-date"><input type="radio" name="opening" value="date" checked> <span>New date</span> <small>“The Year 4 trip to the coast is moving…”</small></label>
+        <label id="open-why"><input type="radio" name="opening" value="why"> <span>Reason</span> <small>“Our coach company…”, or “I’m writing to tell you…” if the firm isn’t named</small></label>
+        <label id="open-sorry"><input type="radio" name="opening" value="sorry"> <span>Sorry</span> <small>“I’m sorry to say…”, or “Unfortunately” if apology is None</small></label>
+      </fieldset>
+      <fieldset id="apology"><legend>Apology</legend>
+        <label id="sorry-none"><input type="radio" name="apology" value="none"> <span>None</span> <small>States the change without saying sorry</small></label>
+        <label id="sorry-brief"><input type="radio" name="apology" value="brief" checked> <span>Brief</span> <small>“I’m sorry for the disruption.”</small></label>
+        <label id="sorry-full"><input type="radio" name="apology" value="full"> <span>Fuller</span> <small>“I know many of you will have planned work or childcare…”</small></label>
+      </fieldset>
+      <fieldset id="blame"><legend>Coach firm</legend>
+        <label id="blame-none"><input type="radio" name="blame" value="none"> <span>Not said</span> <small>No reason given; some parents may ask</small></label>
+        <label id="blame-fact"><input type="radio" name="blame" value="fact" checked> <span>Fact only</span> <small>“…is no longer able to take us on 12 May.”</small></label>
+        <label id="blame-them"><input type="radio" name="blame" value="them"> <span>Their fault</span> <small>“…our coach company has let us down.”</small></label>
+      </fieldset>
+      <fieldset id="length"><legend>Length</legend>
+        <label id="len-short"><input type="radio" name="length" value="short"> <span>Short</span> <small>News and cost only</small></label>
+        <label id="len-medium"><input type="radio" name="length" value="medium" checked> <span>Medium</span> <small>Adds what to do if 2 June is a problem</small></label>
+        <label id="len-long"><input type="radio" name="length" value="long"> <span>Long</span> <small>Adds reassurance and thanks</small></label>
+      </fieldset>
+      <fieldset id="help"><legend>Help with the £6</legend>
+        <label id="help-offer"><input type="radio" name="help" value="offer" checked> <span>Offer it</span> <small>“…we can help… it will be kept private.”</small></label>
+        <label id="help-hint"><input type="radio" name="help" value="hint"> <span>Invite</span> <small>“…concerns about the cost, please get in touch.”</small></label>
+        <label id="help-asked"><input type="radio" name="help" value="asked"> <span>If asked</span> <small>The letter doesn’t mention help</small></label>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Send me this letter</button>
+    </footer>
+  </form>
+  <figure id="sheet">
+    <figcaption><strong>Your letter</strong> <p><span id="count"></span></p></figcaption>
+    <div id="paper">
+      <div class="para" id="para-greet"><textarea form="choices" name="greeting" aria-label="Greeting" rows="1"></textarea></div>
+      <div class="para" id="para-news"><textarea form="choices" name="news" aria-label="News paragraph" rows="1"></textarea></div>
+      <div class="para" id="para-sorry"><textarea form="choices" name="sorry" aria-label="Apology paragraph" rows="1"></textarea></div>
+      <div class="para" id="para-cost"><textarea form="choices" name="cost" aria-label="Cost paragraph" rows="1"></textarea></div>
+      <div class="para" id="para-support"><textarea form="choices" name="support" aria-label="Help with cost paragraph" rows="1"></textarea></div>
+      <div class="para" id="para-next"><textarea form="choices" name="next" aria-label="What to do next paragraph" rows="1"></textarea></div>
+      <div class="para" id="para-thanks"><textarea form="choices" name="thanks" aria-label="Closing thanks paragraph" rows="1"></textarea></div>
+      <div class="para" id="para-sign"><textarea form="choices" name="signoff" aria-label="Sign-off" rows="1"></textarea></div>
+    </div>
+    <small id="unknown">I’ve assumed £6 per child. I haven’t said anything about money already paid, permission slips or timings, as I don’t know them.</small>
+  </figure>
+</lf-playground>
+</main>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: podcast-cover
+metadata:
+  purpose: "Playground campaign, round 1: podcast-cover."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    My podcast is called Low Tide and is about estuaries. Show me a cover I can adjust:
+    typeface, color, how the drawing is cropped, and whether the presenter's name is on
+    it, at the three sizes people will see it. I'll send you my choice to export.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Pool prices</title>
+<meta name="description" content="Try next season's pool prices and see the year and a family of four.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/model.js"></script>
+</head>
+<body>
+<main>
+<h1>What goes on the price board?</h1>
+<p class="lede">Last season took <strong>$584,180</strong> against $512,000 costs: <strong>$72,180 left over</strong>. Try prices, then send me the set you want.</p>
+
+<lf-playground id="prices" label="Which prices go on the board next season?" controls="rail">
+  <form>
+    <fieldset>
+      <button id="p-last" type="button" commandfor="prices" command="--set" value="adult=7&amp;child=4&amp;card=58&amp;family=390&amp;offpeak=0">Last season</button>
+      <button id="p-rise" type="button" commandfor="prices" command="--set" value="adult=7.5&amp;child=4.25&amp;card=62&amp;family=415&amp;offpeak=0">Small rise</button>
+      <button id="p-off" type="button" commandfor="prices" command="--set" value="adult=8&amp;child=4.5&amp;card=65&amp;family=420&amp;offpeak=1.5">Off-peak deal</button>
+    </fieldset>
+    <fieldset>
+      <label id="c-adult" for="adult">Adult swim <output for="adult">$7.00</output>
+        <input type="range" id="adult" name="adult" min="5" max="10" step="0.25" value="7"></label>
+      <label id="c-child" for="child">Child swim <output for="child">$4.00</output>
+        <input type="range" id="child" name="child" min="2.5" max="6.5" step="0.25" value="4"></label>
+      <label id="c-card" for="card">10-swim card (adult) <output for="card">$58</output>
+        <input type="range" id="card" name="card" min="40" max="85" step="1" value="58"></label>
+      <label id="c-family" for="family">Family year <output for="family">$390</output>
+        <input type="range" id="family" name="family" min="280" max="560" step="5" value="390"></label>
+      <label id="c-offpeak" for="offpeak">Off-peak, off each single swim <output for="offpeak">none</output>
+        <input type="range" id="offpeak" name="offpeak" min="0" max="2.5" step="0.25" value="0"></label>
+    </fieldset>
+    <footer>
+      <button>Put these on the board</button>
+      <button type="reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <label id="c-costs" for="costs">Costs next season, $
+        <input type="number" id="costs" name="costs" min="0" step="1000" value="512000"></label>
+    </fieldset>
+  </form>
+
+  <section id="year">
+    <h2>Your year</h2>
+    <table id="year-table">
+      <thead><tr><th>If swimmers…</th><th>Money in</th><th>Left over</th><th>Swims</th></tr></thead>
+      <tbody id="year-rows"></tbody>
+    </table>
+    <p class="note">“Some” and “many” are my guesses, not your data: a 10% rise loses 3% or 6% of buyers; a cut gains the same. Swims count singles and cards.</p>
+    <p id="shift-note" class="note"></p>
+  </section>
+
+  <section id="household">
+    <h2>A family of four, for a year</h2>
+    <table id="family-table">
+      <thead><tr><th>2 adults, 2 children</th><th>Monthly<small>12 visits</small></th><th>Twice a month<small>24 visits</small></th><th>Weekly<small>48 visits</small></th></tr></thead>
+      <tbody id="family-rows"></tbody>
+    </table>
+    <p id="family-note" class="note"></p>
+  </section>
+
+  <section id="board" aria-label="Price board">
+    <h2>The board</h2>
+    <table id="board-table">
+      <thead><tr><th></th><th>Peak</th><th>Off-peak</th></tr></thead>
+      <tbody id="board-rows"></tbody>
+    </table>
+    <p id="board-note" class="note"></p>
+  </section>
+
+  <details id="breakdown">
+    <summary>Money in by ticket, if some react</summary>
+    <table id="ticket-table">
+      <thead><tr><th></th><th>Last season</th><th>These prices</th></tr></thead>
+      <tbody id="ticket-rows"></tbody>
+    </table>
+  </details>
+</lf-playground>
+
+<details id="assumptions">
+  <summary>How the sums work</summary>
+  <ul>
+    <li>A third of adult and child single swims are off-peak. The discount applies to those only, not to cards or family years.</li>
+    <li>The 10-swim card is an adult card, and its swims are on top of your 41,000 adult swims. Please check both.</li>
+    <li>Nobody switches between singles, cards and family years as their prices move, except where a note says so.</li>
+    <li>Family members' swims aren't counted, since you didn't give them.</li>
+  </ul>
+</details>
+</main>
+</body>
+</html>

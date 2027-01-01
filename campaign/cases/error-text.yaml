@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: error-text
+metadata:
+  purpose: "Playground campaign, round 1: error-text."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    Our deploy tool prints an awful error when a health check fails. Let me try how much
+    detail it gives, whether the fix or the cause comes first, color, and whether it
+    shows the last log lines, and see it in a terminal at 80 columns and in a CI log
+    without color. I'll send you the one to ship.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

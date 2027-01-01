@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: wall-label
+metadata:
+  purpose: "Playground campaign, round 1: wall-label."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I write wall labels for a small museum. For one object, a 1790s ship's biscuit, I
+    want to try lengths, a reading age, type sizes and whether the label opens on the
+    object or on the sailor, seeing the label at real size. Then I'll send you what I
+    picked and you'll do the other forty.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Which alerts should page?</title>
+    <meta name="description" content="Choose page, ticket or delete for 12 alert rules and replay four on-call weeks with your choices. Made-up data for now.">
+    <link rel="stylesheet" href="/page/styles.css">
+    <script type="module" src="/page/board.js"></script>
+  </head>
+  <body>
+    <main>
+      <header id="top">
+        <h1>Which alerts should wake someone?</h1>
+        <p id="invented"><span class="lf-tag warn">Made-up data</span> I invented the rules, the pages and the incidents, all set in December 2026. Your <a href="#export">export</a> replaces them.</p>
+      </header>
+
+      <lf-playground id="alerts" label="Page, ticket or delete: the 12 rules (made-up data)">
+        <div class="board">
+          <form id="choices">
+            <div class="starts">
+              <h2 id="rules-h">Rules</h2>
+              <button type="button" id="quietest" commandfor="alerts" command="--set" value="cpu=page&amp;cpu-above=95&amp;latency=ticket&amp;latency-above=800&amp;queue=page&amp;queue-above=6400&amp;pods=ticket&amp;disk=ticket&amp;replica=page&amp;deploy=ticket&amp;backup=ticket&amp;login=page&amp;webhook=ticket&amp;checkout=page&amp;cert=ticket">Try the fewest pages that miss nothing</button>
+            </div>
+            <table id="rules">
+              <thead>
+                <tr>
+                  <th>Fired in December</th>
+                  <th class="n">All</th>
+                  <th class="n">Night</th>
+                  <th class="pips"><span class="over-letters">During incident</span><span id="letters"></span></th>
+                  <th aria-label="Your choice"></th>
+                </tr>
+              </thead>
+              <tbody>
+          <tr id="rule-cpu" class="rule" data-rule="cpu">
+            <th scope="row">Web host CPU <small>above 80% for 5 min</small></th>
+            <td class="n">127</td>
+            <td class="n">93</td>
+            <td class="pips" id="pips-cpu"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Web host CPU</legend><label><input type="radio" name="cpu" value="page"> Page</label><label><input type="radio" name="cpu" value="ticket"> Ticket</label><label><input type="radio" name="cpu" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="try-cpu" class="try" data-rule="cpu">
+            <td colspan="5"><div class="tryrow">
+              <div class="strip" id="strip-cpu"></div>
+              <input type="range" id="cpu-above" name="cpu-above" min="70" max="99" step="1" value="80" aria-label="Web host CPU: page above">
+              <p class="fires" id="fires-cpu"></p>
+            </div></td>
+          </tr>
+          <tr id="rule-latency" class="rule" data-rule="latency">
+            <th scope="row">API latency, p95 <small>above 800 ms for 5 min</small></th>
+            <td class="n">93</td>
+            <td class="n">43</td>
+            <td class="pips" id="pips-latency"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">API latency, p95</legend><label><input type="radio" name="latency" value="page"> Page</label><label><input type="radio" name="latency" value="ticket"> Ticket</label><label><input type="radio" name="latency" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="try-latency" class="try" data-rule="latency">
+            <td colspan="5"><div class="tryrow">
+              <div class="strip" id="strip-latency"></div>
+              <input type="range" id="latency-above" name="latency-above" min="500" max="3000" step="50" value="800" aria-label="API latency, p95: page above">
+              <p class="fires" id="fires-latency"></p>
+            </div></td>
+          </tr>
+          <tr id="rule-queue" class="rule" data-rule="queue">
+            <th scope="row">Job queue depth <small>above 1,000 jobs</small></th>
+            <td class="n">63</td>
+            <td class="n">50</td>
+            <td class="pips" id="pips-queue"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Job queue depth</legend><label><input type="radio" name="queue" value="page"> Page</label><label><input type="radio" name="queue" value="ticket"> Ticket</label><label><input type="radio" name="queue" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="try-queue" class="try" data-rule="queue">
+            <td colspan="5"><div class="tryrow">
+              <div class="strip" id="strip-queue"></div>
+              <input type="range" id="queue-above" name="queue-above" min="500" max="12000" step="100" value="1000" aria-label="Job queue depth: page above">
+              <p class="fires" id="fires-queue"></p>
+            </div></td>
+          </tr>
+          <tr id="rule-pods" class="rule" data-rule="pods">
+            <th scope="row">Pod restarts <small>3 in 10 minutes</small></th>
+            <td class="n">34</td>
+            <td class="n">19</td>
+            <td class="pips" id="pips-pods"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Pod restarts</legend><label><input type="radio" name="pods" value="page"> Page</label><label><input type="radio" name="pods" value="ticket"> Ticket</label><label><input type="radio" name="pods" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-disk" class="rule" data-rule="disk">
+            <th scope="row">Disk usage <small>above 85%</small></th>
+            <td class="n">23</td>
+            <td class="n">23</td>
+            <td class="pips" id="pips-disk"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Disk usage</legend><label><input type="radio" name="disk" value="page"> Page</label><label><input type="radio" name="disk" value="ticket"> Ticket</label><label><input type="radio" name="disk" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-replica" class="rule" data-rule="replica">
+            <th scope="row">Replica lag <small>above 30 seconds</small></th>
+            <td class="n">16</td>
+            <td class="n">12</td>
+            <td class="pips" id="pips-replica"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Replica lag</legend><label><input type="radio" name="replica" value="page"> Page</label><label><input type="radio" name="replica" value="ticket"> Ticket</label><label><input type="radio" name="replica" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-deploy" class="rule" data-rule="deploy">
+            <th scope="row">Deploy stuck <small>running for 30 min</small></th>
+            <td class="n">14</td>
+            <td class="n">0</td>
+            <td class="pips" id="pips-deploy"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Deploy stuck</legend><label><input type="radio" name="deploy" value="page"> Page</label><label><input type="radio" name="deploy" value="ticket"> Ticket</label><label><input type="radio" name="deploy" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-backup" class="rule" data-rule="backup">
+            <th scope="row">Backup late <small>not done by 04:00</small></th>
+            <td class="n">11</td>
+            <td class="n">11</td>
+            <td class="pips" id="pips-backup"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Backup late</legend><label><input type="radio" name="backup" value="page"> Page</label><label><input type="radio" name="backup" value="ticket"> Ticket</label><label><input type="radio" name="backup" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-login" class="rule" data-rule="login">
+            <th scope="row">Login probe <small>fails twice in a row</small></th>
+            <td class="n">8</td>
+            <td class="n">5</td>
+            <td class="pips" id="pips-login"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Login probe</legend><label><input type="radio" name="login" value="page"> Page</label><label><input type="radio" name="login" value="ticket"> Ticket</label><label><input type="radio" name="login" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-webhook" class="rule" data-rule="webhook">
+            <th scope="row">Payment webhooks <small>over 5% fail</small></th>
+            <td class="n">7</td>
+            <td class="n">3</td>
+            <td class="pips" id="pips-webhook"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Payment webhooks</legend><label><input type="radio" name="webhook" value="page"> Page</label><label><input type="radio" name="webhook" value="ticket"> Ticket</label><label><input type="radio" name="webhook" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-checkout" class="rule" data-rule="checkout">
+            <th scope="row">Checkout errors <small>over 2% fail</small></th>
+            <td class="n">6</td>
+            <td class="n">4</td>
+            <td class="pips" id="pips-checkout"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Checkout errors</legend><label><input type="radio" name="checkout" value="page"> Page</label><label><input type="radio" name="checkout" value="ticket"> Ticket</label><label><input type="radio" name="checkout" value="delete"> Delete</label></fieldset></td>
+          </tr>
+          <tr id="rule-cert" class="rule" data-rule="cert">
+            <th scope="row">Certificate expiry <small>within 21 days</small></th>
+            <td class="n">3</td>
+            <td class="n">3</td>
+            <td class="pips" id="pips-cert"></td>
+            <td class="pick"><fieldset class="lf-radio-group"><legend class="vh">Certificate expiry</legend><label><input type="radio" name="cert" value="page"> Page</label><label><input type="radio" name="cert" value="ticket"> Ticket</label><label><input type="radio" name="cert" value="delete"> Delete</label></fieldset></td>
+          </tr>
+              </tbody>
+            </table>
+            <footer>
+              <p><output name="summary" id="summary"></output></p>
+              <button type="submit">Send my choices</button>
+              <button type="reset">Clear</button>
+            </footer>
+          </form>
+
+          <div class="now">
+            <form id="scene">
+              <fieldset class="weeks"><legend class="vh">On-call week</legend>
+            <label id="week-1"><input type="radio" name="week" value="1">
+              <b>1–7 Dec</b><span class="tile" id="tile-1"></span></label>
+            <label id="week-2"><input type="radio" name="week" value="2" checked>
+              <b>8–14 Dec</b><span class="tile" id="tile-2"></span></label>
+            <label id="week-3"><input type="radio" name="week" value="3">
+              <b>15–21 Dec</b><span class="tile" id="tile-3"></span></label>
+            <label id="week-4"><input type="radio" name="week" value="4">
+              <b>22–28 Dec</b><span class="tile" id="tile-4"></span></label>
+              </fieldset>
+            </form>
+            <section id="nights">
+              <h2 id="nights-h">The week, night by night</h2>
+              <p class="key"><i class="dot page"></i> page <i class="dot ticket"></i> ticket <i class="dot silent"></i> no longer fires <i class="bar"></i> real incident</p>
+              <div id="sky"></div>
+            </section>
+            <section id="incidents">
+              <h2 id="incidents-h">Real incidents in December</h2>
+              <ol id="found"></ol>
+            </section>
+          </div>
+        </div>
+      </lf-playground>
+
+      <div class="after">
+        <section id="counting">
+          <h2>How the replay counts</h2>
+          <ul>
+            <li id="count-night">A night is 22:00 to 07:00. On-call hands over on Tuesdays at noon.</li>
+            <li id="count-undecided">A rule you haven't decided still pages, as it did in December.</li>
+            <li id="count-missed">An incident is missed when no rule you page on fired while it was going on. A ticket waits until morning, so it counts as missed.</li>
+            <li id="count-quietest">“The fewest pages that miss nothing” is fitted to December alone. It pages later than today for most incidents, and another month may need a rule it silences.</li>
+            <li id="count-sending">Sending changes no alert while the data is made up. With your export in, I write the rule changes from what you send and show you them before anything goes live.</li>
+          </ul>
+        </section>
+        <section id="export">
+          <h2>What your export needs</h2>
+          <ul>
+            <li id="need-firings">Every firing in the month: the rule and the time it started.</li>
+            <li id="need-metric">The metric behind each noisy rule, minute by minute. With only each firing's peak, you could try higher thresholds but not lower ones.</li>
+            <li id="need-incidents">The real incidents: a name, when each began and when it ended.</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

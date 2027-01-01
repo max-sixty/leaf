@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f6fafb, #0f191d);
+  --lf-ink: light-dark(#12272e, #e3eef1);
+  --lf-accent: light-dark(#006d87, #5cc8e0);
+}
+body { font: 15px/1.45 var(--lf-sans); }
+main { max-inline-size: 70rem; margin: 0 auto; padding: 1.25rem 1.25rem 5rem; container-type: inline-size; }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.lede { margin: 0 0 1rem; }
+#prices section { margin-bottom: 1.25rem; }
+#prices input[type="range"] { inline-size: 100%; }
+#prices label { display: block; }
+#prices label output { float: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+#prices input[type="number"] { inline-size: 8rem; }
+table { border-collapse: collapse; inline-size: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: .25rem .5rem; text-align: right; border-bottom: 1px solid var(--lf-rule); vertical-align: top; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-size: .8rem; color: var(--lf-muted); font-weight: 600; vertical-align: bottom; }
+th small, td small { display: block; color: var(--lf-muted); font-weight: 400; font-size: .75rem; min-block-size: 1.1em; }
+.note { color: var(--lf-muted); font-size: .8rem; margin: .35rem 0 0; min-block-size: 1.4em; }
+#board { background: light-dark(#06495c, #0b3a49); color: #fff; padding: .8rem 1rem; border-radius: 6px; }
+#board :is(th, thead th, .note) { color: #fff; }
+#board th, #board td { border-color: #ffffff40; }
+#board td { font-size: 1.35rem; font-weight: 700; }
+#board tbody th { font-weight: 500; text-align: left; vertical-align: middle; }
+#board .note { min-block-size: 2.8em; }
+tbody th { text-align: left; font-weight: 500; }
+#year-table td.left { font-size: 1.15rem; font-weight: 700; }
+#shift-note { min-block-size: 2.8em; }
+#breakdown, #assumptions { margin-block: .5rem; }
+@media (max-width: 600px) {
+  th, td { padding-inline: .25rem; font-size: .82rem; }
+  #year-table td.left { font-size: .95rem; }
+  #board td { font-size: 1.1rem; }
+}
+td.best { background: color-mix(in srgb, var(--lf-accent) 14%, transparent); font-weight: 700; }
+@media (min-width: 1000px) {
+  tbody td small { display: inline-block; min-inline-size: 4.5rem; margin-inline-start: .3rem; }
+}
+@media (max-width: 600px) { tbody td { white-space: nowrap; } }

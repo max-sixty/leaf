@@ -1,0 +1,20 @@
+# One of the playground campaign's requests: a person outside software, or a developer
+# with one setting to settle, wants to try values and send back the ones they choose.
+description: rota
+metadata:
+  purpose: "Playground campaign, round 1: rota."
+  authoring: true
+  conditions:
+    - leaf
+  tags:
+    - playground
+vars:
+  prompt: |
+    I'm a ward manager doing next month's night shifts for 9 nurses. Invent the names
+    and their requests for days off. Let me decide who covers each night and see at once
+    who is over their hours or has had too few rest days, and then send you the rota to
+    check.
+assert:
+  - type: contains
+    metric: has-playground
+    value: "<lf-playground"

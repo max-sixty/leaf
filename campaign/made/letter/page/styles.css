@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f3f1ec, #16181b);
+  --lf-ink: light-dark(#1d2126, #e8e6e1);
+  --lf-accent: light-dark(#1b5c7e, #7cc0e0);
+}
+body { font-family: var(--lf-sans); }
+h1 { font-size: 1.45rem; line-height: 1.25; }
+#paper {
+  background: light-dark(#fff, #202328);
+  border: 1px solid var(--lf-rule);
+  border-radius: 4px;
+  padding: 1rem 0.6rem;
+}
+#paper textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  font: 1.0625rem/1.5 var(--lf-serif);
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0.15rem 0.4rem;
+  margin: 0 0 0.65rem;
+}
+#paper textarea:hover { border-color: var(--lf-rule); }
+#paper textarea:focus-visible { border-color: var(--lf-accent); }
+.kept { margin: -0.4rem 0.4rem 0.8rem; font-size: 0.85rem; color: var(--lf-muted); }
+.kept q { display: block; font-family: var(--lf-serif); margin: 0.2rem 0; }
+.kept .action { font: inherit; }
+#unknown { display: block; margin-top: 0.5rem; color: var(--lf-muted); }
+#paper, #sheet figcaption, #unknown { max-width: 36rem; }
+.kept .action { padding: 0.3rem 0.7rem; border: 1px solid var(--lf-rule); border-radius: 6px; background: var(--lf-card); color: var(--lf-accent); }

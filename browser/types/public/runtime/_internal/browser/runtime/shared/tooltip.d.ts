@@ -35,6 +35,11 @@ type TooltipWords<Msg, R = never> = {
     name?: View.Input<Msg, R> | undefined;
     detail?: readonly View.Input<Msg, R>[] | undefined;
 };
+/** The attributes of what belongs to a standing tooltip, whose press doesn't put it away:
+ *  its box, and a control that a press keeps it open from. */
+export declare const ofTooltip: {
+    "data-lf-key-scope": string;
+};
 export type TooltipOptions<Msg, R = never> = TooltipWords<Msg, R> & {
     key?: string | undefined;
     side?: Positioning.Side | undefined;

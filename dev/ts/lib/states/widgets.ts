@@ -201,6 +201,18 @@ export async function playgroundChoice(page: Playwright.Page): Promise<void> {
   await radio.focus();
 }
 
+export async function playgroundInfo(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const info = page.locator("#look-evenings .lf-playground-info").nth(1);
+  await info.scrollIntoViewIfNeeded();
+  await info.hover();
+  await ctx
+    .expect(page.locator(".lf-playground-pictures[data-lf-playground-drawn]"))
+    .toBeVisible();
+}
+
 export async function motionControls(page: Playwright.Page): Promise<void> {
   const select = page.locator(".lf-motion-speed select").first();
   await select.scrollIntoViewIfNeeded();

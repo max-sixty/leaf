@@ -655,6 +655,11 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await expectRest(page, "mark");
     await leafBtn(page).tap();
     await field(page).tap();
+    // On an iPhone or iPad, which a touch page on a Mac reads as, a tap holds the field
+    // it focuses pressed flat near the window's top until the next frame
+    // (dom/on-screen-keyboard.ts, `holdPage`). A person's keyboard rises before they can
+    // type, so let that frame draw: a key before it finds the field where it never shows.
+    await rendered(page);
     await page.keyboard.type("Ask about the tide");
     await pressKeys(page, "Escape");
     await expectRest(page, "mark");

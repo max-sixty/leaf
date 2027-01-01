@@ -11,6 +11,7 @@
 
    Each service runs in the task of the input that asked. */
 import {
+  AtomRegistry,
   Command,
   type Context,
   Effect,
@@ -32,6 +33,7 @@ import {
 } from "../transport/server-client.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { drawingOf } from "../readings/references.js";
+import { invokeWidget } from "../readings/widget-reveals.js";
 import { readAtom } from "../base/state-atom.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
@@ -41,7 +43,7 @@ import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
-import type { WidgetIdentity } from "../state/widget-output.js";
+import { scopeNaming, type WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
 import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
 import { exceptionError } from "../shared/exception.js";
@@ -118,6 +120,19 @@ const Destination = Schema.Union([
 
 export class Navigate extends Command.Service<Navigate>()("leaf/Navigate", {
   args: { to: Destination },
+}) {}
+
+/** Ask the widget whose id is `to` to change what it holds, as a button whose
+ *  `commandfor` names it does: it receives `{ _tag: "Invoke", command, value, label }`
+ *  through `Leaf`. `label` says what the user did, such as the words of a drop, and
+ *  names the change in Undo where the widget records one. */
+export class Invoke extends Command.Service<Invoke>()("leaf/Invoke", {
+  args: {
+    to: Schema.String,
+    command: Schema.String,
+    value: Schema.String,
+    label: Schema.optional(Schema.String),
+  },
 }) {}
 
 /** Say `words` in the page's live region. With `keys`, the keys that act where the user
@@ -272,6 +287,7 @@ export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
 export type LeafServices =
   | RecordAction
   | UndoAction
+  | Invoke
   | Navigate
   | Announce
   | OpenThread
@@ -486,6 +502,7 @@ export const leafServicesLayer = (
 ): Layer.Layer<
   LeafServices | PressMark,
   never,
+  | AtomRegistry.AtomRegistry
   | DocumentConfig
   | Notifications
   | ThreadActions
@@ -620,6 +637,16 @@ export const leafServicesLayer = (
                 DispatchShape["takeBackWidgetAction"]
               >[1],
             );
+          });
+      }),
+    ),
+    Invoke.toLayer(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        return ({ to, command, value, label = "" }) =>
+          Effect.sync(() => {
+            const scope = scopeNaming(registry.get, identity.scope, to);
+            invokeWidget({ id: to, scope }, { command, value, label });
           });
       }),
     ),

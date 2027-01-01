@@ -204,7 +204,7 @@ const startCodex: Start = async (cwd, prompt, model, env, notes) => {
 };
 
 const startAntigravity: Start = async (cwd, prompt, model, env, notes) => {
-  const endpoint = await antigravityEndpoint();
+  const endpoint = antigravityEndpoint();
   const here = canonical(cwd);
   const main = canonical(worktrees(cwd, env)[0]?.path ?? cwd);
   // The Antigravity project one of whose folders is the repository's main worktree.
@@ -352,7 +352,7 @@ export async function main(args: readonly string[]): Promise<number> {
   const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
   const result = usable
     ? await (asked
-        ? launchAsked({ page, url: fleetServer(page).url }, asked, Object(request))
+        ? launchAsked({ page, url: fleetServer(page) }, asked, Object(request))
         : launchSession(request, page, { shown: SHOWN }))
     : {
         ok: false as const,

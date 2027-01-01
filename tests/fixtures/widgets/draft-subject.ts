@@ -59,15 +59,13 @@ const DraftSubject = Html.component({
           .style({ display: "contents" })
           .onMount(AttachShow())
           .children(
-            h.p
-              .attrs(
-                itemMarks(model.key, null, {
-                  label: "Datum",
-                  identity: Object.hasOwn(h.props.attrs ?? {}, "identified")
-                    ? "subject"
-                    : undefined,
-                }),
-              )
+            itemMarks(h.p, model.key, null, {
+              label: "Datum",
+              identity: Object.hasOwn(h.props.attrs ?? {}, "identified")
+                ? "subject"
+                : null,
+            })
+              .key("datum")
               .children(model.words),
             h.p.children("Other words in the same widget."),
           ),

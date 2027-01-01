@@ -8,7 +8,13 @@ import { Notifications } from "../transport/notifications.js";
  *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
  *  save Command of its own. A send of a box holding only space says it holds nothing. It
  *  wears a comment box's border and ring, which `framed: false` leaves to a box the
- *  package draws round it. */
+ *  package draws round it.
+ *
+ *  What a package draws in `options`, choices that go along with the words, opens in a row
+ *  under the field from a ⋯ before Send (field-options.ts). The package keeps what the user
+ *  chose, in the draft's `payload`, which lasts and leaves with its words, and names it in
+ *  `chosen`, which stands in the ⋯'s place and opens the row as it does. Opened by a
+ *  pointer, the row leaves the caret in the words. Writing on closes it. */
 export declare const WidgetField: Component.Component<"WidgetField", {
     readonly widget: string;
     readonly verb: string;
@@ -21,9 +27,17 @@ export declare const WidgetField: Component.Component<"WidgetField", {
     readonly refusesMedia?: string | null | undefined;
     readonly busy?: boolean | undefined;
     readonly cornerAtRest?: boolean | undefined;
-}, null, {
+    readonly chosen?: string | undefined;
+}, {
+    readonly opened: "keyboard" | "mouse" | "pen" | "touch" | null;
+}, {
+    readonly _tag: "ClosedOptions";
+} | {
     readonly _tag: "Edited";
     readonly value: string;
+} | {
+    readonly _tag: "PressedOptions";
+    readonly method: "keyboard" | "mouse" | "pen" | "touch";
 } | {
     readonly _tag: "RequestedSend";
     readonly text: string;
@@ -31,4 +45,4 @@ export declare const WidgetField: Component.Component<"WidgetField", {
     readonly _tag: "RequestedSend";
     readonly text: string;
     readonly attempt?: string | undefined;
-}, AtomRegistry.AtomRegistry | EditorSessions | Errors | Notifications | import("./thread/read.js").ReadTracking, Html.Elements, {}, never>;
+}, AtomRegistry.AtomRegistry | EditorSessions | Errors | Notifications | import("./thread/read.js").ReadTracking, Html.Elements, {}, "options">;

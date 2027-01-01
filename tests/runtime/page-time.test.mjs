@@ -90,7 +90,10 @@ test("the page is away only between stretches, whichever tab showed it", () => {
     [45, 50],
   ]);
   assert.deepEqual(readTrace([]), { away: [], visits: [], halts: [] });
-  assert.deepEqual(inside([{ from: 0, to: MINUTE - 1 }], { from: 0, to: Infinity }), []);
+  assert.deepEqual(
+    inside([{ from: 0, to: MINUTE - 1 }], { from: 0, to: Infinity }),
+    [],
+  );
 });
 
 const comment = (id, minute) => ({

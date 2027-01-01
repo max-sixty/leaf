@@ -23,13 +23,14 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  HttpClientResponse,
+  Layer,
   Mount,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { ApiContracts, ServedState } from "../../../types/contract.js";
-import { getService } from "../../base/document-context.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -37,9 +38,6 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { authoredDocument } from "../../features/version.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { buttonAttributes, offerAttributes } from "../../lib/controls.js";
-import {
-  HttpClientResponse,
-} from "/vendor/effect-ui.js";
 import { listenEvents, nextDraw, noop, objectRef } from "../../lib/effect-helpers.js";
 import { axisMarks, drawAxisMarks } from "../../lib/time-axis.js";
 import { capitalized, counted } from "../../shared/text-format.js";
@@ -69,7 +67,7 @@ const HistoryRef = objectRef<History>();
 // The moments under a pointer, the nearest first.
 const Near = Schema.Array(MomentRef);
 const TimeMessage = UiSchema.TaggedEnum({
-  Loaded: { history: HistoryRef },
+  Loaded: { history: Schema.NullOr(HistoryRef) },
   Pointed: { near: Near },
   Picked: { near: Near },
   Stepped: { strand: Schema.Number, moment: Schema.Number },
@@ -80,43 +78,59 @@ type H = Html.H<(typeof TimeMessage)["Type"]>;
 /** `Left`: the view is taking the user to a place on the page. */
 const ViewEvents = UiSchema.TaggedEnum({ Left: {} });
 
-/** What the page's server answers at `path`, below the page's root. */
-const answerAt = <Path extends "events" | "state" | "trace">(path: Path) =>
-  Effect.scoped(
-    Effect.suspend(() => getService(ServerClient).http.get(pageUrl(`api/${path}`))).pipe(
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap(({ json }) => json),
-      Effect.map((answer) => answer as ApiContracts[`GET /api/${Path}`]["response"]),
-    ),
-  );
-
-const ReadLog = Command.make("PageTime.read", { args: {} }, () =>
-  Effect.gen(function* () {
-    // The page's own server keeps its trace, and leaf.page and a snapshot have none.
-    const { delivery, interactionLog } = getService(DocumentConfig);
-    const traced = interactionLog && !delivery.release && !inSample;
-    const [events, state, rows] = yield* Effect.all(
-      [answerAt("events"), answerAt("state"), traced ? answerAt("trace") : Effect.succeed(null)],
-      { concurrency: "unbounded" },
-    );
-    return TimeMessage.Loaded({
-      history: readHistory(events, state as ServedState, rows),
-    });
-  }).pipe(Effect.orDie),
-);
-
+/** Reads the page's history, or null where its server doesn't answer. */
+class ReadPage extends Command.Service<ReadPage>()("PageTime.read", {
+  args: {},
+  success: Schema.NullOr(HistoryRef),
+}) {}
 /** Goes to the strand's thread, or the widget the user pressed, once the dialog is away. */
-const ShowOnPage = Command.make(
-  "PageTime.show",
-  { args: { strand: objectRef<Strand>() } },
-  ({ strand: { thread, element } }) =>
+class ShowOnPage extends Command.Service<ShowOnPage>()("PageTime.show", {
+  args: { strand: objectRef<Strand>() },
+}) {}
+const timeServices = Layer.mergeAll(
+  ReadPage.toLayer(
     Effect.gen(function* () {
-      const { openPageThread, showElement } = getService(AnchorTravel);
-      yield* nextDraw;
-      if (thread) void openPageThread(thread);
-      else if (element) void showElement({ id: element }, retainUserIntent());
-      return Component.noop;
+      const { http } = yield* ServerClient;
+      const { delivery, interactionLog, pageUrl } = yield* DocumentConfig;
+      // The page's own server keeps its trace, and leaf.page and a snapshot have none.
+      const traced = interactionLog && !delivery.release && !inSample;
+      const answerAt = <Path extends "events" | "state" | "trace">(path: Path) =>
+        Effect.scoped(
+          http.get(pageUrl(`api/${path}`)).pipe(
+            Effect.flatMap(HttpClientResponse.filterStatusOk),
+            Effect.flatMap(({ json }) => json),
+            Effect.map(
+              (answer) => answer as ApiContracts[`GET /api/${Path}`]["response"],
+            ),
+          ),
+        );
+      return () =>
+        Effect.all(
+          [
+            answerAt("events"),
+            answerAt("state"),
+            traced ? answerAt("trace") : Effect.succeed(null),
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(
+          Effect.map(([events, state, rows]) =>
+            readHistory(events, state as ServedState, rows),
+          ),
+          Effect.catchTag("HttpClientError", () => Effect.succeed(null)),
+        );
     }),
+  ),
+  ShowOnPage.toLayer(
+    Effect.gen(function* () {
+      const { openPageThread, showElement } = yield* AnchorTravel;
+      return ({ strand: { thread, element } }) =>
+        Effect.gen(function* () {
+          yield* nextDraw;
+          if (thread) void openPageThread(thread);
+          else if (element) void showElement({ id: element }, retainUserIntent());
+        });
+    }),
+  ),
 );
 
 /** The moments under the pointer, the nearest first: of the strand whose bar is there,
@@ -189,7 +203,9 @@ const ShowRevision = Mount.makeStream(
       const view = frame.contentWindow!;
       const at = drawn.getElementById(element ?? "")?.getBoundingClientRect();
       const most = drawn.documentElement.scrollHeight - view.innerHeight;
-      const centred = at ? view.scrollY + at.top + (at.height - view.innerHeight) / 2 : 0;
+      const centred = at
+        ? view.scrollY + at.top + (at.height - view.innerHeight) / 2
+        : 0;
       const top = Math.round(Math.max(0, Math.min(centred, most)));
       if (top !== Math.round(view.scrollY)) view.scrollTo({ top, behavior: "instant" });
       const words = drawn.createRange();
@@ -308,7 +324,12 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
                 )
             : boxAt(h, "page", 0, at(line.to)).children(
                 inside(history.away, line).map(({ from, to }) =>
-                  boxAt(h, "away", at(from) / at(line.to), (at(to) - at(from)) / at(line.to)),
+                  boxAt(
+                    h,
+                    "away",
+                    at(from) / at(line.to),
+                    (at(to) - at(from)) / at(line.to),
+                  ),
                 ),
               ),
           marks.flatMap(({ at: ms, revision }) =>
@@ -460,11 +481,13 @@ const TIME_KEYS: KeyScope = {
   })),
 };
 
-export const PageTime = Html.component({
+const TimeView = Html.component({
   name: "PageTime",
   props: Schema.Struct({}),
   model: Schema.Struct({
     history: Schema.NullOr(HistoryRef),
+    /** Whether the page's server answered. */
+    answered: Schema.Boolean,
     /** The moment pressed, and the one the pointer reads meanwhile. */
     picked: Schema.NullOr(MomentRef),
     pointed: Schema.NullOr(MomentRef),
@@ -475,11 +498,18 @@ export const PageTime = Html.component({
   events: ViewEvents,
 }).make({
   init: ($) =>
-    $.set({ history: null, picked: null, pointed: null, blank: false }).run(
-      ReadLog.make({}),
+    $.set({
+      history: null,
+      answered: true,
+      picked: null,
+      pointed: null,
+      blank: false,
+    }).run(
+      ReadPage.make({}).pipe(Command.map((history) => TimeMessage.Loaded({ history }))),
     ),
   update: {
     Loaded: ($, { history }) => {
+      if (!history) return $.evolve({ answered: false });
       const newest = history.strands.findLast(({ asked }) => asked);
       const picked = (newest ?? history.strands.at(-1))?.moments[0] ?? null;
       return $.evolve({ history, picked }).run(
@@ -520,7 +550,8 @@ export const PageTime = Html.component({
     },
     Drew: ($, { blank }) => $.evolve({ blank }),
   },
-  view: (h, { history, picked, pointed, blank }) => {
+  view: (h, { history, answered, picked, pointed, blank }) => {
+    if (!answered) return h.p.children("The page’s server didn’t answer.");
     if (!history) return h.div;
     const shown = pointed ?? picked;
     const { span } = history;
@@ -560,3 +591,4 @@ export const PageTime = Html.component({
       );
   },
 });
+export const PageTime = Component.provide(TimeView, [timeServices]);

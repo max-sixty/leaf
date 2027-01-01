@@ -142,7 +142,8 @@ function readStrands(events: ServedEventsResponse, state: ServedState) {
         const key = String(one);
         return names?.[key] ?? excerpts?.[key];
       });
-      const answer = event.summary ?? [...chosen, words].flat().filter(Boolean).join(", ");
+      const answer =
+        event.summary ?? [...chosen, words].flat().filter(Boolean).join(", ");
       const question = asks.get(event.widget) || names?.[event.widget] || "";
       const named = [question, excerptWords(answer, 60)]
         .filter(Boolean)
@@ -310,7 +311,10 @@ export function readHistory(
   const usual = waits[Math.ceil(waits.length / 2) - 1]?.[1] ?? 0;
   // Each wait that is long, or went mostly on a halt: how long it took, and why where a
   // halt says. One still open at a halt has only that.
-  const slow = new Map<Strand, { readonly took?: number; readonly why?: Halt["why"] }>();
+  const slow = new Map<
+    Strand,
+    { readonly took?: number; readonly why?: Halt["why"] }
+  >();
   for (const [strand, took, { from, to }] of waits) {
     const halted = mostly(strand.halts, to - from);
     if (took >= Math.max(MINUTE, halted ? 0 : 3 * usual))
@@ -354,7 +358,8 @@ export function readHistory(
   return { lines, sittings, span, strands, waits, usual, slow, revisions, agent, away };
 }
 
-export const sum = (all: readonly number[]) => all.reduce((total, each) => total + each, 0);
+export const sum = (all: readonly number[]) =>
+  all.reduce((total, each) => total + each, 0);
 /** A length of time, to the minute once it has lasted one. */
 export const lasted = (ms: number) => {
   const unit = ms < MINUTE ? 1000 : MINUTE;
@@ -362,4 +367,3 @@ export const lasted = (ms: number) => {
 };
 const DAY = { weekday: "short", day: "numeric", month: "short" } as const;
 export const dayOf = (at: number) => new Date(at).toLocaleDateString(undefined, DAY);
-

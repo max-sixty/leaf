@@ -16,7 +16,7 @@ const PLAN = leafPage(
 
 // Each copy of the page as it was runs no script, the harness's own included.
 const quiet = (page: Page) =>
-  drainBrowserErrors(page, "Blocked script execution in 'about:srcdoc'");
+  drainBrowserErrors(page, "because the document's frame is sandboxed");
 
 const timeOf = (page: Page) => page.getByRole("dialog", { name: "Time", exact: true });
 

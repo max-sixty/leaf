@@ -8,6 +8,7 @@
  * and `redacted` takes those, its title and any path out of an error's words. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -41,7 +42,7 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
-import { openPageViews } from "./page-views/dialog.js";
+import { openingPageViews } from "./page-views/dialog.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -288,11 +289,17 @@ const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
   ),
 );
 
-/** Opens the page's views in this dialog's place. */
-const LookAtPage = Command.make("About.views", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => openPageViews(readAtom(aboutReturn))).pipe(
-    Effect.as(Component.noop),
-  ),
+/** Opens the page's views in this dialog's place, to hand the user back where it would. */
+class LookAtPage extends Command.Service<LookAtPage>()("About.views", { args: {} }) {}
+const lookLayer = LookAtPage.toLayer(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const get: AtomRead = (atom) => registry.get(atom);
+    return () =>
+      handOn(get, DialogRef, () =>
+        registry.set(openingPageViews, registry.get(aboutReturn)),
+      );
+  }),
 );
 
 const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
@@ -324,7 +331,7 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
     ),
   );
 
-export const AboutPage = Html.component({
+const AboutView = Html.component({
   name: "AboutPage",
   props: Schema.Struct({ opening: AboutOpeningSchema }),
   model: Schema.Struct({ closing: Schema.Boolean }),
@@ -391,5 +398,7 @@ export const AboutPage = Html.component({
     );
   },
 });
+
+export const AboutPage = Component.provide(AboutView, [lookLayer]);
 
 export const AboutDialog = dialogSlot("AboutOpening", aboutOpening, AboutPage);

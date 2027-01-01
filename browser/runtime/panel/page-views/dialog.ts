@@ -4,6 +4,7 @@
  * itself. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -12,8 +13,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
@@ -40,14 +40,17 @@ const viewsOpening = Atom.make<typeof OpeningSchema.Type | null>(null).pipe(
 // Where dismissal hands the user back to: a live node, so it stays out of the opening.
 const viewsReturn = Atom.make<Element | null>(null).pipe(Atom.keepAlive);
 
-/** Opens the page's views, handing the user back to `returnTo` as they close. */
-export const openPageViews = (returnTo: Element | null) => {
-  documentRuntime.registry.set(viewsReturn, returnTo);
-  documentRuntime.registry.update(viewsOpening, (current) => ({
-    key: (current?.key ?? 0) + 1,
-    place: placeHere(),
-  }));
-};
+/** Set to open the page's views, to where they hand the user back as they close. */
+export const openingPageViews = Atom.writable(
+  () => null,
+  (context, returnTo: Element | null) => {
+    context.set(viewsReturn, returnTo);
+    context.set(viewsOpening, {
+      key: (context.get(viewsOpening)?.key ?? 0) + 1,
+      place: placeHere(),
+    });
+  },
+);
 
 const VIEWS_SCOPE: KeyScope = {
   scope: "page-views",
@@ -67,13 +70,16 @@ const ViewsMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
 const DialogRef = Html.ref("PageViews.dialog", "dialog");
 const CloseRef = Html.ref("PageViews.close", "button");
 const KeepPlace = keepPlace("PageViews.place", viewsOpening);
-const Dismiss = Command.make("PageViews.dismiss", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => returnFocus(readAtom(viewsReturn))).pipe(
-    Effect.as(Component.noop),
-  ),
+class Dismiss extends Command.Service<Dismiss>()("PageViews.dismiss", { args: {} }) {}
+const dismissLayer = Dismiss.toLayer(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const get: AtomRead = (atom) => registry.get(atom);
+    return () => handOn(get, DialogRef, () => returnFocus(get(viewsReturn)));
+  }),
 );
 
-const PageViews = Html.component({
+const PageViewsView = Html.component({
   name: "PageViews",
   props: Schema.Struct({ opening: OpeningSchema }),
   model: Schema.Struct({ closing: Schema.Boolean }),
@@ -116,4 +122,5 @@ const PageViews = Html.component({
     ),
 });
 
+const PageViews = Component.provide(PageViewsView, [dismissLayer]);
 export const PageViewsDialog = dialogSlot("PageViewsOpening", viewsOpening, PageViews);

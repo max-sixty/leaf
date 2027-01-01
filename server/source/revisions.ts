@@ -75,6 +75,7 @@ import {
   dependencyReference,
   posixExtname,
   resolveDependency,
+  resourceReference,
   resourceType,
 } from "./urls";
 import { REVISION_NAME_RE, revisionDocument, versionDocument } from "./page-paths";
@@ -403,6 +404,14 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   }
   const widgets = yield* servedModules(pathService.join(pageDir, "page"), widgetFiles);
   return [...otherFiles, ...[...widgets.keys()].map((rel) => `/page/${rel}`)];
+});
+
+/** Whether `pathname` names one of the page's own files, which it serves with or without
+ *  their `page/`. */
+const isPageFile = Effect.fnUntraced(function* (pageDir: string, pathname: string) {
+  const pathService = yield* Path.Path;
+  const own = pathname.startsWith("/page/") ? pathname : `/page${pathname}`;
+  return (yield* statIfExists(pathService.join(pageDir, own)))?.type === "File";
 });
 
 const mediaFileError = Effect.fnUntraced(function* (
@@ -880,7 +889,8 @@ export const readRevisionManifestDigest = Effect.fn(
   return sha256Digest(manifestBytes);
 });
 
-/** Unserved or missing `/media/...` references. */
+/** Each reference that the page would answer with nothing: a file outside it, or one its
+ *  media lacks. One to another server is that server's to answer. */
 export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* (
   refs: Iterable<string>,
   pageDir: string,
@@ -891,8 +901,9 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
 > {
   const errors: Array<StructuredFinding> = [];
   for (const ref of [...new Set(refs)].sort()) {
-    const parsed = URL.parse(ref, "https://page.invalid");
-    const pathname = parsed !== null ? parsed.pathname : ref;
+    const local = resourceReference(ref, "/index.html");
+    const pathname = Result.isSuccess(local) ? local.success : ref;
+    if (pathname === null || (yield* isPageFile(pageDir, pathname))) continue;
     const err = yield* mediaFileError(pageDir, pathname, ref);
     if (err !== null) errors.push(err);
   }
@@ -910,11 +921,11 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
   FileSystem.FileSystem | Path.Path
 > {
   const refused: Array<StructuredFinding> = [];
-  const media = new Set<string>(document.authoring.mediaRefs);
+  const refs = new Set<string>(document.resourceRefs);
   for (const target of analyzeDeliveredSheets(document, publicModules, refused)) {
-    if (target.startsWith(`/${MEDIA_DIR}/`)) media.add(target);
+    if (target.startsWith(`/${MEDIA_DIR}/`)) refs.add(target);
   }
-  refused.push(...(yield* unansweredMedia(media, pageDir)));
+  refused.push(...(yield* unansweredMedia(refs, pageDir)));
   return refused;
 });
 

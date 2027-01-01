@@ -225,6 +225,42 @@ describe("records/markup-checks & records/source-checks", () => {
           "missing-media",
           "unserved-media",
         ]);
+
+        // A picture the page serves nothing for is a gap in the user's message.
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.makeDirectory(`${pageDir}/page`, { recursive: true });
+        yield* fs.writeFileString(`${pageDir}/page/own.png`, "x");
+        const lost = [
+          "before.png",
+          "/home/me/before.png",
+          "file:///before.png",
+          "null",
+        ];
+        const shown = [
+          "/page/own.png",
+          "https://example.com/a.png",
+          "data:image/gif;,",
+        ];
+        const refs = [...lost, ...shown];
+        const drawn = yield* messageMarkupFindings({
+          pageDir,
+          frag: parseSourceDocument(refs.map((ref) => `<img src="${ref}">`).join("")),
+          events: [],
+          registry,
+          page: pageDoc,
+          priorIds: new Set(),
+          supplied: new Set(),
+          threadId: null,
+        });
+        const written = yield* textMediaErrors(
+          `${refs.map((ref) => `![pic](${ref})`).join(" ")} [notes](before.png)`,
+          pageDir,
+        );
+        for (const found of [drawn, written]) {
+          expect(found.map((f) => [f.code, f.values["ref"]] as const).sort()).toEqual(
+            lost.toSorted().map((ref) => ["unserved-media", ref]),
+          );
+        }
       }),
     );
   });

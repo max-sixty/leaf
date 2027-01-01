@@ -185,7 +185,8 @@ export const authoredDocumentChecks = (
     pageErrors(events, document, registry, threadIds),
   );
 
-/** Each `/media/` reference in a message's Markdown that the page won't answer. */
+/** Each picture, and each link to `/media/`, in a message's Markdown that the page won't
+ *  answer. */
 export const textMediaErrors = Effect.fn("sourceChecks.textMediaErrors")(function* (
   text: string,
   pageDir: string,
@@ -201,7 +202,10 @@ export const textMediaErrors = Effect.fn("sourceChecks.textMediaErrors")(functio
     for (const child of token.children ?? []) {
       if (child.type !== "link_open" && child.type !== "image") continue;
       const url = child.attrGet(child.type === "link_open" ? "href" : "src");
-      if (Predicate.isString(url) && url.startsWith(prefix)) {
+      if (
+        Predicate.isString(url) &&
+        (child.type === "image" || url.startsWith(prefix))
+      ) {
         refs.add(url);
       }
     }

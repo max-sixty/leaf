@@ -36,8 +36,11 @@ const listing = (
   unread_threads: [],
 });
 
-it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }))((it) => {
-    it.live("notes each move of the agent's activity, and the code under each revision", () =>
+// The trace rotates by the day its file was written, so these rows need the real clock.
+it.layer(servingWorkspaceLayer({ prefix: "leaf-surroundings-" }), {
+  excludeTestServices: true,
+})((it) => {
+    it.effect("notes each move of the agent's activity, and the code under each revision", () =>
       Effect.gen(function* () {
         const { at, dir, fs, path } = yield* Workspace;
         const git = (...args: ReadonlyArray<string>) =>

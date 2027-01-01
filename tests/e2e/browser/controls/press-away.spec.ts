@@ -281,6 +281,9 @@ test(
 
         const answer = page.locator(under);
         const choice = answer.getByRole("checkbox");
+        // Opening a thread on a phone scrolls its passage up, and a phone's menu can cover
+        // most of the window, so the answer starts at the window's top.
+        await answer.evaluate((element) => element.scrollIntoView({ block: "start" }));
         await open();
         await expect(shown).toBeVisible();
         await tapped(answer);

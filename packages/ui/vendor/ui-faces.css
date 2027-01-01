@@ -813,12 +813,24 @@ iframe:where(:not([frameborder="0"])) {
  * controls.css), set as the marker's image rather than drawn in `::before`, so a page that
  * sets `list-style`, or draws its own `::before`, gets what it wrote.
  * A marker's image can't read `currentColor`, so it takes its color scheme's text color,
- * softened to sit beside ink and muted words alike. WebKit needs its size in pixels. */
+ * softened to sit beside ink and muted words alike. WebKit needs its size in pixels.
+ *
+ * Firefox and WebKit lay a summary out with no marker image until its image has loaded
+ * in the document, then move its words over. The root loads the closed chevron first,
+ * so a summary drawn later takes it at once; `body` stops lists inheriting it. This
+ * relies on both engines sharing a loaded image across one document; where an engine
+ * stops, a summary's words move a few pixels once its chevron loads. */
 summary {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--lf-text-sm);
+}
+:root,
+summary {
   list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E");
+}
+body {
+  list-style-image: none;
 }
 summary:where(:dir(rtl)) {
   list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='11' viewBox='3 2 10 12' style='color-scheme:light dark' fill='none' stroke='CanvasText' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10 3.5-4.5 4.5 4.5 4.5'/%3E%3C/svg%3E");

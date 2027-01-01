@@ -55,6 +55,7 @@ import {
   browserFault,
   jsonError,
   notFound,
+  requestOpensTab,
   requestedViewRevision,
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
@@ -555,9 +556,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const namesNoPage = encodedPagePath === rawUrl.pathname;
     const decodedPagePath = safeUnquote(encodedPagePath);
     const method = request.method;
-    const opensTab =
-      (method === "GET" || method === "HEAD") &&
-      (request.headers["accept"] ?? "").includes("text/html");
+    const opensTab = requestOpensTab(request);
     const isSample = isSamplePath(encodedPagePath);
     const requiresKey = !isSample;
 

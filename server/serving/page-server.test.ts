@@ -2316,6 +2316,27 @@ it.layer(PageServerTestLayer, {
     ),
   );
 
+  it.effect("shows a tab a page with no valid save yet as one to wait for", () =>
+    Effect.gen(function* () {
+      const { at, fs, path: pathService } = yield* Workspace;
+      const pageDir = at("unsaved");
+      yield* cmdInit(pageDir, { selected: [] });
+      const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
+      const open = askOf(server, "/", { headers: { Accept: "text/html" } });
+      const waiting = yield* Effect.flatMap(open, (answer) =>
+        Effect.promise(() => answer.text()),
+      );
+      expect(waiting).toContain("Not ready yet");
+      expect(waiting).toContain("http-equiv=refresh");
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        SAMPLE_PAGE_HTML,
+      );
+      yield* activateSource(pageDir);
+      expect((yield* open).headers.get("leaf-document")).toBe("1");
+    }),
+  );
+
   it.effect("answers a browser without naming the machine's folders", () =>
     onLivePage(({ ask, pageDir, post, tempRoot }) =>
       Effect.gen(function* () {

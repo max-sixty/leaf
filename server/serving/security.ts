@@ -238,11 +238,11 @@ button.addEventListener("click", () => {
 say("copy", "Copy code");
 `;
 
-const noticeHtml = (heading: string, body: string): string =>
+const noticeHtml = (heading: string, body: string, head = ""): string =>
   "<!doctype html><html lang=en><meta charset=utf-8>" +
   "<meta name=viewport content='width=device-width,initial-scale=1'>" +
   "<meta name=color-scheme content='light dark'>" +
-  `<title>Leaf — ${heading.toLowerCase()}</title>` +
+  `<title>Leaf — ${heading.toLowerCase()}</title>${head}` +
   "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
   "margin:18vh auto;padding:0 1.25rem}" +
   "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
@@ -266,6 +266,14 @@ export const noKeyHtml = (options?: {
     `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
+
+/** For a browser at a page whose first save is still to come, or has an error. It asks
+ *  again until there is a page to show. */
+export const NOT_READY_HTML = noticeHtml(
+  "Not ready yet",
+  "<p>The agent hasn’t finished this page. It opens here once it’s ready.</p>",
+  "<meta http-equiv=refresh content=2>",
+);
 
 /** For a browser that has the key, at an address that names another page. */
 export const ANOTHER_PAGE_HTML = noticeHtml(

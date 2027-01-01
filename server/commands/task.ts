@@ -206,7 +206,7 @@ const taskCreateCommand = resultCommand(
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription(
-          "optional line the user reads (such as what you are doing with running, or what the task waits on with on_hold)",
+          "optional line the user reads (such as what you are doing with running, or what the task waits on with on_hold, shown after “Waiting on”)",
         ),
       ),
     ),

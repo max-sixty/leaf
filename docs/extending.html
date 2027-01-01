@@ -999,6 +999,17 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               A published output lasts only while the page is open. What the user
               decides belongs in <a href="#records">a verb</a>.
             </p>
+            <p id="data-between-owner">
+              Where the user can change one value in several widgets, one of them owns it.
+              The others read it through <code>for</code>, and a press in one asks the
+              owner to change it, with <code>Invoke</code> in the module or
+              <code>commandfor</code> on a button. On
+              <a href="/examples/half-dome/">the Half Dome page</a> the chart of the climb
+              owns a place on the walk, which the map, the list of places and the forecast
+              each show and can change. <a href="/examples/cheap-flight/">A choice of
+              flights</a> and <a href="/examples/checkout-incident/">a checkout
+              incident</a> share a pick and a stretch of time.
+            </p>
           </section></lf-tab
         >
         <lf-tab id="css" label="CSS"

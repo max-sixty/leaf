@@ -110,15 +110,14 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
     const hit = block.squares.filter((square) => struck[square.at]);
     if (block.marked || !hit.length) return { ...block, changed: hit };
     const ground = around(block, image);
-    const changed = hit.filter((box) => {
-      for (let y = box.y; y < box.y + box.height; y += 1)
-        for (let x = box.x; x < box.x + box.width; x += 1) {
-          const p = at(image, x, y);
-          if (distance(p, ground) > STEP && distance(p, at(otherImage, x, y)) >= SLIGHT)
-            return true;
-        }
-      return false;
-    });
+    const changed = hit.filter((box) =>
+      holdsPixel(box, (x, y) => {
+        const p = at(image, x, y);
+        return (
+          distance(p, ground) > STEP && distance(p, at(otherImage, x, y)) >= SLIGHT
+        );
+      }),
+    );
     return { ...block, changed };
   };
   const before = blocksOf(one, columns).map((block) => readBlock(block, one, other));
@@ -139,13 +138,16 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
       for (const candidate of others) {
         if (candidate.width !== block.width || candidate.height !== block.height)
           continue;
-        // A block that stayed where it was, such as one of a row of like icons, is never
-        // where this went. It changed in no square, and this image draws an edge in each
-        // of them too. A card's pale border can arrive without a change of SLIGHT, but
-        // it crosses squares where this image draws nothing.
+        // Content arrives only where the other image changed, so a block that stayed
+        // where it was, such as one of a row of like icons, is never where this went. A
+        // card's pale border can arrive without changing a pixel by SLIGHT, but only a
+        // block that faint can, and its lines then cross squares where this image draws
+        // nothing. Both are asked, so that a pale tint or ring on a block that stayed
+        // doesn't pass one that was removed off as moved there.
         if (
           !candidate.changed.length &&
-          candidate.squares.every((square) => drawn.has(square.at))
+          (!faint(candidate, otherImage) ||
+            candidate.squares.every((square) => !square.lined || drawn.has(square.at)))
         )
           continue;
         const away = Math.abs(candidate.x - block.x) + Math.abs(candidate.y - block.y);
@@ -377,6 +379,21 @@ function blocksOf({ width, height, words }: Raster, columns: number): Block[] {
         join(p.squares[0] as Square, q.squares[0] as Square);
     }
   return joined();
+}
+
+// Whether any pixel of `box` is one that `test` accepts.
+function holdsPixel(box: Rectangle, test: (x: number, y: number) => boolean) {
+  for (let y = box.y; y < box.y + box.height; y += 1)
+    for (let x = box.x; x < box.x + box.width; x += 1) if (test(x, y)) return true;
+  return false;
+}
+
+// Whether nothing `block` draws stands SLIGHT levels off the ground around it.
+function faint(block: Block, image: Raster) {
+  const ground = around(block, image);
+  return !block.squares.some((square) =>
+    holdsPixel(square, (x, y) => distance(at(image, x, y), ground) >= SLIGHT),
+  );
 }
 
 // Whether `block` of `image` holds what `other` does at `candidate`, no pixel SLIGHT apart.

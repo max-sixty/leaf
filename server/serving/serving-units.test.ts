@@ -1396,12 +1396,12 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
             readListing: source.pageListing,
             onFileChange: source.watchChanges,
           }).pipe(Effect.provide(quietWake));
-          return Effect.map(Queue.take(parked), Duration.toMillis);
+          return { nextLook: Effect.map(Queue.take(parked), Duration.toMillis) };
         });
 
         yield* sessions.promptTurn("s1");
         yield* cmdInit(at("quiet"), { selected: [] });
-        const quiet = yield* listed(yield* canonicalPath(at("quiet")));
+        const quiet = (yield* listed(yield* canonicalPath(at("quiet")))).nextLook;
         // An interruption of an open turn comes with no file to say so.
         expect(yield* quiet).toBeLessThan(idle);
         yield* sessions.closeTurn("s1");
@@ -1411,7 +1411,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
 
         // The app that would take a waiting comment may open with no file to say so.
         yield* sessions.closeTurn("s1");
-        const waiting = yield* listed(yield* commentedPage(0));
+        const waiting = (yield* listed(yield* commentedPage(0))).nextLook;
         expect(yield* waiting).toBeLessThan(idle);
         yield* TestClock.adjust(Duration.seconds(2));
         expect(yield* waiting).toBeLessThan(idle);

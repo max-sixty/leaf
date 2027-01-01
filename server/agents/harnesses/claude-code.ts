@@ -177,10 +177,10 @@ interface KeptRegistryFile {
 }
 
 /** Read live Claude Code session registry entries directly from `<configDir>/sessions/*.json`. */
-const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
+export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
   configDir: string,
   /** What the last reading found in each file, which is read again once it changes. */
-  kept: Map<string, KeptRegistryFile>,
+  kept: Map<string, KeptRegistryFile> = new Map(),
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;

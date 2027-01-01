@@ -253,19 +253,22 @@
     position: relative;
   }
   /* While another window or a child frame holds focus (`dom/focus.js`,
-     `documentHoldsKeys`), the resting panel drops its shadow, takes the page's paper
+     `documentHoldsKeys`), the resting panel lowers its shadow, takes the page's paper
      for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
-     symbols, so a reader can tell it from the panel that receives keys. An open view
-     keeps its usual look. The words keep their color, because the status is already
-     at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's
-     panel shows this state whenever the page around it holds focus, so readers see it
-     often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
-     the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
+     symbols, so a reader can tell it from the panel that receives keys. It keeps some
+     shadow because it still stands over the page's words, on the page's own color. An
+     open view keeps its usual look. The words keep their color, because the status is
+     already at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live
+     sample's panel shows this state whenever the page around it holds focus, so readers
+     see it often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground,
+     which the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
      status at 2.1:1. */
   .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
     --lf-fp-surface: var(--lf-paper);
     .lf-fp-card {
-      box-shadow: 0 0 0 1px var(--lf-fp-ring);
+      box-shadow:
+        0 0 0 1px var(--lf-fp-ring),
+        var(--lf-raise-1);
     }
     .lf-fp-row svg {
       opacity: 0.7;

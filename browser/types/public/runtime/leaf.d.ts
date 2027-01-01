@@ -13,7 +13,7 @@ import { AuthoredRequirements } from "./_internal/browser/runtime/readings/autho
 import { FailureBeside } from "./_internal/browser/runtime/readings/widget-primitives.js";
 import { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 import { ActionOf, StateOf } from "./_internal/browser/types/domain.js";
-export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
+export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Invoke, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
 export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";

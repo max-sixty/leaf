@@ -203,9 +203,16 @@ name isn't declared is published to nobody, without a finding. Give an input bot
 supply it. The page's author then binds it to data the agent sends or to any widget that
 publishes its contract.
 
-A button works another widget with `commandfor` and `command="--name"`, and nothing
-checks that the widget handles that name. Leaf catches the invoker command on the widget's
-element and delivers `{ _tag: "Invoke", id, command, value, label }` through `Leaf`:
+Where several widgets show one value and the user can change it in any of them, as a map
+and a height chart share a place on a walk, one widget owns it. The owner publishes the
+value and takes a command that changes it, which the contract's `producer` instructions
+name. Each of the others draws the value it reads through `for`, and on the user's press
+or drag asks the owner with `Invoke.make({ to, command: "--name", value })`, where `to` is
+the owner's id. An action that the owner records is named in Undo by the `label` you add.
+
+A button asks the same with `commandfor` and `command="--name"`. Nothing checks that the
+widget handles the name. Leaf delivers either as
+`{ _tag: "Invoke", id, command, value, label }` through the owner's `Leaf`:
 
 ```js
 reads: {

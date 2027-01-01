@@ -25,8 +25,8 @@
  * `BoardCardShare` scope (`lf-card.js`), so the board draws the card in the column
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
- * owner, the widget whose choice it shows, to pick that column's value with the invoker
- * command `--choose`, whose words name the move so Undo names it (`ChooseShown`). A
+ * owner, the widget whose choice it shows, to pick that column's value (`Invoke`, with
+ * the command `--choose`), in words that name the move so Undo names it. A
  * phone's button moves a card in one press with nothing in hand, so every such card
  * keeps its buttons drawn. A column without a `value` asks for the empty pick. A
  * column with one takes the card only where one option carries that value. A card no
@@ -42,9 +42,7 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Sortable,
   Stream,
@@ -59,6 +57,7 @@ import {
   renderHost,
   renderSource,
   Focus,
+  Invoke,
   type SourceElement,
   SourceElementRef,
   type SourceNode,
@@ -150,38 +149,6 @@ export const BoardMessage = UiSchema.TaggedEnum({
   MeasuredDirection: { rtl: Schema.Boolean },
 });
 type Message = typeof BoardMessage.Type;
-
-const BoardRoot = Renderer.ref<HTMLElement>("Board.root");
-
-/** Asks the widget a shown card points at (`for`) to pick `value` through the
- *  `choice` contract's `--choose` invoker command, named by `words` so Undo names
- *  the move. */
-export const ChooseShown = Command.make(
-  "BoardChooseShown",
-  { args: { shows: Schema.String, value: Schema.String, words: Schema.String } },
-  ({ shows, value, words }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
-      const root = host?.getRootNode();
-      const target =
-        root instanceof Document || root instanceof ShadowRoot
-          ? root.getElementById(shows)
-          : null;
-      if (target) {
-        target.dispatchEvent(
-          new CommandEvent("command", {
-            command: "--choose",
-            source: Object.assign(document.createElement("button"), {
-              value,
-              textContent: words,
-            }),
-          }),
-        );
-      }
-      return Component.noop;
-    }),
-);
 
 // The user's hand on the board while it holds a card (`lf-hold`).
 const Holding = Subscription.make("BoardHold", null, () =>
@@ -478,7 +445,7 @@ type Step = Component.Update<Model, Message, never, Props>;
 // One completed move, by any route: the card's rank among the destination's other
 // cards as the user saw them (`seen`), sent once, so the move stays put whichever other
 // moves stand, those another tab made during the gesture included. A card showing a
-// choice asks its owner instead (`ChooseShown`).
+// choice asks its owner instead (`Invoke`).
 function send(
   $: Step,
   columns: readonly ParsedColumn[],
@@ -496,10 +463,11 @@ function send(
     const column = columns.find((c) => c.id === to.column);
     return column
       ? $.evolve(next).run(
-          ChooseShown.make({
-            shows: shown.shows,
+          Invoke.make({
+            to: shown.shows,
+            command: "--choose",
             value: column.value,
-            words: `Moved “${shown.title}” to ${column.label}`,
+            label: `Moved “${shown.title}” to ${column.label}`,
           }),
         )
       : $.evolve(next);
@@ -806,7 +774,6 @@ export const Board = Html.component({
     return renderHost(h, (root) =>
       root
         .pipe(asReadingRegion({ name: "" }))
-        .ref(BoardRoot)
         .onMount(TrackCards({ placement }))
         .children(columnViews),
     );

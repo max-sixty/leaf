@@ -38,6 +38,7 @@ import {
   Focus,
   InputReading,
   Kept,
+  Invoke,
   Leaf,
   RecordAction,
   Tell,
@@ -4583,6 +4584,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThre
             },
           }),
         ),
+        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
         Layer.succeed(ServerClient, /** @type {any} */ ({})),
         DocumentConfig.layer,
       ),
@@ -6167,7 +6169,7 @@ test("a light widget owns its PendingTaskEvent region, gives up work on leave, a
   }
 });
 
-test("Leaf delivers commandfor Invoke events on repeated clicks without replaying across Show trips", async () => {
+test("Leaf delivers a button's command and a widget's Invoke, on repeated clicks and without replaying across Show trips", async () => {
   const CmdMsg = UiSchema.TaggedEnum({
     Invoked: {
       id: Schema.Number,
@@ -6240,8 +6242,26 @@ test("Leaf delivers commandfor Invoke events on repeated clicks without replayin
 
   const tag = registerWidget(`lf-effect-${++tags}`, Invoker);
   const id = `invoker-${tags}`;
+  const AskMsg = UiSchema.TaggedEnum({ Pressed: {} });
+  const Asker = Html.component({
+    name: "LeafAsker",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: AskMsg,
+  }).make({
+    init: () => null,
+    update: {
+      Pressed: ($) =>
+        $.run(Invoke.make({ to: id, command: "--pick", value: "cam", label: "Moved" })),
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(h.button.on("click", AskMsg.Pressed()).children("Ask")),
+      ),
+  });
+  const askerTag = registerWidget(`lf-effect-${tags}-asker`, Asker);
   const mounted = mountMarkup(
-    `<${tag} id="${id}"></${tag}>` +
+    `<${tag} id="${id}"></${tag}><${askerTag} id="asker-${tags}"></${askerTag}>` +
       `<button id="btn-${tags}" type="button" commandfor="${id}" command="--toggle" value="ada">  Ada Lovelace  </button>` +
       `<span id="src-${tags}" value="raw">  Raw label  </span>`,
   );
@@ -6289,6 +6309,17 @@ test("Leaf delivers commandfor Invoke events on repeated clicks without replayin
       },
       { command: "--pick", value: "raw", label: "Raw label" },
     );
+
+    // Another widget asks in code.
+    const ask = mounted.host.querySelector(`${askerTag} button`);
+    /** @type {HTMLButtonElement} */ (ask).click();
+    await settled();
+    const asked = received.pop();
+    assert.deepEqual(
+      { command: asked?.command, value: asked?.value, label: asked?.label },
+      { command: "--pick", value: "cam", label: "Moved" },
+    );
+    assert.equal(received.length, 3);
 
     // A command sent while a Show trip is open waits and delivers once the trip settles,
     // without replaying earlier invocations.

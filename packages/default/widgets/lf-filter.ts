@@ -219,7 +219,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
             const cell = cells.length === names.length ? cells[at] : undefined;
             return cell ? (stated(cell) ?? oneLine(cell)) : "";
           }),
-          text: [words, heading, oneLine(line)].join(" "),
+          text: [words, heading, ...cells.map(oneLine)].join(" "),
         });
       }
     }
@@ -280,8 +280,8 @@ const numberIn = (value: string, unit: string) => {
     ? Number(Number(digits).toFixed(PRECISE))
     : null;
 };
-const decimalsIn = (value: string) =>
-  Math.min(PRECISE, /\.(\d+)/u.exec(value)?.[1]?.length ?? 0);
+const decimalsIn = (value: string, unit: string) =>
+  Math.min(PRECISE, /\.(\d+)/u.exec(bare(value, unit))?.[1]?.length ?? 0);
 
 interface FacetInfo {
   readonly field: string;
@@ -603,7 +603,7 @@ export const Filter = Html.component({
       const values = numbersAt(entries, fi);
       if (unit === undefined || !values.length) return [];
       const decimals = Math.max(
-        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "")),
+        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "", unit)),
       );
       const left = numbersAt(without(fi), fi);
       return {

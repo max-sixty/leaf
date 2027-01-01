@@ -61,6 +61,27 @@ test(
   },
 );
 
+test("a table's cells read apart, in the numbers of the language they are in", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Invoices",
+      '<lf-filter id="runs" numbers="Preis:€"><table>' +
+        "<thead><tr><th>Preis</th><th>Nr.</th><th>Due</th></tr></thead><tbody>" +
+        "<tr><td>12,50 €</td><td>64</td><td>2026-12-28</td></tr>" +
+        "<tr><td>3.118,50 €</td><td>80</td><td>2026-12-29</td></tr>" +
+        "</tbody></table></lf-filter>",
+    ),
+  );
+  await openPage(page, served.url);
+  await new Bars(page, "Preis, €").reads("12.50", "3,118.50", "2 of 2");
+  await page.getByRole("searchbox", { name: "Find" }).fill("2026-12-28");
+  await expect(page.getByRole("status")).toHaveText("1 of 2");
+  await expect(page.getByText("2026-12-29")).toBeHidden();
+});
+
 test("following a link reveals a row without losing the search", async ({
   page,
   serve,

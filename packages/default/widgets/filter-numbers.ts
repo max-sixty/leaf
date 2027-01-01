@@ -23,14 +23,26 @@ export const isOn = ({ from, to }: Range) => from !== null || to !== null;
 const same = (a: Range, b: Range) => a.from === b.from && a.to === b.to;
 export const within = ({ from, to }: Range, value: number) =>
   (from === null || value >= from) && (to === null || value <= to);
-/** A number's words without its field's unit, and without the marks people add to one. */
-export const bare = (words: string, unit: string) =>
-  words
+// `1.200,50` and `12,5`, whose comma marks the decimals, but not `1,200`.
+const COMMA_DECIMALS =
+  /^-?(?![1-9]\d{0,2},\d{3}(?!\d))(?:\d{1,3}(?:\.\d{3})+|\d*),\d*[kKMB]?$/u;
+const POINT_GROUPS = /^-?[1-9]\d{0,2}(?:\.\d{3})+[kKMB]?$/u;
+/** A number's words as `1200.5K`, without its field's unit or the marks people add to one,
+ *  in whichever digits, groups and decimal mark its writer uses. `1.200` could be either
+ *  number, and is 1,200 where the field writes fewer than three `decimals`. */
+export const bare = (words: string, unit: string, decimals = 3) => {
+  const text = words
     .replace(unit, "")
     .replace(unit.replace(/s$/u, ""), "")
     .replace(/[！-～]/gu, (wide) => wide.normalize("NFKC"))
-    .replace(/[,~≈\s]/gu, "")
+    .replace(/[٠-٩۰-۹]/gu, (digit) => String(digit.charCodeAt(0) & 15))
+    .replace("٫", ".")
+    .replace(/[٬'’~≈\s]/gu, "")
     .replace("−", "-");
+  return COMMA_DECIMALS.test(text) || (decimals < 3 && POINT_GROUPS.test(text))
+    ? text.replaceAll(".", "").replace(",", ".")
+    : text.replaceAll(",", "");
+};
 
 // ---- Bars ----------------------------------------------------------------------------
 
@@ -254,9 +266,13 @@ type Typed = { readonly end: End; readonly text: string };
 /** `range` with a typed end: open where the field is empty, and `2K` as an axis writes
  *  it. An end typed past the other opens the other, to be typed next. Words that aren't
  *  one number in the field's unit change nothing. */
-const withTyped = (range: Range, { end, text }: Typed, unit: string): Range => {
+const withTyped = (
+  range: Range,
+  { end, text }: Typed,
+  { unit, decimals }: { readonly unit: string; readonly decimals: number },
+): Range => {
   const [, digits, scale = ""] =
-    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit)) ?? [];
+    /^(-?(?:\d+\.?\d*|\.\d+))([kKMB]?)$/u.exec(bare(text, unit, decimals)) ?? [];
   if (!digits && text.trim()) return range;
   const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
   const typed = { [end]: digits ? Number(digits) * 1000 ** thousands : null };
@@ -348,7 +364,7 @@ export const NumberRange = Html.component({
       const { typed } = $.model;
       return typed
         ? $.evolve({ typed: null }).emit(
-            changed(withTyped($.props.range, typed, $.props.unit)),
+            changed(withTyped($.props.range, typed, $.props)),
           )
         : $.model;
     },

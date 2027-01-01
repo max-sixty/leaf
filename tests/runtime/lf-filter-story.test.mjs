@@ -632,6 +632,34 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     s.click(clear).emitted({ _tag: "Changed", range: ANY });
   });
 
+  // 2c. A typed number reads as its writer's language writes it. `1.200` is 1,200 in a
+  // field of cents, and words that are no number change nothing.
+  sceneTest(NumberRange, costProps(), (s) => {
+    ackMounts(s);
+    const from = HtmlLocator.role("textbox", { name: "Cost from" });
+    for (const [typed, read] of [
+      ["1,200.50", 1200.5],
+      ["1.200,50", 1200.5],
+      ["1 200,50", 1200.5],
+      ["1’200.50", 1200.5],
+      ["۱٬۲۰۰٫۵", 1200.5],
+      ["１２００", 1200],
+      ["1,200", 1200],
+      ["1.200", 1200],
+      ["1,20,000", 120000],
+      ["12,5", 12.5],
+      ["0,125", 0.125],
+      ["1,2K", 1200],
+      ["28.12.2026", null],
+    ]) {
+      s.type(from, typed);
+      s.fire(from, "change", {}).emitted({
+        _tag: "Changed",
+        range: { from: read, to: null },
+      });
+    }
+  });
+
   // 3. Filter status reports blank rows excluded by active numeric range and hides them.
   filterScene(
     makeFilterProps(RUNS_HTML, {

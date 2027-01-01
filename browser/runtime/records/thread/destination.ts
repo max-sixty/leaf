@@ -300,8 +300,12 @@ export const attachChromePrimary = attachIn(chrome);
 /** Whether a package's reader is the page's primary now. */
 export const packageReads = () => authored.peek() !== null;
 const marginCard = createStateAtom<MarginCard | null>(null);
-// The intent of the navigation under way (features/anchor-travel.js, `navigations`).
-const travel = createStateAtom<UserIntent | null>(null);
+// The intent of the navigation under way, and the thread it targets if any
+// (features/anchor-travel.js, `navigations`).
+const travel = createStateAtom<{
+  readonly intent: UserIntent;
+  readonly thread: string | null;
+} | null>(null);
 /** The primary thread view holding the place now. */
 export const primaryNow = () => readAtom(primary);
 /** Whether `at` stands in a reader that keeps the user where they write as they send. */
@@ -340,9 +344,11 @@ export const openMarkOutlet = (get: AtomRead) =>
   get(marginCard.atom)?.openMark(get) ?? null;
 /** Travel reports the intent of a navigation as its route starts, and null as the latest
  *  one's ends. */
-export const reportTravel = (intent: UserIntent | null) => travel.set(intent);
-/** Whether a navigation is under way, read through `get`. */
-export const traveling = (get: AtomRead) => get(travel.atom) !== null;
+export const reportTravel = (intent: UserIntent | null, thread: string | null = null) =>
+  travel.set(intent ? { intent, thread } : null);
+/** Whether a navigation to `thread` is under way, read through `get`. */
+export const traveling = (get: AtomRead, thread: string) =>
+  get(travel.atom)?.thread === thread;
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get: AtomRead) => get(primary)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating
@@ -381,7 +387,7 @@ const placedIn = (
       (!last.drawn.placed || isLocationWithin(get, owner));
     return { id, at: stays ? "primary" : at, placed: false };
   }
-  if (last?.drawn?.id === id && get(travel.atom)?.()) return last.drawn;
+  if (last?.drawn?.id === id && get(travel.atom)?.intent()) return last.drawn;
   return owner ? { id, at: "primary", placed: true } : null;
 };
 // Where the open thread is drawn (the header), kept with the request it answers, since a

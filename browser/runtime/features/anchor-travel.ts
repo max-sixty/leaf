@@ -126,6 +126,7 @@ import {
 import type { UserIntent } from "../dom/user-intent.js";
 import type { Caret } from "../base/saved-position.js";
 import {
+  phoneNeedsStart,
   placedThread,
   threadDestination,
   threadLanding,
@@ -461,7 +462,7 @@ export const navigations = Effect.gen(function* () {
       intent,
       run: (route, superseded) =>
         new Promise((resolve, reject) => {
-          reportTravel(intent);
+          reportTravel(intent, thread);
           fork(route).addObserver((exit) => {
             if (latest === own) reportTravel(returning);
             if (Exit.isSuccess(exit)) resolve(exit.value);
@@ -515,8 +516,9 @@ function createAnchorTravel({
     retained: UserIntent,
     work: (mayArrive: UserIntent) => Effect.Effect<A>,
     superseded: A,
+    thread: string | null = null,
   ) => {
-    const { intent, run } = navigate(retained, null);
+    const { intent, run } = navigate(retained, thread);
     return run(
       work(intent).pipe(
         endedAs(superseded),
@@ -839,7 +841,9 @@ function createAnchorTravel({
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
-    const stays = asked === "start" && destination && alreadyShown(destination);
+    const needsStart = asked === "start" && phoneNeedsStart(destination);
+    const stays =
+      asked === "start" && destination && alreadyShown(destination) && !needsStart;
     const block = stays ? "nearest" : asked;
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
@@ -859,7 +863,8 @@ function createAnchorTravel({
     // judges the placement the scroll makes (`threadLanding`).
     if (destination || anchor?.part || anchor?.item)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
-        there: () => destination !== null && alreadyShown(destination, { block }),
+        there: () =>
+          destination !== null && alreadyShown(destination, { block }) && !needsStart,
       });
     if (!(yield* drawThread(id, mayArrive))) return false;
 
@@ -912,6 +917,7 @@ function createAnchorTravel({
         options.intent,
         (intent) => arrive(resolve, { ...options, intent }),
         false,
+        options.thread ?? null,
       ),
     arriveEditor,
     showMatch,

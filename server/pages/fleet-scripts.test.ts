@@ -1518,8 +1518,9 @@ describe("packages/fleet/scripts/sessions.ts", () => {
             yield* git(fix, "commit", "-qm", "Fix");
           }),
         ),
-        work.squash("fix"),
+        // Later work on the same lines lands before the next reading.
         Effect.gen(function* () {
+          yield* work.squash("fix");
           const landing = path.join(work.root, "landing-fix");
           yield* work.commit(landing, "a.txt", "rewritten\n");
           yield* git(landing, "push", "-q", "origin", "main");
@@ -1542,7 +1543,6 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           [at(canonFix, "fix", 0, 0, false), still],
           [at(canonFix, "fix", 3, 1, false), still],
           [at(canonFix, "fix", 3, 1, false), still],
-          [at(canonFix, "fix", 3, 1, true), still],
           [at(canonFix, "fix", 3, 1, true), still],
           [at(canonFix, "fix", 4, 1, false), still],
         ],

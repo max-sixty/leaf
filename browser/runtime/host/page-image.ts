@@ -44,7 +44,7 @@ import { describeFailure } from "../lib/exception.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import type { Box } from "../base/box.js";
 import type { PageImage } from "../base/sample-protocol.js";
-const asDataUrl = async (blob: Blob) =>
+export const asDataUrl = async (blob: Blob) =>
   `data:${blob.type};base64,${(await blob.bytes()).toBase64()}`;
 
 // SnapDOM and the sample host, which draws a mounted sample's frame. A caller that reads

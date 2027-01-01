@@ -160,6 +160,7 @@ the events that activate and publish them.
 | **Saved source** | The author's working `index.html` and `page/` tree | `source` |
 | **Activation** | Making saved source live as the page's next revision | `activation`, `active.activated_at` |
 | **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
+| **Page history** | Every passage of every revision, where a passage is a whole block of the page, numbered for as long as it lasts (`server/source/page-history.ts`) | `GET /api/history`, `historyAtom` |
 | **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
 | **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
@@ -269,6 +270,9 @@ page's own boxes.
 | **Symbol** | The drawing on a control | `lib/symbols.ts` |
 | **Leaf menu** | The tabbed view's first tab: the full status, the **tools** (the bar of presses that mark up the page), and the page's other controls | “Menu”; “Comment”, “Select”, “Draw”, “Design”, “Capture” (`TOOLS`, `panel/menu.ts`) |
 | **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
+| **Page views** | The window of ways to look at the page as a whole, a tab for each, opened from About this page; not a floating panel's **view** | `panel/page-views/dialog.ts` (`VIEWS`); “This page”, “Views” |
+| **Place** | The page view that shows the page in miniature, with the life of each part beside it | `panel/page-views/place.ts`; “Place” |
+| **Part** (of the page) | In Place, an element the author named with an id, a block in none, or a table's row, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |
@@ -276,6 +280,7 @@ page's own boxes.
 | **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” |
 | **Writing beacon** | The pill at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
+| **Inspector** | Effect UI's list of what ran on the page and what caused it, in a frame at the window's upper right, from the press in About this page that turns it on | `host/inspector.ts`; “Turn on inspector”, “Turn off inspector” |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
 ## The margin and Page Map

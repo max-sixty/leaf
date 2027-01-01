@@ -182,7 +182,8 @@ function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): stri
   return `{ kind: "widget"; detail: ${held.join(" | ")};${action} }`;
 }
 
-/** `[tag, verbsType]` entries for every element declaring verbs in `registry`. */
+/** `[tag, verbsType]` entries for every element in `registry`. One with no verbs has its
+ *  type too, so that a module binds its props one way whatever its tag declares. */
 export function widgetVerbEntries(
   registry: Record<string, unknown>,
 ): Array<readonly [tag: string, verbs: string]> {
@@ -190,13 +191,11 @@ export function widgetVerbEntries(
   const entries: Array<readonly [string, string]> = [];
   for (const tag of Object.keys(completed)) {
     const entry = elementDeclaration(completed, tag);
-    const verbEntries = Object.entries(entry?.verbs ?? {});
-    if (entry && verbEntries.length > 0) {
-      const verbs = verbEntries.map(
-        ([verb, spec]) => `${JSON.stringify(verb)}: ${verbType(entry, verb, spec)};`,
-      );
-      entries.push([tag, `{ ${verbs.join(" ")} }`]);
-    }
+    if (!entry) continue;
+    const verbs = Object.entries(entry.verbs ?? {}).map(
+      ([verb, spec]) => `${JSON.stringify(verb)}: ${verbType(entry, verb, spec)};`,
+    );
+    entries.push([tag, verbs.length > 0 ? `{ ${verbs.join(" ")} }` : "{}"]);
   }
   return entries;
 }

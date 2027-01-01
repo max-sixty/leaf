@@ -13,6 +13,7 @@
  * A rewritten rule, and “Always do this”, go to the agent as a comment in the person's
  * name, since sorting the mail again is the agent's work. */
 import {
+  Atom,
   Command,
   Effect,
   Html,
@@ -21,6 +22,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -29,6 +31,7 @@ import {
   Focus,
   itemMarks,
   Kept,
+  readThreads,
   RecordAction,
   renderHost,
   renderSource,
@@ -53,6 +56,15 @@ const Seen = Kept.atom({
   defaultValue: () => null,
 });
 
+/** The thread about the whole morning, which stands on nothing: what the person tells the
+ *  agent beside the heading carries on one conversation. */
+const Talk = UiAtom.share(
+  Atom.make(
+    (get) => readThreads(get).threads.find(({ anchor }) => !anchor)?.id ?? null,
+  ),
+  { name: "Triage.talk" },
+);
+
 const Msg = UiSchema.TaggedEnum({
   Arrived: { open: Schema.NullOr(Schema.String) },
   Opened: { mail: Schema.String, how: Schema.Literals(["press", "step", "reveal"]) },
@@ -65,7 +77,8 @@ const Msg = UiSchema.TaggedEnum({
   Agreed: { mail: Schema.NullOr(Schema.String), next: Schema.Boolean },
   AgreedToAll: { place: Schema.String },
   Edited: { of: Schema.NullOr(Schema.String) },
-  StoppedEditing: {},
+  Discarded: {},
+  Closed: {},
   Saved: { text: Schema.String, attempt: Schema.optional(Schema.String) },
   AskedAlways: { mail: Schema.String },
   LookedRight: {},
@@ -111,6 +124,9 @@ const FocusIn = Command.make(
       if (target) Focus.to(target, "move");
     }),
 );
+/** Takes the field away once its words have gone: Leaf keeps those of a field that goes
+ *  first, in the page's own comment box. */
+const Close = Command.make("Triage.close", {}, () => Effect.succeed(Msg.Closed()));
 const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
   const views = viewsOf(root);
   return Stream.concat(
@@ -121,6 +137,11 @@ const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
   );
 });
 
+/** Words the person settled on, each numbered after the last they typed. */
+const stamped = (texts, last) =>
+  Object.fromEntries(
+    texts.map(([id, text, over]) => [id, { text, over, n: last + 1 }]),
+  );
 const live = ({ readonly, state }) => !readonly && Boolean(state?.set?.available);
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const DOES = { send: "Send", accept: "Accept", decline: "Decline", archive: "Archive" };
@@ -161,7 +182,10 @@ const Triage = Html.component({
     said: Schema.Array(Schema.String),
   }),
   message: Msg,
-  reads: { seen: { provider: Seen, select: (_model, props) => props } },
+  reads: {
+    seen: { provider: Seen, select: (_model, props) => props },
+    talk: { provider: Talk },
+  },
 }).make({
   init: () => ({ open: null, reading: false, rule: null, editing: null, said: [] }),
   update: (() => {
@@ -173,21 +197,28 @@ const Triage = Html.component({
       const { set } = now($);
       const detail = {};
       for (const key of ["places", "invites", "texts", "ready"])
-        detail[key] = { ...set[key], ...changes[key] };
-      // A cleared yes leaves the record rather than standing in it empty.
-      for (const [id, yes] of Object.entries(detail.ready))
-        if (!yes) delete detail.ready[id];
+        // Null takes an entry away.
+        detail[key] = Object.fromEntries(
+          Object.entries({ ...set[key], ...changes[key] }).filter(([, each]) => each),
+        );
       return [RecordAction.make({ verb: "set", detail, summary })];
     };
     const field = ($, of) => ({ id: $.props.id, verb: "words", unit: of });
-    // Each stands on an element, which tells the agent what the words are about.
     const say = (text, element, attempt) =>
       ThreadAction.make({
-        action: { kind: "start", text, anchor: { element }, ...(attempt && { attempt }) },
+        action: {
+          kind: "start",
+          text,
+          ...(element && { anchor: { element } }),
+          ...(attempt && { attempt }),
+        },
       });
     const go = ($, mail, how) =>
-      $.evolve({ open: mail, editing: null, reading: how !== "step" || $.model.reading })
-        .run(Show.make({ mail, how }).pipe(Command.asNoop));
+      $.evolve({
+        open: mail,
+        editing: null,
+        reading: how !== "step" || $.model.reading,
+      }).run(Show.make({ mail, how }).pipe(Command.asNoop));
     // A closed field leaves the person on the mail, where the list's keys work.
     const back = ($) =>
       FocusIn.make({ selector: `.row[data-mail="${$.model.open}"]` }).pipe(
@@ -213,14 +244,22 @@ const Triage = Html.component({
         const next = order[Math.min(order.length - 1, Math.max(0, at + by))];
         return next ? go($, next.id, "step") : $.model;
       },
-      WentBack: ($) =>
-        $.evolve({ reading: false }).run(back($)),
+      WentBack: ($) => $.evolve({ reading: false }).run(back($)),
       PickedRule: ($, { rule }) =>
         $.evolve({ rule: $.model.rule === rule ? null : rule, reading: false }),
       Said: ($, { text, attempt }) =>
         text.trim()
           ? $.evolve({ said: [...$.model.said, text] }).run(
-              say(text, "morning", attempt),
+              $.reads.talk
+                ? ThreadAction.make({
+                    action: {
+                      kind: "reply",
+                      thread: $.reads.talk,
+                      text,
+                      ...(attempt && { attempt }),
+                    },
+                  })
+                : say(text, null, attempt),
             )
           : $.model,
       Moved: ($, { mail: id, to }) => {
@@ -256,24 +295,25 @@ const Triage = Html.component({
         const { mails } = now($).groups.find(({ key }) => key === place);
         const all = mails.every(({ ready }) => ready);
         const ready = Object.fromEntries(mails.map((m) => [m.id, all ? null : m.yes]));
-        return $.run(...record($, { ready }, `${all ? "Not ready" : "Ready"}: ${summed(mails)}`));
+        return $.run(
+          ...record($, { ready }, `${all ? "Not ready" : "Ready"}: ${summed(mails)}`),
+        );
       },
       Edited: ($, { of }) => {
         const page = now($);
         const id = of ?? openIn($, page)?.id;
         const found = [...page.mails, ...page.rules].find((each) => each.id === id);
         if (!found || found.gone || !live($.props)) return $.model;
-        const words = typeof found.now === "string" ? found.now : (found.text?.now ?? "");
+        const words =
+          typeof found.now === "string" ? found.now : (found.text?.now ?? "");
         return $.evolve({ editing: id }).run(
           Draft.set(field($, id), words),
           FocusIn.make({ selector: "[data-editing] leaf-text" }).pipe(Command.asNoop),
         );
       },
-      StoppedEditing: ($) =>
-        $.evolve({ editing: null }).run(
-          Draft.discard(field($, $.model.editing)),
-          back($),
-        ),
+      Discarded: ($) =>
+        $.run(Draft.discard(field($, $.model.editing)), Close.make()),
+      Closed: ($) => $.evolve({ editing: null }).run(back($)),
       Saved: ($, { text, attempt }) => {
         const page = now($);
         const of = $.model.editing;
@@ -282,87 +322,99 @@ const Triage = Html.component({
         const over = rule ? rule.authored : (mail.authored.text ?? "");
         const was = rule ? rule.now : mail.text.now;
         const words = text.trim();
-        const closed = $.evolve({ editing: null }).run(back($));
-        if (!words || words === was) return closed.run(Draft.set(field($, of), null));
-        return closed.run(
+        if (!words || words === was) return $.run(Draft.set(field($, of), null), Close.make());
+        return $.run(
           RecordAction.make({
             verb: "words",
             detail: { of, text: words, over, n: page.last + 1 },
-            summary: rule ? "Rewrote how you like it" : `Edited the reply to ${mail.from}`,
+            summary: rule
+              ? "Rewrote how you like it"
+              : `Edited the reply to ${mail.from}`,
             attempt,
           }),
           ...(rule
-            ? [say(`This one should say: “${words}” Please sort the mail again by it.`, of)]
+            ? [
+                say(
+                  `This one should say: “${words}” Please sort the mail again by it.`,
+                  of,
+                ),
+              ]
             : []),
+          Close.make(),
         );
       },
       AskedAlways: ($, { mail: id }) => {
         const mail = now($).mails.find((each) => each.id === id);
         return $.evolve({ said: [...$.model.said, id] }).run(
           say(
-            `I moved this from ${placeName(mail.moved)} to ${placeName(mail.place.now)}. Always do that with mail like it.`,
+            `I moved this from ${placeName(mail.moved)} to ${placeName(mail.place.now)}. Add a sentence to my list for mail like it, and move the others it covers.`,
             id,
           ),
         );
       },
       LookedRight: ($) => {
-        const { changedMails, changedRules, last } = now($);
-        // What joined the person's own words with the agent's is theirs from here.
-        const texts = Object.fromEntries(
-          [
-            ...changedMails
-              .filter(({ text, changes }) => text.own && changes.includes("text"))
-              .map((mail) => [mail.id, mail.text.now, mail.authored.text]),
-            ...changedRules
-              .filter(({ own }) => own)
-              .map((rule) => [rule.id, rule.now, rule.authored]),
-          ].map(([id, text, over], at) => [id, { text, over, n: last + 1 + at }]),
-        );
-        const pick = (key) =>
-          Object.fromEntries(
-            changedMails
-              .filter(({ changes, id }) => changes.includes(key) && now($).set[`${key}s`][id])
-              .map((mail) => [
-                mail.id,
-                { to: mail[key].now, over: mail.authored[key] },
-              ]),
-          );
-        const changes = { texts, places: pick("place"), invites: pick("invite") };
-        const own = Object.values(changes).some((some) => Object.keys(some).length);
+        const { changedMails, changedRules, last, mails, set } = now($);
+        // An older choice of theirs gives way, and their typed words take the edit in.
+        const stale = (key) =>
+          mails
+            .filter(
+              ({ id, authored }) =>
+                set[`${key}s`][id] && set[`${key}s`][id].over !== authored[key],
+            )
+            .map(({ id }) => [id, null]);
+        const texts = [
+          ...changedMails
+            .filter(({ text, changes }) => text.own && changes.includes("text"))
+            .map((mail) => [mail.id, mail.text.now, mail.authored.text]),
+          ...changedRules
+            .filter(({ own }) => own)
+            .map((rule) => [rule.id, rule.now, rule.authored]),
+        ];
+        const [places, invites] = [stale("place"), stale("invite")];
         return $.run(
           Seen.set($.props, snapshot($.props.children)),
-          ...(own ? record($, changes, "Kept the changes") : []),
+          ...(texts.length + places.length + invites.length
+            ? record(
+                $,
+                {
+                  places: Object.fromEntries(places),
+                  invites: Object.fromEntries(invites),
+                  texts: stamped(texts, last),
+                },
+                "Kept the changes",
+              )
+            : []),
         );
       },
       PutBack: ($, { ids }) => {
-        const { changedMails, changedRules, last, rules } = now($);
-        const rule = ids && rules.find(({ id }) => ids.includes(id));
+        const { changedMails, changedRules, last } = now($);
         // A rule goes back with the mails it moved.
-        const mails = changedMails.filter(
-          (mail) => !ids || ids.includes(mail.id) || (rule && mail.rule === rule.id),
-        );
-        const some = changedRules.filter(({ id }) => !ids || ids.includes(id));
+        const some = ({ id, rule }) => !ids || ids.includes(id) || ids.includes(rule);
+        const [mails, rules] = [changedMails.filter(some), changedRules.filter(some)];
         const back = (key) =>
           Object.fromEntries(
             mails
               .filter(({ changes }) => changes.includes(key))
-              .map((mail) => [mail.id, { to: mail[key].was, over: mail.authored[key] }]),
+              .map((mail) => [
+                mail.id,
+                { to: mail[key].was, over: mail.authored[key] },
+              ]),
           );
         const texts = [
           ...mails
             .filter(({ changes }) => changes.includes("text"))
             .map((mail) => [mail.id, mail.text.was, mail.authored.text]),
-          ...some.map((each) => [each.id, each.was, each.authored]),
-        ].map(([id, text, over], at) => [id, { text, over, n: last + 1 + at }]);
+          ...rules.map((rule) => [rule.id, rule.was, rule.authored]),
+        ];
         return $.run(
           ...record(
             $,
             {
               places: back("place"),
               invites: back("invite"),
-              texts: Object.fromEntries(texts),
+              texts: stamped(texts, last),
             },
-            `Put back ${plural(mails.length + some.length, "change")}`,
+            `Put back ${plural(mails.length + rules.length, "change")}`,
           ),
         );
       },
@@ -381,7 +433,11 @@ const Triage = Html.component({
                 ...(handed?.send ?? []),
                 ...ready
                   .filter(({ act }) => act === "send")
-                  .map((mail) => ({ mail: mail.id, to: mail.address, text: mail.text.now })),
+                  .map((mail) => ({
+                    mail: mail.id,
+                    to: mail.address,
+                    text: mail.text.now,
+                  })),
               ],
               accept: ids("accept"),
               decline: ids("decline"),
@@ -391,8 +447,7 @@ const Triage = Html.component({
           }),
         );
       },
-      TookBack: ($) =>
-        $.run(UndoAction.make({ verb: "handover" })),
+      TookBack: ($) => $.run(UndoAction.make({ verb: "handover" })),
     };
   })(),
   view: (h, model) => {
@@ -401,6 +456,7 @@ const Triage = Html.component({
     const open = order.find(({ id }) => id === model.open) ?? order[0];
     const can = live(h.props);
     const changed = changedRules.length + changedMails.length;
+    const reworded = page.mails.filter((mail) => mail.reworded && !mail.changes.length);
     const button = (role, name, message, cls) =>
       h.button
         .attrs(buttonAttributes(role, cls))
@@ -439,7 +495,7 @@ const Triage = Html.component({
           h.p
             .key("keep")
             .class("field-foot")
-            .children(button("word", "Discard", Msg.StoppedEditing())),
+            .children(button("word", "Discard", Msg.Discarded())),
         );
 
     // ---- How they like it -----------------------------------------------------------
@@ -449,11 +505,7 @@ const Triage = Html.component({
       const isNew = changedRules.includes(each);
       return renderSource(h, each.node, {
         attrs: {
-          class: [
-            "rule",
-            model.rule === each.id && "picked",
-            isNew && "changed",
-          ]
+          class: ["rule", model.rule === each.id && "picked", isNew && "changed"]
             .filter(Boolean)
             .join(" "),
         },
@@ -474,7 +526,10 @@ const Triage = Html.component({
                         .key("count")
                         .attrs(buttonAttributes("word", "count"))
                         .attr("aria-pressed", model.rule === each.id ? "true" : "false")
-                        .attr("aria-label", `${plural(decided, "mail")} decided by this`)
+                        .attr(
+                          "aria-label",
+                          `${plural(decided, "mail")} decided by this`,
+                        )
                         .on("click", Msg.PickedRule({ rule: each.id }))
                         .children(plural(decided, "mail")),
                     button("word", "Rewrite", Msg.Edited({ of: each.id }), "rewrite"),
@@ -500,28 +555,47 @@ const Triage = Html.component({
         return h.p
           .key("text")
           .children(`Reply rewritten, ${wordCount(was)} words to ${wordCount(now)}.`);
-      return h.p.key("text").class("excerpt").children(marks(excerpt(was, now)));
+      return h.p
+        .key("text")
+        .class("excerpt")
+        .children(marks(excerpt(was, now)));
     };
     const changeRow = (id, name, body) =>
-      h.li.key(id).children(
-        name,
-        h.div.key("what").class("what").children(body),
-        button("word", "Put back", Msg.PutBack({ ids: [id] }), "back"),
-      );
+      h.li
+        .key(id)
+        .children(
+          name,
+          h.div.key("what").class("what").children(body),
+          button("word", "Put back", Msg.PutBack({ ids: [id] }), "back"),
+        );
     const swap = (key, was, now) =>
       h.p.key(key).children(h.del.children(was), " ", h.ins.children(now));
     const changesBox =
-      changed > 0 &&
+      changed + reworded.length > 0 &&
       h.section
         .key("changes")
         .class("changes")
         .attrs({ "data-lf-gen": "1", "aria-label": "Changes to check" })
         .children(
-          h.header.key("head").children(
-            h.h2.children(`${plural(changed, "change")} to check`),
-            button("word", "Put all back", Msg.PutBack({ ids: null })),
-            button("commit", "Looks right", Msg.LookedRight()),
-          ),
+          h.header
+            .key("head")
+            .children(
+              h.h2.children(
+                changed
+                  ? `${plural(changed, "change")} to check`
+                  : `${plural(reworded.length, "summary", "summaries")} reworded`,
+              ),
+              changed > 1 && button("word", "Put all back", Msg.PutBack({ ids: null })),
+              button("commit", "Looks right", Msg.LookedRight()),
+            ),
+          changed > 0 &&
+            reworded.length > 0 &&
+            h.p
+              .key("reworded")
+              .class("reworded")
+              .children(
+                `${plural(reworded.length, "summary", "summaries")} reworded too.`,
+              ),
           h.ul.key("list").children(
             changedRules.map((each) =>
               changeRow(
@@ -599,27 +673,34 @@ const Triage = Html.component({
           h.span.class("line").children(mail.gist),
         );
     };
-    const group = (keys) => ({ key, name, mails }) => {
-      const all = mails.length > 0 && mails.every((mail) => mail.ready);
-      return (
-        mails.length > 0 &&
-        h.section
-          .key(key)
-          .class(`group ${key}`)
-          .children(
-            h.header.key("head").children(
-              h.h2.children(name, h.span.class("number").children(`${mails.length}`)),
-              key === "archive" &&
-                button(
-                  "word",
-                  all ? "Keep them for now" : `Archive all ${mails.length}`,
-                  Msg.AgreedToAll({ place: key }),
+    const group =
+      (keys) =>
+      ({ key, name, mails }) => {
+        const all = mails.length > 0 && mails.every((mail) => mail.ready);
+        return (
+          mails.length > 0 &&
+          h.section
+            .key(key)
+            .class(`group ${key}`)
+            .children(
+              h.header
+                .key("head")
+                .children(
+                  h.h2.children(
+                    name,
+                    h.span.class("number").children(`${mails.length}`),
+                  ),
+                  key === "archive" &&
+                    button(
+                      "word",
+                      all ? "Keep them for now" : `Archive all ${mails.length}`,
+                      Msg.AgreedToAll({ place: key }),
+                    ),
                 ),
-            ),
-            h.ul.key("rows").children(mails.map((mail) => row(keys, mail))),
-          )
-      );
-    };
+              h.ul.key("rows").children(mails.map((mail) => row(keys, mail))),
+            )
+        );
+      };
     const tray =
       (ready.length > 0 || page.handed) &&
       h.footer
@@ -629,12 +710,14 @@ const Triage = Html.component({
         .children(
           ready.length > 0
             ? [
-                h.p
-                  .key("says")
-                  .children(h.strong.children("Ready: "), summed(ready)),
+                h.p.key("says").children(h.strong.children("Ready: "), summed(ready)),
                 button("commit", "Hand over", Msg.HandedOver()),
               ]
-            : h.p.key("says").children(`Handed over: ${summed(page.gone.map((m) => ({ act: m.gone })))}`),
+            : h.p
+                .key("says")
+                .children(
+                  `Handed over: ${summed(page.gone.map((m) => ({ act: m.gone })))}`,
+                ),
           page.handed && button("word", "Take it back", Msg.TookBack()),
         );
 
@@ -648,13 +731,18 @@ const Triage = Html.component({
       const body = editing
         ? field(mail.id, `Reply to ${mail.from}`)
         : pending && was && now
-          ? h.div.key("body").class("letter compared").children(marks(runsOf(was, now)))
+          ? h.div
+              .key("body")
+              .class("letter compared")
+              .children(marks(runsOf(was, now)))
           : now &&
             (own || !node
               ? h.div
                   .key("body")
                   .class("letter")
-                  .children(paragraphs(now).map((text, i) => h.p.key(`${i}`).children(text)))
+                  .children(
+                    paragraphs(now).map((text, i) => h.p.key(`${i}`).children(text)),
+                  )
               : renderSource(h, node, { attrs: { class: "draft letter" } }));
       return h.section
         .key("reply")
@@ -717,7 +805,10 @@ const Triage = Html.component({
                     PLACES.map(([key, name]) =>
                       button("word", name, Msg.Moved({ mail: mail.id, to: key }))
                         .key(key)
-                        .attr("aria-pressed", mail.place.now === key ? "true" : "false"),
+                        .attr(
+                          "aria-pressed",
+                          mail.place.now === key ? "true" : "false",
+                        ),
                     ),
                   ),
               mail.gone
@@ -744,7 +835,11 @@ const Triage = Html.component({
             .key("who")
             .class("who")
             .attr("data-lf-gen", "1")
-            .children(h.b.children(mail.from), ` ${mail.address}`, h.span.children(mail.at)),
+            .children(
+              h.b.children(mail.from),
+              ` ${mail.address}`,
+              h.span.children(mail.at),
+            ),
           h.div
             .key("gist")
             .class("says")
@@ -837,7 +932,7 @@ const Triage = Html.component({
           id: "mail.looks-right",
           keys: ["y"],
           title: "The changes look right",
-          when: can && changed > 0,
+          when: can && changed + reworded.length > 0,
           message: Msg.LookedRight(),
         },
         {
@@ -856,6 +951,17 @@ const Triage = Html.component({
     const say = (node) => {
       if (typeof node === "string" || node.attrs.id !== "morning")
         return renderSource(h, node);
+      const drafted = page.mails.filter(({ text }) => text.now).length;
+      const tally = h.p
+        .key("tally")
+        .class("tally")
+        .attr("data-lf-gen", "1")
+        .children(
+          [
+            plural(page.mails.length, "mail"),
+            `${plural(drafted, "reply", "replies")} drafted`,
+          ].join(" · "),
+        );
       const offer = (item) => {
         const text = item.children.join("").trim();
         return renderSource(h, item, {
@@ -869,28 +975,32 @@ const Triage = Html.component({
       };
       return renderSource(h, node, {
         children: node.children.flatMap((child) => {
+          if (child.attrs?.id === "lede") return [tally, renderSource(h, child)];
           if (typeof child === "string" || child.attrs.id !== "suggestions")
             return [renderSource(h, child)];
           const offers = child.children.filter(({ tag }) => tag === "li");
           return [
-            h.div.key("tell").class("tell").children(
-            WidgetField(h, {
-              key: "tell",
-              props: {
-                widget: h.props.id,
-                verb: "words",
-                unit: node.attrs.id,
-                name: "tell",
-                label: "Tell Claude",
-                hint: "Tell Claude…",
-                sends: "send",
-                cornerAtRest: false,
-              },
-              onEmit: {
-                RequestedSend: ({ text, attempt }) => Msg.Said({ text, attempt }),
-              },
-            }),
-            ),
+            h.div
+              .key("tell")
+              .class("tell")
+              .children(
+                WidgetField(h, {
+                  key: "tell",
+                  props: {
+                    widget: h.props.id,
+                    verb: "words",
+                    unit: node.attrs.id,
+                    name: "tell",
+                    label: "Tell Claude",
+                    hint: "Tell Claude…",
+                    sends: "send",
+                    cornerAtRest: false,
+                  },
+                  onEmit: {
+                    RequestedSend: ({ text, attempt }) => Msg.Said({ text, attempt }),
+                  },
+                }),
+              ),
             renderSource(h, child, { children: offers.map(offer) }),
           ];
         }),

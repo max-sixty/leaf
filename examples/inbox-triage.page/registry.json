@@ -1,6 +1,6 @@
 {
   "lf-triage": {
-    "description": "A morning’s mail, sorted and answered by the agent for the person to check. Its markup is the whole of it: #rules lists the sentences the agent sorts by, and each <article> is one mail, whose data-place, data-rule, data-invite, .gist and .draft the agent edits where they stand. The page shows each edit as a change from what the person last accepted, and they can put any of it back.",
+    "description": "A morning’s mail, sorted and answered by the agent for the person to check. Its markup is the whole of it: #likes lists the sentences the agent sorts by, and each <article> is one mail, whose data-place, data-because, data-invite, .gist and .draft the agent edits where they stand. The page shows each edit as a change from what the person last accepted, and they can put any of it back.",
     "attributes": { "required": ["id"] },
     "content": "markup",
     "verbatim": true,

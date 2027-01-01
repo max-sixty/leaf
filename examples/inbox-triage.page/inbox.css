@@ -18,8 +18,9 @@ body {
   --new: light-dark(#fff0c2, #41340f);
   --new-edge: light-dark(#d99a00, #e0ac2b);
   --new-ink: light-dark(#6b4a00, #f0cd78);
-  --says: "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Inter,
-    system-ui, sans-serif;
+  --says:
+    "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Inter, system-ui,
+    sans-serif;
   color: var(--lf-ink);
   font: 400 14px/1.45 var(--says);
 }
@@ -82,6 +83,10 @@ lf-triage {
     width: 14rem;
   }
 }
+lf-triage :is(.side, .rows, .open-mail, .changes ul) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
 lf-triage button:not(.name, .why) {
   white-space: nowrap;
 }
@@ -101,6 +106,11 @@ lf-triage .side {
   font-size: 20px;
   font-weight: 650;
   line-height: 1.2;
+}
+#mail .tally {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 500;
 }
 #mail #lede {
   margin-top: 8px;
@@ -137,19 +147,19 @@ lf-triage .how {
   font-weight: 650;
   line-height: 1.4;
 }
-#mail #rules {
+#mail #likes {
   margin: 4px -8px 0;
 }
-#rules .rule {
+#likes .rule {
   position: relative;
-  padding: 6px 8px;
+  padding: 6px 26px 6px 8px;
   border-radius: 5px;
   line-height: 1.4;
 }
-#rules .rule.picked {
+#likes .rule.picked {
   background: var(--at);
 }
-#rules .rule.changed {
+#likes .rule.changed {
   background: var(--new);
 }
 lf-triage .rule-tools {

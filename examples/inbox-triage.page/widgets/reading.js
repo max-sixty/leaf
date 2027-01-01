@@ -26,11 +26,11 @@ export const classed = (node, name) =>
 /** The mails and rules as the agent wrote them. */
 const written = (children) => {
   const nodes = elementChildren(children);
-  const list = nodes.find(({ attrs }) => attrs.id === "rules");
+  const list = nodes.find(({ attrs }) => attrs.id === "likes");
   return {
     list,
     rules: elementChildren(list?.children).map((node, index) => ({
-      id: node.attrs.id ?? `rule-${index + 1}`,
+      id: node.attrs.id ?? `like-${index + 1}`,
       node,
       text: line(node),
     })),
@@ -45,7 +45,7 @@ const written = (children) => {
         address: attrs["data-address"] ?? "",
         at: attrs["data-at"] ?? "",
         date: attrs["data-date"] ?? "",
-        rule: attrs["data-rule"],
+        rule: attrs["data-because"],
         subject: title ? line(title) : "",
         gist: gist ? line(gist) : "",
         place: attrs["data-place"] ?? "today",
@@ -147,7 +147,10 @@ export function read({ children, state }, seen) {
     groups,
     handed,
     gone: shownMails.filter(({ gone }) => gone),
-    order: [...groups.flatMap(({ mails }) => mails), ...shownMails.filter((m) => m.gone)],
+    order: [
+      ...groups.flatMap(({ mails }) => mails),
+      ...shownMails.filter((m) => m.gone),
+    ],
     ready: shownMails.filter(({ ready, gone }) => ready && !gone),
     changedRules: shownRules.filter(({ now, was }) => now !== was),
     changedMails: groups

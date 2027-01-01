@@ -11,6 +11,15 @@ import { openPage, panelControl, rendered } from "../harness/waits.ts";
 const named = (words: string) =>
   createHash("md5").update(JSON.stringify(words)).digest("hex").slice(0, 16);
 
+// A page that is left sends again what it hasn't yet heard the server took.
+const stretchesOf = (pageDir: string) => [
+  ...new Map(
+    readObservations(pageDir)
+      .filter(({ type }) => type === "on_screen")
+      .map((row) => [row["sequence"], row]),
+  ).values(),
+];
+
 const TOP = "The ferry leaves at noon.";
 const MIDDLE = "The crossing takes an hour.";
 const FOOT = "The last boat back is at six.";
@@ -26,14 +35,7 @@ test("each stretch at the page records the passages shown in it, and for how lon
       `<p id="top">${top}</p>${gap}<p>${MIDDLE}</p>${gap}<p id="foot">${FOOT}</p>`,
     );
   const served = await serve(source(TOP));
-  // A page that is left sends again what it hasn't yet heard the server took.
-  const stretches = () => [
-    ...new Map(
-      readObservations(served.pageDir)
-        .filter(({ type }) => type === "on_screen")
-        .map((row) => [row["sequence"], row]),
-    ).values(),
-  ];
+  const stretches = () => stretchesOf(served.pageDir);
   const words = (row = stretches().at(-1)!) =>
     (row["passages"] as { words: string; ms: number }[]).map(
       (passage) => passage.words,
@@ -167,11 +169,13 @@ test("words a script draws later are recorded once they show", async ({
   expect(shown()).toContain(named(FOOT));
 });
 
-test("words that change where they stand are each recorded", async ({
+test("words that change where they stand are recorded as they were first and last", async ({
   page,
   serve,
 }) => {
-  const served = await serve(leafPage("Ferry", `<ul><li><p>${TOP}</p></li></ul>`));
+  const served = await serve(
+    leafPage("Ferry", `<ul><li><p>${TOP}</p></li></ul><p id="wait"></p>`),
+  );
   await page.clock.install();
   await openPage(page, served.baseUrl);
   const say = async (words: string, ms: number) => {
@@ -186,14 +190,22 @@ test("words that change where they stand are each recorded", async ({
   // A line still being typed out is on screen for less than a glance.
   await say("The cross", 50);
   await say(MIDDLE, 3000);
-  await say(FOOT, 3000);
+  const stretches = () => stretchesOf(served.pageDir);
+  // However often a line changes, a page nobody touches adds one stretch.
+  await page.evaluate(() => {
+    let waited = 0;
+    setInterval(() => {
+      document.getElementById("wait")!.textContent = `Waiting for ${++waited} s`;
+    }, 1000);
+  });
+  await page.clock.runFor(250_500);
+  await rendered(page);
   await page.goto("about:blank");
-  const stretches = () =>
-    readObservations(served.pageDir).filter(({ type }) => type === "on_screen");
-  await expect.poll(stretches).not.toEqual([]);
+  await expect.poll(stretches).toHaveLength(1);
   const shown = stretches().flatMap((row) => row["passages"] as { words: string }[]);
   const words = shown.map((passage) => passage.words);
-  expect(words).toEqual(expect.arrayContaining([TOP, MIDDLE, FOOT].map(named)));
+  const last = "Waiting for 250 s";
+  expect(words).toEqual(expect.arrayContaining([TOP, MIDDLE, last].map(named)));
   expect(words).not.toContain(named("The cross"));
 });
 

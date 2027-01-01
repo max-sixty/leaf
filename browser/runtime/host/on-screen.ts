@@ -14,9 +14,10 @@
 
    A passage is a text block of the author's, named by the digest of its words, so one
    that a later revision moves or keeps is still one the user has had on screen, and one
-   it rewrites isn't. Words that change where they stand, as a status line's do, are each
-   a passage too. On screen means at least half of it, or any of one taller than the
-   window.
+   it rewrites isn't. One whose words change where they stand, as a status line's do, is
+   recorded in the first words it showed in the stretch and the last, so a line that
+   changes every second adds no more rows than one that stands. On screen means at least
+   half of it, or any of one taller than the window.
 
    Only a person's browser records any (transport/user-attention.js), and never a
    visitor's to a page on leaf.page. */
@@ -55,8 +56,8 @@ type Stretch = {
   /** When each block now on screen came, and how long each was there before. */
   readonly since: Map<Element, number>;
   readonly spent: Map<Element, number>;
-  /** What was on screen in words its block has since changed. */
-  readonly rewritten: Passage[];
+  /** What each block whose words have changed since showed first. */
+  readonly first: Map<Element, Passage>;
   lastInput: number | null;
 };
 
@@ -86,18 +87,21 @@ const recording = Effect.gen(function* () {
   };
   const reread = (block: Element, now: number) => {
     const was = words.get(block);
-    if (was === undefined || was === says(block)) return;
-    words.delete(block);
+    if (was === undefined) return;
+    const stands = says(block);
+    if (stands === was) return;
+    words.set(block, stands);
     if (!stretch) return;
     const here = stretch.since.has(block);
     if (here) go(stretch, block, now);
     const ms = stretch.spent.get(block) ?? 0;
     stretch.spent.delete(block);
-    if (ms >= GLANCE_MS) stretch.rewritten.push({ words: was, ms });
+    if (ms >= GLANCE_MS && !stretch.first.has(block))
+      stretch.first.set(block, { words: was, ms });
     if (here) come(stretch, block, now);
   };
   const turnIfFull = () => {
-    if (stretch && stretch.spent.size + stretch.rewritten.length >= MOST_PASSED) turn();
+    if (stretch && stretch.spent.size + stretch.first.size >= MOST_PASSED) turn();
   };
 
   const observer = new IntersectionObserver(
@@ -127,7 +131,7 @@ const recording = Effect.gen(function* () {
     stretch = null;
     const now = performance.now();
     for (const block of inSight) go(ended, block, now);
-    const { began, focused, revision, spent, rewritten, lastInput } = ended;
+    const { began, focused, revision, spent, first, lastInput } = ended;
     if (now - began < GLANCE_MS) return;
     log.record("on_screen", {
       ms: Math.round(now - began),
@@ -135,7 +139,7 @@ const recording = Effect.gen(function* () {
       focused,
       revision,
       passages: [
-        ...rewritten,
+        ...first.values(),
         ...[...spent].map(([block, ms]) => ({ words: words.get(block)!, ms })),
       ]
         .filter(({ ms }) => ms >= GLANCE_MS)
@@ -157,7 +161,7 @@ const recording = Effect.gen(function* () {
       revision: registry.get(runtimeAtoms.revision),
       since: new Map(),
       spent: new Map(),
-      rewritten: [],
+      first: new Map(),
       lastInput: null,
     };
     for (const block of inSight) come(stretch, block, now);

@@ -97,46 +97,21 @@ export async function caretTruthfulProbe(
 
 type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
 
-export function movedGlyphs(
-  drawn: DrawnGlyphsResult,
-  reopenedEnd: DrawnGlyphsResult,
-  reopenedStart: DrawnGlyphsResult,
-) {
-  const startShift = reopenedStart.caretHeight
-    ? reopenedStart.caretHeight - reopenedEnd.firstHeight
-    : 0;
-  type Entry = readonly [string, number, number, number, boolean, number, number];
-  const toMap = (r: DrawnGlyphsResult, shift: number) =>
-    new Map<number | null, Entry>(
-      r.glyphs.map(([g, at, l, t, w, aside]) => [
-        at,
-        [g, l, t, w, aside, r.scroll, shift],
-      ]),
-    );
-  const endMap = toMap(reopenedEnd, 0);
-  const startMap = toMap(reopenedStart, startShift);
-  const moved: unknown[] = [];
-  const r2 = (n: number) => Math.round(n * 100) / 100;
-  for (const [glyph, at, x, y, w] of drawn.glyphs) {
-    const ce = endMap.get(at);
-    const cs = startMap.get(at);
-    const match = ce && !ce[4] ? ce : cs && !cs[4] ? cs : (ce ?? cs);
-    if (!match || match[0] !== glyph) {
-      moved.push([glyph, at, [r2(x), r2(y), r2(w)], "missing"]);
-      continue;
-    }
-    const [, left, rawTop, width, aside, scroll, shift] = match;
-    const top = rawTop + scroll - shift;
-    if (
-      !aside &&
-      (Math.abs(left - x) > 0.35 ||
-        Math.abs(top - y) > 0.35 ||
-        Math.abs(width - w) > 0.15)
-    ) {
-      moved.push([glyph, at, [r2(x), r2(y), r2(w)], [r2(left), r2(top), r2(width)]]);
-    }
-  }
-  return moved;
+/** The glyphs that stand elsewhere in the open draft than in the saved one. Read the open
+ *  one with everything selected, which encloses every construct and so reveals no
+ *  syntax. */
+export function movedGlyphs(drawn: DrawnGlyphsResult, opened: DrawnGlyphsResult) {
+  const found = new Map(opened.glyphs.map((each) => [each[1], each] as const));
+  const near = (a: number, b: number, within: number) => Math.abs(a - b) <= within;
+  const shown = (...numbers: number[]) => numbers.map((n) => Math.round(n * 100) / 100);
+  return drawn.glyphs.flatMap(([glyph, at, x, y, w]) => {
+    const [same, , left = 0, rawTop = 0, width = 0] = found.get(at) ?? [];
+    if (same !== glyph) return [[glyph, at, shown(x, y, w), "missing"]];
+    const top = rawTop + opened.scroll;
+    return near(left, x, 0.35) && near(top, y, 0.35) && near(width, w, 0.15)
+      ? []
+      : [[glyph, at, shown(x, y, w), shown(left, top, width)]];
+  });
 }
 
 export function draftBoxParityDiffs(

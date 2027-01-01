@@ -944,14 +944,13 @@ test(
       const editor = await openEdit(page, draftId);
       await waitPicturesComplete(page, draftId);
       await rendered(page);
-      const reopenedEnd = await draftDrawing.call("drawnGlyphs", draft);
-      const openedBoxes = await draftBoxes(draft);
-      await setCaret(editor, 0);
+      await editor.evaluate((field) => (field as HTMLTextAreaElement).select());
       await rendered(page);
-      const reopenedStart = await draftDrawing.call("drawnGlyphs", draft);
+      const opened = await draftDrawing.call("drawnGlyphs", draft);
+      const openedBoxes = await draftBoxes(draft);
 
       expect(drawn.glyphs.length).toBeGreaterThan(0);
-      expect(movedGlyphs(drawn, reopenedEnd, reopenedStart)).toEqual([]);
+      expect(movedGlyphs(drawn, opened)).toEqual([]);
       expect(
         draftBoxParityDiffs(savedBoxes, openedBoxes, {
           checkHeight: draftId !== "bare-slash",

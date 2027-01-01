@@ -181,22 +181,17 @@ export function caretProbe(
 }
 
 /** Every visible non-whitespace grapheme the draft's box draws — letters and
- *  punctuation alike — as [glyph, sourceEnd, left, top, width, aside] relative to the
- *  draft's box. `aside` marks characters on the caret's line (which reveals its own
- *  markup) or below a picture whose revealed source adds a row
- *  (`field-editor-preview.ts`). Each grapheme is keyed by its source end offset
- *  (`markdownSourceOffset` in view mode; CodeMirror's `posAtDOM` in edit mode, using
- *  the parent slot past a `[contenteditable="false"]` widget so `Spelled` entities map
- *  to their source end rather than start). */
+ *  punctuation alike — as [glyph, sourceEnd, left, top, width] relative to the draft's
+ *  box. Each is keyed by its source end offset (`markdownSourceOffset` in view mode;
+ *  CodeMirror's `posAtDOM` in edit mode, using the parent slot past a
+ *  `[contenteditable="false"]` widget so `Spelled` entities map to their source end
+ *  rather than start). */
 export function drawnGlyphs(draft: HTMLElement) {
   const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const box = draft.getBoundingClientRect();
   const editor = draft.querySelector("leaf-text");
   let root: ShadowRoot | HTMLElement;
   let source: (node: Node, at: number) => number | null;
-  let caretLine: Element | null = null;
-  let reveals = false;
-  let below = Infinity;
   if (editor) {
     const shadow = editorRoot(editor);
     const view = editorView(shadow);
@@ -209,20 +204,6 @@ export function drawnGlyphs(draft: HTMLElement) {
       }
       return view.posAtDOM(node, at);
     };
-    const selection = shadow.getSelection?.() ?? document.getSelection();
-    const focus = selection?.isCollapsed ? selection.focusNode : null;
-    caretLine =
-      (focus instanceof Element ? focus : focus?.parentElement)?.closest(".cm-line") ??
-      null;
-    if (caretLine) {
-      // A picture drawn in place of its source stands where the source starts; one
-      // drawn after its revealed source stands where it ends.
-      reveals = [...caretLine.querySelectorAll(".lf-md-picture")].some((picture) => {
-        const at = view.posAtDOM(picture);
-        return view.state.doc.sliceString(at, at + 2) !== "![";
-      });
-      if (reveals) below = caretLine.getBoundingClientRect().bottom;
-    }
   } else {
     const body = draft.querySelector<HTMLElement>(".lf-draft-body");
     const words = body?.dataset.lfSourceWords;
@@ -230,7 +211,7 @@ export function drawnGlyphs(draft: HTMLElement) {
     root = body;
     source = (node, at) => markdownSourceOffset(body, words, node, at);
   }
-  const glyphs: [string, number | null, number, number, number, boolean][] = [];
+  const glyphs: [string, number | null, number, number, number][] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!(node instanceof Text)) continue;
@@ -240,7 +221,6 @@ export function drawnGlyphs(draft: HTMLElement) {
       )
     )
       continue;
-    const onCaret = Boolean(caretLine?.contains(node));
     for (const { segment, index } of graphemes.segment(node.data)) {
       if (!segment.trim()) continue;
       const range = document.createRange();
@@ -254,22 +234,10 @@ export function drawnGlyphs(draft: HTMLElement) {
         r.left - box.left,
         r.top - box.top,
         r.width,
-        onCaret || r.top >= below,
       ]);
     }
   }
-  const lines = editor ? [...root.querySelectorAll(".cm-line")] : [];
-  const firstHeight = lines[0]?.getBoundingClientRect().height ?? 0;
-  const lastHeight = lines.at(-1)?.getBoundingClientRect().height ?? 0;
-  const caretHeight = caretLine?.getBoundingClientRect().height ?? 0;
-  return {
-    glyphs,
-    scroll: editor?.scrollTop ?? 0,
-    reveals,
-    firstHeight,
-    lastHeight,
-    caretHeight,
-  };
+  return { glyphs, scroll: editor?.scrollTop ?? 0 };
 }
 
 /** Where each line of the open draft stands and how its words are laid out in it, by

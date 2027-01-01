@@ -16,7 +16,7 @@
  *  Saving then records the words as typed, which open again unchanged, every word the
  *  saved draft draws standing where it drew it, and saving again records nothing. The
  *  letters checked are those of every word, each found by where it ends in the source
- *  while the caret reveals no markup on its line. The one move left to an engine is
+ *  while the field shows no markup. The one move left to an engine is
  *  `headingScroll`'s.
  *
  *  The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so each
@@ -414,57 +414,27 @@ async function play(
     "reopening",
     `saved ${JSON.stringify(saved)}, reopened ${JSON.stringify(reopenedValue)}`,
   );
-  // The reopened field takes up the selection the user closed on, which can be a
-  // range, as a Redo leaves one over the words it brings back. A range reveals the
-  // markup of the constructs it touches, while `drawnGlyphs` sets aside only a
-  // collapsed caret's line, so read with the caret collapsed at the end. It goes there from
-  // the start, since a line the user has only begun reads as sent once the caret leaves it.
-  await editor.evaluate((f) => {
-    const ta = f as HTMLTextAreaElement;
-    ta.setSelectionRange(0, 0);
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  });
+  await setCaret(editor, reopenedValue.length);
   await rendered(page);
-  const reopenedEnd = await draftDrawing.call("drawnGlyphs", draft);
-  const openedEndBoxes = await draftBoxes(draft);
-  const allowed = headingScroll(lastHeading, engineName);
+  const scrolled = await editor.evaluate((field) => field.scrollTop);
   check(
-    reopenedEnd.scroll <= allowed,
+    scrolled <= headingScroll(lastHeading, engineName),
     "opening scrolled the field",
-    `saved ${JSON.stringify(saved)}, scrolled ${reopenedEnd.scroll}px`,
+    `saved ${JSON.stringify(saved)}, scrolled ${scrolled}px`,
   );
 
-  // Move the caret off the last line. When there is only one source line (even
-  // if it wraps), selecting everything encloses every construct, revealing none.
-  await editor.evaluate((f) => {
-    const ta = f as HTMLTextAreaElement;
-    if (ta.value.includes("\n")) ta.setSelectionRange(0, 0);
-    else ta.select();
-  });
+  // Selecting everything encloses every construct, so the field shows no syntax and draws
+  // a quote or an item whose marker the caret would touch.
+  await editor.evaluate((field) => (field as HTMLTextAreaElement).select());
   await rendered(page);
-  const reopenedStart = await draftDrawing.call("drawnGlyphs", draft);
-  const openedStartBoxes = await draftBoxes(draft);
-  const moved = movedGlyphs(drawn, reopenedEnd, reopenedStart);
+  const opened = await draftDrawing.call("drawnGlyphs", draft);
+  const openedBoxes = await draftBoxes(draft);
+  const moved = movedGlyphs(drawn, opened);
   check(
     moved.length === 0,
     "opening moved words",
     `saved ${JSON.stringify(saved)}, moved ${JSON.stringify(moved)}`,
   );
-
-  // Compare boxes from a read whose caret line did not grow or shrink from revealed
-  // syntax (a picture's source row, wrapped inline markup, or a formula). Where both
-  // reads' did, skip total height and check only container boxes.
-  const endChanged =
-    reopenedEnd.reveals ||
-    Math.abs(reopenedEnd.caretHeight - reopenedStart.lastHeight) > 0.5;
-  const startChanged =
-    reopenedStart.reveals ||
-    Math.abs(reopenedStart.caretHeight - reopenedEnd.firstHeight) > 0.5;
-  const [reopened, openedBoxes, caretChanged] = !endChanged
-    ? ([reopenedEnd, openedEndBoxes, endChanged] as const)
-    : !startChanged
-      ? ([reopenedStart, openedStartBoxes, startChanged] as const)
-      : ([reopenedEnd, openedEndBoxes, endChanged] as const);
 
   // Empty drafts, trailing blank lines, or empty block-marker lines (`>`, `-`, `1.`)
   // collapse in saved HTML while the editor keeps a line for the caret.
@@ -472,8 +442,8 @@ async function play(
     saved.split("\n").at(-1) ?? "",
   );
   const boxDiffs = draftBoxParityDiffs(savedBoxes, openedBoxes, {
-    scroll: reopened.scroll,
-    checkHeight: !trailingEmpty && !caretChanged,
+    scroll: opened.scroll,
+    checkHeight: !trailingEmpty,
   });
   check(
     boxDiffs.length === 0,

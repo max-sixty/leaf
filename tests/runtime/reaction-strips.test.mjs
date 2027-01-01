@@ -14,7 +14,6 @@ import { settled as drawn } from "./timing.mjs";
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { ReadTracking } = await import("/runtime/records/thread/read.js");
 const { ThreadActions } = await import("/runtime/records/thread/actions.js");
-const { readThreads } = await import("/runtime/records/thread/placement.js");
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { mountChrome } = await import("./chrome-root.mjs");
@@ -50,7 +49,6 @@ function reply({ liked = false } = {}) {
     Layer.succeed(
       ThreadActions,
       /** @type {any} */ ({
-        readThreads,
         commands: {
           reply: { actions: {} },
           showTask: () => {},

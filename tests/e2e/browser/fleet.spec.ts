@@ -79,6 +79,7 @@ function listed(
     session_name: name,
     session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
     agent: "Claude",
+    opened: true,
     activity: {
       presence: "here",
       state,

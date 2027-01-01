@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { placeThreads } from "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -20,6 +20,9 @@ import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js
 import { isTask } from "/runtime/shared/work-status.js";
 import { questionContexts, questionPlaceNames } from "/runtime/state/work/source.js";
 import { servedWorkListRow, servedState, servedThread } from "../served.mjs";
+
+const boot = useBoot();
+const { placeThreads } = boot;
 
 // A list of questions with the indexes the page's inventory publishes.
 const indexed = (items) => ({

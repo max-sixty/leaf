@@ -576,7 +576,8 @@ lf-fleet {
     inset-inline-end: var(--lf-sp-2);
   }
 
-  :is(.lf-fleet-more-btn, .lf-fleet-end-btn) {
+  .lf-fleet-more-btn,
+  .lf-fleet-end-btn {
     inline-size: var(--lf-target-min);
     block-size: var(--lf-target-min);
     min-inline-size: var(--lf-target-min);

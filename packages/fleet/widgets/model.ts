@@ -1000,17 +1000,17 @@ export function fleetRequests(
         },
       ];
     });
-  const ending = ({ title, page_key }: { title: string; page_key: string }) => ({
-    title: `End ${title}`,
-    about: page_key,
-  });
   const requests = [
     ...collect("launch", state?.launch, ({ prompt }) => ({
       title: promptTitle(prompt),
       about: null,
     })),
-    ...collect("end", state?.end, ending),
-    ...collect("finish", state?.finish, ending),
+    ...(["end", "finish"] as const).flatMap((verb) =>
+      collect(verb, state?.[verb], ({ title, page_key }) => ({
+        title: `End ${title}`,
+        about: page_key,
+      })),
+    ),
     ...collect("close", state?.close, ({ title, page_key }) => ({
       title: `Close ${title}`,
       about: page_key,

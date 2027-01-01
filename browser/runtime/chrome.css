@@ -1380,20 +1380,25 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-place-part {
     position: absolute;
     inset-inline-end: 0;
-    border-radius: var(--lf-r-s);
     /* Parts stand as close as the page's lines do, so a finger's reach past one's own box
        would take its neighbor's press. */
     &::after {
       inset: 0;
     }
-    @media (hover: hover) {
-      &:hover {
-        background: var(--lf-offer-hover);
-      }
+  }
+  /* What a part's press looks like, over the picture. */
+  .lf-place-wash {
+    display: block;
+    height: 100%;
+    border-radius: var(--lf-r-s);
+  }
+  @media (hover: hover) {
+    .lf-place-part:hover > .lf-place-wash {
+      background: var(--lf-offer-hover);
     }
-    &[aria-pressed="true"] {
-      background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
-    }
+  }
+  .lf-place-part[aria-pressed="true"] > .lf-place-wash {
+    background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
   }
   /* The name of a part the picture doesn't show, where the picture would show it. */
   .lf-place-unseen {

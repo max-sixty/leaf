@@ -85,7 +85,6 @@ export const serveSite = (install: string = REPO_ROOT): Array<string> => [
   ...ISOLATED_BUN_FLAGS,
   `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
   path.join(install, "worker", "server", "main.ts"),
-  "serve",
 ];
 
 const announcedOrigin = (logPath: string, event: string): string | null => {

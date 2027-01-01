@@ -1,0 +1,131 @@
+{
+  "$data": {
+    "contracts": {
+      "trail": {
+        "description": "A walk and the ground it crosses. `trail` lists the walk every 50 m from its start: miles walked, the place on the map in the map's own units, the height in feet, and the minutes after setting out at which the walker arrives and leaves. `stops` names places on it by the miles walked, so a place passed twice is two stops of one `name`, written as in the middle of a sentence. `bare` is the stretch of bare rock, from and to, in miles. `map` holds the ground, north up: height lines every 200 ft, filled bands every 1,000 ft and water, as SVG paths, the names on it with the `side` of its point each stands on, and how many of its units a `mile` is.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "map": { "type": "object" },
+            "trail": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 6,
+                "maxItems": 6
+              }
+            },
+            "stops": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "name": { "type": "string" },
+                  "mi": { "type": "number" }
+                },
+                "required": ["id", "name", "mi"],
+                "additionalProperties": false
+              }
+            },
+            "bare": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": ["map", "trail", "stops", "bare"],
+          "additionalProperties": false
+        }
+      },
+      "trail-place": {
+        "description": "The place on a walk that the reader is looking at, as the miles walked to reach it, which tells the way up from the way down.",
+        "instructions": {
+          "producer": "Take the invoker command `--go`, whose `value` is the miles walked, and hold that place."
+        },
+        "schema": { "type": "number", "minimum": 0 }
+      },
+      "hourly-forecast": {
+        "description": "The sky over one place on one day, an hour at a time: the hour (`at`, on a 24-hour clock), and the chance of cloud and of thunder in it, as percentages. `sunrise` and `sunset` are hours too, with a fraction.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "place": { "type": "string" },
+            "read": { "type": "string" },
+            "sunrise": { "type": "number" },
+            "sunset": { "type": "number" },
+            "hours": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "at": { "type": "number" },
+                  "cloud": { "type": "number" },
+                  "thunder": { "type": "number" }
+                },
+                "required": ["at", "cloud", "thunder"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["place", "read", "sunrise", "sunset", "hours"],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "lf-trail-climb": {
+    "description": "The height of a walk against the miles walked. It holds the place the reader is looking at: pointing at the climb, dragging along it or the arrow keys move it, and it takes the command `--go`. `at` is where it opens, in miles.",
+    "attributes": {
+      "properties": { "at": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" } },
+      "required": ["id", "source"]
+    },
+    "content": "empty",
+    "inputs": {
+      "walk": { "contract": "trail", "source": "source", "property": "walk" }
+    },
+    "outputs": { "place": { "contract": "trail-place" } },
+    "example": "<lf-trail-climb id=\"climb\" source=\"walk\"></lf-trail-climb>"
+  },
+  "lf-trail-map": {
+    "description": "A map of a walk, with a dot at the place that the widget `for` names holds. Pointing at the trail asks that widget to go there.",
+    "attributes": { "required": ["id", "source"] },
+    "content": "empty",
+    "inputs": {
+      "walk": { "contract": "trail", "source": "source", "property": "walk" },
+      "place": { "contract": "trail-place", "reference": "for", "property": "place" }
+    },
+    "example": "<lf-trail-map id=\"map\" source=\"walk\"></lf-trail-map>"
+  },
+  "lf-trail-stops": {
+    "description": "The named places on a walk, with the time at each for every start that the question `starts` names offers, whose options' values are times such as `0730`. The one nearest the place that the widget `for` names holds is marked, and pointing at a row asks that widget to go there.",
+    "attributes": { "required": ["id", "source", "starts"] },
+    "content": "empty",
+    "inputs": {
+      "walk": { "contract": "trail", "source": "source", "property": "walk" },
+      "place": { "contract": "trail-place", "reference": "for", "property": "place" },
+      "starts": { "contract": "choice", "reference": "starts", "property": "starts" }
+    },
+    "example": "<lf-group id=\"when\" label=\"When?\"><lf-options id=\"start\"><lf-option id=\"at-5\" value=\"0500\">5:00</lf-option><lf-option id=\"at-7\" value=\"0700\">7:00</lf-option></lf-options></lf-group><lf-trail-stops id=\"stops\" source=\"walk\" starts=\"start\"></lf-trail-stops>"
+  },
+  "lf-trail-sky": {
+    "description": "A day's forecast over a walk, with a row for every start that the question `starts` names offers, whose options' values are times such as `0730`: where its hours on bare rock fall, and the time it reaches the place that the widget `for` names holds. Pointing along a row, or at the clouds over them, asks that widget to go where the walker is at that hour: over the clouds, a walker who left at the picked start, or while none is picked at the one with the worst of the thunder on the rock. A press on a row's time answers the question with that start.",
+    "attributes": { "required": ["id", "source", "forecast", "starts"] },
+    "content": "empty",
+    "inputs": {
+      "walk": { "contract": "trail", "source": "source", "property": "walk" },
+      "sky": {
+        "contract": "hourly-forecast",
+        "source": "forecast",
+        "property": "sky"
+      },
+      "place": { "contract": "trail-place", "reference": "for", "property": "place" },
+      "starts": { "contract": "choice", "reference": "starts", "property": "starts" }
+    },
+    "example": "<lf-group id=\"when\" label=\"When?\"><lf-options id=\"start\"><lf-option id=\"at-5\" value=\"0500\">5:00</lf-option></lf-options></lf-group><lf-trail-sky id=\"sky\" source=\"walk\" forecast=\"forecast\" starts=\"start\"></lf-trail-sky>"
+  }
+}

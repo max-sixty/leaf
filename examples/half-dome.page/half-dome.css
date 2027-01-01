@@ -1,0 +1,573 @@
+/* Half Dome: one place on the walk, shown by every drawing of it in one color. */
+
+:root {
+  --rock: light-dark(#8a7350, #c9b48c);
+  --water: light-dark(#4f86ad, #6fa6cc);
+  --here: var(--lf-accent);
+}
+
+#walk-plan {
+  box-sizing: border-box;
+  max-width: 98rem;
+  margin: 0 auto;
+  padding: 18px 28px 56px;
+  display: grid;
+  grid-template:
+    "head head" auto
+    "ground sky" auto
+    "ground leave" 1fr
+    "foot foot" auto / minmax(0, 9fr) minmax(0, 10fr);
+  gap: 16px 36px;
+
+  > header {
+    grid-area: head;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 18px;
+  }
+  > header p {
+    flex: 1 1 30rem;
+  }
+  > footer {
+    grid-area: foot;
+  }
+  > footer p {
+    max-width: 110ch;
+    color: var(--lf-muted);
+    font-size: var(--lf-text-xs);
+  }
+  :is(h1, h2, header p, footer p) {
+    margin: 0;
+  }
+  h1 {
+    font-size: 1.75rem;
+    letter-spacing: -0.015em;
+  }
+  h2 {
+    font-size: 1.0625rem;
+  }
+}
+#ground {
+  grid-area: ground;
+}
+#sky-over-it {
+  grid-area: sky;
+}
+#leave {
+  grid-area: leave;
+
+  > p {
+    margin: 6px 0 10px;
+  }
+}
+#the-climb {
+  margin-block-start: 14px;
+}
+
+/* A start a line. */
+#start {
+  gap: 6px;
+
+  lf-option {
+    margin: 0;
+    padding-block: 9px;
+  }
+  lf-option > strong,
+  lf-option > p {
+    display: inline;
+  }
+  lf-option > p {
+    margin-inline-start: 4px;
+    color: var(--lf-muted);
+  }
+  lf-option > p {
+    white-space: nowrap;
+  }
+  lf-option > .lf-tag {
+    margin-inline: 4px 0;
+  }
+}
+
+@media (width < 60rem) {
+  #walk-plan {
+    grid-template: none;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px 64px;
+
+    > * {
+      grid-area: auto !important;
+    }
+  }
+}
+
+lf-trail-map,
+lf-trail-climb,
+lf-trail-sky,
+lf-trail-stops {
+  display: block;
+  font-family: var(--lf-sans);
+  font-size: var(--lf-text-xs);
+  line-height: 1.3;
+}
+
+/* The place, on every drawing. */
+.here {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--lf-paper);
+  border-radius: 50%;
+  background: var(--here);
+  box-shadow: 0 0 0 1px var(--here);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.said {
+  position: absolute;
+  padding: 2px 7px;
+  border-radius: var(--lf-r);
+  background: color-mix(in srgb, var(--lf-paper) 88%, transparent);
+  font-size: var(--lf-text-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  translate: 12px -50%;
+
+  &[data-side="left"] {
+    translate: calc(-100% - 12px) -50%;
+  }
+  strong {
+    color: var(--here);
+  }
+}
+
+/* The map */
+.map {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border-radius: var(--lf-r);
+  background: color-mix(in srgb, var(--rock) 5%, var(--lf-paper));
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  path {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+  }
+  .band {
+    fill: var(--rock);
+    fill-opacity: 0.09;
+  }
+  .contour {
+    stroke: var(--rock);
+    stroke-opacity: 0.28;
+  }
+  .thousand {
+    stroke-opacity: 0.65;
+  }
+  .water {
+    stroke: var(--water);
+    stroke-width: 2;
+  }
+  .trail {
+    stroke: var(--lf-ink);
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+  .trail.bare {
+    stroke-width: 5;
+  }
+}
+.mark {
+  position: absolute;
+  white-space: nowrap;
+  color: var(--lf-muted);
+  translate: 8px -50%;
+  pointer-events: none;
+
+  text-shadow:
+    0 0 3px var(--lf-paper),
+    0 0 3px var(--lf-paper),
+    0 0 3px var(--lf-paper);
+
+  &[data-side="left"] {
+    translate: calc(-100% - 8px) -50%;
+  }
+  &[data-side="above"] {
+    translate: -50% calc(-100% - 6px);
+  }
+  &[data-side="below"] {
+    translate: -50% 6px;
+  }
+
+  &::before {
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentcolor;
+    content: "";
+    translate: -50% -50%;
+  }
+  &[data-side="left"]::before {
+    left: calc(100% + 8px);
+  }
+  &[data-side="above"]::before {
+    left: 50%;
+    top: calc(100% + 6px);
+  }
+  &[data-side="below"]::before {
+    left: 50%;
+    top: -6px;
+  }
+  &.fall {
+    color: var(--water);
+  }
+}
+
+.scale {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  border-bottom: 2px solid var(--lf-ink);
+  pointer-events: none;
+}
+
+/* The climb */
+.climb {
+  position: relative;
+  height: 8rem;
+  margin-block: 10px 22px;
+  border-bottom: 1px solid var(--lf-rule);
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .ground {
+    fill: var(--rock);
+    fill-opacity: 0.18;
+  }
+  .ground.bare {
+    fill-opacity: 0.75;
+  }
+  .line {
+    fill: none;
+    stroke: var(--rock);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .level {
+    translate: 0 -100%;
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-bottom: 1px dotted var(--lf-rule);
+    color: var(--lf-muted);
+    pointer-events: none;
+  }
+  .miles {
+    position: absolute;
+    top: calc(100% + 5px);
+    color: var(--lf-muted);
+    white-space: nowrap;
+    translate: -50%;
+  }
+  .miles.end {
+    right: 0;
+    translate: none;
+  }
+  .here-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--here);
+    pointer-events: none;
+  }
+}
+
+/* The sky: one day's weather behind a row for each start */
+.sky {
+  --day: light-dark(#a9d3f2, #2f6796);
+  --night: light-dark(#4b5f8c, #141b33);
+  --overcast: light-dark(#aab3bf, #4d5560);
+  --storm: light-dark(#3b3f55, #1b1c2b);
+  --puff: light-dark(#fff, #98a3b1);
+  --clouds: 104px;
+  --row: 52px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) 4rem;
+  grid-auto-rows: max-content;
+  gap: 0 10px;
+  margin-block-start: 6px;
+  container-type: inline-size;
+}
+@media (width >= 100rem) {
+  .sky {
+    --clouds: 140px;
+    --row: 62px;
+  }
+}
+.air {
+  grid-column: 2;
+  border-radius: var(--lf-r);
+}
+.clouds {
+  grid-area: 1 / 2;
+  height: var(--clouds);
+  position: relative;
+  overflow: clip;
+  border-radius: var(--lf-r) var(--lf-r) 0 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.hour {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+
+  /* A cloud hangs lower the more of the sky it covers, and darkens with the thunder. */
+  .puff {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 190%;
+    height: calc(var(--cloud) * 0.9 * var(--clouds));
+    border-radius: 50%;
+    background: color-mix(
+      in oklab,
+      var(--storm) calc(var(--thunder) * 105%),
+      var(--puff)
+    );
+    translate: -50% -42%;
+  }
+  svg {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    height: calc(16px + var(--thunder) * 24px);
+    fill: #ffd84d;
+    translate: -50%;
+  }
+  .chance {
+    position: absolute;
+    inset: auto 0 2px;
+    color: light-dark(#15171c, #fff);
+    font-weight: 600;
+    text-align: center;
+  }
+  &[data-storm] .chance {
+    color: #fff;
+  }
+}
+.sky .head {
+  color: var(--lf-muted);
+  align-self: end;
+}
+.sky .leave {
+  grid-area: 1 / 1;
+}
+.sky .most {
+  grid-area: 1 / 3;
+}
+.clock {
+  grid-column: 2;
+  position: relative;
+  height: 18px;
+
+  span {
+    position: absolute;
+    top: 5px;
+    color: var(--lf-muted);
+    line-height: 1;
+    white-space: nowrap;
+    translate: -50%;
+  }
+  span:first-child {
+    translate: none;
+  }
+}
+.start {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+
+  button {
+    border: 1px solid var(--lf-rule);
+    background: var(--lf-card);
+    color: var(--lf-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  &.picked button {
+    border-color: var(--lf-ok);
+    background: var(--lf-ok-tint);
+    font-weight: 700;
+  }
+  .worst {
+    font-size: var(--lf-text-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  [data-tone="danger"] {
+    color: var(--lf-danger-ink);
+  }
+}
+.day {
+  position: relative;
+  height: var(--row);
+  border-block-start: 1px solid rgb(255 255 255 / 0.35);
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  > * {
+    position: absolute;
+    pointer-events: none;
+  }
+  .out {
+    bottom: 13px;
+    height: 4px;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+  }
+  .rock,
+  .struck {
+    box-sizing: border-box;
+    bottom: 5px;
+    height: 20px;
+  }
+  .rock {
+    border-radius: 3px;
+    background: #a0834d;
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  .struck {
+    background: #c93a24;
+  }
+  .told {
+    bottom: 17px;
+    padding-inline-start: 8px;
+    color: #fff;
+    font-weight: 600;
+    line-height: 1;
+    text-shadow: 0 0 3px #15171c;
+    white-space: nowrap;
+  }
+  .here-line {
+    inset-block: 0;
+    border-left: 2px solid #fff;
+    box-shadow: -1px 0 0 1px var(--here);
+    translate: -1px;
+  }
+  .then {
+    top: 3px;
+    padding: 2px 6px;
+    border-radius: var(--lf-r);
+    background: var(--lf-paper);
+    color: var(--here);
+    white-space: nowrap;
+    translate: 5px;
+
+    &[data-side="left"] {
+      translate: calc(-100% - 5px);
+    }
+  }
+}
+/* The time under the pointer: along a row its own, over the clouds the followed start's. */
+.start:hover .then,
+.clouds:hover ~ .start[data-followed] .then {
+  background: var(--here);
+  color: var(--lf-paper);
+}
+@container (34rem <= width < 42rem) {
+  .hour .chance span {
+    display: none;
+  }
+}
+@container (width < 34rem) {
+  .hour:not([data-third]) .chance,
+  .told,
+  .clock span:not([data-third]) {
+    display: none;
+  }
+}
+
+/* Places and times */
+lf-trail-stops {
+  aspect-ratio: 1000 / 809;
+  container-type: inline-size;
+}
+.stops {
+  display: table;
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  font-size: var(--lf-text-sm);
+
+  th,
+  td {
+    padding: 2px 8px;
+    border-bottom: 1px solid var(--lf-rule);
+    text-align: left;
+    font-weight: 400;
+  }
+  tr > :first-child {
+    width: 100%;
+    white-space: nowrap;
+  }
+  thead th {
+    color: var(--lf-muted);
+    font-size: var(--lf-text-xs);
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .picked {
+    font-weight: 700;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  [aria-current] {
+    background: color-mix(in srgb, var(--here) 12%, var(--lf-paper));
+  }
+}
+@media (pointer: coarse) {
+  .stops :is(th, td) {
+    padding-block: 8px;
+  }
+}
+@container (width < 30rem) {
+  .stops {
+    font-size: var(--lf-text-xs);
+  }
+  .stops :is(th, td) {
+    padding-inline: 4px;
+  }
+  .stops .miles {
+    display: none;
+  }
+}
+@media (width < 40rem) {
+  .mark.lesser {
+    display: none;
+  }
+}

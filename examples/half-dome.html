@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>When to set off up Half Dome</title>
+    <meta
+      name="description"
+      content="Point anywhere on the walk, on its map, its climb or the day’s forecast, and the others show the same place: where it is, how high, and whether you would be there in the thunder."
+    />
+    <link rel="stylesheet" href="/page/half-dome.css" />
+  </head>
+  <body>
+    <main id="walk-plan">
+      <header>
+        <h1>Half Dome on Saturday</h1>
+        <p id="walk-lede">
+          Thunder is likely from two to five. The top mile is bare rock, up the Sub Dome
+          and the cables and back: be off it by then. Point anywhere on the walk to see
+          when you’d be there.
+        </p>
+      </header>
+
+      <section id="sky-over-it">
+        <h2>Thunder on the rock</h2>
+        <lf-trail-sky
+          id="sky"
+          source="walk"
+          forecast="forecast"
+          starts="start"
+          for="climb"
+        ></lf-trail-sky>
+      </section>
+
+      <div id="ground">
+        <lf-tabs id="ground-views">
+          <lf-tab id="ground-map" label="Map">
+            <lf-trail-map id="map" source="walk" for="climb"></lf-trail-map>
+          </lf-tab>
+          <lf-tab id="ground-stops" label="Places and times">
+            <lf-trail-stops
+              id="stops"
+              source="walk"
+              starts="start"
+              for="climb"
+            ></lf-trail-stops>
+          </lf-tab>
+        </lf-tabs>
+        <section id="the-climb">
+          <h2>The climb</h2>
+          <lf-trail-climb id="climb" source="walk" at="6.93"></lf-trail-climb>
+        </section>
+      </div>
+
+      <lf-group id="leave">
+        <h2>When do you leave Happy Isles?</h2>
+        <p>
+          I’d leave at 5:00, the only start that has you off the rock while the chance
+          of thunder is 10%. Your permit is for Saturday alone, and the Park Service
+          says not to start up with storm clouds about or the rock wet. On Friday at 8
+          pm I’ll read the forecast again, then send Dana and Luis the times for the
+          start you’ve ticked.
+        </p>
+        <lf-options id="start">
+          <lf-option id="start-5" value="0500" label="5:00">
+            <strong class="lf-recommended">5:00</strong>
+            <small class="lf-tag">headlamps to start</small>
+            <p>off the rock 12:39, back 4:41</p>
+          </lf-option>
+          <lf-option id="start-7" value="0700" label="7:00">
+            <strong>7:00</strong> <small class="lf-tag">daylight</small>
+            <p>off the rock 2:39, back 6:41</p>
+          </lf-option>
+          <lf-option id="start-9" value="0900" label="9:00">
+            <strong>9:00</strong> <small class="lf-tag">headlamps to finish</small>
+            <p>off the rock 4:39, back 8:41</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+
+      <footer id="walk-sources">
+        <p>
+          Up the Mist Trail, down the John Muir Trail. Times are from a walking-speed
+          formula, with 40 minutes on the top, 70 of other rests, and 25 each way on the
+          cables, where a Saturday queue can add more.
+          <a href="https://www.nps.gov/yose/planyourvisit/halfdome.htm"
+            >The Park Service on Half Dome</a
+          >
+          and its
+          <a href="https://www.nps.gov/yose/planyourvisit/hdpermits.htm">permits</a>.
+          Trail and water:
+          <a href="https://www.openstreetmap.org/copyright"
+            >© OpenStreetMap contributors</a
+          >. Heights:
+          <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a>, with
+          the top at its surveyed 8,839 ft. The forecast and the people are invented.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

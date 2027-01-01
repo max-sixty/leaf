@@ -68,7 +68,8 @@ and adds nothing to the conversation.
 - **A delivery**: `leaf wait` and `leaf delivery read`.
 - **Any other command's result**, the largest being `leaf page state`, `leaf page check`
   with its screens, `leaf page events` and `leaf page observations`.
-- **The packages' vocabulary and instructions**: `leaf page reference`.
+- **The page's vocabulary, instructions and unselected packages**:
+  `leaf page reference`.
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start`.
 - **Refusals and advice**, from any command: `findings.ts` and `page-ops.ts`.

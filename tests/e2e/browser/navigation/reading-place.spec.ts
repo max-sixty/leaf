@@ -1875,6 +1875,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         '<div id="plain" style="width: 60px">Words</div>' +
         '<div id="blank" style="width: 60px"><div style="height: 40px"></div></div></div>' +
         '<div id="wide">Words that stand in a box of no text element.</div>' +
+        '<p id="thin" style="position: absolute; left: 158px; width: 16px">7</p>' +
+        '<div id="cut" style="width: 100px; overflow: hidden; white-space: nowrap">' +
+        '<div id="past" style="padding-left: 200px">Words past the edge.</div></div>' +
+        '<div id="under" style="height: 40px">Words under a cover.</div>' +
+        '<p id="cover" style="position: relative; top: -40px; height: 40px; margin: 0;' +
+        ' background: white">Cover.</p>' +
         '<div style="height: 2000px"></div><div id="below">Words below the window.</div>',
     );
     await openPage(page, (await serve(source)).url);
@@ -1886,6 +1892,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       "card",
       "plain",
       "wide",
+      "thin",
+      "cover",
     ]);
   });
 

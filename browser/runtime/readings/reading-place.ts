@@ -58,6 +58,7 @@
  */
 import { setScroll } from "../dom/arrivals.js";
 import {
+  clippedContents,
   landingBand,
   placeBox,
   placeHolder,
@@ -75,11 +76,13 @@ import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
+  eachRenderedElement,
   isText,
   renderedOrder,
   renderedParent,
   closestAcross,
   nativeLayerHolding,
+  skipped,
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
@@ -241,31 +244,15 @@ const elementsAt = (x: number, y: number, root: Document | ShadowRoot): Element[
     .flatMap((hit) =>
       hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
     );
-// No wider than an icon.
-const ACROSS = 24;
-// The page's elements a box of the window shows, asked along rows closer than a line of
-// words is high. A row goes on past an element that holds no other, which answers alike
-// all the way across.
+// The page's elements a box of the window shows, asked down a few columns of it, so words
+// in a narrow box between two of them can go unfound.
 export function shownIn({ left, right, top, bottom }: Box): Set<Element> {
   const shown = new Set<Element>();
-  const known = new Map<Element, boolean>();
-  const onPage = (at: Element) => {
-    if (!known.has(at)) known.set(at, !inChrome(at) && !inUi(at));
-    return known.get(at)!;
-  };
-  const across = Math.min(ACROSS, (right - left) / 4);
-  for (let y = top + 1; y < bottom; y += 2 * PROBE)
-    for (let x = left + across / 2; x < right; x += across) {
-      const top = document.elementFromPoint(x, y);
-      // The whole pile costs the browser about twice the topmost element alone.
-      const hit =
-        top && !top.shadowRoot && onPage(top)
-          ? top
-          : elementsAt(x, y, document).find(onPage);
-      if (!hit) continue;
-      shown.add(hit);
-      if (!hit.firstElementChild)
-        x = Math.max(x, hit.getBoundingClientRect().right - across / 2);
+  for (const part of [1, 3, 5, 7])
+    for (let y = top + 1; y < bottom; y += 2 * PROBE) {
+      const hits = elementsAt(left + ((right - left) * part) / 8, y, document);
+      const hit = hits.find((at) => !inChrome(at) && !inUi(at));
+      if (hit) shown.add(hit);
     }
   return shown;
 }
@@ -474,35 +461,89 @@ export function seenWhereRead(block: Element): (node: Element) => boolean {
     (column === null || spans(node, column));
 }
 
+// Each element that stands in `window`, by its own box. A few hit tests (`shownIn`) say
+// where in the page to start, and from each element they meet the walk steps to those
+// beside it until one in the flow stands outside the window, and down into what none of
+// them met. So it finds a box too narrow for any hit test, and costs what the window
+// shows.
+function standingIn(window: Box): Set<Element> {
+  const met = new Map<Element | null, Set<Element>>();
+  for (const hit of shownIn(window))
+    for (let at: Element | null = hit; at; at = renderedParent(at)) {
+      const holder = renderedParent(at);
+      const among = met.get(holder);
+      if (among?.has(at)) break;
+      if (among) among.add(at);
+      else met.set(holder, new Set([at]));
+    }
+  const standing = new Set<Element>();
+  // Whether the walk goes on past `at` to the elements beside it.
+  const visit = (at: Element): boolean => {
+    if (standing.has(at)) return false;
+    if (inChrome(at) || skipped(at)) return true;
+    const { left, right, top, bottom } = at.getBoundingClientRect();
+    const reaches =
+      left <= window.right &&
+      right >= window.left &&
+      top <= window.bottom &&
+      bottom >= window.top;
+    const { display, position } = getComputedStyle(at);
+    const inside = met.get(at);
+    // What a hit test met can stand outside the box of an element over it.
+    if (!reaches && !inside && display !== "contents")
+      return /absolute|fixed/.test(position);
+    standing.add(at);
+    if (at.matches(DRAWING)) return true;
+    if (!inside) eachRenderedElement(at, (child) => void visit(child));
+    for (const child of inside ?? []) {
+      if (standing.has(child)) continue;
+      let next = child.previousElementSibling;
+      while (next && visit(next)) next = next.previousElementSibling;
+      next = child;
+      while (next && visit(next)) next = next.nextElementSibling;
+    }
+    return true;
+  };
+  for (const root of met.get(null) ?? []) visit(root);
+  return standing;
+}
 // The sections whose words or pictures the user sees, by id in page order: the
-// addressable element around each text block, each element with words of its own outside
-// one and each drawing on screen, on the page and in every reading region it shows. A comment on the page as a whole records them
+// addressable element around each line of words and each drawing on screen, on the page
+// and in every reading region it shows. A comment on the page as a whole records them
 // (events.md, `viewing`), so on a page that shows one section at a time, "this one"
 // still says which, even of a slide that is only a chart. An id a script or a shadow
 // tree repeats is listed once, since the record refuses a repeated id.
 export function sectionsInView() {
   const window = shownWindow();
-  const range = document.createRange();
-  const runs = pageRuns();
-  const { runsAt } = pageBlocks();
-  const sections = new Set<Element>();
-  const holdsWords = (hit: Element) =>
-    drawsText(hit) &&
-    [...hit.childNodes].some(
+  const clips = new Map();
+  const ours = (at: Element) => !inChrome(at) && !inUi(at);
+  // Whether the user sees any of `box`, already cut by what clips `holder`'s contents:
+  // some of it stands in the window, with nothing of the page's over its middle.
+  const sees = (box: Box | null, holder: Element) => {
+    if (!box || !overlaps(box, window)) return false;
+    const { left, right, top, bottom } = intersect(box, window);
+    const over = elementsAt((left + right) / 2, (top + bottom) / 2, document).find(
+      ours,
+    );
+    return Boolean(over && (under(over, holder) || under(holder, over)));
+  };
+  const seesWords = (at: Element) =>
+    [...at.childNodes].some(
       (node) =>
         isText(node) &&
         node.data.trim() &&
-        contentsRects(node).some((line) => overlaps(line, window)),
+        drawsText(at) &&
+        contentsRects(node).some(
+          (line) =>
+            overlaps(line, window) && sees(clippedContents(line, at, clips), at),
+        ),
     );
-  for (const hit of shownIn(window)) {
-    const block = blockAt(hit);
-    const words = (block && runsAt.get(block)) ?? [];
-    const shows = words.some((i) => {
-      const { segments } = runs[i]!;
-      return lineAt(segments, startOf(segments, hit), window.top, window.bottom, range);
-    })
-      ? block
-      : (closestAcross(hit, DRAWING) ?? (!block && holdsWords(hit) ? hit : null));
+  const sections = new Set<Element>();
+  for (const at of standingIn(window)) {
+    if (!ours(at)) continue;
+    const shows = at.matches(DRAWING)
+      ? sees(seenRect(at, clips), at) && at
+      : seesWords(at) && (blockAt(at) ?? at);
     const named = shows && closestAcross(shows, ADDRESSABLE);
     if (named) sections.add(named);
   }

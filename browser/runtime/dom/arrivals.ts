@@ -667,7 +667,7 @@ export function watchScrolls(listener: (box: Element | null) => void) {
 // subscribes as it loads, so who chose the position is decided before any later reader
 // asks (features/version.js reads it).
 const SETTLE_MS = 80;
-const OWED_MS = 1000;
+const OWED_MS = 2000;
 const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;

@@ -652,10 +652,35 @@ test("a key's sequence waits for the move the browser owes it, unless a listener
   // Past OWED_MS, a move that never came ends the sequence too.
   startReaderScroll(box, undefined, key);
   await renderFrame();
-  now += 1000;
+  now += 2000;
   await renderFrame();
   await renderFrame();
   assert.equal(readerScrolls(box), false);
+});
+
+test("a key at the edge it heads for owes no move, so the spell ends its sequence", async (t) => {
+  const { aimScroll } = await import("/runtime/dom/scrolling.js");
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  let top = 900;
+  const box = document.createElement("div");
+  Object.defineProperties(box, {
+    scrollTop: { get: () => top },
+    scrollHeight: { get: () => 1000 },
+    clientHeight: { get: () => 100 },
+  });
+  for (const [key, at] of [
+    ["End", 900],
+    ["Home", 0],
+  ]) {
+    top = at;
+    aimScroll(box, new window.KeyboardEvent("keydown", { key }));
+    await renderFrame();
+    now += 100;
+    await renderFrame();
+    await renderFrame();
+    assert.equal(readerScrolls(box), false, `${key} waited for a move`);
+  }
 });
 
 test("an instant write reaches a box only where it moves it, and a stop writes where it stands", () => {

@@ -86,6 +86,10 @@ lf-new,
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--lf-ok) 60%, transparent);
 }
+/* The words put in where others were struck stand a space off them. */
+.lf-redline del:has(+ ins) {
+  margin-inline-end: 0.28em;
+}
 /* The words that moved, deepened against the slot's own tint: the module's ranges
  * through the highlight registry (lf-suggestion.js #emphasize), so no node is
  * wrapped. Layout-free

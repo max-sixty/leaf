@@ -143,7 +143,7 @@ too.
 
 Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
 Reach the page around it as `html.dark & [part~="panel"]`. Dots, thin indicator bars and
-round marks don't follow `--lf-r`, so a theme with square corners everywhere sets
+radio buttons don't follow `--lf-r`, so a theme with square corners everywhere sets
 `border-radius: 0` there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`

@@ -23,7 +23,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { loggedActions, loggedValues, markCorner } from "./helpers.ts";
+import { loggedActions, loggedValues } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -116,10 +116,11 @@ const NESTED_QUESTION_PAGE = leafPage(
 
 test("a nested question keeps its own arity and commands", async ({ page, serve }) => {
   await openPage(page, (await serve(NESTED_QUESTION_PAGE)).url);
-  expect(await markCorner(page.locator("#in-now .lf-pick"))).toBe(0.5);
-  for (const id of ["out-drill", "out-keys"]) {
-    expect(await markCorner(page.locator(`#${id} > .lf-pick`))).toBeLessThan(0.5);
-  }
+  await expect(page.locator("#in-now .lf-pick")).toHaveAccessibleName(/^choose one: /);
+  for (const id of ["out-drill", "out-keys"])
+    await expect(page.locator(`#${id} > .lf-pick`)).toHaveAccessibleName(
+      /^choose any: /,
+    );
 
   await page.keyboard.press("q");
   await expect(page.locator("#outer-decision")).toBeFocused();

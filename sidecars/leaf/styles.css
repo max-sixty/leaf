@@ -102,7 +102,7 @@ body {
 .tab-question {
   flex: 0 0 auto;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: 3px;
   background: var(--lf-ok-wash);
   color: var(--lf-ok-ink);
   font-size: 11px;

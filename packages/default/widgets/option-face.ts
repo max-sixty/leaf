@@ -154,7 +154,7 @@ const PopMark = Mount.make(
     }),
 );
 
-/** The user's pick, which fills the mark's ring (controls.css, `.lf-picked`). */
+/** The user's pick, which fills the mark's box (controls.css, `.lf-picked`). */
 const Pick = <Msg>(h: Html.H<Msg>, { checked, delivered }: Face) =>
   checked ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked") : null;
 

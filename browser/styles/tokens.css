@@ -246,8 +246,9 @@
      A control or a box in the page's flow (a button, a field, a margin entry, a menu
      row, a code block, an option list) takes --lf-r. A surface floating over the page
      that holds controls (the floating panel and its menu, a thread card, a dialog) takes
-     --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a dot, a radio mark. A theme sets --lf-r, and
+     --lf-r-l, so the controls inside it stay clear of its corners. Only a dot is round,
+     since it holds nothing and takes no press, and so is a radio button in a page's own
+     form, where its shape alone tells it from a checkbox. A theme sets --lf-r, and
      the other two are half and twice it (below), so one length squares or rounds every
      corner. */
   --lf-r: 6px;

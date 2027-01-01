@@ -25,16 +25,6 @@ export async function loggedActions(served: ServedPage): Promise<Action[]> {
 export const loggedValues = async (served: ServedPage) =>
   (await loggedActions(served)).map((action) => action.detail.value);
 
-/** A mark's corner radius as a fraction of its box: half is a circle. */
-export const markCorner = (mark: Locator) =>
-  mark.evaluate((el) => {
-    const style = getComputedStyle(el, "::before");
-    const radius = style.borderTopLeftRadius;
-    return radius.endsWith("%")
-      ? Number.parseFloat(radius) / 100
-      : Number.parseFloat(radius) / Number.parseFloat(style.width);
-  });
-
 export const ROW_OPTIONS_PAGE = leafPage(
   "row options",
   `<h1 id="h">The run</h1>

@@ -5,9 +5,8 @@ import test from "node:test";
 import diffRegistry from "../../packages/diff/registry.json" with { type: "json" };
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -18,6 +17,8 @@ import {
   stageWidgetDescriptors,
   widgetDescriptorFor,
 } from "/runtime/records/widget-descriptors.js";
+
+const { mountTree } = useBoot();
 
 test("capture keeps authored values and parentage when rendering moves members", () => {
   document.body.innerHTML =

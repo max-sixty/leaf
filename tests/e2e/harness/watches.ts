@@ -460,6 +460,10 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
 export async function judgeWatches(page: Page): Promise<void> {
   for (const frame of page.frames()) {
     try {
+      // A frame that runs no script has no watches, and WebKit never answers a poll there.
+      const host = frame.parentFrame() && (await frame.frameElement());
+      const sandbox = (await host?.getAttribute("sandbox")) ?? "allow-scripts";
+      if (!sandbox.includes("allow-scripts")) continue;
       await judgeFrameWatches(frame);
     } catch (err) {
       if (!frame.isDetached() && !page.isClosed()) {
@@ -652,6 +656,9 @@ export function createWatchedBrowser(
       }
 
       page.on("console", (message: ConsoleMessage) => {
+        // A frame that runs no script refuses the harness's own, which nobody else adds.
+        if (/^Blocked script execution in 'about:(blank|srcdoc)'/.test(message.text()))
+          return;
         const problem = consoleFinding(message);
         const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
         if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);

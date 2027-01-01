@@ -13,6 +13,9 @@ import {
   Layer,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { clearDraft, replyContext, saveDraft } from "/runtime/records/drafts.js";
+import { servedState, servedThread } from "../served.mjs";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   Announce,
@@ -23,7 +26,6 @@ import {
   PrimaryThreadView,
   ThreadAction,
 } from "/runtime/leaf.js";
-import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,
@@ -38,12 +40,7 @@ import {
   ChatThreads,
   Messages,
 } from "../../packages/fleet/widgets/messages.js";
-import {
-  playTest,
-  provideDocumentTestLayer,
-  sceneTest,
-  storyTest,
-} from "./effect-test.mjs";
+import { playTest, sceneTest, storyTest } from "./effect-test.mjs";
 
 const NOW = "2026-12-30T19:00:00.000Z";
 const FOUR_MIN_AGO = "2026-12-30T18:56:00.000Z";
@@ -72,6 +69,7 @@ const rawPage = (
   claim_session: session ?? `session-${key}`,
   session_name: name,
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+  turn: null,
   agent: "Claude",
   opened,
   activity: {
@@ -124,6 +122,7 @@ const defaultFleetKept = {
   railGroup: null,
   summaryShows: "both",
   summaryThread: null,
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -755,6 +754,92 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
       }),
     );
     s.expect(rowBtn("Mount the poles")).toHaveText(/End requested/);
+  });
+});
+
+test("the × on a finished session's row asks to end it, as End session does", () => {
+  const baffles = "b".repeat(32);
+  const key = `session-${baffles}`;
+  const title = "Fit the baffles";
+  const order = {
+    goals: [],
+    order: [
+      {
+        session: key,
+        title,
+        why: "all 14 fitted",
+        finished: { turn: null },
+        waiting: { questions: [], unread: [] },
+      },
+    ],
+  };
+  const pages = fleetPages(rawPage(baffles, title, { state: "idle" }));
+  const detail = { page_key: baffles, title };
+  const says = `Asked to end ${title}`;
+  const ending = { request: `${key}@${NOW}`, asked: NOW, ...detail };
+  const cross = Locator.className("lf-fleet-end-btn");
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    s.expect(rowBtn(title)).toHaveText(/all 14 fitted/);
+    s.click(cross);
+    resolveDateRequest(s, { subject: key, spec: { verb: "end", detail }, says });
+    s.expectExact(
+      RecordAction.make({ verb: "end", detail: ending, summary: says }),
+    ).resolve(RecordAction, Component.noop);
+
+    const state = { end: unitMap({ [ending.request]: ending }) };
+    s.props(fleetProps({ order, state }));
+    s.expect(rowBtn(title)).toHaveText(/End requested/);
+    s.expect(cross).toHaveAttribute("aria-disabled", "true");
+    s.expect(popAct(title, "End session")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test("an ended session's row holds its place until the reader leaves the sidebar", () => {
+  const first = "b".repeat(32);
+  const second = "c".repeat(32);
+  const place = (key, title) => ({
+    session: `session-${key}`,
+    title,
+    why: "merged",
+    finished: { turn: null },
+    waiting: { questions: [], unread: [] },
+  });
+  const order = {
+    goals: [],
+    order: [place(first, "Fit the baffles"), place(second, "Mount the poles")],
+  };
+  const pages = fleetPages(
+    rawPage(first, "Fit the baffles", { state: "idle" }),
+    rawPage(second, "Mount the poles", { state: "idle" }),
+  );
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    const rows = () =>
+      s
+        .all(Locator.className("lf-fleet-row"))
+        .map((row) => Locator.textOf(row))
+        .filter((text) => /baffles|poles/.test(text));
+    const crosses = () => s.all(Locator.className("lf-fleet-end-btn")).length;
+    const rail = Locator.className("lf-fleet-rail");
+    assert.equal(crosses(), 2);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+
+    // The first session ends: its page is held by nobody, and then no longer listed.
+    const [, poles] = pages;
+    const unheld = fleetPages(
+      rawPage(first, "Fit the baffles", { state: "idle", presence: "gone" }),
+    );
+    for (const listed of [[...unheld, poles], [poles]]) {
+      s.shared(FleetLivePages, listed);
+      assert.equal(rows().length, 2);
+      assert.match(rows()[0], /Fit the baffles.*Gone/);
+      assert.match(rows()[1], /Mount the poles.*merged/);
+      assert.equal(crosses(), 1);
+    }
+    s.fire(rail, "pointerleave", { pointerType: "mouse" });
+    assert.equal(rows().length, 1);
+    assert.match(rows()[0], /Mount the poles/);
   });
 });
 
@@ -1612,134 +1697,165 @@ test("the bar says what waits elsewhere, and its Resolve goes back to the list w
 test("the chat reads whose turn a thread is, the agent's line in it and what is left to read", async () => {
   const makeThread = (
     id,
-    {
-      turns,
-      title = id,
-      leading = null,
-      resolved = null,
-      unread = [],
-      tasks = [],
-      root = {},
-    },
+    { turns, title = id, leading = null, resolved = null, unread = {} },
   ) => {
-    const drawn = turns.map(([author, text, ts], n) => ({
-      id: `${id}-${n}`,
-      key: `${id}-${n}`,
+    const msgs = turns.map(([author, text, ts], n) => ({
+      id: n ? `${id}-${n}` : id,
       kind: n ? "reply" : "comment",
       author,
       text,
       ts,
-      body: { text },
+      seq: n + 1,
+      revision: 1,
     }));
-    return {
-      key: id,
-      id,
+    return servedThread(msgs, {
       title,
-      anchor: null,
-      resolved,
+      ...(leading ? { leading } : {}),
+      ...(resolved ? { resolved } : {}),
       unread,
-      leading,
-      tasks,
-      workflows: [],
-      msgs: drawn,
-      root: { ...drawn[0], ...root },
-      turns: drawn,
-    };
+    });
   };
   const asked = ["user", "did it merge?", "2026-12-30T18:50:00Z"];
   const answered = ["agent", "Yes, at noon.", "2026-12-30T18:56:00Z"];
-  const byAgent = { author: "agent", ts: "2026-12-30T18:57:00Z" };
-  const reading = {
-    phase: "ready",
-    open: null,
-    drafted: new Map([["works", "half a thought"]]),
-    threads: [
-      makeThread("works", {
-        turns: [asked, answered],
-        tasks: [{ state: "running", start: { text: "Checking pole 9 of 14" } }],
-      }),
-      makeThread("asks", {
-        turns: [asked, answered],
-        leading: {
-          next_actor: "user",
-          state: "waiting",
-          source: { kind: "message", id: "asks-1" },
-          prompt: { text: "Wood or steel?" },
-        },
-      }),
-      // The one message of a thread with no title of its own names it.
-      makeThread("sent", {
-        turns: [asked],
-        title: null,
-        leading: { next_actor: "agent", state: "waiting" },
-      }),
-      // The user has yet to read the answer the agent resolved it with.
-      makeThread("answered", {
-        turns: [asked, answered],
-        unread: ["answered-1"],
-        resolved: byAgent,
-      }),
-      // The agent opened and resolved it alone, or the user resolved it.
-      makeThread("alone", {
-        turns: [answered],
-        unread: ["alone-0"],
-        resolved: byAgent,
-      }),
-      makeThread("closed", {
-        turns: [asked, answered],
-        unread: ["closed-1"],
-        resolved: { ...byAgent, author: "user" },
-      }),
-      makeThread("withdrawn", { turns: [asked], root: { withdrawing: true } }),
-    ],
+  const byAgent = {
+    id: "res-agent",
+    kind: "resolve",
+    author: "agent",
+    ts: "2026-12-30T18:57:00Z",
+    seq: 10,
   };
-  await playTest(
-    Messages,
-    messagesProps(),
-    () =>
-      Effect.gen(function* () {
-        yield* TestHost.settle;
-        const { threads } = documentRuntime.registry.get(ChatThreads.atom);
-        const read = Object.fromEntries(
-          threads.map(({ key, waits, unread, drafted, settled, agent, line, at }) => [
-            key,
-            { waits, unread, drafted, settled, agent, line, at },
-          ]),
-        );
-        const quiet = {
-          waits: false,
-          unread: false,
-          drafted: false,
-          settled: false,
-          agent: null,
-          line: answered[1],
-          at: answered[2],
-        };
-        assert.deepEqual(read, {
-          works: {
-            ...quiet,
-            drafted: true,
-            agent: "running",
-            line: "Checking pole 9 of 14",
+  const worksDraft = replyContext("works");
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                makeThread("works", { turns: [asked, answered] }),
+                makeThread("asks", {
+                  turns: [asked, ["agent", "Wood or steel?", answered[2]]],
+                  leading: "q-asks",
+                }),
+                // The one message of a thread with no title of its own names it.
+                makeThread("sent", {
+                  turns: [asked],
+                  title: null,
+                  leading: "task-sent",
+                }),
+                // The user has yet to read the answer the agent resolved it with.
+                makeThread("answered", {
+                  turns: [asked, answered],
+                  unread: { "answered-1": "answered-1" },
+                  resolved: byAgent,
+                }),
+                // The agent opened and resolved it alone, or the user resolved it.
+                makeThread("alone", {
+                  turns: [answered],
+                  unread: { alone: "alone" },
+                  resolved: byAgent,
+                }),
+                makeThread("closed", {
+                  turns: [asked, answered],
+                  unread: { "closed-1": "closed-1" },
+                  resolved: { ...byAgent, id: "res-user", author: "user" },
+                }),
+                makeThread("withdrawn", { turns: [asked] }),
+              ],
+            },
+            questions: [
+              {
+                id: "q-asks",
+                thread: "asks",
+                next_actor: "user",
+                state: "waiting",
+                source: { kind: "message", id: "asks-1" },
+                prompt: { text: "Wood or steel?" },
+              },
+            ],
+            tasks: [
+              {
+                id: "task-works",
+                source: { kind: "task", id: "task-works", subject: { kind: "page" } },
+                thread: "works",
+                state: "running",
+                start: { text: "Checking pole 9 of 14" },
+              },
+              {
+                id: "task-sent",
+                source: {
+                  kind: "update",
+                  id: "sent",
+                  subject: { kind: "thread", id: "sent" },
+                },
+                thread: "sent",
+                next_actor: "agent",
+                state: "waiting",
+              },
+            ],
           },
-          asks: { ...quiet, waits: true, line: "Wood or steel?" },
-          sent: { ...quiet, agent: "asked", line: null, at: asked[2] },
-          answered: { ...quiet, unread: true },
-          alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
-          closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
-        });
-      }),
-    {
-      layer: Layer.mergeAll(
-        Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-        Layer.effectDiscard(
-          provideDocumentTestLayer(
-            Layer.succeed(ThreadActions, { readThreads: () => reading }),
-          ),
-        ),
-      ),
-    },
+        },
+      },
+    }),
   );
+  saveDraft(worksDraft, "half a thought");
+  applicationState.enqueue(
+    {
+      kind: "undo",
+      undoes: "withdrawn",
+      author: "user",
+      revision: 1,
+      attempt: "undo-withdrawn",
+    },
+    "now",
+  );
+  try {
+    await playTest(
+      Messages,
+      messagesProps(),
+      () =>
+        Effect.gen(function* () {
+          yield* TestHost.settle;
+          const { threads } = documentRuntime.registry.get(ChatThreads.atom);
+          const read = Object.fromEntries(
+            threads.map(({ key, waits, unread, drafted, settled, agent, line, at }) => [
+              key,
+              { waits, unread, drafted, settled, agent, line, at },
+            ]),
+          );
+          const quiet = {
+            waits: false,
+            unread: false,
+            drafted: false,
+            settled: false,
+            agent: null,
+            line: answered[1],
+            at: answered[2],
+          };
+          assert.deepEqual(read, {
+            works: {
+              ...quiet,
+              drafted: true,
+              agent: "running",
+              line: "Checking pole 9 of 14",
+            },
+            asks: { ...quiet, waits: true, line: "Wood or steel?" },
+            sent: { ...quiet, agent: "asked", line: null, at: asked[2] },
+            answered: { ...quiet, unread: true },
+            alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+            closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
+          });
+        }),
+      {
+        layer: Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+      },
+    );
+  } finally {
+    applicationState.refuse("undo-withdrawn");
+    clearDraft(worksDraft);
+    applicationState.adopt(servedState());
+  }
 });
 
 // ---------- 7. Exhaustive Story.explore state-space invariants across Fleet and Summary ----------

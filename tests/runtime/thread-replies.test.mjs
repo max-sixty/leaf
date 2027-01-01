@@ -8,14 +8,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { questionsCountAtom } from "/runtime/state/work-list-api.js";
-import { mountTree } from "./mount-tree.mjs";
 import { createProjectedPage, settleProjection } from "./served-projection.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
+
+const { mountTree } = useBoot();
 
 const REPLY_HOST_HTML =
   '<main><h1 id="title">Thread replies</h1><p id="p1">Host prose.</p></main>';

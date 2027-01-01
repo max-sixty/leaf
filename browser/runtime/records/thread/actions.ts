@@ -17,11 +17,8 @@ import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
 import type { Post } from "../pending/dispatch.js";
 import type { OpenPrimary, OpenThread } from "./destination.js";
-import type { ThreadRegion } from "./placement.js";
-import type { ThreadCollection } from "./state.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
-import type { Anchor } from "../../../types/domain.js";
 import { AnchorTravel, Sending, Undo } from "../app-services.js";
 
 type CommentInput<T> = T extends unknown
@@ -178,40 +175,12 @@ export const makeThreadActs = Effect.gen(function* () {
 });
 export type ThreadActs = Effect.Success<typeof makeThreadActs>;
 
-export type ActiveComposition = Readonly<{
-  anchor: Anchor;
-  seated: boolean;
-  exact: boolean;
-}>;
-
-export type PageThreadsReading = ThreadCollection & {
-  /** The reply the user hasn't sent in each thread that holds one, by its id. */
-  readonly drafted: ReadonlyMap<string, string>;
-  /** The key of the thread that stands open, wherever Leaf draws it, or null. */
-  readonly open: string | null;
-  readonly composing: ActiveComposition | null;
-  readonly commentable: boolean;
-};
-
-export type RegionThreadsReading = ThreadCollection & {
-  readonly places: ReadonlyMap<string, Element>;
-  readonly datums: ReadonlyMap<string, string>;
-  readonly composing: ActiveComposition | null;
-  readonly commentable: boolean;
-};
-
-export type ReadThreads = {
-  (get: AtomRead): PageThreadsReading;
-  (get: AtomRead, region: ThreadRegion): RegionThreadsReading;
-};
-
 /** The page's thread acts, which the application provides (`application.ts`): the
- *  commands above (`threadActions`), what widgets read and start threads by, and the
- *  acts a thread's card takes (`commands`). */
+ *  commands above (`threadActions`), what widgets start threads by, and the acts a
+ *  thread's card takes (`commands`). */
 export class ThreadActions extends Context.Service<
   ThreadActions,
   Readonly<{
-    readThreads: ReadThreads;
     /** Open the comment box on the widget `caller`, or on the item it draws for
      *  `item`; false where that isn't drawn. */
     composeThread: (caller: WidgetIdentity, item?: string) => boolean;

@@ -451,6 +451,8 @@ const reading = (
       let loaded = false;
       let telling = false;
       let last: Values = {};
+      // A send that waits for the preview to let go of a preset.
+      let onceUnaimed: (() => void) | null = null;
       const forms = () => ownIn<HTMLFormElement>(host, "form");
       const values = () =>
         Object.fromEntries([...fieldsIn(host)].map(([name, all]) => [name, read(all)]));
@@ -892,11 +894,11 @@ const reading = (
                 }),
               );
             if (!Object.keys(args.aimed).length) return submitted();
-            // A key sent the form while the pointer rests on a preset. The words sent with
-            // it may say what that preset would set, so they are read once they no longer
-            // do.
+            // A key sent the form while the pointer rests on a preset, so the words sent
+            // with it may say what that preset would set. A task after the preview lets go
+            // of it, any page script that redraws from the attributes has done so too.
+            onceUnaimed = () => setTimeout(submitted);
             send(Message.StoppedAiming());
-            setTimeout(submitted);
           },
           { signal },
         );
@@ -1045,6 +1047,10 @@ const reading = (
           if (!next.outcomes) open = null;
           args = next;
           if (previewed) say();
+          if (onceUnaimed && !Object.keys(next.aimed).length) {
+            onceUnaimed();
+            onceUnaimed = null;
+          }
           if (redrawn || sentMoved) markSent();
           if (remeasure) measure();
           if (aimed) {

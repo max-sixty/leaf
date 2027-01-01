@@ -2206,17 +2206,26 @@ test("a preset under the pointer is neither sent nor left over an undo", async (
 <button id="wide" commandfor="gaps" command="--set" value="gap=7">Wide</button>
 <label for="gap">Gap</label><input id="gap" type="range" name="gap" min="1" max="9" value="4">
 <button>Use this gap</button></form><p>Gap of <output for="gap"></output></p>
-<output name="summary">Use <output for="gap"></output>.</output></lf-playground></lf-group>`,
+<output name="summary">Use <output for="gap"></output>.</output>
+<output name="drawn"></output></lf-playground></lf-group>
+<script>
+  const host = document.getElementById("gaps");
+  const gap = "data-lf-playground-field-gap";
+  new MutationObserver(() => {
+    host.querySelector('[name="drawn"]').textContent = "Drawn at " + host.getAttribute(gap);
+  }).observe(host, { attributeFilter: [gap] });
+</script>`,
   );
   const preview = page.locator("#gaps > p");
   const wide = btn(page, "Wide", true);
   await page.getByRole("slider").focus();
   await wide.hover();
   await expect(preview).toHaveText("Gap of 7");
+  await expect(page.locator('[name="drawn"]')).toHaveText("Drawn at 7");
   await sending(page, "the gap", () => page.keyboard.press("1"));
   expect((await lastAction(served)).detail).toMatchObject({
     values: { gap: 4 },
-    says: { summary: "Use 4." },
+    says: { summary: "Use 4.", drawn: "Drawn at 4" },
   });
   await expect(preview).toHaveText("Gap of 4");
 

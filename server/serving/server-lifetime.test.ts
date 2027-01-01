@@ -66,6 +66,7 @@ import { withPageTransaction } from "../records/transaction";
 import { LAYER_FILE, installProvenance } from "../source/layer";
 import { EVENTS_FILE, OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
+import { IDLE_LOOK_INTERVAL } from "./page-inputs";
 import { pageListingPath, startListingPublisher } from "./listing-publisher";
 import {
   PageServices,
@@ -1443,13 +1444,14 @@ it.layer(LifetimeWorkspaceLayer, {
             sessionOpen: () => Effect.succeed(false),
           }).pipe(Effect.scoped),
         );
-        const pass = (minutes: number) =>
+        const idleMs = Duration.toMillis(IDLE_LOOK_INTERVAL);
+        const pass = (minutes: number, nextLookMs = idleMs) =>
           Effect.gen(function* () {
             yield* TestClock.adjust(Duration.minutes(minutes));
             const now = yield* Clock.currentTimeMillis;
-            yield* waitForTestClockSleep(now + 1_000);
+            yield* waitForTestClockSleep(now + nextLookMs);
           });
-        yield* waitForTestClockSleep(1_000);
+        yield* waitForTestClockSleep(idleMs);
         for (let minute = 1; minute < 60; minute++) yield* pass(1);
         assert.isUndefined(served.pollUnsafe());
 
@@ -1457,7 +1459,7 @@ it.layer(LifetimeWorkspaceLayer, {
         yield* pass(9 * 60);
         for (let minute = 1; minute < 60; minute++) yield* pass(1);
         assert.isUndefined(served.pollUnsafe());
-        yield* pass(1);
+        yield* pass(1, 1_000);
         yield* TestClock.adjust("1 second");
         assert.strictEqual(yield* Fiber.join(served), "orphaned");
       }),

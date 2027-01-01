@@ -317,8 +317,8 @@ themselves and take none.
 `service.json` records whether a page should be served and for how long. `leaf server
 start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A `session` server
-retires a second or two after no live session holds its page, and a `persistent` one
-runs until `leaf server stop`. Where a live session holds the page and no process has it
+retires within about ten seconds of no live session holding its page, and a `persistent`
+one runs until `leaf server stop`. Where a live session holds the page and no process has it
 open (`sessionOpen`), as while Antigravity's app or a Claude Code terminal is closed,
 the server stays up while a tab has the page open, and for an hour after. A claim coming
 or going never changes the record, so a session that takes the page after its server

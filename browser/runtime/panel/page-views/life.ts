@@ -345,20 +345,27 @@ const Reach = Mount.makeStream("PageLife.reach", {}, (chart: Element) =>
       ),
     ),
     listenEvents<typeof Message.Type>((send, signal) => {
-      const at = ({ clientX, clientY }: MouseEvent) => {
+      const at = ({ clientX, clientY }: PointerEvent) => {
         const { left, top } = chart.getBoundingClientRect();
         return { x: clientX - left, y: clientY - top - HEAD };
       };
+      // Chromium rounds where a click was, which can be a column off.
+      let place = { x: 0, y: 0 };
+      chart.addEventListener(
+        "pointerdown",
+        (event) => (place = at(event as PointerEvent)),
+        { signal },
+      );
       chart.addEventListener(
         "pointermove",
-        (event) => send(Message.Pointed(at(event as PointerEvent))),
+        (event) => send(Message.Pointed((place = at(event as PointerEvent)))),
         { signal },
       );
       chart.addEventListener(
         "click",
         (event) => {
           // A key's click on the cursor is the cursor's own.
-          if (event.target === chart) send(Message.Pressed(at(event as MouseEvent)));
+          if (event.target === chart) send(Message.Pressed(place));
         },
         { signal },
       );
@@ -527,13 +534,10 @@ const wordsAt = ({ lives }: PageLife, { column, passage }: Spot) =>
     lives.get(passage)?.wordings.findLast(({ from }) => from <= column)?.words) ||
   "";
 /** What the user said of a passage in any revision, or of the page in one. */
-const saidOf = ({ marks }: PageLife, { column, passage }: Omit<Spot, "remarks">) =>
-  marks
-    .filter(
-      (mark) =>
-        mark.passage === passage && (passage !== null || mark.column === column),
-    )
-    .flatMap(({ said }) => said);
+const saidOf = (life: PageLife, at: Omit<Spot, "remarks">) =>
+  at.passage === null
+    ? (markAt(life, at)?.said ?? [])
+    : life.marks.flatMap(({ passage, said }) => (passage === at.passage ? said : []));
 const quoted = ({ words, thread }: Said) =>
   thread ? `“${excerptWords(words, 90)}”` : words;
 
@@ -567,7 +571,7 @@ const keyOf = (h: H, { marks }: PageLife) => {
   return h.ul.class("lf-life-key").children(
     [
       {
-        name: "New words, fading as they age",
+        name: "New words",
         color: "linear-gradient(90deg, var(--lf-life-fresh) 30%, var(--lf-life-kept))",
       },
       { name: "On the page today", color: "var(--lf-life-kept)" },
@@ -611,12 +615,6 @@ const saidLine = (h: H, one: Said) => ({
     ),
   ],
 });
-type Line = ReturnType<typeof saidLine>;
-const linesOf = (h: H, lines: readonly (Line | ReturnType<typeof wordingLine>)[]) =>
-  h.ol.children(
-    lines.toSorted((a, b) => b.at - a.at).map(({ line }) => h.li.children(line)),
-  );
-
 const wordingLine = (h: H, life: PageLife, { from, was, words }: Wording) => ({
   at: life.revisions[from]!.at,
   line: [
@@ -630,6 +628,14 @@ const storyView = (h: H, life: PageLife, shown: Spot, held: boolean) => {
   const remarks = shown.remarks ? (markAt(life, shown)?.said ?? []) : [];
   const [one, other] = remarks;
   const sole = other ? undefined : one;
+  // Each wording a held passage has had, and what the user said of it, newest first.
+  const whole = held && passage ? passage : null;
+  const lines = [
+    ...(whole?.wordings ?? []).map((wording) => wordingLine(h, life, wording)),
+    ...(whole ? saidOf(life, shown) : other ? remarks : []).map((one) =>
+      saidLine(h, one),
+    ),
+  ];
   const press = (label: string, message: typeof Message.Type) =>
     actionPress(h, "word", "lf-page-view-show", undefined, {}, (button) =>
       button.key(label).on("click", message).children(label),
@@ -664,18 +670,11 @@ const storyView = (h: H, life: PageLife, shown: Spot, held: boolean) => {
         )
       : null,
     h.p.class("lf-life-words").children(wordsAt(life, shown)),
-    // Each wording a held passage has had, and what the user said of it, newest first.
-    held && passage
-      ? linesOf(h, [
-          ...passage.wordings.map((wording) => wordingLine(h, life, wording)),
-          ...saidOf(life, shown).map((one) => saidLine(h, one)),
-        ])
-      : other
-        ? linesOf(
-            h,
-            remarks.map((one) => saidLine(h, one)),
-          )
-        : null,
+    lines.length
+      ? h.ol.children(
+          lines.toSorted((a, b) => b.at - a.at).map(({ line }) => h.li.children(line)),
+        )
+      : null,
   ];
 };
 

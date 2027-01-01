@@ -396,8 +396,18 @@ test.describe("where columns meet the screen's pixels", () => {
             () => document.documentElement.dataset["pointed"],
           );
           const tall = painted[Math.floor((Number(at) - box.x) * 2)]!;
-          const said = (await words.textContent())!.split(" ").length;
-          expect(Math.abs(tall - said), `at pixel ${pixel}`).toBeLessThan(2);
+          const said = (await words.textContent())!;
+          expect(
+            Math.abs(tall - said.split(" ").length),
+            `at pixel ${pixel}`,
+          ).toBeLessThan(2);
+          // A press holds what was pointed at, and another lets it go.
+          for (const held of [1, 0]) {
+            await page.mouse.down();
+            await page.mouse.up();
+            await expect(window.getByText(/^Open revision/)).toHaveCount(held);
+            await expect(words).toHaveText(said);
+          }
         }
       },
     );

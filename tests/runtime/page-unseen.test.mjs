@@ -87,7 +87,11 @@ test("words the user decided or edited count as seen, in either wording", () => 
 });
 
 test("what may have been on screen before records began goes unmarked", () => {
-  const history = historyOf(["Boats."], ["Boats.", "Fares."], ["Boats.", "Fares.", "Dogs."]);
+  const history = historyOf(
+    ["Boats."],
+    ["Boats.", "Fares."],
+    ["Boats.", "Fares.", "Dogs."],
+  );
   const blocks = ["Boats.", "Fares.", "Dogs.", "A widget’s words."].map(block);
   const rows = readShown([row(2.5, "Fares.")]);
   assert.deepEqual(kinds(standingsOf(blocks, history, [acted(1.5)], rows)), [

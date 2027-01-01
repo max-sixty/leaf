@@ -75,7 +75,9 @@ test("a page nothing was recorded of says so", async ({ page, serve }) => {
   await page.route("**/api/trace", (route) => route.fulfill({ json: [] }));
   await openPage(page, served.baseUrl);
   const window = await openUnseen(page);
-  await expect(window).toContainText("Nothing was recorded of what was on your screen.");
+  await expect(window).toContainText(
+    "Nothing was recorded of what was on your screen.",
+  );
   await expect(window.locator(".lf-unseen-mark")).toHaveCount(0);
 });
 

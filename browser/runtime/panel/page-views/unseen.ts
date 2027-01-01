@@ -190,7 +190,12 @@ const mapOf = (
             return h.span
               .key(`strip:${key}`)
               .class("lf-unseen-strip")
-              .style({ top, height, left: `${lane}px`, "--lf-unseen-wear": `${wear}%` });
+              .style({
+                top,
+                height,
+                left: `${lane}px`,
+                "--lf-unseen-wear": `${wear}%`,
+              });
           }),
         here.map((mark) =>
           h.button
@@ -217,17 +222,21 @@ const MOST_TOLD = 40;
 /** A mark's words, each run of one standing with what the screen had of it. */
 const readingOf = (h: H, { passages, hidden }: Mark) =>
   [...Map.groupBy(passages, ({ kind }) => kind)].flatMap(([kind, all]) => [
-    ...all.slice(0, MOST_TOLD).map(({ words, runs }) =>
-      h.p
-        .class("lf-redline")
-        .children(
-          runs.length
-            ? runs.map(({ kind: did, text }) =>
-                did === "same" ? text : (did === "delete" ? h.del : h.ins).children(text),
-              )
-            : words,
-        ),
-    ),
+    ...all
+      .slice(0, MOST_TOLD)
+      .map(({ words, runs }) =>
+        h.p
+          .class("lf-redline")
+          .children(
+            runs.length
+              ? runs.map(({ kind: did, text }) =>
+                  did === "same"
+                    ? text
+                    : (did === "delete" ? h.del : h.ins).children(text),
+                )
+              : words,
+          ),
+      ),
     h.p
       .class("lf-unseen-quiet")
       .children(
@@ -237,20 +246,19 @@ const readingOf = (h: H, { passages, hidden }: Mark) =>
       ),
   ]);
 
-const keyView = (h: H) =>
-  h.ul
-    .class("lf-unseen-key")
-    .children(
-      (
-        [
-          ["new", "Never on your screen"],
-          ["changed", "Rewritten since it was"],
-          ["seen", "Darker the longer it was"],
-        ] as const
-      ).map(([kind, words]) =>
-        h.li.children(h.span.attr("data-kind", kind), words),
-      ),
-    );
+/** What each look means, of those the map wears. */
+const keyView = (h: H, marks: readonly Mark[]) =>
+  h.ul.class("lf-unseen-key").children(
+    (
+      [
+        ["new", "Never on your screen"],
+        ["changed", "Rewritten since it was"],
+        ["seen", "Darker the longer it was"],
+      ] as const
+    )
+      .filter(([kind]) => marks.some((mark) => mark.kind === kind))
+      .map(([kind, words]) => h.li.children(h.span.attr("data-kind", kind), words)),
+  );
 
 /** The walk of what is new, for a pointer or a finger, and the way to the passage shown. */
 const headView = (
@@ -279,10 +287,16 @@ const headView = (
           ]
         : null,
       shown
-        ? actionPress(h, "word", "lf-unseen-show", undefined, { key: "show" }, (press) =>
-            press
-              .on("click", Message.Went({ to: shown.live }))
-              .children("Show on page"),
+        ? actionPress(
+            h,
+            "word",
+            "lf-unseen-show",
+            undefined,
+            { key: "show" },
+            (press) =>
+              press
+                .on("click", Message.Went({ to: shown.live }))
+                .children("Show on page"),
           )
         : null,
     );
@@ -411,7 +425,7 @@ export const PageUnseen = Html.component({
                   // Another passage starts at its top.
                   .key(`reading:${shown?.key}`)
                   .class("lf-unseen-words")
-                  .children(shown ? readingOf(h, shown) : keyView(h)),
+                  .children(shown ? readingOf(h, shown) : keyView(h, unseen.marks)),
               )
           : null,
       );

@@ -175,7 +175,8 @@ export function standingsOf(
     for (const was of wordings.toReversed()) {
       const had = shownFor(was.says);
       // A block that holds others says theirs too, and its own may be as they were.
-      if (had) return standing(was.words === now!.words ? "seen" : "changed", had, was.words);
+      if (had)
+        return standing(was.words === now!.words ? "seen" : "changed", had, was.words);
     }
     if (!now || (unrecorded && wordings[0]!.at < began)) return null;
     return standing("new", 0);
@@ -337,12 +338,15 @@ export const unseenAtom = Atom.make((get) => {
     log: get(logAtom),
   });
   if (AsyncResult.isFailure(read)) return Effect.failCause(read.cause);
-  const { shown, history, place, log } = Option.getOrElse(AsyncResult.value(read), () => ({
-    shown: null,
-    history: null,
-    place: null,
-    log: null,
-  }));
+  const { shown, history, place, log } = Option.getOrElse(
+    AsyncResult.value(read),
+    () => ({
+      shown: null,
+      history: null,
+      place: null,
+      log: null,
+    }),
+  );
   if (shown?.began === Infinity) return Effect.succeed(null);
   // The picture and the history are read again apart as the page is revised, so what
   // stands stays until both are of the new revision.

@@ -68,7 +68,7 @@ import { layoutWindow, seenRect, shownWindow } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { windowHeight } from "../lib/scroll-range.js";
+import { windowHeight } from "../shared/scroll-range.js";
 import { under } from "../lib/composed-tree.js";
 import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
@@ -237,7 +237,7 @@ const whole = (box: Element) =>
   box.getBoundingClientRect().height <= shownWindow({ item: box }).height ? box : null;
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
- *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
+ *  on-screen keyboard makes it do (shared/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel, or when a phone is turned. A box in the
  *  page's flow can reach past the keyboard, as a file or a draft does, so there it is the
  *  caret that is revealed. Where the browser keeps the caret to itself it is the box, since

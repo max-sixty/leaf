@@ -57,7 +57,7 @@ import {
   comparisonBaseAtom,
   comparisonChangesAtom,
 } from "../features/version.js";
-import { actionName } from "../lib/symbols.js";
+import { actionName } from "../shared/symbols.js";
 import { counted, excerptWords } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint, HintView } from "../records/field-frame.js";

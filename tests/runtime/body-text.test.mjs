@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { bodyText, dataBody } from "/runtime/lib/data-body.js";
+import { bodyText } from "/runtime/lib/data-body.js";
+import { dataBody } from "/runtime/shared/data-body.js";
 
 const { cases } = JSON.parse(
   readFileSync(new URL("../body_text_cases.json", import.meta.url)),
@@ -47,7 +48,7 @@ test("a data body's text drops its <pre>'s layout and the browser's whitespace a
 
 test("an agent's message holding HTML places each tag where Python checked it", async () => {
   const { fragmentWords, renderAuthoredMarkdown } =
-    await import("/runtime/lib/markdown.js");
+    await import("/runtime/shared/markdown.js");
   const cases = JSON.parse(
     readFileSync(new URL("../message_html_cases.json", import.meta.url)),
   );
@@ -281,7 +282,7 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
 
 test("HTML block scanning follows HTML5 comments, tags, unquoted attributes, and rawtext/RCDATA", async () => {
   const { makeMarkdown, markdownSourceOffset, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
+    await import("/runtime/shared/markdown.js");
   const blockWords = (/** @type {string} */ source) =>
     placedMarkdownTokens(source, true)
       .filter(({ token }) => token.type === "html_block")
@@ -365,7 +366,7 @@ test("HTML block scanning follows HTML5 comments, tags, unquoted attributes, and
 
 test("Markdown readings share one dialect, safe destinations and native structure", async () => {
   const { fragmentWords, renderMarkdown, renderInlineMarkdown } =
-    await import("/runtime/lib/markdown.js");
+    await import("/runtime/shared/markdown.js");
   const body = document.createElement("div");
   // A `---` under a line is a rule, and a line's leading spaces show as typed, where a
   // file reads a heading and code.
@@ -487,7 +488,7 @@ test("bare file names in Markdown stay text while explicit links remain links", 
 });
 
 test("editor tokens retain native constructs and exact source syntax after parser joining", async () => {
-  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
+  const { placedMarkdownTokens } = await import("/runtime/shared/markdown.js");
   const source =
     "***nested*** and `code` [**label**](https://example.com) ~~gone~~ H~2~O \\*";
   const constructs = placedMarkdownTokens(source).filter(
@@ -608,7 +609,7 @@ test("a fence shows the words on its opening line", async () => {
 });
 
 test("block markers retain native source spans inside containers and fences", async () => {
-  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
+  const { placedMarkdownTokens } = await import("/runtime/shared/markdown.js");
   for (const [source, expected] of [
     [
       "> - # Heading ##",
@@ -652,7 +653,7 @@ test("block markers retain native source spans inside containers and fences", as
 });
 
 test("a list item records the indent its later lines stand at past its container's", async () => {
-  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
+  const { placedMarkdownTokens } = await import("/runtime/shared/markdown.js");
   for (const [source, expected] of [
     ["- a", [2]],
     ["10. a", [4]],
@@ -748,7 +749,7 @@ test("Markdown paragraphs keep reading grain while annotations retain the author
 });
 
 test("a table cell's words stand in its own row, inside quotes and items", async () => {
-  const { placedMarkdownTokens } = await import("/runtime/lib/markdown.js");
+  const { placedMarkdownTokens } = await import("/runtime/shared/markdown.js");
   for (const source of [
     ">\n| a |\n| - |\n| Total |",
     "> | a |\n> | - |\n> | Total |",
@@ -768,7 +769,7 @@ test("a table cell's words stand in its own row, inside quotes and items", async
 
 test("a table cell's words and a caret in them stand in its own cell, past the pipes it escapes", async () => {
   const { renderMarkdown, markdownSourceOffset, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
+    await import("/runtime/shared/markdown.js");
   for (const cells of [
     ["\\|", "\\|"],
     ["a\\|b\\|c", "d\\*e", "`f\\|g`", "\\`", "\\|"],

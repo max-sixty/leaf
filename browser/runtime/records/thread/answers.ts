@@ -35,7 +35,7 @@ import { focusDestination, focused, onLocationChange } from "../../dom/focus.js"
 import { readAtom } from "../../base/state-atom.js";
 import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
-import { scrollLimit } from "../../lib/scroll-range.js";
+import { scrollLimit } from "../../shared/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";

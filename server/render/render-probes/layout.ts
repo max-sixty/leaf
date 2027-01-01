@@ -16,14 +16,16 @@ import {
   builtIn,
   clippingAxes,
   closings,
+  DRAWING,
   isSVG,
   openRoot,
+  overflowStyle,
   renderedParent,
   renderedUnder,
   skipped,
+  userScrollport,
 } from "/runtime/check-api.js";
-import { overflowStyle, userScrollport } from "/runtime/lib/scroll-range.js";
-import { contentsRects, DRAWING } from "/runtime/lib/shown-box.js";
+import { contentsRects } from "/runtime/lib/shown-box.js";
 import { at as element, place, type Place } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";

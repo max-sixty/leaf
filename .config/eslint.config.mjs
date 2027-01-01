@@ -413,6 +413,17 @@ const statelessSpecifier =
   "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./(?:lib|shared))/[^/\\\\%]+$)";
 const STATELESS_MESSAGE =
   "Modules in lib/ and shared/ import only /vendor/ bundles and modules of the two (browser/runtime/AGENTS.md, “The public library”): code that needs a runtime owner does not belong in either directory.";
+const statelessImportSyntax = [
+  ...ownerRuntimeSyntax,
+  {
+    selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+    message: STATELESS_MESSAGE,
+  },
+  {
+    selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+    message: STATELESS_MESSAGE,
+  },
+];
 
 const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -1867,34 +1878,35 @@ export default [
     };
   }),
   {
-    // The public library (`lib/`) and internal pure helpers (`shared/`) hold none of the
-    // page's state and reach no runtime owner (browser/runtime/AGENTS.md, "The public
-    // library"), so a module in either names only a /vendor/ bundle or a module in the
-    // two, whether imported statically or lazily. That keeps out the runtime, and with
-    // it the kernel registry, which is not in the graph the import graph's check reads.
-    // A module holds one concern, so none gathers the others' exports. Type-only imports
-    // erase at compile time and load nothing in the browser.
+    // Public library (`browser/runtime/AGENTS.md`, "The public library").
+    files: ["browser/runtime/lib/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...statelessImportSyntax,
+        {
+          selector:
+            "ExportAllDeclaration, ExportNamedDeclaration[source]:not([source.value=/^\\.\\.\\/shared\\/[^\\/\\\\%]+\\.js$/])",
+          message:
+            "Modules in lib/ re-export only named symbols from `../shared/*.js`.",
+        },
+      ],
+    },
+  },
+  {
+    // Internal pure helpers (`browser/runtime/AGENTS.md`, "The public library").
     files: [
-      "browser/runtime/lib/**/*.ts",
       "browser/runtime/shared/**/*.ts",
       "browser/runtime/shared/syntax-languages.js",
     ],
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...ownerRuntimeSyntax,
-        {
-          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
-          message: STATELESS_MESSAGE,
-        },
-        {
-          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
-          message: STATELESS_MESSAGE,
-        },
+        ...statelessImportSyntax,
         {
           selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
           message:
-            "Modules in lib/ and shared/ re-export nothing: each importer names the module that holds what it needs.",
+            "Modules in shared/ re-export nothing: each importer names the module that holds what it needs.",
         },
       ],
     },

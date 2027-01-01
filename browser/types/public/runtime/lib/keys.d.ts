@@ -6,12 +6,6 @@ export declare const composingKey: (event: KeyboardEvent) => boolean;
 export declare const PRESS: string[];
 export declare const plainPress: (event: MouseEvent) => boolean;
 export declare const plainClick: ({ button, alt, ctrl, meta, shift }: Html.PointerPayload) => boolean;
-export declare const walkStepRows: (id: string, noun: string) => {
-    id: string;
-    keys: ("ArrowDown" | "ArrowUp" | "End" | "Home")[];
-    title: string;
-    repeat: boolean;
-}[];
 export declare const rowWalkKeys: <Msg>(id: string, noun: string, message: (binding: string) => Msg) => {
     id: string;
     keys: ("ArrowDown" | "ArrowUp" | "End" | "Home")[];

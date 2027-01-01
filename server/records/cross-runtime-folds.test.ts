@@ -4,7 +4,7 @@
  * - `tests/turn_cases.json` (`buildThreads` + `exchange` + `turnMessage`)
  */
 import { describe, expect, test } from "vitest";
-import { authoredRank, byRank, rankAt } from "../../browser/runtime/lib/rank";
+import { authoredRank, byRank, rankAt } from "../../browser/runtime/shared/rank";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
 import rankFixture from "../../tests/rank_cases.json";
 import turnFixture from "../../tests/turn_cases.json";

@@ -64,7 +64,7 @@
 import { LEAF_DRAWN } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
-import { tooltipFace } from "../lib/tooltip.js";
+import { tooltipFace } from "../shared/tooltip.js";
 import type { Html } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import { kindWord, leadingTitle, ownNaming } from "../readings/addressable-names.js";
@@ -214,7 +214,7 @@ export function readPlace(place: Element): PlaceReading | null {
   return { name: name ? excerptInline(name, NAME) : null, parts, foot };
 }
 
-/** The face a place's card wears (lib/tooltip.js, `tooltipFace`), each part a line. */
+/** The face a place's card wears (shared/tooltip.js, `tooltipFace`), each part a line. */
 export const placeFace = <Msg>(h: Html.H<Msg>, { name, parts, foot }: PlaceReading) =>
   tooltipFace(h, {
     name: name ? renderInline(h, name) : null,

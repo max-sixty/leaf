@@ -62,8 +62,7 @@ import {
   nativeLayerHolding,
   renderedParent,
 } from "../shared/shadow-tree.js";
-import { setAttrIfChanged, layoutPx } from "../lib/dom-diff.js";
-import { inlineStyle } from "../shared/dom-diff.js";
+import { inlineStyle, layoutPx, setAttrIfChanged } from "../shared/dom-diff.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { Box } from "../base/box.js";
 

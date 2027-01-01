@@ -90,7 +90,7 @@ import {
   registered,
 } from "../lib/effect-helpers.js";
 import { plainKey } from "../shared/keys.js";
-import { tooltipFace } from "../lib/tooltip.js";
+import { tooltipFace } from "../shared/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
@@ -98,7 +98,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PANEL_THREAD_SCOPE, PANEL_THREAD_SCOPES } from "../records/thread/landing.js";
 import { OpenFirstUnread, type ReadTracking } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionName, symbolSvg } from "../lib/symbols.js";
+import { actionName, symbolSvg } from "../shared/symbols.js";
 import { isHTML } from "../shared/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";

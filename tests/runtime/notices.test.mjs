@@ -18,7 +18,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import { ANNOUNCE } from "/runtime/lib/widget-events.js";
+import { ANNOUNCE } from "/runtime/shared/widget-events.js";
 import {
   LiveRegion,
   NOTICE_MS,

@@ -87,7 +87,7 @@ declare global {
       page?: boolean;
     } | null>;
     /** A page script's words for a listener, which Leaf says in its live region
-     * (`lib/widget-events.js`, `ANNOUNCE`). */
+     * (`shared/widget-events.js`, `ANNOUNCE`). */
     "lf-announce": CustomEvent<import("../runtime/base/voice.js").Words>;
     /** A widget's words for something the user did that has not taken, which Leaf keeps
      * in its Errors list (`transport/errors.js`). */
@@ -116,7 +116,7 @@ declare global {
     /** Drawing an element has under way, by the community protocol (`lib/pending-task.js`). */
     "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
     /** A hold the user has on something in an element, until `complete` settles
-     * (`lib/widget-events.js`, `HOLD`). */
+     * (`shared/widget-events.js`, `HOLD`). */
     "lf-hold": Event & { complete?: PromiseLike<unknown> };
   }
 

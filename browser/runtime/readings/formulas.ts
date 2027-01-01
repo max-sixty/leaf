@@ -1,12 +1,12 @@
 /* The page's own formulas: LaTeX in a `<code class="language-math">`, typeset by Temml
-   (`lib/formulas.js`) as the MathML the browser draws itself. A `<code>` among words is
+   (`shared/formulas.js`) as the MathML the browser draws itself. A `<code>` among words is
    an inline formula, which wraps where TeX would break it, and the `<code>` alone in a
    `<pre>` a display one, as Markdown's math writes them (GitHub's ```math fence,
    remark-math's `$…$`), so a page writes a formula the way Markdown renders one, and a
    ```math fence in a Markdown body or message is a display formula. Without Leaf the
    source shows as code.
 
-   The source stays the formula's words (`lib/formulas.js`): the typeset `<math>` stands
+   The source stays the formula's words (`shared/formulas.js`): the typeset `<math>` stands
    in a shadow root on a span holding the source, so the browser reads a formula as its
    LaTeX exactly as the file does, with no fence, and a selection inside one takes all of
    it (`dom/native-selection.js`, `pageRange`). A display formula keeps a code block's
@@ -18,7 +18,7 @@ import {
   isFormulaCurrent,
   loadFormulas,
   typesetFormula,
-} from "../lib/formulas.js";
+} from "../shared/formulas.js";
 import { DATA_BODY } from "./syntax.js";
 
 const FORMULA = `code.${FORMULA_CLASS}`;

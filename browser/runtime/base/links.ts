@@ -1,13 +1,13 @@
 /* External link classification and marking (`data-lf-external`).
    CSS draws the mark after a link's words, so no generated child changes its line
    breaks. A link that shows no words, as one holding only a picture or nothing, takes
-   none. Words inside a drawing (lib/shown-box.js, `DRAWING`), as an SVG's title, are the
+   none. Words inside a drawing (shared/shown-box.js, `DRAWING`), as an SVG's title, are the
    picture's. Each reading of a link asks this of its own text: the DOM's here, Source's
    in readings/authored-tree.js, and a Markdown field's in
    annotations/composing/field-editor-preview.js. A link Markdown renders takes its mark
    as any link does, where Source or the DOM reads the rendering. */
 import { RUNTIME_PAINT_ATTRIBUTE } from "./page-paint.js";
-import { DRAWING } from "../lib/shown-box.js";
+import { DRAWING } from "../shared/shown-box.js";
 import { isElement, isText } from "../shared/shadow-tree.js";
 
 export const opensElsewhere = (href: string | null): boolean => {

@@ -45,7 +45,7 @@ import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
 import { clamp } from "../lib/rect.js";
-import { fromEnd, scrollLimit } from "../lib/scroll-range.js";
+import { fromEnd, scrollLimit } from "../shared/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI

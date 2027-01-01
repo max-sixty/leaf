@@ -122,7 +122,7 @@ export const TooltipDismissal = Component.define({
 });
 
 const HintMessage = UiSchema.TaggedEnum({ Pressed: {} });
-// Whether a press starts on a tooltip's box (lib/tooltip.js, `tooltipBox`), which the
+// Whether a press starts on a tooltip's box (shared/tooltip.js, `tooltipBox`), which the
 // pointer can cross onto, or on a stand-in acting for current focus (such as a panel
 // rest press, `StandsWhereTheUserIs`), which must run before a chart tooltip dismisses
 // its selected point. A press anywhere else puts the standing ones away (the header).

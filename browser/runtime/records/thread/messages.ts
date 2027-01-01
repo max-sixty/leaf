@@ -25,7 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { tooltipFace } from "../../lib/tooltip.js";
+import { tooltipFace } from "../../shared/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
 import {
@@ -33,7 +33,7 @@ import {
   renderAuthoredMarkdown,
   renderMarkdown,
   replaceImagesWithAlt,
-} from "../../lib/markdown.js";
+} from "../../shared/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { deleted, editable, isReaction, turns } from "../../state/thread/model.js";
 import {
@@ -43,7 +43,7 @@ import {
   inlineText,
   joinInline,
   type Inline,
-} from "../../lib/inline.js";
+} from "../../shared/inline.js";
 import { counted, excerptWords, labelWords } from "../../lib/text-format.js";
 import {
   isCanonicalMediaUrl,

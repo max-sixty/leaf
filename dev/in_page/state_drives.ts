@@ -1,8 +1,8 @@
 /* The in-page halves of the inputs that bring a tab to one of `leaf-dev stills`' states
    (`dev/ts/lib/states/`, `State.drive`). */
-import { documentRuntime } from "/runtime/check-api.js";
+import { documentRuntime, failureBox } from "/runtime/check-api.js";
 import { Draft } from "/runtime/leaf.js";
-import { failureBox, reportFailure } from "/runtime/lib/failure.js";
+import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "./layout_passes.js";
 import { quoteRange } from "./quotes.js";
 

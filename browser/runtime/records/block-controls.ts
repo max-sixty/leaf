@@ -81,7 +81,7 @@ import { layoutPx } from "../lib/dom-diff.js";
 import { hasArea, union } from "../lib/rect.js";
 import { drawn } from "../shared/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT } from "../shared/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inChrome } from "../base/ui-marks.js";

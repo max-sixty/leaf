@@ -47,7 +47,7 @@ import {
   gestureAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
-import { callbacksPending, nextRender } from "/runtime/lib/frame-pass.js";
+import { callbacksPending, nextRender } from "/runtime/shared/frame-pass.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { after } from "node:test";

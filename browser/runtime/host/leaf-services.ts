@@ -46,7 +46,7 @@ import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
 import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
-import { exceptionError } from "../lib/exception.js";
+import { exceptionError } from "../shared/exception.js";
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);

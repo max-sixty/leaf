@@ -8,7 +8,7 @@ import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../shared/declared-fact.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { isElement, isText } from "../shared/shadow-tree.js";
-import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
+import { codeLanguage, syntax, tokenHighlight } from "../shared/syntax-tokens.js";
 
 // The page's own code blocks: <pre><code class="language-python">, in the language
 // syntax-tokens.js reads off the class (`codeLanguage`). A widget whose body is data,

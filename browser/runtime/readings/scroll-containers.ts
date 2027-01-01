@@ -14,7 +14,7 @@ import {
   scrollLimit,
   userScrollsAcross,
   userScrollsDown,
-} from "../lib/scroll-range.js";
+} from "../shared/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import {
   aimedTop,

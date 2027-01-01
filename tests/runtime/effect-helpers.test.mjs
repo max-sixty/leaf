@@ -21,7 +21,7 @@ import {
   observeSize,
   strictRef,
 } from "/runtime/lib/effect-helpers.js";
-import { observeRenderingWork } from "/runtime/lib/frame-pass.js";
+import { observeRenderingWork } from "/runtime/shared/frame-pass.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 

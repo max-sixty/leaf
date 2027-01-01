@@ -51,7 +51,7 @@ import {
   joinInline,
   normalizeInline,
   type Inline,
-} from "../../lib/inline.js";
+} from "../../shared/inline.js";
 import { heldRepliesAtom, repliesTo } from "./replies.js";
 import { outletThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";

@@ -43,7 +43,7 @@
    frame's viewport instead: it runs in every frame, Leaf's or not, before the runtime
    it judges, and has no host to ask. */
 import type { ParentNotice, SampleFailure } from "./sample-protocol.js";
-import { exceptionError } from "../lib/exception.js";
+import { exceptionError } from "../shared/exception.js";
 import { inSample, sendToHost } from "./sample-port.js";
 // Whether the page holding this frame last said it shows it, null until it has said. A
 // sample stays out of sight until its host admits it.

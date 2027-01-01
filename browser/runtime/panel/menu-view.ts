@@ -11,7 +11,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
-import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
+import { actionName, actionSvg, symbolSvg } from "../shared/symbols.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { renderInline, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";

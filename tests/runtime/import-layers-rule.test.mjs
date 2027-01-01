@@ -151,3 +151,33 @@ test("ESLint lints every runtime module for its layer, .ts and .mjs among them",
     );
   }
 });
+
+test("lib/ allows named re-exports from ../shared/*.js while refusing other re-exports", async () => {
+  const syntaxErrors = async (code, filePath) => {
+    const [result] = await eslint.lintText(code, { filePath });
+    return result.messages.filter(({ ruleId }) => ruleId === "no-restricted-syntax");
+  };
+
+  for (const allowed of [
+    'export { actionPress } from "../shared/controls.js";',
+    'export type { PressButton } from "../shared/controls.js";',
+  ]) {
+    assert.deepEqual(
+      await syntaxErrors(allowed, "browser/runtime/lib/controls.ts"),
+      [],
+      allowed,
+    );
+  }
+
+  for (const [filePath, code] of [
+    ["browser/runtime/lib/controls.ts", 'export * from "../shared/controls.js";'],
+    ["browser/runtime/lib/controls.ts", 'export { plainPress } from "./keys.js";'],
+    ["browser/runtime/shared/controls.ts", 'export { x } from "./other.js";'],
+    [
+      "browser/runtime/records/current-target.ts",
+      'export { actionPress } from "../lib/controls.js";',
+    ],
+  ]) {
+    assert.ok((await syntaxErrors(code, filePath)).length > 0, `${filePath}: ${code}`);
+  }
+});

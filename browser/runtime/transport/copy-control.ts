@@ -6,14 +6,14 @@
  * A control wired onto a button an Effect UI view drew keeps that press's face.
  * A failed copy loses nothing and the press can be made again, so its words pass as a
  * notice rather than standing as an error. */
-import { actionSymbol, setSymbol } from "../lib/symbols.js";
+import { actionSymbol, setSymbol } from "../shared/symbols.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { capitalized } from "../lib/text-format.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeLayerHolding } from "../shared/shadow-tree.js";
-import { callbackRef } from "../lib/effect-helpers.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import {
   Component,
   Effect,
@@ -170,7 +170,12 @@ const CopyMountArgs = {
   value: Schema.optional(Schema.String),
   noun: Schema.String,
   action: Schema.optional(Schema.String),
-  beforeCopy: Schema.optional(callbackRef<(button: HTMLButtonElement) => string>()),
+  beforeCopy: Schema.optional(
+    strictRef(
+      (value): value is (button: HTMLButtonElement) => string =>
+        typeof value === "function",
+    ),
+  ),
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or

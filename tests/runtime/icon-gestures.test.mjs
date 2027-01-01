@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "./dom.mjs";
-import { setSymbol } from "/runtime/lib/symbols.js";
+import { setSymbol } from "/runtime/shared/symbols.js";
 
 describe("leaf anatomical symbol", () => {
   it("draws the anatomical parts inside the shared 16x16 viewBox with lf-tone on every filled shape", () => {

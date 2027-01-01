@@ -29,7 +29,7 @@ import { invalidate, invalidation } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
 import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT } from "../shared/widget-events.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 import { pageLaidOut } from "../readings/target-paint-geometry.js";

@@ -136,6 +136,12 @@ export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
 export { observeQueuedWork } from "./shared/queued-work.js";
 export { carriedBy, clippingAxes } from "./shared/rect.js";
+export { exceptionText } from "./shared/exception.js";
+export { failureBox } from "./shared/failure.js";
+export { motionEasing } from "./shared/motion-timing.js";
+export { overflowStyle, userScrollport } from "./shared/scroll-range.js";
+export { DRAWING } from "./shared/shown-box.js";
+export { LAYOUT } from "./shared/widget-events.js";
 export {
   builtIn,
   closedOver,

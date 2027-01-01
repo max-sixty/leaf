@@ -132,7 +132,7 @@ import { stepAlong } from "../readings/step-chain.js";
 import { move } from "../dom/dom-move.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
-import { exceptionError, exceptionRecord } from "../lib/exception.js";
+import { exceptionError, exceptionRecord } from "../shared/exception.js";
 import { deferredArrival, onAllNear } from "../readings/presentation.js";
 import {
   type ChildMessage,

@@ -229,7 +229,7 @@ const LivePage = Mount.makeStream(
           send(Message.FailedLoad({ failure: describeFailure(error) }));
         };
         // A failure goes out from the frame, which Leaf names for the sample it stands
-        // in (`failureContext`, lib/failure.js).
+        // in (`failureContext`, shared/failure.js).
         const report = (error: unknown) => {
           if (!signal.aborted && !cancelled(error)) reportFailure(frame, error);
         };

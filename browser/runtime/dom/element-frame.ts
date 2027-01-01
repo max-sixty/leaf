@@ -4,7 +4,7 @@
  * movement into a scroller's own offsets. Drawing records points in these frames, so
  * ink follows a transformed, zoomed or resized target. */
 import { clamp } from "../lib/rect.js";
-import { scrollRange } from "../lib/scroll-range.js";
+import { scrollRange } from "../shared/scroll-range.js";
 import { shownBox } from "./geometry.js";
 import { elementBorderFrame, scrollAxes } from "./element-axes.js";
 

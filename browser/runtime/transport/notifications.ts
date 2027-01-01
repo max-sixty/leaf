@@ -85,7 +85,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";
-import { ANNOUNCE } from "../lib/widget-events.js";
+import { ANNOUNCE } from "../shared/widget-events.js";
 import { leafText, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import type { Words } from "../base/voice.js";

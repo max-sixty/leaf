@@ -194,7 +194,7 @@ import {
 import { scrollDrawn } from "../../dom/arrivals.js";
 import { roomChanged } from "../page-geometry.js";
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
-import { scrollLimit } from "../../lib/scroll-range.js";
+import { scrollLimit } from "../../shared/scroll-range.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -211,9 +211,9 @@ import {
   deliveringSizes,
   nextRender,
   sizeObserver,
-} from "../../lib/frame-pass.js";
+} from "../../shared/frame-pass.js";
 import { tweenMotion } from "../../dom/motion.js";
-import { motionEasing, motionTime } from "../../lib/motion-timing.js";
+import { motionEasing, motionTime } from "../../shared/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/text-format.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";

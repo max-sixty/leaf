@@ -4,9 +4,6 @@ type TextDocument = string | {
     readonly name: string;
     readonly text: string;
 };
-/** The body's text exactly, for a notation whose whitespace is content, such as a diff
- * or exact Markdown source. Throws where the element has no body. */
-export declare const dataBody: (el: Element) => string;
 /** The text of a `body` as a module reads its lines: leading blank lines and trailing
  * whitespace are the `<pre>`'s layout, not lines. */
 export declare const bodyText: (body: string | null | undefined) => string;

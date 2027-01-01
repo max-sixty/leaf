@@ -60,7 +60,7 @@ import { strictRef } from "../lib/effect-helpers.js";
 import { isShadowRoot } from "../shared/shadow-host.js";
 import { builtIn, treesUnder } from "../shared/shadow-tree.js";
 import { isExecutableScript } from "../shared/script-kind.js";
-import { DRAWING_TAGS } from "../lib/shown-box.js";
+import { DRAWING_TAGS } from "../shared/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/work/source.js";
@@ -402,7 +402,7 @@ export function walkSource(
 }
 
 /** Extract the plain text of a `content: data` element's direct `<pre>` child from
- *  `SourceElement` (matching `lib/data-body.ts`). */
+ *  `SourceElement` (matching `shared/data-body.ts`). */
 export function sourceDataBody(node: SourceElement): string | null {
   const pre = node.children.find(
     (child): child is SourceElement => typeof child !== "string" && child.tag === "pre",

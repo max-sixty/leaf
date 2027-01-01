@@ -48,9 +48,10 @@ owner behind `/runtime/leaf.js`, which gains a name only as `../../packages/AGEN
 widget's need of Leaf", says.
 
 - A module of either directory imports only `/vendor/` bundles and modules of the two.
-  A stateless helper a runtime owner needs moves into `shared/`, or into `lib/` when
-  packages share it. The runtime imports `lib/` and `shared/` modules by relative path
-  and never re-exports a `lib/` module (lint, `../../.config/eslint.config.mjs`).
+  `lib/` exports only what pages and packages use, and a helper only the runtime uses goes
+  in `shared/`. Where one module holds both, it stands in `shared/` and its `lib/` entry
+  re-exports the public names, as `lib/tooltip.ts` does. Lint refuses any other re-export
+  in either directory, and any re-export of `lib/` (`../../.config/eslint.config.mjs`).
 - leaf.page compiles the public library into one chunk that every page's boot
   loads (the `lib` group in `../../build/runtime-bundle.ts`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
@@ -106,7 +107,7 @@ build generates from `../../server/serving/served-state.ts`; or the kernel
 registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`).
 
 A rule both runtimes apply is one pure module in `shared/` (or in `lib/` where packages
-also import it, such as `lib/rank.ts`) that each imports, as `shared/markdown-dialect.ts`
+also import it) that each imports, as `shared/markdown-dialect.ts`
 and `shared/question.ts` are, with no DOM, `/vendor/`, Node, Bun or Effect import. Where
 the two hold the same material in different forms, the module takes a small reader of the
 form, as `lib/element-title.ts` does. Share a case file

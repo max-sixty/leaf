@@ -35,7 +35,7 @@ import {
   StateEffect,
   Transaction,
 } from "/vendor/codemirror.esm.js";
-import { differing } from "../../lib/text-alignment.js";
+import { differing } from "../../shared/text-alignment.js";
 import { newLine } from "./field-editor-blocks.js";
 import { lineSteps, rowEdge } from "./field-editor-motion.js";
 import { pastes } from "./field-editor-paste.js";

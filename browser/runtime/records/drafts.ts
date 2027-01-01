@@ -78,7 +78,7 @@ import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage
 import { randomId } from "../base/ids.js";
 import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
 import { deriveEventId } from "../shared/event-id.js";
-import { differing } from "../lib/text-alignment.js";
+import { differing } from "../shared/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";

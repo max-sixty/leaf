@@ -40,10 +40,10 @@ import {
 } from "../state/page-source.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { builtIn, byRenderedOrder } from "../shared/shadow-tree.js";
-import { alignInlineText, mostKept } from "../lib/text-alignment.js";
-import type { TextRun } from "../lib/text-alignment.js";
+import { alignInlineText, mostKept } from "../shared/text-alignment.js";
+import type { TextRun } from "../shared/text-alignment.js";
 import { bodyIsData } from "../shared/declared-fact.js";
-import { DRAWING } from "../lib/shown-box.js";
+import { DRAWING } from "../shared/shown-box.js";
 import { counted } from "../lib/text-format.js";
 import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
 import {

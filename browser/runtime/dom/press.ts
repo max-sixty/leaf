@@ -18,7 +18,7 @@ import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedParent } from "../shared/shadow-tree.js";
-import { HOLD } from "../lib/widget-events.js";
+import { HOLD } from "../shared/widget-events.js";
 
 type PressEnd = (end: Event, completed: boolean) => (() => void) | void | null;
 type Press = {
@@ -72,7 +72,7 @@ export const pressHeld = (get: AtomRead) => get(presses.atom).held;
  *  `mousedown` moves focus: from the press's start, since Safari on iOS 27 can send the
  *  click before the release, until the click, or until the press is over without one. */
 export const clickOwed = (get: AtomRead) => get(presses.atom).owed;
-// How many holds widgets say stand (`HOLD`, lib/widget-events.js), each until its promise
+// How many holds widgets say stand (`HOLD`, shared/widget-events.js), each until its promise
 // settles, as it must when the element leaves the page too: one left standing would hold
 // every waiter for the rest of the page's life.
 const widgetHolds = createStateAtom(0);

@@ -128,7 +128,7 @@ they are in and the secondary controls named below.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
-  that. `ACTIONS` (`runtime/lib/symbols.js`) gives each action its one symbol and
+  that. `ACTIONS` (`runtime/shared/symbols.js`) gives each action its one symbol and
   name. An action with two states is one control whose symbol changes with the state. A
   reaction shows its emoji alone, with no word or tooltip for its meaning: the
   maintainer chose to let the user and the agent work out what each one means.
@@ -136,7 +136,7 @@ they are in and the secondary controls named below.
 ### Pointing reads; pressing acts
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
-`runtime/lib/tooltip.js` draws every tooltip, and its header says when one opens. None
+`runtime/shared/tooltip.js` draws every tooltip, and its header says when one opens. None
 opens where focus reached the control by a walk (`q` and the other keys that step
 through the page), an arrow key or a closing dialog, since the user asked to be there
 rather than what the control does. Touch has no hover, so what a task needs is on the

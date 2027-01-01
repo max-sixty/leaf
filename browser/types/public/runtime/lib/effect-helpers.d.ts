@@ -13,8 +13,6 @@ export declare const objectSchema: <T extends object = object>() => Schema.decla
 /** Strict-reference schema for opaque non-null objects passed through components and
  *  Mounts. */
 export declare const objectRef: <T extends object>() => Schema.declare<T, T>;
-/** Strict-reference schema for callback props and Mount/Command args. */
-export declare const callbackRef: <T extends (...args: never[]) => unknown>() => Schema.declare<T, T>;
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting
  *  an observer or cancelling a scheduled render). */

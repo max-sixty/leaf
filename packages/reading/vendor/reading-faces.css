@@ -837,7 +837,7 @@ details + details {
 
 /* A summary's marker is the chevron Leaf's own disclosures wear (`.lf-disclosure-marker`,
  * controls.css), set as the marker's image rather than drawn in `::before`, so a page that
- * clears or replaces the native marker, or draws its own `::before`, gets what it wrote.
+ * sets `list-style`, or draws its own `::before`, gets what it wrote.
  * A marker's image can't read `currentColor`, so it takes its color scheme's text color,
  * softened to sit beside ink and muted words alike. WebKit needs its size in pixels. */
 summary {

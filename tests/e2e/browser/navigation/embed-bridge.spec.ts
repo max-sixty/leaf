@@ -168,7 +168,8 @@ test(
       });
 
       const parentBtn = page.locator("#parent-btn");
-      await parentBtn.click();
+      // A click on a button focuses nothing in Safari on macOS.
+      await parentBtn.focus();
       await expect(parentBtn).toBeFocused();
       await child.waitForFunction(() => !document.hasFocus());
 

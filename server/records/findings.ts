@@ -197,6 +197,7 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
       `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} detail is invalid${fieldSuffix(v["field"])}: ${String(v["error"])}`,
+    person: "Something it needs is missing, or isn’t in a form it takes",
   },
   "quoted-widget": {
     keeps: GUARANTEES.live,

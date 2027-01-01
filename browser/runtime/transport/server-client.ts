@@ -103,6 +103,7 @@ import type {
   ServedChange,
   ServedDelta,
   ServedEvent,
+  ServedFinding,
   ServedMediaResponse,
   ServedState,
 } from "../../types/contract.js";
@@ -335,6 +336,7 @@ type EventAnswerBody = {
   event?: ServedEvent;
   final?: true;
   error?: string;
+  findings?: readonly ServedFinding[];
   attempt?: unknown;
   state?: StateResponse;
 };

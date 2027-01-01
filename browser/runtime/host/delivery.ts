@@ -229,6 +229,15 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               const one = applicationState.entry(event.attempt);
               if (one && read(applicationState.atom).effective.undone.has(one.localId))
                 return { accepted: null, state: answered.state };
+              // The widget's code recorded what its own verb doesn't take, so the agent, who
+              // can mend it, hears what the user is told only in their words.
+              const broken = answered.answer?.findings?.find(
+                ({ code }) => code === "invalid-detail",
+              )?.values;
+              if (broken)
+                serverClient.reportPageError(
+                  `<${broken["tag"]}> recorded a detail that its verb "${broken["verb"]}" refuses: ${broken["error"]}`,
+                );
               const act = one && !fromDraft(event.attempt) && notSent(read, one);
               return {
                 accepted: null,

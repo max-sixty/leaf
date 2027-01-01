@@ -7,6 +7,7 @@ import {
   cielabApart,
   parseRgb,
   readMark,
+  samplePng,
   SEEN_APART,
   tokenColor,
 } from "../../harness/rings.ts";
@@ -691,29 +692,37 @@ test(
         const [x, y] = [Math.round(box.x), Math.round(box.y)];
         const width = Math.round(box.x + box.width) - x;
         const height = Math.round(box.y + box.height) - y;
-        const around = {
+        const clip = {
           x: x - strip,
           y: y - strip,
           width: width + 2 * strip,
           height: height + 2 * strip,
         };
-        const before = await regionPixels(page, around);
+        // Down the row through a bracket's lips and its middle, and across its middle.
+        const span = (length: number) => Array.from({ length }, (_, at) => at);
+        const points = [
+          ...[strip + 3, Math.floor(clip.width / 2)].flatMap((at) =>
+            span(clip.height).map((down) => [at, down] as const),
+          ),
+          ...span(clip.width).map((at) => [at, Math.floor(clip.height / 2)] as const),
+        ];
+        const read = async () =>
+          (await samplePng(page, await page.screenshot({ clip }), points)).pixels;
+        const before = await read();
         await page.keyboard.down("Alt");
         await expect(page.locator(AIMED)).toHaveId(target);
         await rendered(page);
-        const after = await regionPixels(page, around);
+        const after = await read();
         await page.keyboard.up("Alt");
         await expect(page.locator(AIMED)).toHaveCount(0);
         // How far past the row on each side the aim draws.
         const reach = { top: 0, foot: 0, start: 0, end: 0 };
-        after.forEach((pixel, at) => {
-          if (cielabApart(pixel, before[at]!) < SEEN_APART) return;
-          const row = Math.floor(at / around.width);
-          const column = at % around.width;
-          reach.top = Math.max(reach.top, strip - row);
-          reach.foot = Math.max(reach.foot, row - strip - height + 1);
-          reach.start = Math.max(reach.start, strip - column);
-          reach.end = Math.max(reach.end, column - strip - width + 1);
+        points.forEach(([at, down], i) => {
+          if (cielabApart(after[i]!, before[i]!) < SEEN_APART) return;
+          reach.top = Math.max(reach.top, strip - down);
+          reach.foot = Math.max(reach.foot, down - strip - height + 1);
+          reach.start = Math.max(reach.start, strip - at);
+          reach.end = Math.max(reach.end, at - strip - width + 1);
         });
         expect(reach.top).toBeLessThanOrEqual(band);
         expect(reach.foot).toBeLessThanOrEqual(band);

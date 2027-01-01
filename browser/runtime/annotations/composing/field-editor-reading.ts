@@ -15,7 +15,7 @@ import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
 
 export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
-export type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
+type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
 export type Placement = PlacedToken;
 type ItemPlacement = Placement &
   BlockPlacement["list_item_open"] & { token: Token & { type: "list_item_open" } };
@@ -63,71 +63,63 @@ const columns = (text: string) => {
   return col;
 };
 
-const ITEM = "list_item_open";
 const LIST = /^(bullet|ordered)_list_open$/;
 
-// Each list item's number in its list, null where the list is bulleted, and how many
-// lists deep it stands. The parser places a list before its items.
-export function listItems(placed: PlacedTokens) {
-  const open: { to: number; next: number | null }[] = [];
-  const items = new Map<Placement, { number: number | null; depth: number }>();
-  for (const placement of placed) {
-    while ((open.at(-1)?.to ?? Infinity) <= placement.from) open.pop();
-    const { token, to } = placement;
-    const list = open.at(-1);
-    if (LIST.test(token.type))
-      open.push({
-        to,
-        next:
-          token.type === "ordered_list_open"
-            ? Number(token.attrGet("start") ?? 1)
-            : null,
-      });
-    else if (token.type === ITEM && list) {
-      items.set(placement, { number: list.next, depth: open.length });
+/** A list item as the field draws it: its number in its list, null where the list is
+ * bulleted, how many lists deep it stands, and where it ends. */
+type ItemReading = { number: number | null; depth: number; end: number };
+
+// Each list item's reading. The renderer ends an item after the blank lines below its
+// blocks. Here an unindented blank line stands outside it, while lines carrying its indent
+// (such as a pending Shift+Enter continuation or empty second paragraph) stay inside: it
+// ends after its last block (or marker line) and any trailing lines indented to its
+// content column. One pass over the draft's blocks reads every item, since a long draft's
+// items are read again on each key.
+function readItems(placed: PlacedTokens, doc: Text) {
+  const items = new Map<Placement, ItemReading>();
+  // The quotes, lists and items open around a block, outermost first, a list with the
+  // number its next item takes.
+  const open: { block: Placement; next: number | null }[] = [];
+  const close = () => {
+    const { block } = open.pop()!;
+    const reading = items.get(block);
+    if (!reading || !item(block)) return;
+    const around = open.map((holder) => holder.block);
+    const quotes = around.filter((c) => isBlockPlacement(c, "blockquote_open"));
+    const indent = [...around.filter(item), block].reduce(
+      (sum, c) => sum + c.token.lfSource.indent,
+      0,
+    );
+    eachLine(doc, reading.end, Math.min(block.to, doc.length), (line) => {
+      const rest = doc.sliceString(opened(line, quotes), line.to);
+      if (columns(rest.slice(0, indentation(rest))) >= indent)
+        reading.end = Math.min(block.to, line.to + 1);
+    });
+  };
+  for (const block of placed) {
+    const { token, from, to } = block;
+    if (!token.block) continue;
+    while (open.length && open.at(-1)!.block.token.level >= token.level) close();
+    if (LIST.test(token.type)) {
+      const ordered = token.type === "ordered_list_open";
+      open.push({ block, next: ordered ? Number(token.attrGet("start") ?? 1) : null });
+      continue;
+    }
+    const end = item(block) ? from + 1 : to;
+    for (const holder of open) {
+      const reading = items.get(holder.block);
+      if (reading) reading.end = Math.max(reading.end, end);
+    }
+    if (item(block)) {
+      const list = open.at(-1)!;
+      const depth = open.filter((holder) => LIST.test(holder.block.token.type)).length;
+      items.set(block, { number: list.next, depth, end });
       if (list.next !== null) list.next++;
     }
+    if (container(block)) open.push({ block, next: null });
   }
+  while (open.length) close();
   return items;
-}
-
-// A list item's reading takes in the blank lines after its blocks, but unindented blank
-// lines stand outside it while lines carrying its indent (such as a pending Shift+Enter
-// continuation or empty second paragraph) stay inside: it ends after its last block (or
-// marker line) and any trailing lines indented to its content column.
-export function itemEnd(placed: PlacedTokens, item: Placement, doc: Text) {
-  let end = Math.max(
-    ...placed
-      .filter(
-        ({ token, from, to }) =>
-          token.block && !LIST.test(token.type) && from >= item.from && to <= item.to,
-      )
-      .map((b) => (b.token.type === ITEM ? b.from + 1 : b.to)),
-  );
-  const limit = Math.min(item.to, doc.length);
-  const required = placed
-    .filter(
-      (c): c is ItemPlacement =>
-        isBlockPlacement(c, "list_item_open") &&
-        c.token.level <= item.token.level &&
-        c.from <= item.from &&
-        item.to <= c.to,
-    )
-    .reduce((sum, c) => sum + c.token.lfSource.indent, 0);
-  const outerQuotes = placed.filter(
-    (c): c is QuotePlacement =>
-      isBlockPlacement(c, "blockquote_open") &&
-      c.token.level < item.token.level &&
-      c.from <= item.from &&
-      item.to <= c.to,
-  );
-  eachLine(doc, end, limit, (line) => {
-    const start = opened(line, outerQuotes);
-    const rest = doc.sliceString(start, line.to);
-    if (columns(rest.slice(0, indentation(rest))) >= required)
-      end = Math.min(item.to, line.to + 1);
-  });
-  return end;
 }
 
 // A code block's lines as its reading holds them, and the number of the source line
@@ -165,13 +157,9 @@ export const container = (c: Placement): c is ContainerPlacement =>
   isBlockPlacement(c, "blockquote_open") || isBlockPlacement(c, "list_item_open");
 export const item = (c: Placement | undefined): c is ItemPlacement =>
   c !== undefined && isBlockPlacement(c, "list_item_open");
-// Whether a quote or list item, as the renderer reads it, holds a line (`itemEnd`).
-// An item ends at its parsed end or before, so one ending earlier needs no reading of
-// its end, which scans the draft.
-const holding = (doc: Text, placed: PlacedTokens, line: Line) => (c: Placement) =>
-  c.from <= line.from &&
-  line.from < c.to &&
-  (!item(c) || line.from < itemEnd(placed, c, doc));
+// Whether a quote or list item, as the field reads it (`readItems`), holds a line.
+const holding = (items: Reading["items"], line: Line) => (c: Placement) =>
+  c.from <= line.from && line.from < (items.get(c)?.end ?? c.to);
 export const markerOn = (c: ContainerPlacement, l: Line) =>
   c.markers.find(([a]) => a >= l.from && a <= l.to);
 // Where the markers that open a line end.
@@ -231,7 +219,11 @@ function codeStart(
 
 // The words as the renderer that will draw them reads them (`read`). Taken again when
 // the words change. The preview and the keys read it from the state.
-const readField = (state: EditorState) => ({ placed: read(state.doc.toString()) });
+const readField = ({ doc }: EditorState) => {
+  const placed = read(doc.toString());
+  return { placed, items: readItems(placed, doc) };
+};
+export type Reading = ReturnType<typeof readField>;
 export const reading = StateField.define({
   create: readField,
   update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
@@ -247,8 +239,8 @@ export const showsSpaces = ({ type, level }: Token) =>
 // where their markers end, the leaf block it stands in, and where its shown words start,
 // past a heading's `#` and a task's box.
 export function lineParts(state: EditorState, line: Line) {
-  const { placed } = state.field(reading);
-  const containers = placed.filter(container).filter(holding(state.doc, placed, line));
+  const { placed, items } = state.field(reading);
+  const containers = placed.filter(container).filter(holding(items, line));
   const block = placed.find(
     (c) => LEAF.test(c.token.type) && c.from <= line.from && line.from < c.to,
   );
@@ -270,7 +262,7 @@ export function lineParts(state: EditorState, line: Line) {
 
 // Whether the line holding `at` stands in a fence, as the preview reads the draft.
 export function inFence(state: EditorState, at: number) {
-  const { placed } = state.field(reading);
-  const holds = holding(state.doc, placed, state.doc.lineAt(at));
+  const { placed, items } = state.field(reading);
+  const holds = holding(items, state.doc.lineAt(at));
   return placed.some((c) => c.token.type === "fence" && holds(c));
 }

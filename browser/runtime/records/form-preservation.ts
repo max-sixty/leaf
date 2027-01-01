@@ -14,7 +14,7 @@
  * editor holding them, neither the one they were typed in nor the one that is the same
  * field now (`fieldFor`), they join the page's own draft, once, unless the agent has
  * them (`agentHas`), and the editor is no longer theirs (`keepTyped`). A field that has
- * ever held a secret carries nothing (dom/user-inputs.js, `UserInputs`).
+ * ever held a secret carries nothing (dom/user-inputs.js, `heldSecret`).
  *
  * A control's state (`state`) crosses only to the same field (`sameField`), and only
  * where it differs from the outgoing authored node's. Read both nodes through the same platform properties: reflected attributes
@@ -69,7 +69,7 @@ import { focusDestination } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
-import type { UserInputsService } from "../dom/user-inputs.js";
+import { heldSecret, type UserInputsService } from "../dom/user-inputs.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import { hostIn, upFrom } from "../lib/composed-tree.js";
@@ -118,15 +118,12 @@ const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
     (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
-const controlState = (
-  node: Element,
-  inputs: Pick<UserInputsService, "secret">,
-): ControlState | null => {
+const controlState = (node: Element): ControlState | null => {
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)
     return { chosen: [...node.selectedOptions].map((option) => option.value) };
   if (holdsTick(node)) return { checked: node.checked };
-  if (holdsValue(node) && !inputs.secret(node)) return { value: node.value };
+  if (holdsValue(node) && !heldSecret(node)) return { value: node.value };
   return null;
 };
 
@@ -372,8 +369,8 @@ export function captureCarry(
     if (wrote?.localName !== node.localName) continue;
     const record: CarryRecord = { id, name: node.localName };
     const who = identity(node);
-    const state = who.widget && formOf(node) ? null : controlState(node, inputs);
-    if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote, inputs)))
+    const state = who.widget && formOf(node) ? null : controlState(node);
+    if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
       Object.assign(record, { state, changed: inputs.changed.has(node), ...who });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
@@ -505,7 +502,7 @@ export const fieldFor = (
 // there. A widget keeps the words typed in the fields its own view draws.
 export const captureTyped = (inputs: UserInputsService): [Element, TypedWords][] =>
   [...inputs.changed].flatMap((node) => {
-    if (!typesText(node) || inputs.secret(node)) return [];
+    if (!typesText(node) || heldSecret(node)) return [];
     if (!inPage(node) || !isAuthoredNode(node)) return [];
     const words = said(node);
     const label = labelOf(node);
@@ -549,12 +546,12 @@ export const keepTyped = (
   inputs: UserInputsService,
   from?: Element,
 ) => {
-  const { changed, secret } = inputs;
+  const { changed } = inputs;
   const held =
     now !== null &&
     now.isConnected &&
     typesText(now) &&
-    (secret(now) || said(now) === words);
+    (heldSecret(now) || said(now) === words);
   if (from && (!held || from !== now)) changed.delete(from);
   if (held) changed.add(now);
   return held;
@@ -613,7 +610,7 @@ export function restoreCarry(
   for (const [node, state] of told)
     if (
       typesText(node) &&
-      JSON.stringify(controlState(node, inputs)) !== JSON.stringify(state)
+      JSON.stringify(controlState(node)) !== JSON.stringify(state)
     ) {
       putControlState(node, state);
       tellPage(node, inputs);

@@ -88,8 +88,8 @@ be captured or never gets ready.
 
 **`page check --render`** draws the page at a sweep of window sizes and looks for faults
 at each. It starts from the window and color scheme of the browser that last showed the
-page, and draws in Firefox if that is what the reader uses and the host has it, and
-otherwise in Chromium. An agent runs it before first handing over a page's URL. The
+page, and draws in Playwright's Firefox if the reader uses Firefox and the host has that
+build, and otherwise in Chromium. An agent runs it before first handing over a page's URL. The
 page's server runs it on each revision the agent hands over, and sends the agent a
 `render` event with the findings that the reading before it didn't have
 (`serving/handoff.ts`). `renderRevision` (`render/version.ts`) is its one

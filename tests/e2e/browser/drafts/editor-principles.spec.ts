@@ -1,4 +1,4 @@
-/** The editor's principles (`npm/markdown-editor/PRINCIPLES.md`) that only a browser can
+/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a browser can
  *  show, held over one draft of every construct the field draws: what
  *  stays still as the caret moves, and where the arrow keys take it. The fuzzers hold the
  *  rest over drafts they make up (`tests/runtime/field-editor.test.mjs`,
@@ -162,9 +162,7 @@ test(
         [
           ...(window as EditorRootsWindow)
             .editorRoots!.get(f)!
-            .querySelectorAll(
-              ".lf-md-row-source, .lf-md-table-rule.lf-md-shows-source",
-            ),
+            .querySelectorAll(".lf-md-shows-source .lf-md-row-source"),
         ].map((row) => row.textContent),
       );
     for (const [caret, source] of [

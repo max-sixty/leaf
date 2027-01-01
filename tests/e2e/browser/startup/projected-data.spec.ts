@@ -488,6 +488,7 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   expect(comment["anchor"]).toEqual({
     element: "deployments",
     item: "api",
+    identity: "api",
     quote: "Ready",
     prefix: "",
     suffix: "",
@@ -1182,6 +1183,7 @@ async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   expect((await served.readEvents()).at(-1)!["anchor"]).toEqual({
     element: "revealing",
     item: "dup",
+    identity: "dup",
     quote: "First copy",
     detached: true,
   });

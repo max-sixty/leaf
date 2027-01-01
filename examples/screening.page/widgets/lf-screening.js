@@ -904,8 +904,8 @@ function touches(props, draft) {
 
 // ---- The picture -----------------------------------------------------------------------
 
-const paperMarks = ({ id, title }) =>
-  itemMarks(id, null, { identity: id, label: title });
+const paperMarks = (element, { id, title }) =>
+  itemMarks(element, id, null, { label: title });
 
 /** The colour of a mark: what its paper is, or that it wants the reviewer's eye. */
 const tone = ({ settled, flag, lane, proposal }) =>
@@ -1004,14 +1004,12 @@ function picture(h, model, all) {
             const dim = lit && !lit.has(paper.id);
             const noted = discussed.has(paper.id);
             return (
-              h.i
-                .key(paper.id)
+              // The paper on the desk is commented on there, and Leaf takes a datum once.
+              (carded === paper.id ? h.i.key(paper.id) : paperMarks(h.i, paper))
                 .class(
                   `mark ${tone(row)} ${state}${held ? " held" : ""}${dim ? " dim" : ""}${PARTS.includes(row.lane) ? " small" : ""}${noted ? " noted" : ""}`,
                 )
                 .style({ transform: `translate(${spot.x}px, ${spot.y}px)` })
-                // The paper on the desk is commented on there, and Leaf takes a datum once.
-                .attrs(carded === paper.id ? {} : paperMarks(paper))
                 .on("click", Msg.Opened({ id: paper.id }))
                 .on("pointerenter", ({ pointerType }) =>
                   pointerType === "touch" ? undefined : Msg.Aimed({ id: paper.id }),
@@ -1167,15 +1165,8 @@ const criteria = (h, model, all) => {
     const skipLevers = partRules.flatMap((each) => each.levers ?? []);
     const criterionThread = threads.find((t) => t.item === `criterion-${part}`);
     const extra = amended(part, all.rules, skipLevers);
-    return h.div
-      .key(part)
+    return itemMarks(h.div, `criterion-${part}`, null, { label: CRITERIA[part].name })
       .class("criterion")
-      .attrs(
-        itemMarks(`criterion-${part}`, null, {
-          identity: `criterion-${part}`,
-          label: CRITERIA[part].name,
-        }),
-      )
       .children(
         h.div.class("criterion-head").children(
           h.h2.children(CRITERIA[part].name),
@@ -1262,16 +1253,11 @@ const criteria = (h, model, all) => {
             .class("phone-criteria")
             .attr("data-lf-open-key", "phone-criteria")
             .children(
-              h.summary
-                .attrs(
-                  itemMarks("phone-criteria", null, {
-                    identity: "phone-criteria",
-                    label: "Criteria and standing rules",
-                  }),
-                )
-                .children(
-                  `Criteria and ${plural(all.standingRules.length, "standing rule")}`,
-                ),
+              itemMarks(h.summary, "phone-criteria", null, {
+                label: "Criteria and standing rules",
+              }).children(
+                `Criteria and ${plural(all.standingRules.length, "standing rule")}`,
+              ),
               h.div.class("phone-criteria-list").children(PARTS.map(drawCriterion)),
             )
         : null,
@@ -1732,10 +1718,9 @@ function single(h, model, all) {
         .attr("tabindex", "-1")
         .attr("data-start", "")
         .children(
-          h.article
+          paperMarks(h.article, paper)
             .key("card")
             .class("card")
-            .attrs(paperMarks(paper))
             .onMount(Swipe())
             .children(
               about(h, row, h.reads.threads ?? []),
@@ -2203,10 +2188,9 @@ function checking(h, model, all) {
         .attr("tabindex", "-1")
         .attr("data-start", "")
         .children(
-          h.article
+          paperMarks(h.article, row.paper)
             .key("card")
             .class("card")
-            .attrs(paperMarks(row.paper))
             .children(
               about(h, row, h.reads.threads ?? []),
               h.h2.key("title").children(row.paper.title),

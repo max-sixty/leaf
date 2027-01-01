@@ -2243,57 +2243,49 @@ test("a choice made while the settings hold a retired field reads as chosen", as
   page,
   serve,
 }) => {
-  const served = await openExample(serve, page, "notification-playground");
-  const playground = page.locator("#notification-playground");
+  const served = await openExample(serve, page, "course-page");
+  const playground = page.locator("#look");
   const choose = playground.locator(SUBMIT);
-  const values = await fieldValues(playground);
+  const prospectus = page.locator("#look-prospectus");
+  await prospectus.click();
+  // The scene form's window stays out of what the choice sends.
+  const values = await fieldValues(playground.locator("form").first());
   await served.postEvent({
     kind: "action",
     revision: 1,
-    widget: "notification-playground",
+    widget: "look",
     verb: "tune",
     detail: { values: { ...values, retired: "kept" } },
     // A tune answers nothing until the choice that follows it.
   });
   await told(page);
 
-  // The folded panel's icon may stand over the submit's inline end in a
-  // workspace; a pointer press at the button's visible middle reaches it all the same.
   await choose.click();
   await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
   await roundTrip(page);
   await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
   expect((await lastAction(served)).detail.values).toEqual(values);
 
-  await test.step("the sent segment, checkbox and preset stay marked when controls change", async () => {
-    const calm = page.locator("#tone-calm");
-    const urgent = page.locator("#tone-urgent");
-    const routine = page.locator("#preset-routine-release");
-    const owner = page.locator("#show-owner");
-    const compact = page.locator("#compact");
-    await expect(calm).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(routine).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(owner).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(compact).not.toHaveAttribute("data-lf-playground-sent");
+  await test.step("the sent segment and preset stay marked when controls change", async () => {
+    const moss = page.locator("#inks-moss");
+    const cobalt = page.locator("#inks-cobalt");
+    await expect(moss).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(cobalt).not.toHaveAttribute("data-lf-playground-sent");
+    await expect(prospectus).toHaveAttribute("data-lf-playground-sent", "");
 
-    await urgent.click();
+    await cobalt.click();
     await expect(choose).toHaveAttribute("data-lf-playground-submit", "edited");
     await expect(choose).toHaveAttribute("aria-pressed", "false");
-    await expect(calm).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(urgent).not.toHaveAttribute("data-lf-playground-sent");
-    await expect(routine).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(routine).toHaveAttribute("aria-pressed", "false");
+    await expect(moss).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(cobalt).not.toHaveAttribute("data-lf-playground-sent");
+    await expect(prospectus).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(prospectus).toHaveAttribute("aria-pressed", "false");
     expect(
       await choose.evaluate((el) => getComputedStyle(el, "::before").content),
     ).not.toBe("none");
     expect(
-      await calm.evaluate((el) => getComputedStyle(el, "::before").content),
+      await moss.evaluate((el) => getComputedStyle(el, "::before").content),
     ).not.toBe("none");
-
-    await owner.click();
-    await compact.click();
-    await expect(owner).toHaveAttribute("data-lf-playground-sent", "");
-    await expect(compact).not.toHaveAttribute("data-lf-playground-sent");
   });
 });
 
@@ -2319,7 +2311,7 @@ test("sent options inside another widget stay marked, and touch controls keep th
   });
 
   await test.step("sent preset, segment and edited submit button keep the 44px touch reach", async () => {
-    const served = await serve.authored("notification-playground");
+    const served = await serve.authored("course-page");
     const phone = await browser.newPage({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -2327,16 +2319,16 @@ test("sent options inside another widget stay marked, and touch controls keep th
     });
     try {
       await openPage(phone, served.url);
-      const pg = phone.locator("#notification-playground");
-      const preset = pg.locator("#preset-needs-attention");
-      const urgent = pg.locator("#tone-urgent");
+      const pg = phone.locator("#look");
+      const preset = pg.locator("#look-handbill");
+      const segment = pg.locator("#inks-moss");
       const send = pg.locator(SUBMIT);
       await preset.click();
       await sending(phone, "the preset choice", () => send.click());
       await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
       await sending(phone, "resetting on phone", () => btn(pg, "Reset").click());
       await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
-      for (const control of [send, preset, urgent]) {
+      for (const control of [send, preset, segment]) {
         await control.scrollIntoViewIfNeeded();
         await rendered(phone);
         const rect = await aimsInPage.call("aimRect", control);
@@ -5385,17 +5377,12 @@ test("a short workspace shows more below its playground regions", async ({
     return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
   };
 
-  const served = await serve.authored("notification-playground");
-  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
-  await served.publish(
-    served.version + 1,
-    html.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
-    "No footer",
-  );
+  // The drawer's choices have no footer, so only the region's own fade marks what lies below.
+  const served = await serve.authored("drawer");
   await openPage(page, served.baseUrl);
   await resized(page, 1100, 530);
-  const playground = page.locator("#notification-playground");
-  const controls = playground.locator("> form");
+  const playground = page.locator("#feel");
+  const controls = playground.locator("> form").first();
   expect(await controls.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(
     true,
   );
@@ -5414,12 +5401,9 @@ test("a short workspace shows more below its playground regions", async ({
   expect(await cuePixels(controls)).toBeGreaterThan(100);
 
   // Focusing a control inside the region lifts the cue so its ring is not faded.
-  const slider = playground.getByRole("slider", {
-    name: "Concurrent release events",
-  });
-  await slider.press("ArrowRight");
+  await playground.getByRole("slider", { name: "Opening time" }).focus();
   await page.keyboard.press("Tab");
-  await expect(playground.getByRole("slider", { name: "Corner radius" })).toBeFocused();
+  await expect(playground.getByRole("slider", { name: "Launch" })).toBeFocused();
   expect(await cuePixels(controls)).toBe(0);
 
   await controls.evaluate((el) => {

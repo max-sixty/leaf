@@ -389,23 +389,13 @@ for (const width of [390, 1280] as const) {
     hostedSite,
   }) => {
     const page = await browser.newPage({ viewport: { width, height: 664 } });
-    const example = "/examples/notification-playground/";
+    const example = "/examples/course-page/";
     for (const [name, route, arrivesAt] of [
       ["leaf", "/", "h1"],
-      [
-        "Examples",
-        "/examples/#example-notification-playground",
-        `a[href="${example}"]`,
-      ],
+      ["Examples", "/examples/#example-course-page", `a[href="${example}"]`],
     ] as const) {
       await navigateReady(page, `${hostedSite.origin}${example}`);
       const routes = page.locator("body > .example-nav");
-      const foot = await routes.evaluate((node) => node.getBoundingClientRect().bottom);
-      const commentBox = await page
-        .locator("#notification-ask .lf-group-comment")
-        .boundingBox();
-      expect(commentBox).not.toBeNull();
-      expect(commentBox!.y).toBeGreaterThanOrEqual(foot);
       await routes.getByRole("link", { name, exact: true }).click();
       await page.waitForURL(`${hostedSite.origin}${route}`);
       await waitUntilReady(page);
@@ -716,19 +706,19 @@ test("published examples run their page script and page widget", async ({
   browser,
   servedExample,
 }) => {
-  const notifPage = await openPage(
+  const coursePage = await openPage(
     await browser.newPage(),
-    servedExample("notification-playground").url,
+    servedExample("course-page").url,
   );
-  const pressure = notifPage.getByRole("slider", {
-    name: "Concurrent release events",
-  });
-  await expect(pressure).toHaveJSProperty("value", "2");
-  await pressure.press("ArrowRight");
-  await pressure.press("ArrowRight");
-  await expect(notifPage.locator(".notification-demo-card-banner")).toHaveCount(4);
-  await expect(notifPage.locator(".notification-demo-card-status-strip")).toHaveCount(
-    4,
+  const picture = coursePage.locator("#lemons");
+  const printed = () =>
+    picture.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const before = await printed();
+  await coursePage.locator("#print-flat").click();
+  await expect.poll(printed).not.toBe(before);
+  await expect(coursePage.locator("#look")).toHaveAttribute(
+    "data-lf-playground-field-print",
+    "flat",
   );
 
   const explorerPage = await openPage(

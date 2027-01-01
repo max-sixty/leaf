@@ -290,7 +290,7 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const Inspector = UiAtom.share(inspectorAtom, { name: "About.inspector" });
+export const Inspector = UiAtom.share(inspectorAtom, { name: "About.inspector" });
 /** Hands the user back to where they were, and on to `view`, one of the page's. */
 const DismissAbout = Command.make(
   "About.dismiss",

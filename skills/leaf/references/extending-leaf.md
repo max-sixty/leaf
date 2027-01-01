@@ -24,11 +24,14 @@ check tells you. The rest is in the code under `leaf --root`:
   that take comments) for larger patterns. A module in your package's `widgets/` or in
   `page/widgets/` may be erasable TypeScript; Leaf strips its types without checking
   them. Import `helper.ts` as `./helper.js`, and use `import type` for type-only imports.
-  To type-check a package with `tsc --noEmit`, point an uncommitted `.leaf` symlink at
-  the installed copy (`ln -sfn "$(leaf --root)" .leaf`), add a `tsconfig.json` that
-  extends `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`,
-  and import any library in your package's `vendor/` as `../vendor/lib.js` beside a
-  `lib.d.ts` so `tsc` resolves it without replacing Leaf's `paths`.
+  Type-check `.ts` modules before `--render` with
+  `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" widgets`
+  (or `page/widgets`), which catches misspelled props and message fields that rendering
+  can miss. Import any library in your package's `vendor/` as `../vendor/lib.js` beside a
+  `lib.d.ts` so the checker resolves it without replacing Leaf's `paths`. For editor
+  diagnostics and completions, point an uncommitted `.leaf` symlink at `leaf --root`
+  (`ln -sfn "$(leaf --root)" .leaf`) and add a `tsconfig.json` that extends
+  `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's

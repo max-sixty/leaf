@@ -6,7 +6,6 @@ import {
   cpSync,
   mkdtempSync,
   mkdirSync,
-  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -48,10 +47,7 @@ function createExternalPackageFixture() {
   mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
   mkdirSync(path.join(pkgDir, "vendor"), { recursive: true });
 
-  // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
-  symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
-
-  // Exercise the documented `leaf package init --widget` -> rename `.ts` -> annotate path.
+  // Exercise the documented `leaf package init --widget` -> rename `.ts` path with no edits.
   const initRun = spawnSync(
     leafBin,
     ["package", "init", pkgDir, "--widget", "lf-signoff"],
@@ -66,20 +62,10 @@ function createExternalPackageFixture() {
     0,
     `leaf package init failed:\n${initRun.stdout}${initRun.stderr}`,
   );
-  const starterJs = path.join(pkgDir, "widgets/lf-signoff.js");
-  const starterTsPath = path.join(pkgDir, "widgets/lf-signoff.ts");
-  renameSync(starterJs, starterTsPath);
-  const originalStarter = readFileSync(starterTsPath, "utf8");
-  const starterTs = originalStarter.replace(
-    "const button = (value, label) => {",
-    "const button = (value: string, label: string) => {",
+  renameSync(
+    path.join(pkgDir, "widgets/lf-signoff.js"),
+    path.join(pkgDir, "widgets/lf-signoff.ts"),
   );
-  assert.notEqual(
-    starterTs,
-    originalStarter,
-    "starterWidgetModule button signature changed; update test fixture",
-  );
-  writeFileSync(starterTsPath, starterTs);
 
   // Package's own local helper and vendored library beside `vendor/local.d.ts`.
   writeFileSync(
@@ -245,12 +231,35 @@ function createExternalPackageFixture() {
     ].join("\n"),
   );
 
-  return { scratch, pkgDir };
+  return { scratch, leafDir, pkgDir };
 }
 
 test("external TypeScript packages type-check cleanly against shipped declarations with no node_modules", () => {
-  const { scratch, pkgDir } = createExternalPackageFixture();
+  const { scratch, leafDir, pkgDir } = createExternalPackageFixture();
   try {
+    // Documented zero-setup CLI check: `bun check --no-script -p <leaf>/browser/types/tsconfig.package.json widgets`
+    // runs without a package `tsconfig.json` or `.leaf` symlink.
+    const bunCheck = spawnSync(
+      process.execPath,
+      [
+        "check",
+        "--no-script",
+        "--no-pretty",
+        "-p",
+        path.join(leafDir, "browser/types/tsconfig.package.json"),
+        "widgets",
+      ],
+      { cwd: pkgDir, encoding: "utf8" },
+    );
+    assert.equal(
+      bunCheck.status,
+      0,
+      `External package bun check failed:\n${bunCheck.stdout}${bunCheck.stderr}`,
+    );
+
+    // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
+    symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
+
     const baseConfig = {
       extends: "./.leaf/browser/types/tsconfig.package.json",
       compilerOptions: {

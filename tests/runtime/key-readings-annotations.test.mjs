@@ -8,9 +8,8 @@
    (dom/keyboard/keyboard.js), and pressed through it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Atom, Layer, Stream } from "/vendor/effect-ui.js";
-import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { askKey } from "/runtime/dom/keyboard/key-scopes.js";
@@ -38,6 +37,8 @@ import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 import "./first-answer.mjs";
 
+const boot = useBoot();
+
 // A reading kept as the register keeps its own: an atom over `read`, mounted, so it is
 // read again only when an atom it read through `get` moves.
 function follow(read) {
@@ -52,7 +53,7 @@ const read = (atom) => registry.get(atom);
 // and the services `layer` gives it: what each key runs and what Escape closes, read as
 // the listener reads them, and a key heard by it.
 async function keyboard(t, view, layer) {
-  const reading = await hostKeyboard(t, view, layer);
+  const reading = await hostKeyboard(t, view, layer, undefined, boot.context);
   return {
     runs: (key) =>
       reading()?.bindings.find(({ binding }) => binding === key)?.to.command ?? null,
@@ -88,7 +89,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
   );
   t.after(() => {
     withdraw();
-    getService(PageModes).leaveAll();
+    boot.get(PageModes).leaveAll();
     pageScriptsRan.set(false);
   });
   await settled();

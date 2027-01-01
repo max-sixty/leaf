@@ -58,7 +58,7 @@ lf-triage {
   height: calc(100dvh - var(--lf-top, 0px));
   outline: none;
 }
-lf-triage :is(.rows, .open-mail, .check, #principles, .heard) {
+lf-triage :is(.rows, .open-mail, .check, #principles) {
   --lf-holds-height: 1;
   overflow: auto;
   scrollbar-width: thin;
@@ -280,25 +280,6 @@ lf-triage .talk {
   background: none;
   border: 0;
   font: 400 13px/20px var(--says);
-}
-lf-triage .heard {
-  max-height: 34dvh;
-  padding-bottom: 8px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-#mail .heard > * + * {
-  margin-top: 0.5em;
-}
-#mail .heard :is(ul, ol) {
-  padding-inline-start: 1.1em;
-  list-style: disc;
-}
-lf-triage .heard a {
-  color: var(--lf-accent);
-}
-lf-triage .asked {
-  color: var(--soft);
 }
 #principles {
   flex: none;

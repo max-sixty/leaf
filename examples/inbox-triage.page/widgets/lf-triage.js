@@ -7,17 +7,14 @@
  * them at once. Mail that went and wants an answer then stands under the day it's due
  * back, so what is handed over today is what the coming days are made of. */
 import {
-  Atom,
   Command,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
   Renderer,
   Schema,
   Stream,
-  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -26,9 +23,7 @@ import {
   Focus,
   itemMarks,
   Kept,
-  markdownSource,
   readAtom,
-  readThreads,
   RecordAction,
   renderHost,
   renderSource,
@@ -50,17 +45,6 @@ const Seen = Kept.atom({
   schema: Schema.NullOr(Schema.Any),
   defaultValue: () => null,
 });
-/** What they last told the agent about the whole morning, and its answer. */
-const Talk = UiAtom.share(
-  Atom.make((get) => {
-    const thread = readThreads(get).threads.findLast(({ anchor }) => !anchor);
-    const at = thread?.turns.findLastIndex(({ author }) => author === "user") ?? -1;
-    const { id, text, progress } = thread?.turns.slice(at + 1).at(-1) ?? {};
-    return { thread: thread?.id, asked: thread?.turns[at]?.text, id, text, progress };
-  }).pipe(Atom.withEquality(Equal.equals)),
-  { name: "Triage.talk" },
-);
-
 const Id = Schema.NullOr(Schema.String);
 const Msg = UiSchema.TaggedEnum({
   Arrived: { open: Id },
@@ -177,7 +161,6 @@ const Triage = Html.component({
   message: Msg,
   reads: {
     seen: { provider: Seen, select: (_model, props) => props },
-    talk: { provider: Talk },
   },
 }).make({
   init: () => ({
@@ -248,18 +231,11 @@ const Triage = Html.component({
       Left: ($) => $.evolve({ reading: false, checking: false }).run(back($)),
       PickedDay: ($, { day }) => $.evolve({ day, checking: false }),
       ShowedPast: ($) => $.evolve({ past: !$.model.past }),
-      Said: ($, { text, attempt }) => {
-        if (!text.trim()) return $.model;
-        const { thread } = $.reads.talk;
-        const sent = { text, ...(attempt && { attempt }) };
-        return $.evolve({ checking: true }).run(
-          ThreadAction.make({
-            action: thread
-              ? { kind: "reply", thread, ...sent }
-              : { kind: "start", ...sent },
-          }),
-        );
-      },
+      // Leaf opens the thread this starts, and the answer stands there.
+      Said: ($, { text, attempt }) =>
+        text.trim()
+          ? $.run(ThreadAction.make({ action: { kind: "start", text, attempt } }))
+          : $.model,
       Set: ($, { fact, to }) => {
         if (!live($.props)) return $.model;
         return $.run(set($, now($), fact, to), back($));
@@ -634,35 +610,22 @@ const Triage = Html.component({
             ],
       });
     };
-    const { asked, id: answer, text: answered, progress } = h.reads.talk;
     const talk = (node) =>
       h.div
         .key("talk")
         .class("talk")
         .attr("data-lf-gen", "1")
         .children(
-          asked &&
-            h.div
-              .key("heard")
-              .class("heard")
-              .attr("aria-live", "polite")
-              .children(
-                h.p.class("asked").children(asked),
-                answered && !progress
-                  ? renderSource(h, markdownSource(answered.split("<lf-")[0], answer))
-                  : h.p.class("asked").children(answered ?? "Sent"),
-              ),
-          !asked &&
-            renderSource(h, node, {
-              children: node.children
-                .filter(({ tag }) => tag === "li")
-                .map((item) => {
-                  const text = item.children.join("").trim();
-                  return renderSource(h, item, {
-                    children: [button("word", text, Msg.Said({ text }))],
-                  });
-                }),
-            }),
+          renderSource(h, node, {
+            children: node.children
+              .filter(({ tag }) => tag === "li")
+              .map((item) => {
+                const text = item.children.join("").trim();
+                return renderSource(h, item, {
+                  children: [button("word", text, Msg.Said({ text }))],
+                });
+              }),
+          }),
           WidgetField(h, {
             key: "tell",
             props: {

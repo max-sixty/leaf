@@ -483,7 +483,9 @@ tint's runs, so a sent message's card takes its full size in one frame rather th
 into it. It takes an element whose unlayered `all: revert-layer`, which the chrome's guard
 puts on everything in it (`chrome-guard.css`), rolls back to a layered rule that holds a
 `var()`, as the theme's `:where(*)` does. Left as it is, since the card ends where it would
-have. Recheck: with `@layer x { div { padding: var(--p, 0px) } }` and an unlayered
+have, and the height plays only if the tint is held still until the card has grown and
+starts then, which the message's tint and the thread's unfold would each have to know of
+the other. Recheck: with `@layer x { div { padding: var(--p, 0px) } }` and an unlayered
 `div { all: revert-layer }`, animate `--n` and `block-size` on one `div`, and read its
 height halfway.
 
@@ -767,6 +769,15 @@ ring until the user typed. WebKit does follow a custom state there, so the field
 matches while a press in the field's light tree has focus. Recheck: give
 `div:has(x-field:focus)` an outline, focus an editable box in the shadow root of an
 `x-field` inside the `div`, and read the outline.
+
+### Selected words when focus moves in WebKit
+
+WebKit takes the selection off the page's words when anything outside them takes focus, by
+Tab or from a script. So words a user selected in Safari are no longer selected
+once a layer Leaf opened with `?` has closed, where Chromium and Firefox still have them. A
+comment or reaction begun on them keeps its passage. Left as it is, since Tab and the
+browser's own focus do it too. Recheck: select a paragraph, call `focus()` on a button
+after it, and read `getSelection().toString()`.
 
 ### A selection written during focus in WebKit
 

@@ -32,8 +32,10 @@
  * leave or look away (`lf-fleet.ts`). An entry held above its own band draws a muted
  * title (`isHeld`), and one held in a folded band draws its row under that band's
  * heading (`drawn`), since the fold would hide a session that has come to need the
- * user. A new entry is the exception: it places at once, at the end of its group until
- * the agent ranks it, since holding it would hide it. A filter shows the entries it
+ * user. A session that leaves the listing keeps its row too, reading "Gone" (`withGone`),
+ * so the × of the next one stays under the pointer as those already ended go. A new entry
+ * is the exception: it places at once, at the end of its group until the agent ranks it,
+ * since holding it would hide it. A filter shows the entries it
  * matches in that same order.
  *
  * New leads the list, whatever it is grouped by: the sessions the user started from New
@@ -46,6 +48,14 @@
  * has, the rail groups by goal until the user picks another grouping: each goal's
  * sessions stand as they would in Attention, those that need the user first, and the
  * folded bands stay as they are, below every goal.
+ *
+ * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
+ * in its order, each with its reason, which says what came of the session, and an ×
+ * (`finishedAs`). The mark is the agent's, since a session with nothing in hand may still
+ * have a pull request in review, and it lapses once the session takes another turn
+ * (`stillFinished`). The × asks Fleet's agent to end the session, as End session does (the
+ * maintainer's pick, 1 Jan 2027, over ending it on the press). The agent never ends one
+ * unasked (the maintainer's pick, 30 Dec 2026).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line
@@ -108,11 +118,13 @@ import type {
 } from "../registry.js";
 import type { FleetState } from "./lf-fleet.js";
 import {
+  type Finished,
   bySession,
   holder,
   promptTitle,
   sessionStep,
   sessionWaiting,
+  stillFinished,
   type Waiting,
   waitingChanged,
   waitingOn,
@@ -124,7 +136,14 @@ export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "goal" | "repo";
 
-type RailBand = "new" | "needs_attention" | "unread" | "working" | "stranded" | "quiet";
+type RailBand =
+  | "new"
+  | "needs_attention"
+  | "unread"
+  | "working"
+  | "finished"
+  | "stranded"
+  | "quiet";
 
 export type StatusMark =
   | "detached"
@@ -180,11 +199,13 @@ type RailSlot = Readonly<{
 }>;
 
 /** A session's place in the agent's order: its rank, its reason, the goal it serves, and
- *  what waited on the user in its pages when the agent read them. */
+ *  what waited on the user in its pages when the agent read them, and its word that the
+ *  session has finished its work. */
 type AgentPlace = Readonly<{
   rank: number;
   why: string;
   goal: string | null;
+  finished: Finished | null;
   waiting: Waiting;
 }>;
 
@@ -204,7 +225,7 @@ export const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = 
   antigravity: "Antigravity",
 };
 
-type CollapsibleBand = "quiet" | "stranded" | "parked" | "sessions";
+type CollapsibleBand = "finished" | "quiet" | "stranded" | "parked" | "sessions";
 
 export type RailSection = Readonly<{
   id: string;
@@ -280,8 +301,9 @@ const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
   needs_attention: 1,
   unread: 2,
   working: 3,
-  stranded: 4,
-  quiet: 5,
+  finished: 4,
+  stranded: 5,
+  quiet: 6,
 };
 
 export function parseRepoWorktree(cwd: string | null): {
@@ -431,8 +453,8 @@ function bandForRank(rank: number): RailBand {
 export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder {
   const order: Record<string, AgentPlace> = {};
   for (const [rank, place] of (value?.order ?? []).entries()) {
-    const { session, why, goal = null, waiting } = place;
-    order[session] ??= { rank, why, goal, waiting };
+    const { session, why, goal = null, finished = null, waiting } = place;
+    order[session] ??= { rank, why, goal, finished, waiting };
   }
   return order;
 }
@@ -455,6 +477,11 @@ export function agentReason(
     : null;
 }
 
+/** What came of an entry whose session has finished, in the agent's words, or null for any
+ *  other. */
+export const finishedAs = (entry: RailEntry, order: AgentOrder): string | null =>
+  entry.band === "finished" && !isGone(entry) ? (order[entry.key]?.why ?? null) : null;
+
 function compareTitleThenKey(
   a: Pick<FleetPage, "title" | "page_key">,
   b: Pick<FleetPage, "title" | "page_key">,
@@ -464,16 +491,15 @@ function compareTitleThenKey(
 }
 
 /** The page with what Fleet offers the user on it: nothing once no session holds it. */
-function offered(page: ServedLivePage): ServedLivePage {
-  return page.activity.presence === "gone"
-    ? {
-        ...page,
-        questions: [],
-        unread_threads: [],
-        threads: { ...page.threads, unread: 0 },
-      }
-    : page;
-}
+const offered = (page: ServedLivePage): ServedLivePage =>
+  page.activity.presence === "gone" ? offeringNothing(page) : page;
+
+const offeringNothing = <Page extends ServedLivePage>(page: Page): Page => ({
+  ...page,
+  questions: [],
+  unread_threads: [],
+  threads: { ...page.threads, unread: 0 },
+});
 
 export function normalizePages(
   rawList: readonly ServedLivePage[],
@@ -504,10 +530,11 @@ export function normalizePages(
  *  urgency (`normalizePages`), which each entry keeps. A session of
  *  several pages goes by what its harness calls it (`session_name`), or else where it
  *  works (`repoLocation`). `launches` is when each session New session started was asked
- *  for (`launchedSessions`). */
+ *  for (`launchedSessions`), and `order` says which have finished. */
 export function railEntries(
   pages: readonly FleetPage[],
   launches: Readonly<Record<string, string>> = {},
+  order: AgentOrder = {},
 ): readonly RailEntry[] {
   const ranked = bySession(pages).map((group) => {
     const step = sessionStep(group);
@@ -518,11 +545,13 @@ export function railEntries(
   return ranked.map(({ group, step, rank }): RailEntry => {
     const [first] = group;
     const session = holder(first);
+    const key = session ?? first.page_key;
     const standing = sessionWorkStatus(group, step);
+    const band = bandForRank(rank);
     const launched = session === null ? null : (launches[session] ?? null);
     const unopened = launched !== null && !group.some((page) => page.opened);
     return {
-      key: session ?? first.page_key,
+      key,
       session,
       launched,
       title:
@@ -531,7 +560,11 @@ export function railEntries(
           : first.session_name || repoLocation(first.session_cwd) || "Untitled session",
       pages: group,
       standing,
-      band: unopened ? "new" : bandForRank(rank),
+      band: unopened
+        ? "new"
+        : band === "quiet" && stillFinished(order[key]?.finished, group)
+          ? "finished"
+          : band,
       waiting: sessionWaiting(group),
       parkSignature: [
         `${standing.mark}|${standing.ts ?? ""}`,
@@ -539,6 +572,32 @@ export function railEntries(
       ].join(";"),
     };
   });
+}
+
+/** Whether an entry is a session that has left the listing, whose row `withGone` keeps in
+ *  its band: there is nothing to open or end there. */
+const isGone = ({ band, standing }: Pick<RailEntry, "band" | "standing">) =>
+  standing.mark === "detached" && band !== "stranded";
+
+/** `entries` with each session of `held`, those listed as the reader came among the rows,
+ *  that has left the listing since. Its pages may still be listed for a moment, held by
+ *  no session. */
+export function withGone(
+  entries: readonly RailEntry[],
+  held: readonly RailEntry[],
+): readonly RailEntry[] {
+  const listed = new Set(entries.map(({ key }) => key));
+  const gone = held.filter(({ key, session }) => session !== null && !listed.has(key));
+  const pages = new Set(gone.flatMap((entry) => entry.pages.map((p) => p.page_key)));
+  return [
+    ...entries.filter(({ key }) => !pages.has(key)),
+    ...gone.map(({ pages: [first, ...rest], ...entry }) => ({
+      ...entry,
+      session: null,
+      pages: [offeringNothing(first), ...rest.map(offeringNothing)] as const,
+      standing: leafSaid("detached", "Gone", null),
+    })),
+  ];
 }
 
 export function isParked(entry: RailEntry, parked: ParkedMap): boolean {
@@ -700,6 +759,7 @@ export function buildRailSections(
     // The requests that stood as the reader entered the sidebar, each with whether it
     // stood in Needs attention, while they are in it.
     readonly heldRequests: Readonly<Record<string, boolean>> | null;
+    readonly finishedOpen: boolean;
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
@@ -734,6 +794,7 @@ export function buildRailSections(
     needs_attention: [],
     unread: [],
     working: [],
+    finished: [],
     stranded: [],
     quiet: [],
   };
@@ -789,7 +850,7 @@ export function buildRailSections(
       rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const [band, list] of Object.entries(buckets))
       if (band !== "new") list.sort(byPlace);
-    const folding = (band: "stranded" | "quiet", open: boolean) => {
+    const folding = (band: "finished" | "stranded" | "quiet", open: boolean) => {
       const held = buckets[band].filter((entry) => entry.band !== band);
       return {
         entries: buckets[band],
@@ -815,6 +876,7 @@ export function buildRailSections(
       add("unread", "Unread", { entries: buckets.unread });
       add("working", "Running", { entries: buckets.working });
     }
+    add("finished", "Finished", folding("finished", searching || options.finishedOpen));
     add(
       "stranded",
       "Open · no agent",
@@ -825,13 +887,7 @@ export function buildRailSections(
       "Quiet",
       folding(
         "quiet",
-        searching ||
-          options.quietOpen ||
-          (buckets.new.length === 0 &&
-            buckets.needs_attention.length === 0 &&
-            buckets.unread.length === 0 &&
-            buckets.working.length === 0 &&
-            buckets.stranded.length === 0),
+        searching || options.quietOpen || buckets.quiet.length === unparked.length,
       ),
     );
   }
@@ -924,7 +980,9 @@ export const railRows = (sections: readonly RailSection[]): readonly string[] =>
 export const visiblePagesInSections = (
   sections: readonly RailSection[],
 ): readonly FleetPage[] =>
-  sections.flatMap(sectionRows).flatMap((row) => ("pages" in row ? row.pages : []));
+  sections
+    .flatMap(sectionRows)
+    .flatMap((row) => ("pages" in row && !isGone(row) ? row.pages : []));
 
 export function dedupedUnreadThreads(
   page: Pick<ServedLivePage, "questions" | "unread_threads">,
@@ -1150,11 +1208,12 @@ export const stillGiven = (given: Given, goals: readonly SummaryGoal[]): Given =
  *  agent's window and a stall, and stands in for a running agent's status line, since the
  *  row's mark already says it runs. */
 export function rowSubtitle(
-  { standing, pages: [page] }: Pick<RailEntry, "standing" | "pages">,
+  { band, standing, pages: [page] }: Pick<RailEntry, "band" | "standing" | "pages">,
   group: RailGroup,
   reason: string | null = null,
 ): RowSubtitle {
   const { mark, text, voice, dated } = standing;
+  if (isGone({ band, standing })) return { text, voice, tone: "default", dated };
   if (mark === "awaiting_user") return { text, voice, tone: "danger", dated };
   if (mark === "stalled") return { text, voice, tone: "warn", dated };
   if (reason !== null) {

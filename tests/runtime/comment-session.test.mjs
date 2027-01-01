@@ -13,7 +13,8 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-await import("./page-inputs.mjs");
+const { usePageInputs } = await import("./page-inputs.mjs");
+usePageInputs();
 const { boxField, isBoxOpen, CommentBox, placedBy, takingFocus } =
   await import("/runtime/annotations/composing/box.js");
 const { anchoredCommentBoxCtx } = await import("/runtime/records/drafts.js");

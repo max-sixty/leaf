@@ -8,7 +8,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { buildPageSource } from "/runtime/records/leaf-root.js";
 import { reviseSource } from "/runtime/records/source-revision.js";
@@ -24,7 +24,9 @@ import {
   TocMessage,
   TocRows,
 } from "../../packages/default/widgets/lf-toc.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
+
+const { mountTree } = useBoot();
 
 adoptRegistry({
   "lf-toc": {},

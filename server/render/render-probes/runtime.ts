@@ -1,10 +1,9 @@
 import {
-  ThreadActions,
   declarationFor,
   exceptionText,
-  getService,
   readAtom,
   scrolling,
+  threadActions,
 } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/leaf.js";
 import { at } from "./locate.js";
@@ -130,7 +129,7 @@ let opening: { key: string; answer: OpeningAnswer | null } | null = null;
 export function openThreadToCheck(key: string): void {
   const current: { key: string; answer: OpeningAnswer | null } = { key, answer: null };
   opening = current;
-  getService(ThreadActions)
+  threadActions()
     .threadActions.open(key, { focus: false, travel: false })
     .then(
       (destination: unknown) => (current.answer = { shown: Boolean(destination) }),

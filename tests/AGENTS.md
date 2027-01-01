@@ -155,8 +155,11 @@ and burns no CPU while it waits.
 
 Drive the page as a user does, and observe it without changing it. Drag selections with
 `select` (`e2e/harness/waits.ts`), since `dispatchEvent` skips the event sequence the
-runtime hears. `locator.click()` scrolls its target into view, so where scroll is the
-subject, scroll first and read the baseline after. A box CSS anchor positioning places
+runtime hears. About one real press in seven moves the pointer before it lets go, and
+`locator.click()` never does, so where a press redraws what is under it, move inside the
+press (`press` in `e2e/browser/drafts/editor-principles.spec.ts`). `locator.click()`
+scrolls its target into view, so where scroll is the subject, scroll first and read the
+baseline after. A box CSS anchor positioning places
 moves only at the rendering update after a scroll, so scroll it into view and wait for
 `rendered` before pressing it.
 

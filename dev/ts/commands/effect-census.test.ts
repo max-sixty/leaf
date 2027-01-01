@@ -214,7 +214,7 @@ export const Rows = Html.component({ name: "Rows" }).make({
   it("tracks module state, service lookup, and effect atom reads", () => {
     const MODULE_STATE_AND_SERVICES = `import { AtomRegistry, Command, Effect, Layer, Mount } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { getService } from "./base/document-context.js";
+import { documentCapability, getService } from "./base/document-context.js";
 import { getService as lookupService } from "./base/document-context.js";
 import { createStateAtom, readAtom } from "./base/state-atom.js";
 
@@ -232,6 +232,7 @@ export const shadowedLet = () => {
 
 type GetSvc = typeof getService;
 export const directLookup = () => getService(Notifications);
+export const capabilityLookup = () => documentCapability("pageWalk");
 export const aliasedLookup = () => lookupService(Notifications);
 export const shadowedParam = (getService = () => null) => getService(Notifications);
 export const methodCall = (obj) => obj.getService(Notifications);
@@ -298,6 +299,7 @@ export const SyncMount = Mount.make("SyncMount", {}, (el) => {
       "module-state\tbrowser/runtime/iife_state.ts\tbootFlag": 1,
       "module-read\tbrowser/runtime/iife_state.ts\t<module>": 1,
       [`service-lookup\t${mod}\tdirectLookup`]: 1,
+      [`service-lookup\t${mod}\tcapabilityLookup`]: 1,
       [`service-lookup\t${mod}\taliasedLookup`]: 1,
       [`service-lookup\t${mod}\tSyncCommand`]: 1,
       [`atom-read\t${mod}\tSyncCommand`]: 3,

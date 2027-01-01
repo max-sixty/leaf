@@ -8,6 +8,8 @@ import {
   appendAgentReply,
   appendComment,
   center,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -78,6 +80,7 @@ function listed(
     claim_session: session ?? `session-${key}`,
     session_name: name,
     session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+    turn: null,
     agent: "Claude",
     opened: true,
     activity: {
@@ -426,6 +429,7 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   page,
   serve,
 }) => {
+  await page.addInitScript(EDITOR_ROOTS);
   const served = await serve(FLEET, ON_FLEET);
   const model = (id: string, name: string) => ({ id, name });
   await served.setData("fleet-sessions", {
@@ -471,15 +475,37 @@ test("new session starts in the harness and model picked from its ⋯", async ({
   await expect(harness("Codex")).toBeHidden();
   await expect(prompt).toHaveJSProperty("value", `${PROMPT} once`);
 
-  // The words never run under the choice, which takes a row of its own instead.
-  const line = (await field()).height;
-  const beside = (await chosen("Antigravity").boundingBox())!;
-  await page.keyboard.type(" and then".repeat(4));
-  await expect.poll(async () => (await field()).height).toBeGreaterThan(line);
-  const below = (await chosen("Antigravity").boundingBox())!;
-  expect(below.y).toBeGreaterThanOrEqual(beside.y + beside.height);
+  // The words never run under the choice, which takes a row of its own once they reach it.
+  const standing = () =>
+    dialog.evaluate((box) => {
+      const roots = (window as unknown as EditorRootsWindow).editorRoots!;
+      const root = roots.get(box.querySelector("leaf-text")!)!;
+      const name = box.querySelector(".lf-field-chosen")!.getBoundingClientRect();
+      const walk = document.createTreeWalker(
+        root.querySelector(".cm-content")!,
+        NodeFilter.SHOW_TEXT,
+      );
+      const rows: DOMRect[] = [];
+      while (walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        rows.push(...range.getClientRects());
+      }
+      const beside = rows.filter((row) => row.bottom > name.top);
+      return beside.some((row) => row.right > name.left)
+        ? "under"
+        : beside.length > 0
+          ? "beside"
+          : "on its own row";
+    });
+  const stood = new Set<string>();
+  for (let word = 0; word < 16; word += 1) {
+    await page.keyboard.type(" again");
+    await rendered(page);
+    stood.add(await standing());
+  }
+  expect([...stood].toSorted()).toEqual(["beside", "on its own row"]);
   await writeField(prompt, PROMPT);
-  await expect.poll(async () => (await field()).height).toBe(line);
 
   // By key the row takes focus, and Return, as Escape, goes back to the words.
   await page.keyboard.press("Tab");

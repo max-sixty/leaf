@@ -75,7 +75,6 @@ export interface CapturePageSnapshotOptions {
   readonly tx?: PageTransactionHandle | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
   readonly preview?: ServedReading["preview"] | undefined;
-  readonly release?: string | undefined;
   readonly drafts?: DraftsReading | undefined;
   readonly files?: Readonly<Record<string, GrantedFileEntry>> | undefined;
   readonly sourceError?: string | null | undefined;
@@ -297,7 +296,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           next_transition_at: null,
         },
         reading: readingToken,
-        ...(options.release !== undefined ? { release: options.release } : {}),
       };
     });
 

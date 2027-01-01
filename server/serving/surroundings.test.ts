@@ -21,6 +21,7 @@ const listing = (
   claim_session: "s1",
   session_name: null,
   session_cwd: cwd,
+  turn: null,
   agent: "Claude",
   opened: true,
   activity: {

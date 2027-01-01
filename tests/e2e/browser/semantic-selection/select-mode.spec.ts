@@ -26,6 +26,7 @@ import {
   availableCommands,
   openPage,
   panelControl,
+  putPreviewAway,
   rendered,
   resized,
   scrollSettled,
@@ -376,6 +377,7 @@ test("a hint's letter comments on the element it names, without selecting its wo
   await page.keyboard.press("Tab");
   await expect(page.locator(`${COMMENT_BOX} [data-lf-emoji="👍"]`)).toBeFocused();
   await expect(field).toBeVisible();
+  await putPreviewAway(page);
   await page.keyboard.press("Escape");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "Keep this draft");

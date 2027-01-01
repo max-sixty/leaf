@@ -688,6 +688,10 @@ const ServedPageListing = named(
       NullableString,
       "The claimant session's working directory, or null.",
     ),
+    turn: doc(
+      NullableString,
+      "The id of the claimant session's latest turn, open or closed, or null before its first, by which a reader can tell whether the session has worked since it last looked.",
+    ),
     agent: doc(Schema.String, "The agent's display name (`presence.pageAgent`)."),
     opened: doc(
       Schema.Boolean,

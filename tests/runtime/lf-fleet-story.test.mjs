@@ -69,6 +69,7 @@ const rawPage = (
   claim_session: session ?? `session-${key}`,
   session_name: name,
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+  turn: null,
   agent: "Claude",
   opened,
   activity: {
@@ -121,6 +122,7 @@ const defaultFleetKept = {
   railGroup: null,
   summaryShows: "both",
   summaryThread: null,
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -752,6 +754,92 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
       }),
     );
     s.expect(rowBtn("Mount the poles")).toHaveText(/End requested/);
+  });
+});
+
+test("the × on a finished session's row asks to end it, as End session does", () => {
+  const baffles = "b".repeat(32);
+  const key = `session-${baffles}`;
+  const title = "Fit the baffles";
+  const order = {
+    goals: [],
+    order: [
+      {
+        session: key,
+        title,
+        why: "all 14 fitted",
+        finished: { turn: null },
+        waiting: { questions: [], unread: [] },
+      },
+    ],
+  };
+  const pages = fleetPages(rawPage(baffles, title, { state: "idle" }));
+  const detail = { page_key: baffles, title };
+  const says = `Asked to end ${title}`;
+  const ending = { request: `${key}@${NOW}`, asked: NOW, ...detail };
+  const cross = Locator.className("lf-fleet-end-btn");
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    s.expect(rowBtn(title)).toHaveText(/all 14 fitted/);
+    s.click(cross);
+    resolveDateRequest(s, { subject: key, spec: { verb: "end", detail }, says });
+    s.expectExact(
+      RecordAction.make({ verb: "end", detail: ending, summary: says }),
+    ).resolve(RecordAction, Component.noop);
+
+    const state = { end: unitMap({ [ending.request]: ending }) };
+    s.props(fleetProps({ order, state }));
+    s.expect(rowBtn(title)).toHaveText(/End requested/);
+    s.expect(cross).toHaveAttribute("aria-disabled", "true");
+    s.expect(popAct(title, "End session")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test("an ended session's row holds its place until the reader leaves the sidebar", () => {
+  const first = "b".repeat(32);
+  const second = "c".repeat(32);
+  const place = (key, title) => ({
+    session: `session-${key}`,
+    title,
+    why: "merged",
+    finished: { turn: null },
+    waiting: { questions: [], unread: [] },
+  });
+  const order = {
+    goals: [],
+    order: [place(first, "Fit the baffles"), place(second, "Mount the poles")],
+  };
+  const pages = fleetPages(
+    rawPage(first, "Fit the baffles", { state: "idle" }),
+    rawPage(second, "Mount the poles", { state: "idle" }),
+  );
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    const rows = () =>
+      s
+        .all(Locator.className("lf-fleet-row"))
+        .map((row) => Locator.textOf(row))
+        .filter((text) => /baffles|poles/.test(text));
+    const crosses = () => s.all(Locator.className("lf-fleet-end-btn")).length;
+    const rail = Locator.className("lf-fleet-rail");
+    assert.equal(crosses(), 2);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+
+    // The first session ends: its page is held by nobody, and then no longer listed.
+    const [, poles] = pages;
+    const unheld = fleetPages(
+      rawPage(first, "Fit the baffles", { state: "idle", presence: "gone" }),
+    );
+    for (const listed of [[...unheld, poles], [poles]]) {
+      s.shared(FleetLivePages, listed);
+      assert.equal(rows().length, 2);
+      assert.match(rows()[0], /Fit the baffles.*Gone/);
+      assert.match(rows()[1], /Mount the poles.*merged/);
+      assert.equal(crosses(), 1);
+    }
+    s.fire(rail, "pointerleave", { pointerType: "mouse" });
+    assert.equal(rows().length, 1);
+    assert.match(rows()[0], /Mount the poles/);
   });
 });
 

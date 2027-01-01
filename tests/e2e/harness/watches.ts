@@ -134,7 +134,8 @@ function inSampleOrSrcdoc(location: string): boolean {
 function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   const url = message.location().url;
   const text = message.text();
-  if (url.startsWith("chrome:")) return null;
+  // The browser's own scripts, and Playwright's in WebKit, which sandboxed frames refuse.
+  if (/^(chrome|web-inspector):/.test(url)) return null;
   const kind = message.type();
   if (kind === "warning" && text.startsWith(REORDERED_MICROTASKS)) return null;
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {

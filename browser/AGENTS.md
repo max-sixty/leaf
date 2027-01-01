@@ -226,8 +226,8 @@ Each message says what to write. The rest is yours to weigh:
 - **Words read together share a baseline.** A row that holds words in more than one size
   sets `align-items: baseline`, as the shared row does (`controls.css`, `.lf-row-main`),
   since centering leaves the larger about a pixel lower. Leaf's symbols center themselves
-  in such a row, and a dot or a count there takes `align-self: center`. Beside words that
-  wrap, each takes `align-self: start` to stay with the first line. A row taller than its
+  in such a row, and a dot, a count or a symbol's button there takes `align-self: center`.
+  Beside words that wrap, each takes `align-self: start` to stay with the first line. A row taller than its
   words takes the difference as padding, `(height - 1lh) / 2`. Close no gap with a strut
   or an offset, which stays right only for the sizes it was measured at. `leaf-dev stills`
   lists each pair of words that a change leaves apart.

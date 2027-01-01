@@ -915,6 +915,16 @@ for (const [where, source, scrolls] of [
         const at = () => Math.round(performance.now() - t0);
         const name = (el: Element) =>
           `${el.tagName}${el.getAttribute("data-lf-scroll") !== null ? `[scroll=${el.getAttribute("data-lf-scroll")}]` : ""}`;
+        const gcs = window.getComputedStyle;
+        let reads = 0;
+        window.getComputedStyle = function (el: Element, pseudo?: string | null) {
+          const style = gcs.call(window, el, pseudo);
+          if (el.getAttribute?.("data-lf-scroll") === "body" && el.closest("[data-lf-reading-role], lf-pane") && reads++ < 12) {
+            const pane = el.parentElement;
+            log.push(`${at()} GCS body overflowY=${style.overflowY} full=${style.getPropertyValue("--lf-full-height")} role=${pane?.getAttribute("data-lf-reading-role")} connected=${el.isConnected} h=${(el as HTMLElement).clientHeight}/${el.scrollHeight} html=${[...document.documentElement.attributes].map((a) => a.name + "=" + a.value.slice(0, 20)).join(",")}`);
+          }
+          return style;
+        } as typeof gcs;
         const scrollTo = Element.prototype.scrollTo;
         Element.prototype.scrollTo = function (this: Element, ...args: unknown[]) {
           const stack = (new Error().stack ?? "").split("\n").slice(1, 6).map((l) => l.replace(/https?:\/\/[^/]+/g, "").slice(0, 90)).join(" < ");

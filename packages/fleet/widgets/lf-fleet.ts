@@ -50,8 +50,9 @@
  * opening each page at its question, with a bar saying which stop of how many, and
  * whether that stop has left the queue since.
  *
- * New session is one box for the user's words, with no field for a repository, harness,
- * branch or model: the session it starts reads those from the words. A launch the user is
+ * New session is one box for the user's words (`launch-box.ts`): the session it starts
+ * reads a repository and a branch from them, and a harness or a model where the user
+ * picked none from the box's ⋯. A launch the user is
  * writing there is Leaf's draft for the `launch` verb, so Escape, a press outside the box,
  * a reload and a revision all keep it. Sending records the `launch` action as that
  * draft's generation, which empties the box once the log takes it and gives the words back
@@ -1766,7 +1767,13 @@ function renderSweep(
 }
 
 /* The New session dialog, which holds the launch's box (launch-box.ts). */
-function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: string) {
+function renderComposer(
+  h: Html.H<FleetMessage>,
+  model: FleetModel,
+  widget: string,
+  props: FleetProps,
+) {
+  const agent = props.sessions?.value?.agent ?? null;
   return withKeys(
     h,
     {
@@ -1796,7 +1803,13 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
           model.composerOpen &&
             LaunchBox(h, {
               key: "launch",
-              props: { widget },
+              props: {
+                widget,
+                usual:
+                  runningSessions(props).find(({ session }) => session === agent)
+                    ?.harness ?? "claude-code",
+                models: props.sessions?.value?.models ?? {},
+              },
               onEmit: {
                 Sent: ({ prompt, attempt, choice }) =>
                   FleetMessage.SendLaunch({ prompt, attempt, choice }),
@@ -2615,7 +2628,9 @@ export const Fleet = Html.component({
                   .attr("aria-hidden", "true")
                   .on("click", FleetMessage.ToggleRailOverlay({ open: false })),
                 drawRail(keys),
-                readonly || !h.props.id ? null : renderComposer(h, model, h.props.id),
+                readonly || !h.props.id
+                  ? null
+                  : renderComposer(h, model, h.props.id, h.props),
                 h.div.class("lf-fleet-stage-col").children(
                   h.div.class("lf-fleet-ribbon").children(
                     symbolPress(

@@ -15,9 +15,14 @@ const PROMPT =
 const SESSION = "1a2b3c4d-0000-4000-8000-000000000000";
 const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 
-/** A Fleet page the user pressed New session on (action `a1`), and a `claude` that starts
- *  background jobs unless a file named `refuse` is beside it. */
-const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> = {}) =>
+/** A Fleet page the user pressed New session on (action `a1`), with what they picked in its
+ *  box, and a `claude` that starts background jobs unless a file named `refuse` is beside
+ *  it. */
+const pressed = (
+  { fs, path, dir }: TempDirCtx,
+  holder: Record<string, unknown> = {},
+  picked: Record<string, unknown> = {},
+) =>
   Effect.gen(function* () {
     const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
     const home = yield* fs.realPath(dir);
@@ -41,7 +46,7 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
       id: "a1",
       kind: "action",
       verb: "launch",
-      detail: { request: "r1", prompt: PROMPT },
+      detail: { request: "r1", prompt: PROMPT, ...picked },
     };
     yield* fs.writeFileString(
       path.join(fleet.beside, "events.jsonl"),
@@ -132,6 +137,26 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       );
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
       assert.deepStrictEqual(yield* fleet.threads, []);
+    },
+  );
+
+  inTempDir(
+    "starts the harness and model the user picked, and doesn't ask it to start another",
+    function* (ctx) {
+      const fleet = yield* pressed(
+        ctx,
+        { harness: "codex", session_alive: true },
+        { harness: "claude-code", model: "sonnet" },
+      );
+      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      const [started] = yield* readExeRuns(fleet.binDir, "claude");
+      const argv = started!.argv;
+      assert.strictEqual(argv[argv.indexOf("--model") + 1], "sonnet");
+      const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
+      assert.include(note, "home folder");
+      assert.notInclude(note, "launch.ts");
+      assert.deepStrictEqual(yield* fleet.answer, STARTED);
     },
   );
 

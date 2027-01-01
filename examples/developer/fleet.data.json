@@ -110,6 +110,54 @@
         "cwd": "/Users/max/workspace/aviary.census",
         "changes": []
       }
-    ]
+    ],
+    "models": {
+      "claude-code": [
+        {
+          "id": "opus",
+          "name": "Opus"
+        },
+        {
+          "id": "fable",
+          "name": "Fable"
+        },
+        {
+          "id": "sonnet",
+          "name": "Sonnet"
+        },
+        {
+          "id": "haiku",
+          "name": "Haiku"
+        }
+      ],
+      "codex": [
+        {
+          "id": "gpt-6.3-astra",
+          "name": "GPT-6.3-Astra"
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "name": "GPT-6.2-Sol"
+        },
+        {
+          "id": "gpt-6-luna",
+          "name": "GPT-6-Luna"
+        }
+      ],
+      "antigravity": [
+        {
+          "id": "gemini-4-neon-high",
+          "name": "Gemini Neon (High)"
+        },
+        {
+          "id": "gemini-4-neon-low",
+          "name": "Gemini Neon (Low)"
+        },
+        {
+          "id": "claude-opus-5-5-high",
+          "name": "Claude Opus 5.5 (High)"
+        }
+      ]
+    }
   }
 }

@@ -107,7 +107,7 @@ test("a press tells the panel which version to show or compare with", () =>
 test("a failed save says what its check found, and no versions say the one shown", () =>
   scene(
     versionsReading([], {
-      token: "Unpublished",
+      token: "Current",
       latest: {
         failed: true,
         label: "Latest edit not shown",
@@ -122,6 +122,6 @@ test("a failed save says what its check found, and no versions say the one shown
       );
       assert.ok(play.root.get(Locator.text("Latest edit not shown")));
       assert.ok(play.root.get(Locator.text("line 3: bad tag")));
-      assert.ok(play.root.get(Locator.text("Showing Unpublished")));
+      assert.ok(play.root.get(Locator.text("Showing Current")));
     },
   ));

@@ -641,10 +641,10 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     expect(Result.isFailure(dup) && dup.failure.findings?.[0]?.code).toBe(
       "withdrawn-event",
     );
-    expect(states[4]!.revision_labels).toEqual({ "1": "Unpublished" });
-    expect(states[5]!.revision_labels).toEqual({ "1": "Unpublished", "2": "v1" });
+    expect(states[4]!.revision_labels).toEqual({ "1": "Unnumbered" });
+    expect(states[5]!.revision_labels).toEqual({ "1": "Unnumbered", "2": "v1" });
     expect(states[6]!.revision_labels).toEqual({
-      "1": "Unpublished",
+      "1": "Unnumbered",
       "2": "v1",
       "3": "v2",
     });
@@ -702,12 +702,12 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
         [1, 2, 3, 4, 5, 6],
       ),
     ).toEqual({
-      1: "Unpublished",
+      1: "Unnumbered",
       2: "v1",
-      3: "Unpublished after v1",
-      4: "Unpublished after v1",
+      3: "Edited since v1",
+      4: "Edited since v1",
       5: "v2",
-      6: "Unpublished after v2",
+      6: "Edited since v2",
     });
   });
 

@@ -640,6 +640,73 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
   }
 });
 
+test(
+  "the aim on a row covers no other row, and stands clear of its words",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const words = "Words that run to the far end of a row and on to its next line. ";
+    const rows = (name: string) =>
+      `<ul class="${name}"><li>${words.repeat(3)}</li><li id="${name}">${words.repeat(3)}</li><li>${words.repeat(3)}</li></ul>`;
+    await openSource(
+      page,
+      serve,
+      leafPage("Rows", ["padded", "flat", "bulleted"].map(rows).join("\n"), {
+        head: `<style>
+  .padded, .flat { list-style: none; margin: 40px 20px; padding: 0; }
+  .padded li, .flat li { border-bottom: 1px solid; }
+  .padded li { padding: 10px; }
+  .flat li { padding: 10px 0; }
+</style>`,
+      }),
+    );
+    const region = await regionGap(page);
+    // The band, and the pixel a box at a fraction of one rounds it to.
+    const band = 3;
+    const strip = 12;
+    for (const [target, aside] of [
+      ["padded", 0],
+      ["flat", region],
+      ["bulleted", region],
+    ] as const) {
+      await test.step(`#${target}`, async () => {
+        const row = page.locator(`#${target}`);
+        await row.hover({ position: { x: 20, y: 14 } });
+        await rendered(page);
+        const box = await boxOf(row);
+        const [x, y] = [Math.round(box.x), Math.round(box.y)];
+        const width = Math.round(box.x + box.width) - x;
+        const height = Math.round(box.y + box.height) - y;
+        const around = {
+          x: x - strip,
+          y: y - strip,
+          width: width + 2 * strip,
+          height: height + 2 * strip,
+        };
+        const before = await regionPixels(page, around);
+        await page.keyboard.down("Alt");
+        await expect(page.locator(AIMED)).toHaveId(target);
+        await rendered(page);
+        const after = await regionPixels(page, around);
+        await page.keyboard.up("Alt");
+        await expect(page.locator(AIMED)).toHaveCount(0);
+        // How far past the row's top, foot and end the aim draws.
+        const reach = { top: 0, foot: 0, end: 0 };
+        after.forEach((pixel, at) => {
+          if (pixel.every((channel, c) => channel === before[at]![c])) return;
+          const row = Math.floor(at / around.width);
+          reach.top = Math.max(reach.top, strip - row);
+          reach.foot = Math.max(reach.foot, row - strip - height + 1);
+          reach.end = Math.max(reach.end, (at % around.width) - strip - width + 1);
+        });
+        expect(reach.top).toBeLessThanOrEqual(band);
+        expect(reach.foot).toBeLessThanOrEqual(band);
+        expect(reach.end).toBeGreaterThan(aside);
+        expect(reach.end).toBeLessThanOrEqual(aside + band);
+      });
+    }
+  },
+);
+
 test("a mark a clip would cut stands inside its box", async ({ page, serve }) => {
   await openSource(
     page,

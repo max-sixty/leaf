@@ -313,7 +313,6 @@ lf-fleet {
     flex: 1 1 0;
     min-inline-size: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     padding: 6px var(--lf-sp-2);
     text-align: start;
@@ -1250,7 +1249,9 @@ lf-fleet {
   .lf-fleet-pop-item {
     inline-size: 100%;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    /* The kind at the end makes a column of its own, so a row without one has no gap there. */
+    grid-auto-flow: column;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
     gap: var(--lf-sp-1);
     padding: var(--lf-sp-1) var(--lf-sp-2);

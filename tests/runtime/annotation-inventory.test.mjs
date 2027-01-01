@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { answering } from "./acts.mjs";
+
+const boot = useBoot();
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -195,7 +197,7 @@ test("a press on a package's reading runs its own target's reading", () => {
     });
   const registrations = [offer("a"), offer("b")];
   const inventory = inventoryOf();
-  const act = answering(makeItemActs);
+  const act = answering(makeItemActs, {}, boot.context);
   try {
     const entry = entryFor(inventory.collect(), "b");
     act(entry.items[0], entry);

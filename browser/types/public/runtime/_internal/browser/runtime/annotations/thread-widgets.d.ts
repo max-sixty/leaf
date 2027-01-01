@@ -2,10 +2,30 @@
 import { AtomRegistry, Component, Html, Mount, Scope, UiAtom } from "../../../../../vendor/effect-ui.js";
 import { AtomRead } from "../base/state-atom.js";
 import { PressMark } from "../host/leaf-services.js";
-import { ThreadActions, PageThreadsReading, RegionThreadsReading } from "../records/thread/actions.js";
+import { ThreadActions } from "../records/thread/actions.js";
+import { Anchor } from "../../types/domain.js";
 import { PrimaryCollection } from "../records/thread/primary-reader.js";
 import { ThreadRegion } from "../records/thread/placement.js";
 import { ThreadCollection } from "../records/thread/state.js";
+type ActiveComposition = Readonly<{
+    anchor: Anchor;
+    seated: boolean;
+    exact: boolean;
+}>;
+export type PageThreadsReading = ThreadCollection & {
+
+    readonly drafted: ReadonlyMap<string, string>;
+
+    readonly open: string | null;
+    readonly composing: ActiveComposition | null;
+    readonly commentable: boolean;
+};
+export type RegionThreadsReading = ThreadCollection & {
+    readonly places: ReadonlyMap<string, Element>;
+    readonly datums: ReadonlyMap<string, string>;
+    readonly composing: ActiveComposition | null;
+    readonly commentable: boolean;
+};
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
  *  `drafted`, `open`, `composing`, `commentable`, `places` and `datums` are lazy getters

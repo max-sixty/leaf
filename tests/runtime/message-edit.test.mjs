@@ -4,7 +4,7 @@
    (records/thread/transcript.js); its box is the comment field the view draws for it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { SESSION } from "/runtime/records/editor-sessions.js";
 import { Effect, Html, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
@@ -36,6 +36,8 @@ import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { handKey } from "/runtime/base/field-keys.js";
 import { effectTest } from "./effect-test.mjs";
 import "./first-answer.mjs";
+
+const boot = useBoot();
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
 const control = {
@@ -171,7 +173,7 @@ const editTest = (name, body) =>
       Effect.gen(function* () {
         const notifications = yield* Notifications;
         const undoEnv = Layer.merge(
-          acts(answers),
+          acts(answers, boot.context),
           Layer.succeed(Notifications, notifications),
         );
         const undo = yield* makeUndo.pipe(Effect.provide(undoEnv));
@@ -261,7 +263,13 @@ editTest(
   (t, { undoEnv }) =>
     Effect.gen(function* () {
       yield* Effect.promise(() =>
-        hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(undoEnv))),
+        hostKeyboard(
+          t,
+          UndoAndBoxes,
+          undoLayer.pipe(Layer.provide(undoEnv)),
+          undefined,
+          boot.context,
+        ),
       );
       t.after(() => standingBoxes.set([]));
       applicationState.identify(1);

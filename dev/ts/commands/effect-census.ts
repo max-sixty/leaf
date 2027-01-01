@@ -21,9 +21,9 @@
  *   or a reference to a name bound to such a `peek` itself (`readApplication`), anywhere
  *   outside `Mount.make`. A registry yielded from `AtomRegistry.AtomRegistry` inside an
  *   `Effect` is excluded.
- * - `service-lookup`: `getService(...)` (or another value reference to `getService`,
- *   including import aliases), fetching a service from the document's imperative context
- *   instead of yielding it in Effect.
+ * - `service-lookup`: `documentCapability(...)` or legacy `getService(...)` (or
+ *   another value reference to either, including import aliases), fetching a capability
+ *   from the document's synchronous boundary instead of yielding it in Effect.
  * - `draw-wait`: a wait or hold around a draw or presentation pass (`afterDraw`,
  *   `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`,
  *   `askWidget(..., null)`).
@@ -375,7 +375,8 @@ const scan = (file: string, source: string): Scan => {
       node.parent.type !== "TSTypeQuery"
     ) {
       const refName = canonical(node);
-      if (refName === "getService") add("service-lookup", node);
+      if (refName === "getService" || refName === "documentCapability")
+        add("service-lookup", node);
       else if (!inside(above, MOUNT_MAKE))
         reads.push([refName, site("atom-read", node)]);
       return;
@@ -550,7 +551,7 @@ export const checkEffectCensus = (root: string, revision: string) =>
           "Fix an unported surface in its existing owner without adding a new " +
           "bridge. New work goes in an Effect UI view or a `Layer.effect` host " +
           "service, keeps its state there, and yields its services and " +
-          "`AtomRegistry.AtomRegistry` instead of calling `getService`, `readAtom` " +
+          "`AtomRegistry.AtomRegistry` instead of calling `documentCapability`, `readAtom` " +
           'or `.peek()` (`browser/AGENTS.md`, "Renderers").',
       );
     return changed ? `Total: ${signed(more)}\n${changed.trimEnd()}` : "";

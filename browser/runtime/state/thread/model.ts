@@ -12,10 +12,10 @@
    stays the card's secondary status.
 
    A thread's `id` is its one identity: the id the server keys it by, which every
-   question, task, workflow, placement, and view names it by. Its `root` is its opening message, a
-   message like any other, and what a reply or resolution addresses as its `parent`. A
-   thread this tab opened goes by its pending message's id until the log answers. */
-import { PENDING } from "./identity.js";
+   question, task, workflow, placement, and view names it by. Its `root` is its opening
+   message, a message like any other, and what a reply or resolution addresses as its
+   `parent`. A user gesture derives that durable `id` from its `attempt` before the log
+   answers (`shared/event-id.ts`), so no thread or message changes identity on admission. */
 import { isReactionChip, outletOf } from "../../shared/thread-readings.js";
 import type { Question, Task } from "../work/source.js";
 import type {
@@ -43,7 +43,7 @@ export const isReaction = (message: { emoji?: string }) => Boolean(message.emoji
 // The reactions the user may choose on one of the agent's messages, each with the
 // reaction of theirs in force on it that a press takes back (`inForce`).
 const reactionChoices = <
-  T extends Pick<Message, "agent"> & { key: string },
+  T extends Pick<Message, "agent"> & { id: string },
   S extends { emoji?: string },
 >(
   thread: string,
@@ -53,7 +53,7 @@ const reactionChoices = <
   inForce: readonly S[],
 ) => ({
   thread,
-  message: message.key,
+  message: message.id,
   latest,
   agent: message.agent,
   choices: emojiChoices(emoji, inForce),
@@ -81,41 +81,18 @@ export const turns = <
 >(thread: {
   msgs: readonly T[];
 }) => thread.msgs.filter((message) => !isReactionChip(message));
-// The name for a thread that the log's answer does not change: the user's own attempt
-// where their gesture opened the thread, else the id the log gave it. Anything
-// that has to outlive that transition with the user in it — a reply draft, a
-// margin row — keys itself by this rather than by the id, which changes when the log
-// answers.
-export const threadKey = (thread: {
-  id: string;
-  msgs: readonly { attempt?: string | null }[];
-}) => thread.msgs[0]?.attempt ?? thread.id;
-// The name a message is drawn under, which the log's answer does not change: the
-// user's own attempt for a message this tab sent, else the id the log gave it.
-export const messageKey = (message: { id: string; attempt?: string | null }) =>
-  message.attempt ?? message.id;
-
-// Every name that reaches a thread: its key (`threadKey`), its own id, the id and stable
-// key of each message in it, and the pending id a message this tab sent went by before
-// the log named it. A key that is an attempt can't be another thread's name: an attempt
-// is 32 hex digits or more (state/storage.js, `newAttempt`) or one of the server's
-// prefixed ones, and the log's ids are 8 (server/records/events.ts, `newEventId`).
+// Every name that reaches a thread: its own id and the id of each message in it.
 export function threadNames<
   T extends {
     id: string;
-    msgs: readonly { id: string; attempt?: string }[];
+    msgs: readonly { id: string }[];
   },
 >(threads: readonly T[]) {
   const byName: Map<string, T> = new Map();
   for (const thread of threads) {
-    byName.set(threadKey(thread), thread);
     byName.set(thread.id, thread);
     for (const message of thread.msgs) {
       byName.set(message.id, thread);
-      if (message.attempt) {
-        byName.set(message.attempt, thread);
-        byName.set(PENDING + message.attempt, thread);
-      }
     }
   }
   return byName;
@@ -489,7 +466,6 @@ type BasePublishedMessage = Omit<
 interface PublishedMessage extends BasePublishedMessage {
   thread: string;
   unread: boolean;
-  key: string;
   body: ThreadMessageBody;
   workflows: readonly Workflow[];
   text?: Message["text"];
@@ -511,7 +487,6 @@ interface ThreadMessage extends PublishedMessage {
 
 export interface ThreadRecord {
   id: string;
-  key: string;
   title: Thread["title"];
   msgs: ThreadMessage[];
   root: ThreadMessage;
@@ -575,7 +550,7 @@ function messageReading(
               : "prose",
           text: captured?.text ?? plainText ?? message.text ?? message.emoji ?? "",
         };
-  return { ...record, thread, unread, key: messageKey(message), body, workflows };
+  return { ...record, thread, unread, body, workflows };
 }
 // A message's reading with the reactions the user may choose on it, where it is one of
 // the agent's they may answer, each with the user's reaction in force on it that a
@@ -608,7 +583,6 @@ const threadRecord =
     units: readonly Unit[],
     bodies: ThreadBodies | undefined,
   ): ThreadRecord => {
-    const key = threadKey(thread);
     const unitsIn = grouped(units, (unit) => unit.message);
     const workflowsOf = grouped(workflows, (workflow) => workflow.message);
     const workflowsOn = grouped(workflows, (workflow) =>
@@ -632,7 +606,7 @@ const threadRecord =
       if (isUnread) unread.push(item);
       return messageReading(
         message,
-        key,
+        thread.id,
         isUnread,
         messageWorkflows(message),
         unitsIn.get(message.id) ?? NONE,
@@ -651,7 +625,7 @@ const threadRecord =
       const choosing = reacts && message.author === "agent";
       return withReactions(
         message,
-        key,
+        thread.id,
         choosing,
         choosing && latest === message,
         emoji,
@@ -662,7 +636,6 @@ const threadRecord =
     const root = published[0]!;
     return {
       id: thread.id,
-      key,
       title: thread.title,
       msgs: published,
       root,

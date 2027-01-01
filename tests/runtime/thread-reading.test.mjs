@@ -641,9 +641,9 @@ test("a thread nothing on the page shows goes to the primary as Leaf's placement
   const { router, view, requests, drawn, end } = await placingRouter();
   try {
     assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
-    assert.deepEqual(requests, [thread.key]);
+    assert.deepEqual(requests, [thread.id]);
     assert.deepEqual(drawn(), {
-      key: thread.key,
+      key: thread.id,
       id: thread.id,
       at: "primary",
       placed: true,
@@ -690,12 +690,12 @@ test("closing the primary's view lets go of its thread, leaving one moved to the
     stands.set(true);
     assert.equal(drawn().at, "card");
     assert.notEqual(handedOn(), drawn());
-    router.leave(thread.key);
+    router.leave(thread.id);
     assert.equal(handedOn(), drawn());
     assert.equal(drawn().at, "card");
     stands.set(false);
     assert.equal(drawn().at, "primary");
-    router.leave(thread.key);
+    router.leave(thread.id);
     assert.equal(drawn(), null);
   } finally {
     end();
@@ -807,7 +807,7 @@ test("a card that can't stand its thread leaves it to the primary, owed back", a
     assert.equal(drawn().at, "card");
     stands.set(false);
     assert.deepEqual(drawn(), {
-      key: thread.key,
+      key: thread.id,
       id: thread.id,
       at: "primary",
       placed: true,
@@ -829,7 +829,7 @@ test("a card keeps the thread the user is leaving until their navigation ends", 
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const { router, stands, drawn, end } = await placingRouter();
-  const placed = { key: thread.key, id: thread.id };
+  const placed = { key: thread.id, id: thread.id };
   try {
     stands.set(true);
     router.record(thread.id, null);
@@ -1804,7 +1804,7 @@ test("standingReader prefers an already-open primary view and seat withdrawal op
 
     // 3. After closing the primary view and focusing outside, withdrawing the seat
     //    opens neither the primary nor a margin card.
-    router.leave(thread.key);
+    router.leave(thread.id);
     view.style.display = "none";
     assert.equal(drawn(), null);
     requests.length = 0;

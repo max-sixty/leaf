@@ -218,7 +218,7 @@ const makePanelNav = Effect.gen(function* () {
     return {
       press: pressLed(),
       coarse: coarsePointer.matches,
-      stood: stood ? (threadNamed(stood, read(threadStateAtom))?.key ?? null) : null,
+      stood: stood ? (threadNamed(stood, read(threadStateAtom))?.id ?? null) : null,
       back,
     };
   }
@@ -264,7 +264,7 @@ const makePanelNav = Effect.gen(function* () {
         rowTop: kept?.rowTop ?? null,
         scroll: kept?.scroll ?? null,
       }),
-      stood: left?.key ?? null,
+      stood: left?.id ?? null,
     });
     return transition(before);
   }

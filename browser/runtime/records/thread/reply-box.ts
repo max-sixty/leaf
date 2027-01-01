@@ -39,16 +39,15 @@ import { landInThread, landSent } from "./landing.js";
 // ---------------------------------------------------------------------------
 
 // The user's own last words in the thread `key` names, which ↑ from its empty reply box
-// rewrites: their latest message with words, by its stable key (`messageKey`), none
-// where the words found cannot be rewritten (such as a message being withdrawn) rather
-// than older words.
+// rewrites: their latest message with words, by its id, none where the words found cannot
+// be rewritten (such as a message being withdrawn) rather than older words.
 const lastEditable = Atom.family((key: string) =>
   Atom.make((get) => {
     const thread = threadNamed(key, get(threadStateAtom));
     const last = thread?.msgs.findLast(
       (message) => message.author === "user" && !message.emoji && Boolean(message.text),
     );
-    return last && editable(last) ? last.key : null;
+    return last && editable(last) ? last.id : null;
   }),
 );
 const LastEditable = UiAtom.family(lastEditable, { name: "ReplyBox.lastEditable" });

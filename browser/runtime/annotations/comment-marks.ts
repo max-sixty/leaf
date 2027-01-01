@@ -406,7 +406,7 @@ const rowThread = (under: Element | null) => {
   return key ? (threadNamed(key, readAtom(threadStateAtom))?.id ?? null) : null;
 };
 const threadRow = (id: string) => {
-  const key = threadNamed(id, readAtom(threadStateAtom))?.key;
+  const key = threadNamed(id, readAtom(threadStateAtom))?.id;
   return key
     ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
     : null;

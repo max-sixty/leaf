@@ -63,8 +63,8 @@ const WholeReader = Html.component({
           .children(
             model.threads.map((thread) =>
               ThreadPart(h, {
-                key: thread.key,
-                props: { kind: "thread", thread: thread.key },
+                key: thread.id,
+                props: { kind: "thread", thread: thread.id },
               }),
             ),
           ),

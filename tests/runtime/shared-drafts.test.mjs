@@ -1459,9 +1459,9 @@ for (const replySent of [true, false]) {
           const attempt = parentReq.body.attempt;
           assert.equal(sent.attempt, attempt);
 
-          const rCtx = replyContext(attempt);
+          const rCtx = replyContext(sent.id);
           saveDraft(rCtx, reply);
-          if (replySent) tab.sendReply(`pending:${attempt}`, rCtx);
+          if (replySent) tab.sendReply(sent.id, rCtx);
 
           parentReq.fulfill(400, {
             ok: false,
@@ -1497,10 +1497,8 @@ for (const replySent of [true, false]) {
           const admitted = server.events.find((e) => e.text === text);
           assert.ok(admitted);
           assert.equal(admitted.attempt, resentSent.attempt);
-          // A thread's stable key (`threadKey(thread)`) is its root's `attempt` (falling back
-          // to `id` only for threads without an attempt), so the restored reply stands at
-          // `replyContext(admitted.attempt)`.
-          assert.equal(tab.draft(replyContext(admitted.attempt))?.text, reply);
+          assert.equal(admitted.id, resentSent.id);
+          assert.equal(tab.draft(replyContext(admitted.id))?.text, reply);
         }),
     );
   }
@@ -1599,7 +1597,7 @@ effectTest("a reply held by a twice-refused comment is the one last written", ()
 
     saveDraft(PAGE_DRAFT, "The parent.");
     const s1 = tab.sendComment(PAGE_DRAFT);
-    saveDraft(replyContext(s1.attempt), "Child 1");
+    saveDraft(replyContext(s1.id), "Child 1");
     const r1 = yield* Effect.promise(() => held.next());
     r1.fulfill(400, {
       ok: false,
@@ -1612,8 +1610,8 @@ effectTest("a reply held by a twice-refused comment is the one last written", ()
 
     const s2 = tab.sendComment(PAGE_DRAFT);
     const r2 = yield* Effect.promise(() => held.next());
-    assert.equal(tab.draft(replyContext(s2.attempt))?.text, "Child 1");
-    saveDraft(replyContext(s2.attempt), "Corrected");
+    assert.equal(tab.draft(replyContext(s2.id))?.text, "Child 1");
+    saveDraft(replyContext(s2.id), "Corrected");
     r2.fulfill(400, {
       ok: false,
       final: true,
@@ -1635,11 +1633,11 @@ effectTest("a reply erased under a second refused comment leaves the first", () 
 
     saveDraft(PAGE_DRAFT, "Comment 1.");
     const s1 = tab.sendComment(PAGE_DRAFT);
-    saveDraft(replyContext(s1.attempt), "Child 1");
+    saveDraft(replyContext(s1.id), "Child 1");
     saveDraft(PAGE_DRAFT, "Comment 2.");
     const s2 = tab.sendComment(PAGE_DRAFT);
-    saveDraft(replyContext(s2.attempt), "Child 2");
-    clearDraft(replyContext(s2.attempt));
+    saveDraft(replyContext(s2.id), "Child 2");
+    clearDraft(replyContext(s2.id));
 
     const r1 = yield* Effect.promise(() => held.next());
     r1.fulfill(400, { ok: false, final: true, attempt: s1.attempt, error: "refused" });
@@ -1660,10 +1658,10 @@ effectTest("replies under two refused page comments both come back", () =>
 
     saveDraft(PAGE_DRAFT, "Comment 1.");
     const s1 = tab.sendComment(PAGE_DRAFT);
-    saveDraft(replyContext(s1.attempt), "Child 1");
+    saveDraft(replyContext(s1.id), "Child 1");
     saveDraft(PAGE_DRAFT, "Comment 2.");
     const s2 = tab.sendComment(PAGE_DRAFT);
-    saveDraft(replyContext(s2.attempt), "Child 2");
+    saveDraft(replyContext(s2.id), "Child 2");
 
     const r1 = yield* Effect.promise(() => held.next());
     r1.fulfill(400, { ok: false, final: true, attempt: s1.attempt, error: "refused" });
@@ -1692,9 +1690,9 @@ effectTest("a refused anchored comment's reply comes back with its resend", () =
     const s1 = tab.sendComment(ctx, { anchor });
     const r1 = yield* Effect.promise(() => held.next());
 
-    const rCtx = replyContext(s1.attempt);
+    const rCtx = replyContext(s1.id);
     saveDraft(rCtx, reply);
-    tab.sendReply(`pending:${s1.attempt}`, rCtx);
+    tab.sendReply(s1.id, rCtx);
 
     r1.fulfill(400, { ok: false, final: true, attempt: s1.attempt, error: "refused" });
     yield* tab.settle();
@@ -1708,7 +1706,7 @@ effectTest("a refused anchored comment's reply comes back with its resend", () =
 
     const admitted = server.events.find((e) => e.text === parent);
     assert.deepEqual(admitted.anchor, anchor);
-    assert.equal(tab.draft(replyContext(admitted.attempt))?.text, reply);
+    assert.equal(tab.draft(replyContext(admitted.id))?.text, reply);
   }),
 );
 
@@ -1726,7 +1724,7 @@ effectTest(
       const held = tab.hold("/api/event");
       const s1 = tab.sendComment(ctx, { anchor });
       const r1 = yield* Effect.promise(() => held.next());
-      saveDraft(replyContext(s1.attempt), reply);
+      saveDraft(replyContext(s1.id), reply);
 
       r1.fulfill(400, {
         ok: false,
@@ -1761,7 +1759,7 @@ effectTest(
 
       const admitted = server.events.at(-1);
       assert.equal(admitted.text, "Said another way.");
-      assert.equal(tab.draft(replyContext(admitted.attempt))?.text, reply);
+      assert.equal(tab.draft(replyContext(admitted.id))?.text, reply);
     }),
 );
 
@@ -1832,7 +1830,7 @@ effectTest("taking back messages and widget words puts them back in their drafts
     tab.sendComment(PAGE_DRAFT);
     yield* tab.settle();
     const rootEvent = server.events.find((e) => e.text === comment);
-    const rootReplyCtx = replyContext(rootEvent.attempt);
+    const rootReplyCtx = replyContext(rootEvent.id);
     saveDraft(rootReplyCtx, reply);
     tab.sendReply(rootEvent.id, rootReplyCtx);
     yield* tab.settle();

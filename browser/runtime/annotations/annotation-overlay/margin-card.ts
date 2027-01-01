@@ -11,9 +11,9 @@
    card across conversation changes and stops when the card finishes fading out, and the
    placement of the thread it draws (`PlacementSession`) starts afresh with each thread
    and forgets its side with each row or opener of its own. Keying the card's section by
-   `threadKey` keeps the same thread card (records/thread/card.js, `ThreadCard`),
-   transcript scroll position, and DOM focus across pending -> canonical server ID
-   upgrades and across revisions that move a quoted thread to another margin row.
+   `threadKey` (the thread's constant event id) keeps the same thread card
+   (records/thread/card.js, `ThreadCard`), transcript scroll position, and DOM focus
+   across admission and across revisions that move a quoted thread to another margin row.
    Switching to a different `threadKey` replaces the section cleanly; a margin move that
    lands on the card puts the user on the new thread as the card draws it
    (`setIntent`, `land`). A route that opens the card waits for its placement to stand it
@@ -1681,7 +1681,7 @@ export function createMarginCard({
       items.findIndex((item) => item.id === threadItem),
     );
     const selected = items[selectedIndex] ?? items[0];
-    const selectedKey = selected.thread.key;
+    const selectedKey = selected.thread.id;
     const prevIntent = ownPlace();
     const control = () => controlFor(readAtom, entry, accompanies);
     const beforeControl = openerControl(readAtom) ?? control();

@@ -38,7 +38,7 @@ const MessageReader = Html.component({
   view: (h, model) => {
     const thread = model.threads[0];
     const chosen = thread?.turns.find(
-      (turn) => turn.key === (model.message ?? thread.root.key),
+      (turn) => turn.id === (model.message ?? thread.root.id),
     );
     return renderHost(h, (root) =>
       root
@@ -56,7 +56,7 @@ const MessageReader = Html.component({
           thread && chosen
             ? ThreadPart(h, {
                 key: "outlet",
-                props: { kind: "message", thread: thread.key, message: chosen.key },
+                props: { kind: "message", thread: thread.id, message: chosen.id },
               })
             : h.section.key("empty"),
         ),

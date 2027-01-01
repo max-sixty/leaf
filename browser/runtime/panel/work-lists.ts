@@ -256,9 +256,7 @@ const parted = (parts: readonly (readonly WordPart[])[]) =>
 const answerGesture = (item: Question | Task, get: AtomRead = readAtom) => {
   const id = item.answer?.event?.id ?? item.answer?.event;
   if (!id) return null;
-  const entry = get(runtimeAtoms.undo).find(
-    ({ event }) => event.id === id || event.attempt === id,
-  );
+  const entry = get(runtimeAtoms.undo).find(({ event }) => event.id === id);
   return entry?.event ?? null;
 };
 
@@ -458,7 +456,7 @@ export const createWorkLists = Effect.gen(function* () {
     const reader = !packageReads();
     const message =
       opened && thread && asking && reader && !drawing.has(asking.id)
-        ? { threadKey: thread.key, messageKey: asking.key }
+        ? { threadKey: thread.id, messageKey: asking.id }
         : null;
     if (message && asking) drawing.add(asking.id);
     const said = saidOf(get, item);
@@ -484,10 +482,10 @@ export const createWorkLists = Effect.gen(function* () {
           kind: "answered",
           handoff: (handoff && workStatus(handoff, agent)) ?? null,
           canUndo: Boolean(answerGesture(record, get)),
-          waitingThread: waiting?.thread.key ?? null,
+          waitingThread: waiting?.thread.id ?? null,
         }
       : list === "user" && record && answeredInWords(record) && thread
-        ? { kind: "reply", thread: thread.key }
+        ? { kind: "reply", thread: thread.id }
         : { kind: "none" };
     const stop = questionStop(item.record).key;
     const walked = !inTasks && !drawing.has(stop) && walkedStop(get) === stop;
@@ -536,8 +534,8 @@ export const createWorkLists = Effect.gen(function* () {
       // Each record the line carries, as its message where Leaf's reader draws it, else
       // its words.
       carried: carried.map(({ thread: where, message: asked }) => ({
-        threadKey: where.key,
-        messageKey: asked.key,
+        threadKey: where.id,
+        messageKey: asked.id,
         text: reader
           ? null
           : messageReading(asked, { agent, workflows: [] }).body.plainText,
@@ -546,7 +544,7 @@ export const createWorkLists = Effect.gen(function* () {
       commentTarget: (commentPlace?.node ?? commentPlace?.source)?.id || null,
       answers,
       discussThread:
-        answers.kind === "none" ? ((thread ?? carried[0]?.thread)?.key ?? null) : null,
+        answers.kind === "none" ? ((thread ?? carried[0]?.thread)?.id ?? null) : null,
     };
   }
   // The goal a question stands under, else, where its line would say nothing more, the

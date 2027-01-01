@@ -123,10 +123,10 @@
       "pattern": "^(?:[a-f0-9]{32}){1,2}$"
     },
     "input_id": {
-      "pattern": "^[a-f0-9]{8}$"
+      "pattern": "^(?:[a-f0-9]{8}|[a-f0-9]{16})$"
     },
     "reply_id": {
-      "pattern": "^[a-f0-9]{8}$"
+      "pattern": "^(?:[a-f0-9]{8}|[a-f0-9]{16})$"
     },
     "presentation_kind": {
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"

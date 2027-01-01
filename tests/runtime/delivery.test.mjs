@@ -26,6 +26,7 @@ const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { newAttempt } = await import("/runtime/state/storage.js");
+const { deriveEventId } = await import("/runtime/shared/event-id.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const { Versions } = await import("/runtime/features/version.js");
@@ -53,8 +54,8 @@ const unsent = () =>
     .map((workflow) => workflow.unsent);
 
 const admittedEvent = (attempt) => ({
-  id: `ev-${++seq}`,
-  seq,
+  id: deriveEventId(attempt),
+  seq: ++seq,
   kind: "comment",
   attempt,
   text: "hello",
@@ -337,7 +338,7 @@ effectTest("sends behind a slow one read as unsent until each gets through", (t)
       applicationState.atom,
       ({ effective }) => {
         const last = effective.workflows.find(
-          ({ id }) => id === `pending:${attempts[2]}`,
+          ({ id }) => id === deriveEventId(attempts[2]),
         );
         if (last && last.unsent !== said.at(-1)) said.push(last.unsent);
       },
@@ -390,7 +391,9 @@ effectTest(
       const stop = documentRuntime.registry.subscribe(
         applicationState.atom,
         ({ effective }) => {
-          const send = effective.workflows.find(({ id }) => id === `pending:${waits}`);
+          const send = effective.workflows.find(
+            ({ id }) => id === (waits ? deriveEventId(waits) : ""),
+          );
           if (send && send.unsent !== said.at(-1)) said.push(send.unsent);
         },
       );
@@ -802,7 +805,7 @@ effectTest(
         return sent.event.attempt;
       };
       const comment = send(PAGE_DRAFT, "refused", { kind: "comment" });
-      send(replyContext(comment), "under it", {
+      send(replyContext(deriveEventId(comment)), "under it", {
         kind: "reply",
         parent: applicationState.entry(comment).localId,
       });

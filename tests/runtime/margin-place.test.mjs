@@ -66,12 +66,11 @@ const decide = ({ standing, editing = false, ...args }) => {
   });
 };
 
-const threadItem = (id, key = id, attempt = undefined) => ({
-  id: `comment:${key}`,
+const threadItem = (id) => ({
+  id: `comment:${id}`,
   kind: "comment",
   thread: {
     id,
-    key: attempt ?? id,
     resolved: false,
   },
 });
@@ -97,13 +96,13 @@ const readyControl =
   (changed = false) =>
   () => ({ state: "ready", changed });
 
-test("resolveCard keeps a thread across pending -> canonical ID upgrades by threadKey", () => {
-  const canonical = threadItem("ev_42", "attempt-1", "attempt-1");
+test("resolveCard keeps a thread across admission under its constant event id", () => {
+  const canonical = threadItem("ev_42");
   const entry = entryWithThreads("e1", "p1", [canonical]);
-  const resolved = resolveCard(intentFor("e1", "attempt-1", 0), [entry], new Set());
+  const resolved = resolveCard(intentFor("e1", "ev_42", 0), [entry], new Set());
   assert.ok(resolved);
   assert.equal(resolved.threadId, "ev_42");
-  assert.equal(resolved.threadKey, "attempt-1");
+  assert.equal(resolved.threadKey, "ev_42");
   assert.equal(resolved.moved, false);
 });
 
@@ -183,10 +182,10 @@ test("advanceCardIntent returns null when the last thread at a target leaves or 
   );
 });
 
-test("findThreadEntry and pickThreadEntryForTarget match logged id, root key, and shown row preference", () => {
-  const rowA = entryWithThreads("e1", "p1", [threadItem("t1", "k1", "k1")]);
+test("findThreadEntry and pickThreadEntryForTarget match thread id and shown row preference", () => {
+  const rowA = entryWithThreads("e1", "p1", [threadItem("t1")]);
   const rowB = entryWithThreads("e2", "p1", [threadItem("t2")]);
-  assert.equal(findThreadEntry([rowA, rowB], "k1")?.item.thread.id, "t1");
+  assert.equal(findThreadEntry([rowA, rowB], "t1")?.item.thread.id, "t1");
   assert.equal(
     pickThreadEntryForTarget([rowA, rowB], ["t1", "t2"], "e2", () => false)?.key,
     "e2",

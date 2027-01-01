@@ -294,8 +294,8 @@ export const messageScopes = (messages: string) =>
     reactsScope(messages),
   ].join(" ");
 
-// Each drawn message's element, by its stable key (`messageKey`) and the scope its
-// drawing's messages report under (transcript.ts, `MessageNode`).
+// Each drawn message's element, by its id and the scope its drawing's messages report
+// under (transcript.ts, `MessageNode`).
 const drawnMessages = new WeakMap<Element, Drawn>();
 type Drawn = { readonly key: string; readonly scope: string };
 /** Say that `element` draws the message `key` in the drawing whose messages report under
@@ -337,7 +337,6 @@ export const MessageIn = UiAtom.family(messageIn, { name: "MessageIn" });
 /** A message as its keys read it: whether it offers Copy as Markdown and Copy link. */
 const KeyedMessage = Schema.Struct({
   id: Schema.String,
-  key: Schema.String,
   copies: Schema.Boolean,
   links: Schema.Boolean,
 });
@@ -388,7 +387,7 @@ const MessageTargets = Html.component({
         onEmit: { Pressed: (pressed) => pressed },
       });
     return contents(h, [
-      !inNone && at.key === message.key ? report("card.messages", [copy, link]) : null,
+      !inNone && at.key === message.id ? report("card.messages", [copy, link]) : null,
       inNone && latest ? report("card.latest", [copy]) : null,
       inNone && message.id === of ? report("card.opening", [link]) : null,
     ]);

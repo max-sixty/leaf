@@ -18,6 +18,7 @@ import {
   Predicate,
   Result,
 } from "effect";
+import { deriveEventId } from "../../browser/runtime/shared/event-id";
 import { givesAnswer } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
@@ -1644,8 +1645,18 @@ export const admitEvent = (
 ): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
+  const attempt =
+    input["author"] === "user" &&
+    Predicate.isString(input["attempt"]) &&
+    input["attempt"].length > 0
+      ? input["attempt"]
+      : null;
   const envelope = {
-    id: Object.hasOwn(input, "id") ? String(input["id"]) : newEventId(events),
+    id: Object.hasOwn(input, "id")
+      ? String(input["id"])
+      : attempt !== null
+        ? deriveEventId(attempt)
+        : newEventId(events),
     ts: Object.hasOwn(input, "ts") ? String(input["ts"]) : options.now,
     seq: nextSeq,
   };

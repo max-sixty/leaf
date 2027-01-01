@@ -193,7 +193,7 @@ export const createPanelThread = Effect.gen(function* () {
   function drawn(key: string) {
     const contents = viewContents();
     const thread = panel.thread();
-    if (!contents || !thread || thread.key !== key) return;
+    if (!contents || !thread || thread.id !== key) return;
     const { view, outlet } = contents;
     const { landing } = visiting();
     visitWith({ landing: null });
@@ -285,7 +285,7 @@ export const createPanelThread = Effect.gen(function* () {
   ) {
     modes.leaveAll();
     if (panel.top()) nav.closePanel();
-    return threadActions.open(threadByKey(key, read(threadStateAtom))?.key ?? key, {
+    return threadActions.open(threadByKey(key, read(threadStateAtom))?.id ?? key, {
       part,
       focus,
       travel,
@@ -332,15 +332,15 @@ export const createPanelThread = Effect.gen(function* () {
   function showForSample({ thread }: { thread?: string | null }) {
     const wanted = thread ? threadByKey(thread, read(threadStateAtom)) : null;
     if (thread && !wanted) return Promise.resolve(false);
-    const shown = panel.thread()?.key;
+    const shown = panel.thread()?.id;
     const field = panelNodes()?.field;
     if (
-      (wanted?.key ?? null) !== (shown ?? null) &&
+      (wanted?.id ?? null) !== (shown ?? null) &&
       ((field && isLocationWithin(read, field)) ||
         (!panel.search() && panel.hasFieldDraft()))
     )
       return Promise.resolve(false);
-    if (wanted) return showThread(wanted.key, { focus: false });
+    if (wanted) return showThread(wanted.id, { focus: false });
     let opened: PromiseLike<boolean> = Promise.resolve(false);
     Atom.batch(() => {
       panel.setQuery("");
@@ -395,7 +395,7 @@ export const createPanelThread = Effect.gen(function* () {
       ).then(() => true);
     record(key, "primary");
     const route = panel.top();
-    if (!route?.thread || route.thread !== threadByKey(key, read(threadStateAtom))?.key)
+    if (!route?.thread || route.thread !== threadByKey(key, read(threadStateAtom))?.id)
       return Promise.resolve(false);
     const arrived = arrive();
     if (!focus) return arrived;
@@ -473,9 +473,9 @@ export const createPanelThread = Effect.gen(function* () {
   const siblingRowAtom = Atom.make((get) => {
     const thread = panel.thread(get);
     if (!thread?.anchor) return null;
-    const found = findThreadEntry(get(annotationInventory.atom).entries, thread.key);
+    const found = findThreadEntry(get(annotationInventory.atom).entries, thread.id);
     return found && found.choice.items.length >= 2
-      ? { key: thread.key, items: found.choice.items, index: found.index }
+      ? { key: thread.id, items: found.choice.items, index: found.index }
       : null;
   }).pipe(Atom.withEquality(sameFields));
 
@@ -486,11 +486,11 @@ export const createPanelThread = Effect.gen(function* () {
   function head(get: AtomRead) {
     const thread = panel.thread(get);
     if (!thread) return null;
-    const shown = get(panelDrawnAtom(thread.key));
+    const shown = get(panelDrawnAtom(thread.id));
     const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
     const siblings = get(siblingRowAtom);
     return {
-      key: thread.key,
+      key: thread.id,
       id: thread.id,
       question: threadQuestion(get, thread),
       heading: threadHeadingWords(get, thread),
@@ -502,7 +502,7 @@ export const createPanelThread = Effect.gen(function* () {
       },
       place: siblings ? { index: siblings.index, count: siblings.items.length } : null,
       onPage:
-        thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.key))
+        thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.id))
           ? {
               inMessage,
             }
@@ -537,7 +537,7 @@ export const createPanelThread = Effect.gen(function* () {
     if (!thread) return;
     const target = placedThread(read, thread.id)?.messageTarget;
     if (target) void showElement(target, retainUserIntent());
-    else moveThread(thread.key, "page");
+    else moveThread(thread.id, "page");
   }
   // Enter on the open thread lands the user in its reply as a card's does.
   function enterReply() {

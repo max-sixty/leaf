@@ -103,7 +103,7 @@ const measureParts = (
   parts: readonly { node: Element; message: string | null }[],
 ) => {
   const { registry } = documentRuntime;
-  const places = placesAtom(reading.key);
+  const places = placesAtom(reading.id);
   const drawn = shownIn(registry.get(places), PARTS);
   const change = drawn && threadChange(drawn, reading);
   registry.set(places, {
@@ -264,7 +264,7 @@ export const MessagePart = Html.component({
   view: (h, model) => {
     const { shown, steps, agent } = h.reads;
     const { thread, message, notice, replies, previousEdit } = h.props;
-    const record = shown?.source.msgs.find(({ key }) => key === message) ?? null;
+    const record = shown?.source.msgs.find(({ id }) => id === message) ?? null;
     if (!shown || !record) return contents(h, []);
     const step = steps.get(message);
     return h.div

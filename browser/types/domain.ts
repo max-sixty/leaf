@@ -149,8 +149,8 @@ export interface Thread {
   unread: Readonly<Record<string, string>>;
   leading: Leading;
 }
-/** A resolution as this tab draws it before the log has it: under its pending id, with
- * the clock its gesture gave it. */
+/** A resolution as this tab draws it before the log has it: under its attempt-derived
+ * id, with the clock its gesture gave it. */
 type Resolution = Extract<Command, { kind: "resolve" | "reopen" }> & {
   id: string;
   ts: string;

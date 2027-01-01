@@ -44,7 +44,6 @@ import { SAY_ROW } from "./selectors.js";
 import { getService } from "../../base/document-context.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
 import { registered } from "../../lib/effect-helpers.js";
 
@@ -135,8 +134,7 @@ export const standsOnPage = (
   thread: ThreadRecord,
   replies: ReadonlySet<string>,
   drafted: ReadonlySet<string>,
-) =>
-  !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
+) => !thread.resolved || repliesTo(replies, thread.id) || drafted.has(thread.id);
 
 const focusedReply = Atom.make((get) => replyAt(focused(get)));
 /** The replies the user is in: each one they are writing, and the one whose box holds the

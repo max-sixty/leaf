@@ -184,7 +184,7 @@ import { userInputLayer } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
 import { contents, nextDraw, registered } from "../lib/effect-helpers.js";
 import { registerPageControl } from "../base/page-controls.js";
-import { PENDING } from "../state/thread/identity.js";
+import { deriveEventId } from "../shared/event-id.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
@@ -244,7 +244,6 @@ import { hasSource } from "../state/work/source.js";
 import { readWork } from "./work/place.js";
 import { giveBackWords, keepDiscardsWith, settleSent } from "./draft-delivery.js";
 import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
-import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
@@ -460,7 +459,7 @@ function writtenIn(
       const stands = thread?.msgs.some(
         ({ id, withdrawing, progress }) => id !== event.id && !withdrawing && !progress,
       );
-      const under = thread && !stands ? replyContext(threadKey(thread)) : null;
+      const under = thread && !stands ? replyContext(thread.id) : null;
       const sent = gestureOf(get, event)?.wrote;
       if (sent) return { ctx: sent.ctx, text, under };
       if (anchor) return { ...commentDraft({ ...event, anchor }), text, under };
@@ -468,7 +467,7 @@ function writtenIn(
     }
     case "reply": {
       const thread = event.parent ? threadNamed(event.parent, threads) : null;
-      return thread && text ? { ctx: replyContext(threadKey(thread)), text } : null;
+      return thread && text ? { ctx: replyContext(thread.id), text } : null;
     }
     case "edit": {
       const target = threadNamed(event.message, threads)?.msgs.find(
@@ -476,7 +475,7 @@ function writtenIn(
       );
       return text
         ? {
-            ctx: rewriteContext(target?.key ?? event.message),
+            ctx: rewriteContext(target?.id ?? event.message),
             text,
             ...(typeof event.base === "string" && { payload: { over: event.base } }),
           }
@@ -503,9 +502,8 @@ const wordsBox = (get: AtomRead, event: UndoEvent) => {
   const words = actionWrote(get, event);
   return words && (words.sent || words.wrote.length) ? words.ctx : null;
 };
-// An edit kept in `ctx` and begun from what the undo takes back, by any name it goes by
-// (`from`), stays as it is, over what stands `now`. A rewrite begun from one still being
-// sent names it by its pending id.
+// An edit kept in `ctx` and begun from what the undo takes back (`from`) stays as it is,
+// over what stands `now`.
 function moveEditOver(ctx: string, from: readonly string[], now: string | undefined) {
   const kept = activeDraftRecord(ctx);
   const edit = kept?.payload as { over?: string } | undefined;
@@ -657,7 +655,7 @@ function retainGesture(attempt: string, facts: GestureFacts) {
 const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   if (id === null) return widgetNamed(get, widget);
   const message = threadNamed(id, get(threadStateAtom))?.msgs.find(
-    ({ key }) => key === id,
+    (item) => item.id === id,
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
@@ -1093,10 +1091,7 @@ export const makeUndo = Effect.gen(function* () {
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
-      !(
-        event.kind === "edit" &&
-        moveEditOver(written.ctx, [event.id, `${PENDING}${event.attempt}`], event.base)
-      )
+      !(event.kind === "edit" && moveEditOver(written.ctx, [event.id], event.base))
     )
       giveBackWords(written.ctx, written.text, written.payload, written.under);
     const given = boxes.map(activeDraftRecord);
@@ -1278,7 +1273,7 @@ export const makeUndo = Effect.gen(function* () {
     action: "undo",
     command: (get) => (get(nextAtom)?.attempt === attempt ? UNDO.command : null),
     stands: (get) =>
-      !get(runtimeAtoms.undone).has(PENDING + attempt) &&
+      !get(runtimeAtoms.undone).has(deriveEventId(attempt)) &&
       (takeableWith(get)?.has(attempt) ?? true),
   });
 

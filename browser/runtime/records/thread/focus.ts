@@ -97,7 +97,7 @@ export const standingRepliesAtom = Atom.make((get) => {
   const id = held?.closest(`#${THREAD_CARD}`) ? drawnThreadId(held) : null;
   const thread = id === null ? null : threadNamed(id, get(threadStateAtom));
   return thread?.resolved?.seq !== undefined
-    ? new Set([...writing, replyContext(thread.key)])
+    ? new Set([...writing, replyContext(thread.id)])
     : writing;
 }).pipe(Atom.withEquality<ReadonlySet<string>>(Equal.equals));
 

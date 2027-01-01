@@ -95,7 +95,7 @@ const boardHtml = (
   );
 };
 
-const ANSWER_REF_RE = /^([0-9a-f]{8}):([0-9a-f]{8}):(.+)$/;
+const ANSWER_REF_RE = /^([0-9a-f]{8}|[0-9a-f]{16}):([0-9a-f]{8}):(.+)$/;
 const idsOf = (xs: ReadonlyArray<Rec>) => xs.map((x) => x["id"]);
 const threadMsgs = (t: Rec) => t["messages"] as ReadonlyArray<Rec>;
 const threadActs = (t: Rec) => t["actions"] as ReadonlyArray<Rec>;

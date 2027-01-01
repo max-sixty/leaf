@@ -730,7 +730,7 @@ export const createField = Effect.fnUntraced(function* (
   // so one reading says what either does (panel-view.ts, `fieldBox`).
   const drawnAtom = Atom.make((get) => {
     const thread = panel.thread(get);
-    return thread && get(panelDrawnAtom(thread.key));
+    return thread && get(panelDrawnAtom(thread.id));
   });
   const reading = Atom.make((get) =>
     fieldReading(panel.top(get)?.thread ?? null, get(drawnAtom), get),
@@ -800,14 +800,14 @@ export const createField = Effect.fnUntraced(function* (
       // in it (records/draft-delivery.js, `sendMessage`).
       () => {
         const top = panel.top();
-        if (top && top.thread !== handle?.attempt) return;
+        if (top && top.thread !== handle?.id) return;
         nav.clearPanelRow();
         focusPageField();
       },
     );
     if (!handle || !lands) return;
-    box.sendShows(handle.attempt, from);
-    showThread(handle.attempt);
+    box.sendShows(handle.id, from);
+    showThread(handle.id);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

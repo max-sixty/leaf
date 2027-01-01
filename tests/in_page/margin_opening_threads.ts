@@ -21,8 +21,8 @@ export async function openThread(id: string, route: Route): Promise<boolean> {
   if (!thread) throw new Error(`the page holds no thread ${id}, nor one about #${id}`);
   const { open } = getService(ThreadActions).threadActions;
   const shown = await (route === "travel"
-    ? open(thread.key, { part: "thread" })
-    : open(thread.key, {
+    ? open(thread.id, { part: "thread" })
+    : open(thread.id, {
         focus: false,
         travel: false,
         scroll: route === "stay",

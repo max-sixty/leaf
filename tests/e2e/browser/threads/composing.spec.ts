@@ -478,7 +478,7 @@ test("refused page comments and replies respect reading input and keep drafts wh
         const words = "Hold the release for capacity numbers.";
         await writeField(box, words);
         await page.keyboard.press("Enter");
-        const sent = card.locator('.lf-msg[data-lf-event^="pending:"]');
+        const sent = card.locator('.lf-msg[aria-busy="true"]');
         await expect(sent).toBeVisible();
         await rendered(page);
         await cardAtRest(page);

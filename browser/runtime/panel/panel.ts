@@ -491,7 +491,7 @@ const panelCore = Effect.gen(function* () {
       case "thread":
         return {
           kind: "thread" as const,
-          threadKey: threadOf(route, get(threadStateAtom))?.key ?? route.thread,
+          threadKey: threadOf(route, get(threadStateAtom))?.id ?? route.thread,
         };
     }
   }
@@ -777,7 +777,7 @@ const panelCore = Effect.gen(function* () {
         panelActs,
         PanelAct.PutAway({
           row: list.row,
-          from: from ? (threadNamed(from, read(threadStateAtom))?.key ?? null) : null,
+          from: from ? (threadNamed(from, read(threadStateAtom))?.id ?? null) : null,
           rowTop: list.rowTop,
           scroll: list.scroll,
           coarse: coarsePointer.matches,

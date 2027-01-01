@@ -1,5 +1,5 @@
 {
-  "protocol": 100,
+  "protocol": 101,
   "events": {
     "ownership": {
       "derived": ["meaning","attention","facts"],

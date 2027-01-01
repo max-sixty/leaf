@@ -51,7 +51,6 @@ import {
 import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
 import { eachPlace } from "../readings/quote-search.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
-import { threadKey } from "../state/thread/model.js";
 import {
   readingOrder,
   readingPlace,
@@ -503,8 +502,7 @@ export function createAnnotationInventory({
     };
   }
 
-  const marginThreadItem = (thread: ThreadRecord): string =>
-    `comment:${threadKey(thread)}`;
+  const marginThreadItem = (thread: ThreadRecord): string => `comment:${thread.id}`;
 
   // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while

@@ -357,7 +357,7 @@ test("untouched and emptied reply follow live revisions", async ({ page, serve }
 
   await writeField(reply, "A thought I changed my mind about.");
   await writeField(reply, "");
-  expect(await storedDraftText(page, `reply:${String(sent["attempt"])}`)).toBe("");
+  expect(await storedDraftText(page, `reply:${String(sent["id"])}`)).toBe("");
   await served.publish(3, v2.replace("revised short", "twice-revised short"), "v3");
   await waitForRevision(page, 3);
   await expect(reply).toHaveJSProperty("value", "");

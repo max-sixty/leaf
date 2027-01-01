@@ -23,6 +23,7 @@
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
+import { deriveEventId } from "./shared/event-id.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
 import { draftAtom, draftsAtom, draftsOfWidget, loadDraft } from "./records/drafts.js";
@@ -417,7 +418,7 @@ export function applicationLayer({
             undo.retainGesture(attempt, {
               wrote: { ctx: from, text: command.text ?? "" },
             });
-          void acts.open(attempt, {
+          void acts.open(deriveEventId(attempt), {
             part: "thread",
             travel: false,
             focus: !keepsWriter(get, focused(get)),

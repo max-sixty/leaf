@@ -62,24 +62,24 @@ const SwitchingReader = Html.component({
             model.threads.map((thread) =>
               model.mode === "whole"
                 ? ThreadPart(h, {
-                    key: `whole-${thread.key}`,
-                    props: { kind: "thread", thread: thread.key, class: "whole-slot" },
+                    key: `whole-${thread.id}`,
+                    props: { kind: "thread", thread: thread.id, class: "whole-slot" },
                   })
-                : h.div.key(`split-${thread.key}`).children(
+                : h.div.key(`split-${thread.id}`).children(
                     (model.mode === "split" ? thread.turns : []).map((turn) =>
                       ThreadPart(h, {
-                        key: `msg-${turn.key}`,
+                        key: `msg-${turn.id}`,
                         props: {
                           kind: "message",
-                          thread: thread.key,
-                          message: turn.key,
+                          thread: thread.id,
+                          message: turn.id,
                           class: "msg-slot",
                         },
                       }),
                     ),
                     ThreadPart(h, {
-                      key: `reply-${thread.key}`,
-                      props: { kind: "reply", thread: thread.key, class: "reply-slot" },
+                      key: `reply-${thread.id}`,
+                      props: { kind: "reply", thread: thread.id, class: "reply-slot" },
                     }),
                   ),
             ),

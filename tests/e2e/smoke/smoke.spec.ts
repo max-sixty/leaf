@@ -248,7 +248,9 @@ test("reading keys follow a submitted comment's viewport", async ({ page, serve 
     const message = page.locator(".lf-margin-preview .lf-msg").first();
     const body = page.locator(".lf-margin-preview .lf-thread-transcript");
     await expect(message).toContainText("Line 29:");
-    await expect(message).toHaveAttribute("data-lf-event", /^pending:/);
+    await expect(message).toHaveAttribute("aria-busy", "true");
+    const pendingEventId = await message.getAttribute("data-lf-event");
+    expect(pendingEventId).toMatch(/^[0-9a-f]{16}$/);
     await rendered(page);
     const before = await body.evaluate((el) => el.scrollTop);
     expect(
@@ -271,7 +273,8 @@ test("reading keys follow a submitted comment's viewport", async ({ page, serve 
     const after = await body.evaluate((el) => el.scrollTop);
     expect(after).toBeLessThan(before);
     await route.continue();
-    await expect(message).not.toHaveAttribute("data-lf-event", /^pending:/);
+    await expect(message).not.toHaveAttribute("aria-busy", "true");
+    await expect(message).toHaveAttribute("data-lf-event", pendingEventId!);
     await rendered(page);
     expect(
       Math.abs((await body.evaluate((el) => el.scrollTop)) - after),

@@ -55,7 +55,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
@@ -146,12 +145,11 @@ export const readerPartsAtom = Atom.family((widget: string) =>
     const notice = new Map<string, string>();
     if (parted.size)
       for (const thread of get(threadCollectionAtom).threads) {
-        const key = threadKey(thread);
-        const own = parted.get(key);
+        const own = parted.get(thread.id);
         if (!own) continue;
-        const first = thread.turns.find(({ key }) => own.has(key));
-        const at = first ? own.get(first.key) : replyAt.get(key);
-        if (at) notice.set(key, at);
+        const first = thread.turns.find(({ id }) => own.has(id));
+        const at = first ? own.get(first.id) : replyAt.get(thread.id);
+        if (at) notice.set(thread.id, at);
       }
     return { idle, whole, parted, replies, notice };
   }).pipe(Atom.withEquality(Equal.equals)),
@@ -182,9 +180,12 @@ export const heldThreadsAtom = Atom.family((widget: string) =>
     return {
       phase,
       threads: threads.map((thread) => {
-        const key = threadKey(thread);
-        const place = whole.has(key) ? READER : parted.has(key) ? PARTS : null;
-        return (place && shownIn(get(placesAtom(key)), place)?.source) || thread;
+        const place = whole.has(thread.id)
+          ? READER
+          : parted.has(thread.id)
+            ? PARTS
+            : null;
+        return (place && shownIn(get(placesAtom(thread.id)), place)?.source) || thread;
       }),
     };
   }).pipe(Atom.withEquality(Equal.equals)),
@@ -225,12 +226,12 @@ const previousEditAtom = Atom.family(
       const shown = get(partsShownAtom(key));
       const drawn = get(drawnMessagesAtom([widget, key]));
       const messages = (shown?.messages ?? []).filter(
-        (item) => drawn?.has(item.key) && !item.progress,
+        (item) => drawn?.has(item.id) && !item.progress,
       );
       const previous = previousEditableMessage(messages, message);
-      const outlet = previous && drawn?.get(previous.key);
+      const outlet = previous && drawn?.get(previous.id);
       return previous && outlet
-        ? { key: previous.key, drawing: threadScopes(outlet).messages }
+        ? { key: previous.id, drawing: threadScopes(outlet).messages }
         : null;
     }).pipe(Atom.withEquality(Equal.equals)),
 );
@@ -466,9 +467,6 @@ export const ReaderPart = Html.component({
 /** What a route asks to land on in a thread: the message `message` names, the thread
  *  whole (`part: "thread"`), or else its reply box. */
 type Landing = { message?: string | null; part?: ThreadPart };
-// The id of the message `message` names in `thread`, null where it names none.
-const messageId = (thread: Pick<ThreadRecord, "msgs">, message: string | null) =>
-  (message && thread.msgs.find((item) => item.key === message)?.id) || null;
 // A thread's card, which a reader's message and reply parts don't count as, though they
 // wear a card's marks.
 const CARD = ".lf-page-thread[data-lf-thread]:not(.lf-primary-part)";
@@ -493,10 +491,11 @@ export function readerAt(owner: Element) {
   return Object.freeze({
     owner,
     destination: (
-      thread: Pick<ThreadRecord, "key" | "id" | "msgs">,
+      thread: Pick<ThreadRecord, "id" | "msgs">,
       { message = null, part = null }: Landing = {},
     ) => {
-      const id = messageId(thread, message);
+      const id =
+        message && thread.msgs.some((item) => item.id === message) ? message : null;
       if (message && !id) return null;
       const card = cardOf(thread.id);
       if (card) {
@@ -505,7 +504,7 @@ export function readerAt(owner: Element) {
         if (message || part === "thread") return wholeThread(card);
         return threadReplyInput(card) ?? wholeThread(card);
       }
-      const parts = drawnParts(owner, thread.key);
+      const parts = drawnParts(owner, thread.id);
       if (id)
         for (const box of parts) {
           const node = box.querySelector(messageWithId(id));
@@ -513,7 +512,7 @@ export function readerAt(owner: Element) {
         }
       const first = parts[0]?.querySelector(":scope > .lf-primary-part") ?? null;
       if (message || part === "thread") return first;
-      return partsReply(owner, thread.key) ?? first;
+      return partsReply(owner, thread.id) ?? first;
     },
     ownsDestination: (node: Element) =>
       cards().some(

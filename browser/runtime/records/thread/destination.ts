@@ -361,7 +361,8 @@ const placedIn = (
 ): ThreadDrawn | null => {
   const thread = asked && threadNamed(asked.key, get(threadStateAtom));
   if (!asked || !thread) return null;
-  const { key, id } = thread;
+  const { id } = thread;
+  const key = id;
   const owner = primaryOwner(get);
   if (
     owner &&
@@ -419,13 +420,13 @@ export const record = (id: string, reader: ThreadReader) => {
   const now = drawnNow();
   if (
     (reader === null || reader === "primary") &&
-    now?.key === thread.key &&
+    now?.key === thread.id &&
     now.at === "primary"
   )
     return;
   const asked =
-    reader === null && primaryTakes(readAtom, thread.key) ? "primary" : reader;
-  opening.set({ key: thread.key, reader: asked });
+    reader === null && primaryTakes(readAtom, thread.id) ? "primary" : reader;
+  opening.set({ key: thread.id, reader: asked });
 };
 /** A view the user closed lets go of the thread it drew, which closes it, unless a
  *  route has opened another meanwhile. */
@@ -507,7 +508,7 @@ const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
   part,
   message:
     part === "message"
-      ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
+      ? (thread.msgs.find((message) => message.id === id)?.id ?? null)
       : null,
 });
 // Prefer a shown destination in the same order opening asks: the primary thread view,
@@ -526,7 +527,7 @@ const threadFocusTarget = (
   // The primary's view of a thread the reading has moved to the page, which stands
   // until the user lands there (`handedOn`), is no destination.
   const now = drawnNow();
-  const moved = now?.key === thread?.key && now?.at !== "primary";
+  const moved = now?.key === thread?.id && now?.at !== "primary";
   const primary =
     !page && !moved && thread && presentation?.owner.isConnected
       ? presentation.reader.destination(thread, addressedPart(thread, id, part))
@@ -651,7 +652,7 @@ export function createThreadDestinations({
       const thread = threadNamed(key, get(threadStateAtom));
       if (!thread) return true;
       const at = get(drawnAtom);
-      return at?.key === thread.key && at.placed
+      return at?.key === thread.id && at.placed
         ? placeDrawn(get, thread.id)
         : threadTarget(get, thread.id) !== null;
     },

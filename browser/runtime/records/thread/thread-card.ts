@@ -81,7 +81,7 @@
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { waitsOnStep } from "../../shared/work-status.js";
-import { turns, threadKey } from "../../state/thread/model.js";
+import { turns } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -133,7 +133,6 @@ export type WorkingMessage = {
   condition: Said | null;
 };
 export type ThreadReading = {
-  key: string;
   name: string;
   id: string;
   attempt: string | null;
@@ -429,7 +428,6 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
       }),
     );
   return Object.freeze({
-    key: threadKey(thread),
     name: inlineText(threadName(thread)),
     id: thread.id,
     attempt: thread.root.attempt ?? null,

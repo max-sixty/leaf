@@ -18,7 +18,7 @@
    and settles only that attempt. */
 
 import { Atom, Effect, type Scope, UiAtom } from "/vendor/effect-ui.js";
-import { PENDING } from "../state/thread/identity.js";
+import { deriveEventId } from "../shared/event-id.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -156,7 +156,7 @@ function giveBackRefused(attempt: string) {
   const { ctx, words, apart } = sent;
   // When a message is refused after the user started or queued a rewrite of it, carry
   // the revised words back into the message's own box and settle the orphaned rewrite.
-  const rewrite = rewriteContext(attempt);
+  const rewrite = rewriteContext(deriveEventId(attempt));
   const edited = activeDraftRecord(rewrite);
   const now = activeDraftRecord(ctx);
   if (edited) settleDraft(rewrite, edited.attempt);
@@ -210,26 +210,27 @@ export function sendMessage<T extends PromiseLike<unknown>>(
   const sent = claimAndSend(ctx, owns, send, back, true);
   if (!sent) return null;
   const { words: current, flight: delivery } = sent;
-  // A first message opens a thread keyed by its attempt. Until the log takes it, the
+  const id = deriveEventId(current.attempt);
+  // A first message opens a thread with its derived event id. Until the log takes it, the
   // draft it was sent from owns what is written under it, and a reply a refusal handed
   // back to that draft (`held`) stands in the box of the thread this send opens.
   if (!isReply(ctx)) {
-    const under = replyContext(current.attempt);
+    const under = replyContext(id);
     if (current.held && !activeDraftRecord(under)) saveDraft(under, current.held);
   }
   // The send empties the box, so words a refusal gives back there are resumed at their
   // end, where Enter sends them again.
   updateWritingSelection(ctx, null);
-  // A sent first message now has a durable conversation identity: its attempt is
-  // the thread key before and after admission. Continue there, with an empty reply.
+  // A sent first message already carries its durable conversation id before and after
+  // admission. Continue there, with an empty reply.
   const previousPlace = currentWritingPlace();
   if (previousPlace?.context === ctx)
     keepWritingPlace({
-      context: isReply(ctx) ? ctx : replyContext(current.attempt),
+      context: isReply(ctx) ? ctx : replyContext(id),
       selection: null,
       generation: previousPlace.generation,
     });
-  return { attempt: current.attempt, id: `${PENDING}${current.attempt}`, delivery };
+  return { attempt: current.attempt, id, delivery };
 }
 
 // Words an undo took back from the log, given back to the draft they were written in
@@ -316,7 +317,7 @@ export function keepRefusedWords(
   }
   let held = 0;
   for (const [attempt, from, carried] of opened) {
-    const under = replyContext(attempt);
+    const under = replyContext(deriveEventId(attempt));
     const box = activeDraftRecord(under);
     if (!box || !holdReply(from, box.text, box.attempt, !carried)) continue;
     const resumed = currentWritingPlace()?.context === under;

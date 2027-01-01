@@ -313,7 +313,7 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`).
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a
-`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
+`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its id,
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 a `Threads` event with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led

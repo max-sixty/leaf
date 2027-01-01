@@ -266,7 +266,10 @@ const Triage = Html.component({
         const page = now($);
         const mail = page.mails.find((each) => each.id === (id ?? openIn($, page)?.id));
         if (!mail || mail.sent || !live($.props)) return $.model;
-        if (!next) return $.run(agree($, [mail]), back($));
+        if (!next)
+          return mail.question
+            ? $.run(focus(`#${mail.id} lf-option`))
+            : $.run(agree($, [mail]), back($));
         // Enter goes down the list. It says yes only where the work is done, and never
         // takes a yes back on its way. After the last it's at the handover.
         const done = mail.group === "ready" || mail.group === "nothing";
@@ -421,14 +424,11 @@ const Triage = Html.component({
       if (value === null) return null;
       if (key.includes(".past.")) return moment(value);
       if (key.endsWith(".invite")) return DOES[value];
-      const [, day, why] = /^(\S+) ?(.*)$/.exec(value);
-      if (/\.(when|chase)$/.test(key))
-        return day === "now"
-          ? "Now"
-          : day === "never"
-            ? "Nothing to do"
-            : [shortDay(day), why].filter(Boolean).join(", ");
-      return value;
+      if (!/\.(when|chase)$/.test(key)) return value;
+      const [day, ...why] = value.split(" ");
+      if (day === "now") return "Today";
+      if (day === "never") return "Nothing to do";
+      return [shortDay(day), why.join(" ")].filter(Boolean).join(", ");
     };
     const marks = (runs) =>
       runs.flatMap(({ kind, text }, at) => [
@@ -858,12 +858,13 @@ const Triage = Html.component({
                 ]),
               mail.sent
                 ? h.span.key("sent").children("Handed over")
-                : button(
-                    mail.ok ? "word" : "commit",
-                    `${mail.group === "needs" && !mail.draft ? "Done" : DOES[mail.how]}${mail.ok ? " ✓" : ""}`,
-                    Msg.Agreed({ mail: mail.id, next: false }),
-                    "yes",
-                  ).attr("aria-pressed", mail.ok ? "true" : "false"),
+                : !mail.question &&
+                    button(
+                      mail.ok ? "word" : "commit",
+                      `${mail.group === "needs" && !mail.draft ? "Done" : DOES[mail.how]}${mail.ok ? " ✓" : ""}`,
+                      Msg.Agreed({ mail: mail.id, next: false }),
+                      "yes",
+                    ).attr("aria-pressed", mail.ok ? "true" : "false"),
             ),
           mail.title && renderSource(h, mail.title),
           h.p

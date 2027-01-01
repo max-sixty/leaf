@@ -523,6 +523,7 @@ lf-triage .check li {
   display: grid;
   grid-template-columns: 9rem minmax(0, 44rem) auto;
   gap: 2px 16px;
+  align-items: start;
   justify-content: space-between;
   padding: 9px 0;
   border-top: 1px solid var(--line);

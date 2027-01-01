@@ -144,6 +144,12 @@ export function read({ attrs, children, state }, seen) {
       how,
       sign,
       sent,
+      // A question is answered by its own options, so nothing else settles the mail.
+      question:
+        needs !== null &&
+        [...walkSourceElements(mail.needs?.children)].some(
+          ({ tag }) => tag === "lf-options",
+        ),
       group,
       back: sent ? chase.day : put ? when.day : undefined,
       who: fact(`${id}.who`),

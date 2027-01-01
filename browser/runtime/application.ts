@@ -27,10 +27,11 @@ import type { AtomRead } from "./base/state-atom.js";
 import { deriveEventId } from "./shared/event-id.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
-import { draftAtom, draftsAtom, widgetDraftHolding } from "./records/drafts.js";
+import { widgetDraftHolding } from "./records/drafts.js";
+import { EditorSessions } from "./records/editor-sessions.js";
 import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
-import { DocumentConfig, runtimeAtoms } from "./state/context.js";
+import { DocumentConfig } from "./state/context.js";
 import { applicationState, sendingPart } from "./state/semantic-state.js";
 import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
@@ -50,39 +51,22 @@ import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
 import { ThreadWalk } from "./panel/thread-walk.js";
 import { createDataProjection } from "./records/projection/data.js";
-import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
+import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
-import { threadNamed, threadStateAtom } from "./records/thread/state.js";
-import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   closeIn,
-  drawn,
   keepsWriter,
   threadDestinationsLayer,
 } from "./records/thread/destination.js";
-import {
-  ThreadActions,
-  type ActiveComposition,
-  type PageThreadsReading,
-  type RegionThreadsReading,
-  makeThreadActs,
-} from "./records/thread/actions.js";
+import { ThreadActions, makeThreadActs } from "./records/thread/actions.js";
 import { readerAt } from "./records/thread/primary-reader.js";
 import {
   composeThread as composeThreadAt,
   declareOutletSide,
 } from "./records/thread/surfaces.js";
 import { threadKeysLayer } from "./records/thread/thread-keys.js";
-import {
-  nodeInRegion,
-  pendingPlacement,
-  placedThread,
-  readThreads as readPlacementThreads,
-  threadsInSection,
-  type ThreadRegion,
-} from "./records/thread/placement.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
 import { anchorTravelLayer, returnToThreadCommand } from "./features/anchor-travel.js";
 import { Versions, type InitialDocument } from "./features/version.js";
@@ -90,7 +74,6 @@ import { holdFailedSave, latestVersionRow } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
-  boxDraftOnPage,
   boxField,
   boxOnWidget,
   CommentBox,
@@ -150,7 +133,7 @@ import {
   openReferenceCommand,
 } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { elementById, leafOwn } from "./readings/passages.js";
+import { leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { panelNodes } from "./panel/panel-nodes.js";
 import { TEXT_FIELD } from "./dom/control-selectors.js";
@@ -159,11 +142,7 @@ import { takesWords } from "./dom/focus-targets.js";
 import { PageModes, hasActivePageModes, isPageModeActive } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
-import { readPageSourceIndex } from "./state/widget-output.js";
-import { sourceHolds } from "./state/page-source.js";
 import { Application } from "./page-startup.js";
-import type { Anchor } from "../types/domain.js";
-import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
 import { commandDispatchLayer } from "./records/pending/dispatch.js";
@@ -176,110 +155,6 @@ type ApplicationOptions = {
   initialDocument: InitialDocument;
   annotationRenderer: typeof AnnotationOverlay | null;
 };
-
-// Whether the section an anchor names, drawn or not, is `region` or stands in it.
-const sectionIn = (get: AtomRead, section: string, region: ThreadRegion) => {
-  if (typeof region !== "string" && !("tag" in region))
-    return region instanceof Element && region.id === section;
-  const id = typeof region === "string" ? region : region.attrs.id;
-  return section === id || sourceHolds(readPageSourceIndex(get), region, section);
-};
-
-// The comment the user is writing, about the page or a place in `region`: what it is
-// about, whether a widget seats its box there, and whether placement finds that exactly.
-const readActiveComposition = (
-  get: AtomRead,
-  region?: ThreadRegion,
-): ActiveComposition | null => {
-  const anchor = boxDraftOnPage(get)?.anchor;
-  if (!anchor) return null;
-  const seat = get(commentOfferAtom);
-  const pending = pendingPlacement(get);
-  if (
-    region !== undefined &&
-    !(anchor.element && sectionIn(get, anchor.element, region)) &&
-    !nodeInRegion(pending?.place ?? null, region)
-  )
-    return null;
-  return Object.freeze({
-    anchor: immutable(structuredClone(anchor)) as Anchor,
-    seated:
-      seat !== null &&
-      (region === undefined || nodeInRegion(elementById(seat.outlet), region)),
-    exact: pending?.status === "exact",
-  });
-};
-// A widget's reading of the threads (annotations/thread-widgets.ts, `readThreads`), made anew at each
-// read. Its lazy getters read through the `get` it was made with, so a widget's
-// `inputs` follows only what it reads of them.
-function readThreadsWithComposing(get: AtomRead): PageThreadsReading;
-function readThreadsWithComposing(
-  get: AtomRead,
-  region: ThreadRegion,
-): RegionThreadsReading;
-function readThreadsWithComposing(
-  get: AtomRead,
-  region?: ThreadRegion,
-): PageThreadsReading | RegionThreadsReading {
-  if (region === undefined) {
-    const page = readPlacementThreads(get);
-    return Object.freeze({
-      phase: page.phase,
-      threads: page.threads,
-      get drafted() {
-        const state = get(threadStateAtom);
-        const words = new Map<string, string>();
-        for (const draft of get(draftsAtom)) {
-          const thread = draft.part === "reply" && threadNamed(draft.name, state);
-          if (thread) words.set(thread.id, get(draftAtom(draft.context))?.text ?? "");
-        }
-        return words;
-      },
-      get open() {
-        return drawn(get)?.id ?? null;
-      },
-      get composing() {
-        return readActiveComposition(get);
-      },
-      get commentable() {
-        return get(runtimeAtoms.hostAvailable);
-      },
-    }) satisfies PageThreadsReading;
-  }
-  const scoped = readPlacementThreads(get, region);
-  const regionId =
-    typeof region === "string"
-      ? region
-      : "tag" in region
-        ? (region.attrs.id ?? "")
-        : region instanceof Element
-          ? region.id
-          : "";
-  return Object.freeze({
-    phase: scoped.phase,
-    threads: scoped.threads,
-    get places() {
-      return scoped.places;
-    },
-    get datums() {
-      const datums = new Map<string, string>();
-      for (const { id, anchor } of regionId ? threadsInSection(get, regionId) : []) {
-        const placement = placedThread(get, id);
-        const datum = anchor && datumOf(anchor, placement);
-        if (datum && placement?.status !== "outdated") datums.set(id, datum);
-      }
-      return datums;
-    },
-    get composing() {
-      return readActiveComposition(get, region);
-    },
-    get commentable() {
-      return (
-        get(runtimeAtoms.hostAvailable) && readPageSourceIndex(get).byId.has(regionId)
-      );
-    },
-  }) satisfies RegionThreadsReading;
-}
 
 // Going to write ends the modes (dom/page-modes.js).
 const writingEndsModes = Layer.effectDiscard(
@@ -327,10 +202,19 @@ export function applicationLayer({
   initialDocument,
   annotationRenderer,
 }: ApplicationOptions) {
-  const versionsLayer = Versions.layer(initialDocument, {
-    midComposition,
-    refreshLayout,
+  const placementLayer = AnchorPlacement.layer({
+    pending: boxAnchor,
+    // The paint and aim that stand on the targets placement moves.
+    placed: pageShifted,
   });
+  const versionsLayer = Layer.unwrap(
+    Effect.map(EditorSessions, (sessions) =>
+      Versions.layer(initialDocument, {
+        midComposition: midComposition(sessions.field),
+        refreshLayout,
+      }),
+    ),
+  );
   const stateLayer = Layer.mergeAll(
     StateFeed.layer,
     Delivery.layer({ accountRefused: drawnAnswers }),
@@ -355,6 +239,7 @@ export function applicationLayer({
       const comment = yield* CommentBox;
       const modes = yield* PageModes;
       const panel = yield* PanelStore;
+      const placement = yield* AnchorPlacement;
       const showTask = yield* makeShowTask;
 
       declareContainerScope((get, container) => {
@@ -378,7 +263,6 @@ export function applicationLayer({
       const acts = yield* makeThreadActs;
       const undo = yield* Undo;
       const threadActions = ThreadActions.of({
-        readThreads: readThreadsWithComposing,
         composeThread: (caller, datum) =>
           !config.offlineInteractive &&
           composeThreadAt(caller, datum, comment.commentOn),
@@ -466,7 +350,7 @@ export function applicationLayer({
         reactionsLayer,
         trafficWatchLayer,
         revealOnShrink,
-        createDataProjection({ placeAgain, refuse: refuseData }),
+        createDataProjection({ placeAgain: placement.placeAgain, refuse: refuseData }),
         ...(config.offlineInteractive
           ? []
           : [
@@ -481,15 +365,7 @@ export function applicationLayer({
         // Every page marks its commented words, previews their threads under the pointer
         // and opens one on a press, whoever draws its margin
         // (annotations/comment-marks.js).
-        commentMarksLayer.pipe(
-          Layer.provideMerge(
-            AnchorPlacement.layer({
-              pending: boxAnchor,
-              // The paint and aim that stand on the targets placement moves.
-              placed: pageShifted,
-            }),
-          ),
-        ),
+        commentMarksLayer,
         keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
         // keeps a send alive past its document (transport/server-client.js, `postEvent`).
@@ -611,5 +487,6 @@ export function applicationLayer({
         ),
       ).pipe(Layer.provideMerge(PageModes.layer)),
     ),
+    Layer.provideMerge(placementLayer),
   );
 }

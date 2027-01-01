@@ -25,6 +25,7 @@ import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
 import type { DraftsStore } from "../../server/records/drafts-store";
+import { makeLivePageSource } from "../../server/serving/page-source";
 import {
   NoopWakeLayer,
   SharedServingRuntimeLayer,
@@ -189,6 +190,12 @@ export const initPageFixture = Effect.fn("test.initPageFixture")(function* (
   }
   return activated.revision!;
 });
+
+/** What the page in `pageDir` answers as its state. */
+export const pageState = (pageDir: string) =>
+  makeLivePageSource(pageDir).pipe(
+    Effect.flatMap((source) => source.stateFor(undefined)),
+  );
 
 /** Append one user comment event directly to `pageDir`. */
 export const appendUserComment = Effect.fn("test.appendUserComment")(function* (

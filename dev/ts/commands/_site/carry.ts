@@ -16,6 +16,7 @@ import { readEnv } from "../../../../server/platform/util.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { readSiteManifest } from "../../../../worker/server/manifest.ts";
 import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { walkFiles } from "../../lib/fixtures.ts";
 import { runChecked, runCheckedBytes } from "../../lib/process.ts";
 import { assetSite, SITE } from "../../lib/website.ts";
 
@@ -135,15 +136,6 @@ const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
   return { found: true, artifacts: artifacts.length };
 });
 
-/** Count every regular file under `tree`. */
-export const fileCount = (tree: string): number => {
-  let count = 0;
-  for (const entry of fs.readdirSync(tree, { recursive: true, withFileTypes: true })) {
-    if (entry.isFile()) count++;
-  }
-  return count;
-};
-
 /**
  * Move the `live` release's asset tree into `assets` and record it in `_leaf/site.json`.
  * Refuses a combined file count over `maxFiles`, and a `live` manifest of another shape,
@@ -154,7 +146,7 @@ export const carryRelease = Effect.fn("site.carry.carryRelease")(function* (
   live: string,
   maxFiles: number = MAX_FILES,
 ) {
-  const count = fileCount(assets) + fileCount(live);
+  const count = walkFiles(assets).length + walkFiles(live).length;
   if (count > maxFiles) {
     return yield* userError(
       `the two releases hold ${count.toLocaleString("en-US")} files, and Cloudflare takes ${maxFiles.toLocaleString("en-US")}`,

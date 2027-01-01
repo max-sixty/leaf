@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 // The services the field's box reads (records/comment-field.js).
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import {
@@ -22,11 +22,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import { getService } from "/runtime/base/document-context.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
-import { mountChrome, withKeyboard } from "./chrome-root.mjs";
+import { withKeyboard } from "./chrome-root.mjs";
 import { effectTest, playTest } from "./effect-test.mjs";
 import { activeView } from "/runtime/panel/panel-nodes.js";
 import {
@@ -73,6 +72,9 @@ import {
 } from "./panel-fixtures.mjs";
 import { settleHtmlCommands, settlePresses } from "./story-commands.mjs";
 
+const boot = useBoot();
+const { mountChrome } = boot;
+
 // The panel's view as its host draws it.
 const share = (atom) => UiAtom.share(atom, { name: "FloatingPanel.props" });
 // The channel the application provides the panel's view (panel-events.js, `viewChannel`),
@@ -91,13 +93,13 @@ const noParts = /** @type {any} */ ({
 // standalone under `TestHost` rather than `mountChrome`.
 const panelServices = () =>
   Layer.mergeAll(
-    Layer.succeed(Errors, getService(Errors)),
-    Layer.succeed(Notifications, getService(Notifications)),
-    Layer.succeed(EditorSessions, getService(EditorSessions)),
-    Layer.succeed(PanelStore, getService(PanelStore)),
-    Layer.succeed(PanelNav, getService(PanelNav)),
-    Layer.succeed(PanelBox, getService(PanelBox)),
-    Layer.succeed(Versions, getService(Versions)),
+    Layer.succeed(Errors, boot.get(Errors)),
+    Layer.succeed(Notifications, boot.get(Notifications)),
+    Layer.succeed(EditorSessions, boot.get(EditorSessions)),
+    Layer.succeed(PanelStore, boot.get(PanelStore)),
+    Layer.succeed(PanelNav, boot.get(PanelNav)),
+    Layer.succeed(PanelBox, boot.get(PanelBox)),
+    Layer.succeed(Versions, boot.get(Versions)),
   );
 
 const PanelViewHere = (atom) =>
@@ -505,7 +507,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
   ));
 
 test("mounted single root renders ErrorsList and VersionsList inline and keeps the field's editor", () => {
-  const errors = getService(Errors);
+  const errors = boot.get(Errors);
   errors.raiseError("Network lost");
   const raised = readAtom(errorsAtom).at(-1);
   return playPanel(

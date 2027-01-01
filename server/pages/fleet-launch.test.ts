@@ -26,15 +26,17 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
     yield* writeFakeExe(
       binDir,
       "claude",
-      `if (argv[0] === "agents") {
-  console.log(JSON.stringify([{ id: "1a2b3c4d", sessionId: "${SESSION}", name: "Bench flake" }]));
-} else if (existsSync(${JSON.stringify(path.join(binDir, "refuse"))})) {
+      `if (existsSync(${JSON.stringify(path.join(binDir, "refuse"))})) {
   console.error(${JSON.stringify(REFUSAL)});
   process.exit(1);
 } else {
-  console.log("  claude attach 1a2b3c4d    open in this terminal");
+  console.log("  claude attach 9f8e7d6c    open in this terminal");
 }`,
     );
+    const job = path.join(home, ".claude", "jobs", "9f8e7d6c");
+    yield* fs.makeDirectory(job, { recursive: true });
+    const record = JSON.stringify({ sessionId: SESSION });
+    yield* fs.writeFileString(path.join(job, "state.json"), record);
     const launch = {
       id: "a1",
       kind: "action",
@@ -49,11 +51,20 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
     const { pages } = JSON.parse(yield* fs.readFileString(listing));
     const held = { pages: [{ ...pages[0], ...holder }] };
     yield* fs.writeFileString(listing, JSON.stringify(held));
-    const env = { HOME: home, PATH: `${binDir}:/usr/bin:/bin` };
+    const env = {
+      HOME: home,
+      CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+      PATH: `${binDir}:/usr/bin:/bin`,
+    };
     return {
       ...fleet,
       home,
       binDir,
+      /** The page a session for the press starts with. */
+      own: path.join(
+        ...[fleet.env().XDG_STATE_HOME, "leaf", "pages"],
+        "worktrunk-wt-switch-create-fix-the-a1",
+      ),
       run: (script: string, args: ReadonlyArray<string>, stdin?: string) =>
         fleet.run(script, args, { env, ...(stdin === undefined ? {} : { stdin }) }),
       answer: fleet.readSources.pipe(
@@ -74,51 +85,58 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
     };
   });
 
+const TITLE = "/worktrunk:wt-switch-create -- fix the flaky bench test:";
+const STARTING = "Claude Code is starting on this";
+/** How the launch stands once the session has started. */
+const STARTED = { line: STARTING, failed: false, session: SESSION };
+
 describe("packages/fleet/scripts/new-session.ts", () => {
   inTempDir(
-    "starts the user's words in their home folder and keeps the row for the session",
+    "starts the user's words in their home folder, on a page that holds them",
     function* (ctx) {
+      const { fs, path } = ctx;
       const fleet = yield* pressed(ctx, { harness: "pi", session_alive: true });
       const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
       assert.strictEqual(ran.exitCode, 0, ran.stderr);
+
+      const { own } = fleet;
+      const source = yield* fs.readFileString(path.join(own, "index.html"));
+      assert.include(source, "fix the flaky bench test");
 
       const [started] = yield* readExeRuns(fleet.binDir, "claude");
       const [bg, option, note, ...rest] = started!.argv;
       assert.deepStrictEqual([bg, option], ["--bg", "--append-system-prompt"]);
       assert.deepStrictEqual(rest, ["--", PROMPT]);
-      assert.match(note!, /home folder[^]*a Leaf page of your own/);
-      const page = yield* ctx.fs
+      assert.include(note!, "home folder");
+      assert.include(note!, `a Leaf page made for it: \`${own}\``);
+      const page = yield* fs
         .realPath(fleet.directory)
         .pipe(Effect.orElseSucceed(() => fleet.directory));
       assert.include(note, `'launch.ts' '${page}' 'a1'`);
-      assert.strictEqual(yield* ctx.fs.realPath(started!.cwd), fleet.home);
+      assert.strictEqual(yield* fs.realPath(started!.cwd), fleet.home);
 
-      assert.deepStrictEqual(yield* fleet.answer, {
-        thread: "t1",
-        line: "Started · Claude Code",
-        failed: false,
-        session: SESSION,
-      });
-      const sources = yield* fleet.readSources;
-      const entry = {
-        harness: "claude-code",
-        session: SESSION,
-        name: "Bench flake",
-        cwd: fleet.home,
-        changes: [],
-      };
-      assert.deepStrictEqual(sources["fleet-sessions"], {
-        value: { agent: null, sessions: [entry] },
-      });
-      const threads = yield* fleet.threads;
-      assert.include(threads[0]!.join(" "), "claude attach 1a2b3c4d");
-      assert.notInclude(threads[0]!, "--question");
-      assert.deepStrictEqual(threads.slice(1), [["resolve", page, "t1"]]);
+      // Its page has a task for the request, and the session holds it from where it works.
+      const calls = yield* fleet.calls;
+      assert.deepInclude(calls, ["task", "create", own, "page", "--title", TITLE]);
+      assert.deepStrictEqual(
+        (yield* fleet.callsAs(SESSION)).map(({ job, cwd, args }) => [
+          path.basename(job),
+          cwd,
+          args,
+        ]),
+        [
+          ["page", "claim", own],
+          ["task", "status", own, "task1", "running", "--text", STARTING],
+          ["server", "start", own, "--lifetime", "session"],
+        ].map((args) => ["9f8e7d6c", fleet.home, args]),
+      );
+      assert.deepStrictEqual(yield* fleet.answer, STARTED);
+      assert.deepStrictEqual(yield* fleet.threads, []);
     },
   );
 
   inTempDir(
-    "asks the user to see to what refused the session, which launch.ts then answers",
+    "asks the user to see to what refused the session, which launch.ts then starts",
     function* (ctx) {
       const fleet = yield* pressed(ctx);
       const refuse = ctx.path.join(fleet.binDir, "refuse");
@@ -134,6 +152,7 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       assert.include(asked!.join(" "), REFUSAL);
       assert.include(asked!, "--question");
       assert.deepStrictEqual(more, []);
+      assert.deepStrictEqual(yield* fleet.callsAs(SESSION), []);
 
       yield* ctx.fs.remove(refuse);
       const request = { repo: fleet.home, harness: "claude-code" };
@@ -144,24 +163,28 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       assert.include(unknown.stdout, "a launch request's id");
       const again = yield* launch("a1");
       assert.strictEqual(again.exitCode, 0, again.stderr);
-      const runs = yield* readExeRuns(fleet.binDir, "claude");
-      const starts = runs.filter(({ argv }) => argv[0] === "--bg");
+      const starts = yield* readExeRuns(fleet.binDir, "claude");
       const [option, note, ...words] = starts.at(-1)!.argv.slice(1);
       assert.deepStrictEqual(
         [option, ...words],
         ["--append-system-prompt", "--", PROMPT],
       );
-      assert.match(note!, /^The user follows[^]*a Leaf page of your own/);
-      assert.include(yield* fleet.answer, {
-        thread: "t2",
-        line: "Started · Claude Code",
-        session: SESSION,
-      });
-      assert.sameDeepMembers(
-        (yield* fleet.threads)
-          .filter(([verb]) => verb === "resolve")
-          .map(([, , thread]) => thread),
-        ["t1", "t2"],
+      assert.match(note!, /^The user follows[^]*a Leaf page made for it/);
+      assert.deepStrictEqual(yield* fleet.answer, STARTED);
+      assert.deepStrictEqual((yield* fleet.threads).slice(1), [
+        ["resolve", fleet.directory, "t1"],
+      ]);
+      // It goes on with the page and the task of the start that failed.
+      const calls = yield* fleet.calls;
+      assert.deepStrictEqual(
+        calls
+          .filter(([group]) => group === "task")
+          .map(([, ...call]) => call.slice(0, 4)),
+        [
+          ["create", fleet.own, "page", "--title"],
+          ["status", fleet.own, "task1", "waiting"],
+          ["status", fleet.own, "task1", "running"],
+        ],
       );
     },
   );

@@ -181,7 +181,7 @@
 }
 
 @media (forced-colors: active) {
-  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"])) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"], [aria-selected="false"])) {
     border-color: canvas;
   }
 }

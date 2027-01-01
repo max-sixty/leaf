@@ -70,12 +70,12 @@ previews its target on hover or focus.
 
 ## Read the page reference
 
-Read the selected packages' instructions, scan the names, and read the entry of each
-element you use, with those of the other Leaf elements its `example` uses:
+Read the selected packages' instructions, scan the names and descriptions, and read the
+entry of each element you use, with those of the other Leaf elements its `example` uses:
 
 ```bash
 leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
-leaf page reference <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
+leaf page reference <page> | jq -r 'to_entries[] | select(.key | startswith("$") | not) | "\(.key): \(.value.description?)"'
 leaf page reference <page> lf-options lf-option
 ```
 
@@ -106,11 +106,13 @@ each color as `light-dark(<light>, <dark>)`, or, for a palette in one scheme, se
 tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page
 reference lists the rest.
 
-Give your own controls a class and style that (`.card .action`). A bare rule for `button`,
-`details` or `pre` leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches
-a widget’s plain links, labels and inline code, and a heavier one (`button:hover`,
-`.card button`) or an `!important` reaches all of them. To restyle one widget, name its id
-(`#triage button`).
+On a page with a theme, your own buttons, text fields, selects, and radio and checkbox
+labels already match Leaf’s controls, and a submit button is outlined in the accent, so
+leave their look alone unless the design calls for another. Give a control you do restyle
+a class and style that (`.card .action`). A bare rule for `button`, `details` or `pre`
+leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches a widget’s plain
+links, labels and inline code, and a heavier one (`button:hover`, `.card button`) or an
+`!important` reaches all of them. To restyle one widget, name its id (`#triage button`).
 
 On `<main>`, directly inside `<body>`, `layout-column` gives a prose-led document a reading
 measure, with `data-width="available"` for a chart, comparison or diagram that needs the

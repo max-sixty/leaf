@@ -3,7 +3,14 @@
 import type { Page } from "playwright/test";
 import { boxOf, cursorAt, openCaptureArea, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { parseRgb, readMark, tokenColor } from "../../harness/rings.ts";
+import {
+  cielabApart,
+  parseRgb,
+  readMark,
+  samplePng,
+  SEEN_APART,
+  tokenColor,
+} from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   expectDesignMode,
@@ -639,6 +646,97 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
     });
   }
 });
+
+test(
+  "the aim on a row covers no other row, and stands clear of its words",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const words = "Words that run to the far end of a row and on to its next line. ";
+    const rows = (name: string) =>
+      `<ul class="${name}"><li>${words.repeat(3)}</li><li id="${name}">${words.repeat(3)}</li><li hidden>Filtered out.</li>${`<li>${words.repeat(3)}</li>`.repeat(2)}</ul>`;
+    await openSource(
+      page,
+      serve,
+      leafPage("Rows", ["padded", "flat", "bulleted", "paired"].map(rows).join("\n"), {
+        head: `<style>
+  ul { margin: 40px 20px; }
+  ul:not(.bulleted) { list-style: none; padding: 0; }
+  li { margin: 0; }
+  li:not(.bulleted li) { border-bottom: 1px solid; }
+  .padded li, .paired li { padding: 10px; }
+  .flat li { padding: 10px 0; }
+  .paired { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+</style>`,
+      }),
+    );
+    const region = await regionGap(page);
+    // The band, and the pixel a box at a fraction of one rounds it to.
+    const band = 3;
+    const strip = 32;
+    const inset = await page.evaluate(() =>
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--lf-list-inset"),
+      ),
+    );
+    for (const [target, atStart, atEnd] of [
+      ["padded", 0, 0],
+      ["flat", region, region],
+      ["bulleted", inset, region],
+      ["paired", 0, 0],
+    ] as const) {
+      await test.step(`#${target}`, async () => {
+        const row = page.locator(`#${target}`);
+        await row.evaluate((el) =>
+          el.scrollIntoView({ block: "center", behavior: "instant" }),
+        );
+        await row.hover({ position: { x: 20, y: 14 } });
+        await rendered(page);
+        const box = await boxOf(row);
+        const [x, y] = [Math.round(box.x), Math.round(box.y)];
+        const width = Math.round(box.x + box.width) - x;
+        const height = Math.round(box.y + box.height) - y;
+        const clip = {
+          x: x - strip,
+          y: y - strip,
+          width: width + 2 * strip,
+          height: height + 2 * strip,
+        };
+        // Down the row through a bracket's lips and its middle, and across its middle.
+        const span = (length: number) => Array.from({ length }, (_, at) => at);
+        const points = [
+          ...[strip + 3, Math.floor(clip.width / 2)].flatMap((at) =>
+            span(clip.height).map((down) => [at, down] as const),
+          ),
+          ...span(clip.width).map((at) => [at, Math.floor(clip.height / 2)] as const),
+        ];
+        const read = async () =>
+          (await samplePng(page, await page.screenshot({ clip }), points)).pixels;
+        const before = await read();
+        await page.keyboard.down("Alt");
+        await expect(page.locator(AIMED)).toHaveId(target);
+        await rendered(page);
+        const after = await read();
+        await page.keyboard.up("Alt");
+        await expect(page.locator(AIMED)).toHaveCount(0);
+        // How far past the row on each side the aim draws.
+        const reach = { top: 0, foot: 0, start: 0, end: 0 };
+        points.forEach(([at, down], i) => {
+          if (cielabApart(after[i]!, before[i]!) < SEEN_APART) return;
+          reach.top = Math.max(reach.top, strip - down);
+          reach.foot = Math.max(reach.foot, down - strip - height + 1);
+          reach.start = Math.max(reach.start, strip - at);
+          reach.end = Math.max(reach.end, at - strip - width + 1);
+        });
+        expect(reach.top).toBeLessThanOrEqual(band);
+        expect(reach.foot).toBeLessThanOrEqual(band);
+        expect(reach.start).toBeGreaterThan(atStart);
+        expect(reach.start).toBeLessThanOrEqual(atStart + band);
+        expect(reach.end).toBeGreaterThan(atEnd);
+        expect(reach.end).toBeLessThanOrEqual(atEnd + band);
+      });
+    }
+  },
+);
 
 test("a mark a clip would cut stands inside its box", async ({ page, serve }) => {
   await openSource(

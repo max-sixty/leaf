@@ -345,7 +345,8 @@
     window.lfPreloadReads = (
       JSON.parse(preloadUrls.textContent || "[]") as [string, string][]
     ).map(([kind, url]) => {
-      const read = window.fetch(url).then((response) => {
+      const priority = kind === "registry" ? "high" : "low";
+      const read = window.fetch(url, { priority }).then((response) => {
         if (!response.ok)
           throw new Error(`leaf: ${kind} failed to load (${response.status})`);
         return response.text();

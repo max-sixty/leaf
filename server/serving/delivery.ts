@@ -664,6 +664,7 @@ const deliveryPreloadUrls = (
 };
 
 const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
+const FIRST_PAINT_MODULE = "/runtime/first-paint.js";
 
 const deliveryModulePreloads = (
   resources: ReadonlyMap<string, ServingResource>,
@@ -673,17 +674,22 @@ const deliveryModulePreloads = (
   mode: string,
 ): string => {
   const logical = new Set<string>();
-  const queue = ["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])];
-  while (queue.length > 0) {
-    const path = queue.shift()!;
-    if (logical.has(path) || path.startsWith("/widgets/")) continue;
-    const resource = resources.get(path);
-    if (resource?.mime !== "application/javascript") continue;
-    logical.add(path);
-    for (const next of staticModuleImports(resource, path)) {
-      if (!logical.has(next)) queue.push(next);
+  const follow = (queue: Array<string>) => {
+    while (queue.length > 0) {
+      const path = queue.shift()!;
+      if (logical.has(path) || path.startsWith("/widgets/")) continue;
+      const resource = resources.get(path);
+      if (resource?.mime !== "application/javascript") continue;
+      logical.add(path);
+      for (const next of staticModuleImports(resource, path)) {
+        if (!logical.has(next)) queue.push(next);
+      }
     }
-  }
+  };
+  // What shows the page's words comes ahead of what draws the page (first-paint.ts).
+  follow([FIRST_PAINT_MODULE]);
+  const first = new Set(logical);
+  follow(["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])]);
   // Emit page-owned widget aliases too; `deliveredResource` answers `/widgets/<tag>.js`.
   for (const tag of bodyTags) {
     if (upgraded(registry, tag)) logical.add(`/widgets/${tag}.js`);
@@ -692,7 +698,11 @@ const deliveryModulePreloads = (
   for (const path of logical) {
     const href = address(path);
     if (href !== undefined) {
-      out += runtimeElement("link", { rel: "modulepreload", href });
+      out += runtimeElement("link", {
+        rel: "modulepreload",
+        href,
+        fetchpriority: first.has(path) ? "high" : "low",
+      });
     }
   }
   return out;
@@ -921,7 +931,7 @@ export const composeDocument = (options: {
     (hasRuntime && delivery.preloadModules
       ? runtimeElement("script", {
           type: "module",
-          src: delivery.address("/runtime/first-paint.js"),
+          src: delivery.address(FIRST_PAINT_MODULE),
           fetchpriority: "high",
         })
       : "") +
@@ -929,6 +939,7 @@ export const composeDocument = (options: {
       ? runtimeElement("script", {
           type: "module",
           src: delivery.address("/leaf.js"),
+          fetchpriority: "low",
           blocking: delivery.holdsPreviousPage ? "render" : undefined,
         })
       : "");

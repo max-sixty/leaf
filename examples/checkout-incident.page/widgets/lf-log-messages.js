@@ -90,12 +90,10 @@ const LogMessages = Html.component({
         ),
         h.ol.children(
           rows.map(({ level, service, message, counts, lines }) =>
-            h.li
-              .key(keyOf({ service, message }))
+            itemMarks(h.li, keyOf({ service, message }), h.props.data.origin, {
+              label: message,
+            })
               .attrs({
-                ...itemMarks(keyOf({ service, message }), h.props.data.origin, {
-                  label: message,
-                }),
                 tabindex: "-1",
                 "data-level": level,
               })

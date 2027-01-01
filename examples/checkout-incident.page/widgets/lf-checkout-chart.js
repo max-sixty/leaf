@@ -105,13 +105,9 @@ const Chart = Html.component({
     const column = (minute, i) => {
       const time = clock(start + i);
       const words = `${time}, ${count(minute.failed)} of ${count(minute.checkouts)} failed, ${seconds(minute.p95)}`;
-      return h.div
-        .key(time)
+      return itemMarks(h.div, time, h.props.data.origin, { label: words })
         .class("minute", start + i >= from && start + i < to && "in")
-        .attrs({
-          ...itemMarks(time, h.props.data.origin, { label: words }),
-          title: words,
-        })
+        .attr("title", words)
         .children(h.i.style({ "--share": String(minute.failed / TOP.failed) }));
     };
     const handle = (end, label) =>

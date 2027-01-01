@@ -97,14 +97,11 @@ const FareChart = Html.component({
             .style({ width: across(served) })
             .children("No train in time"),
           plans.flights.map((each) =>
-            h.button
-              .key(each.id)
+            itemMarks(h.button, each.id, origin, {
+              label: `Ticket for the ${each.name}`,
+            })
               .class("dot")
               .attrs({
-                ...itemMarks(each.id, origin, {
-                  identity: each.id,
-                  label: `Ticket for the ${each.name}`,
-                }),
                 type: "button",
                 disabled: !choice || choice.disabled ? "" : undefined,
                 "aria-pressed": String(each === flight),

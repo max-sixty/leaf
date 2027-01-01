@@ -82,13 +82,10 @@ const DoorToDoor = Html.component({
           ),
         h.ol.class("legs").children(
           stops.map((stop, n) =>
-            h.li
-              .key(`leg-${n}`)
+            itemMarks(h.li.key(`leg-${n}`), stop.key, origin, {
+              label: `${stop.name}, ${flight.name} flight`,
+            })
               .attrs({
-                ...itemMarks(stop.key, origin, {
-                  identity: stop.key,
-                  label: `${stop.name}, ${flight.name} flight`,
-                }),
                 tabindex: "-1",
                 "data-kind": stop.kind,
               })

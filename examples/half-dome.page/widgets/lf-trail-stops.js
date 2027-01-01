@@ -57,14 +57,7 @@ export default Html.component({
           ),
           h.tbody.children(
             walk.stops.map((stop) =>
-              h.tr
-                .key(stop.id)
-                .attrs(
-                  itemMarks(stop.id, origin, {
-                    identity: stop.id,
-                    label: named(walk, stop),
-                  }),
-                )
+              itemMarks(h.tr, stop.id, origin, { label: named(walk, stop) })
                 .attr("aria-current", stop === here ? "location" : undefined)
                 .on("pointerenter", Msg.Went({ mi: stop.mi }))
                 .children(

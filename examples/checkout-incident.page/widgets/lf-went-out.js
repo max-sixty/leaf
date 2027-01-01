@@ -82,14 +82,11 @@ const WentOut = Html.component({
           }),
         data.changes.map(({ id, at, kind, title }) => {
           const near = stretch && against(at, stretch);
-          return h.button
-            .key(id)
+          return itemMarks(h.button, id, h.props.data.origin, {
+            label: `${at} ${title}`,
+          })
             .attrs({
               ...offerAttributes("button", "change"),
-              ...itemMarks(id, h.props.data.origin, {
-                label: `${at} ${title}`,
-                identity: id,
-              }),
               "aria-pressed": String(id === looking),
               "data-near": near ? "" : undefined,
               "data-late": along(data, at) > 0.5 ? "" : undefined,

@@ -74,13 +74,8 @@ const FirstDay = Html.component({
               const { fits, words } = left(outing, free);
               const opens = minutes(outing.opens);
               const shuts = minutes(outing.shuts);
-              return h.li
-                .key(outing.id)
+              return itemMarks(h.li, outing.id, origin, { label: outing.name })
                 .attrs({
-                  ...itemMarks(outing.id, origin, {
-                    identity: outing.id,
-                    label: outing.name,
-                  }),
                   tabindex: "-1",
                   "data-fits": fits ? "" : undefined,
                 })

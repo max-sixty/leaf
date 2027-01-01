@@ -75,14 +75,9 @@ const TrueCost = Html.component({
           : h.p.class("unpicked").children("Pick a flight to compare it."),
         h.div.class("bars").children(
           flights.map((each) =>
-            h.button
-              .key(each.id)
+            itemMarks(h.button, each.id, origin, { label: `Cost of the ${each.name}` })
               .class("bar-row")
               .attrs({
-                ...itemMarks(each.id, origin, {
-                  identity: each.id,
-                  label: `Cost of the ${each.name}`,
-                }),
                 type: "button",
                 disabled: !choice || choice.disabled ? "" : undefined,
                 "aria-pressed": String(each === flight),

@@ -114,18 +114,11 @@ export default Html.component({
       const [on, off] = onRock(walk, sets);
       const worst = worstOn(walk, sky, value);
       const then = place === null ? null : sets + at(walk, place).minutes / 60;
-      return h.div
-        .key(value)
+      return itemMarks(h.div, `start-${value}`, origin, { label: `Leave ${label}` })
         .class("start")
         .class(value === picked ? "picked" : false)
         .attr("data-followed", value === followed(h.props, walk, sky) ? "" : undefined)
         .style({ "grid-row": String(n + 2) })
-        .attrs(
-          itemMarks(`start-${value}`, origin, {
-            identity: value,
-            label: `Leave ${label}`,
-          }),
-        )
         .children(
           h.button
             .attr("type", "button")

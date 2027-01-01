@@ -25,12 +25,8 @@ const WhoFailed = Html.component({
       const all = sumIn(checkouts, data.from, stretch);
       const lost = sumIn(failed, data.from, stretch);
       const percent = all ? (lost / all) * 100 : 0;
-      return h.li
-        .key(name)
-        .attrs({
-          ...itemMarks(name, h.props.data.origin, { label: name }),
-          tabindex: "-1",
-        })
+      return itemMarks(h.li, name, h.props.data.origin, { label: name })
+        .attr("tabindex", "-1")
         .children(
           h.span.children(name),
           h.span.class("bar").children(h.i.style({ width: `${percent}%` })),

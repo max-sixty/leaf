@@ -161,11 +161,11 @@
 }
 /* A box that stands closer to the one before or after it than its marks' room
    (`[data-lf-flush]`, dom/geometry.js, `flushAt`), as rows sharing a ruled line do, stands
-   them on its edge, so they cover no neighbor. Where the box's words start at its edge
-   (`words`), the marks keep a region's gap from them at the sides. Only while a mark
-   shows, so a stamp left on a box no longer marked does nothing. Focus alone is an
-   outline (below), which stands one distance out on every side, so there it keeps the
-   gap. */
+   them on its edge, so they cover no neighbor. Where the box's words start at its edge,
+   with no padding or frame between (`words`), the marks keep a region's gap from them at
+   the sides, except focus alone: an outline (below), it stands one distance out on every
+   side, so it keeps the gap all round. Only while a mark shows, so a stamp left on a box
+   no longer marked does nothing. */
 :where([data-lf-flush="edge"]):where(
   [data-lf-aimed],
   [data-lf-traced],

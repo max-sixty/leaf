@@ -1232,28 +1232,29 @@ export const makeUndo = Effect.gen(function* () {
     }).pipe(Effect.ignore);
   });
   // Take a discard back: its words go back to their draft as a withdrawn message's do
-  // (records/draft-delivery.js, `giveBackWords`), and the user is put in their box where Resume writing
-  // opens it, which is tinted once they stand in it. The box is the discard's place, so
-  // the route travels where it stood out of view, as for any undo.
-  async function takeDiscard(held: Discard) {
+  // (records/draft-delivery.js, `giveBackWords`), and once the page has drawn that, as a
+  // widget whose field stands only while its draft holds words does, the user is put in
+  // their box where Resume writing opens it, which is tinted once they stand in it. The
+  // box is the discard's place, so the route travels where it stood out of view, as for
+  // any undo.
+  const takeDiscard = Effect.fnUntraced(function* (held: Discard) {
     const intent = retainUserIntent();
     const undone = undoSays(readAtom, "Undone", held);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
     notify(inlineWords(undone), { holds: true });
-    await resumeDraft(held.ctx, { intent });
+    yield* nextDraw;
+    yield* Effect.promise(() => resumeDraft(held.ctx, { intent }));
     const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
-  }
+  });
   const undoLast = Effect.gen(function* () {
     if (replaced(readAtom))
       notify("Undo failed: it’s too late to undo this", { holds: true });
     const event = available(readAtom) ? readAtom(nextAtom) : null;
     if (!event) return;
     if (event.kind === "discard")
-      yield* Effect.promise(() => takeDiscard(event)).pipe(
-        Effect.ignoreCause({ log: "Unhandled" }),
-      );
+      yield* takeDiscard(event).pipe(Effect.ignoreCause({ log: "Unhandled" }));
     else yield* walkTo(event);
   });
 

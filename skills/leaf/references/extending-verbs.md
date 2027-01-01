@@ -74,11 +74,9 @@ const view = (h) =>
 To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
 under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
-clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. A
-field behind a button starts open when its draft holds words: read `Draft` in a wrapper
-component and pass it as a prop to `init` (as `DraftHost` in
-`packages/default/widgets/lf-draft.ts` does), or read `readAtom(Draft.family(key))` once
-in `init`.
+clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. Draw a
+field behind a button while the button has opened it or `h.reads.draft?.text` holds
+words, so that words a reload or an Undo brings back have their field.
 
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and on

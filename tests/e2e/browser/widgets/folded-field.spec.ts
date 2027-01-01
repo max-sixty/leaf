@@ -214,6 +214,20 @@ test("undo of a discard brings the words to the page's comment where the form ha
   await inComment(page);
 });
 
+test("undo of a discard puts the user back in a field that stands while its draft holds words", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await halfTyped(page, serve, isolatedSession.dir, "kept");
+  await page.locator("#ask button", { hasText: "Discard" }).click();
+  await expect(field(page)).toHaveCount(0);
+  await pressKeys(page, "ControlOrMeta+z");
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveJSProperty("value", WORDS);
+  await expect(comment(page)).toHaveJSProperty("value", "");
+});
+
 test("resume writing pressed before the widget has drawn leaves its words there", async ({
   isolatedSession,
   page,

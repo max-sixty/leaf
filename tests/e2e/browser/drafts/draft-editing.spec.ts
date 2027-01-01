@@ -398,10 +398,7 @@ Edge links: [![alt](/p.png)](https://example.com), tail and empty:[](https://exa
 
 [ Spaces](#sec) that open a link, [ here](#sec) and [ ](#sec), end.
 
-Code spaces: a \` \` here, \` b\` next, \`c  d\` then \`e \` end, and \`one
-two\` over two lines, \`
-three
-\` over three.
+Code spaces: a \` \` here, \` b\` next, \`c  d\` then \`e \` end.
 
 Trailing anchor line.`;
 
@@ -863,7 +860,8 @@ test("a draft edits where it reads", async ({ page, serve }) => {
     expect(shown.boxes["Fennel"]![1]).toBeLessThan(shown.boxes["Leeds"]![1]);
     expect(shown.boxes["Leeds"]![1]).toBeLessThan(shown.boxes["Dear"]![1]);
     expect(shown.boxes["Haddad"]![1]).toBeGreaterThan(shown.boxes["thanks"]![1]);
-    expect(shown.boxes["Leeds"]![0]).toBeGreaterThan(shown.boxes["Dear"]![0] + 5);
+    // The spaces a line starts with are dropped.
+    expectNear(shown.boxes["Leeds"]![0], shown.boxes["Dear"]![0], 1);
     await openEdit(page, "lines");
     await rendered(page);
     expectDrawnNear(await draftAsDrawn(draft, words), shown, 0.01);
@@ -1289,7 +1287,8 @@ test(
       expect(rows[idx]!.inItem).toBe(false);
       expectNear(rows[idx]!.left, plainLeft, 1, `loose row ${idx}`);
     }
-    await setCaret(loose, 18);
+    // Words on the first of the two empty lines would go on with the item above it.
+    await setCaret(loose, 19);
     await rendered(page);
     expect(await caretTruthfulProbe(page, page.locator("#loose"))).toBeNull();
     await page.keyboard.press("Escape");

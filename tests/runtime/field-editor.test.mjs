@@ -204,6 +204,7 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
     ["a heading", "# a⏎b", "# a\nb"],
     ["code", "```⏎a⏎⏎b```⏎c", "```\na\n\nb```\nc"],
     ["code in an item", "- ```⏎a⏎b", "- ```\n  a\n  b"],
+    ["a dash in a quote's indented code", ">     - ⏎a", ">     - \n> a"],
     ["an item's words in code", "```⏎- a⏎b", "```\n- a\nb"],
     ["words after closing marks", "```⏎a⏎```b", "```\na\n```b"],
   ]) {
@@ -445,6 +446,11 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
     await at("`git x`", 5, 5, "<p><strong>now</strong></p>", "now"),
     null,
     "into inline code",
+  );
+  assert.equal(
+    await at("    echo ", 9, 9, "<p><strong>now</strong></p>", "now"),
+    null,
+    "into indented code",
   );
 });
 
@@ -698,6 +704,38 @@ test("a marker typed under a line of words restyles that line only once it's fin
       assert.ok(heading(field), JSON.stringify(source));
     }
   }
+  // So does a marker with its space.
+  for (const [line, underlines] of /** @type {const} */ ([
+    ["- ", true],
+    ["1. ", false],
+  ])) {
+    const field = await draftField("Notes\n");
+    field.type(line);
+    const boxes = () => previewInfo(field.view.state).boxes.length;
+    assert.equal(boxes(), 1, line);
+    field.view.dispatch({ selection: { anchor: 0 } });
+    assert.equal(boxes(), 0, line);
+    assert.equal(heading(field), underlines, line);
+  }
+});
+
+test("a last line with no words adds nothing that only a word would make", async () => {
+  // A `\` is a line break once a word follows it, and four spaces begin code.
+  for (const [draft, seen] of [
+    ["Look in C:\\temp\\\n", []],
+    ["Alpha\n\n    ", []],
+    ["Look in C:\\temp\\\nb", ["\\"]],
+  ]) {
+    const { ranges, lines } = previewInfo((await draftField(draft, 0)).view.state);
+    assert.deepEqual(
+      ranges
+        .filter(({ replace }) => replace)
+        .map(({ from, to }) => draft.slice(from, to)),
+      seen,
+      JSON.stringify(draft),
+    );
+    assert.doesNotMatch([...lines.values()].join(" "), /lf-md-code/);
+  }
 });
 
 test("a field hides the spaces its lines start with, but while the caret is among them", async () => {
@@ -732,13 +770,16 @@ test("an underlined heading and indented code draw as GitHub reads them", async 
     hidden.map(({ from, to }) => draft.slice(from, to)),
     ["===", "    ", "    "],
   );
-  // The spaces that make a line code show while the caret is in the block.
-  field.view.dispatch({ selection: { anchor: draft.indexOf("one") } });
-  const shown = previewInfo(field.view.state).ranges.filter(({ replace }) => replace);
-  assert.deepEqual(
-    shown.map(({ from, to }) => draft.slice(from, to)),
-    ["==="],
-  );
+  // The spaces that make a line code show while the caret is among them, and no other
+  // line's do.
+  for (const [anchor, shown] of [
+    [draft.indexOf("one") + 1, 0],
+    [draft.indexOf("one") - 2, 1],
+  ]) {
+    field.view.dispatch({ selection: { anchor } });
+    const { ranges } = previewInfo(field.view.state);
+    assert.equal(ranges.filter(({ replace }) => replace).length, 3 - shown);
+  }
 });
 
 // The rules every key keeps, over drafts built from every Markdown block:

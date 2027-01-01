@@ -382,9 +382,8 @@ sheet.replaceSync(`
   .task-list-item-checkbox { pointer-events: none; }
   /* A fence's line is a line of the code box, the sent pre's padding of one code line
      (code-face.css, \`.lf-msg-body pre\`), and an end where no fence line stands, as
-     where a fence's container or the draft ends it, where code shares its opening line
-     and at both ends of an indented block, takes that padding on the code's own line
-     instead. */
+     where a fence's container or the draft ends it and at both ends of an indented
+     block, takes that padding on the code's own line instead. */
   .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
   .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);

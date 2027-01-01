@@ -49,53 +49,50 @@ const STARTING = new RegExp(
   `^(?:[\\s>]|${MARKS})*(?:${MARKS}|[-+*=]{1,2}|\\d{1,9}[.)]|#{1,6})$`,
 );
 
-// The draft as the renderer reads it, placed, with a word where the next one will be typed:
+// The draft as the renderer reads it, placed, with a word (`x`) where the next one will be
+// typed:
 //
-// - A last line that is `BARE` stands in whichever block its words will join, as a line of
-//   an open fence's code, and not in a list the line only trails. A block that takes it
-//   ends past the draft.
+// - An empty last line stands in whichever block its words will join, as a line of an open
+//   fence's code, and not in a list the line only trails. A block that takes it ends past
+//   the draft.
 // - A line the user is typing that is `STARTING` (`typing` is the caret, at its end) reads
 //   as the line it is becoming. Markdown gives its first keys other meanings: a `-` under a
 //   line of words makes those words a heading, and the `*` of `- *word*` is a bullet in a
 //   bullet. The maintainer asked that a draft not pass through those.
 //
-// Nothing is placed in the word itself.
+// Nothing is placed in the word itself, nor is what only the word makes: the line break
+// after a `\` that closes the last line, and the code that four spaces would begin.
 function read(source: string, typing: number | null): PlacedTokens {
   const { length } = source;
+  const empty = /(?:^|\n)[\s>]*$/.test(source);
   const inside = typing ?? length;
-  const last =
-    typing === length || BARE.test(source.slice(source.lastIndexOf("\n") + 1))
-      ? "x"
-      : "";
-  if (inside === length)
-    return last
-      ? placedMarkdownTokens(source + last).filter(
-          ({ token, to }) => token.block || to <= length,
-        )
-      : placedMarkdownTokens(source);
-  const back = (at: number) => (at > inside ? at - 1 : at);
-  const span = ([from, to]: [number, number]): [number, number] => [
-    back(from),
-    back(to),
-  ];
-  return placedMarkdownTokens(
-    `${source.slice(0, inside)}x${source.slice(inside)}${last}`,
-  )
-    .map((placed) => ({
-      ...placed,
-      from: back(placed.from),
-      to: back(placed.to),
-      ...(placed.content && { content: span(placed.content) }),
-      ...(placed.markers && { markers: placed.markers.map(span) }),
-      ...(placed.spelled && {
-        spelled: placed.spelled.map(([from, to, shown]): [number, number, string] => [
-          back(from),
-          back(to),
-          shown,
-        ]),
-      }),
-    }))
-    .filter(({ token, to }) => token.block || to <= length);
+  const words = typing !== null || empty ? "x" : "";
+  const placed = placedMarkdownTokens(
+    source.slice(0, inside) +
+      words +
+      source.slice(inside) +
+      (inside < length && empty ? "x" : ""),
+  );
+  if (inside < length) {
+    const back = (at: number) => (at > inside ? at - 1 : at);
+    for (const each of placed) {
+      each.from = back(each.from);
+      each.to = back(each.to);
+      for (const span of [
+        ...(each.content ? [each.content] : []),
+        ...(each.markers ?? []),
+        ...(each.spelled ?? []),
+      ]) {
+        span[0] = back(span[0]);
+        span[1] = back(span[1]);
+      }
+    }
+  }
+  return placed.filter(({ token, to }) =>
+    to > length
+      ? token.block && !(token.type === "code_block" && token.content === "x\n")
+      : to < length || token.type !== "hardbreak",
+  );
 }
 
 // Columns of leading whitespace, a tab reaching the next multiple of four, as the
@@ -274,7 +271,9 @@ export const reading = StateField.define({
 export const showsSpaces = ({ type, level }: Token) =>
   type === "paragraph_open" && level === 0;
 
-const CODE = /^(?:fence|code_block)$/;
+/** Whether a block is code, which holds its lines as typed. */
+export const isCode = (block: Placement | undefined) =>
+  block !== undefined && /^(?:fence|code_block)$/.test(block.token.type);
 
 // What a line holds as the field draws it: the quotes and list items holding it and
 // where their markers end, the leaf block it stands in, and where its shown words start,
@@ -298,16 +297,9 @@ export function lineParts(state: EditorState, line: Line) {
   );
   if (box && containers.some((c) => item(c) && c.from >= line.from))
     words = box.to + indentation(state.sliceDoc(box.to, line.to));
-  if (block && CODE.test(block.token.type))
+  if (block && isCode(block))
     words = codeStart(state, block, line, containers) ?? words;
   return { containers, markers, block, words };
-}
-
-// Whether the line holding `at` stands in a fence, as the preview reads the draft.
-export function inFence(state: EditorState, at: number) {
-  const { placed, items } = state.field(reading);
-  const holds = holding(items, state.doc.lineAt(at));
-  return placed.some((c) => c.token.type === "fence" && holds(c));
 }
 
 /** The table's row that stands on `line`, its delimiter row not counted. */

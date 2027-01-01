@@ -597,9 +597,6 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // draft's end ends, and holds none for a fence with no code. An end no fence line
       // stands for takes the padding on the code's own line.
       const markers = placement.markers ?? [];
-      // The four spaces that make a line code show while the caret is in the block, as any
-      // syntax does.
-      const shown = token.type === "code_block" && reveals(state, from, end);
       const { body, first: opened } = codeRows(state, placement);
       eachLine(state.doc, from, to, (each) => {
         const first = each.from <= from;
@@ -626,7 +623,10 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         if (kept === undefined) return;
         const start = after(each.from, token.level);
         const lead = indentation(state.doc.sliceString(start, each.to));
-        if (!shown) add(start, start + lead - indentation(kept), hide);
+        const code = start + lead - indentation(kept);
+        // Outside every item and quote, the spaces that make a line code show while the
+        // caret is among them, as those before a paragraph's words do (below).
+        if (token.level > 0 || !reveals(state, start, code)) add(start, code, hide);
       });
       // A fence's lines stand for the message's code padding, and each shows its
       // marks while the caret is on it.

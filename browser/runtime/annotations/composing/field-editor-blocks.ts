@@ -9,8 +9,8 @@
 import {
   BARE,
   carried,
-  inFence,
   type ContainerPlacement,
+  isCode,
   item,
   lineParts,
   markerOn,
@@ -37,8 +37,8 @@ export function newLine(view: StateTarget) {
   if (state.readOnly) return false;
   const { from, empty } = state.selection.main;
   const line = state.doc.lineAt(from);
-  const { containers, markers } = lineParts(state, line);
-  const code = inFence(state, from);
+  const { containers, markers, block } = lineParts(state, line);
+  const code = isCode(block);
   const put = (change: TransactionSpec) => {
     view.dispatch(state.update(change, { scrollIntoView: true, userEvent: "input" }));
     return true;

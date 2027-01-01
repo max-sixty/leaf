@@ -34,7 +34,6 @@ export type DialectEnv = {
 };
 
 type ParserConstructor = {
-  new (): MarkdownIt;
   new (options: { html?: boolean; breaks?: boolean; linkify?: boolean }): MarkdownIt;
 };
 

@@ -36,6 +36,8 @@ Exceptions:
 - **The line that shows its Markdown** (principle 3).
 - **A right-aligned column in a table too wide for the box** wraps, so you can see all of
   its words. The sent table scrolls sideways instead.
+- **Code that runs over a line break**, `` `like
+  this` ``, keeps the break while you edit it. The sent message joins its lines.
 - **A line you have only begun**, such as a `-` or a `- *`, looks like the line it is
   becoming while the caret is at its end. Markdown gives those first keys other meanings: a
   `-` under a line of words makes that line a heading. Move the caret away and the line
@@ -49,8 +51,8 @@ Put the caret in a bold word, some code, a link, a formula, a picture or a row o
 or right beside one, and its Markdown shows. Move away and it hides. Selecting only part of
 one shows it too.
 
-The `-`, number, `>` or `#` that starts a line is separate from the words after it. It
-shows only when the caret is at it.
+The `-`, number, `>` or `#` that starts a line, or the four spaces that make a line code,
+are separate from the words after them. They show only when the caret is at them.
 
 ```text
 Caret in a word:        • read the do▏cs
@@ -120,6 +122,9 @@ Exceptions:
 
 - **A quote's `>`** stands in the margin, beside the quote's line. A click there goes to the
   line's first word.
+- **An empty line right under a list or a quote** takes what you type into it, because
+  Markdown reads those words as part of it. The first letter appears in line with the
+  words above it, right of where the caret was.
 
 Test: `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`, which clicks as a hand does, moving a
 little before it lets go.

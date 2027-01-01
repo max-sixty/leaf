@@ -116,7 +116,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
         : null;
     overlayImport?.catch(() => {});
     // Keep the scope open if the registry names another layer: `sameLayer`
-    // starts `ServerClient`'s source probe to decide and run `location.reload()`.
+    // starts `ServerClient`'s source probe to decide and run `reloadDocument`.
     if (
       !(yield* prepareDocument(initialDocument).pipe(
         Effect.provideContext(coreContext),

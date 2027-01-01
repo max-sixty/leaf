@@ -243,6 +243,33 @@
   // read off the root the server declares in the canonical link, so a draft typed on
   // the live root is the draft on each of its version addresses; "" where that root is
   // the origin's own. An export, which has no server and no link, is its own address.
+  // A reload Leaf asks for keeps the page the user was reading on screen until the new
+  // document has drawn it, as a view transition between the two: a picture of the old
+  // page stands over the new one until the arrival has landed (page-startup.js) or the
+  // animation ends. Both documents take these rules, and only for that reload
+  // (transport/server-client.js, `reloadDocument`).
+  const HELD = `@view-transition { navigation: auto }
+@keyframes lf-held { to { opacity: 1 } }
+::view-transition { pointer-events: none }
+::view-transition-group(*) { animation: none }
+::view-transition-old(*) { animation: lf-held 10s }
+::view-transition-new(*) { display: none }`;
+  window.lfHoldPage = () => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(HELD);
+    document.adoptedStyleSheets.push(sheet);
+  };
+  if (new URLSearchParams(location.search).has("_leaf-reload")) {
+    window.lfHoldPage();
+    const drawn = new Promise<void>((resolve) => {
+      window.lfReleasePage = resolve;
+    });
+    window.addEventListener("pagereveal", ({ viewTransition }) => {
+      void drawn.then(() => viewTransition?.skipTransition());
+    });
+    window.addEventListener("lf-startup-fault", () => window.lfReleasePage?.());
+  }
+
   // The runtime's stores read it from here (state/storage.js).
   const canonical = document.querySelector<HTMLLinkElement>(
     'link[rel="canonical"][data-lf-runtime]',

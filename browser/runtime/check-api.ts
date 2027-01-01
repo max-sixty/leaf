@@ -167,6 +167,7 @@ export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 import { Context } from "/vendor/effect-ui.js";
 import { History } from "./records/history.js";
+import { ServerClient } from "./transport/server-client.js";
 export {
   readingBlock,
   sectionsInView,
@@ -203,7 +204,7 @@ export const pendingRestoration = () =>
     documentContextFor<History>(document),
     History,
   )?.pendingRestoration() ?? null;
-export const reloadAt = (url: URL) => getService(History).reloadAt(url);
+export const reloadDocument = () => getService(ServerClient).reloadDocument();
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";

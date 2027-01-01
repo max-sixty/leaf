@@ -719,7 +719,6 @@ export interface Delivery {
       }
     | undefined;
   readonly pageRoot?: string | undefined;
-  readonly holdsPreviousPage?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
   readonly preloadModules?: boolean | undefined;
@@ -926,7 +925,6 @@ export const composeDocument = (options: {
       ? runtimeElement("script", {
           type: "module",
           src: delivery.address("/leaf.js"),
-          blocking: delivery.holdsPreviousPage ? "render" : undefined,
         })
       : "");
 

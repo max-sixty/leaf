@@ -10,7 +10,7 @@ import {
   landingBand,
   readingBlock,
   readingRegionFor,
-  reloadAt,
+  reloadDocument,
   replaceEntry,
   restorePlace,
   scrollAxes,
@@ -495,15 +495,13 @@ export async function renameDuringNavigation(): Promise<void> {
 
 /** Start a push navigation that never ends, then, in a later task, reload at the
  *  page's address marked as revision `revision`, as a revision's reload does. */
-export function reloadDuringNavigation(revision: string): void {
+export function reloadDuringNavigation(): void {
   navigation.addEventListener("navigate", (event) => {
     if (event.navigationType === "push")
       event.intercept({ handler: () => new Promise(() => {}) });
   });
   navigation.navigate("#slow").finished.catch(() => {});
-  const url = new URL(location.href);
-  url.searchParams.set("_leaf-revision", revision);
-  setTimeout(() => reloadAt(url));
+  setTimeout(() => reloadDocument());
 }
 
 /** The browser's boxes and hit tests a place, the block read and the sections in view ask

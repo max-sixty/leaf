@@ -168,8 +168,6 @@ import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
 
-const PRIVATE_REVISION_PARAM = "_leaf-revision";
-
 // ---------- Authored document baselines, root attributes, head activation ----------
 
 // The head's authored nodes a revision brings, which it replaces as they change. The
@@ -1111,17 +1109,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         }
 
         // A changed reload digest requires a fresh document.
-        const reloadInto = (target: ServedRevision): Effect.Effect<never> =>
-          Effect.sync(() => {
-            latestAsked.set(false);
-            const marked = new URL(location.href);
-            marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-            history.reloadAt(marked);
-          }).pipe(
-            // The new document owns the continuation. Keeping this activation pending
-            // prevents the old realm from applying state while navigation commits.
-            Effect.andThen(Effect.never),
-          );
+        const reloadInto = Effect.sync(() => {
+          latestAsked.set(false);
+          serverClient.reloadDocument();
+        }).pipe(
+          // The new document owns the continuation. Keeping this activation pending
+          // prevents the old realm from applying state while navigation commits.
+          Effect.andThen(Effect.never),
+        );
 
         // The move a state asks of the live root, prepared ahead of the commit that
         // makes it: its admission, which answers the install and the revision that
@@ -1185,7 +1180,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
-              reloadInto(target),
+              reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;

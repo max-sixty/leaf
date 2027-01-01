@@ -21,10 +21,10 @@
  * Chromium marks a document's entries skippable by Back once one is added without the
  * user's activation, and Firefox 135 and later skip such entries, so an entry added
  * without a gesture would cost the user the Back steps they made. A rename waits for a
- * navigation under way to end (`replaceEntry`), since a history write aborts it. A
- * reload's rename doesn't wait (`reloadAt`): the reload ends any navigation under way
- * anyway, and an intercepted navigation commits its URL at once, so the address the
- * reload marks is the entry the user is on.
+ * navigation under way to end (`replaceEntry`), since a history write aborts it. Leaf's
+ * own reload doesn't wait, since it ends any navigation under way, and an intercepted
+ * navigation commits its URL at once, so the address it asks for is the entry the user
+ * is on.
  *
  * Which thread view an entry shows is its URL's (`?thread=`, thread/address.js). Where
  * the user was on it is the entry's record (`readRecord`). A step within the document
@@ -80,7 +80,7 @@
  *
  * Every reload returns to this one record, the checkpoint, whoever asked for it: the
  * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
- * the root's own failure (`reloadAt`, transport/server-client.js `reloadDocument`). What
+ * the root's own failure (transport/server-client.js, `reloadDocument`). What
  * the record doesn't hold, such as an open popover, the comparison or the pointer, a
  * reload loses whoever asked for it (the maintainer's pick). The record's thread opens
  * where the user stands, moving no scroller, so a card whose passage the revision hid
@@ -213,7 +213,6 @@ import { registered } from "../lib/effect-helpers.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-readiness.js";
 import { aborted } from "../base/abort.js";
-import { ServerClient } from "../transport/server-client.js";
 import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
 import type { OpenThread } from "./thread/address.js";
 import type { CarryRecord, FocusKey, TypedWords } from "./form-preservation.js";
@@ -409,7 +408,6 @@ export type HistoryService = Readonly<{
   replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
   retarget: () => void;
   holdCheckpoint: () => void;
-  reloadAt: (url: URL) => void;
   prepareNavigationStep: (url?: URL) => NavigationStep;
   beginArrival: (navigation?: NavigationKind) => Restoration;
   pendingRestoration: () => Restoration | null;
@@ -433,7 +431,6 @@ export class History extends Context.Service<History, HistoryService>()(
     History,
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      const serverClient = yield* ServerClient;
       const read: AtomRead = (atom) => registry.get(atom);
 
       // Whether the user's focus shows, or did as the window last held focus: no engine
@@ -682,14 +679,6 @@ export class History extends Context.Service<History, HistoryService>()(
        *  reload it asks for leaves, takes it first (document-root.js). */
       function holdCheckpoint() {
         heldCheckpoint = readCheckpoint();
-      }
-
-      /** Rename the entry the user is on to `url`, which names the thread its view shows as the
-       *  caller read it, and reload it as Leaf's own reload (transport/server-client.js,
-       *  `reloadDocument`), without waiting for a navigation under way. */
-      function reloadAt(url: URL) {
-        write("replaceState", history.state, url);
-        serverClient.reloadDocument();
       }
 
       // A route can reveal or hydrate before it knows whether arrival will succeed. Read
@@ -1129,7 +1118,6 @@ export class History extends Context.Service<History, HistoryService>()(
         replaceEntry,
         retarget,
         holdCheckpoint,
-        reloadAt,
         prepareNavigationStep,
         beginArrival,
         pendingRestoration: () => restoring,

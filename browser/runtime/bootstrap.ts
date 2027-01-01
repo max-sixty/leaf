@@ -36,7 +36,7 @@ import type {
   // a link the user can copy, share, or screen without handing out every page on the
   // machine. All three leave before the user sees them.
   const recovered = arrived.searchParams.has("_leaf-recovered");
-  const marks = ["_leaf-revision", "_leaf-recovered", "t"].filter((mark) =>
+  const marks = ["_leaf-reload", "_leaf-recovered", "t"].filter((mark) =>
     arrived.searchParams.has(mark),
   );
   for (const mark of marks) arrived.searchParams.delete(mark);

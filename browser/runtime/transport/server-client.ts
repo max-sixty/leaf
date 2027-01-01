@@ -96,6 +96,7 @@ import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../shared/failure.js";
 import { inSample } from "../base/sample-port.js";
+import { readNavigationKind } from "../records/document-arrival.js";
 import { leafHttp, type LeafHttp } from "./leaf-http.js";
 import type {
   ApiContracts,
@@ -543,17 +544,20 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       function reloadDocument() {
         registry.set(unload, "asked");
-        location.reload();
+        window.lfHoldPage();
+        // An address with a fragment would otherwise only scroll to it.
+        const marked = new URL(location.href);
+        marked.searchParams.set("_leaf-reload", "");
+        location.replace(marked);
       }
 
       // How long before a document that came by a reload may reload onto another release.
       // For up to a minute as leaf.page moves on, its old and new versions both answer, so
       // each reload can meet the other one at once: a page reloaded 15 times in 7 seconds.
       function sinceReload() {
-        const [arrival] = performance.getEntriesByType(
-          "navigation",
-        ) as PerformanceNavigationTiming[];
-        return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
+        return readNavigationKind() === "reload"
+          ? Math.max(0, 10_000 - performance.now())
+          : 0;
       }
       const layerContext = yield* Effect.context<never>();
       const rested = Atom.make(

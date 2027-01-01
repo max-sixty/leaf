@@ -387,7 +387,7 @@ export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  return yield* readLayerRecord(pageDir).pipe(
+  return yield* readLayerRecord(pageDir, "write").pipe(
     Effect.as(null as AdmissionFinding | null),
     Effect.catchTag("RefusedError", (err) => {
       const first = err.findings?.[0];

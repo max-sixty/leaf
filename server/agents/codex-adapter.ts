@@ -290,8 +290,10 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
   const checkDelivering = Effect.gen(function* () {
     const runningLeaf = yield* readAdapterLeaf(waitPath);
     const live =
-      (yield* leases.leaseSpeaksHere(waitPath)) &&
-      (runningLeaf === undefined || (yield* isRunningLeaf(runningLeaf)));
+      runningLeaf === undefined
+        ? yield* leases.leaseSpeaksHere(waitPath)
+        : (yield* isRunningLeaf(runningLeaf)) &&
+          runningLeaf["protocol"] === KERNEL_PROTOCOL;
     return { live, replacing: runningLeaf !== undefined };
   });
 

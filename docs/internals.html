@@ -1414,8 +1414,8 @@ flowchart TD
               <p id="leaf-copy-reference" class="gist">
                 A session runs one copy of Leaf—the copy its hooks invoke—and brings its
                 long-lived pages and servers to that copy automatically. Each copy
-                serves and writes only pages of its own major page protocol, the
-                semantic version of what a page saves.
+                writes pages at its own page protocol, the semantic version of what a
+                page saves.
               </p>
               <table id="leaf-copy-pieces" class="site-compact gist">
                 <thead>
@@ -1505,10 +1505,11 @@ flowchart TD
                 <p id="leaf-copy-protocol">
                   The page protocol is the semantic version of what a page saves, which
                   one Leaf writes and another must read: its log,
-                  <code>layer.json</code>, unsent words, and the attributes and verbs of
-                  Leaf’s own widgets. A Leaf opens every page of its own major version,
-                  or before 1.0 of its own number. The build works out which number a
-                  change moves and refuses a lower one (<a
+                  <code>layer.json</code>, unsent words and, from 1.0, the attributes
+                  and verbs of Leaf’s own widgets. A Leaf opens every page of its own
+                  major version up to its own minor, or before 1.0 of its own number.
+                  The build works out which number a change moves and refuses a lower
+                  one (<a
                     href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).

@@ -57,8 +57,8 @@ over.
 ## Page protocol
 
 `$events.protocol` (`browser/runtime/kernel-registry.json`) is the semantic version,
-`major.minor`, of what a page saves. A Leaf opens every page of its own major version,
-whichever of the two has the higher minor. Before 1.0 it opens only its own number's.
+`major.minor`, of what a page saves. A Leaf opens every page of its own major version, up
+to its own minor. Before 1.0 it opens only its own number's.
 
 What a page saves is its log, `layer.json`, `drafts.json` with the comment box's payload
 (`$events.draft`), and what those and its source name of Leaf's own widgets: each tag's
@@ -69,16 +69,12 @@ than the change needs (`build/browser/protocol.ts`). Before 1.0 it compares only
 records, `layer.json` and `drafts.json`, and any change to them moves the minor:
 
 - **Minor**: a name or a looser limit added beside what was there, such as an optional
-  field, an event kind, a verb or an optional attribute. A Leaf that doesn't know the
-  name leaves it in the log and the other files, and reads the rest.
+  field, an event kind, a verb or an optional attribute.
 - **Major**: anything else, such as a name renamed, removed or newly required, or a
   narrower type.
 
-The build can't see a change of meaning, which is major and yours to notice: an existing
-value read another way, or a new kind that changes what an earlier event says, as one
-that takes an answer back would. A Leaf that skips such a kind shows the user an answer
-they withdrew, where a major version has it ask for the newer Leaf instead. So withdraw
-through `undo`, which every Leaf reads.
+The build can't see an existing value read another way, which is major and yours to
+notice.
 
 These move no number:
 
@@ -93,19 +89,20 @@ These move no number:
   public package APIs they use. `page check --render` and `package check --render`
   report a module that a change breaks.
 
-### A page outside a Leaf's range
+### A page at another protocol
 
 A page's protocol is the one in its layer record's `format`, `leaf-layer/<protocol>`,
 which `page init` writes. A Leaf checks it before reading anything else in the record
 (`readLayerRecord`).
 
-- **Later than this Leaf's range**: servers, admission and every command that reads the
-  layer refuse the page and say to upgrade Leaf.
+- **Later than this Leaf's**: servers, admission and every command that reads the layer
+  refuse the page, and say that a newer Leaf wrote it and how to update.
 - **Earlier**: the session holding the page renews it, or whichever acts first where no
   live session holds it, at the first command that writes to the page or the first hook
   that reads the session's pages (`renewLayer` in `pages/renewal.ts`). A read-only
-  command neither renews the page nor touches its server, and if it needs the layer it
-  refuses the page and names `page init` as the repair.
+  command neither renews the page nor touches its server. It reads a page this Leaf
+  opens, and refuses an earlier one where it needs the layer, naming `page init` as the
+  repair. So a page's events are never later than its protocol.
 
 Renewal keeps the log and the selection. It refuses a log with an event kind it doesn't
 know, since every reading would otherwise skip that event, a page that lacks the files of
@@ -114,8 +111,8 @@ page still served, so the user's tab keeps the server it has, and what they send
 lands in the log. The session's hooks and watch then skip the page, and the prompt hook
 names it to the agent, which moves the directory aside and makes the page again in its
 place, on its port, so the user's tab, unsent words and links carry over. Besides
-`format`, `packages` is the only field a Leaf reads from a layer record outside its
-range, so both keep their names and meanings through any change to that record.
+`format`, `packages` is the only field a Leaf reads from a layer record it doesn't
+open, so both keep their names and meanings through any change to that record.
 
 [session-lifetime.md](../agents/session-lifetime.md), "Which Leaf runs a session", says
 what a Leaf may do to a page held by a session that runs a different one.

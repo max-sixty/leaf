@@ -30,7 +30,9 @@ import {
   loadRevision,
   revisionEvents,
 } from "../../server/source/revisions";
-import { DRAFTS_FILE } from "../../server/storage/files";
+import { LAYER_FILE } from "../../server/source/layer";
+import { DRAFTS_FILE, walkDirectoryFiles } from "../../server/storage/files";
+import { sha256Hex } from "../../server/storage/state-home";
 import {
   CHUNK_BYTES,
   Publications,
@@ -42,6 +44,7 @@ import {
   BASIC_PAGE_HTML,
   FakePageStore,
   FakePageStoreHttpClientLayer,
+  type FakePageStoreState,
   WebsiteTestLayer,
   WebsiteTestLogs,
   appendUserComment,
@@ -51,6 +54,24 @@ import {
   pageState,
   writeTestManifest,
 } from "./test-fixtures";
+
+/** Commit the files of `pageDir` to the store as another release's container would. */
+const saveRecord = Effect.fnUntraced(function* (
+  state: FakePageStoreState,
+  root: string,
+  pageDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const record: Record<string, { chunks: string[]; modified: number }> = {};
+  for (const file of yield* walkDirectoryFiles(pageDir, { regularFilesOnly: true })) {
+    const bytes = yield* fs.readFile(file.fullPath);
+    const digest = sha256Hex(bytes);
+    state.blobs.set(digest, bytes);
+    record[file.relPath] = { chunks: [digest], modified: 1_700_000_000 };
+  }
+  state.committed.set(root, { root, record, responses: {} });
+  return record;
+});
 
 const StorageLayer = Layer.merge(WebsiteTestLayer, FakePageStoreHttpClientLayer);
 const withStorage = it.layer(StorageLayer, {
@@ -196,6 +217,37 @@ withStorage("worker/server/storage", (it) => {
           Object.keys(rev2Pub.responses).filter((p) => p.includes("revisions/")),
         ).toEqual([`revisions/${rev1Name}.html`, `revisions/${rev2Name}.html`]);
       }),
+  );
+
+  it.effect("serves the published page where a later release saved the visitor's", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { dir: root } = yield* Workspace;
+      const store = yield* FakePageStore;
+      const site = `${root}/site`;
+      const pageDir = `${site}/page`;
+      yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+      yield* writeTestManifest(site, {
+        "/example": { directory: "page", kind: "example" },
+      });
+      const layer = yield* fs.readFileString(`${pageDir}/${LAYER_FILE}`);
+      const published = (yield* readEvents(pageDir)).length;
+      yield* appendUserComment(pageDir, "The visitor's own");
+      yield* fs.writeFileString(
+        `${pageDir}/${LAYER_FILE}`,
+        layer.replace(/leaf-layer\/[\d.]+/, "leaf-layer/999.0"),
+      );
+      const record = yield* saveRecord(store.state, "/example", pageDir);
+      expect(Object.keys(record)).toContain(LAYER_FILE);
+
+      yield* fs.remove(pageDir, { recursive: true });
+      yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+      yield* restorePublications(site, { storeUrl: store.url });
+      expect(yield* fs.readFileString(`${pageDir}/${LAYER_FILE}`)).toBe(layer);
+      expect(yield* readEvents(pageDir)).toHaveLength(published);
+      const ask = yield* makeWebsiteWebHandler({ siteRoot: site });
+      expect((yield* ask("/example/api/state")).status).toBe(200);
+    }),
   );
 
   it.effect(

@@ -16,7 +16,7 @@ import { FileLockError } from "../platform/file-lock";
 import { errorCode, fileStamp, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import {
   KERNEL_PROTOCOL,
-  protocolGap,
+  protocolOrder,
   SERVER_LOCK,
   VIEWER_LOCK,
   WAITER_LOCK,
@@ -40,7 +40,7 @@ export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
 export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
-export { KERNEL_PROTOCOL, protocolGap, SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK };
+export { KERNEL_PROTOCOL, protocolOrder, SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK };
 
 const KernelProtocolSchema = Schema.fromJsonString(
   Schema.Struct({

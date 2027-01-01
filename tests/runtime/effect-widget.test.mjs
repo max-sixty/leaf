@@ -5835,7 +5835,9 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
   const dispatchScope = openLayer(dispatchLayer, boot.context);
   const dispatchWidget = (owner, command) => {
     const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
-    const delivery = dispatchScope.get(CommandDispatch).dispatchWidget(descriptor, command);
+    const delivery = dispatchScope
+      .get(CommandDispatch)
+      .dispatchWidget(descriptor, command);
     return delivery && { reading: readWidget(owner), delivery };
   };
 

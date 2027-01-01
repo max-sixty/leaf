@@ -382,19 +382,53 @@ test("a question goes on taking answers once a version removes a picked option",
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
 
+  // The user's answer still says so, by the name the option had.
+  await expect(picked).toHaveText([
+    /camera first/,
+    "Oil the gate",
+    "Replace the M8 mounts",
+  ]);
+
   await sending(page, "another pick", () => page.locator("#job-heater").click());
-  await expect(picked).toHaveCount(3);
+  await expect(picked).toHaveCount(4);
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expectQuestionsAnswered(page, "0/3");
   await sending(page, "Done again", () => done.click());
   await expectQuestionsAnswered(page, "1/3");
-  const sent = { value: ["job-camera", "job-heater"], words: ["Oil the gate"] };
+  const sent = {
+    value: ["job-camera", "job-heater"],
+    words: ["Oil the gate", "Replace the M8 mounts"],
+  };
   expect(
     (await loggedActions(served)).slice(-2).map(({ verb, detail }) => [verb, detail]),
   ).toEqual([
     ["mark", sent],
     ["choose", sent],
   ]);
+});
+
+test("a question asks again, showing the answer, once a version removes what the user picked", async ({
+  page,
+  serve,
+}) => {
+  const single = QUESTION_PAGE.replace(/(<lf-options id="jobs"[^>]*?) multiple/, "$1");
+  const served = await serve(single);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the pick", () => page.locator("#job-mounts").click());
+  await expectQuestionsAnswered(page, "1/3");
+
+  await served.publish(2, single.replace("job-mounts", "job-bolts"), "Renamed.");
+  await waitForRevision(page, 2);
+  await expectQuestionsAnswered(page, "0/3");
+  const kept = page.getByRole("checkbox", {
+    name: "to confirm: Replace the M8 mounts",
+  });
+  await sending(page, "the answer again", () => kept.click());
+  await expectQuestionsAnswered(page, "1/3");
+  expect((await loggedActions(served)).at(-1)!.detail).toEqual({
+    value: [],
+    words: ["Replace the M8 mounts"],
+  });
 });
 
 test("a pick that arrives after its option was removed holds back no other", async ({

@@ -353,7 +353,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     expect(asks(state)).toBe(true);
   });
 
-  test("a removed option leaves a multiple pick, and returns to it with the option", () => {
+  test("a removed option stays in a multiple pick by name, and returns to it with the option", () => {
     const documents = {
       1: group("abc", { multiple: true }),
       2: group("ac", { multiple: true }),
@@ -368,7 +368,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     const { entries } = projected(state, 2);
     expect(entries.find(({ event }) => event.id === "e2")?.event.detail).toEqual({
       value: ["a"],
-      words: ["Slate"],
+      words: ["Slate", "B"],
     });
     expect(question(state).answer?.value).toEqual(["a"]);
     expect(answered(question(state))).toBe(true);
@@ -379,15 +379,32 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     expect(standing(reading(back, [...events, since]), MARK, 3)).toEqual(["a", "c"]);
   });
 
-  test("removing the one option picked brings back no earlier pick until it is undone", () => {
+  test("removing the one option picked keeps its name and asks again, and brings back no earlier pick until it is undone", () => {
     const documents = { 1: group(), 2: group("ac") };
     const events = [picked(["a"]), picked(["b"])];
     const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toEqual([]);
-    expect(answered(question(state))).toBe(true);
+    const kept = desiredEntries(projected(state, 2)).map(({ event }) => event.detail);
+    expect(kept).toEqual([{ value: [], words: ["B"] }]);
+    expect(asks(state)).toBe(true);
+
+    const wrote = { ...picked(["b"]), detail: { value: ["b"], words: ["Slate"] } };
+    expect(answered(question(reading(documents, [wrote])))).toBe(true);
 
     const undone = reading(documents, [...events, { kind: "undo", undoes: "e2" }]);
     expect(standing(undone, CHOOSE)).toEqual(["a"]);
+  });
+
+  test("a pick taken back by a revision that rewrote its option keeps no name when the option goes", () => {
+    const documents = {
+      1: group(),
+      2: group("abc", { invalidated: ["b"] }),
+      3: group("ac"),
+    };
+    const events = [picked(["b"]), rewrote(["b"])];
+    const state = reading(documents, events);
+    expect(desiredEntries(projected(state, 3))).toEqual([]);
+    expect(asks(state, 3)).toBe(true);
   });
 
   test("undoing every pick since a question was asked again leaves it asked", () => {

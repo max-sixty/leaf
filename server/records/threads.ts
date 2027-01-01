@@ -327,7 +327,8 @@ const actionRestsOn = (
   const named = sends(event)
     ? held
     : event.meaning.depends.filter((id) => held.has(id));
-  return [...new Set([event.widget, ...named])];
+  // A member the page no longer holds can still be taken back by a revision that held it.
+  return [...new Set([event.widget, ...named, ...pickedMembers(event)])];
 };
 
 export const invalidatedUnder = (
@@ -349,12 +350,23 @@ const filterStringMap = (
   return out;
 };
 
+/** The members that `action` picks, where it records a set of them. */
+export const pickedMembers = (action: EventMap["action"]): ReadonlyArray<string> =>
+  action.meaning.state?.record?.["kind"] === "attribute"
+    ? ((action.detail["value"] ?? []) as ReadonlyArray<string>)
+    : [];
+
+/** What `member`, which `action` picks, was called when the user picked it. */
+export const pickedName = (
+  { facts }: EventMap["action"],
+  member: string,
+): string | undefined => facts?.names?.[member] ?? facts?.excerpts?.[member];
+
 const withoutMembers = (
   action: EventMap["action"],
   dropped: (member: string) => boolean,
 ): EventMap["action"] => {
-  if (action.meaning.state?.record?.["kind"] !== "attribute") return action;
-  const value = (action.detail["value"] ?? []) as ReadonlyArray<string>;
+  const value = pickedMembers(action);
   const gone = new Set(value.filter(dropped));
   if (gone.size === 0) return action;
   return {
@@ -388,6 +400,41 @@ export const invalidatedReading = (
   const words = reading.detail["words"] as ReadonlyArray<string> | undefined;
   if (value.length === 0 && !words?.length) return null;
   return unanswered(reading);
+};
+
+const takesWords = (action: EventMap["action"]): boolean => {
+  const detail = action.meaning.state?.detail;
+  if (!Predicate.isObject(detail)) return false;
+  const properties = detail["properties"];
+  return Predicate.isObject(properties) && Object.hasOwn(properties, "words");
+};
+
+/**
+ * `action` on a page whose markup no longer holds every member it picked, as where a
+ * revision renames an option. Each lost member stays in the pick by the name it had, as
+ * words of the user's own do, where the verb takes them. Where that leaves no member and
+ * the user wrote no words, their answer names nothing the page offers, so the question
+ * asks again.
+ */
+const withLostNames = (
+  action: EventMap["action"],
+  held: ReadonlySet<string>,
+): EventMap["action"] => {
+  const reading = withoutMembers(action, (member) => !held.has(member));
+  if (reading === action) return action;
+  const written = (action.detail["words"] ?? []) as ReadonlyArray<string>;
+  const lost = pickedMembers(action)
+    .filter((member) => !held.has(member))
+    .flatMap((member) => pickedName(action, member) ?? []);
+  const named = takesWords(action)
+    ? {
+        ...reading,
+        detail: { ...reading.detail, words: [...new Set([...written, ...lost])] },
+      }
+    : reading;
+  return pickedMembers(reading).length === 0 && written.length === 0
+    ? unanswered(named)
+    : named;
 };
 
 /** `action` as a revision that asks its widget's question again leaves it: its state
@@ -478,7 +525,23 @@ export class InForce {
   }
 
   winner(coordinate: Coordinate): EventMap["action"] | null {
-    return mapLast(this.at.get(coordinateKey(coordinate)));
+    return this.onPage(mapLast(this.at.get(coordinateKey(coordinate))));
+  }
+
+  /** `action` as the page's own markup leaves it, once the log has had its say. */
+  private onPage<A extends EventMap["action"] | null>(
+    action: A,
+  ): A | EventMap["action"] {
+    const held = action === null ? undefined : this.inside.get(action.widget);
+    return action === null || held === undefined ? action : withLostNames(action, held);
+  }
+
+  private changed(
+    coordinate: Coordinate,
+    before: EventMap["action"] | null,
+    after: EventMap["action"] | null,
+  ): Change {
+    return { coordinate, before: this.onPage(before), after: this.onPage(after) };
   }
 
   winners(): Map<
@@ -492,7 +555,10 @@ export class InForce {
     for (const [key, actions] of this.at) {
       const last = mapLast(actions);
       if (last !== null) {
-        result.set(key, { coordinate: this.coordByKey.get(key)!, event: last });
+        result.set(key, {
+          coordinate: this.coordByKey.get(key)!,
+          event: this.onPage(last),
+        });
       }
     }
     return result;
@@ -502,7 +568,7 @@ export class InForce {
     const result = new Map<string, EventMap["action"]>();
     for (const [identity, key] of this.coordOfId) {
       const action = this.at.get(key)?.get(identity);
-      if (action !== undefined) result.set(identity, action);
+      if (action !== undefined) result.set(identity, this.onPage(action));
     }
     return result;
   }
@@ -516,12 +582,7 @@ export class InForce {
     return [];
   }
 
-  private admit(logged: EventMap["action"]): Array<Change> {
-    const held = this.inside.get(logged.widget);
-    const action =
-      held === undefined
-        ? logged
-        : withoutMembers(logged, (member) => !held.has(member));
+  private admit(action: EventMap["action"]): Array<Change> {
     if (sends(action)) {
       getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
@@ -546,7 +607,7 @@ export class InForce {
     for (const identity of actionRestsOn(reading, this.inside)) {
       getOrInsert(this.resting, identity, () => new Set()).add(action.id);
     }
-    return [{ coordinate, before, after: reading }];
+    return [this.changed(coordinate, before, reading)];
   }
 
   private lastSent(widget: string): EventMap["action"] | null {
@@ -581,7 +642,7 @@ export class InForce {
     this.remove(identity);
     this.sent.get(coordinate[0])?.delete(identity);
     const after = mapLast(this.at.get(key));
-    return after !== before ? [{ coordinate, before, after }] : [];
+    return after !== before ? [this.changed(coordinate, before, after)] : [];
   }
 
   private restate(
@@ -601,11 +662,7 @@ export class InForce {
           continue;
         const after = unanswered(action);
         if (mapLast(bucket) === action) {
-          changes.push({
-            coordinate: this.coordByKey.get(key)!,
-            before: action,
-            after,
-          });
+          changes.push(this.changed(this.coordByKey.get(key)!, action, after));
         }
         bucket.set(actionId, after);
       }
@@ -649,7 +706,7 @@ export class InForce {
       }
       const after = mapLast(bucket);
       if (after !== before) {
-        changes.push({ coordinate, before, after });
+        changes.push(this.changed(coordinate, before, after));
       }
     }
     return changes;

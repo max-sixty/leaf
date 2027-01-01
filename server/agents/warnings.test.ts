@@ -230,6 +230,64 @@ describe("agents/warnings", () => {
   );
 
   it.live(
+    "names the user's pick of an option a revision renames or takes out",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const question = (...options: ReadonlyArray<string>) =>
+            `<lf-group id="ask" label="How should it page?"><lf-options id="how">${options
+              .map(
+                (id) => `<lf-option id="${id}" label="By ${id}">By ${id}</lf-option>`,
+              )
+              .join("")}</lf-options></lf-group>`;
+          const { page, run, write, heard, user } = yield* makePage(
+            question("cursor", "offset"),
+          );
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          const publish = run("page", "publish", page, "--text", "Next");
+          const thread = (yield* run(
+            ...["thread", "create", page, "--title", "T", "--text", "x"],
+          )).id;
+          const reply = run("thread", "reply", page, thread, "--text", "Done.").pipe(
+            Effect.map(heard),
+          );
+          const waiting = run("page", "state", page).pipe(
+            Effect.map((told) => {
+              const { state, work_lists } = told as unknown as WholePageState;
+              return [state.map(({ detail }) => detail), work_lists.questions.length];
+            }),
+          );
+          yield* user({
+            kind: "action",
+            revision: 1,
+            widget: "how",
+            verb: "choose",
+            detail: { value: ["cursor"] },
+          });
+          assert.deepStrictEqual(yield* waiting, [[{ value: ["cursor"] }], 0]);
+
+          yield* write(document(question("keyset", "offset")));
+          const lost = [["unplaced-picks", "how"]];
+          assert.deepStrictEqual(yield* check, lost);
+          yield* publish;
+          assert.deepStrictEqual(yield* waiting, [
+            [{ value: [], words: ["By cursor"] }],
+            1,
+          ]);
+          assert.deepStrictEqual(yield* reply, lost);
+          assert.deepStrictEqual(yield* reply, []);
+
+          yield* write(document(question("keyset", "offset", "more")));
+          assert.deepStrictEqual(yield* check, []);
+          yield* write(document(question("cursor", "offset", "more")));
+          yield* publish;
+          assert.deepStrictEqual(yield* waiting, [[{ value: ["cursor"] }], 0]);
+        }),
+      ),
+    { tags: ["integration"] },
+  );
+
+  it.live(
     "names a thread whose selected words a data write dropped, until a reply places it",
     () =>
       scoped(

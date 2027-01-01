@@ -97,7 +97,7 @@ const ELSE = "Something else";
 
 /** The verb a pick records: the answer itself, or where the group takes several, a mark
  *  that waits for Done to send it. Both record `selected`, so a mark reads as a pick does
- *  and a revision takes a dropped option out of either. */
+ *  and a revision that drops an option leaves its name in either. */
 const pickVerb = ({ multiple }: { multiple: boolean }) =>
   multiple ? "mark" : "choose";
 

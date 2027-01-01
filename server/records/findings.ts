@@ -905,6 +905,20 @@ const CHECK_TEMPLATES = {
     ) =>
       `the user moved ${v.units.map((unit) => `#${unit}`).join(", ")} to #${v.place} in #${v.element}, which the page no longer has, so each goes back to where your HTML has it; put #${v.place} back, write each where they would want it now, or tell them`,
   ),
+  "unplaced-picks": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly picks: Readonly<Record<string, string>>;
+      },
+    ) =>
+      `the user picked ${Object.entries(v.picks)
+        .map(([id, name]) => `\u201c${name}\u201d (#${id})`)
+        .join(
+          ", ",
+        )} in #${v.element}, which the page no longer has; it keeps what they picked as words of theirs, and asks them again where they picked nothing else. Where you only renamed an option, give it its old id back`,
+  ),
   "another-leaf-serving": defineTemplate(
     (
       _at,

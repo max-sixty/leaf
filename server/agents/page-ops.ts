@@ -372,7 +372,7 @@ export const agentFindings = {
       `the user has acted on ${at} in message ${formatQuoted(message)}; their answer stays recorded against its ids` +
         (kept
           ? ", so it shows on the markup this edit leaves there"
-          : ", and this edit removes what it chose, so the thread no longer shows that answer"),
+          : ", and this edit removes something it chose, which the thread goes on showing by name, asking again where nothing else they chose is left"),
       { message, kept },
       { at },
     ),

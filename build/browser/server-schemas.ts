@@ -5,14 +5,14 @@
  * the layer record, every record `defineRecord` declares in a module of `server/`, and
  * what a page saves through the widgets Leaf ships. Runs under Bun.
  */
-import { glob, readdir, readFile } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Effect, Schema } from "effect";
 import { BunServices } from "@effect/platform-bun";
 import { apiContractJsonSchemas } from "../../server/serving/api-schemas.ts";
 import { servedStateJsonSchema } from "../../server/serving/served-state.ts";
 import { composeLayerRegistry } from "../../server/source/layer-sheets.ts";
-import { LAYER_RECORD_SCHEMA, readLayerPackages } from "../../server/source/layer.ts";
+import { LAYER_RECORD_SCHEMA, readPackage } from "../../server/source/layer.ts";
 import {
   type ComposedRegistry,
   composedElements,
@@ -20,6 +20,7 @@ import {
   visualParts,
 } from "../../server/source/registry.ts";
 import { declaredRecords } from "../../server/storage/records.ts";
+import { sourceRoots } from "./source-roots.ts";
 
 type JsonSchemaRecord = Record<string, unknown>;
 
@@ -42,20 +43,25 @@ export interface ServerSchemas {
   readonly contracts: Readonly<Record<string, JsonSchemaRecord>>;
 }
 
+/** The package whose data contracts stay out of what a page saves: a Fleet page's
+ * sources are written by Fleet's own scripts, which write them afresh. */
+const WRITES_ITS_OWN_DATA = "packages/fleet";
+
 /** What a page saves through the widgets Leaf ships, read from the vocabulary that all of
- * its packages compose. */
+ * the tree's packages compose. */
 const shippedVocabulary = async () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const packages = (await readdir(`${root}packages`, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map(({ name }) => name)
-    .sort();
-  const registry = (await Effect.runPromise(
-    readLayerPackages({ packages }, root).pipe(
-      Effect.flatMap(composeLayerRegistry),
+  const packages = await Effect.runPromise(
+    Effect.forEach(await sourceRoots(root), (base) => readPackage(root + base)).pipe(
       Effect.provide(BunServices.layer),
     ),
+  );
+  const registry = (await Effect.runPromise(
+    composeLayerRegistry(packages),
   )) as ComposedRegistry;
+  const { $data: own } = JSON.parse(
+    await readFile(`${root}${WRITES_ITS_OWN_DATA}/registry.json`, "utf8"),
+  ) as Pick<ComposedRegistry, "$data">;
   return {
     widgets: Object.fromEntries(
       composedElements(registry).map(([tag, { attributes }]) => [
@@ -68,10 +74,12 @@ const shippedVocabulary = async () => {
       ]),
     ),
     contracts: Object.fromEntries(
-      Object.entries(registry.$data.contracts).map(([name, { schema, records }]) => [
-        name,
-        { schema, records: records ?? null },
-      ]),
+      Object.entries(registry.$data.contracts)
+        .filter(([name]) => !Object.hasOwn(own.contracts, name))
+        .map(([name, { schema, records }]) => [
+          name,
+          { schema, records: records ?? null },
+        ]),
     ),
   };
 };

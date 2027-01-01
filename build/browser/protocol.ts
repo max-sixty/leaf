@@ -1,7 +1,7 @@
 /** How far a change to what a page saves moves the page protocol (`layer-registry.md`,
  * "Page protocol").
  *
- * `protocol-baseline.json` holds what a page saves as it last stood (`SavedSchemas`), and
+ * `protocol-baseline.json` holds what a page saves as it last stood (`heldSchemas`), and
  * `build.ts` moves it forward after each build that `protocolRefusal` finds nothing in.
  * A page names what it saves: event kinds and their fields, its widgets' tags, attributes
  * and verbs, the parts and items its comments are on. So one comparison (`changes`)
@@ -13,9 +13,13 @@
  * served state: the Leaf serving a page also supplies its runtime.
  */
 import { isDeepStrictEqual } from "node:util";
-import { protocolRange } from "../../server/platform/leases.ts";
+import {
+  protocolNumbers,
+  protocolOrder,
+  protocolRange,
+} from "../../server/platform/leases.ts";
 import { ANNOTATIONS } from "../../server/source/registry-types.ts";
-import type { SavedSchemas } from "./contract-types.ts";
+import type { HeldSchemas, SavedSchemas } from "./contract-types.ts";
 
 type Needs = "minor" | "major";
 interface Change {
@@ -28,11 +32,11 @@ interface Change {
 // of the last two binds the field it is named for.
 const BINDS = new Set(["dependentRequired", "dependentSchemas"]);
 const NAMED = new Set([
-  ...["kinds", "widgets", "verbs", "contracts", "properties", "$defs"],
+  ...["events", "widgets", "verbs", "contracts", "properties", "$defs"],
   ...BINDS,
 ]);
 // The lists of names a page saves.
-const LISTS = new Set(["enum", "parts", "derived", "browser_discard"]);
+const LISTS = new Set(["enum", "parts"]);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -93,18 +97,28 @@ function* changes(
 }
 
 const following = (protocol: string, needs: Needs): string => {
-  const [major = 0, minor = 0] = protocol.split(".").map(Number);
+  const [major, minor] = protocolNumbers(protocol);
   return needs === "major" && major > 0 ? `${major + 1}.0` : `${major}.${minor + 1}`;
 };
+
+/** What of `saved` the baseline holds: all of it from 1.0, and before then only what
+ * every page saves, so that a widget's change moves no number while widgets still
+ * change daily. */
+export function heldSchemas(saved: SavedSchemas): HeldSchemas {
+  const { protocol, events, layer, drafts } = saved;
+  return protocolNumbers(protocol)[0] > 0 ? saved : { protocol, events, layer, drafts };
+}
 
 /** Why the change from `baseline` to `current` can't keep the protocol `current` has, or
  * null where it can. */
 export function protocolRefusal(
-  baseline: SavedSchemas,
-  current: SavedSchemas,
+  baseline: HeldSchemas,
+  current: HeldSchemas,
 ): string | null {
   const { protocol: was, ...before } = baseline;
   const { protocol: now, ...after } = current;
+  if (protocolOrder(now, was) < 0)
+    return `Page protocol ${now} is earlier than ${was}, which pages already name. Put $events.protocol in browser/runtime/kernel-registry.json back.`;
   const found = [...changes(before, after, "")];
   const needs = found.some((change) => change.needs === "major") ? "major" : "minor";
   const moved = protocolRange(was) !== protocolRange(now) ? "major" : "minor";
@@ -116,7 +130,7 @@ export function protocolRefusal(
   ]
     .concat(
       `Raise $events.protocol in browser/runtime/kernel-registry.json from ${was} to ${following(was, needs)}, or undo an unintended change, then run pnpm run build:browser.`,
-      ...(needs === "major" && !was.startsWith("0.")
+      ...(needs === "major" && protocolNumbers(was)[0] > 0
         ? [
             "A higher major version stops this Leaf from opening every page saved so far, so it needs the maintainer. Keep the saved names and add to them instead. Where the change is to something only this branch added, first take protocol-baseline.json back from main.",
           ]

@@ -36,9 +36,9 @@ import {
   contractTypes,
   kernelTypes,
   protocolSchemas,
-  type SavedSchemas,
+  type HeldSchemas,
 } from "./contract-types.ts";
-import { protocolRefusal } from "./protocol.ts";
+import { heldSchemas, protocolRefusal } from "./protocol.ts";
 import {
   COMPILER_PATHS,
   PUBLIC_TYPES_DIR,
@@ -48,6 +48,7 @@ import {
 import { styleOutputs } from "../styles.ts";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.ts";
 import { publicTypeOutputs } from "./public-types.ts";
+import { sourceRoots } from "./source-roots.ts";
 import { leafIconSvg } from "../../browser/runtime/shared/svg-shapes.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -59,15 +60,6 @@ const isEnoent = (error: unknown): boolean =>
   error !== null &&
   "code" in error &&
   error.code === "ENOENT";
-
-/** The layer's directory, then each package's in name order. */
-const sourceRoots = async (directory: string): Promise<string[]> => [
-  "browser",
-  ...(await readdir(path.join(directory, "packages"), { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map(({ name }) => `packages/${name}`)
-    .sort(),
-];
 
 const readOutput = (file: string): Promise<Buffer | null> =>
   readFile(file).catch((error: unknown) => {
@@ -142,13 +134,14 @@ async function protocolOutputs(): Promise<{
   const schemas = await protocolSchemas();
   const baseline = JSON.parse(
     await readFile(path.join(root, baselineName), "utf8"),
-  ) as SavedSchemas;
-  const refusal = protocolRefusal(baseline, schemas.saved);
+  ) as HeldSchemas;
+  const held = heldSchemas(schemas.saved);
+  const refusal = protocolRefusal(baseline, held);
   if (refusal !== null) throw new Error(refusal);
   return {
     kernel: kernelTypes(schemas),
     contract: contractTypes(schemas),
-    baseline: `${layout(schemas.saved, 3)}\n`,
+    baseline: `${layout(held, 3)}\n`,
   };
 }
 

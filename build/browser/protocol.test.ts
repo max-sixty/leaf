@@ -2,8 +2,9 @@
  * and refuses a lower move (`protocol.ts`). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SavedSchemas } from "./contract-types.ts";
-import { protocolRefusal } from "./protocol.ts";
+import { isDeepStrictEqual } from "node:util";
+import { protocolSchemas, type SavedSchemas } from "./contract-types.ts";
+import { heldSchemas, protocolRefusal } from "./protocol.ts";
 
 interface Closed {
   type: "object";
@@ -27,20 +28,17 @@ const closed = (
 const saved = () => ({
   protocol: "1.4",
   events: {
-    ownership: { derived: ["meaning"], browser_discard: ["id"] },
-    kinds: {
-      note: closed(
-        {
-          kind: { const: "note" },
-          id: { type: "string" },
-          tone: { enum: ["plain", "loud"] },
-          slug: { type: "string", pattern: "^[a-z]+$", maxLength: 40 },
-        },
-        ["kind", "id"],
-        { dependentRequired: { slug: ["tone"] } },
-      ),
-    } as Record<string, Closed>,
-  },
+    note: closed(
+      {
+        kind: { const: "note" },
+        id: { type: "string" },
+        tone: { enum: ["plain", "loud"] },
+        slug: { type: "string", pattern: "^[a-z]+$", maxLength: 40 },
+      },
+      ["kind", "id"],
+      { dependentRequired: { slug: ["tone"] } },
+    ),
+  } as Record<string, Closed>,
   layer: closed({ packages: { type: "array" } }, ["packages"]),
   drafts: closed({ store: { type: "string" } }, ["store"]),
   draft: closed({ format: { const: "leaf-draft" } }),
@@ -77,10 +75,10 @@ const refusal = (edit: (next: Saved) => void, to = "1.4", from = "1.4") => {
   edit(next);
   const at = (schemas: Saved, protocol: string): SavedSchemas =>
     JSON.parse(JSON.stringify({ ...schemas, protocol }));
-  return protocolRefusal(at(saved(), from), at(next, to));
+  return protocolRefusal(heldSchemas(at(saved(), from)), heldSchemas(at(next, to)));
 };
 const poll = (next: Saved) => next.widgets["lf-poll"]!;
-const note = (next: Saved) => next.events.kinds["note"]!;
+const note = (next: Saved) => next.events["note"]!;
 
 const minor: Record<string, (next: Saved) => void> = {
   "an optional field": (s) => (note(s).properties["mood"] = { type: "string" }),
@@ -88,7 +86,7 @@ const minor: Record<string, (next: Saved) => void> = {
     note(s).properties["mood"] = { type: "string" };
     note(s).dependentRequired = { slug: ["tone"], mood: ["tone"] };
   },
-  "an event kind": (s) => (s.events.kinds["flag"] = note(s)),
+  "an event kind": (s) => (s.events["flag"] = note(s)),
   "an enum value": (s) =>
     (note(s).properties["tone"] = { enum: ["plain", "loud", "low"] }),
   "a looser limit": (s) =>
@@ -119,8 +117,8 @@ const major: Record<string, (next: Saved) => void> = {
     }),
   "an enum value gone": (s) => (note(s).properties["tone"] = { enum: ["plain"] }),
   "a kind renamed": (s) => {
-    s.events.kinds["flag"] = note(s);
-    delete s.events.kinds["note"];
+    s.events["flag"] = note(s);
+    delete s.events["note"];
   },
   "a verb renamed": (s) => {
     poll(s).verbs["mark"] = poll(s).verbs["answer"];
@@ -147,14 +145,48 @@ test("from 1.0, any other change needs the next major version", () => {
   }
 });
 
-test("before 1.0, either needs the next minor version", () => {
-  for (const edit of [...Object.values(minor), ...Object.values(major)]) {
-    assert.match(refusal(edit, "0.99", "0.99") ?? "", /from 0\.99 to 0\.100/);
-    assert.equal(refusal(edit, "0.100", "0.99"), null);
+test("before 1.0, a change to what every page saves needs the next minor version, and a widget's none", () => {
+  for (const [what, edit] of Object.entries({ ...minor, ...major })) {
+    const next = saved();
+    edit(next);
+    const { widgets, contracts } = saved();
+    const inWidgets =
+      !isDeepStrictEqual(next.widgets, widgets) ||
+      !isDeepStrictEqual(next.contracts, contracts);
+    if (inWidgets) assert.equal(refusal(edit, "0.99", "0.99"), null, what);
+    else
+      assert.match(refusal(edit, "0.99", "0.99") ?? "", /from 0\.99 to 0\.100/, what);
+    assert.equal(refusal(edit, "0.100", "0.99"), null, what);
   }
-  assert.equal(
-    refusal(() => {}, "1.0", "0.99"),
-    null,
+});
+
+test("a lowered version is refused", () => {
+  for (const [to, from] of [
+    ["1.3", "1.4"],
+    ["0.99", "0.100"],
+    ["1.9", "2.0"],
+  ] as const)
+    assert.match(refusal(() => {}, to, from) ?? "", /is earlier than/);
+});
+
+test("the change to 1.0 passes, and brings in the names Leaf's widgets save", async () => {
+  const { saved: now } = await protocolSchemas();
+  const before = heldSchemas({ ...now, protocol: "0.103" });
+  const released = heldSchemas({ ...now, protocol: "1.0" });
+  assert.equal(protocolRefusal(before, released), null);
+  assert.equal(before.widgets, undefined);
+  assert.ok(released.widgets?.["lf-options"]?.["verbs"]);
+  assert.ok(released.contracts?.["file-list"]);
+  assert.equal(released.contracts["fleet-order"], undefined);
+  const renamed = structuredClone(released) as SavedSchemas & {
+    widgets: Record<string, { verbs: Record<string, unknown> }>;
+  };
+  renamed.widgets["lf-options"]!.verbs["pick"] =
+    renamed.widgets["lf-options"]!.verbs["choose"];
+  delete renamed.widgets["lf-options"]!.verbs["choose"];
+  assert.match(
+    protocolRefusal(released, renamed) ?? "",
+    /verbs choose is gone \(major\)/,
   );
 });
 
@@ -183,7 +215,7 @@ test("a refusal names each change and how far it moves the protocol", () => {
       ?.split("\n")
       .slice(1, 4),
     [
-      "events kinds note.id minLength is new (major)",
+      "events note.id minLength is new (major)",
       "widgets lf-poll verbs answer is gone (major)",
       "widgets lf-poll verbs mark is new (minor)",
     ],

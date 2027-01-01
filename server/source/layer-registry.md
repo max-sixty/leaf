@@ -63,9 +63,10 @@ whichever of the two has the higher minor. Before 1.0 it opens only its own numb
 What a page saves is its log, `layer.json`, `drafts.json` with the comment box's payload
 (`$events.draft`), and what those and its source name of Leaf's own widgets: each tag's
 attributes, its verbs and what each records, the prefixes of its parts, and the schema
-and item key of each data contract. The build compares all of it with
-`build/browser/protocol-baseline.json` and refuses a lower move than the change needs
-(`build/browser/protocol.ts`):
+and item key of each data contract but Fleet's, whose scripts write their own data. The
+build compares it with `build/browser/protocol-baseline.json` and refuses a lower move
+than the change needs (`build/browser/protocol.ts`). Before 1.0 it compares only event
+records, `layer.json` and `drafts.json`, and any change to them moves the minor:
 
 - **Minor**: a name or a looser limit added beside what was there, such as an optional
   field, an event kind, a verb or an optional attribute. A Leaf that doesn't know the

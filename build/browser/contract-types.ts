@@ -49,16 +49,20 @@ interface AuthoredSection {
  * the parts its comments name, and each data contract's schema and item key. */
 export interface SavedSchemas {
   readonly protocol: string;
-  readonly events: {
-    readonly ownership: EventsSection["ownership"];
-    readonly kinds: Readonly<Record<string, JsonSchemaObject>>;
-  };
+  readonly events: Readonly<Record<string, JsonSchemaObject>>;
   readonly layer: JsonSchemaObject;
   readonly drafts: JsonSchemaObject;
   readonly draft: JsonSchemaObject;
   readonly widgets: ServerSchemas["widgets"];
   readonly contracts: ServerSchemas["contracts"];
 }
+
+/** What the baseline holds of it (`protocol.ts`, `heldSchemas`). */
+export type HeldSchemas = Pick<
+  SavedSchemas,
+  "protocol" | "events" | "layer" | "drafts"
+> &
+  Partial<SavedSchemas>;
 
 export interface ProtocolSchemas {
   readonly saved: SavedSchemas;
@@ -195,12 +199,9 @@ export async function protocolSchemas(): Promise<ProtocolSchemas> {
   return {
     saved: {
       protocol: $events.protocol,
-      events: {
-        ownership: $events.ownership,
-        kinds: Object.fromEntries(
-          Object.entries($events.kinds).map(([kind, { record }]) => [kind, record]),
-        ),
-      },
+      events: Object.fromEntries(
+        Object.entries($events.kinds).map(([kind, { record }]) => [kind, record]),
+      ),
       layer,
       drafts,
       draft: $events.draft.schema,

@@ -33,18 +33,33 @@ export const LIFECYCLE_WAIT_TIMEOUT = Duration.seconds(30);
 /** This Leaf's page protocol, `major.minor` (`../source/layer-registry.md`, "Page protocol"). */
 export const KERNEL_PROTOCOL: string = kernelRegistry.$events.protocol;
 
+/** A page protocol's two numbers. */
+export const protocolNumbers = (protocol: string): readonly [number, number] => {
+  const [major = 0, minor = 0] = protocol.split(".").map(Number);
+  return [major, minor];
+};
+
+/** Below 0 where `a` is an earlier page protocol than `b`, and above 0 where it is later. */
+export const protocolOrder = (a: string, b: string): number => {
+  const [[major, minor], [otherMajor, otherMinor]] = [
+    protocolNumbers(a),
+    protocolNumbers(b),
+  ];
+  return major - otherMajor || minor - otherMinor;
+};
+
 /** The protocols one Leaf opens: its major version's, or before 1.0 only its own. */
-export const protocolRange = (protocol: string): string =>
-  protocol.startsWith("0.") ? protocol : protocol.split(".", 1)[0]!;
+export const protocolRange = (protocol: string): string => {
+  const [major] = protocolNumbers(protocol);
+  return major === 0 ? protocol : String(major);
+};
 
 /**
  * Where `protocol` stands from this Leaf's: 0 where this Leaf opens its pages, and
  * otherwise below 0 for an earlier one and above 0 for a later one.
  */
 export const protocolGap = (protocol: string, own = KERNEL_PROTOCOL): number =>
-  protocolRange(protocol) === protocolRange(own)
-    ? 0
-    : protocol.localeCompare(own, "en", { numeric: true });
+  protocolRange(protocol) === protocolRange(own) ? 0 : protocolOrder(protocol, own);
 
 export type AdapterLeaseContent = {
   readonly protocol: string;

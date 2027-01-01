@@ -70,16 +70,18 @@ heading. Remove those marks in the next revision you hand over.
 ## Keep the current page current
 
 The page is the one you would write now for this user. When their request or their
-comments brought new work, such as a second version of a change they reviewed, it opens
-on what became of each thing they asked for and what else changed, and shows the
-difference between the two versions rather than the whole again. What they have read and
-still holds folds to one line. Keep open only what they need for the current work,
-however true the rest remains, and show each result on something that still exists. The
-rest goes, such as a concluded run, a superseded section or material about something
-since removed, or is collapsed where the current work still rests on it. Threads and user
-state follow ids, so a passage you keep keeps its id wherever it moves, and moving it needs
-neither a suggestion nor `invalidated`. When a revision removes a passage a thread quotes, see
-`threads.md`, "Preserve revised anchors".
+comments brought new work, such as another version of a change they reviewed, it opens
+on where the work stands now, such as whether to merge, and then on a few lines that
+replace the last round's: what became of each thing they asked for this time and what
+else changed. The difference from the version they last read comes next, with the whole
+folded below. What they have read and still holds folds to one line, such as the first
+review, with the faults still open in it. Keep open only what they need for the current
+work, however true the rest remains, and show each result on something that still
+exists. The rest goes, such as a concluded run, a superseded section or material about
+something since removed, or is collapsed where the current work still rests on it.
+Threads and user state follow ids, so a passage you keep keeps its id wherever it moves,
+and moving it needs neither a suggestion nor `invalidated`. When a revision removes a
+passage a thread quotes, see `threads.md`, "Preserve revised anchors".
 
 A work list shows unfinished items. When an item of a plan, backlog or list of problems is
 done, cut it down to its outcome and move it to the finished work, collapsed after the open

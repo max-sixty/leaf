@@ -80,6 +80,14 @@ const pageWatchStates = new WeakMap<Page, WatchState>();
 const attachedPages = new WeakSet<Page>();
 const watchScriptCache = new Map<string, string>();
 
+// A frame sandboxed from scripts holds a copy that another document draws with a library,
+// as a playback's does (browser/runtime/panel/playback-view.ts): its writes and moves are
+// no page's.
+const drawsACopy = () => {
+  const sandbox = (window.frameElement as HTMLIFrameElement | null)?.sandbox;
+  return Boolean(sandbox?.length && !sandbox.contains("allow-scripts"));
+};
+
 /** Build and cache the combined health-sensor init script by its variants. */
 function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
   const key = `${shifts}:${nativeFrames}`;
@@ -104,7 +112,7 @@ function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
     runtimeWatch,
   ];
   const script =
-    "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n" +
+    `if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType) && !(${drawsACopy})()) {\n` +
     sensors
       .map(
         (sensor) =>
@@ -454,6 +462,8 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
 export async function judgeWatches(page: Page): Promise<void> {
   for (const frame of page.frames()) {
     try {
+      // No watch runs there, and no timer of Playwright's to wait for one by.
+      if (await frame.evaluate(drawsACopy)) continue;
       await judgeFrameWatches(frame);
     } catch (err) {
       if (!frame.isDetached() && !page.isClosed()) {

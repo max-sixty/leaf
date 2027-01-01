@@ -179,6 +179,7 @@
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
+import { keepStage, tellStates } from "../../base/closed-stages.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { differing } from "../../shared/text-alignment.js";
 import { holdRendering } from "../../base/rendering.js";
@@ -608,12 +609,7 @@ class LeafText extends HTMLElement {
           ["corner-taken", reading.corner],
           ["key-corner-taken", reading.keyCorner],
         ];
-        for (const [state, on] of states) {
-          // Adding a state already set restyles all the same, on every scrolled frame.
-          if (this.#states.has(state) === on) continue;
-          if (on) this.#states.add(state);
-          else this.#states.delete(state);
-        }
+        for (const [state, on] of states) this.#setState(state, on);
       },
     });
   }
@@ -675,11 +671,20 @@ class LeafText extends HTMLElement {
     return reading;
   }
 
+  // Adding a state already set restyles all the same, as on every scrolled frame.
+  #setState(state: string, on: boolean) {
+    if (this.#states.has(state) === on) return;
+    if (on) this.#states.add(state);
+    else this.#states.delete(state);
+    tellStates(this);
+  }
+
   static observedAttributes = ["aria-label", "aria-describedby", "placeholder"];
 
   constructor() {
     super();
     this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    keepStage(this, { root: this.#root, states: this.#states });
     this.#frame.className = "lf-field";
     this.#placeholderLayer.className = "lf-field-placeholder";
     const words = document.createElement("span");
@@ -701,8 +706,8 @@ class LeafText extends HTMLElement {
     this.#end.className = "lf-field-end";
     const syncSlots = () => {
       if (this.#start.assignedElements().length || this.#end.assignedElements().length)
-        this.#states.add("slot-held");
-      else this.#states.delete("slot-held");
+        this.#setState("slot-held", true);
+      else this.#setState("slot-held", false);
     };
     this.#start.addEventListener("slotchange", syncSlots);
     this.#end.addEventListener("slotchange", syncSlots);
@@ -912,7 +917,7 @@ class LeafText extends HTMLElement {
     if (this.#length) this.#build();
     else this.#describe();
     this.#paintEmpty();
-    this.#states.add("ready");
+    this.#setState("ready", true);
   }
 
   // Until the field has an editor, its empty line's place stands in for the editor's
@@ -1021,9 +1026,8 @@ class LeafText extends HTMLElement {
   disconnectedCallback() {
     setTimeout(() => {
       if (this.isConnected) return;
-      this.#states.delete("ready");
-      this.#states.delete("corner-taken");
-      this.#states.delete("key-corner-taken");
+      for (const state of ["ready", "corner-taken", "key-corner-taken"])
+        this.#setState(state, false);
       const content = this.#content;
       if (content.kind !== "view") return;
       this.#content = {
@@ -1116,8 +1120,7 @@ class LeafText extends HTMLElement {
   }
 
   #paintEmpty() {
-    if (this.#length) this.#states.delete("placeholder-shown");
-    else this.#states.add("placeholder-shown");
+    this.#setState("placeholder-shown", !this.#length);
   }
 
   get value(): string {

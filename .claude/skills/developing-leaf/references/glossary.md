@@ -199,6 +199,8 @@ protocol.
 | **In force** | An event that no undo or invalidating revision has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
+| **Recording** | The last half minute of what a page drew, kept in its tab (`host/recorder.ts`), and, in `packages/playwright`, a trace | `recorderAtom`, `Recording` |
+| **Playback** | A recording drawn again as it happened, over a strip of what the user and Leaf did, in the page or from its file | `PlaybackView`; “Playback” |
 
 ## Pages, packages and layers
 

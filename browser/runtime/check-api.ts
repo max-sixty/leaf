@@ -230,6 +230,10 @@ export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
 export { documentRuntime } from "./base/effect-runtime.js";
+export { documentContextFor } from "./base/document-context.js";
+export { until } from "./base/state-atom.js";
+export { recorderAtom } from "./host/recorder.js";
+export { PlaybackView } from "./panel/playback-view.js";
 export { invalidate } from "./base/state-atom.js";
 // Moves as the margin has laid out its rows.
 export { marginLaidOut } from "./readings/target-paint-geometry.js";

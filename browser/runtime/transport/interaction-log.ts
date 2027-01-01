@@ -30,6 +30,8 @@ type Interaction = { type: string; [field: string]: unknown };
 type QueuedInteraction = { body: string; bytes: number; repetitive: boolean };
 export type InteractionLogService = Readonly<{
   record: (type: string, detail?: Record<string, unknown>) => void;
+  /** Hears each entry as it is recorded, with no secret in it, until the returned stop. */
+  hear: (read: (entry: Interaction) => void) => () => void;
 }>;
 
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
@@ -207,7 +209,10 @@ function describe(
   return entry;
 }
 
-const noopRecord = (_type: string, _detail: Record<string, unknown> = {}) => {};
+const noLog: InteractionLogService = {
+  record: () => {},
+  hear: () => () => {},
+};
 
 export class InteractionLog extends Context.Service<
   InteractionLog,
@@ -222,8 +227,7 @@ export class InteractionLog extends Context.Service<
       // A document with no declared root has no server to record to (an interactive
       // export, or a file opened on its own), and a read-only local snapshot server
       // discards interaction batches (`server/serving/assets.ts`).
-      if (config.pageRoot === null || !config.interactionLog)
-        return { record: noopRecord };
+      if (config.pageRoot === null || !config.interactionLog) return noLog;
 
       const url = new URL("api/interaction", config.pageRoot).href;
       const root = new URL(config.pageRoot).pathname.replace(/\/$/, "");
@@ -343,7 +347,9 @@ export class InteractionLog extends Context.Service<
         );
       }
 
+      const hearers = new Set<(entry: Interaction) => void>();
       function enqueue(entry: Interaction) {
+        for (const read of hearers) read(entry);
         const common = {
           observed_at: timestamp(),
           monotonic_ms: performance.now(),
@@ -491,7 +497,13 @@ export class InteractionLog extends Context.Service<
         userAgent: navigator.userAgent,
       });
 
-      return { record };
+      return {
+        record,
+        hear(read) {
+          hearers.add(read);
+          return () => hearers.delete(read);
+        },
+      };
     }),
   );
 }

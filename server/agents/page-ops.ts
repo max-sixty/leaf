@@ -183,6 +183,16 @@ export const agentFindings = {
       `${page}: server is not running; restart it with \`leaf server start ${page}\``,
       { page },
     ),
+  answeringElsewhere: (): StructuredFinding =>
+    makeStructuredFinding(
+      "answering-elsewhere",
+      "warning",
+      "the Leaf wake this conversation ended with when it was opened here is being " +
+        "answered by another process: its answer goes on the page and isn't in this " +
+        "conversation, so leave that one wake alone. Everything since, starting with " +
+        "the message this note comes with, is yours to answer",
+      {},
+    ),
   notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "not-owned",

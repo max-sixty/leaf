@@ -306,7 +306,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const source = payload.source ?? "";
           const context: Array<string> = [];
           if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
-            const untaken = yield* reconnect.serveResumed(hooked, {
+            const found = yield* reconnect.serveResumed(hooked, {
               directory: payload.cwd,
               replaced:
                 source === "clear"
@@ -316,7 +316,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                     : null,
               startedMs: source === "resume" ? undefined : startedMs,
             });
-            context.push(...untaken.map((f) => f.text));
+            context.push(...found.map((f) => f.text));
           }
           if (source === "compact" || source === "clear") {
             const reload = yield* reloadSkill(sid);

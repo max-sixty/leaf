@@ -300,9 +300,12 @@ export interface SessionsService {
       readonly transcriptPath?: string | undefined;
     },
   ) => Effect.Effect<void, LockedRecordError>;
+  /** Give the session `over` to `owner`. `turnRuns` says another process, or a prompt of
+   *  this one, still has its turn, which then stays open. */
   readonly takeUp: (
     over: SessionLifecycle,
     owner: SessionOwner,
+    turnRuns?: boolean,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly carryOn: (
     over: SessionLifecycle,
@@ -830,6 +833,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const takeUp = Effect.fn("Sessions.takeUp")(function* (
         over: SessionLifecycle,
         owner: SessionOwner,
+        turnRuns = false,
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(over.id, () =>
           Effect.gen(function* () {
@@ -848,13 +852,18 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               owner,
               endedAt: null,
               beganAt: now,
-              turn: {
-                kind: "closed",
-                id: null,
-                openedAt:
-                  current.turn.kind === "unstarted" ? null : current.turn.openedAt,
-                closedAt: now,
-              },
+              turn:
+                turnRuns && current.turn.kind === "open"
+                  ? current.turn
+                  : {
+                      kind: "closed",
+                      id: null,
+                      openedAt:
+                        current.turn.kind === "unstarted"
+                          ? null
+                          : current.turn.openedAt,
+                      closedAt: now,
+                    },
             });
           }),
         );

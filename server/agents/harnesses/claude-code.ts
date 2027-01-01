@@ -288,17 +288,13 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     ): Effect.Effect<ClaudeRegistryEntry | undefined> =>
       Effect.gen(function* () {
         const records = yield* sessionRecords(sessionId);
-        let newest: ClaudeRegistryEntry | undefined;
-        for (const record of records) {
-          if (!(yield* proc.pidAlive(record.pid))) continue;
-          if (
-            newest === undefined ||
-            (record.statusUpdatedAt ?? 0) > (newest.statusUpdatedAt ?? 0)
-          ) {
-            newest = record;
-          }
-        }
-        return newest;
+        const running = yield* Effect.filter(records, ({ pid }) => proc.pidAlive(pid));
+        // Of two processes with the conversation open, the one at work says what it does.
+        return running.toSorted(
+          (a, b) =>
+            Number(b.status === "busy") - Number(a.status === "busy") ||
+            (b.statusUpdatedAt ?? 0) - (a.statusUpdatedAt ?? 0),
+        )[0];
       });
 
     const desktopSessionRecord = (

@@ -255,7 +255,10 @@ owner that has gone. Resuming it is enough to bring the pages back. On Claude Co
 start hook takes up the generation the session left, now owned by the new process, and
 starts the server of each page the session still means to serve (`reconnect.ts` says
 which those are). It publishes no claim, since the session's own claims count again, and
-opens no turn, so the page reads as held by a session between turns. The hook runs
+opens no turn, so the page reads as held by a session between turns. Where another
+process is still at the session's turn, as when the user opens a conversation that is
+answering their comment, that turn stays open, and the hook tells the new process not to
+answer the same message. The hook runs
 beside the resuming session, so nothing waits for the servers. The page's server
 then wakes the session for input that never reached it ("Nudging a session with no
 watcher").

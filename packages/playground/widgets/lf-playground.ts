@@ -1446,9 +1446,9 @@ const Tip = Schema.Struct({
 /** What the first field that holds the form back needs, and the words a tooltip says it
  *  beside, by their selector. */
 const HeldBack = Schema.Struct({ says: Schema.String, at: Schema.String });
-// The words of the field the user is on: the name of a group of radios, where its
-// fieldset holds no other setting, the words of a lone tick box or radio, or a field
-// itself, whose words may stand on any side of it.
+// The words that name the field the user is on, or the field where none do: a group of
+// radios by its legend, where its fieldset holds no other setting, and any other by its
+// label.
 const fieldWords = (field: Control) => {
   const group = field.type === "radio" && field.closest("fieldset");
   const named =
@@ -1458,9 +1458,11 @@ const fieldWords = (field: Control) => {
       ({ name }) => name === field.name,
     );
   if (named) return "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
-  return field.matches("label :is([type=radio], [type=checkbox])")
+  const label = field.labels?.[0];
+  if (!label) return ":focus";
+  return label.contains(field)
     ? "label:focus-within"
-    : ":focus";
+    : `label[for="${CSS.escape(field.id)}"]`;
 };
 
 const Buttons = Schema.Array(
@@ -2332,7 +2334,8 @@ export const Playground = Html.component({
                 model.held &&
                   placedTip(h, {
                     at: model.held.at,
-                    side: "inline-end",
+                    // Above, as tooltips stand: the settings there are answered, where
+                    // beside or under it is one that may need an answer too.
                     name: model.held.says,
                     dismissed: Message.HeldBack({ held: null }),
                   }),

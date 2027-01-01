@@ -47,6 +47,7 @@ import {
   railRows,
 } from "../../packages/fleet/widgets/model.js";
 import { waitingChanged } from "../../packages/fleet/widgets/listing.js";
+import { requestTitle } from "../../packages/fleet/scripts/lib/answers.ts";
 
 const WAITING_CASES = JSON.parse(
   readFileSync(new URL("../fixtures/fleet-waiting.json", import.meta.url), "utf8"),
@@ -1040,6 +1041,35 @@ test("parking the shown page shows the next one that needs attention", () => {
   assert.equal(pageAfterPark(entries, parked, "b")?.page_key, "a");
   const parkedA = { ...parked, ...parkedAt(entry("a")) };
   assert.equal(pageAfterPark(entries, parkedA, "b")?.page_key, "r");
+});
+
+test("a launch's row and its thread take one title from its prompt", () => {
+  const unit = (prompt) => ({ action: "verb", detail: { prompt }, value: null });
+  const prompts = {
+    rule: "---\nFix the flake",
+    image: "  ![Attached image](/media/x.png)\nFix the flake",
+    indented: "   Fix the flake\nMore detail",
+    unicode: "日本語の説明を直す",
+    empty: "  \n",
+  };
+  const units = Object.fromEntries(
+    Object.entries(prompts).map(([id, prompt]) => [id, unit(prompt)]),
+  );
+  const rows = fleetRequests({ launch: { units } }, null, {});
+  for (const [id, prompt] of Object.entries(prompts)) {
+    const row = rows.find((each) => each.id === id);
+    assert.equal(requestTitle({ id, verb: "launch", detail: { prompt } }), row?.title);
+  }
+  assert.deepEqual(
+    Object.keys(prompts).map((id) => rows.find((each) => each.id === id)?.title),
+    [
+      "Fix the flake",
+      "Fix the flake",
+      "Fix the flake",
+      "日本語の説明を直す",
+      "New session",
+    ],
+  );
 });
 
 test("a request stands from its press until the thread answering it is resolved", () => {

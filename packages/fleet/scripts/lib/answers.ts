@@ -5,6 +5,7 @@ import { dlopen } from "bun:ffi";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DataFleetAnswers, DataFleetSessions } from "../../registry.js";
+import { promptTitle } from "../../widgets/listing.js";
 import { FleetError, pageRecord } from "./command.ts";
 import {
   claudeAgents,
@@ -86,11 +87,10 @@ export const openThread = (
     ]),
   ).id;
 
-/** The request's first line of words, cut to a title's length. */
+/** The launch's name on its row, cut to a thread title's length. */
 export const requestTitle = ({ detail }: Asked): string => {
-  const lines = String(detail["prompt"] ?? "").split("\n");
-  const line = lines.find((words) => /\w/.test(words) && !words.startsWith("![")) ?? "";
-  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line || "New session";
+  const line = promptTitle(String(detail["prompt"] ?? ""));
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
 };
 
 /** Say that `asked` started `started`, on a row that stands for the session until its own

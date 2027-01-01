@@ -214,7 +214,7 @@ describe("packages/fleet/scripts/order.ts", () => {
 
       // The goals stand, each session under its own, until an order gives them again.
       const again = yield* runOrder(fleet, "rows", [rows]);
-      assert.include(again, '- launch: "Launch it". The posts are written.\n');
+      assert.include(again, '- launch: "Launch it"\n');
       assert.include(
         again,
         "    your last reason: Reason 1\n    your last goal: launch",
@@ -231,8 +231,15 @@ describe("packages/fleet/scripts/order.ts", () => {
         kept.value.order.map(({ goal }) => goal),
         ["launch", undefined, undefined],
       );
-      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1, "goal": null}]}');
+      // A goal given without its words keeps the last ones, as one no session serves does.
+      yield* runOrder(
+        fleet,
+        "set",
+        [],
+        '{"goals": [{"id": "launch"}], "order": [{"row": 1, "goal": null}]}',
+      );
       const left = (yield* fleet.readSources)["fleet-order"] as typeof kept;
+      assert.deepStrictEqual(left.value.goals, [GOAL]);
       assert.isUndefined(left.value.order[0]!["goal"]);
     },
   );

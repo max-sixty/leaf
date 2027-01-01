@@ -195,8 +195,6 @@ export interface PositionValue extends UnitValue {
 }
 export interface AuthoredWidget {
   tag: string;
-  /** Whether its author ended its question (`settled`). */
-  settled: boolean;
   state: Record<string, ActionValue | UnitValue | PositionValue>;
   specs: ReadonlyMap<string, ActionSpec>;
 }

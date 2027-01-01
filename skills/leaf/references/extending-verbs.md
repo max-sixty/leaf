@@ -8,9 +8,7 @@ keyboard commands.
 **What a verb records.** `record: { attr: "choice" }` keeps one value in an attribute,
 and `record: { kind: "attribute", attr }` a list of the members that carry it. Words and
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
-`h.props.state.<verb>` gives `available`, false where a press should record nothing, as
-on a `settled` question: disable the control on it, and check it in `update` too, since a
-click reaches an `aria-disabled` control. It gives `value` (with a `detail` schema, only the
+`h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
 `units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
 the answer; because the margin omits _Queued_ and _Delivered_ for answers, draw `delivered`

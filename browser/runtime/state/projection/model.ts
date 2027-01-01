@@ -135,7 +135,6 @@ export type FoldedWidget = {
   state: AuthoredWidget["state"];
   entries: ProjectionEntry[];
   specs: ReadonlyMap<string, ActionSpec>;
-  settled: boolean;
 };
 
 // Compose complete verb values in memory. A position record places its unit at its
@@ -176,7 +175,6 @@ function foldWidget(
       state: authored.state as AuthoredWidget["state"],
       entries: [],
       specs: authored.specs,
-      settled: authored.settled,
     };
   // structuredClone creates a mutable owned graph. Its library type preserves the
   // source's readonly modifiers, so remove them only at this native-copy boundary.
@@ -223,8 +221,7 @@ function foldWidget(
   for (const position of Object.values(state))
     if ("ranks" in position)
       for (const ids of Object.values(position.value)) ids.sort(byRank(position.ranks));
-  const { settled, specs } = authored;
-  return { state, entries: [...entries], specs, settled };
+  return { state, entries: [...entries], specs: authored.specs };
 }
 
 /** Whether `entry`, the act in force on the verb that answers its widget's question,

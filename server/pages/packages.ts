@@ -300,9 +300,7 @@ const Choice = Html.component({
   init: () => ({}),
   update: {
     Pressed: ($, { value, summary }) =>
-      $.props.state?.choose?.available
-        ? $.run(RecordAction.make({ verb: "choose", detail: { value }, summary }))
-        : $.model,
+      $.run(RecordAction.make({ verb: "choose", detail: { value }, summary })),
   },
   view: (h) => {
     const choose = h.props.state?.choose;

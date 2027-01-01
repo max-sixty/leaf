@@ -126,10 +126,8 @@ const picksOf = ({ attrs, state }: OptionsProps): Picks | null =>
 const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
 const ownName = (words: string): Inline => inlineFromHtml(renderInlineMarkdown(words));
 
-// A settled group the user opens still takes a pick, so this asks after `mark`, which
-// `settled` leaves available.
 const available = (state: OptionsState | undefined): boolean =>
-  Boolean(state?.mark?.available);
+  Boolean(state?.choose?.available);
 
 /** Whether the user has sent an answer, not taken back, to the question as it stands. */
 const answeredIn = ({ state }: OptionsProps, { asking }: GroupFacts): boolean => {

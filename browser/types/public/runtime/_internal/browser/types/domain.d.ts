@@ -125,8 +125,6 @@ export interface PositionValue extends UnitValue {
 }
 export interface AuthoredWidget {
     tag: string;
-
-    settled: boolean;
     state: Record<string, ActionValue | UnitValue | PositionValue>;
     specs: ReadonlyMap<string, ActionSpec>;
 }

@@ -4046,19 +4046,22 @@ test("a button beside settings stands level with them, under their headings", as
     serve,
     page,
     "Scene",
-    `<h1>Scene</h1><lf-playground id="scene" settled controls="top"><form><fieldset>${TONE}${button}</fieldset><fieldset>${GAP}${button}</fieldset></form><p>The preview.</p></lf-playground>`,
+    `<h1>Scene</h1><lf-playground id="scene" settled controls="top"><form><fieldset>${TONE}${button}</fieldset><fieldset>${GAP}${button}</fieldset><fieldset>${button}${GAP.replace("gap", "first")}</fieldset></form><p>The preview.</p></lf-playground>`,
   );
   const level = async (row: Locator, setting: string) => {
     const [beside, pressed] = await Promise.all([
       boxOf(row.locator(setting)),
       boxOf(row.locator("> button")),
     ]);
-    expect(pressed.x).toBeGreaterThan(beside.x + beside.width);
+    expect(
+      pressed.x > beside.x + beside.width || beside.x > pressed.x + pressed.width,
+    ).toBe(true);
     expectNear(pressed.y + pressed.height / 2, beside.y + beside.height / 2, 1);
   };
   const rows = page.locator("#scene > form > fieldset");
   await level(rows.nth(0), "fieldset > label");
   await level(rows.nth(1), "input");
+  await level(rows.nth(2), "input");
 });
 
 test("a narrow pane of a workspace keeps the preview over its choices", async ({

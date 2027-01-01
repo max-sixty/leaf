@@ -395,7 +395,13 @@ lf-playground[controls="rail"] {
   }
   /* As tall as the fields and options beside it, so its words stand level with theirs. */
   :where(fieldset ~ button),
-  :where(label:not(:has([type="checkbox"], [type="radio"])) ~ button) {
+  :where(label:not(:has([type="checkbox"], [type="radio"])) ~ button),
+  :where(
+    button[type]:has(
+        ~ fieldset,
+        ~ label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+      )
+  ) {
     min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
   }
   :where(

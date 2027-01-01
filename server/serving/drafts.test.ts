@@ -4,7 +4,7 @@
  * held-reply preservation, log-settled attempts, and SSE news / HTTP endpoints.
  */
 import { assert, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
 import { Workspace } from "../agents/test-helpers";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { DRAFTS_RECORD } from "../records/drafts-record";
@@ -63,6 +63,27 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-drafts-" }), {
 
       // A write that can't know which of two generations the store holds names both.
       assert.isTrue((yield* write(["a2", "a3"], "a5")).written);
+    }),
+  );
+
+  it.effect("a write keeps what a later minor version added beside the words", () =>
+    Effect.gen(function* () {
+      const { dir } = yield* Workspace;
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${dir}/${DRAFTS_FILE}`;
+      const held = { attempt: "a1", text: "Words", version: 1, pinned: true };
+      const store = {
+        store: "s",
+        version: 1,
+        drafts: { held },
+        cancelled: {},
+        order: 3,
+      };
+      yield* fs.writeFileString(file, JSON.stringify(store));
+      assert.isTrue((yield* tab(dir).write([], "b1")).written);
+      const written = JSON.parse(yield* fs.readFileString(file)) as typeof store;
+      assert.strictEqual(written.order, 3);
+      assert.deepStrictEqual(written.drafts.held, held);
     }),
   );
 

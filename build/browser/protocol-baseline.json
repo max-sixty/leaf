@@ -144,10 +144,10 @@
     "properties": {
       "store": {"type":"string","minLength":1},
       "version": {"type":"integer","minimum":0,"maximum":9007199254740991},
-      "drafts": {"type":"object","additionalProperties":{"type":"object","properties":{"attempt":{"type":"string","minLength":1,"maxLength":128},"text":{"type":"string"},"parts":{"type":"array","items":{"type":"object","properties":{"attempt":{"type":"string","minLength":1,"maxLength":128},"start":{"type":"integer","minimum":0,"maximum":9007199254740991},"end":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["attempt","start","end"],"additionalProperties":false}},"payload":{"type":"object"},"held":{"type":"string"},"heldAttempt":{"type":"string","minLength":1,"maxLength":128},"version":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["attempt","text","version"],"additionalProperties":false}},
+      "drafts": {"type":"object","additionalProperties":{"type":"object","properties":{"attempt":{"type":"string","minLength":1,"maxLength":128},"text":{"type":"string"},"parts":{"type":"array","items":{"type":"object","properties":{"attempt":{"type":"string","minLength":1,"maxLength":128},"start":{"type":"integer","minimum":0,"maximum":9007199254740991},"end":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["attempt","start","end"],"additionalProperties":false}},"payload":{"type":"object"},"held":{"type":"string"},"heldAttempt":{"type":"string","minLength":1,"maxLength":128},"version":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["attempt","text","version"],"allOf":[{"type":"object","additionalProperties":{}}]}},
       "cancelled": {"type":"object","additionalProperties":{"type":"boolean","enum":[true]}}
     },
     "required": ["store","version","drafts","cancelled"],
-    "additionalProperties": false
+    "allOf": [{"type":"object","additionalProperties":{}}]
   }
 }

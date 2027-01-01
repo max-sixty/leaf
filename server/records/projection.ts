@@ -32,7 +32,7 @@ import {
   stateDefinition,
   stateSpecs,
 } from "../source/registry";
-import { schemaError } from "../source/schema";
+import { type JsonSchema, mapSubschemas, schemaError } from "../source/schema";
 import { type EventMap, type EventRecord } from "./events";
 import {
   type Coordinate,
@@ -123,6 +123,12 @@ export interface ThreadMarkupReading {
   ) => string | null;
 }
 
+/** `detail` taking fields it doesn't name, as a later minor version of a verb records. */
+const admittingUnknown = (detail: JsonSchema): JsonSchema =>
+  mapSubschemas(detail, ({ additionalProperties, ...open }) =>
+    additionalProperties === false ? open : undefined,
+  ) as JsonSchema;
+
 export const stateProjection = (
   events: ReadonlyArray<EventRecord>,
   byId: ReadonlyMap<string, LfElementRecord>,
@@ -175,7 +181,7 @@ export const stateProjection = (
     if (
       !Equal.equals(recordedDetail, current.detail) &&
       !clearsAnswer(elementDeclaration(registry, rec.tag), event) &&
-      schemaError(current.detail, event.detail) !== null
+      schemaError(admittingUnknown(current.detail), event.detail) !== null
     ) {
       continue;
     }

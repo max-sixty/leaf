@@ -117,9 +117,9 @@ Codex, a prompt restarts a server only once the user has trusted the updated hoo
 prompt restarts a page no session holds, so run `leaf server start <page>` for a
 persistent one.
 
-A page carries the page protocol of the Leaf that last wrote it. After an update that
-raises the protocol, Leaf upgrades the page at the holding session's next turn or write
-command, keeping its log and source, and no older Leaf opens it from then on. Where Leaf refuses instead, as for a page whose log
+A Leaf opens every page saved at its own major page protocol, or before 1.0 at its own
+number. An update past that upgrades the page at the holding session's next turn or write
+command, keeping its log and source. Where Leaf refuses instead, as for a page whose log
 it can't read, that another live session holds or that a later Leaf saved, the refusal
 says what to do. Run `leaf page check` after an update, with `--render` for page widgets,
 to catch what changed.

@@ -36,7 +36,7 @@ const HARNESSES = Harness.literals.map((id) => ({ id, name: HARNESS_NAMES[id] })
 
 const Props = Schema.Struct({
   widget: Schema.String,
-  // The harness a session starts in when nothing says otherwise (`new-session.ts`).
+  // The harness a session starts in where the user picks none (`usualHarness`, listing.ts).
   usual: Harness,
   // The models each harness offers, as it names them.
   models: Schema.Record(

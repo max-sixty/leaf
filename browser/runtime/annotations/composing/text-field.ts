@@ -248,10 +248,11 @@ sheet.replaceSync(`
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
   :host(:state(slot-held)) .lf-field { overflow: visible; }
-  /* What the box keeps beside its words stands over the end of their last row until the
-     row reaches it. */
-  .lf-field-foot[data-held] { display: flex; grid-row: 2; justify-self: end;
-    max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh; }
+  /* What the box keeps beside its words, as quiet as the placeholder, stands over the end
+     of their last row until the row reaches it. */
+  :host(:state(foot-held)) .lf-field-foot { display: flex; grid-row: 2; justify-self: end;
+    max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh;
+    color: var(--lf-muted); }
   :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
@@ -741,8 +742,8 @@ class LeafText extends HTMLElement {
     this.#foot.name = "foot";
     this.#foot.className = "lf-field-foot";
     this.#foot.addEventListener("slotchange", () => {
-      const held = this.#foot.assignedElements().length > 0;
-      this.#foot.toggleAttribute("data-held", held);
+      if (this.#foot.assignedElements().length) this.#states.add("foot-held");
+      else this.#states.delete("foot-held");
       this.#measureOverflow();
     });
     this.#root.append(this.#frame, this.#foot);

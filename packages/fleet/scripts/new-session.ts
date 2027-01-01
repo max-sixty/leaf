@@ -4,15 +4,18 @@
  *
  * The page's server runs it as `new-session.ts PAGE ACTION` for each `launch` action
  * (`runs` in `registry.json`), so a session starts while Fleet's agent is busy or gone.
- * The session starts in the user's home folder, in the harness of the live session holding
- * Fleet, or else in Claude Code. The user's words are its first message, and `note` tells
- * it, beside them, to find where the work belongs, and `shownOn` how the user follows it.
+ * The session starts in the user's home folder, in the harness New session's box showed:
+ * the one they picked, or else the usual one (`usualHarness`). The user's words are its
+ * first message, and `note` tells it, beside them, to find where the work belongs, and
+ * `shownOn` how the user follows it.
  *
  * The request's row stands until the session holds its page (`launchAsked`), or goes under
  * Needs attention with a question that says what to do. Whatever goes wrong here ends in
  * that question or in a nonzero exit, which the server reports to the agent.
  */
 import { homedir } from "node:os";
+import type { DataFleetSessions } from "../registry.js";
+import { usualHarness } from "../widgets/listing.js";
 import { askedBy, openThread, putAnswer, requestTitle } from "./lib/answers.ts";
 import {
   canonical,
@@ -23,7 +26,7 @@ import {
   runCommand,
 } from "./lib/command.ts";
 import { HARNESS_NAMES } from "./lib/harnesses.ts";
-import { fleetServer } from "./lib/page.ts";
+import { fleetServer, pageData } from "./lib/page.ts";
 import { launchAsked } from "./launch.ts";
 
 const USAGE = `usage: leaf package run fleet new-session.ts PAGE ACTION
@@ -76,12 +79,12 @@ await runCommand(async () => {
   const page = canonical(directory);
   const asked = askedBy(page, action);
   if (asked?.verb !== "launch") misused(USAGE, `the page holds no launch ${action}`);
-  const { url, harness: holding } = fleetServer(page);
-  const fleet = { page, url };
+  const fleet = { page, url: fleetServer(page) };
   // What the user picked in the box, where they did.
   const { harness: picked, model } = asked.detail as Partial<Record<string, string>>;
   const harness =
-    picked ?? (holding !== null && holding in HARNESS_NAMES ? holding : "claude-code");
+    picked ??
+    usualHarness(await pageData<DataFleetSessions>(fleet.url, "fleet-sessions"));
   const settled = picked !== undefined || model !== undefined;
   const result = await launchAsked(
     fleet,

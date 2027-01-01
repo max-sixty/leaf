@@ -219,6 +219,7 @@ import {
 } from "./model.js";
 import { GlideRows } from "./glide.js";
 import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
+import { usualHarness } from "./listing.js";
 import { ChatNews } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
@@ -1819,7 +1820,6 @@ function renderComposer(
   widget: string,
   props: FleetProps,
 ) {
-  const agent = props.sessions?.value?.agent ?? null;
   return withKeys(
     h,
     {
@@ -1851,9 +1851,7 @@ function renderComposer(
               key: "launch",
               props: {
                 widget,
-                usual:
-                  runningSessions(props).find(({ session }) => session === agent)
-                    ?.harness ?? "claude-code",
+                usual: usualHarness(props.sessions?.value),
                 models: props.sessions?.value?.models ?? {},
               },
               onEmit: {

@@ -16,12 +16,15 @@ const SESSION = "1a2b3c4d-0000-4000-8000-000000000000";
 const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 
 /** A Fleet page the user pressed New session on (action `a1`), with what they picked in its
- *  box, and a `claude` that starts background jobs unless a file named `refuse` is beside
- *  it. */
+ *  box and the sessions its data lists, and a `claude` that starts background jobs unless a
+ *  file named `refuse` is beside it. */
 const pressed = (
   { fs, path, dir }: TempDirCtx,
-  holder: Record<string, unknown> = {},
-  picked: Record<string, unknown> = {},
+  {
+    holder = {},
+    picked = {},
+    sources = {},
+  }: Partial<Record<"holder" | "picked" | "sources", object>> = {},
 ) =>
   Effect.gen(function* () {
     const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
@@ -56,6 +59,10 @@ const pressed = (
     const { pages } = JSON.parse(yield* fs.readFileString(listing));
     const held = { pages: [{ ...pages[0], ...holder }] };
     yield* fs.writeFileString(listing, JSON.stringify(held));
+    yield* fs.writeFileString(
+      path.join(fleet.beside, "sources.json"),
+      JSON.stringify(sources),
+    );
     const env = {
       HOME: home,
       CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
@@ -100,7 +107,11 @@ describe("packages/fleet/scripts/new-session.ts", () => {
     "starts the user's words in their home folder, on a page that holds them",
     function* (ctx) {
       const { fs, path } = ctx;
-      const fleet = yield* pressed(ctx, { harness: "pi", session_alive: true });
+      // A Codex session holds Fleet, but its data names no agent, so the box showed
+      // Claude Code.
+      const fleet = yield* pressed(ctx, {
+        holder: { harness: "codex", session_alive: true },
+      });
       const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
       assert.strictEqual(ran.exitCode, 0, ran.stderr);
 
@@ -143,11 +154,19 @@ describe("packages/fleet/scripts/new-session.ts", () => {
   inTempDir(
     "starts the harness and model the user picked, and doesn't ask it to start another",
     function* (ctx) {
-      const fleet = yield* pressed(
-        ctx,
-        { harness: "codex", session_alive: true },
-        { harness: "claude-code", model: "sonnet" },
-      );
+      const agent = {
+        harness: "codex",
+        session: "c1",
+        name: "",
+        cwd: null,
+        changes: [],
+      };
+      const fleet = yield* pressed(ctx, {
+        picked: { harness: "claude-code", model: "sonnet" },
+        sources: {
+          "fleet-sessions": { value: { agent: "c1", sessions: [agent] } },
+        },
+      });
       const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
       assert.strictEqual(ran.exitCode, 0, ran.stderr);
       const [started] = yield* readExeRuns(fleet.binDir, "claude");

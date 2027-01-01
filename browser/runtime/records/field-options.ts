@@ -97,6 +97,7 @@ export const chosenPress = <Msg>(
     onPress,
   )
     .attr("slot", "foot")
+    .attr("data-lf-hint", "")
     .attr("aria-label", `${press.label}: ${chosen}`)
     .children(chosen);
 

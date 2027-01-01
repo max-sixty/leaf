@@ -1446,14 +1446,22 @@ const Tip = Schema.Struct({
 /** What the first field that holds the form back needs, and the words a tooltip says it
  *  beside, by their selector. */
 const HeldBack = Schema.Struct({ says: Schema.String, at: Schema.String });
-// The words of the field the user is on: the name of a group of radios, the words of a
-// lone tick box or radio, or a field itself, whose words may stand on any side of it.
-const fieldWords = ({ type }: Control) =>
-  [
-    type === "radio" &&
-      "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend",
-    (type === "radio" || type === "checkbox") && "label:focus-within",
-  ].find((each) => each && document.querySelector(each)) || ":focus";
+// The words of the field the user is on: the name of a group of radios, where its
+// fieldset holds no other setting, the words of a lone tick box or radio, or a field
+// itself, whose words may stand on any side of it.
+const fieldWords = (field: Control) => {
+  const group = field.type === "radio" && field.closest("fieldset");
+  const named =
+    group &&
+    group.querySelector(":scope > legend") &&
+    [...group.querySelectorAll<Control>("input, select, textarea")].every(
+      ({ name }) => name === field.name,
+    );
+  if (named) return "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
+  return field.matches("label :is([type=radio], [type=checkbox])")
+    ? "label:focus-within"
+    : ":focus";
+};
 
 const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),

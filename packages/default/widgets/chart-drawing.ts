@@ -170,7 +170,13 @@ function drawPlot(
   margins?: Margins,
 ) {
   const { Plot } = bundle;
-  const options = drawOptions(body, Plot, width, Math.max(1, height));
+  // Plot measures its margins and ticks for 16px text, so a chart in larger text is a
+  // smaller drawing enlarged.
+  const scale = Math.max(
+    1,
+    parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
+  );
+  const options = drawOptions(body, Plot, width / scale, Math.max(1, height / scale));
   const points = readPoints(bundle, options.marks);
   const settled: { margins?: Margins } = {};
   const readMargins: RenderFunction = (_index, _scales, _values, dimensions) => {
@@ -225,6 +231,9 @@ function drawPlot(
   if (!(drawing instanceof SVGSVGElement))
     throw new Error("Plot did not draw its labeled SVG");
   drawing.setAttribute("role", "img");
+  drawing.setAttribute("width", String(width));
+  drawing.setAttribute("height", String(height));
+  if (scale !== 1) drawing.style.fontSize ||= `${1 / scale}em`;
   // Dependency defaults join the same tier as widget defaults. Leaf's chart
   // face and paper remain stylesheet-owned; authored Plot style options keep
   // their inline priority, including legend styles.
@@ -312,8 +321,7 @@ export class ChartDrawing {
     const { svg, margins, over } = this.nodes;
     if (!margins) return null;
     const { marginTop, marginRight, marginBottom, marginLeft } = margins;
-    const width = svg.width.baseVal.value;
-    const height = svg.height.baseVal.value;
+    const { width, height } = svg.viewBox.baseVal;
     const edge = svg.getBoundingClientRect();
     const zoom = edge.width / width;
     const short = { top: Math.max(0, over - marginTop), right: 0, bottom: 0, left: 0 };
@@ -481,10 +489,11 @@ export class ChartDrawing {
         const box = document.createElementNS(SVG, "rect");
         box.setAttribute("class", "lf-chart-axis");
         if (bbox && ctm && (bbox.width || bbox.height)) {
-          const x1 = Math.max(EDGE - ctm.e, bbox.x - PAD);
-          const y1 = Math.max(EDGE - ctm.f, bbox.y - PAD);
-          const x2 = Math.min(viewWidth - EDGE - ctm.e, bbox.x + bbox.width + PAD);
-          const y2 = Math.min(viewHeight - EDGE - ctm.f, bbox.y + bbox.height + PAD);
+          const [x, y] = [ctm.e / ctm.a, ctm.f / ctm.d];
+          const x1 = Math.max(EDGE - x, bbox.x - PAD);
+          const y1 = Math.max(EDGE - y, bbox.y - PAD);
+          const x2 = Math.min(viewWidth - EDGE - x, bbox.x + bbox.width + PAD);
+          const y2 = Math.min(viewHeight - EDGE - y, bbox.y + bbox.height + PAD);
           box.setAttribute("x", String(x1));
           box.setAttribute("y", String(y1));
           box.setAttribute("width", String(Math.max(0, x2 - x1)));

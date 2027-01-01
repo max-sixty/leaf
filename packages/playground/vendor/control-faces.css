@@ -254,7 +254,7 @@
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
-  height: var(--lf-control-height);
+  height: max(var(--lf-control-height), 1lh + 2px);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);

@@ -11,6 +11,7 @@
 
    Each service runs in the task of the input that asked. */
 import {
+  AtomRegistry,
   Command,
   type Context,
   Effect,
@@ -503,6 +504,7 @@ export const leafServicesLayer = (
 ): Layer.Layer<
   LeafServices | PressMark,
   never,
+  | AtomRegistry.AtomRegistry
   | DocumentConfig
   | Notifications
   | ThreadActions
@@ -641,12 +643,14 @@ export const leafServicesLayer = (
       }),
     ),
     Invoke.toLayer(
-      Effect.succeed(({ to, command, value, label = "" }) =>
-        Effect.sync(() => {
-          const scope = scopeNaming(readAtom, identity.scope, to);
-          invokeWidget({ id: to, scope }, { command, value, label });
-        }),
-      ),
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        return ({ to, command, value, label = "" }) =>
+          Effect.sync(() => {
+            const scope = scopeNaming(registry.get, identity.scope, to);
+            invokeWidget({ id: to, scope }, { command, value, label });
+          });
+      }),
     ),
     Navigate.toLayer(
       Effect.gen(function* () {

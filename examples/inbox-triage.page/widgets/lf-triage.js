@@ -55,7 +55,7 @@ import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { classed, isMail, placeName, PLACES, read, snapshot } from "./reading.js";
-import { excerpt, isEdit, runsOf, wordCount } from "./words.js";
+import { addressed, excerpt, isEdit, runsOf, wordCount } from "./words.js";
 
 /** The markup as the person last accepted it, for as long as the tab is open. */
 const Seen = Kept.atom({
@@ -164,6 +164,11 @@ const stamped = (texts, last) =>
   Object.fromEntries(
     texts.map(([id, text, over]) => [id, { text, over, n: last + 1 }]),
   );
+/** A draft as it goes out, to whom it names or else to its mail's sender. */
+const sent = (draft) => {
+  const { to, text } = addressed(draft);
+  return to ? { to, text } : { text };
+};
 const live = ({ readonly, state }) => !readonly && Boolean(state?.set?.available);
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const DOES = { send: "Send", accept: "Accept", decline: "Decline", archive: "Archive" };
@@ -557,7 +562,7 @@ const Triage = Html.component({
                   .map((mail) => ({
                     mail: mail.id,
                     to: mail.address,
-                    text: mail.text.now,
+                    ...sent(mail.text.now),
                   })),
               ],
               accept: ids("accept"),
@@ -625,7 +630,12 @@ const Triage = Html.component({
     // ---- Old beside new -------------------------------------------------------------
 
     const textChange = ({ text: { was, now } }) => {
-      if (was === null) return h.p.key("text").children("Reply drafted.");
+      if (was === null) {
+        const { name } = addressed(now);
+        return h.p
+          .key("text")
+          .children(name ? `Reply drafted, to ${name}.` : "Reply drafted.");
+      }
       if (now === null) return h.p.key("text").children("Reply dropped.");
       if (!isEdit(was, now))
         return h.p
@@ -938,7 +948,7 @@ const Triage = Html.component({
               .class("letter compared")
               .children(marks(runsOf(was, now)))
           : now &&
-            (own || !node
+            (own || !node || addressed(now).to
               ? h.div
                   .key("body")
                   .class("letter")
@@ -982,6 +992,8 @@ const Triage = Html.component({
         classed(node, name),
       );
       const why = rules.find(({ id }) => id === mail.rule);
+      const to = addressed(mail.text.now).name;
+      const whom = to && mail.act === "send" ? ` to ${to}` : "";
       const rest = node.children.filter(
         (child) => ![title, gist, drafted, warning].includes(child),
       );
@@ -1019,7 +1031,7 @@ const Triage = Html.component({
                 ? h.p.key("gone").class("gone").children(`To be ${WENT[mail.gone]}`)
                 : button(
                     mail.ready ? "word" : "commit",
-                    mail.ready ? `${WILL[mail.act]} ✓` : DOES[mail.act],
+                    mail.ready ? `${WILL[mail.act]} ✓` : `${DOES[mail.act]}${whom}`,
                     Msg.Agreed({ mail: mail.id, next: false }),
                     "yes",
                   )
@@ -1187,6 +1199,7 @@ const Triage = Html.component({
       (child) =>
         !isMail(child) && child !== page.list && child.attrs?.class !== "offer",
     );
+    const about = head.find((child) => child.attrs?.id === "invented");
     const say = (node) => {
       if (typeof node === "string" || node.attrs.id !== "morning")
         return renderSource(h, node);
@@ -1285,7 +1298,11 @@ const Triage = Html.component({
               .key("side")
               .class("side")
               .pipe(asReadingRegion({ name: "how" }))
-              .children(head.map(say), rulesBox),
+              .children(
+                head.filter((c) => c !== about).map(say),
+                rulesBox,
+                about && renderSource(h, about),
+              ),
             changesBox,
             h.div
               .key("list")

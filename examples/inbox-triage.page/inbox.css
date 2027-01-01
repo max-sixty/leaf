@@ -47,13 +47,8 @@ body {
   text-decoration: line-through;
 }
 #invented {
-  position: absolute;
-  inset: auto auto 0 0;
-  box-sizing: border-box;
-  width: 17rem;
-  padding: 6px 18px 10px;
+  margin-top: 22px;
   color: var(--soft);
-  background: var(--side);
   font-size: 11.5px;
 }
 #leaf-seat {
@@ -78,9 +73,6 @@ lf-triage {
   lf-triage {
     grid-template-columns: 14rem minmax(19rem, 22rem) minmax(0, 1fr);
   }
-  #invented {
-    width: 14rem;
-  }
 }
 lf-triage :is(.side, .rows, .open-mail, .changes ul) {
   /* Each keeps the window's height. */
@@ -100,7 +92,7 @@ lf-triage > :is(.side, .list) {
 lf-triage .side {
   box-sizing: border-box;
   overflow: auto;
-  padding: 18px 18px 44px;
+  padding: 18px;
   background: var(--side);
 }
 #mail h1 {
@@ -700,9 +692,5 @@ lf-triage .open-mail > .mail {
   }
   #leaf-seat {
     inset: auto 12px 12px auto;
-  }
-  #invented {
-    position: static;
-    width: auto;
   }
 }

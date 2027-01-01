@@ -20,7 +20,9 @@ const tidy = (text) =>
 
 export const line = (node) => tidy(said(node));
 
-/** A draft as plain text, its paragraphs a blank line apart, or null for none. */
+/** A draft as plain text, its paragraphs a blank line apart, or null for none. One for
+ *  somebody other than the sender opens with who it's to, so that is compared, edited and
+ *  said yes to with the words. */
 export const draftText = (node) => {
   if (!node) return null;
   const blocks = elementChildren(node.children).filter(
@@ -35,7 +37,8 @@ export const draftText = (node) => {
           : line(block),
       )
     : [line(node)];
-  return parts.filter(Boolean).join("\n\n") || null;
+  const to = node.attrs["data-to"];
+  return [to && `To: ${to}`, ...parts].filter(Boolean).join("\n\n") || null;
 };
 
 /** What was cut, added and kept, a changed sentence whole where little of it is left. */
@@ -93,6 +96,14 @@ export const excerpt = (before, after, around = 3) => {
     const whole = words.length <= around * 2 && index && index < runs.length - 1;
     return [{ kind: "same", text: whole ? run.text : [head, tail].join(" … ") }];
   });
+};
+
+/** Who a draft is to, where it says, and the words that go to them. */
+export const addressed = (text) => {
+  const [, to, body] = /^To: *([^\n]+)\n*([^]*)$/.exec(text ?? "") ?? [];
+  if (!to) return { text };
+  const [, name, address] = /^(.*?) *<([^>]+)>$/.exec(to) ?? [];
+  return { to: address ?? to, name: name || to, text: body };
 };
 
 export const wordCount = (text) => text?.match(/\S+/g)?.length ?? 0;

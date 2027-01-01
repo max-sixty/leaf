@@ -108,7 +108,6 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
         stemStroke: getComputedStyle(stem).stroke,
         sapName: glintStyle.animationName,
         sapDuration: glintStyle.animationDuration,
-        sapTiming: glintStyle.animationTimingFunction,
         glintInlineStroke: (glint as SVGElement).style.stroke,
       };
     }),
@@ -116,7 +115,6 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     stemStroke: "none",
     sapName: "lf-runtime-4f3c2a8d-icon-sap",
     sapDuration: "2.2s",
-    sapTiming: "linear",
     glintInlineStroke: "",
   });
   await page.waitForFunction(

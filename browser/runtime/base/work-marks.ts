@@ -28,10 +28,11 @@ export const workMarksLayer = Layer.effectDiscard(
         const now = performance.now();
         const late = (performance.timeOrigin + now) % STEP_MS;
         for (const [mark, start] of marks)
-          if (mark.playState === "idle") marks.delete(mark);
+          if (mark.effect?.getComputedTiming().progress == null) marks.delete(mark);
           else mark.currentTime = Math.max(0, now - late - start);
         if (!marks.size) return;
-        yield* Effect.sleep(STEP_MS - late);
+        // A timer may fire a little early, and would then find the step it left.
+        yield* Effect.sleep(Math.ceil(STEP_MS - late));
       }
     });
     const resume = () => {
@@ -40,7 +41,7 @@ export const workMarksLayer = Layer.effectDiscard(
     const take = (animations: ReadonlyArray<Animation>) => {
       for (const mark of animations) {
         if (
-          marks.has(mark) ||
+          (marks.has(mark) && mark.playState === "paused") ||
           !(mark instanceof CSSAnimation) ||
           !mark.animationName.startsWith("lf-") ||
           mark.effect?.getTiming().iterations !== Infinity

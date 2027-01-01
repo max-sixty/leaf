@@ -22,7 +22,8 @@ async function work(
   );
 }
 
-/** How many sheens move, over a few of their steps. */
+/** How many sheens move over a few of their steps. However busy the machine, this timer
+ *  fires after the earlier ones the steps wait on. */
 const sheens = (page: Page | Frame, on = "") =>
   page.evaluate(async (selector) => {
     const drawn = document
@@ -165,9 +166,20 @@ test("a thread's working line rests while it is scrolled out of view", async ({
   const running = () => sheens(page, ".lf-thread-working-words");
   await expect.poll(running).toBe(1);
 
+  const sheen = await words.evaluateHandle((line) => line.getAnimations()[0]!);
   await page.locator(".lf-msg").last().hover();
   await page.mouse.wheel(0, -20_000);
   await expect.poll(running).toBe(0);
+  // The clock has let it go, rather than stepping it unseen.
+  await expect
+    .poll(() =>
+      sheen.evaluate(async (mark) => {
+        const before = mark.currentTime;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return mark.currentTime === before;
+      }),
+    )
+    .toBe(true);
   await page.mouse.wheel(0, 20_000);
   await expect.poll(running).toBe(1);
 });

@@ -63,6 +63,18 @@
     fill: color-mix(in srgb, var(--lf-accent) 9%, var(--lf-card));
     stroke: var(--lf-accent);
   }
+  svg.lf-drawing .box.ok {
+    fill: var(--lf-ok-tint);
+    stroke: var(--lf-ok);
+  }
+  svg.lf-drawing .box.warn {
+    fill: var(--lf-warn-tint);
+    stroke: var(--lf-warn);
+  }
+  svg.lf-drawing .box.danger {
+    fill: var(--lf-danger-tint);
+    stroke: var(--lf-danger);
+  }
   svg.lf-drawing .line {
     fill: color-mix(in srgb, var(--lf-ink) 20%, transparent);
   }
@@ -114,5 +126,14 @@
   }
   svg.lf-drawing .danger {
     fill: var(--lf-danger);
+  }
+  svg.lf-drawing text.ok {
+    fill: var(--lf-ok-ink);
+  }
+  svg.lf-drawing text.warn {
+    fill: var(--lf-warn-ink);
+  }
+  svg.lf-drawing text.danger {
+    fill: var(--lf-danger-ink);
   }
 }

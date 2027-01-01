@@ -30,6 +30,10 @@ type Interaction = { type: string; [field: string]: unknown };
 type QueuedInteraction = { body: string; bytes: number; repetitive: boolean };
 export type InteractionLogService = Readonly<{
   record: (type: string, detail?: Record<string, unknown>) => void;
+  /** Runs `record` of what a reader holds as the page is left, in time for the last
+   *  batch the log sends. A reader's own `pagehide` listener runs after the log's, since
+   *  Chromium calls a window's in the order they were added, capturing or not. */
+  onLeave: (record: () => void) => () => unknown;
 }>;
 
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
@@ -207,7 +211,7 @@ function describe(
   return entry;
 }
 
-const noopRecord = (_type: string, _detail: Record<string, unknown> = {}) => {};
+const nowhere: InteractionLogService = { record: () => {}, onLeave: () => () => {} };
 
 export class InteractionLog extends Context.Service<
   InteractionLog,
@@ -222,12 +226,12 @@ export class InteractionLog extends Context.Service<
       // A document with no declared root has no server to record to (an interactive
       // export, or a file opened on its own), and a read-only local snapshot server
       // discards interaction batches (`server/serving/assets.ts`).
-      if (config.pageRoot === null || !config.interactionLog)
-        return { record: noopRecord };
+      if (config.pageRoot === null || !config.interactionLog) return nowhere;
 
       const url = new URL("api/interaction", config.pageRoot).href;
       const root = new URL(config.pageRoot).pathname.replace(/\/$/, "");
       const queue: QueuedInteraction[] = [];
+      const leaving = new Set<() => void>();
       let nextSequence = 0;
       let inFlightCount = 0;
 
@@ -376,6 +380,7 @@ export class InteractionLog extends Context.Service<
       const onCommandInvoked = (event: CustomEvent<Record<string, unknown>>) =>
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {
+        for (const held of leaving) held();
         // Keep the in-flight entries in the queue until their fetch is acknowledged.
         // A closeout may duplicate a batch, identified by tab and sequence. It is
         // one batch of up to 32,000 bytes, or a single record of up to 40,000, so a
@@ -491,7 +496,13 @@ export class InteractionLog extends Context.Service<
         userAgent: navigator.userAgent,
       });
 
-      return { record };
+      return {
+        record,
+        onLeave: (held) => {
+          leaving.add(held);
+          return () => leaving.delete(held);
+        },
+      };
     }),
   );
 }

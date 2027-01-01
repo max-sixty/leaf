@@ -283,6 +283,30 @@ export const runCommandCapture = (
     }),
   );
 
+/**
+ * Read `root`'s repository with Git, which takes none of the locks that would fail a
+ * command the user or agent runs there at the same time.
+ */
+export const readGit = (
+  root: string,
+  args: ReadonlyArray<string>,
+): Effect.Effect<
+  { readonly ok: boolean; readonly stdout: string },
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  runCommandCapture("git", [
+    "--no-optional-locks",
+    "-c",
+    "core.fsmonitor=false",
+    "-C",
+    root,
+    ...args,
+  ]).pipe(
+    Effect.map(({ exitCode, stdout }) => ({ ok: exitCode === 0, stdout })),
+    Effect.orElseSucceed(() => ({ ok: false, stdout: "" })),
+  );
+
 /** Spawn a detached fire-and-forget process with stdio ignored; returns whether spawn succeeded. */
 export const spawnDetachedQuiet = (
   command: string,

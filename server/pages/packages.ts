@@ -60,18 +60,14 @@ import {
   HTML_NAME,
   HTML_NAME_RE,
   isElementName,
+  mergeLayerDeclarations,
   parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
   type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
-import {
-  generatePackageTypes,
-  pascalCase,
-  suppliedPart,
-  suppliedTypes,
-} from "../source/registry-types";
+import { generatePackageTypes, pascalCase } from "../source/registry-types";
 import { collectSetProperties, type PropertySet } from "../source/styles";
 import { isVendorPath } from "../source/urls";
 import {
@@ -628,14 +624,12 @@ export const cmdPackageInit = Effect.fn("packages.cmdPackageInit")(function* (
   return yield* withPackageLock(root, init);
 });
 
-/** A package's `registry.d.ts` as it stands, and as `registry.json` and the registries of
- *  `suppliers` generate it. Without `suppliers`, it keeps the types copied from the last
- *  ones named, so only `leaf package types` has to know where those packages are. */
+/** A package's `registry.d.ts` as it stands and as `registry.json` generates it. */
 const packageTypes = Effect.fnUntraced(function* (
   root: string,
   declarations: RegistryObject,
   registry: RegistryObject,
-  suppliers: ReadonlyArray<RegistryObject> = [],
+  supplied?: RegistryObject,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -646,22 +640,17 @@ const packageTypes = Effect.fnUntraced(function* (
   return {
     typesPath,
     existing,
-    generated:
-      generatePackageTypes(declarations, registry) +
-      (suppliers.length > 0
-        ? suppliedTypes(declarations, registry, suppliers)
-        : suppliedPart(existing ?? "")),
+    generated: generatePackageTypes(declarations, registry, supplied, existing),
   };
 });
 
 /**
  * Generate `<package>/registry.d.ts` from the package's `registry.json` declarations,
- * its composed layer's data contracts and those of the packages `supplied` selects, each
- * by name or directory.
+ * its composed layer's data contracts and those of the packages that `suppliers` selects.
  */
 export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
   rawPath: string,
-  supplied: ReadonlyArray<string> = [],
+  suppliers: ReadonlyArray<string> = [],
 ): Effect.fn.Return<
   PackageTypesResult,
   RefusedError | PlatformError.PlatformError,
@@ -672,20 +661,11 @@ export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
   if ((yield* statIfExists(root))?.type !== "Directory") {
     return yield* new RefusedError({ reason: `${root} is not a package directory` });
   }
-  const here = process.cwd();
-  const roots = yield* resolvePackages(
-    // It refuses an absolute path, which a page would publish and these types don't.
-    supplied.map((value) =>
-      pathService.isAbsolute(value) ? `./${pathService.relative(here, value)}` : value,
-    ),
-    here,
-  );
-  const suppliers = yield* Effect.forEach(roots, (from) =>
-    canonicalPath(from).pipe(
-      Effect.flatMap(readPackage),
-      Effect.flatMap(packageDeclarations),
-    ),
-  );
+  const supplied: RegistryObject = {};
+  for (const supplier of yield* resolvePackages(suppliers, process.cwd())) {
+    const declared = yield* packageDeclarations(yield* readPackage(supplier));
+    mergeLayerDeclarations(supplied, declared);
+  }
   return yield* withPackageLock(
     root,
     Effect.gen(function* () {
@@ -712,7 +692,7 @@ export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
         root,
         declarations,
         composed.registry,
-        suppliers,
+        supplied,
       );
       const changed = existing !== generated;
       if (changed) {

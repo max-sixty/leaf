@@ -87,50 +87,54 @@ const recordingNames = (p: Page) =>
     .locator("lf-trace-compare lf-trace")
     .evaluateAll((ts) => ts.map((t) => getComputedStyle(t, "::before").content));
 
-test("trace bookmarks leave the image allocation", async ({ browser, serve }) => {
-  const rec = recorded();
-  const target = afterPhase(
-    rec,
-    rec.actions.find((a) => "after" in a.phases)!,
-  );
-  const marks = Array.from({ length: 5 }, (_, i) => bookmark(`Result ${i}`, target));
-  const body = `${compared(trace("before", marks), trace("after", marks))}<p>End of the comparison.</p>`;
-  const { served } = await tracePage(serve, body, { sources: { recording: rec } });
-  const user = await openNewPage(browser, served.url, {
-    viewport: { width: 1280, height: 900 },
-  });
-  const widget = user.locator("#before");
-  const image = await boxOf(loc(widget, "image-viewport"));
-  const moments = await boxOf(loc(widget, "bookmarks"));
-  const stage = await boxOf(loc(widget, "stage"));
-  expect(moments.y).toBeGreaterThanOrEqual(stage.y + stage.height);
-  expect(image.height).toBeGreaterThan(user.viewportSize()!.height / 2);
-  await loc(widget, "heading").hover();
-  await user.mouse.wheel(0, 250);
-  await user.waitForFunction(() => scrollY >= 200);
-  await rendered(user);
-
-  const geo = () =>
-    user.evaluate(() => {
-      const b = document
-        .querySelector("lf-trace:not([hidden]) .lf-trace-image-viewport")!
-        .getBoundingClientRect();
-      return { scroll: scrollY, x: b.x, y: b.y, width: b.width, height: b.height };
+test(
+  "trace bookmarks leave the image allocation",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const rec = recorded();
+    const target = afterPhase(
+      rec,
+      rec.actions.find((a) => "after" in a.phases)!,
+    );
+    const marks = Array.from({ length: 5 }, (_, i) => bookmark(`Result ${i}`, target));
+    const body = `${compared(trace("before", marks), trace("after", marks))}<p>End of the comparison.</p>`;
+    const { served } = await tracePage(serve, body, { sources: { recording: rec } });
+    const user = await openNewPage(browser, served.url, {
+      viewport: { width: 1280, height: 900 },
     });
+    const widget = user.locator("#before");
+    const image = await boxOf(loc(widget, "image-viewport"));
+    const moments = await boxOf(loc(widget, "bookmarks"));
+    const stage = await boxOf(loc(widget, "stage"));
+    expect(moments.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+    expect(image.height).toBeGreaterThan(user.viewportSize()!.height / 2);
+    await loc(widget, "heading").hover();
+    await user.mouse.wheel(0, 250);
+    await user.waitForFunction(() => scrollY >= 200);
+    await rendered(user);
 
-  const before = await geo();
-  for (const label of ["After", "Before", "After"] as const) {
-    const [x, y] = await center(radio(user, label));
-    await user.mouse.click(x, y);
-    await expect(user.locator(`#${label.toLowerCase()}`)).toBeVisible();
+    const geo = () =>
+      user.evaluate(() => {
+        const b = document
+          .querySelector("lf-trace:not([hidden]) .lf-trace-image-viewport")!
+          .getBoundingClientRect();
+        return { scroll: scrollY, x: b.x, y: b.y, width: b.width, height: b.height };
+      });
+
+    const before = await geo();
+    for (const label of ["After", "Before", "After"] as const) {
+      const [x, y] = await center(radio(user, label));
+      await user.mouse.click(x, y);
+      await expect(user.locator(`#${label.toLowerCase()}`)).toBeVisible();
+      await rendered(user);
+      expectNearObject(await geo(), before);
+    }
+    await radio(user, "After").press("ArrowLeft");
+    await expect(widget).toBeVisible();
     await rendered(user);
     expectNearObject(await geo(), before);
-  }
-  await radio(user, "After").press("ArrowLeft");
-  await expect(widget).toBeVisible();
-  await rendered(user);
-  expectNearObject(await geo(), before);
-});
+  },
+);
 
 for (const [label, width, height] of [
   ["wide", 1280, 900],

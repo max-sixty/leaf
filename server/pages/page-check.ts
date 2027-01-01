@@ -768,6 +768,25 @@ const buildExamplePages = (
   return pages;
 };
 
+/** The package's widgets whose examples bind inputs to sources that hold nothing. */
+const undrawnData = (
+  pages: ReadonlyArray<readonly [layout: string, document: SourceDocument]>,
+  registry: ComposedRegistry,
+  tags: ReadonlyArray<string>,
+): ReadonlyArray<RenderFinding> => {
+  const inputs = new Map<string, Set<string>>();
+  for (const [, document] of pages)
+    for (const { record, input } of dataBindings(document.lfElements, registry))
+      if (tags.includes(record.tag))
+        getOrInsert(inputs, record.tag, () => new Set<string>()).add(input);
+  return [...inputs].map(([tag, names]) =>
+    makeFinding("example-without-data", {
+      at: elementAt(tag, ""),
+      values: { tag, inputs: [...names] },
+    }),
+  );
+};
+
 /**
  * `leaf package check PACKAGE --render`: runs static checks, then serves worked
  * examples in-process over ephemeral preview `PageServer`s and runs Playwright
@@ -931,7 +950,10 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [...quality.findings];
+        const allRaw: Array<RenderFinding> = [
+          ...quality.findings,
+          ...undrawnData(pages, composed.registry, ownTags),
+        ];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

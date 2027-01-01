@@ -296,6 +296,12 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (_at, v) => `widget examples could not be drawn: ${str(v, "error")}`,
   ),
   example: advice((at) => `${at} example: no worked example shows it`),
+  "example-without-data": advice(
+    (at, v) =>
+      `${at} example: nothing is stored in the source it names for its ${strList(v, "inputs").join(" and ")},` +
+      " so this check didn't draw it with data; store some with `leaf data set` on a page that" +
+      " uses it, and check that page with `leaf page check --render`",
+  ),
   "press-threw": fails(
     GUARANTEES.works,
     (at, v) =>

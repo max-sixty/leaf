@@ -126,7 +126,15 @@ test("a revision answers only what it says it does, and any other is made during
   const task = { words: "Check the fares", thread: null, answers: false };
   const comment = { words: "Shorter", thread: "c1" };
   assert.deepEqual(
-    [...readPageLog(log).causes],
+    [
+      ...readPageLog({
+        events: log,
+        turns: {
+          events: {},
+          asks: [{ events: ["c1"], settled: "r1", stopped: null }],
+        },
+      }).causes,
+    ],
     [
       ["r1-0", task],
       ["r2-0", { ...comment, answers: false }],
@@ -141,7 +149,7 @@ test("a revision answers only what it says it does, and any other is made during
 test("a choice says its own sentence, and a run of the same one ends with the day", () => {
   /** @param {string} ts @param {object} rest */
   const act = (ts, rest) => ({
-    id: ts,
+    id: "act",
     kind: "action",
     author: "user",
     widget: "w",
@@ -149,11 +157,14 @@ test("a choice says its own sentence, and a run of the same one ends with the da
     ts,
     ...rest,
   });
-  const words = (/** @type {object} */ rest) =>
-    readPageLog(/** @type {any[]} */ ([act("2027-01-01T09:00:00Z", rest)])).said[0]
-      ?.words;
+  /** @param {object} rest @param {string[]} chosen */
+  const words = (rest, chosen = []) =>
+    readPageLog({
+      events: /** @type {any[]} */ ([act("2027-01-01T09:00:00Z", rest)]),
+      turns: { events: { act: { action: { form: "choice", chosen } } }, asks: [] },
+    }).said[0]?.words;
   assert.equal(words({ summary: "Chose Ship it" }), "Chose Ship it");
-  assert.equal(words({ facts: { excerpts: { a: "Ship it" } } }), "Chose Ship it");
+  assert.equal(words({}, ["Ship it"]), "Chose Ship it");
   assert.equal(words({}), "Made a choice");
 
   const said = [

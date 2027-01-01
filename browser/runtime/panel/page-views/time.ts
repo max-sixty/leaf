@@ -20,7 +20,9 @@
 import {
   AsyncResult,
   Atom,
+  AtomRegistry,
   Command,
+  Component,
   Effect,
   Html,
   HtmlCommand,
@@ -65,23 +67,27 @@ import {
 import { inside } from "./trace-reading.js";
 
 const { interactionLog } = readDocumentConfig();
-/** What the agent was last seen doing, which the trace has a row for once it moves. */
-const agentMoves = Atom.make((get) => {
-  const { activity } = get(runtimeAtoms.state) ?? {};
-  return `${activity?.presence} ${activity?.state} ${activity?.step?.kind}`;
-});
-/** The rows of the page's private trace, or null where it has none or can't be read, as a
- *  snapshot of a page keeps none. */
-const traceAtom = Atom.make((get) => {
-  get(runtimeAtoms.seq);
-  get(agentMoves);
-  const read = get(pageServerAtom)!.requestJson("GET /api/trace", {
-    what: "the page’s trace",
-  });
-  return interactionLog
-    ? read.pipe(Effect.orElseSucceed(() => null))
-    : Effect.succeed(null);
-}).pipe(Atom.setIdleTTL("1 minute"));
+/** The rows of the page's private trace, with when they were read, or null where it has
+ *  none or can't be read, as a snapshot of a page keeps none. The server unzips the whole
+ *  trace for it, so it is read as the view opens and as the user comes back to it, and
+ *  until then a wait that starts is drawn without its reason. */
+const traceAtom = Atom.make((get) =>
+  interactionLog
+    ? get(pageServerAtom)!
+        .requestJson("GET /api/trace", { what: "the page’s trace" })
+        .pipe(
+          Effect.map((rows) => ({ rows, at: Date.now() })),
+          Effect.orElseSucceed(() => null),
+        )
+    : Effect.succeed(null),
+);
+class ReadTrace extends Command.Service<ReadTrace>()("PageTime.trace", { args: {} }) {}
+const traceLayer = ReadTrace.toLayer(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    return () => Effect.sync(() => registry.refresh(traceAtom));
+  }),
+);
 const agentAtom = Atom.make((get) => get(runtimeAtoms.state)?.agent || "The agent");
 
 /** `standing`: the elements its strands are about that the page still has. */
@@ -91,10 +97,10 @@ const timeAtom = Atom.make((get): AsyncResult.AsyncResult<Shown, unknown> => {
   const trace = get(traceAtom);
   const log = get(pageLogAtom);
   get(pageSourceDrawn.atom);
-  const rows = AsyncResult.value(trace);
-  if (Option.isNone(rows)) return AsyncResult.initial(true);
-  return AsyncResult.map(log, (account) => {
-    const history = readHistory(account, agent, rows.value);
+  const known = AsyncResult.value(trace);
+  if (Option.isNone(known)) return AsyncResult.initial(true);
+  return AsyncResult.map(log, (read) => {
+    const history = readHistory(read, agent, known.value);
     const ids = history.strands.flatMap(({ element }) => element ?? []);
     return { ...history, standing: new Set(ids.filter((id) => elementById(id))) };
   });
@@ -111,6 +117,8 @@ const Spot = Schema.Struct({
   words: Schema.NullOr(Schema.String),
 });
 const TimeMessage = UiSchema.TaggedEnum({
+  /** The user came back to it from another view. */
+  Returned: {},
   Sized: { of: Schema.Literals(["ruler", "picture"]), width: Schema.Number },
   Pointed: { at: Schema.NullOr(Spot) },
   Pressed: { at: Schema.NullOr(Spot) },
@@ -183,11 +191,23 @@ const ReadWidth = Mount.makeStream(
   { args: { of: Schema.Literals(["ruler", "picture"]) } },
   (node: HTMLElement, { of }) =>
     observeSize(node).pipe(
+      Stream.map(() => node.clientWidth),
       // Hidden behind another view, it keeps what it drew.
-      Stream.filter(() => node.clientWidth > 0),
-      Stream.map(() => TimeMessage.Sized({ of, width: node.clientWidth })),
+      Stream.mapAccum(
+        () => false,
+        (hidden, width) => [
+          width === 0,
+          width === 0
+            ? []
+            : [
+                ...(hidden && of === "ruler" ? [TimeMessage.Returned()] : []),
+                TimeMessage.Sized({ of, width }),
+              ],
+        ],
+      ),
     ),
 );
+
 // What a revision's document holds that the frame runs or loads for nothing.
 const DROPPED = 'script, link[rel="modulepreload"]';
 /** Draws a revision in the frame as its author wrote it, with no script, at the element
@@ -556,7 +576,7 @@ const standsAt = ({ byKey, strands }: History, picked: string | null) =>
   byKey.get(picked ?? "") ??
   (strands.findLast(({ asked }) => asked) ?? strands.at(-1))?.moments[0];
 
-export const PageTime = Html.component({
+const TimeView = Html.component({
   name: "PageTime",
   props: Schema.Struct({}),
   model: Schema.Struct({
@@ -575,6 +595,7 @@ export const PageTime = Html.component({
 }).make({
   init: () => ({ picked: null, pointed: null, blank: false, ruler: 0, picture: 0 }),
   update: {
+    Returned: ($) => $.run(ReadTrace.make({})),
     Sized: ($, { of, width }) => {
       const { picked } = $.model;
       const history = readingOf($.reads.time);
@@ -684,3 +705,4 @@ export const PageTime = Html.component({
       );
   },
 });
+export const PageTime = Component.provide(TimeView, [traceLayer]);

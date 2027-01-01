@@ -72,7 +72,8 @@ they are in and the secondary controls named below.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target. On a phone, a thread opens at the end of the window
   its subject isn't in, and reaches no further than the subject
-  (`runtime/panel/thread-place.ts`).
+  (`runtime/panel/thread-place.ts`); tapping a passage in the middle band shifts it to the
+  top so the thread opens with comfortable room.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
   move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
@@ -123,8 +124,8 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
-  in words.
+- Only what concerns the whole page goes in the Leaf menu, whose rows name each action in
+  words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix

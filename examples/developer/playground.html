@@ -754,13 +754,17 @@
                   (360px)</label
                 >
               </fieldset>
+              <fieldset id="explore-events">
+                <legend>Events</legend>
+                <button type="button" id="explore-step">Next section</button>
+              </fieldset>
             </fieldset>
           </form>
 
           <div class="ex-window" id="explore-stage" aria-hidden="true">
             <div class="ex-topbar">
               <strong>Sections · Rollout plan</strong>
-              <span>4 sections ▾</span>
+              <span id="explore-section-count">1 of 4 sections ▾</span>
             </div>
             <div class="ex-body">
               <div class="ex-ticks">
@@ -770,13 +774,14 @@
                 <span class="ex-tick"></span>
               </div>
               <div class="ex-doc">
-                <div class="ex-disclosure">▸ On this page (4 sections)</div>
+                <div class="ex-disclosure" id="explore-disclosure">
+                  ▸ On this page (1 of 4 sections)
+                </div>
                 <h3>Move payments to the new primary</h3>
                 <p>
-                  Switch the viewport width above to watch the simulated frame animate
-                  via
-                  <code>transition: max-width var(--lf-motion-disclosure)</code> with
-                  zero JavaScript.
+                  Switch the viewport width above to watch the simulated frame resize,
+                  or trigger <strong>Next section</strong> to step the active outline
+                  marker.
                 </p>
                 <div class="ex-wide-box">
                   Wide comparison table / available breakout stays clear of gutter
@@ -786,6 +791,19 @@
             </div>
           </div>
         </lf-playground>
+        <script type="module">
+          document.body.addEventListener("click", (event) => {
+            if (!event.target.closest("#explore-step")) return;
+            const ticks = [...document.querySelectorAll("#explore-stage .ex-tick")];
+            const current = ticks.findIndex((t) => t.hasAttribute("data-current"));
+            const next = (current + 1) % ticks.length;
+            ticks.forEach((t, idx) => t.toggleAttribute("data-current", idx === next));
+            const label = `${next + 1} of ${ticks.length} sections`;
+            document.getElementById("explore-section-count").textContent = `${label} ▾`;
+            document.getElementById("explore-disclosure").textContent =
+              `▸ On this page (${label})`;
+          });
+        </script>
       </section>
 
       <section id="drawn-section">

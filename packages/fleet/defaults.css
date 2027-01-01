@@ -1378,6 +1378,15 @@ lf-fleet {
   .lf-fleet-composer::backdrop {
     background: none;
   }
+
+  .lf-fleet-launch-options {
+    display: contents;
+  }
+
+  /* At the row's end, by the ⋯ that opens it. */
+  .lf-fleet-launch-model {
+    margin-inline-start: auto;
+  }
 }
 
 /* Outside the scope, which Safari 26 stops at an element with a shadow root, as an

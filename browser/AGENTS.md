@@ -82,7 +82,7 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. `../npm/markdown-editor/PRINCIPLES.md` holds the editor's principles, this
+  end included. `../libraries/markdown-editor/PRINCIPLES.md` holds the editor's principles, this
   one's exceptions among them. Read it before you change what the field draws or what a
   key or a press does in it.
 - A box that holds the user's words closes only on a key or press meant to close it, or

@@ -39,7 +39,11 @@ To react when Leaf refuses an action, issue it with `.withAdmission(…)` in pla
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
 their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
-Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
+Leaf's. `framed: false` leaves the last two to a box round it. Where the user can choose
+something to go along with the words, draw those controls in its `options` slot: a ⋯
+before Send opens them in a row, and `chosen`, a few words naming what the user chose,
+stands in the ⋯'s place. Keep the choice in the draft's `payload`, which lasts and leaves
+with the words. The widget needs an `id`:
 
 ```js
 import { Schema, UiSchema } from "/vendor/effect-ui.js";

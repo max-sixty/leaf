@@ -64,7 +64,7 @@ test("Show latest requests the latest from the plan's children", () =>
 test("a revision that replaces the overview at the same address leaves Show latest enabled", async () => {
   adoptRegistry({
     "lf-atlas-plan": {},
-    $modules: { "lf-atlas-plan": true },
+    $modules: { "lf-atlas-plan": "widgets/lf-atlas-plan.js" },
   });
   const tpl = document.createElement("template");
   tpl.innerHTML =

@@ -45,7 +45,7 @@ async function playground(id, markup, attrs = "") {
   adoptRegistry({
     "lf-playground": {},
     "lf-sample": {},
-    $modules: { "lf-playground": true },
+    $modules: { "lf-playground": "widgets/lf-playground.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -456,7 +456,7 @@ test("a quoted playground takes no input and sends nothing", async () => {
   adoptRegistry({
     "lf-playground": {},
     "lf-sample": {},
-    $modules: { "lf-playground": true },
+    $modules: { "lf-playground": "widgets/lf-playground.js" },
   });
   const container = document.createElement("div");
   document.body.append(container);

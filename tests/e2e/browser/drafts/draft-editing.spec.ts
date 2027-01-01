@@ -1063,7 +1063,7 @@ test(
           expect(await fieldValue(field)).toBe(held);
         };
 
-        await pressKeys(page, "Home", "End");
+        await page.keyboard.press("End");
         await page.keyboard.type(" at noon");
         await stands("| Monday |", "| Monday at noon |");
         await page.keyboard.press("Space");
@@ -1079,10 +1079,10 @@ test(
           stops.push(await caretPos(field));
           expect(stops.at(-1)!).toBeGreaterThan(stops.at(-2)!);
         }
-        await pressKeys(page, "ArrowUp", "Home", "End");
+        await pressKeys(page, "ArrowUp", "End");
         await page.keyboard.type("by then");
         await stands("| Cy |  |", "| Cy | by then |");
-        await pressKeys(page, "ArrowUp", "Home", "End");
+        await pressKeys(page, "ArrowUp", "End");
         await page.keyboard.type(" or so");
         await stands("noon \\| |", "noon \\| or so |");
 
@@ -1090,7 +1090,7 @@ test(
           const rest = lead.replace("-", " ");
           held = lead + CELLS.replaceAll("\n", `\n${rest}`);
           await writeField(field, held);
-          await pressKeys(page, "Home", "End");
+          await page.keyboard.press("End");
           await page.keyboard.type(" at noon");
           await stands("| Monday |", "| Monday at noon |");
           await page.keyboard.press("Home");

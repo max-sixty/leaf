@@ -672,6 +672,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
             widget: new DrawnCells(
               aligns
                 .map((_, column) => state.sliceDoc(...(cells[column] ?? [0, 0])).trim())
+                .map((words) => words.replaceAll("\\|", "|"))
                 .join("\n"),
             ),
             side: -1,
@@ -880,7 +881,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
 // button, holds the drawing by its own selection. A run of markers holds its markers,
 // even one with the same range, and a tab is as wide as the message draws it (eight
 // columns).
-export const press = StateEffect.define<boolean>();
+const press = StateEffect.define<boolean>();
 const formulasLoaded = StateEffect.define<null>();
 // What letting go of the button does: the drawing catches up with the selection, and a
 // press or a drag past a line's last words takes in the hidden syntax that closes them,

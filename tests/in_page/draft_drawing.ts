@@ -350,7 +350,8 @@ export async function movedByCaret(draft: HTMLElement) {
 
 /** A point on a character the open draft draws, picked by `pick` in [0, 1), and the
  *  offset in the source of that character, null where the field draws another in its
- *  place, as for an entity. Characters under the draft's toolbar are left out. */
+ *  place, as for an entity. Characters under the draft's toolbar are left out, and so is
+ *  a quote's `>`, where a press goes to the line's words. */
 export function drawnPoint(draft: HTMLElement, pick: number) {
   const field = draft.querySelector("leaf-text");
   if (!field) return null;
@@ -360,7 +361,7 @@ export function drawnPoint(draft: HTMLElement, pick: number) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (
       !(node instanceof Text) ||
-      node.parentElement?.closest(".lf-md-unseen, .lf-md-drawn-cells")
+      node.parentElement?.closest(".lf-md-unseen, .lf-md-markers, .lf-md-drawn-cells")
     )
       continue;
     const drawn = node.parentElement?.closest('[contenteditable="false"]');

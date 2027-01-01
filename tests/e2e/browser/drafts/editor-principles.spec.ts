@@ -83,11 +83,8 @@ const wordAt = (field: Locator, word: string) =>
     throw new Error(`the field doesn't draw ${word}`);
   }, word);
 
-const selected = (field: Locator) =>
-  field.evaluate((f) => {
-    const { value, selectionStart, selectionEnd } = f as HTMLTextAreaElement;
-    return value.slice(selectionStart, selectionEnd);
-  });
+const selected = async (field: Locator) =>
+  TABLE.slice(...(await readCaret(field)));
 
 test(
   "the caret moves no line but its own",
@@ -166,12 +163,10 @@ test(
         [
           ...(window as EditorRootsWindow)
             .editorRoots!.get(f)!
-            .querySelectorAll(".lf-md-shows-source"),
-        ].map((row) => {
-          const copy = row.cloneNode(true) as HTMLElement;
-          copy.querySelector(".lf-md-drawn-cells")?.remove();
-          return copy.textContent;
-        }),
+            .querySelectorAll(
+              ".lf-md-row-source, .lf-md-table-rule.lf-md-shows-source",
+            ),
+        ].map((row) => row.textContent),
       );
     for (const [caret, source] of [
       ["Words", []],

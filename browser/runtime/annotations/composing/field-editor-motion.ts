@@ -131,8 +131,9 @@ export const lineSteps = [
 // they show. A press toward the end goes past hidden syntax that closes the line's last
 // words, such as a link's address, so Return there leaves the link whole. It stops before
 // hidden syntax that opens the next row, such as a code span's backtick, so a letter
-// typed there joins the row's words rather than the code. In a table's row a press
-// stops at the first cell's words or the last's, and the next goes on to the line's end.
+// typed there joins the row's words rather than the code. In a table's row a press goes
+// to the first cell's words or the last's, from past them too, where what is typed next
+// would stand outside the table, and a press there goes on to the line's end.
 export const rowEdge =
   (
     edge: "start" | "end" | "left" | "right",
@@ -159,9 +160,11 @@ export const rowEdge =
               : forward
                 ? words.trimEnd().length
                 : words.length - words.trimStart().length);
-          moved = forward
-            ? EditorSelection.cursor(range.head < stop ? stop : line.to, -1)
-            : EditorSelection.cursor(range.head > stop ? stop : line.from, 1);
+          const edge = forward ? line.to : line.from;
+          moved = EditorSelection.cursor(
+            range.head === stop ? edge : stop,
+            forward ? -1 : 1,
+          );
         } else if (forward) {
           moved = view.moveToLineBoundary(range, true);
           const head = openingBefore(state, moved.head);

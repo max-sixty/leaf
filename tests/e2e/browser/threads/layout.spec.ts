@@ -1354,6 +1354,56 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
   expect(boxTokens.cardRgb[0]!).toBeGreaterThan(boxTokens.cardRgb[1]!);
 });
 
+test("Leaf's boxes keep their own ground and ink on a page of any color", async ({
+  page,
+  serve,
+}) => {
+  const boxes = async (head: string) => {
+    const served = await serve(
+      leafPage("Colors", "<h1>Colors</h1><p id='lede'>Words to comment on.</p>", {
+        head: `<style>:root { color-scheme: light dark; } ${head}</style>`,
+      }),
+      { reading: false },
+    );
+    const root = await appendComment(served, "Why this one?");
+    await openPage(page, served.url);
+    await openPanelThread(page, root);
+    const seen = [];
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await rendered(page);
+      seen.push(
+        await page.evaluate(() => {
+          const ground = (at: Element) => getComputedStyle(at).backgroundColor;
+          return {
+            page: ground(document.documentElement),
+            panel: ground(document.querySelector(".lf-fp-card")!),
+            parts: ["panel", "card", "comment-box"].map((part) => {
+              const box = document.querySelector(`.lf-chrome [part~="${part}"]`)!;
+              const probe = box.appendChild(document.createElement("span"));
+              probe.style.background = "var(--lf-paper)";
+              const paper = ground(probe);
+              probe.remove();
+              return { part, ink: getComputedStyle(box).color, paper };
+            }),
+          };
+        }),
+      );
+    }
+    return seen;
+  };
+  const plain = await boxes("");
+  const green = await boxes(
+    ":root { --lf-paper: light-dark(#d5e8d8, #0c2415); --lf-ink: light-dark(#0b3d1c, #c9f2d4); }",
+  );
+  for (const at of [0, 1]) {
+    const { page: plainPage, ...plainBoxes } = plain[at]!;
+    const { page: greenPage, ...greenBoxes } = green[at]!;
+    expect(greenPage).not.toBe(plainPage);
+    expect(greenBoxes).toEqual(plainBoxes);
+  }
+});
+
 test("a coined class cannot reach the chrome's rules", async ({ page, serve }) => {
   const served = await serve(
     leafPage("t", "<h1>t</h1><section id=s><p>words</p></section>"),

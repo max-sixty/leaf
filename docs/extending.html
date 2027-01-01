@@ -760,8 +760,10 @@ leaf package check packages/signoff --render</code></pre>
             <p>
               A theme is a package whose rules are in <code>theme.css</code>. It needs
               no other file, so make the directory yourself. The three colors below
-              recolor most of what Leaf draws, since it mixes its borders, muted text
-              and surfaces from them. They don’t change the green in Questions, which is
+              recolor most of what Leaf draws in the page, since it mixes its borders,
+              muted text and surfaces from them. Leaf’s panel, thread cards, comment box
+              and dialogs keep Leaf’s own background, which
+              <code>--lf-box-paper</code> sets. The green in Questions is
               <code>--lf-ok</code> and, for its words, <code>--lf-ok-ink</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {

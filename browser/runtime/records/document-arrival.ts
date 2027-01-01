@@ -81,14 +81,10 @@ export function normalizeNavigationKind(
 
 /** Read how this document arrived once from the browser's navigation APIs. */
 export function readNavigationKind(): NavigationKind {
-  const activation =
-    typeof window !== "undefined" ? window.navigation?.activation : undefined;
-  // Leaf reloads a page by replacing it with itself (transport/server-client.js,
-  // `reloadDocument`), since a browser runs no view transition over a reload.
   const activationType =
-    activation?.navigationType === "replace" && activation.from?.url === location.href
-      ? "reload"
-      : activation?.navigationType;
+    typeof window !== "undefined"
+      ? window.navigation?.activation?.navigationType
+      : undefined;
   const performanceType =
     typeof performance !== "undefined"
       ? (

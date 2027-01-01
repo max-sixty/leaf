@@ -286,6 +286,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       delivery: {
         ...baseDelivery,
         head: `${draftsTag}${ctx.extraHead ?? ""}`,
+        reloads: ctx.requestUrl.searchParams.has("_leaf-reload"),
         htmlAttributes: {
           ...(baseDelivery.htmlAttributes ?? {}),
           ...(ctx.release === null ? { "data-lf-page-scope": ctx.pageScope } : {}),

@@ -96,7 +96,6 @@ import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../shared/failure.js";
 import { inSample } from "../base/sample-port.js";
-import { readNavigationKind } from "../records/document-arrival.js";
 import { leafHttp, type LeafHttp } from "./leaf-http.js";
 import type {
   ApiContracts,
@@ -544,26 +543,22 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       function reloadDocument() {
         registry.set(unload, "asked");
-        // The browser keeps a picture of this page for the document that replaces it, which
-        // shows it until it has drawn (prepaint.js). It keeps none over `location.reload()`,
-        // so the page is replaced by itself. The address carries its fragment in the mark,
-        // which bootstrap.js puts back, since the browser would scroll to one it arrived at.
-        const pictured = new CSSStyleSheet();
-        pictured.replaceSync("@view-transition { navigation: auto }");
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, pictured];
+        // The mark has the browser keep this page on screen until the next one has drawn
+        // (`entryModule` in server/serving/delivery.ts). bootstrap.js takes it off.
         const marked = new URL(location.href);
-        marked.searchParams.set("_leaf-reload", marked.hash);
-        marked.hash = "";
-        location.replace(marked);
+        marked.searchParams.set("_leaf-reload", "");
+        history.replaceState(history.state, "", marked);
+        location.reload();
       }
 
       // How long before a document that came by a reload may reload onto another release.
       // For up to a minute as leaf.page moves on, its old and new versions both answer, so
       // each reload can meet the other one at once: a page reloaded 15 times in 7 seconds.
       function sinceReload() {
-        return readNavigationKind() === "reload"
-          ? Math.max(0, 10_000 - performance.now())
-          : 0;
+        const [arrival] = performance.getEntriesByType(
+          "navigation",
+        ) as PerformanceNavigationTiming[];
+        return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
       }
       const layerContext = yield* Effect.context<never>();
       const rested = Atom.make(

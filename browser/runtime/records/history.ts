@@ -21,10 +21,10 @@
  * Chromium marks a document's entries skippable by Back once one is added without the
  * user's activation, and Firefox 135 and later skip such entries, so an entry added
  * without a gesture would cost the user the Back steps they made. A rename waits for a
- * navigation under way to end (`replaceEntry`), since a history write aborts it. Leaf's
- * own reload doesn't wait, since it ends any navigation under way, and an intercepted
- * navigation commits its URL at once, so the address it asks for is the entry the user
- * is on.
+ * navigation under way to end (`replaceEntry`), since a history write aborts it. A
+ * reload's rename doesn't wait (transport/server-client.js, `reloadDocument`): the reload
+ * ends any navigation under way anyway, and an intercepted navigation commits its URL at
+ * once, so the address the reload marks is the entry the user is on.
  *
  * Which thread view an entry shows is its URL's (`?thread=`, thread/address.js). Where
  * the user was on it is the entry's record (`readRecord`). A step within the document
@@ -213,6 +213,7 @@ import { registered } from "../lib/effect-helpers.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-readiness.js";
 import { aborted } from "../base/abort.js";
+import { ServerClient } from "../transport/server-client.js";
 import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
 import type { OpenThread } from "./thread/address.js";
 import type { CarryRecord, FocusKey, TypedWords } from "./form-preservation.js";
@@ -431,6 +432,7 @@ export class History extends Context.Service<History, HistoryService>()(
     History,
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      const serverClient = yield* ServerClient;
       const read: AtomRead = (atom) => registry.get(atom);
 
       // Whether the user's focus shows, or did as the window last held focus: no engine
@@ -1002,7 +1004,8 @@ export class History extends Context.Service<History, HistoryService>()(
                   state: leaving ?? readRecord(),
                 });
               // Any navigation but this document's own rename ends the restoration under way.
-              if (!writing || event.navigationType !== "replace") restoring?.abort();
+              const renames = writing || serverClient.leafReloads();
+              if (!renames || event.navigationType !== "replace") restoring?.abort();
               if (event.navigationType === "traverse") {
                 const stepSignal = AbortSignal.any([event.signal, scopeSignal]);
                 const applied = traversalApplied(stepSignal);

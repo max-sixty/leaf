@@ -670,6 +670,21 @@ const deliveryPreloadUrls = (
 
 const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
 
+/** The document's entry. Where Leaf reloads a page (browser/runtime/transport/server-client.ts,
+ *  `reloadDocument`), the browser keeps the old page on screen until the entry has run, and
+ *  the entry brings every module the first draw waits for, so it draws in the task it runs
+ *  in, before the browser can paint the document empty. */
+const entryModule = (address: Address, mode: string, reloads: boolean): string =>
+  reloads
+    ? runtimeElement(
+        "script",
+        { type: "module", blocking: "render" },
+        [...(mode === "overlay" ? [OVERLAY_MODULE] : []), "/leaf.js"]
+          .map((path) => `import ${JSON.stringify(address(path))};`)
+          .join("\n"),
+      )
+    : runtimeElement("script", { type: "module", src: address("/leaf.js") });
+
 const deliveryModulePreloads = (
   resources: ReadonlyMap<string, ServingResource>,
   registry: RegistryObject,
@@ -719,6 +734,7 @@ export interface Delivery {
       }
     | undefined;
   readonly pageRoot?: string | undefined;
+  readonly reloads?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
   readonly preloadModules?: boolean | undefined;
@@ -921,12 +937,7 @@ export const composeDocument = (options: {
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
-    (hasRuntime
-      ? runtimeElement("script", {
-          type: "module",
-          src: delivery.address("/leaf.js"),
-        })
-      : "");
+    (hasRuntime ? entryModule(delivery.address, mode, delivery.reloads === true) : "");
 
   const rootAttrs: Record<string, string> = {
     ...(delivery.htmlAttributes ?? {}),

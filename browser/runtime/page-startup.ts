@@ -340,7 +340,6 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
       yield* start.pipe(
         Effect.flatMap((arrived) =>
           present(arrived).pipe(
-            Effect.ensuring(Effect.sync(() => window.lfReleasePage?.())),
             reporting((error) =>
               serverClient.reportCarried(error, "presentation failed"),
             ),

@@ -1626,7 +1626,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       expect(page.url().endsWith("#other")).toBe(true);
     });
 
-    await test.step("a revision reload during a navigation asks for the page again", async () => {
+    await test.step("a revision reload during a navigation carries its mark", async () => {
       await openPage(page, served.url);
       const reqPromise = page.waitForRequest((req) => req.isNavigationRequest());
       await reading.call("reloadDuringNavigation", page);

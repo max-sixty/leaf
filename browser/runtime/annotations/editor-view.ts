@@ -261,6 +261,14 @@ function editorViewOver({
         const caret: SelectionEnd = [after.startContainer, after.startOffset];
         selectEnds(caret, caret);
       });
+      // While a run of typing is open, WebKit inserts text of several lines one line at a
+      // time, as a text replacement brings. The editor redraws after the first, and the
+      // rest goes into nodes that have left. Writing the caret where it stands moves
+      // nothing and ends the run, and then the text comes in one piece.
+      this.contentDOM.addEventListener("input", (event) => {
+        if (event instanceof InputEvent && !event.isComposing)
+          this.#selection()?.collapseToEnd();
+      });
     }
 
     /** The caret at `at`: a node a reveal can land, and its rectangle. */

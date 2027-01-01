@@ -249,11 +249,10 @@ test("a shot masks the pair that replaced the one it was masking", async ({
 });
 
 test("a shot lets go of the captures an agent has replaced", async ({
-  browserName,
   page,
   serve,
 }) => {
-  test.skip(browserName !== "chromium", "only DevTools collects garbage on request");
+  const cdp = await openDevtools(page);
   const next = [
     capture(1200, 400, [200, 214, 230]),
     capture(1200, 400, [230, 210, 200]),
@@ -277,7 +276,6 @@ test("a shot lets go of the captures an agent has replaced", async ({
   await told(page);
   const shown = page.locator("#retaken .lf-shotframe img").first();
   await expect(shown).toHaveJSProperty("naturalWidth", 1200);
-  const cdp = await openDevtools(page);
   const held = async () => {
     await cdp.send("HeapProfiler.collectGarbage");
     return page.evaluate(() =>

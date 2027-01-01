@@ -231,9 +231,11 @@ function drawPlot(
   if (!(drawing instanceof SVGSVGElement))
     throw new Error("Plot did not draw its labeled SVG");
   drawing.setAttribute("role", "img");
-  drawing.setAttribute("width", String(width));
-  drawing.setAttribute("height", String(height));
-  if (scale !== 1) drawing.style.fontSize ||= `${1 / scale}em`;
+  if (scale !== 1) {
+    drawing.setAttribute("width", String(width));
+    drawing.setAttribute("height", String(Math.max(1, height)));
+    drawing.style.fontSize ||= `${1 / scale}em`;
+  }
   // Dependency defaults join the same tier as widget defaults. Leaf's chart
   // face and paper remain stylesheet-owned; authored Plot style options keep
   // their inline priority, including legend styles.

@@ -1822,7 +1822,6 @@ img[data-lf-media-zoom] {
   .lf-symbol-action[data-lf-disc][aria-pressed="true"] {
     forced-color-adjust: none;
     --lf-ink: Canvas;
-    --lf-accent: Canvas;
     --lf-ok: CanvasText;
     --lf-ok-tint: CanvasText;
     --lf-disc-tint: CanvasText;

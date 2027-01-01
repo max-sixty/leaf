@@ -33,10 +33,14 @@ leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> r
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on
 stdin.
 
-To show what one round of changes did, run `git stash create` before you start it. It
-prints a commit that holds the working tree's tracked files as they stand, or nothing
-where they match `HEAD`, and leaves them alone. Give the script that commit alone once the
-round is done.
+To show only what a round of work changed, keep the version the user saw before you change
+the code. Run from the repository, `--snapshot` prints an id for its files as they stand,
+committed or not, new ones included, and `--since` compares them with it:
+
+```bash
+leaf package run diff patch_manifest.ts --snapshot
+leaf package run diff patch_manifest.ts --since <id> | leaf data set <page> round-2 --contract unified-diff
+```
 
 Rerun the pipeline to refresh the open page. A widget shows its source's current value in
 every revision and thread, so give a patch that the user has reviewed a source id of its

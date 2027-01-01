@@ -246,9 +246,12 @@ export const isBlockPlacement = <K extends keyof BlockPlacement>(
 ): placed is PlacedToken & BlockPlacement[K] & { token: NativeToken & { type: K } } =>
   placed.token.type === type;
 
-/** @param file the YAML parser of a source that reads as a Markdown file with its HTML
- *   (`markdownFileFragment`) */
-export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedToken[] {
+/** @param file given for a source that reads as a Markdown file with its HTML: the YAML
+ *   parser it is drawn with (`markdownFileFragment`), or null in an editor */
+export function placedMarkdownTokens(
+  source: string,
+  file?: YamlParser | null,
+): PlacedToken[] {
   const tokens = markdownTokens(source, file);
   const starts = [0];
   for (let at = 0; at < source.length; at++) {
@@ -578,8 +581,8 @@ function renderedElement(markup: string, tag: string) {
 
 // Native Markdown tokens are the editor's reading, too. Link admission annotates the
 // opening token before it reaches either renderer, so both draw the same safe label.
-const positioned: Map<YamlParser | undefined, MarkdownIt> = new Map();
-function markdownTokens(text: string, file: YamlParser | undefined) {
+const positioned: Map<YamlParser | null | undefined, MarkdownIt> = new Map();
+function markdownTokens(text: string, file: YamlParser | null | undefined) {
   let parser = positioned.get(file);
   if (!parser) {
     parser = makeMarkdown({ file });
@@ -847,7 +850,7 @@ const linksOf = (env: unknown): MarkdownLinks | undefined =>
 export function makeMarkdown({
   file,
   html,
-}: { file?: YamlParser | undefined; html?: boolean } = {}) {
+}: { file?: YamlParser | null | undefined; html?: boolean } = {}) {
   return createMarkdownDialect({
     Parser,
     taskLists,

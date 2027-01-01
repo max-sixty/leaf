@@ -56,8 +56,9 @@ export type MarkdownDialectOptions<Env extends DialectEnv = DialectEnv> = {
   readonly baseUrl: string;
   readonly renderedWords: (html: string, imageAlt?: boolean) => string;
   readonly wrapPicture?: (markup: string, env: Env) => string;
-  /** Given where the source reads as a Markdown file, to parse its front matter. */
-  readonly file?: YamlParser | undefined;
+  /** Given where the source reads as a Markdown file: the parser that draws its front
+   * matter as a table, or null to keep the front matter as code. */
+  readonly file?: YamlParser | null | undefined;
   /** Whether raw HTML is kept, as a file's is. */
   readonly html?: boolean | undefined;
 };
@@ -129,13 +130,14 @@ function inlineFormulas(state: StateCore) {
 // as (`FAILSAFE_SCHEMA`), so a version `1.0` or a date stays as typed, a list draws as a
 // list, and a map as a table of its own. A key stays on one line, where a narrow column
 // would break one such as `allowed-tools` at its hyphen. YAML that doesn't parse, as
-// while its author is partway through a line, shows as code. A file may also open with a
+// while its author is partway through a line, shows as code, and so does all of it where
+// no parser is given, as in an editor, which draws a file's source. A file may also open with a
 // rule: a blank line under the `---`, or lines that hold no keys, leave it one.
 const FRONT_MATTER = /^---[ \t]*\n(\S[^]*?\n)---[ \t]*(?:\n|$)/;
 
 function frontMatter(
   markdown: MarkdownIt,
-  { load, FAILSAFE_SCHEMA }: YamlParser,
+  parser: YamlParser | null,
   renderedWords: (html: string) => string,
 ) {
   const escape = markdown.utils.escapeHtml;
@@ -153,21 +155,34 @@ function frontMatter(
   markdown.block.ruler.before("table", "front_matter", (state, line) => {
     const yaml = line === 0 && FRONT_MATTER.exec(state.src)?.[1];
     if (!yaml) return false;
+    const end = yaml.split("\n").length;
+    let markup: string | null = null;
+    if (parser)
+      try {
+        const schema = parser.FAILSAFE_SCHEMA;
+        const keys = parser.load(yaml, { schema, maxAliases: 0 });
+        if (typeof keys !== "object" || Array.isArray(keys)) return false;
+        markup = draw(keys);
+      } catch {
+        // YAML that doesn't parse shows as code.
+      }
     let token: SourcedToken;
-    try {
-      const keys = load(yaml, { schema: FAILSAFE_SCHEMA, maxAliases: 0 });
-      if (typeof keys !== "object" || Array.isArray(keys)) return false;
-      const markup = draw(keys);
-      token = state.push("front_matter", "", 0);
-      token.meta = { markup };
-      token.content = renderedWords(markup);
-    } catch {
+    if (markup === null) {
       token = state.push("fence", "code", 0);
       token.info = "yaml";
       token.content = yaml;
-      token.lfSource = { markers: [[0, 0, 3]] };
+      token.lfSource = {
+        markers: [
+          [0, 0, 3],
+          [end, 0, 3],
+        ],
+      };
+    } else {
+      token = state.push("front_matter", "", 0);
+      token.meta = { markup };
+      token.content = renderedWords(markup);
     }
-    state.line = yaml.split("\n").length + 1;
+    state.line = end + 1;
     token.map = [0, state.line];
     return true;
   });
@@ -186,10 +201,10 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
 }: MarkdownDialectOptions<Env>): MarkdownIt {
   const markdown = new Parser({
     html,
-    breaks: !file,
+    breaks: file === undefined,
     linkify: true,
   }).use(taskLists, { enabled: false });
-  if (file) frontMatter(markdown, file, renderedWords);
+  if (file !== undefined) frontMatter(markdown, file, renderedWords);
   else {
     markdown.disable(["lheading", "code"]);
     // Each line reads by how it starts, where CommonMark surprises a person typing one,
@@ -299,7 +314,7 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
   // line's here, where its own rule is the same but for skipping them. In a list item or a
   // quote those spaces place the line in its container, and in a message holding HTML they
   // lay out its tags, so neither shows them.
-  const indents = !file && !html;
+  const indents = file === undefined && !html;
   if (indents)
     markdown.inline.ruler.at("newline", (state, silent) => {
       if (state.src[state.pos] !== "\n") return false;
@@ -367,7 +382,7 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
     if (trail && bare && paragraphEnd === lines.length - 1) trail--;
     if (trail) last?.attrSet("data-lf-trail", String(trail));
   };
-  if (!file)
+  if (file === undefined)
     markdown.core.ruler.after("strip_references", "blank_lines", countBlankLines);
   const fence = markdown.renderer.rules.fence;
   if (!fence) throw new Error("leaf: markdown-it has no fence rule");

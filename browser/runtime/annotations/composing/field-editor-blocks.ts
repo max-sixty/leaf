@@ -14,6 +14,7 @@ import {
   item,
   lineParts,
   markerOn,
+  readsFile,
   type StateTarget,
 } from "./field-editor-reading.js";
 import type { TransactionSpec } from "@codemirror/state";
@@ -45,9 +46,13 @@ export function newLine(view: StateTarget) {
   if (from === line.from || from < markers) return put(state.replaceSelection("\n"));
   if (empty && !code && markers > line.from && BARE.test(line.text)) {
     const around = containers.slice(0, -1);
-    const insert = around
+    const begin = around
       .map((c) => (item(c) && c === around.at(-1) ? nextItem(c) : carried(c)))
       .join("");
+    // In a Markdown file a line of words right under a quote or list reads on into it, so
+    // the line left empty stays, to part them.
+    const insert =
+      readsFile(state) && !item(around.at(-1)) ? `${begin.trimEnd()}\n${begin}` : begin;
     return put({
       changes: { from: line.from, to: line.to, insert },
       selection: { anchor: line.from + insert.length },

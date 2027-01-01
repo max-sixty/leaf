@@ -23,28 +23,28 @@ import {
   ViewPlugin,
   WidgetType,
 } from "/vendor/codemirror.esm.js";
-import { hangColumns } from "../../lib/syntax-tokens.js";
+import { hangColumns } from "../../shared/code-hang.js";
 import {
   formulaElement,
   formulasReady,
   hasFormulaClass,
   loadFormulas,
 } from "../../shared/formulas.js";
-import { opensElsewhere } from "../../base/links.js";
 import { isBlockPlacement } from "../../shared/markdown.js";
-import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
   container,
   eachLine,
   indentation,
   lastLine,
+  options,
   type Placement,
   type Reading,
   reading,
   reveals,
   shownSpan,
   showsSpaces,
+  taskBox,
   trailingIndentation,
 } from "./field-editor-reading.js";
 import type { Range } from "@codemirror/state";
@@ -61,6 +61,7 @@ export const DRAWN = new Set([
   "ordered_list_open",
   "list_item_open",
   "fence",
+  "code_block",
   "hr",
   "text",
   "code_inline",
@@ -192,15 +193,14 @@ const INLINE: Readonly<Partial<Record<string, Decoration>>> = {
 
 // A picture's syntax, while the caret is away, is the picture the message shows for it,
 // from the source the parser resolved, a reference's included, at the address the
-// renderer gives page media (records/page-markdown.js, `pageLinks`). A press on it puts the
-// caret in its source.
+// editor's owner gives it (`options`). A press on it puts the caret in its source.
 class Picture extends WidgetType {
   declare src: string;
   declare alt: string;
 
   constructor(src: string, alt: string) {
     super();
-    this.src = isCanonicalMediaUrl(src) ? scopedMediaUrl(src) : src;
+    this.src = src;
     this.alt = alt;
   }
   eq(other: Picture) {
@@ -322,6 +322,7 @@ const isDisplayFormula = (token: Placement["token"]) =>
 
 // The draft's decorations, and the boxes its quotes and list items stand in.
 function decorate(state: EditorState, { placed, items }: Reading) {
+  const { leaves, picture } = state.facet(options);
   const out: Range<Decoration>[] = [];
   const blocks: Range<Decoration>[] = [];
   const runs: Range<Decoration>[] = [];
@@ -467,7 +468,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       else if (token.type === "link_open" && typeof token.lfSource?.url === "string") {
         if (
           !reveals(state, words[1], words[1]) &&
-          opensElsewhere(token.lfSource.url) &&
+          leaves(token.lfSource.url) &&
           linkHasWords(placedIndex, words[1])
         ) {
           const last = Math.max(words[0], state.doc.lineAt(words[1]).from);
@@ -489,7 +490,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // stays drawn after it, so reaching the source adds its line and takes no
       // picture away from the page.
       if (said !== "" || state.doc.sliceString(from, to).includes("\n")) continue;
-      const widget = new Picture(String(token.attrGet("src")), token.content);
+      const widget = new Picture(picture(String(token.attrGet("src"))), token.content);
       // In a table's cell it stands before the position after its source, so it
       // stays in that cell when the next one starts there, since anything outside
       // every cell stands in the grid as a cell of its own.
@@ -500,7 +501,9 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           : Decoration.replace({ widget }).range(from, to),
       );
     } else if (token.type === "html_inline") {
-      // A task item's box (shared/markdown.js), drawn in place of its brackets.
+      // A task item's box (shared/markdown.js), drawn in place of its brackets. A
+      // Markdown file's own tags stay as typed.
+      if (!taskBox(state, placement)) continue;
       if (reveals(state, from, to)) add(from, to, dim);
       else
         out.push(
@@ -509,14 +512,24 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           }).range(from, to),
         );
     } else if (token.type === "paragraph_open") {
-      if (showsSpaces(token)) preserveSpacesUntil = to;
+      if (showsSpaces(state, token)) preserveSpacesUntil = to;
       else
         eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
     } else if (isBlockPlacement(placement, "heading_open")) {
       // Each heading's line names its level, whose size a field that edits a
-      // body in place draws it at (text-field.js).
-      out.push(line(`lf-md-heading lf-md-${token.tag}`).range(from));
-      leads.push([from, token.level]);
+      // body in place draws it at (text-field.js). A Markdown file's may run over several
+      // lines, to a line of `=` or `-` under its words.
+      const under = placement.markers.find(([a]) => a > state.doc.lineAt(from).to);
+      const face = line(`lf-md-heading lf-md-${token.tag}`);
+      eachLine(
+        state.doc,
+        from,
+        under ? state.doc.lineAt(under[0]).from : to,
+        (each) => {
+          out.push(face.range(each.from));
+          leads.push([each.from, token.level]);
+        },
+      );
       for (const [a, b] of placement.markers) add(a, b, syntax);
     } else if (token.type === "hr") {
       // A rule is the line the message draws, its source on it, unseen while the
@@ -528,7 +541,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       const marks = start + indentation(state.doc.sliceString(start, rule.to));
       add(start, marks, hide);
       add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
-    } else if (isBlockPlacement(placement, "fence")) {
+    } else if (token.type === "fence" || token.type === "code_block") {
       eachLine(state.doc, from, to, (each) => whole.add(each.from));
       if (
         isDisplayFormula(token) &&
@@ -548,7 +561,10 @@ function decorate(state: EditorState, { placed, items }: Reading) {
       // The code's reading ends each line it holds with a break, except a last line the
       // draft's end ends, and holds none for a fence with no code. An end no fence line
       // stands for takes the padding on the code's own line.
-      const { markers } = placement;
+      const markers = placement.markers ?? [];
+      // The four spaces that make a Markdown file's line code show while the caret is in
+      // the block, as any syntax does.
+      const indented = token.type === "code_block" && reveals(state, from, end);
       // Words on the opening line are the code's first line (shared/markdown.js,
       // `fence_words`), which then takes the padding its fence line stood for.
       const { body, opening, inline, first: opened } = codeRows(state, placement);
@@ -557,7 +573,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         const last = each.to + 1 >= to;
         const ends = [
           first ? " lf-md-code-first" : "",
-          first && inline ? " lf-md-code-pad-start" : "",
+          first && (inline || !markers.length) ? " lf-md-code-pad-start" : "",
           last ? " lf-md-code-last" : "",
           last && markers.length < 2 ? " lf-md-code-pad-end" : "",
         ].join("");
@@ -577,7 +593,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         if (kept === undefined) return;
         const start = after(each.from, token.level);
         const lead = indentation(state.doc.sliceString(start, each.to));
-        add(start, start + lead - indentation(kept), hide);
+        if (!indented) add(start, start + lead - indentation(kept), hide);
       });
       // A fence's lines stand for the message's code padding, and each shows its
       // marks while the caret is on it. Marks with code beside them hide as a code

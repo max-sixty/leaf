@@ -1,13 +1,13 @@
-/* A field's editor: CodeMirror under the runtime's text field (text-field.js), and the
- * Markdown preview that draws the field's source the way a sent message reads.
+/* A field's editor: CodeMirror under the runtime's text field (text-field.js), running
+ * the Markdown editor (markdown-editor.js) that draws the field's source the way a sent
+ * message reads.
  *
- * This module and its sibling `field-editor-*.js` modules need CodeMirror, so the text
- * field loads them together, on request (text-field.js says when). text-field.js owns
- * the field's behavior and its contract with owners; this module wires CodeMirror's
- * state (`fieldState`), reconfiguration transactions, and history helpers from its
- * siblings, each owning one concern. The compartments are shared by every field's
- * state, as a compartment names a slot in a state's configuration rather than holding
- * one.
+ * This module and the Markdown editor need CodeMirror, so the text field loads them
+ * together, on request (text-field.js says when). text-field.js owns the field's behavior
+ * and its contract with owners; this module gives the Markdown editor what a Leaf page
+ * knows, and wires CodeMirror's state (`fieldState`), reconfiguration transactions, and
+ * history helpers. The compartments are shared by every field's state, as a compartment
+ * names a slot in a state's configuration rather than holding one.
  *
  * The maintainer approved the user-visible live WYSIWYG Markdown hiding, hidden-syntax
  * editing ergonomics, and rewrite-parity behavior this editor delivers. That approval
@@ -19,8 +19,6 @@ import * as codemirror from "/vendor/codemirror.esm.js";
 import {
   Compartment,
   deleteCharBackwardStrict,
-  deleteToLineStart,
-  EditorSelection,
   EditorState,
   EditorView,
   history,
@@ -30,18 +28,14 @@ import {
   invertedEffects,
   isolateHistory,
   keymap,
-  Prec,
   standardKeymap,
   StateEffect,
   Transaction,
 } from "/vendor/codemirror.esm.js";
 import { differing } from "../../shared/text-alignment.js";
-import { newLine } from "./field-editor-blocks.js";
-import { lineSteps, rowEdge } from "./field-editor-motion.js";
-import { pastes } from "./field-editor-paste.js";
-import { livePreview } from "./field-editor-preview.js";
-import { lineParts, reading } from "./field-editor-reading.js";
-import { filter as settles } from "./field-editor-settling.js";
+import { opensElsewhere } from "../../base/links.js";
+import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
+import { markdownEditor, markdownKeys, newLine } from "./markdown-editor.js";
 import type { StateEffectType } from "@codemirror/state";
 
 type OwnerStep = (host: HTMLElement) => void;
@@ -75,17 +69,6 @@ const attributes = new Compartment();
 
 const nothingSelected = (_event: Event, view: EditorView) =>
   view.state.selection.main.empty;
-
-// CodeMirror's Cmd+Backspace takes the words back to where the row's words start, so it
-// leaves the line's markers. With none before the caret this takes the markers too, where
-// CodeMirror's would leave part of them, as `-one`.
-const takeMarkers = (view: EditorView) => {
-  const { state } = view;
-  const { head } = state.selection.main;
-  return (
-    head <= lineParts(state, state.doc.lineAt(head)).words && deleteToLineStart(view)
-  );
-};
 
 const fieldExtensions = (field: FieldConfiguration) => [
   EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
@@ -150,37 +133,22 @@ const fieldExtensions = (field: FieldConfiguration) => [
   EditorView.updateListener.of((update) => {
     if (update.focusChanged) field.focused();
   }),
-  settles,
-  pastes,
   keymap.of([
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
     // Return and Shift+Enter do the same, except where the owner reserves Return, as a box
     // that sends with it does.
     { key: "Enter", run: (view) => field.returned() && newLine(view) },
-    { key: "Shift-Enter", run: newLine },
     // One press takes one character, a space of a line's indent included.
     {
       key: "Backspace",
       run: deleteCharBackwardStrict,
       shift: deleteCharBackwardStrict,
     },
-    { mac: "Cmd-Backspace", run: takeMarkers },
     // Two spaces at the start of each selected line, as in a code editor. Tab leaves the
     // field.
     { key: "Mod-]", run: indentMore },
     { key: "Mod-[", run: indentLess },
-    { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
-    { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
-    {
-      mac: "Cmd-ArrowLeft",
-      run: rowEdge("left", false),
-      shift: rowEdge("left", true),
-    },
-    {
-      mac: "Cmd-ArrowRight",
-      run: rowEdge("right", false),
-      shift: rowEdge("right", true),
-    },
+    ...markdownKeys,
     ...standardKeymap.filter(
       ({ key }) => key !== "Escape" && key !== "Enter" && key !== "Mod-Enter",
     ),
@@ -207,51 +175,16 @@ export function fieldState(words: FieldWords, field: FieldConfiguration) {
     selection: { anchor: typed.from },
     extensions: [
       hooks.of(fieldExtensions(field)),
-      // A double press selects the word its first press put the caret in, where that
-      // press showed the markup the caret stands beside, as the `**` before a bold
-      // first word, and so moved the word from under the pointer before the second
-      // press read where it stands. Dragging on extends the selection by words, as the
-      // platform's does.
-      EditorView.mouseSelectionStyle.of((view, event) => {
-        if (event.detail !== 2 || event.button !== 0 || event.shiftKey) return null;
-        const { head } = view.state.selection.main;
-        // Where nothing moved, as on a word whose markup was already shown, the press
-        // selects as CodeMirror's does, a mark or a space alone included.
-        const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
-        if (at === head) return null;
-        let word = view.state.wordAt(head);
-        if (!word) return null;
-        return {
-          get(current) {
-            if (!word) return view.state.selection;
-            if (current === event) return EditorSelection.create([word]);
-            const pos = view.posAtCoords(
-              { x: current.clientX, y: current.clientY },
-              false,
-            );
-            const other = view.state.wordAt(pos) ?? EditorSelection.cursor(pos);
-            return EditorSelection.create([
-              pos < word.from
-                ? EditorSelection.range(word.to, other.from)
-                : EditorSelection.range(word.from, Math.max(word.to, other.to)),
-            ]);
-          },
-          update(update) {
-            if (update.docChanged && word) word = word.map(update.changes);
-          },
-        };
-      }),
       histories.of(history()),
       invertedEffects.of((tr) =>
         tr.effects
           .filter((effect) => effect.is(ownerStep))
           .map(({ value }) => ownerStep.of({ run: value.back, back: value.run })),
       ),
-      reading,
-      livePreview,
-      Prec.high(keymap.of(lineSteps)),
-      EditorView.lineWrapping,
-      EditorView.perLineTextDirection.of(true),
+      markdownEditor({
+        leaves: opensElsewhere,
+        picture: (src) => (isCanonicalMediaUrl(src) ? scopedMediaUrl(src) : src),
+      }),
       editable.of(EditorState.readOnly.of(field.readOnly)),
       attributes.of(EditorView.contentAttributes.of(field.attributes)),
     ],

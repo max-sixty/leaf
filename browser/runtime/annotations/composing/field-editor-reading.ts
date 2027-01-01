@@ -7,12 +7,38 @@
  * live preview and the editing commands share this reading through CodeMirror's
  * `reading` StateField.
  */
-import { StateField } from "/vendor/codemirror.esm.js";
+import { Facet, StateField } from "/vendor/codemirror.esm.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
 import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
+
+/** What an editor's owner tells it that its source doesn't say. */
+export type MarkdownEditorOptions = {
+  /** The Markdown the source is read as: a message's or a body's (`renderMarkdown`), or a
+   * Markdown file's, as GitHub renders one. */
+  readonly markdown?: "message" | "github";
+  /** The address to draw a picture from, for the one its source writes. */
+  readonly picture?: (src: string) => string;
+  /** Whether a link leaves the page, and so takes the mark drawn after one. */
+  readonly leaves?: (href: string) => boolean;
+};
+export const options = Facet.define<
+  MarkdownEditorOptions,
+  Required<MarkdownEditorOptions>
+>({
+  combine: ([given]) => ({
+    markdown: "message",
+    picture: (src) => src,
+    leaves: () => false,
+    ...given,
+  }),
+});
+
+/** Whether the source reads as a Markdown file, rather than as a message or a body. */
+export const readsFile = (state: EditorState) =>
+  state.facet(options).markdown === "github";
 
 export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
 type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
@@ -48,12 +74,12 @@ export const reveals = (
 // will join, as a line of an open fence's code, and not in a list the line only trails;
 // a block that takes it ends past the draft. Nothing is placed in the word itself.
 export const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
-const read = (source: string) =>
+const read = (source: string, file: null | undefined) =>
   BARE.test(source.slice(source.lastIndexOf("\n") + 1))
-    ? placedMarkdownTokens(`${source}x`).filter(
+    ? placedMarkdownTokens(`${source}x`, file).filter(
         ({ token, to }) => token.block || to <= source.length,
       )
-    : placedMarkdownTokens(source);
+    : placedMarkdownTokens(source, file);
 
 // Columns of leading whitespace, a tab reaching the next multiple of four, as the
 // renderer counts them.
@@ -219,8 +245,9 @@ function codeStart(
 
 // The words as the renderer that will draw them reads them (`read`). Taken again when
 // the words change. The preview and the keys read it from the state.
-const readField = ({ doc }: EditorState) => {
-  const placed = read(doc.toString());
+const readField = (state: EditorState) => {
+  const { doc } = state;
+  const placed = read(doc.toString(), readsFile(state) ? null : undefined);
   return { placed, items: readItems(placed, doc) };
 };
 export type Reading = ReturnType<typeof readField>;
@@ -231,9 +258,14 @@ export const reading = StateField.define({
 
 // Whether a paragraph shows the spaces its source holds, those starting a line
 // included: a message's or a body's own paragraphs do (rendered.css, `.lf-msg-text > p`;
-// draft.css), and one in a list item or a quote doesn't.
-export const showsSpaces = ({ type, level }: Token) =>
-  type === "paragraph_open" && level === 0;
+// draft.css), and one in a list item, a quote or a Markdown file doesn't.
+export const showsSpaces = (state: EditorState, { type, level }: Token) =>
+  type === "paragraph_open" && level === 0 && !readsFile(state);
+
+// Whether an inline token is a task item's box, which the parser writes as HTML in place
+// of the brackets. A Markdown file's own tags are HTML too.
+export const taskBox = (state: EditorState, { token, from }: Placement) =>
+  token.type === "html_inline" && state.sliceDoc(from, from + 1) === "[";
 
 // What a line holds as the field draws it: the quotes and list items holding it and
 // where their markers end, the leaf block it stands in, and where its shown words start,
@@ -246,12 +278,14 @@ export function lineParts(state: EditorState, line: Line) {
   );
   const markers = opened(line, containers);
   const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
-  let words = Math.max(markers, heading?.markers[0]?.[1] ?? markers);
-  if (!block || !showsSpaces(block.token))
+  // A heading's `#` opens its line, and a line of `=` or `-` under its words is no part
+  // of theirs.
+  const [hashes] = heading?.markers ?? [];
+  let words = hashes && hashes[0] <= line.to ? Math.max(markers, hashes[1]) : markers;
+  if (!block || !showsSpaces(state, block.token))
     words += indentation(state.sliceDoc(words, line.to));
   const box = placed.find(
-    ({ token, from, to }) =>
-      token.type === "html_inline" && from === words && to <= line.to,
+    (c) => c.from === words && c.to <= line.to && taskBox(state, c),
   );
   if (box && containers.some((c) => item(c) && c.from >= line.from))
     words = box.to + indentation(state.sliceDoc(box.to, line.to));

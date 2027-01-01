@@ -4997,13 +4997,10 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await loud.click();
   await expect(shown).toBeVisible();
   await loud.click();
-  // The ⓘ whose picture stands, or opens, is the pointed one.
-  await expect(loud).not.toHaveAttribute("data-lf-pointed");
   await expect(shown).toHaveCount(0);
   await loud.click();
   await expect(shown).toBeVisible();
   await loud.press("Enter");
-  await expect(loud).not.toHaveAttribute("data-lf-pointed");
   await expect(shown).toHaveCount(0);
 });
 

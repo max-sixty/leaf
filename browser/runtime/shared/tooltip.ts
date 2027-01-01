@@ -349,11 +349,14 @@ export const tooltipFace = <Msg, R = never>(
  *  rest). It carries the name of the keyboard's place for tooltips, so its Escape comes
  *  first in a modal it stands within (dom/keyboard/key-location.js, `KEY_SCOPE`). */
 const BOX = "padding:0;border:0;background:none;overflow:visible";
+/** The attributes of what belongs to a standing tooltip, whose press doesn't put it away:
+ *  its box, and a control that a press keeps it open from. */
+export const ofTooltip = { "data-lf-key-scope": "hint" };
 const tooltipBox = <Msg>(h: Html.H<Msg>) =>
   h.div
     .class("lf-ui lf-preview")
     .attr("data-lf-runtime", "")
-    .attr("data-lf-key-scope", "hint")
+    .attrs(ofTooltip)
     .attr("style", BOX);
 
 const Control = Renderer.ref<any>("Tooltip.control");

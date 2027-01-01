@@ -131,21 +131,25 @@
         overflow: clip;
         border-radius: 3px;
         background: var(--paper);
+        max-inline-size: 100%;
         box-shadow: 0 0 0 1px var(--lf-rule);
         color: var(--deep);
         color-scheme: light;
       }
       /* A course page: its picture, and its name in its face. */
       #look .mini.page {
-        --scale: 0.22;
-        grid-template-columns: 1fr 1fr;
+        --scale: 0.085;
+        inline-size: 66px;
+        block-size: 50px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 3px;
         padding: 3px;
-        white-space: nowrap;
 
-        & > i {
-          border-radius: 1px;
-          background-color: var(--light);
+        & > canvas {
+          min-block-size: 0;
+          inline-size: 100%;
+          block-size: 100%;
+          object-fit: cover;
         }
         & > b {
           place-self: center;
@@ -183,9 +187,11 @@
 
         & > :is(label, button) {
           min-inline-size: 0;
-          padding-inline: 0.25rem;
+          padding-inline: 0;
+          font-size: 0.8rem;
           overflow-wrap: normal;
         }
+        &::before,
         & > :not(label, button) {
           grid-column: 1 / -1;
         }
@@ -271,37 +277,6 @@
           display: block;
           inline-size: 648px;
           block-size: 432px;
-        }
-      }
-      /* The picture's print, small, in the drawings of the whole page. */
-      #look .mini.page > i {
-        background-image: radial-gradient(
-          circle,
-          var(--deep) 0 0.09rem,
-          transparent 0.11rem
-        );
-        background-size: 0.3rem 0.3rem;
-        background-color: var(--light);
-      }
-      @container style(--lf-playground-field-print: flat) {
-        #look .mini.page > i {
-          background-image: linear-gradient(
-            160deg,
-            transparent 45%,
-            var(--deep) 45% 70%,
-            transparent 70%
-          );
-          background-size: auto;
-        }
-      }
-      @container style(--lf-playground-field-print: line) {
-        #look .mini.page > i {
-          background-image: repeating-linear-gradient(
-            -30deg,
-            var(--deep) 0 0.06rem,
-            transparent 0.06rem 0.22rem
-          );
-          background-size: auto;
         }
       }
 
@@ -539,7 +514,10 @@
               value="arrange=poster&amp;inks=pink&amp;title=condensed&amp;print=halftone&amp;evenings=weeks"
             >
               Handbill
-              <span class="mini page" aria-hidden="true"><i></i><b>Aa</b></span>
+              <span class="mini page" aria-hidden="true"
+                ><canvas width="600" height="400"></canvas
+                ><b>Screenprinting for beginners</b></span
+              >
             </button>
             <button
               id="look-prospectus"
@@ -548,7 +526,10 @@
               value="arrange=beside&amp;inks=moss&amp;title=modern&amp;print=line&amp;evenings=rows"
             >
               Prospectus
-              <span class="mini page" aria-hidden="true"><i></i><b>Aa</b></span>
+              <span class="mini page" aria-hidden="true"
+                ><canvas width="600" height="400"></canvas
+                ><b>Screenprinting for beginners</b></span
+              >
             </button>
             <button
               id="look-notice"
@@ -557,7 +538,10 @@
               value="arrange=over&amp;inks=black&amp;title=slab&amp;print=flat&amp;evenings=names"
             >
               Noticeboard
-              <span class="mini page" aria-hidden="true"><i></i><b>Aa</b></span>
+              <span class="mini page" aria-hidden="true"
+                ><canvas width="600" height="400"></canvas
+                ><b>Screenprinting for beginners</b></span
+              >
             </button>
           </fieldset>
           <fieldset>
@@ -566,17 +550,26 @@
               <label id="arrange-beside"
                 ><input type="radio" name="arrange" value="beside" checked />
                 Side by side
-                <span class="mini page" aria-hidden="true"><i></i><b>Aa</b></span>
+                <span class="mini page" aria-hidden="true"
+                  ><canvas width="600" height="400"></canvas
+                  ><b>Screenprinting for beginners</b></span
+                >
                 <small>The price and Book stand level with the picture</small></label
               >
               <label id="arrange-over"
                 ><input type="radio" name="arrange" value="over" /> Stacked
-                <span class="mini page" aria-hidden="true"><i></i><b>Aa</b></span>
+                <span class="mini page" aria-hidden="true"
+                  ><canvas width="600" height="400"></canvas
+                  ><b>Screenprinting for beginners</b></span
+                >
                 <small>The picture pushes the price and Book below it</small></label
               >
               <label id="arrange-poster"
                 ><input type="radio" name="arrange" value="poster" /> Poster
-                <span class="mini page" aria-hidden="true"><i></i><b>Aa</b></span>
+                <span class="mini page" aria-hidden="true"
+                  ><canvas width="600" height="400"></canvas
+                  ><b>Screenprinting for beginners</b></span
+                >
                 <small
                   >The name is set over the picture, so it needs a picture with
                   room</small
@@ -953,17 +946,16 @@
         const { print: how, inks } = form.elements;
         paint(canvas, printFor(how.value, inks.value));
         for (const label of document.querySelectorAll(
-          "#look-inks label, #look-print label",
+          "#look form :is(label, button):has(.mini canvas)",
         )) {
-          const mine = label.querySelector("canvas");
-          const { name, value } = label.querySelector("input");
-          if (mine)
-            paint(
-              mine,
-              name === "inks"
-                ? printFor(how.value, value)
-                : printFor(value, inks.value),
-            );
+          const radio = label.querySelector("input");
+          const sets = radio
+            ? { [radio.name]: radio.value }
+            : Object.fromEntries(new URLSearchParams(label.value));
+          paint(
+            label.querySelector("canvas"),
+            printFor(sets.print ?? how.value, sets.inks ?? inks.value),
+          );
         }
       }
       form.addEventListener("input", draw);

@@ -1,40 +1,34 @@
 /* The digits that answer a widget's question.
 
    A widget's answers are the rows of its keys it marks `answer` (`/runtime/leaf.js`,
-   `withKeys`). Each has a digit, which gives it wherever the user is in the question: in
-   the widget, or at anything that stands for the question (state/work/source.ts,
-   `questionScope`), as the group round it does while they read its evidence.
-
-   An answer that is a digit already, by a key of its own or by its name, has that one, so
-   pressing 3 never gives an answer other than the one the page calls 3. The others take
-   1–9 in the widget's order, from those left. An answer keeps its digit as a revision adds
-   or drops others, and one that arrives takes the first digit no answer standing has. */
+   `withKeys`). Each has a digit (lib/keys.ts, `answerDigits`), which gives it wherever the
+   user is in the question: in the widget, or at anything that stands for the question
+   (state/work/source.ts, `questionScope`), as the group round it does while they read its
+   evidence. An answer keeps its digit as a revision adds or drops others, so one that
+   arrives has none where no digit is free in its place. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { answerDigits } from "../../lib/keys.js";
 
 const Answers = Schema.Array(KeyRow);
 
 const Digits = Schema.Record(Schema.String, Schema.String);
-const COUNTED = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
-const isDigit = (key: string) => /^[0-9]$/u.test(key);
 
-// The digit of each command that has one: its own, or the one it `held`, or the next.
+// The digit of each command that has one, those in `held` keeping theirs.
 const numbered = (answers: typeof Answers.Type, held: typeof Digits.Type) => {
-  const digits = new Map<string, string>();
-  const give = (command: string, digit: string | undefined) => {
-    if (digit === undefined || digits.has(command)) return;
-    if (![...digits.values()].includes(digit)) digits.set(command, digit);
-  };
-  for (const { command, keys, title } of answers)
-    give(command, [...keys, title.trim()].find(isDigit));
-  for (const { command } of answers) give(command, held[command]);
-  for (const { command } of answers)
-    give(
-      command,
-      COUNTED.find((digit) => ![...digits.values()].includes(digit)),
-    );
-  return Object.fromEntries(digits);
+  const digits = answerDigits(
+    answers.map(({ command, title, keys }) => {
+      const kept = held[command];
+      return { title, keys: kept === undefined ? keys : [...keys, kept] };
+    }),
+  );
+  return Object.fromEntries(
+    answers.flatMap(({ command }, at) => {
+      const digit = digits[at];
+      return digit === undefined ? [] : [[command, digit]];
+    }),
+  );
 };
 
 const Pressed = { command: Schema.String, binding: Schema.NullOr(Schema.String) };

@@ -60,7 +60,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { rowWalkKeys } from "/runtime/lib/keys.js";
+import { answerDigits, rowWalkKeys } from "/runtime/lib/keys.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/text-format.js";
@@ -265,25 +265,28 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
       ]
     : [];
 
-const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => ({
-  title: "In the table",
-  rows: [
-    {
-      id: "table.agree",
-      keys: ["Enter"],
-      title: "Agree, and go to the next row",
-      travels: true,
-      message: TableMessage.Agreed(),
-    },
-    ...answers.map((answer, index) => ({
-      id: `table.answer-${index + 1}`,
-      keys: [String(index + 1)],
-      title: answer,
-      message: TableMessage.Answered({ row: null, answer }),
-    })),
-    ...rowWalkKeys("table", "row", (binding) => TableMessage.Walked({ binding })),
-  ],
-});
+const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => {
+  const digits = answerDigits(answers.map((title) => ({ title })));
+  return {
+    title: "In the table",
+    rows: [
+      {
+        id: "table.agree",
+        keys: ["Enter"],
+        title: "Agree, and go to the next row",
+        travels: true,
+        message: TableMessage.Agreed(),
+      },
+      ...answers.map((answer, index) => ({
+        id: `table.answer-${index + 1}`,
+        keys: digits[index] ? [digits[index]] : [],
+        title: answer,
+        message: TableMessage.Answered({ row: null, answer }),
+      })),
+      ...rowWalkKeys("table", "row", (binding) => TableMessage.Walked({ binding })),
+    ],
+  };
+};
 
 export const Table = Html.component({
   name: "Table",

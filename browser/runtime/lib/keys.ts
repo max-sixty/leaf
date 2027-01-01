@@ -47,3 +47,35 @@ export const rowWalkKeys = <Msg>(
     travels: true as const,
     message: message(row.keys[0]!),
   }));
+
+const DIGIT = /^\d$/u;
+const NUMBER = /^[-+−]?[\d.,]*\d$/u;
+
+/** The digit that gives each of `answers`, in the order they are listed, or undefined for
+ *  one that has none. A digit never gives an answer named by another number, and the
+ *  digits rise down the list as far as the names allow. An answer named by one digit has
+ *  it, and one named by a longer number has none. One named in words has the digit among
+ *  its `keys`, or else the next after the highest above it, where no answer below has
+ *  that one or a lower. */
+export const answerDigits = (
+  answers: readonly { readonly title: string; readonly keys?: readonly string[] }[],
+): (string | undefined)[] => {
+  const titles = answers.map(({ title }) => title.trim());
+  const own = answers.map(({ keys = [] }, at) =>
+    NUMBER.test(titles[at]!)
+      ? titles[at]!
+      : keys.find((key) => DIGIT.test(key) && !titles.includes(key)),
+  );
+  let highest = 0;
+  return own.map((named, at) => {
+    const digit = named ?? String(highest + 1);
+    if (!DIGIT.test(digit)) return undefined;
+    const clashes =
+      named === undefined
+        ? own.slice(at).some((below) => below?.match(DIGIT) && below <= digit)
+        : own.indexOf(named) < at;
+    if (clashes) return undefined;
+    highest = Math.max(highest, Number(digit));
+    return digit;
+  });
+};

@@ -72,6 +72,7 @@ import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
@@ -2474,19 +2475,23 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const rows: RenderedRow<Msg>[] = submits.map((node, button): RenderedRow<Msg> => {
-      const { says = sourceText(node).trim(), shut = false } =
-        model.buttons[button] ?? {};
-      return {
-        id: button ? `playground.choose-${button + 1}` : "playground.choose",
-        ...(offered
-          ? { answer: true }
-          : { keys: button < 9 ? [String(button + 1)] : [] }),
-        title: says,
-        when: ready && !shut,
-        message: Message.PressedKey({ button }),
-      };
-    });
+    const titles = submits.map((node, button) => ({
+      title: model.buttons[button]?.says ?? sourceText(node).trim(),
+    }));
+    const digits = answerDigits(titles);
+    const rows: RenderedRow<Msg>[] = titles.map(
+      ({ title }, button): RenderedRow<Msg> => {
+        return {
+          id: button ? `playground.choose-${button + 1}` : "playground.choose",
+          ...(offered
+            ? { answer: true }
+            : { keys: digits[button] ? [digits[button]] : [] }),
+          title,
+          when: ready && !model.buttons[button]?.shut,
+          message: Message.PressedKey({ button }),
+        };
+      },
+    );
     if (submits.length)
       rows.push({
         id: "playground.reset",

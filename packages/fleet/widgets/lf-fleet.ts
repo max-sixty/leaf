@@ -2650,7 +2650,7 @@ export const Fleet = Html.component({
                                   ? "Fleet"
                                   : `Fleet (${pages.length})`,
                           ),
-                        h.span.attr("aria-hidden", "true").children(" ▾"),
+                        symbolSvg(h, "down", "lf-action-symbol"),
                       ),
                     // What waits on the user across the rail the bar stands for.
                     questions > 0

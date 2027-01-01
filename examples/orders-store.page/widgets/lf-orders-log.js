@@ -364,17 +364,12 @@ const chevron = (h, key, open, what) =>
 function queryRow(h, { key, r: q }, maxDur, open, origin) {
   const datum = `q-${q.id}`;
   const toggle = Msg.Toggled({ key });
-  return h.div
-    .key(key)
+  return itemMarks(h.div, datum, origin, {
+    label: `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
+  })
     .class(open ? "lrow q open" : "lrow q")
     .attr("id", datum)
     .attr("role", "row")
-    .attrs(
-      itemMarks(datum, origin, {
-        identity: datum,
-        label: `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
-      }),
-    )
     .children(
       chevron(h, key, open, `the query that finished at ${clock(q.at)}`),
       h.span.class("t").attr("role", "cell").on("click", toggle).children(clock(q.at)),

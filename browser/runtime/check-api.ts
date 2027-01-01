@@ -3,7 +3,7 @@
    at their source owner in Node; optional physical geometry lives in the overlay's
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
-export { declarationFor, registry } from "./state/registry.js";
+export { declarationFor, declaredElements, registry } from "./state/registry.js";
 export { readWidgetOutput } from "./state/widget-output.js";
 export { validationWidgetStates } from "./validation.js";
 export {

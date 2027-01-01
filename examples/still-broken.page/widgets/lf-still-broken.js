@@ -1503,15 +1503,8 @@ function theCase(h, kept, pile, issue, verdict, queue, keys, threads) {
         (each) => siteOf(each) === siteOf(issue) && verdictIn(props)(each) === "s",
       ).length
     : 0;
-  return h.article
-    .key(`case-${n}`)
+  return itemMarks(h.article, String(n), null, { label: `#${n} ${issue.title}` })
     .class(`case is-${verdict}${run && run.code.length <= 14 ? " brief" : ""}`)
-    .attrs(
-      itemMarks(String(n), null, {
-        identity: String(n),
-        label: `#${n} ${issue.title}`,
-      }),
-    )
     .children(
       h.div
         .key("lid")

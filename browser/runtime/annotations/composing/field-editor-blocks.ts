@@ -28,8 +28,9 @@ const nextItem = (c: ContainerPlacement) =>
 // lines and in its code. A task's next item is an open task. The numbers of the items
 // after a new one stay as typed, since the message numbers a list from its first.
 //
-// On a line that holds only markers, Return ends the innermost quote or list instead, as
-// it does in most editors that continue one, and the line goes on in the one around it.
+// On a line that holds only markers, or only an item's indent, Return ends the innermost
+// quote or list instead, as it does in most editors that continue one, and the line goes
+// on in the one around it. So Return alone always leads out of every list and quote.
 export function newLine(view: StateTarget) {
   const { state } = view;
   if (state.readOnly) return false;
@@ -43,7 +44,7 @@ export function newLine(view: StateTarget) {
   };
   // A line left from its start, a blank one included, keeps its own markers.
   if (from === line.from || from < markers) return put(state.replaceSelection("\n"));
-  if (empty && !code && markers > line.from && BARE.test(line.text)) {
+  if (empty && !code && containers.length && line.text && BARE.test(line.text)) {
     const around = containers.slice(0, -1);
     const insert = around
       .map((c) => (item(c) && c === around.at(-1) ? nextItem(c) : carried(c)))

@@ -659,6 +659,38 @@ for (const [inPane, formatted, label] of [
   });
 }
 
+test(
+  "a table too wide for its draft wraps in the field as it does in the body",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 480, height: 800 });
+    const wide = [
+      "| Step | What happens | Owner |",
+      "| --- | --- | --- |",
+      "| Import | The importer reads each file in the folder and writes its rows to the staging table | Ada |",
+      "| Check | Rows that fail are listed on the review page | The operations team |",
+      "",
+      "Afterwards.",
+    ].join("\n");
+    await serveDraft(serve, page, "Wide", oneDraft("Wide", "wide", wide), {
+      roots: true,
+    });
+    const draft = page.locator("#wide");
+    const words = ["Import", "importer", "staging", "Ada", "review", "team", "After"];
+    const read = await draftAsDrawn(draft, words);
+    const field = await openEdit(page, "wide");
+    for (const caret of ["Afterwards", "Ada", "---"]) {
+      await setCaret(field, wide.indexOf(caret) + 1);
+      await rendered(page);
+      expectDrawnNear(await draftAsDrawn(draft, words), read, 1, {
+        keys: words.filter(
+          (word) => caret !== "Ada" || !wide.split("\n")[2]!.includes(word),
+        ),
+      });
+    }
+  },
+);
+
 test("a draft edits where it reads", async ({ page, serve }) => {
   const pictureBytes = fs.readFileSync(path.join(exampleMediaDir(), PICTURE_NAME));
   await serveDraft(
@@ -746,7 +778,8 @@ test("a draft edits where it reads", async ({ page, serve }) => {
         (el) =>
           (window as DraftWindow)
             .editorRoots!.get(el.querySelector("leaf-text")!)!
-            .querySelector(".lf-md-row-source")?.textContent,
+            .querySelector(".lf-md-shows-source")
+            ?.querySelector(".lf-md-row-source")?.textContent,
       ),
     ).toBe("| Annex  |     12 |");
     expectDrawnNear(await draftAsDrawn(draft, words), editing, 0.01, {

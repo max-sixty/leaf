@@ -415,17 +415,17 @@ addEventListener(
     release.focus =
       sel !== null &&
       release.found &&
-      !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
+      !overWords(pageRange(sel), event.clientX, event.clientY)
         ? null
         : focus;
   },
   { capture: true, passive: true },
 );
 
-// Whether a point lies over a character `range` holds. Only the range's own tree can hold
-// one, so that tree alone is handed to the platform, and a point over any other tree
-// comes back outside it.
-function onSelectedWords(range: Range, x: number, y: number) {
+/** Whether a point lies over a character `range` holds. Only the range's own tree can hold
+ *  one, so that tree alone is handed to the platform, and a point over any other tree
+ *  comes back outside it. */
+export function overWords(range: Range, x: number, y: number) {
   const tree = range.startContainer.getRootNode();
   const caret = document.caretPositionFromPoint?.(x, y, {
     shadowRoots: isShadowRoot(tree) ? [tree] : [],
@@ -445,7 +445,7 @@ function onSelectedWords(range: Range, x: number, y: number) {
 // Whether a click fell on a word now selected, or null where nothing is.
 function onSelection({ clientX, clientY }: MouseEvent) {
   const sel = getSelection();
-  return sel?.rangeCount ? onSelectedWords(pageRange(sel), clientX, clientY) : null;
+  return sel?.rangeCount ? overWords(pageRange(sel), clientX, clientY) : null;
 }
 
 // The node the selection's focus end stands in, or null where no words are selected.

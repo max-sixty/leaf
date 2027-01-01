@@ -119,15 +119,8 @@ function kitchenSheet(h, Msg, { scene, model }) {
           .children(guess ? `+${guess}?` : ""),
       );
   return [
-    h.article
-      .key("sheet")
+    itemMarks(h.article, "table:kitchen", null, { label: "The kitchen’s list" })
       .class("sheet")
-      .attrs(
-        itemMarks("table:kitchen", null, {
-          identity: "table:kitchen",
-          label: "The kitchen’s list",
-        }),
-      )
       .children(
         h.h2.children(`For ${wedding.kitchen}, in the kitchen`),
         h.p.children(
@@ -492,15 +485,8 @@ function lettersSheet(h, Msg, { scene, model }) {
       const text = model.letters[guest.id] ?? askLetter(guest, reading.value);
       const sent = reading.sent[id];
       const datum = `guest:${guest.id}`;
-      return h.article
-        .key(guest.id)
+      return itemMarks(h.article, datum, null, { label: `The letter to ${guest.name}` })
         .class("sheet letter")
-        .attrs(
-          itemMarks(datum, null, {
-            identity: datum,
-            label: `The letter to ${guest.name}`,
-          }),
-        )
         .children(
           h.div.class("letter-head").children(
             h.h2.children(guest.name),
@@ -621,15 +607,8 @@ function lettersSheet(h, Msg, { scene, model }) {
       const text = model.letters[id] ?? draft.text;
       const sent = reading.sent[id];
       const datum = `draft:${draft.id}`;
-      return h.article
-        .key(id)
+      return itemMarks(h.article, datum, null, { label: draft.to })
         .class("sheet letter")
-        .attrs(
-          itemMarks(datum, null, {
-            identity: datum,
-            label: draft.to,
-          }),
-        )
         .children(
           h.div
             .class("letter-head")

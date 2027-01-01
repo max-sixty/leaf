@@ -34,7 +34,7 @@ import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
 import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findings";
-import { formatRenderFinding, undrawnThreadFindings } from "../render/format-finding";
+import { formatRenderFinding, threadPartFindings } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
@@ -513,13 +513,13 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
 
   if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
     const threads = [...buildThreads(events, result.reading).values()];
-    const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
-    if (undrawn.length > 0) {
+    const parts = threadPartFindings(threads, browserRun.render.visuals);
+    if (parts.length > 0) {
       browserRun = {
         ...browserRun,
         render: {
           ...browserRun.render,
-          findings: dedupeFindings([...browserRun.render.findings, ...undrawn]),
+          findings: dedupeFindings([...browserRun.render.findings, ...parts]),
         },
       };
     }

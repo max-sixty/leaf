@@ -18,7 +18,7 @@ import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
-import { UserInputs } from "../dom/user-inputs.js";
+import { heldSecret } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
@@ -101,7 +101,6 @@ function targetValue(target: EventTarget | undefined) {
 function describe(
   root: string,
   event: Event & Partial<Pick<TouchEvent, "changedTouches">>,
-  secret: (node: EventTarget | null | undefined) => boolean,
 ) {
   const path = event.composedPath();
   const elements = path.filter((node) => node instanceof Element).slice(0, 8);
@@ -205,7 +204,7 @@ function describe(
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
   // Firefox says at the document that a selection in a field changed.
-  if (secret(target) || secret(deepFocus()))
+  if (heldSecret(target) || heldSecret(deepFocus()))
     for (const field of ["key", "code", "data", "clipboard", "value", "selection"])
       delete entry[field];
   return entry;
@@ -221,7 +220,6 @@ export class InteractionLog extends Context.Service<
     InteractionLog,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const { secret } = yield* UserInputs;
       const http = leafHttp(yield* HttpClient.HttpClient);
       // A document with no declared root has no server to record to (an interactive
       // export, or a file opened on its own), and a read-only local snapshot server
@@ -376,7 +374,7 @@ export class InteractionLog extends Context.Service<
         enqueue({ type, ...detail });
       };
 
-      const onCapture = (event: Event) => enqueue(describe(root, event, secret));
+      const onCapture = (event: Event) => enqueue(describe(root, event));
       const onCommandInvoked = (event: CustomEvent<Record<string, unknown>>) =>
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {

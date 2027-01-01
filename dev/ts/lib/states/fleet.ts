@@ -522,5 +522,7 @@ export async function fleetSessions(
     .first();
   await first.hover();
   await first.getByRole("button", { name: "Ask for a page" }).click();
+  await openRowMenu(page, ctx, "Schema review");
+  await page.getByRole("button", { name: "Close page" }).click();
   await settle(page);
 }

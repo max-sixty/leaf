@@ -45,7 +45,13 @@ const PARTS = {
   "the link": "#onward",
   "Fleet's list button": ".lf-fleet-ribbon-trigger",
   "Fleet's folded group": ".lf-fleet-band-toggle",
-  "Fleet's row": 'lf-fleet .lf-fleet-row:not([aria-current="page"])',
+  "Fleet's row":
+    'lf-fleet :not(.lf-fleet-summary-row) > .lf-fleet-row:not([aria-current="page"])',
+  "Fleet's Summary": "lf-fleet .lf-fleet-summary-row",
+  "Fleet's Chat button": ".lf-fleet-shows > :last-child",
+  "the chat's title": ".lf-fleet-title",
+  "the thread in its menu": ".lf-fleet-thread",
+  "the thread's box": ".lf-fleet-log leaf-text",
   "the framed page": "lf-fleet iframe:not([inert])",
 } as const;
 export type Part = keyof typeof PARTS;
@@ -129,6 +135,9 @@ export class Person {
   /** Go on in the page we call `title`. */
   async turnTo(title: string) {
     this.page = title;
+    // A page tells of itself before Fleet has shown it.
+    if (this.framed && title !== "Fleet")
+      await sure(this.eye.until("Fleet", ({ boxes }) => "the framed page" in boxes));
     await this.until("opened", ({ boxes }) => "the panel" in boxes);
   }
 
@@ -197,6 +206,10 @@ export class Person {
       (text[field] ?? "").toLowerCase().includes(words),
     );
     await this.finds(`The keyboard covers ${field} as they type`, clear);
+    if (!this.framed) return;
+    const { boxes, window } = this.eye.now("Fleet")!;
+    if (boxes["Fleet's list button"]![1] < window[1] - 1)
+      throw new Error("Fleet's bar left the screen as they typed");
   }
 
   async lowerKeyboard() {

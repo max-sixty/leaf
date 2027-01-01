@@ -46,9 +46,6 @@ function createExternalPackageFixture() {
   mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
   mkdirSync(path.join(pkgDir, "vendor"), { recursive: true });
 
-  // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
-  symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
-
   // Exercise `leaf package init --widget`, which writes erasable `.ts` + `registry.d.ts` directly.
   const initRun = spawnSync(
     leafBin,
@@ -229,12 +226,35 @@ function createExternalPackageFixture() {
     ].join("\n"),
   );
 
-  return { scratch, pkgDir };
+  return { scratch, leafDir, pkgDir };
 }
 
 test("external TypeScript packages type-check cleanly against shipped declarations with no node_modules", () => {
-  const { scratch, pkgDir } = createExternalPackageFixture();
+  const { scratch, leafDir, pkgDir } = createExternalPackageFixture();
   try {
+    // Documented zero-setup CLI check: `bun check --no-script -p <leaf>/browser/types/tsconfig.package.json widgets`
+    // runs without a package `tsconfig.json` or `.leaf` symlink.
+    const bunCheck = spawnSync(
+      process.execPath,
+      [
+        "check",
+        "--no-script",
+        "--no-pretty",
+        "-p",
+        path.join(leafDir, "browser/types/tsconfig.package.json"),
+        "widgets",
+      ],
+      { cwd: pkgDir, encoding: "utf8" },
+    );
+    assert.equal(
+      bunCheck.status,
+      0,
+      `External package bun check failed:\n${bunCheck.stdout}${bunCheck.stderr}`,
+    );
+
+    // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
+    symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
+
     const baseConfig = {
       extends: "./.leaf/browser/types/tsconfig.package.json",
       compilerOptions: {

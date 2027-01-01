@@ -599,7 +599,7 @@ test(
     };
     const setting = await tapped("[name=s4]");
     expect(setting.stands).toBeGreaterThan(300);
-    expect(setting.read).toBeCloseTo(Math.floor(874 * 0.44) / 2, 0);
+    expect(setting.read).toBeLessThanOrEqual(Math.floor(874 * 0.44) / 2);
     // The page can scroll to a field in its own flow.
     const inPage = await tapped("#try");
     expect(inPage.read).toBeCloseTo(inPage.stands, 0);

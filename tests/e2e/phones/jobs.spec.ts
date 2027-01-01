@@ -1,11 +1,11 @@
-/** Nine things people do on Leaf pages with a phone, done each night on a simulated iPhone
+/** Things people do on Leaf pages with a phone, done each night on a simulated iPhone
  *  and Android phone, with their own browsers and on-screen keyboards. A job that fails is
  *  done again at once, and reported when it fails twice (`.github/workflows/phone-suite.yaml`).
  *
  *  To try one on a phone you have rented (`leaf-dev phone`), on its machine, in `leaf/`:
  *
  *    agent-device close; pnpm run test:e2e --project=phones -g "half-written" */
-import { leafPage, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type SeedEvent, type ServedPage } from "../harness/serve.ts";
 import { ANDROID } from "./hand.ts";
 import {
   begins,
@@ -210,6 +210,37 @@ test("edit a draft, and put the keyboard away", async ({ person }) => {
   await sentOnce(served, "sorry");
 });
 
+/** Fleet's page as `packages/fleet/scripts/start.ts` writes it. */
+function serveFleet(person: Person, events: readonly SeedEvent[] = []) {
+  const fills =
+    "main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }";
+  const icon = '<lf-icon id="fleet-icon"></lf-icon>';
+  return person.serve(
+    leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
+      head: `${person.head("Fleet")}<style>${fills}</style>`,
+      layout: "workspace",
+    }).replace("<html", '<html class="fleet-page"'),
+    { packages: ["ui", "fleet"], reading: false, events },
+  );
+}
+
+test("write to Fleet's agent in a thread of its chat", async ({ person }) => {
+  const events = THREAD.map((event) => ({ ...event, anchor: undefined }));
+  await person.open("Fleet", await serveFleet(person, events));
+  await person.press("Fleet's list button");
+  await person.press("Fleet's Summary");
+  await person.press("Fleet's Chat button");
+  await person.press("the chat's title");
+  await person.press("the thread in its menu");
+  await person.press("the thread's box");
+  await person.type("the thread's box", "start now");
+  // The thread stands at its end, past which a finger could move the window instead.
+  await person.drag("the thread's box", -200);
+  await person.finds("Fleet's bar left the screen as they dragged", (now) =>
+    inSight(now.boxes["Fleet's list button"], now),
+  );
+});
+
 test("in Fleet, open a page from the list, reply on it, and go back", async ({
   person,
 }) => {
@@ -219,18 +250,7 @@ test("in Fleet, open a page from the list, reply on it, and go back", async ({
       events: THREAD,
       lifetime: "persistent",
     });
-  // Fleet's page as `packages/fleet/scripts/start.ts` writes it.
-  const fills =
-    "main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }";
-  const icon = '<lf-icon id="fleet-icon"></lf-icon>';
-  const fleet = await person.serve(
-    leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
-      head: `${person.head("Fleet")}<style>${fills}</style>`,
-      layout: "workspace",
-    }).replace("<html", '<html class="fleet-page"'),
-    { packages: ["ui", "fleet"], reading: false },
-  );
-  await person.open("Fleet", fleet, Object.values(pages));
+  await person.open("Fleet", await serveFleet(person), Object.values(pages));
   const openOther = async () => {
     await person.press("Fleet's list button");
     if (!("Fleet's row" in (await person.look()).boxes))

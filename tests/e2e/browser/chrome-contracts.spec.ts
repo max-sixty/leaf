@@ -2817,7 +2817,8 @@ test(
 // stands midway down what the keyboard leaves, as it stood when the tap ended, though its
 // box is fixed over the page. The panel's field and the comment box's stand there until the
 // next frame, a long draft pressed flat enough to fit, so the page stays; that frame draws
-// each in its place, showing the same words. A field in the page is left to Safari.
+// each in its place, showing the same words. At the page's start, past which it scrolls no
+// further up, they stand higher. A field in the page is left to Safari.
 test(
   "a field over the page stands where an iPhone would scroll it",
   { tag: "@webkit" },
@@ -2834,7 +2835,8 @@ test(
             "Phone",
             '<h1>Phone</h1><p>One line.</p><leaf-text id="inline"></leaf-text>' +
               '<lf-group id="roof"><h2>Which roof?</h2><lf-options id="roof-pick">' +
-              '<lf-option id="roof-felt" label="Felt">Felt</lf-option></lf-options></lf-group>',
+              '<lf-option id="roof-felt" label="Felt">Felt</lf-option></lf-options></lf-group>' +
+              '<div style="height: 200vh"></div>',
           ),
         )
       ).url,
@@ -2875,6 +2877,9 @@ test(
       .filter({ visible: true });
     await panel.tap();
     await writeField(panel, "A line.");
+    await rendered(page);
+    expect((await tapped(panel)).taken.middle).toBeLessThan(middle / 2);
+    await page.evaluate(() => scrollTo(0, 40));
     await rendered(page);
     const short = await tapped(panel);
     expect(short.rest.middle, "a field below the keyboard's top").toBeGreaterThan(

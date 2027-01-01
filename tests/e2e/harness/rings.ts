@@ -204,12 +204,15 @@ export function readMark(locator: Locator): Promise<ElementMark | null> {
   return locator.evaluate((box) => {
     const s = getComputedStyle(box);
     if (s.outlineStyle === "none") return null;
+    const width = Number.parseFloat(s.outlineWidth) || 0;
+    const offset = Number.parseFloat(s.outlineOffset) || 0;
     return {
       style: s.outlineStyle,
-      width: Number.parseFloat(s.outlineWidth) || 0,
-      offset: Number.parseFloat(s.outlineOffset) || 0,
+      width,
+      offset,
       color: s.outlineColor,
-      brackets: s.clipPath !== "none",
+      // The clip opens only a band that ends outside the box.
+      brackets: s.clipPath !== "none" && offset + width > 0,
     };
   });
 }

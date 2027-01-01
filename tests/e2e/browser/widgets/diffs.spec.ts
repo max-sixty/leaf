@@ -1111,7 +1111,7 @@ test("inline diff lines and files can start comments", async ({ page, serve }) =
   const band = (await readMark(line))!;
   expect(band).not.toBeNull();
   expect([1, 1.5]).toContain(band.width);
-  expect(band.brackets).toBe(true);
+  expect(band.brackets).toBe(false);
   expect(band.offset + band.width).toBeLessThanOrEqual(0);
   const plus = await press.evaluate((el) => {
     const s = getComputedStyle(el, "::before");

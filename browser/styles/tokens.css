@@ -551,7 +551,8 @@
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`
        (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
        and declarative `data-lf-focus-face` boxes).
-     - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
+     - About this (tier 2, always subordinate): 1.5px open brackets round referenced
+       boxes, closed where they stand inside one
        (violet `--lf-mark-ink` for a comment's element, from the Alt aim through its
        draft to its thread, matching inline passage marks; muted
        `--lf-target-trace-ink` for margin traces and action targets). They leave the

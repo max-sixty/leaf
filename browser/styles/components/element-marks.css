@@ -128,7 +128,8 @@
    Tier 2 — About this (subordinate reference marks): open 1.5px brackets (`8px` lips on
    top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
    unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
-   Forced Colors alike.
+   Forced Colors alike. Inside a box's edge the mark is closed (below), and its width and
+   ink tell it from the ring.
    - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
      targets (`[data-lf-mark="action"]`): quiet warm-gray (`--lf-target-trace-ink`,
      1.5px brackets).
@@ -262,6 +263,10 @@
    since the browser rounds an outline to whole device pixels. A Tier 1 focused, proxied,
    or focused-face box clears this clip below and draws its 2px ring whole.
 
+   A clip takes everything the box paints where it cuts, so it opens no band that stands
+   inside the box (`--lf-band-cut`): the page would show through the box's own ground as
+   a pale line from lip to lip. That mark stays closed.
+
    The browser draws the veil round what a box paints, which can stop short of the box
    its brackets stand round. Where the brackets reach past the box's sides, as beside a
    list marker, the veil spreads by half their reach and shifts by the other half, which
@@ -295,6 +300,13 @@
 ) {
   --lf-band-from: calc(-1 * var(--lf-band-edge) - var(--lf-band-reach-left));
   --lf-band-to: calc(100% + var(--lf-band-edge) + var(--lf-band-reach-right));
+  /* How deep the cut is: the band and half a pixel each side, or nothing where the band
+     stands inside the box. */
+  --lf-band-cut: clamp(
+    0px,
+    9999 * var(--lf-band-edge),
+    1px + var(--lf-band-w, 1.5px)
+  );
   --lf-band-aside: calc(
     0.5px + var(--lf-band-over) -
       max(var(--lf-aim-veil-shift), -1 * var(--lf-aim-veil-shift))
@@ -309,19 +321,19 @@
     calc(var(--lf-band-from) + 8px) calc(-0.5px - var(--lf-band-edge)),
     calc(var(--lf-band-to) - 8px) calc(-0.5px - var(--lf-band-edge)),
     calc(var(--lf-band-to) - 8px)
-      calc(0.5px + var(--lf-band-w, 1.5px) - var(--lf-band-edge)),
+      calc(var(--lf-band-cut) - 0.5px - var(--lf-band-edge)),
     calc(var(--lf-band-from) + 8px)
-      calc(0.5px + var(--lf-band-w, 1.5px) - var(--lf-band-edge)),
+      calc(var(--lf-band-cut) - 0.5px - var(--lf-band-edge)),
     calc(var(--lf-band-from) + 8px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px,
     calc(var(--lf-band-from) + 8px)
-      calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
+      calc(100% + var(--lf-band-edge) + 0.5px - var(--lf-band-cut)),
     calc(var(--lf-band-to) - 8px)
-      calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
+      calc(100% + var(--lf-band-edge) + 0.5px - var(--lf-band-cut)),
     calc(var(--lf-band-to) - 8px) calc(100% + var(--lf-band-edge) + 0.5px),
     calc(var(--lf-band-from) + 8px) calc(100% + var(--lf-band-edge) + 0.5px),
     calc(var(--lf-band-from) + 8px)
-      calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
+      calc(100% + var(--lf-band-edge) + 0.5px - var(--lf-band-cut)),
     -9999px -9999px,
     calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
@@ -381,7 +393,7 @@
   --lf-band-over: 0px;
 }
 /* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from
-   Tier 2 (open 1.5px brackets) by both shape and stroke width. */
+   Tier 2 (1.5px, and open outside a box's edge) by stroke width and shape. */
 @media (forced-colors: active) {
   :where([data-lf-aimed]),
   :where([data-lf-traced]),

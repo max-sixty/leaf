@@ -224,6 +224,10 @@
   syntax: "*";
   inherits: false;
 }
+@property --lf-band-cut {
+  syntax: "*";
+  inherits: false;
+}
 @property --lf-band-reach-left {
   syntax: "<length>";
   inherits: false;

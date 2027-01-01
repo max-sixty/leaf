@@ -77,7 +77,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         }),
       );
       const sources = {
-        "leaf.js": `import "./runtime/bundle-common.js"; export * from "${root}/vendor/framework.js"; export * from "${root}/page/app.mjs"; export const optional = () => import("./runtime/optional.js");`,
+        "leaf.js": `import "./runtime/bundle-common.js"; export { marks } from "./runtime/lib/marks.js"; export * from "${root}/vendor/framework.js"; export * from "${root}/page/app.mjs"; export const optional = () => import("./runtime/optional.js");`,
         "runtime/bundle-common.js":
           'import "./bundle-cycle.js"; export const state = 1;',
         "runtime/bundle-cycle.js": 'export * from "./bundle-common.js";',
@@ -94,7 +94,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         "runtime/check-api.js": "export const checks = 1;",
         "runtime/first-paint.js":
           'import { marks } from "./lib/marks.js"; import { state } from "./bundle-common.js"; document.title = marks + state;',
-        "runtime/lib/marks.js": "export const marks = 1;",
+        "runtime/lib/marks.js": "export const marks = location.href;",
         // The bundler's other entries, such as the library's modules, and no
         // document's static graph reaches one.
         ...Object.fromEntries(

@@ -89,18 +89,21 @@ test("a card with a faint border that moves over its old place only moved", () =
   );
 });
 
-test("an icon that went is no move to one beside it that only its ground tinted", () => {
-  const icons = (count, ...ground) =>
+test("an icon that went is no move to one beside it that stayed", () => {
+  const icons = (count, ...faint) =>
     painted(
       page(300, 200),
-      ...ground,
+      ...faint,
       ...Array.from({ length: count }, (_, i) => [20 + i * 30, 58, 12, 12]),
     );
-  const reading = differingRegions(
-    icons(5),
-    icons(4, [10, 50, 200, 30, undefined, 235]),
-  );
-  assert.equal(describeDifference(reading), "1 changed area");
+  // A pale tint behind the row, and a pale line under one icon, in one image alone.
+  const tint = [10, 50, 200, 30, undefined, 235];
+  const line = [110, 70, 12, 1, undefined, 217];
+  for (const [before, after] of [
+    [icons(5), icons(4, tint)],
+    [icons(5, line), icons(4)],
+  ])
+    assert.equal(describeDifference(differingRegions(before, after)), "1 changed area");
 });
 
 test("one level in any one channel, alpha included, is a change", () => {

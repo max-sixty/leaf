@@ -172,6 +172,8 @@ export interface PageSource {
   readonly pageListing: Effect.Effect<
     {
       readonly listing: PageListingPayload;
+      /** The active revision. */
+      readonly revision: number | null;
       readonly reading?: string | undefined;
       readonly claim?: ResolvedClaim | null | undefined;
       readonly live?: LiveFacts | undefined;
@@ -712,7 +714,13 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      return { listing, reading: moment.files, claim: base.claim, live: base.live };
+      return {
+        listing,
+        revision: base.activeRev,
+        reading: moment.files,
+        claim: base.claim,
+        live: base.live,
+      };
     }),
   );
 

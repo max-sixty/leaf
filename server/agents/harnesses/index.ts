@@ -42,6 +42,7 @@ import {
   type HarnessSpec,
   type HookHarnessName,
   type HookPayload,
+  type LastAnswer,
   type NudgeOptions,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
@@ -145,6 +146,7 @@ export interface HarnessesService {
   readonly liveTurn: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
+  readonly lastAnswer: (harness: HarnessInstance) => Effect.Effect<LastAnswer | null>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
@@ -467,6 +469,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             : Effect.succeed(null),
         liveTurn: (harness) =>
           runtimes[harness.name].liveTurn?.(harness) ?? Effect.succeed(null),
+        lastAnswer: (harness) =>
+          runtimes[harness.name].lastAnswer?.(harness) ?? Effect.succeed(null),
         nudge: (harness, line, options) =>
           runtimes[harness.name].nudge?.(harness, line, options) ??
           Effect.succeed(false),

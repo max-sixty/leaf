@@ -290,7 +290,7 @@ const KEPT_DAYS = 14;
  * The types of row that outlast the trace file holding them (`expireObservations`): what
  * happened around the page that nothing else records, each a few rows an hour.
  */
-const KEPT_TYPES = ["on_screen"];
+const KEPT_TYPES = ["on_screen", "activity", "code", "server_exit"];
 const ARCHIVE_NAME_RE =
   /^(?:[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.jsonl(?:\.gz)?|\.leaf-[0-9a-f]{8}\.tmp)$/;
 

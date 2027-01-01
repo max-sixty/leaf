@@ -371,13 +371,13 @@ const optionsFilterReport = (
 ): FilterReport => {
   const groupData: Record<string, string> = {};
   for (const [k, v] of Object.entries(props.attrs)) {
-    if (k.startsWith("data-")) groupData[k] = v;
+    if (k === "lang" || k.startsWith("data-")) groupData[k] = v;
   }
   return options.map((option) => {
     const { node } = option;
     const attrs: Record<string, string> = { ...groupData };
     for (const [k, v] of Object.entries(node.attrs)) {
-      if (k.startsWith("data-")) attrs[k] = v;
+      if (k === "lang" || k.startsWith("data-")) attrs[k] = v;
     }
     return {
       key: node.key,

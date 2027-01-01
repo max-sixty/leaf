@@ -132,6 +132,14 @@ export const evaluateProbe = <A = unknown>(
 export const askedAgain = (url: string): string =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
 
+/** Open `url` to be checked, waiting only for the document: Firefox holds a page's `load`
+ *  for a picture that never comes. */
+export const openChecked = (page: Playwright.Page, url: string, timeout?: number) =>
+  page.goto(askedAgain(url), {
+    waitUntil: "domcontentloaded",
+    ...(timeout === undefined ? {} : { timeout }),
+  });
+
 /** Close a page or context, giving up on a browser that no longer answers, whose own
  *  end (`endBrowser`) takes what it holds. */
 const closeWithin = (close: () => Promise<unknown>): Effect.Effect<void> =>

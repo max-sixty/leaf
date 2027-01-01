@@ -141,6 +141,13 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
+  "slow-resize": advice(
+    (_at, v) =>
+      `drawing and reading the page took ${num(v, "seconds").toFixed(1)}s at each window` +
+      ` width, so the check stopped after ${num(v, "read")} of ${num(v, "of")} widths and` +
+      ` read none below ${num(v, "width")}px. A page script that does heavy work on each` +
+      " resize is one cause",
+  ),
   "page-scrolls": advice((_at, v) => {
     const widest = Array.isArray(v["widest"]) ? v["widest"] : [];
     const detail = widest

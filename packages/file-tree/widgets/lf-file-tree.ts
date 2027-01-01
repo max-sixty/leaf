@@ -155,7 +155,10 @@ const changeOf = ({ status, additions, deletions }: File) => {
   return { text: parts.map(({ text }) => text).join(" "), parts };
 };
 // A row's height, which holds a long name's two lines with inter-row room, or a finger.
-const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 36;
+const ROW = Math.max(
+  matchMedia("(pointer: coarse)").matches ? 44 : 36,
+  2.25 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+);
 // How far past its room a list may run and still show whole: cutting one there would hide
 // a file or two to make room for the search.
 const OVER = 1.25;

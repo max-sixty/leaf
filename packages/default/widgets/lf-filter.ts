@@ -15,7 +15,15 @@
  * - `<lf-filter>` wraps only direct `<lf-options>` children in `FilterScope`, known
  *   statically on first render, so sibling headers stay untouched and questions nested
  *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
-import { Component, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   type WidgetComponent,
   renderHost,
@@ -41,9 +49,9 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/text-format.js";
 import {
   ANY,
-  bare,
   isOn,
   NumberRange,
+  numerals,
   Range,
   roomOf,
   within,
@@ -113,6 +121,7 @@ const Message = UiSchema.TaggedEnum({
   ClearField: { field: Schema.String },
   Ranged: { field: Schema.String, range: Range },
   Found: { key: Schema.String },
+  Placed: { lang: Schema.String },
   Reported: { key: Schema.String, reports: FilterReports },
 });
 type Msg = typeof Message.Type;
@@ -120,24 +129,37 @@ type Msg = typeof Message.Type;
 // A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown. A
 // nested filter's row passes through too, and its key, unique on the page, names no row
 // of this one, so revealing it here changes nothing. It also tells the author of a cell
-// whose number can't be read, since its row would leave every range without a word.
+// whose number can't be read, since its row would leave every range without a word, and
+// says the language round the filter.
 const Watch = Mount.makeStream(
   "Filter.Watch",
   { args: { unread: Schema.optional(Schema.String) } },
-  (host: HTMLElement, { unread }) =>
-    listenEvents<Msg>((send, signal) => {
-      if (unread) reportFailure(host, new TypeError(unread));
-      host.addEventListener(
-        "beforematch",
-        (event) => {
-          const target = event.target;
-          if (!(target instanceof Element)) return;
-          const key = target.getAttribute("data-lf-filter-hidden");
-          if (key) send(Message.Found({ key }));
-        },
-        { signal },
-      );
-    }),
+  (host: HTMLElement, _initial, changes) =>
+    Stream.merge(
+      listenEvents<Msg>((send, signal) => {
+        send(
+          Message.Placed({ lang: host.closest<HTMLElement>("[lang]")?.lang || "en" }),
+        );
+        host.addEventListener(
+          "beforematch",
+          (event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            const key = target.getAttribute("data-lf-filter-hidden");
+            if (key) send(Message.Found({ key }));
+          },
+          { signal },
+        );
+      }),
+      changes.pipe(
+        Stream.tap(({ unread }) =>
+          Effect.sync(() => {
+            if (unread) reportFailure(host, new TypeError(unread));
+          }),
+        ),
+        Stream.drain,
+      ),
+    ),
 );
 
 const oneLine = (node: SourceNode) => labelWords(sourceText(node));
@@ -161,6 +183,8 @@ const searchable = (text: string) =>
 interface Row {
   readonly group: SourceElement | undefined;
   readonly values: readonly string[];
+  /** The language each value is in, or null where a `<data>` states it. */
+  readonly langs: readonly (string | null)[];
   readonly text: string;
 }
 
@@ -172,10 +196,28 @@ const names = (list = "") =>
     .filter(Boolean);
 const slug = (field: string) => `data-${field.toLowerCase().replaceAll(" ", "-")}`;
 
+/** The language in force at each element, `lang` round them all. */
+const langsIn = (
+  nodes: readonly SourceNode[],
+  lang: string,
+  found = new Map<SourceElement, string>(),
+) => {
+  for (const node of elementChildren(nodes)) {
+    found.set(node, node.attrs.lang || lang);
+    langsIn(node.children, found.get(node)!, found);
+  }
+  return found;
+};
+
 /** The rows the filter holds, and the elements that hold them: a section, whose heading
  *  and field values its rows take, a list, a box round a table, and the table's body,
  *  whose fields are the columns its headings name. */
-function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
+function inventory(
+  nodes: readonly SourceNode[],
+  fields: readonly string[],
+  lang: string,
+) {
+  const spoken = langsIn(nodes, lang);
   const rows = new Map<SourceElement, Row>();
   const holders = new Set<SourceElement>();
   const slugs = fields.map(slug);
@@ -213,13 +255,16 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
       for (const line of elementChildren(body.children)) {
         if (bands.includes(line)) continue;
         const cells = elementChildren(line.children);
+        const own = columns.map((at) =>
+          cells.length === names.length ? cells[at] : undefined,
+        );
         rows.set(line, {
           group: body,
-          values: columns.map((at) => {
-            const cell = cells.length === names.length ? cells[at] : undefined;
-            return cell ? (stated(cell) ?? oneLine(cell)) : "";
-          }),
-          text: [words, heading, oneLine(line)].join(" "),
+          values: own.map((cell) => (cell ? (stated(cell) ?? oneLine(cell)) : "")),
+          langs: own.map((cell) =>
+            cell && stated(cell) !== undefined ? null : spoken.get(cell ?? line)!,
+          ),
+          text: [words, heading, ...cells.map(oneLine)].join(" "),
         });
       }
     }
@@ -245,6 +290,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
         rows.set(node, {
           group,
           values: slugs.map((slug) => node.attrs[slug] ?? group?.attrs[slug] ?? ""),
+          langs: slugs.map(() => spoken.get(node)!),
           text: [words, sourceText(node)].join(" "),
         });
     }
@@ -272,16 +318,13 @@ function snapshotHidden(
 
 // Decimals past the sixth are a computed number's noise.
 const PRECISE = 6;
-/** The number a value states in its field's unit, as `1,240`, `$3.10`, `~12 min` and
- *  `1 day` do, or null. */
-const numberIn = (value: string, unit: string) => {
-  const digits = bare(value, unit);
-  return digits && Number.isFinite(Number(digits))
+/** The number in a cell's `bare` digits, or null. */
+const numberIn = (digits: string) =>
+  digits && Number.isFinite(Number(digits))
     ? Number(Number(digits).toFixed(PRECISE))
     : null;
-};
-const decimalsIn = (value: string) =>
-  Math.min(PRECISE, /\.(\d+)/u.exec(value)?.[1]?.length ?? 0);
+const decimalsIn = (digits: string) =>
+  Math.min(PRECISE, /\.(\d+)/u.exec(digits)?.[1]?.length ?? 0);
 
 interface FacetInfo {
   readonly field: string;
@@ -381,6 +424,8 @@ const FilterModel = Schema.Struct({
   revealed: Schema.Array(Schema.String),
   reports: Schema.Record(Schema.String, FilterReports),
   heldHidden: Schema.NullOr(Schema.Array(Schema.String)),
+  /** The language round the filter, or null until `Watch` has read it. */
+  spoken: Schema.NullOr(Schema.String),
 });
 type FilterStep = Component.Step<typeof FilterModel.Type, Msg, never> & {
   readonly props: typeof FilterProps.Type;
@@ -407,8 +452,10 @@ export const Filter = Html.component({
     revealed: [],
     reports: {},
     heldHidden: null,
+    spoken: null,
   }),
   update: {
+    Placed: ($, { lang }) => $.evolve({ spoken: lang }),
     Changed: ($, { criteria }) => applyCriteria($, criteria),
     ToggleValue: ($, { field, value }) => {
       const prev = $.reads.criteria.fields[field] ?? [];
@@ -452,7 +499,8 @@ export const Filter = Html.component({
       return $.evolve({ reports: nextReports, heldHidden });
     },
   },
-  view: (h, { revealed, reports, heldHidden }) => {
+  view: (h, { revealed, reports, heldHidden, spoken }) => {
+    const lang = spoken ?? "en";
     const criteria = h.reads.criteria;
     const nodes = h.props.children ?? [];
     // A field of numbers has a unit, if only an empty one.
@@ -477,30 +525,40 @@ export const Filter = Html.component({
       : inventory(
           nodes,
           fields.map(({ name }) => name),
+          lang,
         );
     const directRows = held?.rows;
 
     interface Entry {
       readonly key: string;
       readonly values: readonly string[];
+      readonly digits: readonly string[];
       readonly numbers: readonly (number | null)[];
       readonly text: string;
       readonly group?: SourceElement | undefined;
       readonly selected?: boolean | undefined;
     }
-    const entries = (
+    const read: readonly (Omit<Entry, "digits" | "numbers"> & Pick<Row, "langs">)[] =
       directRows
         ? [...directRows].map(([{ key }, row]) => ({ key, ...row }))
         : sharedItems.map((item) => ({
             ...item,
             values: fields.map(({ name }) => item.attrs[slug(name)] ?? ""),
-          }))
-    ).map((entry): Entry => ({
-      ...entry,
-      numbers: fields.map(({ unit }, i) =>
-        unit === undefined ? null : numberIn(entry.values[i] ?? "", unit),
+            langs: fields.map(() => item.attrs.lang || lang),
+          }));
+    const reading = new Map(
+      [...new Set(read.flatMap(({ langs }) => langs))].map(
+        (each) => [each, numerals(each ?? "en")] as const,
       ),
-    }));
+    );
+    const entries = read.map((entry): Entry => {
+      const digits = fields.map(({ unit }, i) =>
+        unit === undefined
+          ? ""
+          : reading.get(entry.langs[i]!)!(entry.values[i] ?? "", unit),
+      );
+      return { ...entry, digits, numbers: digits.map(numberIn) };
+    });
 
     const totalByField = fields.map(() => new Map<string, number>());
     for (const entry of entries) {
@@ -603,13 +661,14 @@ export const Filter = Html.component({
       const values = numbersAt(entries, fi);
       if (unit === undefined || !values.length) return [];
       const decimals = Math.max(
-        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "")),
+        ...entries.map(({ digits }) => decimalsIn(digits[fi]!)),
       );
       const left = numbersAt(without(fi), fi);
       return {
         label,
         unit,
         decimals,
+        lang: read.map(({ langs }) => langs[fi]).find(Boolean) ?? lang,
         values,
         left,
         range: criteria.ranges[label] ?? ANY,
@@ -734,7 +793,7 @@ export const Filter = Html.component({
     });
 
     const unread = fields.flatMap(({ name, unit }, i) => {
-      if (!directRows || unit === undefined) return [];
+      if (!directRows || unit === undefined || spoken === null) return [];
       const bad = entries.find(
         ({ values, numbers }) => numbers[i] === null && /\d/u.test(values[i] ?? ""),
       )?.values[i];

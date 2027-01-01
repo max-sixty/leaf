@@ -84,10 +84,11 @@ lf-open-items .lf-oi-filter {
   color: var(--lf-muted);
 }
 
+/* A section's mark and name start where its rows' do. */
 .lf-oi-section-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--lf-sp-2);
   margin: 0;
   font: var(--lf-font-small);
   font-weight: 600;
@@ -135,7 +136,7 @@ lf-open-items .lf-oi-bulk {
 lf-open-item,
 lf-open-items .lf-oi-row-btn {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "mark head actions"
     ". body actions";
@@ -174,6 +175,7 @@ lf-open-item {
   grid-area: mark;
   display: grid;
   place-items: center;
+  inline-size: 16px;
   block-size: 1lh;
   color: var(--lf-muted);
 }

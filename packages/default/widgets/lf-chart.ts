@@ -625,7 +625,7 @@ export const Chart = Html.component({
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
     const source = bodyText(h.props.value);
-    const stated = Number(h.props.attrs?.["data-height"]);
+    const stated = Number(h.props.attrs["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")

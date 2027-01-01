@@ -313,7 +313,7 @@ const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, ()
 );
 
 const sourceOf = ({ value }: CallDiffProps) => value?.origin?.source ?? null;
-const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs?.for ?? ""}`;
+const hrefOf = ({ attrs }: CallDiffProps) => `#${attrs.for ?? ""}`;
 
 export const CallDiff = Html.component({
   name: "CallDiff",

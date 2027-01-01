@@ -441,10 +441,10 @@ type Inspection = typeof Inspection.Type;
 type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
 const opening = (props: Props): Choices => ({
-  view: Schema.is(View)(props.attrs?.view) ? props.attrs.view : "pair",
+  view: Schema.is(View)(props.attrs.view) ? props.attrs.view : "pair",
   scale: "fit",
   full: false,
-  outlines: props.attrs?.outlines !== undefined,
+  outlines: props.attrs.outlines !== undefined,
   position: 50,
 });
 export const ShotKept = Kept.atom({

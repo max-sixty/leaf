@@ -462,7 +462,7 @@ export const FileTree = Html.component({
       return $.run(FileTreeKept.set($.props, next));
     },
     OpenedFile: ($, { path }) => {
-      const linked = Object.hasOwn($.props.attrs ?? {}, "for");
+      const linked = Object.hasOwn($.props.attrs, "for");
       const key = $.props.value?.value?.files.find((file) => file.path === path)?.key;
       return linked && key
         ? $.run(
@@ -481,7 +481,7 @@ export const FileTree = Html.component({
   view: (h, model) => {
     const { attrs } = h.props;
     const value = h.props.value?.value ?? null;
-    const label = attrs?.label ?? "";
+    const label = attrs.label ?? "";
     const files = value?.files ?? [];
     const empty = !value
       ? "No files yet."

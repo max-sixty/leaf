@@ -3343,7 +3343,7 @@ function mergeThreadExpanded(
 }
 
 const keepDiff = <C>(props: DiffProps, command: C) =>
-  props.id || props.attrs?.id ? [command] : [];
+  props.id || props.attrs.id ? [command] : [];
 
 export const Diff = Html.component({
   name: "Diff",
@@ -3605,7 +3605,7 @@ const DiffHost = Html.component({
   reads: {
     threads: {
       provider: DiffThreads,
-      select: (_model, props) => props.id ?? props.attrs?.id ?? "",
+      select: (_model, props) => props.id ?? props.attrs.id ?? "",
     },
   },
 }).make({
@@ -3613,7 +3613,7 @@ const DiffHost = Html.component({
   update: {},
   view: (h) => {
     const props = h.props;
-    const attrs = props.attrs ?? {};
+    const attrs = props.attrs;
     const hasPre = (props.children ?? []).some(
       (child) => typeof child !== "string" && child.tag === "pre",
     );

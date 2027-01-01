@@ -869,10 +869,8 @@ test("openDocumentLayer enforces a write-once boundary per document and allows r
   }
 });
 
-test("readThreads lazy getters keep narrow dependencies so thread-only readers skip draft updates", async () => {
+test("readThreads lazy getters keep narrow dependencies so thread-only readers skip commentable updates", async () => {
   const { readThreads } = await import("/runtime/annotations/thread-widgets.js");
-  const { clearDraft, replyContext, saveDraft } =
-    await import("/runtime/records/drafts.js");
   const reg = documentRuntime.registry;
   applicationState.identify(1);
   applicationState.adopt(
@@ -901,36 +899,36 @@ test("readThreads lazy getters keep narrow dependencies so thread-only readers s
     }),
   );
   let threadOnlyRuns = 0;
-  let draftRuns = 0;
+  let commentableRuns = 0;
   const threadOnly = Atom.make((get) => {
     threadOnlyRuns += 1;
     return readThreads(get).threads.length;
   });
-  const draftedOnly = Atom.make((get) => {
-    draftRuns += 1;
-    return readThreads(get).drafted.get("narrow-t") ?? null;
+  const commentableOnly = Atom.make((get) => {
+    commentableRuns += 1;
+    return readThreads(get).commentable;
   });
+  const initialHostAvailable = applicationState.peek().effective.hostAvailable;
   const stopThreads = reg.mount(threadOnly);
-  const stopDrafts = reg.mount(draftedOnly);
-  const ctx = replyContext("narrow-t");
+  const stopCommentable = reg.mount(commentableOnly);
   try {
     assert.equal(reg.get(threadOnly), 1);
-    assert.equal(reg.get(draftedOnly), null);
+    assert.equal(reg.get(commentableOnly), initialHostAvailable);
     const beforeThreadRuns = threadOnlyRuns;
-    const beforeDraftRuns = draftRuns;
+    const beforeCommentableRuns = commentableRuns;
 
-    saveDraft(ctx, "In progress reply");
-    assert.equal(reg.get(draftedOnly), "In progress reply");
-    assert.equal(draftRuns, beforeDraftRuns + 1);
+    applicationState.setHostAvailable(!initialHostAvailable);
+    assert.equal(reg.get(commentableOnly), !initialHostAvailable);
+    assert.equal(commentableRuns, beforeCommentableRuns + 1);
     assert.equal(threadOnlyRuns, beforeThreadRuns);
 
-    clearDraft(ctx);
-    assert.equal(reg.get(draftedOnly), null);
+    applicationState.setHostAvailable(initialHostAvailable);
+    assert.equal(reg.get(commentableOnly), initialHostAvailable);
     assert.equal(threadOnlyRuns, beforeThreadRuns);
   } finally {
     stopThreads();
-    stopDrafts();
-    clearDraft(ctx);
+    stopCommentable();
+    applicationState.setHostAvailable(initialHostAvailable);
     applicationState.adopt(servedState());
   }
 });

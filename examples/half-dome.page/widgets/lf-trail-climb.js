@@ -22,7 +22,7 @@ const walkOf = (props) => props.walk?.value ?? null;
 const FLOOR = 3500;
 const CEILING = 9100;
 const up = (feet) => (100 * (CEILING - feet)) / (CEILING - FLOOR);
-const ROUND = 0.1;
+const STEP = 0.1;
 
 const go = ($, mi) => {
   const walk = walkOf($.props);
@@ -52,7 +52,12 @@ export default Html.component({
       const walk = walkOf($.props);
       return walk ? go($, x * length(walk)) : $;
     },
-    Stepped: ($, { by }) => go($, $.model.mi + by),
+    // A step that would pass a stop lands on it, so the keys reach each one.
+    Stepped: ($, { by }) => {
+      const from = $.model.mi;
+      const between = ({ mi }) => (mi - from) * (mi - from - by) < -1e-6;
+      return go($, walkOf($.props)?.stops.find(between)?.mi ?? from + by);
+    },
     Went: ($, { mi }) => (Number.isFinite(mi) ? go($, mi) : $),
   },
   view: (h, { mi }) => {
@@ -67,15 +72,22 @@ export default Html.component({
     );
     const [from, to] = walk.bare.map((miles) => (1000 * miles) / total);
     const area = `M0 100L${line.join("L")}L1000 100Z`;
-    const step = (by, id, title, key) => ({
-      id,
-      title,
-      keys: [key],
-      message: Msg.Stepped({ by }),
-    });
+    const key = (id, title, keys, message) => ({ id, title, keys, message });
     const rows = [
-      step(-ROUND, "trail.back", "Back along the walk", "ArrowLeft"),
-      step(ROUND, "trail.on", "On along the walk", "ArrowRight"),
+      key(
+        "trail.back",
+        "Back along the walk",
+        ["ArrowLeft", "ArrowDown"],
+        Msg.Stepped({ by: -STEP }),
+      ),
+      key(
+        "trail.on",
+        "On along the walk",
+        ["ArrowRight", "ArrowUp"],
+        Msg.Stepped({ by: STEP }),
+      ),
+      key("trail.start", "The start of the walk", ["Home"], Msg.Went({ mi: 0 })),
+      key("trail.end", "The end of the walk", ["End"], Msg.Went({ mi: total })),
     ];
     return withKeys(h, { title: "The climb", rows }, (keys) =>
       renderHost(h, (root) =>
@@ -117,13 +129,17 @@ export default Html.component({
                     .attr("clip-path", "url(#bare-rock)"),
                   h.path.class("line").attr("d", `M${line.join("L")}`),
                 ),
-              [5, 10, 15].map((miles) =>
+              [5, 10].map((miles) =>
                 h.span
                   .key(`mi-${miles}`)
                   .class("miles")
                   .style({ left: across(miles) })
                   .children(`${miles} mi`),
               ),
+              h.span
+                .key("mi-end")
+                .class("miles end")
+                .children(`${total.toFixed(1)} mi`),
               [4000, 6000, 8000].map((feet) =>
                 h.span
                   .key(`ft-${feet}`)

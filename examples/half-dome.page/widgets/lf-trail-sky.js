@@ -39,6 +39,13 @@ const during = ({ hours }, from, to) =>
       to: Math.min(start + 1, to),
       thunder,
     }));
+// The start that pointing at the clouds follows: the one picked, or the one that has the
+// worst of the thunder on the rock.
+const followed = (props, walk, sky) =>
+  props.starts?.value?.value ||
+  startsOf(props)
+    .map(({ value }) => value)
+    .toSorted((a, b) => worstOn(walk, sky, b) - worstOn(walk, sky, a))[0];
 const worstOn = (walk, sky, start) =>
   Math.max(
     ...during(sky, ...onRock(walk, hourOf(start))).map(({ thunder }) => thunder),
@@ -72,10 +79,7 @@ export default Html.component({
       const sky = $.props.sky?.value;
       const to = $.props.attrs?.for;
       if (!walk || !sky || !to) return $;
-      const exposed = startsOf($.props)
-        .map(({ value }) => value)
-        .toSorted((a, b) => worstOn(walk, sky, b) - worstOn(walk, sky, a))[0];
-      const start = on || $.props.starts?.value?.value || exposed;
+      const start = on || followed($.props, walk, sky);
       if (!start) return $;
       const [first, last] = spanOf(sky);
       const minutes = 60 * (first + x * (last - first) - hourOf(start));
@@ -114,6 +118,7 @@ export default Html.component({
         .key(value)
         .class("start")
         .class(value === picked ? "picked" : false)
+        .attr("data-followed", value === followed(h.props, walk, sky) ? "" : undefined)
         .style({ "grid-row": String(n + 2) })
         .attrs(
           itemMarks(`start-${value}`, null, {
@@ -148,7 +153,7 @@ export default Html.component({
               then !== null &&
                 h.strong
                   .class("then")
-                  .attr("data-side", then > last - 4 ? "left" : "right")
+                  .attr("data-side", then > last - 5 ? "left" : "right")
                   .style({ left: across(then) })
                   .children(clock(then)),
             ),

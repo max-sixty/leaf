@@ -48,10 +48,10 @@ export const named = ({ stops }, stop) =>
 /** Where `mi` miles is, in words: the stop there, or the last one passed. */
 export const whereabouts = (walk, mi) => {
   const stop = nearest(walk, mi);
-  if (Math.abs(stop.mi - mi) < 0.1) return named(walk, stop);
+  if (Math.abs(stop.mi - mi) < 0.03) return named(walk, stop);
   const top = walk.trail.reduce((best, row) => (row[FEET] > best[FEET] ? row : best));
   const passed = walk.stops.findLast((each) => each.mi < mi);
-  return `${mi < top[MI] ? "Up" : "Down"} past ${passed.name}`;
+  return `Past ${passed.name}, going ${mi < top[MI] ? "up" : "down"}`;
 };
 
 /** The hours of the day that a start of `hour` spends on bare rock, from and to. */

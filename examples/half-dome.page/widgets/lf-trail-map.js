@@ -86,14 +86,17 @@ export default Html.component({
                   .class("trail bare")
                   .attr("d", line(walk.trail.filter(([mi]) => mi >= from && mi <= to))),
               ),
-            marks.map(({ name, x, y, kind, side }) =>
-              h.span
-                .key(name)
-                .class(`mark ${kind}`)
-                .attr("data-side", side)
-                .style(put({ x, y }))
-                .children(name),
-            ),
+            marks
+              // The place's own label names a mark it stands on.
+              .filter(({ x, y }) => !here || Math.hypot(x - here.x, y - here.y) > 15)
+              .map(({ name, x, y, kind, side }) =>
+                h.span
+                  .key(name)
+                  .class(`mark ${kind}`)
+                  .attr("data-side", side)
+                  .style(put({ x, y }))
+                  .children(name),
+              ),
             h.span
               .class("scale")
               .style({ width: `${(100 * mile) / width}%` })

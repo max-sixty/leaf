@@ -46,7 +46,7 @@ test("a place pointed at in one drawing of the walk is the one every other shows
   await test.step("the arrow keys walk the climb", async () => {
     await page.locator("#climb [role='slider']").press("ArrowLeft");
     await expect(climb).toContainText("12.8 miles");
-    await expect(times.first()).not.toHaveText("3:32 pm");
+    await expect(times.first()).not.toHaveText("3:33 pm");
   });
 
   await test.step("a press on a start's time answers the question", async () => {

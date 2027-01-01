@@ -269,10 +269,11 @@ lf-trail-stops {
     vector-effect: non-scaling-stroke;
   }
   .level {
+    translate: 0 -100%;
     position: absolute;
     left: 0;
     right: 0;
-    border-top: 1px dotted var(--lf-rule);
+    border-bottom: 1px dotted var(--lf-rule);
     color: var(--lf-muted);
     pointer-events: none;
   }
@@ -282,6 +283,10 @@ lf-trail-stops {
     color: var(--lf-muted);
     white-space: nowrap;
     translate: -50%;
+  }
+  .miles.end {
+    right: 0;
+    translate: none;
   }
   .here-line {
     position: absolute;
@@ -479,6 +484,17 @@ lf-trail-stops {
     }
   }
 }
+/* The time under the pointer: along a row its own, over the clouds the followed start's. */
+.start:hover .then,
+.clouds:hover ~ .start[data-followed] .then {
+  background: var(--here);
+  color: var(--lf-paper);
+}
+@container (34rem <= width < 42rem) {
+  .hour .chance span {
+    display: none;
+  }
+}
 @container (width < 34rem) {
   .hour:not([data-third]) .chance,
   .told,
@@ -501,7 +517,7 @@ lf-trail-stops {
 
   th,
   td {
-    padding: 3px 8px;
+    padding: 2px 8px;
     border-bottom: 1px solid var(--lf-rule);
     text-align: left;
     font-weight: 400;

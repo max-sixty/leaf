@@ -545,15 +545,16 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         ),
       );
 
+    /**
+     * Whether Claude Code takes another process's message, which it does unless a setting
+     * says otherwise. In a session that bypasses permissions it first asks the user in the
+     * terminal, which its status then says.
+     */
     const acceptsPeers = (cwd: string | null | undefined): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const cfgDir = yield* configDir;
-        if (
-          (yield* readInboundSetting(pathService.join(cfgDir, "settings.json"))) !==
-          "accept"
-        ) {
-          return false;
-        }
+        const own = yield* readInboundSetting(pathService.join(cfgDir, "settings.json"));
+        if (own !== undefined && own !== "accept") return false;
         const userHome = homeDir();
         let dir: string | undefined = cwd ?? undefined;
         while (dir !== undefined && dir !== userHome) {

@@ -37,10 +37,10 @@ import {
   placeAtom,
   type Place,
   type PlacePart,
-  type Said,
   type Writing,
 } from "./place-history.js";
-import { redline, revisionUrl, times } from "./story.js";
+import type { Said } from "./page-log.js";
+import { DAY, redline, revisionUrl, times } from "./story.js";
 
 const PlaceReading = UiAtom.share(placeAtom, { name: "PagePlace.reading" });
 const PartRef = Html.ref("PagePlace.part", "button");
@@ -111,7 +111,6 @@ function axisOf(moments: readonly number[]) {
 // Kept, since making a format costs far more than using one.
 const format = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, options);
-const DAY = format({ weekday: "short", day: "numeric", month: "short" });
 const TIME = format({ hour: "numeric", minute: "2-digit" });
 const WEEKDAY = {
   narrow: format({ weekday: "narrow" }),
@@ -229,12 +228,14 @@ const mapOf = (
             })
             .on("click", Message.Picked({ key }))
             .children(
-              part.seen
-                ? null
-                : h.span
-                    .class("lf-place-unseen")
-                    .style({ width: px(box.width) })
-                    .children(nameOf(part)),
+              h.span.class("lf-place-wash").children(
+                part.seen
+                  ? null
+                  : h.span
+                      .class("lf-place-unseen")
+                      .style({ width: px(box.width) })
+                      .children(nameOf(part)),
+              ),
             );
           return part === shown && !settled
             ? press.onMount(ComeIntoView({ key }))

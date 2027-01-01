@@ -243,7 +243,7 @@ test.describe("as the page is revised under an open window", () => {
       const story = window.getByRole("region", { name: "What stands there" });
       const cursor = window.locator(".lf-life-cursor");
       const marks = window.locator(".lf-life-marks .lf-page-view-said");
-      await expect(window).toContainText("2 revisions. The agent wrote");
+      await expect(window).toContainText("2 revisions, ");
       await cursor.press("ArrowDown");
       await expect(marks).toHaveCount(1);
       await story.evaluate((box) => box.scrollTo({ top: 90, behavior: "instant" }));
@@ -324,7 +324,7 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   ).toEqual([0, 0, 0, 0]);
 
   await window.getByRole("tab", { name: "Life", exact: true }).click();
-  await expect(window).toContainText("2 revisions. The agent wrote");
+  await expect(window).toContainText("2 revisions, ");
   await window.locator(".lf-life-cursor").press("ArrowDown");
   await expect(window.getByRole("button", { name: "Show on page" })).toBeInViewport();
   expect(
@@ -339,6 +339,94 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   ).toEqual([0, 0, 0, 0]);
 });
 
+/** A history of `count` revisions of one passage, each with many more words or fewer than
+ *  those beside it, and a hundred at most. */
+const uneven = (count: number) => {
+  const passage = (n: number) => ({
+    ...{ passage: 1, tag: "p", id: null },
+    words: Array.from({ length: n }, (_, i) => `w${i + 1}`).join(" "),
+  });
+  return Array.from({ length: count }, (_, i) =>
+    JSON.stringify({
+      // Each is one the page shows.
+      ...{ revision: 1, activation: `r1-${i}`, ts: new Date(i * 60_000).toISOString() },
+      splices: [{ at: 0, drop: i ? 1 : 0, add: [passage(((i * 37) % 100) + 1)] }],
+    }),
+  ).join("\n");
+};
+
+test.describe("where columns meet the screen's pixels", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  for (const count of [300, 1000])
+    test(
+      `Life answers for the revision it paints, of ${count}`,
+      ENGINES,
+      async ({ page, serve }) => {
+        const served = await serve(ferry(SEVEN));
+        await openPage(page, served.baseUrl);
+        await page.route("**/api/history", (route) =>
+          route.fulfill({ contentType: "application/x-ndjson", body: uneven(count) }),
+        );
+        const window = await openView(page, "click", "Life");
+        await expect(window).toContainText(
+          `${count.toLocaleString("en-US")} revisions, `,
+        );
+        const stripes = window.locator(".lf-life-stripes");
+        const box = (await stripes.boundingBox())!;
+        // How many words each pixel's stripe is as tall as.
+        const painted = await stripes.evaluate((canvas: HTMLCanvasElement) => {
+          const { width, height } = canvas;
+          const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+          return Array.from({ length: width }, (_, x) => {
+            let tall = 0;
+            while (tall < height && data[(tall * width + x) * 4 + 3]! > 127) tall++;
+            return (tall / height) * 100;
+          });
+        });
+        const words = window.locator(".lf-life-words");
+        for (let x = 2; x < box.width - 1; x += 13) {
+          await page.mouse.move(box.x + x, box.y + 0.5);
+          const said = (await words.textContent())!.split(" ").length;
+          expect(Math.abs(painted[x * 2]! - said), `at ${x}`).toBeLessThan(2);
+        }
+      },
+    );
+});
+
+test(
+  "the keyboard reaches what the user said of the page, and goes on past a revision with no words",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(ferry(SEVEN));
+    await served.postEvent({ kind: "comment", text: "Too long", revision: 1 });
+    await served.postEvent({ kind: "comment", text: "And dull", revision: 1 });
+    await served.publish(2, leafPage("Ferry", "<div></div>"), "Clear the page");
+    await openPage(page, served.baseUrl);
+    const window = await openView(page, "click", "Life");
+    const cursor = window.locator(".lf-life-cursor");
+    const mark = window.locator(".lf-life-marks .lf-page-view-said");
+    await expect(window).toContainText("2 revisions, 0 words on the page now");
+
+    await cursor.press("ArrowLeft");
+    const remarks = /^Revision 1 You said “Too long” You said “And dull”$/;
+    await expect(cursor).toHaveAccessibleName(remarks);
+    await page.keyboard.press("ArrowDown");
+    await expect(cursor).toHaveAccessibleName(/^Revision 1: Ferry/);
+    await page.keyboard.press("ArrowRight");
+    await expect(cursor).toBeFocused();
+    await expect(cursor).toHaveAccessibleName("Revision 2: No words on the page");
+
+    await expect(mark).toHaveCount(1);
+    const at = (await mark.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(cursor).toBeFocused();
+    await expect(cursor).toHaveAccessibleName(remarks);
+    await expect(window.getByRole("link", { name: "And dull" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(cursor).toHaveAccessibleName(/^Revision 1: Ferry/);
+  },
+);
+
 test(
   "Life follows a passage through its rewrites, and leads to the page, the thread and the revision",
   ENGINES,
@@ -352,7 +440,7 @@ test(
     const cursor = window.locator(".lf-life-cursor");
     // Of 22 words in the first revision, the title is 1 and the boats' next 8.
     const boats = { columns: 2, depth: 5 / 22 };
-    await expect(window).toContainText("2 revisions. The agent wrote 30 words");
+    await expect(window).toContainText("2 revisions, 15 words on the page now");
 
     await test.step("pointing says what a passage said there and how it fared", async () => {
       const at = await stripePoint(window, { ...boats, column: 0 });

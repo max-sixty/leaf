@@ -782,6 +782,58 @@ export const ServedEventsResponse = named(
 );
 export type ServedEventsResponse = typeof ServedEventsResponse.Type;
 
+export const ServedTraceRow = named(
+  "TraceRow",
+  Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("on_screen"),
+      ts: Schema.String,
+      observed_at: doc(
+        Schema.String,
+        "When the stretch ended, by the clock of the browser that recorded it, which may have sent it later.",
+      ),
+      ms: doc(Schema.Finite, "How long the stretch lasted."),
+      last_input_ms: Schema.optionalKey(
+        doc(
+          Schema.NullOr(Schema.Finite),
+          "How far into it the user last pressed, typed or scrolled, absent or null where they did none.",
+        ),
+      ),
+      passages: Schema.optionalKey(
+        doc(
+          Schema.Array(Schema.Struct({ words: Schema.String, ms: Schema.Finite })),
+          "Each passage shown in it, by the digest of its words, and for how long.",
+        ),
+      ),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("activity"),
+      ts: Schema.String,
+      presence: Schema.String,
+      state: Schema.String,
+      step: Schema.NullOr(Schema.String),
+      turn_closed: doc(
+        Schema.NullOr(Schema.String),
+        "When the session's latest turn closed, null while it is open.",
+      ),
+      failed: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("server_exit"),
+      ts: Schema.String,
+      reason: Schema.String,
+    }),
+  ]),
+  "One row of the page's private trace, with the fields a view reads: a stretch the page was on a screen (`browser/runtime/host/on-screen.ts`), a move of the agent's activity (`surroundings.ts`), or the page's server ending, after which nothing was recorded until it started again.",
+);
+
+export const ServedTraceResponse = named(
+  "TraceResponse",
+  Schema.Array(ServedTraceRow),
+  "The response `GET /api/trace` gives (`trace.ts`), oldest first.",
+);
+export type ServedTraceResponse = typeof ServedTraceResponse.Type;
+
 export const ServedPagesEvent = named(
   "PagesEvent",
   Schema.Struct({ reading: Schema.String, pages: Schema.Array(ServedLivePage) }),

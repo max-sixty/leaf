@@ -25,3 +25,10 @@ export const times = (count: number) =>
 /** The page as it was in a revision, which stays as the page moves on. */
 export const revisionUrl = (activation: string) =>
   pageUrl(`revisions/${activation}.html?pin`);
+
+// Kept, since making a format costs far more than using one.
+export const DAY = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});

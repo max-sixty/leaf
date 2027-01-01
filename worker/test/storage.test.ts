@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
@@ -15,7 +14,7 @@ import {
   SOURCE_TEMPLATE_OPEN,
 } from "../../server/serving/document-markers";
 import type { PagePublication, StoreRecords } from "../server/protocol";
-import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
+import { type DraftsStore } from "../../server/records/drafts-store";
 import { sqliteStorage } from "./sqlite";
 import { readTar } from "./tar";
 

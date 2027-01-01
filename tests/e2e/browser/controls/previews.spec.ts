@@ -1573,13 +1573,19 @@ for (const theme of ["reading", "ui"] as const) {
     await page.clock.install();
     await openPage(page, served.url);
 
+    /** A code span's face. Leaf's boxes have a paper of their own, so its ground is read
+     *  against the chip color where it stands. */
     const faceOf = (code: Locator) =>
       code.first().evaluate((el) => {
         const style = getComputedStyle(el);
+        const probe = el.parentElement!.appendChild(document.createElement("span"));
+        probe.style.backgroundColor = "var(--lf-chip)";
+        const chip = getComputedStyle(probe).backgroundColor;
+        probe.remove();
         return [
           el.textContent,
           style.fontFamily,
-          style.backgroundColor,
+          style.backgroundColor === chip ? "--lf-chip" : style.backgroundColor,
           style.padding,
           style.borderRadius,
         ];
@@ -1587,7 +1593,7 @@ for (const theme of ["reading", "ui"] as const) {
     const authored = await faceOf(page.locator("#fig-render figcaption code"));
     expect(authored[0]).toBe("page check --render");
     expect(authored[1]!.toLowerCase()).toContain("mono");
-    expect(authored[2]).not.toBe("rgba(0, 0, 0, 0)");
+    expect(authored[2]).toBe("--lf-chip");
     /** The echo `within` draws wears the authored code's face. */
     const echoes = (within: Locator) =>
       expect.poll(() => faceOf(within.locator(".lf-phrasing code"))).toEqual(authored);

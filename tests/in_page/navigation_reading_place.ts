@@ -10,13 +10,13 @@ import {
   landingBand,
   readingBlock,
   readingRegionFor,
-  reloadDocument,
   replaceEntry,
   restorePlace,
   scrollAxes,
   scrollersOf,
   sectionsInView,
   seenRect,
+  serverClient,
   shownBox,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
@@ -501,7 +501,7 @@ export function reloadDuringNavigation(): void {
       event.intercept({ handler: () => new Promise(() => {}) });
   });
   navigation.navigate("#slow").finished.catch(() => {});
-  setTimeout(() => reloadDocument());
+  setTimeout(() => serverClient().reloadDocument());
 }
 
 /** The browser's boxes and hit tests a place, the block read and the sections in view ask

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import {
   setChildLists,
   setChildren,
@@ -8,6 +8,8 @@ import {
 } from "/runtime/dom/dom-children.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
+
+useBoot();
 
 test("staging again keeps the renderer's sheets and dresses the stage once", () => {
   const host = document.createElement("test-widget");

@@ -4456,7 +4456,7 @@ test(
   },
 );
 
-test("a playground in a live sample says an option's words under its setting, without pictures", async ({
+test("a playground in a live sample says an option's words under its setting, with no ⓘ", async ({
   page,
   serve,
 }) => {
@@ -4476,8 +4476,8 @@ test("a playground in a live sample says an option's words under its setting, wi
   await expect(words).toHaveText("Quiet words");
   await sample.locator("#loud").hover();
   await expect(words).toHaveText("Gold words");
-  await sample.locator("#loud + .lf-playground-info").hover();
-  await expect(sample.locator(PICTURES)).toHaveCount(0);
+  // A sample's page can't read the frames it would open, so its settings take no ⓘ.
+  await expect(sample.locator(".lf-playground-info")).toHaveCount(0);
 });
 
 test("moving between a setting's ⓘ keeps its open frames, each scrolled to what changes", async ({
@@ -4877,12 +4877,8 @@ test("opening an ⓘ leaves alone what the reader has in the page", async ({
   await expect(headline).toHaveValue("Review the cy!");
 });
 
-const WORDS_CASES = {
-  "that runs a whole Leaf page": lookPage(
-    '<lf-sample id="page" label="A page"><template data-sample id="inner"><h1>A page</h1></template></lf-sample>',
-    "",
-    '#look[data-lf-playground-field-tone="loud"] { background: gold }',
-  ),
+// Previews whose pictures open and show nothing.
+const UNSEEN_CASES = {
   "that looks the same with each option": lookPage("<p>The same</p>"),
   "that a script draws later": lookPage(
     '<p id="said">Not yet</p>',
@@ -4891,13 +4887,8 @@ const WORDS_CASES = {
       if (said.textContent !== next) said.textContent = next;
     }, 50));`,
   ),
-  "too big to draw quickly": lookPage(
-    `<div id="said">${"<i>word</i> ".repeat(2000)}</div>`,
-    "",
-    GOLD,
-  ),
 };
-for (const [name, source] of Object.entries(WORDS_CASES))
+for (const [name, source] of Object.entries(UNSEEN_CASES))
   test(`an ⓘ shows no picture for a preview ${name}, and the words still show`, async ({
     page,
     serve,
@@ -4909,6 +4900,35 @@ for (const [name, source] of Object.entries(WORDS_CASES))
       "loud means this",
     );
     await page.waitForTimeout(500);
+    await expect(page.locator(SHOWN)).toHaveCount(0);
+  });
+
+// Previews no picture can show, whose settings offer none.
+const UNPICTURED_CASES = {
+  "that runs a whole Leaf page": lookPage(
+    '<lf-sample id="page" label="A page"><template data-sample id="inner"><h1>A page</h1></template></lf-sample>',
+    "",
+    '#look[data-lf-playground-field-tone="loud"] { background: gold }',
+  ),
+  "in a frame": lookPage('<iframe srcdoc="<p>A frame</p>"></iframe>'),
+  "too big to draw quickly": lookPage(
+    `<div id="said">${"<i>word</i> ".repeat(2000)}</div>`,
+    "",
+    GOLD,
+  ),
+};
+for (const [name, source] of Object.entries(UNPICTURED_CASES))
+  test(`a setting takes no ⓘ for a preview ${name}, and the words still show`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(source);
+    await openPage(page, served.url);
+    const words = wordsOf(page.locator("#look fieldset").first());
+    await expect(words).toHaveText("calm means this");
+    await expect(page.locator("#look .lf-playground-info")).toHaveCount(0);
+    await page.locator("#loud").hover();
+    await expect(words).toHaveText("loud means this");
     await expect(page.locator(SHOWN)).toHaveCount(0);
   });
 

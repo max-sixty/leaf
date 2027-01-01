@@ -64,7 +64,9 @@ With `controls`, the thing the choices change stands once, after the form, and L
 the choices a place beside or above it. Leave a setting undrawn where a small drawing
 can't be read, such as a list or a table, or where what the option changes shows only on
 the whole thing. Leaf then puts an ⓘ after each option's name, which opens a small picture
-of the part of the preview that the option changes.
+of the part of the preview that the option changes. Where the preview shows a Leaf
+widget or a frame, or the page is too large to run again for each option, the setting
+takes no ⓘ and its line of `<small>` words explains each option.
 
 Without `controls`, set the options out in a layout of your own, with Proposed in view
 beside or above them, and draw only as much of the thing as the choices change, so that

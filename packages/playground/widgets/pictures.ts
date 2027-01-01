@@ -33,26 +33,31 @@ const STILL = `
 // Firefox each run and compare this many in about 0.2 s, soon enough to answer an aim.
 const MOST = 6000;
 
-/** `page`, run in each of `frames`, with `host` as wide as it stands. None where
- *  no copy could show the preview: Leaf's own elements are drawn by its modules, which no
+/** How many copies of `page` can run at once to picture `host`'s preview, which is none
+ *  where no copy could show it: Leaf's own elements are drawn by its modules, which no
  *  copy runs, a frame would load again in each, and a page too big would take too long to
  *  run for each. A live sample's page is sandboxed (`host/sample.ts`), so it can't read
- *  the frames it opens. */
+ *  the frames it opens. The widget offers a picture only where this has room for one of
+ *  each option, so that no control offers what `openPages` refuses. */
+export function picturesRoom(page: Document, host: HTMLElement): number {
+  return !page.getElementById(host.id) ||
+    window.origin === "null" ||
+    [...host.querySelectorAll(":not(form *)")].some(
+      (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
+    )
+    ? 0
+    : Math.floor(MOST / page.querySelectorAll("*").length);
+}
+
+/** `page`, run in each of `frames`, with `host` as wide as it stands, or none where
+ *  `picturesRoom` has no room for them all. */
 export function openPages(
   page: Document,
   host: HTMLElement,
   frames: readonly HTMLElement[],
 ): Promise<HTMLElement[]> {
   const own = page.getElementById(host.id);
-  if (
-    !own ||
-    window.origin === "null" ||
-    page.querySelectorAll("*").length * frames.length > MOST ||
-    [...host.querySelectorAll(":not(form *)")].some(
-      (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
-    )
-  )
-    return Promise.resolve([]);
+  if (!own || frames.length > picturesRoom(page, host)) return Promise.resolve([]);
   own.style.cssText += `;margin-inline: 0; inline-size: ${host.offsetWidth}px;`;
   // What Leaf and the user have set on the root, such as the color scheme.
   for (const { name, value } of document.documentElement.attributes)

@@ -79,7 +79,13 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
-import { type Appearance, differs, framePreviews, openPages } from "./pictures.js";
+import {
+  type Appearance,
+  differs,
+  framePreviews,
+  openPages,
+  picturesRoom,
+} from "./pictures.js";
 
 type Json = Schema.Json;
 // The class of the ⓘ Leaf draws after each option of a setting that draws nothing itself.
@@ -590,6 +596,10 @@ const reading = (
         answering = true;
       };
 
+      // How many pictures can open, measured as the page loads, runs its scripts and is
+      // revised, and again where a picture found no room.
+      const measure = () =>
+        send(Message.MeasuredRoom({ room: picturesRoom(authoredPage(get), host) }));
       // Open iframe copies for the hovered setting, reused when moving across its options.
       let open: {
         frames: HTMLElement[];
@@ -673,6 +683,7 @@ const reading = (
         await null;
         if (!frames.every(({ isConnected }) => isConnected)) return;
         if (!copies.length) {
+          measure();
           send(Message.Pictured({ state: "same" }));
           return;
         }
@@ -683,6 +694,7 @@ const reading = (
       let shown = args.mine;
       fill();
       report("page");
+      measure();
       if (args.interactive) {
         const signal = yield* Effect.abortSignal;
         const ours = ({ target }: Event) =>
@@ -918,6 +930,7 @@ const reading = (
           );
           replayed();
           report("script");
+          measure();
           check(host);
         };
         document.addEventListener("lf-page-interface", () => queueMicrotask(ran), {
@@ -949,6 +962,7 @@ const reading = (
           if (!next.outcomes) open = null;
           args = next;
           if (redrawn || sentMoved) markSent();
+          if (redrawn) measure();
           if (aimed) {
             open = null;
             void picture(aimed).catch((error: unknown) => {
@@ -1182,7 +1196,8 @@ type Parts = Readonly<{
   /** Each node the view draws itself, and those that hold one. */
   drawn: ReadonlySet<SourceElement>;
   /** The settings of the choices whose options draw nothing of themselves, each of which
-   *  takes an ⓘ. The scene's take none, since the preview under them shows what they set. */
+   *  takes an ⓘ where its pictures can open. The scene's take none, since the preview
+   *  under them shows what they set. */
   plain: ReadonlySet<SourceElement>;
 }>;
 
@@ -1426,6 +1441,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PutAway: { below: Schema.Number },
   /** Outcome of framing the setting aimed at: shown, no diff for this choice, or none at all. */
   Pictured: { state: PictureState },
+  /** How many pictures of the preview can open at once (`picturesRoom`). */
+  MeasuredRoom: { room: Schema.Number },
   /** The form was submitted by the button at `button`, or by Enter in a field, when the
    *  browser names the first one. `spoken` is what each `<output name>` said. */
   Submitted: {
@@ -1471,6 +1488,9 @@ const Model = Schema.Struct({
   held: Schema.Literals(["aimed", "pinned", "left", "away"]),
   /** Outcome of picturing the setting aimed at, once drawn. */
   pictured: Schema.NullOr(PictureState),
+  /** How many pictures of the preview can open at once, or null until it is measured. A
+   *  setting takes ⓘs only where all its pictures can open. */
+  room: Schema.NullOr(Schema.Number),
   deck: Schema.NullOr(Schema.Struct({ height: Schema.Number, foot: Schema.Number })),
   sampleFocused: Schema.Boolean,
 });
@@ -1725,6 +1745,7 @@ export const Playground = Html.component({
       tip: null,
       held: "left",
       pictured: null,
+      room: null,
       deck: null,
     };
   },
@@ -1866,6 +1887,7 @@ export const Playground = Html.component({
         : $.evolve({ held: "away" });
     },
     Pictured: ($, { state }) => $.evolve({ pictured: state }),
+    MeasuredRoom: ($, { room }) => $.evolve({ room }),
     // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
       const { props, model } = $;
@@ -2232,12 +2254,15 @@ export const Playground = Html.component({
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
+      // One picture for each option, and one of the live settings, which shows while none
+      // of them stands.
+      const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
       return renderSource(h, node, {
         attrs,
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
-            const option = plain.has(node) && own.find((one) => one.node === each);
+            const option = infos && own.find((one) => one.node === each);
             return option ? [draw(each), drawInfo(option, node)] : [draw(each)];
           }),
           own.length > 0 && drawWords(own),

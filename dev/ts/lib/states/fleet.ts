@@ -17,6 +17,7 @@ export interface FleetRow {
   readonly claim_session: string;
   readonly session_name: string | null;
   readonly session_cwd: string;
+  readonly turn: string | null;
   readonly agent: string;
   readonly opened: boolean;
   readonly activity: Record<string, unknown>;
@@ -61,6 +62,7 @@ export const fleetRow = (
     claim_session: session,
     session_name: options?.name ?? null,
     session_cwd: `/Users/max/workspace/aviary.${options?.session ?? key}`,
+    turn: null,
     agent,
     opened: options?.opened ?? true,
     activity: {
@@ -340,6 +342,7 @@ const rankedRows = async (page: Playwright.Page): Promise<ReadonlyArray<FleetRow
     fleetRow(origin, "docs", "Docs sweep", "Codex", 0, 0, {
       activity: { detail: "Rewording", ...working },
     }),
+    fleetRow(origin, "boxes", "Number the nest boxes", "Claude", 0, 0),
   ];
 };
 

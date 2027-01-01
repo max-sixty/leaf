@@ -81,9 +81,9 @@ A hook sends a delivery as a pointer past its harness's `hookContextBytes`, whic
 leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 `hook-transport.ts`). A thread in a delivery shows `SHOWN_MESSAGES` messages
 (`delivery.ts`), and up to as many more that hold a widget. The turn-end check gets
-each page's visible text, up to `PAGE_TEXT_CHARS` characters, and each closed
-`<details>` body that keeps collapsed text within `DETAILS_BUDGET_CHARS`
-(`turn-end-check.ts`).
+each page's visible text, up to `PAGE_TEXT_CHARS` characters, each closed `<details>`
+body that keeps collapsed text within `DETAILS_BUDGET_CHARS`, and each open thread's
+latest message that has words (`turn-end-check.ts`).
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
 or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a

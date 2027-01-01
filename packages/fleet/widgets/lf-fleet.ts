@@ -61,10 +61,10 @@
  * Fleet's agent is doing, with a page holding the user's words, and the request's row
  * stands until that page's row takes its place (`fleetRequests`). End session, beside Park
  * in a session's `···`, saying how many pages it takes where the session holds several,
- * records the `end` action naming one of the session's pages, which gives Fleet's agent a
- * task (`instructions/author.md`): it ends that session in its harness, or asks the user
- * first where ending it would lose work. Close page, in the `···` of each page beneath its
- * session's row, records the `close` action naming that page: Fleet's agent asks the
+ * and the × on a finished session's row record the `end` action naming one of the
+ * session's pages, which gives Fleet's agent a task (`instructions/author.md`): it ends
+ * that session in its harness, or asks the user first where ending it would lose work.
+ * Close page, in the `···` of each page beneath its session's row, records the `close` action naming that page: Fleet's agent asks the
  * session holding it to close it. No confirmation precedes either press, since the
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
  * harness keeps an ended session's conversation.
@@ -173,6 +173,7 @@ import {
   type FleetPage,
   type FleetRequest,
   fleetRequests,
+  finishedAs,
   launchedSessions,
   isHeld,
   isParked,
@@ -215,6 +216,7 @@ import {
   unreadIn,
   visiblePagesInSections,
   waitingTitle,
+  withGone,
 } from "./model.js";
 import { GlideRows } from "./glide.js";
 import { ChatNews } from "./messages.js";
@@ -255,6 +257,7 @@ const RailBandSchema = Schema.Literals([
   "needs_attention",
   "unread",
   "working",
+  "finished",
   "stranded",
   "quiet",
 ]);
@@ -266,10 +269,14 @@ const WaitingSchema = Schema.Struct({
   questions: Schema.Array(Schema.String),
   unread: Schema.Array(Schema.String),
 });
+const EntriesSchema = Schema.declare((value): value is readonly RailEntry[] =>
+  Array.isArray(value),
+);
 const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
   goal: Schema.NullOr(Schema.String),
+  finished: Schema.NullOr(Schema.Struct({ turn: Schema.NullOr(Schema.String) })),
   waiting: WaitingSchema,
 });
 const GoalSchema = Schema.Struct({
@@ -299,6 +306,7 @@ const RequestFields = {
   says: Schema.String,
 };
 const CollapsibleSectionSchema = Schema.Literals([
+  "finished",
   "quiet",
   "stranded",
   "parked",
@@ -323,6 +331,7 @@ const FleetKeptSchema = Schema.Struct({
   summaryShows: SummaryShows,
   // The thread the summary's chat last showed, or null for its list (`messages.ts`).
   summaryThread: Schema.NullOr(Schema.String),
+  finishedOpen: Schema.Boolean,
   quietOpen: Schema.Boolean,
   strandedOpen: Schema.Boolean,
   parkedOpen: Schema.Boolean,
@@ -337,6 +346,7 @@ export const FleetKept = Kept.atom({
     railGroup: null,
     summaryShows: "both",
     summaryThread: null,
+    finishedOpen: true,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -369,12 +379,13 @@ const FleetModel = Schema.Struct({
   focusInRail: Schema.Boolean,
   // Whether the reader has left the window or hidden the tab.
   away: Schema.Boolean,
-  // The agent's order and goals, what waited on the user in each row, and the requests and
-  // which needed them, as they stood when the reader last entered the sidebar or the
-  // summary (`inEntries`), with the questions the summary has shown since, or null before
+  // The entries, the agent's order and goals, what waited on the user in each row, and the
+  // requests and which needed them, as they stood when the reader last entered the sidebar
+  // or the summary (`inEntries`), with the questions the summary has shown since, or null before
   // the listing came.
   held: Schema.NullOr(
     Schema.Struct({
+      entries: EntriesSchema,
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
       goals: Schema.Array(GoalSchema),
@@ -701,7 +712,10 @@ function railOf(
 ) {
   const pages = reads.pages ?? NO_PAGES;
   const answers = props.answers?.value;
-  const entries = railEntries(pages, launchedSessions(props.state, answers));
+  const held = heldFor(model);
+  const latest = agentOrder(props.order?.value);
+  const listed = railEntries(pages, launchedSessions(props.state, answers), latest);
+  const entries = held ? withGone(listed, held.entries) : listed;
   const sessions = reads.pages ? runningSessions(props) : [];
   const agent = props.sessions?.value?.agent ?? null;
   const requests = fleetRequests(
@@ -710,7 +724,6 @@ function railOf(
     reads.threads,
     entries.map(({ session }) => session),
   );
-  const held = heldFor(model);
   const synced = syncRailOrder(
     entries,
     parked,
@@ -718,7 +731,7 @@ function railOf(
     model.railSeq,
     held !== null,
   );
-  const ranks = held?.order ?? agentOrder(props.order?.value);
+  const ranks = held?.order ?? latest;
   const goals =
     held?.goals ?? goalsByNeed(entries, parked, agentGoals(props.order?.value), ranks);
   const { kept } = reads;
@@ -732,6 +745,7 @@ function railOf(
     goals,
     requests,
     heldRequests: held?.requests ?? null,
+    finishedOpen: kept.finishedOpen,
     quietOpen: kept.quietOpen,
     strandedOpen: kept.strandedOpen,
     parkedOpen: kept.parkedOpen,
@@ -748,6 +762,9 @@ function railOf(
     requests,
     entries,
     ranks,
+    /** The agent's order as it stands, by which an entry's band is its own while `ranks`
+     *  hold the rows. */
+    latest,
     group,
     goals,
     sections,
@@ -801,6 +818,7 @@ function holding(reading: RailReading) {
     railOrder: () => order,
     railSeq: seq,
     held: () => ({
+      entries,
       order: ranks,
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
       goals,
@@ -1181,11 +1199,12 @@ type RowOptions = {
 };
 
 /** What an entry's own row draws beside its pages: whether it is held above its band,
- *  parked or in Parked, and the agent's reason for its place. */
+ *  parked, in Parked or finished, and the agent's reason for its place. */
 type EntryOptions = RowOptions & {
   readonly held: boolean;
   readonly parked: boolean;
   readonly showInlineUnpark: boolean;
+  readonly finished: boolean;
   readonly reason: string | null;
 };
 
@@ -1207,6 +1226,30 @@ const rowPress = (
     .on("click", message)
     .children(lines);
 
+/** The × that asks to end a finished session from its row, and waits while that request,
+ *  `ending`, does. */
+function endPress(
+  h: Html.H<FleetMessage>,
+  { key, title }: RailEntry,
+  { finished, readonly }: EntryOptions,
+  ending: FleetRequest | undefined,
+) {
+  if (!finished) return null;
+  const pending = ending?.line === null;
+  return actionPress(
+    h,
+    "symbol",
+    "lf-fleet-end-btn",
+    `End ${title}`,
+    { action: "close", key: `end:${key}`, disabled: readonly || pending },
+    (press) =>
+      press
+        .attr("disabled", readonly ? "" : undefined)
+        .attr("aria-disabled", pending ? "true" : undefined)
+        .on("click", () => (pending ? undefined : FleetMessage.EndSession({ key }))),
+  );
+}
+
 /** A row the rail glides by `key`: its press, an Unpark beside that in Parked, and the
  *  `···` with the menu it opens, which is anchored to the row. A session of several pages
  *  (`session`) and each page beneath it (`beneath`) stand in their band beside every
@@ -1219,6 +1262,7 @@ function drawRow(
     readonly lines: RowLines;
     readonly place?: "session" | "beneath" | undefined;
     readonly unparks?: RailEntry | null | undefined;
+    readonly ends?: ReturnType<typeof endPress>;
     /** The page a press opens. */
     readonly page: FleetPage;
     readonly attention: boolean;
@@ -1233,7 +1277,7 @@ function drawRow(
   },
   { selectedKey, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, page, attention, held, says } = row;
+  const { lines, place, unparks, ends, page, attention, held, says } = row;
   const { meta, standing, items, acts } = row;
   const { title, changes = [] } = lines;
   // Whether the row stands for a page rather than a session of several.
@@ -1282,6 +1326,7 @@ function drawRow(
               .children("Unpark"),
           )
         : face,
+      ends ?? null,
       h.span.class("lf-fleet-more-slot").children(
         actionPress(
           h,
@@ -1364,6 +1409,7 @@ function renderPageRow(
       },
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
+      ends: entry && endPress(h, entry.entry, entry.options, ending),
       page,
       attention: needsAttention(page) || entry?.entry.standing.mark === "awaiting_user",
       held: entry?.options.held,
@@ -1420,6 +1466,7 @@ function renderSession(
         },
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
+        ends: endPress(h, entry, options, ending),
         page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
         attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
         held: options.held,
@@ -2168,6 +2215,7 @@ export const Fleet = Html.component({
       requests,
       order,
       ranks,
+      latest,
       group,
       goals,
       sections,
@@ -2401,6 +2449,7 @@ export const Fleet = Html.component({
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
         const band = order[entry.key]?.band ?? entry.band;
+        const outcome = entryParked ? null : finishedAs(entry, latest);
         const options = {
           ...rowOptions,
           held:
@@ -2410,8 +2459,10 @@ export const Fleet = Html.component({
             isHeld(entry, order),
           parked: entryParked,
           showInlineUnpark: section.showInlineUnpark,
+          finished: outcome !== null,
           reason:
-            group !== "repo" &&
+            outcome ??
+            (group !== "repo" &&
             !entryParked &&
             (band === "new" || band === "needs_attention" || band === "unread")
               ? (agentReason(
@@ -2419,7 +2470,7 @@ export const Fleet = Html.component({
                   ranks,
                   heldFor(model)?.waiting[entry.key] ?? entry.waiting,
                 ) ?? waitingTitle(entry.pages))
-              : null,
+              : null),
         };
         return entry.pages.length > 1
           ? renderSession(h, entry, options)

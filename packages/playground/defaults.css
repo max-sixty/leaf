@@ -423,10 +423,13 @@ lf-playground[controls="rail"] {
         )
         > :is(
           button,
+          footer,
           label:has(> [type="checkbox"]),
-          fieldset:has(> label > [type="radio"]):not(:has(> legend))
+          fieldset:not(:has(> legend)):is(fieldset *, :has(> label > [type="radio"]))
         )
     ) {
+      box-sizing: border-box;
+      min-block-size: var(--lf-playground-control);
       margin-block-start: var(--lf-playground-name);
     }
   }
@@ -481,13 +484,7 @@ lf-playground[controls="rail"] {
    * its box is only as tall as what a press needs, since its focus ring goes round it. */
   :where(input[type="range"]) {
     min-block-size: var(--lf-target-min);
-    margin-block: calc(
-      (
-          max(var(--lf-control-height) + 6px, var(--lf-target-min)) -
-            var(--lf-target-min)
-        ) /
-        2
-    );
+    margin-block: calc((var(--lf-playground-control) - var(--lf-target-min)) / 2);
   }
   /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
   @media (pointer: coarse) {
@@ -538,13 +535,14 @@ lf-playground[controls="rail"] {
     min-inline-size: 100%;
     display: grid;
     margin: 0;
-    /* On the track's edge, as the name is. */
-    position: relative;
-    inset-inline-start: -3px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
     text-wrap: pretty;
 
+    /* On the track's edge, as the setting's name is. */
+    &:where(label ~ *) {
+      margin-inline: -3px 3px;
+    }
     & > * {
       grid-area: 1 / 1;
     }
@@ -737,15 +735,12 @@ lf-playground[controls="rail"] {
       --lf-playground-gutter: 5.75rem;
     }
 
-    /* Settings in no section share the last row's end with the buttons, which stand level
-     * with their controls, as any control with no name does. */
+    /* Settings in no section share the last row's end with the buttons. */
     & > :not(button, [type="hidden"]) ~ footer {
       flex: 0 1 auto;
       justify-content: end;
       max-inline-size: 17rem;
       margin-inline-start: auto;
-      margin-block-start: var(--lf-playground-name);
-      min-block-size: var(--lf-playground-control);
     }
     &:has(> fieldset :is(fieldset, input:not([type="radio"]), select, textarea)) {
       display: grid;
@@ -763,10 +758,15 @@ lf-playground[controls="rail"] {
         grid-area: 1 / 2 / -1;
         align-self: start;
       }
-      /* Level with the presets, which have no names over them. */
-      & > fieldset:has(> button[command="--set"]) ~ footer {
-        margin-block-start: 0;
-        min-block-size: 0;
+      /* Beside settings rather than presets, which have no names, level with a control. */
+      &
+        > fieldset:first-child:has(
+          > fieldset > legend,
+          > label > :not([type="checkbox"])
+        )
+        ~ footer {
+        min-block-size: var(--lf-playground-control);
+        margin-block-start: var(--lf-playground-name);
       }
     }
 

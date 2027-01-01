@@ -4092,10 +4092,12 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
       const field = await boxOf(form.locator("> fieldset"));
       const send = await boxOf(form.getByRole("button", { name: "Use it" }));
       expect(send.x).toBeGreaterThan(field.x + 100);
+      expect(send.y).toBeLessThan(field.y + field.height);
+      if (settings === "a section with markup of its own") return;
       const control = await boxOf(
         form.locator("input[type=range], label:has([type=radio])"),
       );
-      expectNear(send.y + send.height / 2, control.y + control.height / 2, 4);
+      expectNear(send.y + send.height / 2, control.y + control.height / 2, 1);
     });
   await test.step("buttons alone share one row", async () => {
     const boxes = await Promise.all(
@@ -4106,35 +4108,43 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
 });
 
 // Each kind of setting, by itself in a row with one whose options have words under them.
-const radios = (name: string, legend: string, [one, two]: [string, string]) =>
+const radios = (name: string, legend: string, one = "", two = "") =>
   `<fieldset id="${name}">${legend}<label><input type="radio" name="${name}" value="1" checked> One${one}</label><label><input type="radio" name="${name}" value="2"> Two${two}</label></fieldset>`;
+const BOXES = `<label><input type="checkbox" name="head"> Head</label><label><input type="checkbox" name="foot"> Foot</label>`;
 const SWATCH = `<i style="display: block; inline-size: 40px; block-size: 40px"></i>`;
 const SETTINGS: Record<string, string> = {
-  plain: radios("plain", "<legend>Plain</legend>", ["", ""]),
-  worded: radios("worded", "<legend>Worded</legend>", [
+  plain: radios("plain", "<legend>Plain</legend>"),
+  worded: radios(
+    "worded",
+    "<legend>Worded</legend>",
     "<small>One line</small>",
     "<small>One line too</small>",
-  ]),
-  drawn: radios("drawn", "<legend>Drawn</legend>", [SWATCH, SWATCH]),
-  unnamed: radios("unnamed", "", ["", ""]),
+  ),
+  drawn: radios("drawn", "<legend>Drawn</legend>", SWATCH, SWATCH),
+  unnamed: radios("unnamed", ""),
   select: `<label id="select">Size <select name="select"><option>Small</option></select></label>`,
   text: `<label id="text">Title <input name="text"></label>`,
   area: `<label id="area">Notes <textarea name="area" rows="4"></textarea></label>`,
   slider: `<label id="slider">Gap, <output for="gap">4</output> px <input type="range" name="gap" id="gap" value="4" max="9"></label>`,
   color: `<label id="color">Ink <input type="color" name="color"></label>`,
   box: `<label id="box"><input type="checkbox" name="box"> Show the grid</label>`,
-  boxes: `<fieldset id="boxes"><legend>Parts</legend><label><input type="checkbox" name="head"> Head</label><label><input type="checkbox" name="foot"> Foot</label></fieldset>`,
+  boxes: `<fieldset id="boxes"><legend>Parts</legend>${BOXES}</fieldset>`,
+  "unnamed boxes": `<fieldset id="unnamed boxes">${BOXES}</fieldset>`,
   button: `<button id="button" type="button">Play</button>`,
 };
+// The two with a control of more than one line.
+const TALL = ["drawn", "area"];
 test(
   "in a bar, settings of every kind keep their names on one line and their controls on the next",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const beside = (kind: string) =>
-      radios(`${kind}-beside`, "<legend>Beside</legend>", [
+      radios(
+        `${kind} beside`,
+        "<legend>Beside</legend>",
         "<small>Short</small>",
         `<small>${"Words that run on under the options ".repeat(3)}</small>`,
-      ]);
+      );
     await openDoc(
       serve,
       page,
@@ -4145,56 +4155,52 @@ test(
         .map(([kind, markup]) => `<fieldset>${markup}${beside(kind)}</fieldset>`)
         .join("")}</form><p>The preview.</p></lf-playground>`,
     );
-    // Where a setting's parts stand: its name's middle, its control's edges, a track's
-    // being 3px outside its options, the middle of a control's words and, under the
-    // options, the words' left edge.
-    const read = (setting: Locator) =>
-      setting.evaluate((el) => {
-        const own = (of: Element) => {
-          const words = [...of.childNodes].find(
-            (n) => n instanceof Text && n.data.trim(),
-          );
-          const range = document.createRange();
-          if (words) range.selectNodeContents(words);
-          return words && range.getBoundingClientRect();
+    /** Where a setting's name, its control, and the words under its options stand. The
+     *  control of a radio group is the track its options stand on. */
+    const read = (kind: string) =>
+      page.locator(`[id="${kind}"]`).evaluate((el) => {
+        const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
+        const box = el.getBoundingClientRect();
+        const legend = el.querySelector("legend")?.getBoundingClientRect();
+        const field = el.querySelector(
+          ":scope > :is(select, textarea, input:not([type=checkbox]))",
+        );
+        const text = document.createRange();
+        if (field) text.selectNode(el.firstChild!);
+        const name = legend ?? (field ? text.getBoundingClientRect() : undefined);
+        const option = el.querySelector(":scope > label")?.getBoundingClientRect();
+        const words = el.querySelector(".lf-playground-words")?.getBoundingClientRect();
+        const control = field?.getBoundingClientRect() ?? option ?? box;
+        const { height, bottom } = getComputedStyle(el, "::before");
+        const end = box.bottom - parseFloat(bottom);
+        const track = el.querySelector(":scope > label > [type=radio]") && {
+          top: end - parseFloat(height),
+          left: option!.left - 3,
+          above: option!.top - (end - parseFloat(height)),
+          below: end - option!.bottom,
         };
-        const middle = (box?: DOMRect) => box && (box.top + box.bottom) / 2;
-        const legend = el.querySelector(":scope > legend");
-        const field = el.querySelector(":scope > :is(select, textarea, input)");
-        const named = field?.matches('[type="checkbox"]') ? undefined : field;
-        const option = el.querySelector(":scope > label");
-        const options = [...el.querySelectorAll(":scope > label:has([type=radio])")];
-        const last = options.at(-1)?.getBoundingClientRect();
-        const control = (named ?? option ?? el).getBoundingClientRect();
-        const out = last ? 3 : 0;
-        const track = parseFloat(getComputedStyle(el, "::before").height);
         return {
-          name: legend
-            ? middle(legend.getBoundingClientRect())
-            : named
-              ? middle(own(el))
-              : undefined,
-          edge: control.left - out,
-          top: control.top - out,
-          level: named ? undefined : middle(own(option ?? el)),
-          room: last && track - (last.bottom - control.top),
-          words: el.querySelector(".lf-playground-words")?.getBoundingClientRect().left,
+          name: name && { middle: middle(name), left: name.left },
+          top: track?.top ?? control.top,
+          left: track?.left ?? control.left,
+          middle: middle(control),
+          words: words && { top: words.top, left: words.left },
+          track,
         };
       });
     for (const kind of Object.keys(SETTINGS))
       await test.step(kind, async () => {
-        const [it, worded] = await Promise.all([
-          read(page.locator(`[id="${kind}"]`)),
-          read(page.locator(`[id="${kind}-beside"]`)),
-        ]);
-        expect(it.edge, "they share a row").toBeLessThan(worded.edge);
-        if (it.name) expectNear(it.name, worded.name!, 1);
-        expectNear(it.top, worded.top, 1);
-        if (it.level && kind !== "drawn") expectNear(it.level, worded.level!, 1);
-        for (const each of [it, worded]) {
-          // The options stand 3px inside their track on every side.
-          if (each.room !== undefined) expectNear(each.room, 6, 0.5);
-          if (each.words) expectNear(each.words, each.edge, 0.5);
+        const [it, other] = await Promise.all([read(kind), read(`${kind} beside`)]);
+        expect(it.left, "they share a row").toBeLessThan(other.left);
+        const level = TALL.includes(kind) ? "top" : "middle";
+        expectNear(it[level], other[level], 1);
+        if (it.name) expectNear(it.name.middle, other.name!.middle, 1);
+        if (it.words) expectNear(it.words.top, other.words!.top, 1);
+        for (const { left, name, words, track } of [it, other]) {
+          if (name) expectNear(name.left, left, 1);
+          if (words) expectNear(words.left, left, 1);
+          if (track) expectNear(track.above, 3, 0.5);
+          if (track) expectNear(track.below, 3, 0.5);
         }
       });
   },

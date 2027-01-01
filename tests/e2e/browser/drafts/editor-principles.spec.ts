@@ -1,5 +1,5 @@
-/** The editor's principles (`browser/runtime/annotations/composing/field-editor.ts`) that
- *  only a browser can show, held over one draft of every construct the field draws: what
+/** The editor's principles (`npm/markdown-editor/PRINCIPLES.md`) that only a browser can
+ *  show, held over one draft of every construct the field draws: what
  *  stays still as the caret moves, and where the arrow keys take it. The fuzzers hold the
  *  rest over drafts they make up (`tests/runtime/field-editor.test.mjs`,
  *  `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`). */
@@ -83,8 +83,7 @@ const wordAt = (field: Locator, word: string) =>
     throw new Error(`the field doesn't draw ${word}`);
   }, word);
 
-const selected = async (field: Locator) =>
-  TABLE.slice(...(await readCaret(field)));
+const selected = async (field: Locator) => TABLE.slice(...(await readCaret(field)));
 
 test(
   "the caret moves no line but its own",
@@ -179,6 +178,33 @@ test(
       await rendered(page);
       expect(await shown(), caret).toEqual(source);
     }
+  },
+);
+
+test(
+  "a heading shows its hashes only while the caret is in them",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const { field } = await openDraft(page, serve, "## Plan the day\n\nWords");
+    const drawn = async () => ({
+      plan: (await wordAt(field, "Plan")).x,
+      hashes: await field.evaluate((f) =>
+        [
+          ...(window as EditorRootsWindow)
+            .editorRoots!.get(f)!
+            .querySelectorAll(".lf-md-heading .lf-md-mark"),
+        ].map((mark) => mark.textContent),
+      ),
+    });
+    await setCaret(field, "## Plan the day\n\nWo".length);
+    const away = await drawn();
+    expect(away.hashes).toEqual([]);
+    await setCaret(field, "## Pl".length);
+    expect(await drawn()).toEqual(away);
+    await setCaret(field, 1);
+    const marked = await drawn();
+    expect(marked.hashes).toEqual(["## "]);
+    expect(marked.plan).toBeGreaterThan(away.plan);
   },
 );
 

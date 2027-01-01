@@ -923,6 +923,9 @@ const previewPlugin = ViewPlugin.define(
       });
     };
     ensureFormulas(view);
+    // A field that takes up the state of one being pressed hears no release.
+    if (view.state.field(livePreview).pressed)
+      queueMicrotask(() => view.dispatch({ effects: press.of(false) }));
     return {
       // The press that makes a double one selects a word, which holds the drawing by
       // itself. Firefox has selected its own word by then, and any transaction here would
@@ -936,7 +939,9 @@ const previewPlugin = ViewPlugin.define(
           release?.abort();
           view.dispatch(spec);
         };
-        addEventListener("mouseup", (event) => letGo(released(view, event)), { signal });
+        addEventListener("mouseup", (event) => letGo(released(view, event)), {
+          signal,
+        });
         // Words dragged to another place and a context menu take the release with them,
         // so the next key lets go too.
         addEventListener("keydown", () => letGo({ effects: press.of(false) }), {

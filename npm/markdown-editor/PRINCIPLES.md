@@ -50,7 +50,8 @@ Exceptions:
   finished text drops them, and showing them would move the line's words each time the
   caret came to it.
 
-Test: "a row of a table shows its source while the caret is in it" in
+Tests: "a row of a table shows its source while the caret is in it" and "a heading shows
+its hashes only while the caret is in them" in
 `tests/e2e/browser/drafts/editor-principles.spec.ts`.
 
 ## 4. The caret moves no line but its own

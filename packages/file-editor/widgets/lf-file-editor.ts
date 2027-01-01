@@ -819,8 +819,7 @@ export const FileEditor = Html.component({
     FileChanged: ($, { binding }) => {
       const file = $.model.open;
       if (file.binding !== binding) return $;
-      const next = begin($.model, file, $.props, "read");
-      return $.set(next.model).run(...next.commands);
+      return step($, begin($.model, file, $.props, "read"));
     },
     VisibilityChanged: ($, { visible }) => {
       const model = { ...$.model, visible };

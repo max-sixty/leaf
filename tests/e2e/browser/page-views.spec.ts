@@ -213,7 +213,7 @@ test.describe("as the page is revised under an open window", () => {
 });
 
 test(
-  "a table's row is one part, and a part scrolled out of a pane is named",
+  "a table's row is one part, and a part out of sight on the page is named",
   ENGINES,
   async ({ page, serve }) => {
     const rows = ["Boat", "Bus"].map(
@@ -228,16 +228,19 @@ test(
       leafPage(
         "Times",
         `<table><tbody>${rows.join("")}</tbody></table>` +
-          `<div style="height: 8rem; overflow: auto">${lines.join("")}</div>`,
+          `<div style="height: 8rem; overflow: auto">${lines.join("")}</div>` +
+          // As a closed fold holds its words.
+          '<div style="content-visibility: hidden"><p id="folded">Folded.</p></div>',
       ),
     );
     await openPage(page, served.baseUrl);
     const window = await openPlace(page);
     const parts = window.locator(".lf-place-part");
-    await expect(parts).toHaveCount(14);
+    await expect(parts).toHaveCount(15);
     await expect(parts.nth(0)).toHaveAccessibleName("Boat Runs from 6");
     await expect(window.getByText("Line 0.", { exact: true })).toHaveCount(0);
     await expect(window.getByText("Line 11.", { exact: true })).toBeVisible();
+    await expect(window.getByText("Folded.", { exact: true })).toBeVisible();
     const boxes = await parts.evaluateAll((all) =>
       all.map((part) => part.getBoundingClientRect().toJSON()),
     );

@@ -80,7 +80,9 @@ const pageWatchStates = new WeakMap<Page, WatchState>();
 const attachedPages = new WeakSet<Page>();
 const watchScriptCache = new Map<string, string>();
 
-/** Build and cache the combined health-sensor init script by its variants. */
+/** Build and cache the combined health-sensor init script by its variants. The sensors
+ *  hold what Leaf and a page draw to Leaf's rules, so they stay out of the inspector's
+ *  frame, which is Effect UI's own. */
 function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
   const key = `${shifts}:${nativeFrames}`;
   const cached = watchScriptCache.get(key);
@@ -104,7 +106,8 @@ function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
     runtimeWatch,
   ];
   const script =
-    "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType)) {\n" +
+    "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType) &&\n" +
+    '  !window.frameElement?.matches("[data-effect-ui-devtools]")) {\n' +
     sensors
       .map(
         (sensor) =>

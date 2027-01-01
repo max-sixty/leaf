@@ -1435,10 +1435,27 @@ lf-fleet {
       field-sizing: content;
     }
 
+    & > select[data-lf-fleet-chosen] {
+      color: var(--lf-ink);
+      font-weight: 600;
+    }
+
     & > svg {
       justify-self: end;
       inline-size: 12px;
       block-size: 12px;
+    }
+  }
+
+  /* Under a finger the options take the words' size, which is the smallest a phone shows
+     in a list without zooming to it, and a line tall enough to press. */
+  @media not ((hover: hover) and (pointer: fine)) {
+    .lf-fleet-launch-options,
+    .lf-fleet-launch-harness > [role="radio"],
+    .lf-fleet-launch-model > select,
+    .lf-fleet-launch-kept {
+      font-size: 16px;
+      line-height: 2;
     }
   }
 }

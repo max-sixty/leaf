@@ -35,20 +35,29 @@ Start the session that a press of Fleet's New session asks for.
 
 const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 
-const note = (harness: string, page: string, action: string): string => {
+/** What the session is told beside the user's words. One they picked a harness or a model
+ *  for (`settled`) is the one they want, so it isn't told to start another. */
+const note = (
+  harness: string,
+  page: string,
+  action: string,
+  settled: boolean,
+): string => {
   const launcher = [process.env["LEAF_BIN"]!, "package", "run", "fleet", "launch.ts"];
   const end =
     harness === "claude-code"
       ? 'Then end this session with `claude rm "$(basename "$CLAUDE_JOB_DIR")"`.'
       : "Then end your turn, and leave the work to that session.";
-  return `\
+  const where = `\
 Fleet, the user's list of agent sessions, started this session from its New session box.
 Their first message is what they typed there. No agent has read it before you.
 
 You are in their home folder. Work out where the task belongs: the repository they name,
 or else the one it is about. Work there in a worktree of its own, and read that
 repository's CLAUDE.md or AGENTS.md first, since you started outside it. If you can't tell
-which repository they mean, ask them.
+which repository they mean, ask them.`;
+  if (settled) return where;
+  return `${where}
 
 If they name another harness, or a model other than yours, start the session there instead.
 Pipe this JSON to \`${[...launcher, page, action].map(quoted).join(" ")}\`:
@@ -67,9 +76,12 @@ await runCommand(async () => {
   const asked = askedBy(page, action);
   if (asked?.verb !== "launch") misused(USAGE, `the page holds no launch ${action}`);
   const holding = fleetServer(page).harness ?? "";
-  const harness = holding in HARNESS_NAMES ? holding : "claude-code";
-  const request = { prompt: asked.detail["prompt"], repo: homedir(), harness };
-  const notes = { place: note(harness, page, action), shown: SHOWN };
+  // What the user picked from the box's ⋯, where they did.
+  const { harness: picked, model } = asked.detail as Partial<Record<string, string>>;
+  const harness = picked ?? (holding in HARNESS_NAMES ? holding : "claude-code");
+  const request = { prompt: asked.detail["prompt"], repo: homedir(), harness, model };
+  const settled = picked !== undefined || model !== undefined;
+  const notes = { place: note(harness, page, action, settled), shown: SHOWN };
   const result = await launchSession(request, page, notes).catch((error) => ({
     ok: false as const,
     error: message(error),

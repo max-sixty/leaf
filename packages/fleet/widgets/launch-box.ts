@@ -3,9 +3,10 @@
  * words carry the rest, since a session can find a repository and a branch once it runs.
  *
  * The choices are the draft's `payload`, so they last and leave with its words. With none
- * made, a ⋯ before Send opens them, and the words alone decide. One made stands by name
- * where the ⋯ did. Opened by key they take focus, and by a pointer they leave the caret in
- * the words, which keeps a phone's keyboard up. Writing on puts them away. */
+ * made, a ⋯ before Send opens them in a line under the words, and the words alone decide.
+ * One made stands there by name once the line is put away, and opens it again in the ⋯'s
+ * place. Opened by key the line takes focus, and by a pointer it leaves the caret in the
+ * words. Writing on puts it away. */
 import { Html, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { Draft, Focus, WidgetField, withKeys } from "/runtime/leaf.js";
 import { actionPress, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
@@ -62,7 +63,8 @@ const Message = UiSchema.TaggedEnum({
   Pressed: { byKey: Schema.Boolean },
   Wrote: {},
   Left: {},
-  Chose: { choice: LaunchChoice },
+  Pointed: { pointed: Schema.Boolean },
+  Chose: { choice: LaunchChoice, back: Schema.Boolean },
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
 });
 const Events = UiSchema.TaggedEnum({
@@ -83,7 +85,12 @@ export const LaunchBox = Html.component({
   name: "FleetLaunchBox",
   props: Schema.Struct({ widget: Schema.String }),
   // The words the options were opened on, which they stand open for, or null.
-  model: Schema.Struct({ openOn: Schema.NullOr(Schema.String) }),
+  // Whether the user opened the model list by pointer, whose pick returns them to the
+  // words, since the list took the focus there.
+  model: Schema.Struct({
+    openOn: Schema.NullOr(Schema.String),
+    pointed: Schema.Boolean,
+  }),
   message: Message,
   events: Events,
   reads: {
@@ -94,7 +101,7 @@ export const LaunchBox = Html.component({
     },
   },
 }).make({
-  init: () => ({ openOn: null }),
+  init: () => ({ openOn: null, pointed: false }),
   update: {
     Pressed: ($, { byKey }) => {
       const open = $.model.openOn === null;
@@ -108,13 +115,16 @@ export const LaunchBox = Html.component({
         ? $.model
         : $.evolve({ openOn: null }),
     Left: ($) => $.evolve({ openOn: null }).run(toWords()),
-    Chose: ($, { choice }) =>
-      $.run(
+    Pointed: ($, { pointed }) => $.evolve({ pointed }),
+    Chose: ($, { choice, back }) => {
+      const next = $.run(
         Draft.set(launchDraft($.props.widget), {
           text: $.reads.draft?.text ?? "",
           payload: choice,
         }),
-      ),
+      );
+      return back ? next.run(toWords()) : next;
+    },
     Sent: ($, { text, attempt }) =>
       attempt
         ? $.evolve({ openOn: null }).emit(
@@ -126,7 +136,7 @@ export const LaunchBox = Html.component({
           )
         : $.model,
   },
-  view: (h, { openOn }) => {
+  view: (h, { openOn, pointed }) => {
     const { widget } = h.props;
     const open = openOn !== null;
     const choice = choiceIn(h.reads.draft);
@@ -162,7 +172,8 @@ export const LaunchBox = Html.component({
         sends: "start session",
         framed: false,
       },
-      slots: { trailing: more },
+      // One opener at a time: a choice made opens the options from its own words.
+      slots: { trailing: open || !chosen.length ? more : null },
       onEmit: {
         RequestedSend: ({ text, attempt }) => Message.Sent({ text, attempt }),
       },
@@ -182,7 +193,10 @@ export const LaunchBox = Html.component({
           checked: ({ id }) => id === harness,
           // A model belongs to its harness, so another one starts on its usual model.
           onPick: ({ id }) =>
-            Message.Chose({ choice: id === USUAL ? {} : { harness: id } }),
+            Message.Chose({
+              choice: id === USUAL ? {} : { harness: id },
+              back: false,
+            }),
           root: (group) => group.on("mousedown", () => undefined, keepsFocus),
           render: (button, { name }) => button.children(name),
         }),
@@ -193,12 +207,16 @@ export const LaunchBox = Html.component({
             h.select
               .attr("aria-label", "Model")
               .value(choice.model ?? "")
+              .attr("data-lf-fleet-chosen", choice.model ? "" : undefined)
+              .on("pointerdown", () => Message.Pointed({ pointed: true }))
+              .on("keydown", () => Message.Pointed({ pointed: false }))
               .on("change", ({ value }) =>
                 Message.Chose({
                   choice: {
                     ...(choice.harness && { harness: choice.harness }),
                     ...(value && { model: value }),
                   },
+                  back: pointed,
                 }),
               )
               .children(

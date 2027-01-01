@@ -263,9 +263,13 @@ lf-playground[controls] {
     --lf-radio-group: 1;
     --lf-playground-heading: var(--lf-muted);
     --lf-playground-part: "Scene" / "";
+    /* What a setting's name takes over its control, a line and the 3px under it, and the
+     * height of a control: of the track options stand on, a field, a button or a box. */
+    --lf-playground-name: 1.25rem;
+    --lf-playground-control: max(var(--lf-control-height) + 6px, var(--lf-target-min));
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    align-items: start;
     gap: var(--lf-sp-2) 14px;
     padding: var(--lf-sp-3) var(--lf-playground-pad);
     padding-inline-start: calc(var(--lf-playground-pad) + var(--lf-playground-gutter));
@@ -367,13 +371,13 @@ lf-playground[controls="rail"] {
   :where(:scope > footer) {
     flex: 1 1 100%;
   }
-  /* A section, or a fieldset of tick boxes. */
+  /* A section, or a fieldset of tick boxes. Its rows are far enough apart for a finger. */
   :where(fieldset:not(:has(> label > input[type="radio"]))) {
     position: relative;
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
-    gap: var(--lf-sp-2) 14px;
+    align-items: start;
+    gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height)) 14px;
     margin: 0;
     padding: 0;
     border: 0;
@@ -399,19 +403,37 @@ lf-playground[controls="rail"] {
       border-block-end: 1px solid var(--lf-rule);
     }
   }
-  :where(fieldset:has(> button)) {
-    row-gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height));
+  /* The settings of a row hang from their names, so the names stand on one line and the
+   * controls on the next, whatever stands under any of them. A control with no name
+   * keeps a name's room over it, and each is one height, so their words stand level. */
+  :where(fieldset > legend) {
+    line-height: calc(var(--lf-playground-name) - 3px);
   }
-  /* As tall as the fields and options beside it, so its words stand level with theirs. */
-  :where(fieldset ~ button),
-  :where(label:not(:has([type="checkbox"], [type="radio"])) ~ button),
-  :where(
-    button[type]:has(
-        ~ fieldset,
-        ~ label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-      )
-  ) {
-    min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
+  :where(:scope > button, fieldset > button:not([command="--set"])) {
+    min-block-size: var(--lf-playground-control);
+  }
+  @container not style(--lf-playground-stacks: 1) {
+    :where(label:has(> [type="checkbox"])) {
+      align-content: center;
+      min-block-size: var(--lf-playground-control);
+    }
+    :where(
+      :is(:scope, fieldset):has(
+          > fieldset > legend,
+          > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+        )
+        > :is(
+          button,
+          label:has(> [type="checkbox"]),
+          fieldset:has(> label > [type="radio"]):not(:has(> legend))
+        )
+    ) {
+      margin-block-start: var(--lf-playground-name);
+    }
+  }
+  /* A box's own mark stands on the settings' edge, its padding outside it. */
+  :where(label:has(> input[type="checkbox"])) {
+    margin-inline-start: calc(-1 * max(var(--lf-sp-1), var(--lf-focus-ring-room)));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -421,15 +443,18 @@ lf-playground[controls="rail"] {
     gap: 3px;
     font: var(--lf-font-small);
     font-weight: 500;
+    line-height: calc(var(--lf-playground-name) - 3px);
   }
   :where(label:has(> input[type="range"])) {
     flex: 1 1 11rem;
+    /* A name takes one line wherever it has the room. */
+    min-inline-size: fit-content;
     max-inline-size: 20rem;
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
     inline-size: 100%;
-    min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
+    min-block-size: var(--lf-playground-control);
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select),
@@ -462,6 +487,7 @@ lf-playground[controls="rail"] {
     }
   }
   :where(input[type="color"]) {
+    min-inline-size: 3rem;
     padding: var(--lf-sp-1);
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
@@ -498,12 +524,12 @@ lf-playground[controls="rail"] {
     flex: 1 0 100%;
     /* The setting's options set its width, not the longest words, which wrap. */
     inline-size: 0;
-    min-inline-size: 100%;
+    min-inline-size: calc(100% + 6px);
     display: grid;
-    margin: 0;
+    /* On the track's edge, as the name is. */
+    margin: 0 -3px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
-    anchor-name: --lf-playground-words;
 
     & > * {
       grid-area: 1 / 1;
@@ -511,10 +537,6 @@ lf-playground[controls="rail"] {
     & > :not([data-lf-playground-shown]) {
       visibility: hidden;
     }
-  }
-  /* The radios' track ends over the line. */
-  :where(fieldset[data-lf-playground-worded])::before {
-    inset-block-end: anchor(--lf-playground-words top, 0px);
   }
   /* The ⓘ stands in its option's box, after the name. Its margins take back its width
    * and the gap before it, so it takes no room in the row and never wraps apart from the
@@ -707,6 +729,7 @@ lf-playground[controls="rail"] {
       justify-content: end;
       max-inline-size: 17rem;
       margin-inline-start: auto;
+      margin-block-start: var(--lf-playground-name);
     }
     &:has(> fieldset :is(fieldset, input:not([type="radio"]), select, textarea)) {
       display: grid;
@@ -723,6 +746,7 @@ lf-playground[controls="rail"] {
       & > footer {
         grid-area: 1 / 2 / -1;
         align-self: start;
+        margin-block-start: 0;
       }
     }
 
@@ -892,10 +916,6 @@ lf-playground[controls="rail"] {
     }
     :where(textarea) {
       inline-size: 100%;
-    }
-    /* A box's own mark stands on the settings' edge, its padding outside it. */
-    :where(label:has(> input[type="checkbox"])) {
-      margin-inline-start: calc(-1 * max(var(--lf-sp-1), var(--lf-focus-ring-room)));
     }
     :where(footer) {
       flex: none;

@@ -4102,31 +4102,98 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   });
 });
 
-test("a button beside settings stands level with them, under their headings", async ({
+// Each kind of setting, by itself in a row with one whose options have words under them.
+const radios = (name: string, legend: string, [one, two]: [string, string]) =>
+  `<fieldset id="${name}">${legend}<label><input type="radio" name="${name}" value="1" checked> One${one}</label><label><input type="radio" name="${name}" value="2"> Two${two}</label></fieldset>`;
+const SWATCH = `<i style="display: block; inline-size: 40px; block-size: 40px"></i>`;
+const SETTINGS: Record<string, string> = {
+  plain: radios("plain", "<legend>Plain</legend>", ["", ""]),
+  worded: radios("worded", "<legend>Worded</legend>", [
+    "<small>One line</small>",
+    "<small>One line too</small>",
+  ]),
+  drawn: radios("drawn", "<legend>Drawn</legend>", [SWATCH, SWATCH]),
+  unnamed: radios("unnamed", "", ["", ""]),
+  select: `<label id="select">Size <select name="select"><option>Small</option></select></label>`,
+  text: `<label id="text">Title <input name="text"></label>`,
+  area: `<label id="area">Notes <textarea name="area" rows="4"></textarea></label>`,
+  slider: `<label id="slider">Gap, <output for="gap">4</output> px <input type="range" name="gap" id="gap" value="4" max="9"></label>`,
+  color: `<label id="color">Ink <input type="color" name="color"></label>`,
+  box: `<label id="box"><input type="checkbox" name="box"> Show the grid</label>`,
+  boxes: `<fieldset id="boxes"><legend>Parts</legend><label><input type="checkbox" name="head"> Head</label><label><input type="checkbox" name="foot"> Foot</label></fieldset>`,
+  button: `<button id="button" type="button">Play</button>`,
+};
+test("in a bar, settings of every kind keep their names on one line and their controls on the next", async ({
   page,
   serve,
 }) => {
-  const button = `<button type="button">Start over</button>`;
+  const beside = (kind: string) =>
+    radios(`${kind}-beside`, "<legend>Beside</legend>", [
+      "<small>Short</small>",
+      `<small>${"Words that run on under the options ".repeat(3)}</small>`,
+    ]);
   await openDoc(
     serve,
     page,
-    "Scene",
-    `<h1>Scene</h1><lf-playground id="scene" settled controls="top"><form><fieldset>${TONE}${button}</fieldset><fieldset>${GAP}${button}</fieldset><fieldset>${button}${GAP.replace("gap", "first")}</fieldset></form><p>The preview.</p></lf-playground>`,
+    "Settings",
+    `<h1>Settings</h1><lf-playground id="bar" settled controls="top" data-width="available"><form>${Object.entries(
+      SETTINGS,
+    )
+      .map(([kind, markup]) => `<fieldset>${markup}${beside(kind)}</fieldset>`)
+      .join("")}</form><p>The preview.</p></lf-playground>`,
   );
-  const level = async (row: Locator, setting: string) => {
-    const [beside, pressed] = await Promise.all([
-      boxOf(row.locator(setting)),
-      boxOf(row.locator("> button")),
-    ]);
-    expect(
-      pressed.x > beside.x + beside.width || beside.x > pressed.x + pressed.width,
-    ).toBe(true);
-    expectNear(pressed.y + pressed.height / 2, beside.y + beside.height / 2, 1);
-  };
-  const rows = page.locator("#scene > form > fieldset");
-  await level(rows.nth(0), "fieldset > label");
-  await level(rows.nth(1), "input");
-  await level(rows.nth(2), "input");
+  // Where a setting's parts stand: its name's middle, its control's edges, a track's
+  // being 3px outside its options, the middle of a control's words and, under the
+  // options, the words' left edge.
+  const read = (setting: Locator) =>
+    setting.evaluate((el) => {
+      const own = (of: Element) => {
+        const words = [...of.childNodes].find(
+          (n) => n instanceof Text && n.data.trim(),
+        );
+        const range = document.createRange();
+        if (words) range.selectNodeContents(words);
+        return words && range.getBoundingClientRect();
+      };
+      const middle = (box?: DOMRect) => box && (box.top + box.bottom) / 2;
+      const legend = el.querySelector(":scope > legend");
+      const field = el.querySelector(":scope > :is(select, textarea, input)");
+      const named = field?.matches('[type="checkbox"]') ? undefined : field;
+      const option = el.querySelector(":scope > label");
+      const options = [...el.querySelectorAll(":scope > label:has([type=radio])")];
+      const last = options.at(-1)?.getBoundingClientRect();
+      const control = (named ?? option ?? el).getBoundingClientRect();
+      const out = last ? 3 : 0;
+      const track = parseFloat(getComputedStyle(el, "::before").height);
+      return {
+        name: legend
+          ? middle(legend.getBoundingClientRect())
+          : named
+            ? middle(own(el))
+            : undefined,
+        edge: control.left - out,
+        top: control.top - out,
+        level: named ? undefined : middle(own(option ?? el)),
+        room: last && track - (last.bottom - control.top),
+        words: el.querySelector(".lf-playground-words")?.getBoundingClientRect().left,
+      };
+    });
+  for (const kind of Object.keys(SETTINGS))
+    await test.step(kind, async () => {
+      const [it, worded] = await Promise.all([
+        read(page.locator(`[id="${kind}"]`)),
+        read(page.locator(`[id="${kind}-beside"]`)),
+      ]);
+      expect(it.edge, "they share a row").toBeLessThan(worded.edge);
+      if (it.name) expectNear(it.name, worded.name!, 1);
+      expectNear(it.top, worded.top, 1);
+      if (it.level && kind !== "drawn") expectNear(it.level, worded.level!, 1);
+      for (const each of [it, worded]) {
+        // The options stand 3px inside their track on every side.
+        if (each.room !== undefined) expectNear(each.room, 6, 0.5);
+        if (each.words) expectNear(each.words, each.edge, 0.5);
+      }
+    });
 });
 
 test("a narrow pane of a workspace keeps the preview over its choices", async ({

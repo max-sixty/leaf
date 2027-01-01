@@ -30,16 +30,17 @@ something the user relies on, such as an admitted event or a stored decision.
 
 Leaf has no users, deployment, database or persisted state that constrains new code.
 Prefer the simpler interface even when it is incompatible, and spend no code or test
-complexity on compatibility with earlier runtimes. Before 1.0, moving `$events.protocol`
-or `worker/src/store-format.json`, or changing a stored record's shape, is routine, so
-it is no reason to leave work out, defer it, or batch it with other changes. Claims,
-logs and pages that earlier runtimes wrote are disposable, and so are old records in the
-state home, which every worktree and session on the machine shares: regenerate or delete
-them. Add no migration, compatibility shim, validator for old records, fallback read or
-promise to remove any of these later, and leave old state and recovery instructions out
-of the handoff. Renewal's refusal of a page whose log holds an unknown event kind, lacks
-a named revision's files, or holds an unreadable `drafts.json` is the one check of old
-records (`server/source/layer-registry.md`, "Page protocol").
+complexity on compatibility with earlier runtimes. Moving
+`worker/src/store-format.json`, changing an unversioned record's shape or, before 1.0,
+moving `$events.protocol` is routine, so it is no reason to leave work out, defer it, or
+batch it with other changes. Claims, logs and pages that earlier runtimes wrote are
+disposable, and so are old records in the state home, which every worktree and session
+on the machine shares: regenerate or delete them. Add no migration, compatibility shim,
+validator for old records, fallback read or promise to remove any of these later, and
+leave old state and recovery instructions out of the handoff. Renewal's refusal of a
+page whose log holds an unknown event kind, lacks a named revision's files, or holds an
+unreadable `drafts.json` is the one check of old records
+(`server/source/layer-registry.md`, "Page protocol").
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing
@@ -146,11 +147,11 @@ targets for one keystroke and one wheel step.
 
 A page saves its authored content, its log, its unsent words and its package selection;
 the serving Leaf supplies the runtime, state, composed layer and rendering.
-`$events.protocol` is the semantic version of what a page saves, and a Leaf opens every
-page of its own major version. So from 1.0 a saved name, such as a widget's verb, stays,
-and a change adds beside it. The build refuses too low a move, but can't see a saved
-value take a new meaning, which is major (`server/source/layer-registry.md`, "Page
-protocol").
+`$events.protocol` is the semantic version of what a page saves. A Leaf opens every page
+of its own major version, or before 1.0 only its own number's. So from 1.0 a saved name,
+such as a widget's verb, stays, and a change adds beside it. The build refuses too low a
+move, but can't see a saved value take a new meaning, which is major
+(`server/source/layer-registry.md`, "Page protocol").
 
 ## Fix the underlying issue
 

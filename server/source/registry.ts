@@ -597,7 +597,7 @@ const FINDING_TEMPLATES = {
   ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
-      `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
+      `${v.page} has no layer.json this Leaf can read; run \`leaf page init ${v.page}\` first`,
     GUARANTEES.selected,
   ),
   "layer-unavailable": plain(

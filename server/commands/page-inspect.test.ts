@@ -535,7 +535,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           readonly error: string;
           readonly findings: ReadonlyArray<{ readonly code: string }>;
         };
-        assert.include(noLayerJson.error, "has no layer.json; run `leaf page init ");
+        assert.include(noLayerJson.error, "has no layer.json this Leaf can read; run `leaf page init ");
         assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
         // Newer protocol in layer.json is refused with structured newer-protocol finding.

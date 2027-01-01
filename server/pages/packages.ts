@@ -27,6 +27,7 @@ import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-name
 import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import {
+  joinErrors,
   markupFindings,
   questionErrors,
   suggestionErrors,
@@ -65,6 +66,7 @@ import {
   composeRegistry,
   type ComposedRegistry,
   declarationWarnings,
+  elementDeclaration,
   findingsToRefusedError,
   HTML_NAME,
   HTML_NAME_RE,
@@ -76,7 +78,11 @@ import {
   type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
-import { generatePackageTypes, pascalCase } from "../source/registry-types";
+import {
+  dataContractsOf,
+  generatePackageTypes,
+  pascalCase,
+} from "../source/registry-types";
 import { collectSetProperties, type PropertySet } from "../source/styles";
 import { isVendorPath } from "../source/urls";
 import {
@@ -816,19 +822,9 @@ const typeFindings = Effect.fnUntraced(function* (
   );
 });
 
-/** The worked example a declaration gives, if any. */
-export const exampleOf = (
-  registry: RegistryObject,
-  tag: string,
-): string | undefined => {
-  const entry = registry[tag];
-  const example = Predicate.isObject(entry) ? entry["example"] : undefined;
-  return Predicate.isString(example) ? example : undefined;
-};
-
 /** What `page check` says of each worked example as markup, for an author who copies it.
- *  An example may name by id an element of the page it goes in, so a missing one is no
- *  finding here. */
+ *  An example may name by id an element of the page it goes in, so only what it joins
+ *  within itself is judged. */
 const exampleFindings = (
   declarations: RegistryObject,
   registry: ComposedRegistry,
@@ -837,37 +833,36 @@ const exampleFindings = (
   Object.keys(declarations)
     .filter(isElementName)
     .flatMap((tag) => {
-      const example = exampleOf(declarations, tag);
+      const example = elementDeclaration(declarations, tag)?.example;
       if (example === undefined) return [];
       const document = parseSourceDocument(example, { fragment: true });
       return markupFindings(document, registry, () => [
         ...questionErrors(document, registry),
         ...suggestionErrors(document.lfElements),
+        ...document.lfElements.flatMap((rec) =>
+          joinErrors(rec, registry, document.ids, document.byId),
+        ),
       ]).map((finding) => ({
         ...toSourceFinding(finding),
         text: `${source}: the example of <${tag}>: ${finding.text}`,
       }));
     });
 
-/** Each contract's `example` that isn't a value of it. */
+/** Each of a contract's `examples` that isn't a value of it. */
 const contractExampleFindings = (
   declarations: RegistryObject,
   registry: ComposedRegistry,
   source: string,
-): ReadonlyArray<SourceFinding> => {
-  const data = declarations["$data"];
-  const contracts = Predicate.isObject(data) ? data["contracts"] : undefined;
-  return Object.entries(Predicate.isObject(contracts) ? contracts : {}).flatMap(
-    ([contract, declared]) => {
-      if (!Predicate.isObject(declared) || !("example" in declared)) return [];
-      const error = payloadError("example", contract, declared["example"], registry);
+): ReadonlyArray<SourceFinding> =>
+  Object.entries(dataContractsOf(declarations)).flatMap(([contract, { schema }]) =>
+    (schema.examples ?? []).flatMap((value) => {
+      const error = payloadError("one of its `examples`", contract, value, registry);
       if (error === null) return [];
       const values = { contract, error };
       const text = `${source}: ${error}`;
-      return [{ code: "contract-example", severity: "error", values, text }];
-    },
+      return [{ code: "contract-example", severity: "error" as const, values, text }];
+    }),
   );
-};
 
 /**
  * Validate a package statically on the layer a page selecting it alone composes.

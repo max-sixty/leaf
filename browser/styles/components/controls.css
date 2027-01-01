@@ -282,15 +282,18 @@ svg[data-lf-symbol] {
    then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
    the ground's color, as if cut out of the green. A forced palette drops the green, so
    there the mark takes the palette's own colors. */
-svg.lf-picked {
-  display: block;
+svg.lf-picked,
+.lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   box-sizing: border-box;
   inline-size: var(--lf-choice-mark);
   block-size: var(--lf-choice-mark);
-  padding: 0.16em;
   border-radius: 50%;
   background: var(--lf-ok);
   color: var(--lf-surface);
+}
+svg.lf-picked {
+  display: block;
+  padding: 0.16em;
   stroke-width: 2.25;
   &[data-lf-symbol="delivered"] {
     padding: 0.075em;
@@ -1364,11 +1367,6 @@ input[data-lf-voice="leaf"]::placeholder {
   content: "✓";
   display: grid;
   place-content: center;
-  inline-size: var(--lf-choice-mark);
-  block-size: var(--lf-choice-mark);
-  border-radius: 50%;
-  background: var(--lf-ok);
-  color: var(--lf-surface);
   line-height: 1;
 }
 /* The mark stands on the corner of the button that holds it, out of its flow. Beside the

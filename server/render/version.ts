@@ -348,11 +348,7 @@ export const renderPage = <T = void>(
         if (unready !== undefined) return done([]);
         if (options?.codeOnly !== undefined) {
           yield* options.codeOnly(page, registry);
-          // The look may have closed the page, as a `page try` script can.
-          const published = yield* outputValues(page).pipe(
-            Effect.orElseSucceed(() => []),
-          );
-          return done([], true, published);
+          return done([], true);
         }
         code.stop();
         for (let i = errors.length - 1; i >= 0; i--) {

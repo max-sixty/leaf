@@ -43,6 +43,7 @@ export interface JsonSchemaObject {
   readonly additionalProperties?: JsonSchema;
   readonly unevaluatedProperties?: boolean;
   readonly maxProperties?: number;
+  readonly examples?: readonly unknown[];
   readonly [key: string]: unknown;
 }
 
@@ -223,7 +224,8 @@ function dataContractDeclarations(
   return declarations;
 }
 
-const dataContractsOf = (
+/** The contracts a registry declares, by name. */
+export const dataContractsOf = (
   registry: RegistryObject | undefined,
 ): Record<string, DataContractEntry> => {
   const data = registry?.["$data"];

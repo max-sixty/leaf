@@ -60,13 +60,12 @@ const widgetFindings = (
   });
 
 /** Declares the `throws-on-data` fixture as `<lf-rooms>`. */
-const roomsRegistry = (example: { readonly example?: unknown } = {}) => ({
+const roomsRegistry = (examples: { readonly examples?: unknown } = {}) => ({
   $data: {
     contracts: {
       rooms: {
         description: "The names of the rooms.",
-        schema: { type: "array", items: { type: "string" } },
-        ...example,
+        schema: { type: "array", items: { type: "string" }, ...examples },
       },
     },
   },
@@ -182,7 +181,7 @@ describe("render/widget-quality (`package check --render`)", () => {
   );
 
   it.live(
-    "draws an example with its contract's example, and says where there is none",
+    "draws an example with its contract's first one, and says where there is none",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -201,14 +200,14 @@ describe("render/widget-quality (`package check --render`)", () => {
           (yield* widgetFindings(pkg, env)).map((f) => [
             f.code,
             f.at,
-            f.values["contracts"],
+            f.values["contract"],
           ]),
-          [["example-without-data", "<lf-rooms>", ["rooms"]]],
+          [["example-without-data", "<lf-rooms>", "rooms"]],
         );
 
         yield* writeFiles(pkg, {
           "registry.json": JSON.stringify(
-            roomsRegistry({ example: ["Attic", "Barn"] }),
+            roomsRegistry({ examples: [["Attic", "Barn"]] }),
           ),
         });
         const [thrown, ...others] = yield* widgetFindings(pkg, env);
@@ -217,7 +216,9 @@ describe("render/widget-quality (`package check --render`)", () => {
         assert.include(String(thrown!.values["error"]), "no way to draw Attic, Barn");
 
         yield* writeFiles(pkg, {
-          "registry.json": JSON.stringify(roomsRegistry({ example: "Attic" })),
+          "registry.json": JSON.stringify(
+            roomsRegistry({ examples: [["Attic"], "Barn"] }),
+          ),
         });
         const wrong = yield* runMainCli(["package", "check", pkg], { env });
         assert.deepStrictEqual(
@@ -250,12 +251,12 @@ describe("render/widget-quality (`package check --render`)", () => {
         LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
       });
       assert.deepStrictEqual(
-        findings.map((f) => [f.code, f.at, f.values["output"]]),
+        findings.map((f) => `${f.code} ${f.at} ${String(f.values["output"])}`).sort(),
         [
-          ["invalid-output", "<lf-giver id=giver>", "pick"],
-          ["invalid-output", "<lf-giver id=giver>", "picked"],
-          ["invalid-output", "<lf-untold>", "pick"],
-          ["invalid-output", "<lf-untold>", "picked"],
+          "invalid-output <lf-giver id=giver> pick",
+          "invalid-output <lf-giver id=giver> picked",
+          "invalid-output <lf-untold> pick",
+          "invalid-output <lf-untold> picked",
         ],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

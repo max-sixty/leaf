@@ -30,10 +30,10 @@ import { liveOtherPageOrigins } from "../render/check";
 import { dedupeFindings, type RenderFinding } from "../render/findings";
 import { formatRenderFinding } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
-import { rendered } from "../render/probes";
+import { outputValues, rendered } from "../render/probes";
 import { renderPage } from "../render/version";
 import { DRAFTS_RECORD } from "../records/drafts-record";
-import { readPageCandidate } from "../source/layer";
+import type { ComposedRegistry } from "../source/registry";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
 import { readBrowserEnvironment } from "./page-check";
@@ -184,12 +184,13 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
   let finished = false;
   const threw: Array<SourceFinding> = [];
   const raised: Array<RenderFinding> = [];
-  const { findings, outputs } = yield* renderPage(browser, url, {
+  const published: Array<RenderFinding> = [];
+  const { findings } = yield* renderPage(browser, url, {
     viewport: env.desktop,
     scheme: env.scheme,
     liveOrigins,
     pageCode: raised,
-    codeOnly: (page) =>
+    codeOnly: (page, registry) =>
       Effect.gen(function* () {
         page.context().setDefaultTimeout(SCRIPT_WAIT_MS);
         yield* Effect.promise(() =>
@@ -204,11 +205,11 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
         );
         // An error the last press raises arrives with the drawing that follows it.
         yield* rendered(page).pipe(Effect.ignore);
+        // The script may have closed the page.
+        const reported = yield* outputValues(page).pipe(Effect.orElseSucceed(() => []));
+        published.push(...outputFindings(reported, registry as ComposedRegistry));
       }),
   }).pipe(Effect.mapError(asRefusal));
-  const registry = (yield* readPageCandidate(pageDir).pipe(Effect.mapError(asRefusal)))
-    ?.registry;
-  const published = registry === undefined ? [] : outputFindings(outputs, registry);
   return {
     finished,
     findings: [

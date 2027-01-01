@@ -30,6 +30,7 @@ import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
+import { makeCheckFinding } from "../records/findings";
 import { checkSource } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
@@ -45,11 +46,19 @@ import { type RenderPass, readAndTell } from "../serving/handoff";
 import { startPageServer } from "../serving/page-server";
 import {
   type ComposedRegistry,
+  elementDeclaration,
   isElementName,
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
-import { dataBindings, suppliedSources, writeData } from "../source/data";
+import {
+  dataBindings,
+  type DataSourceEntry,
+  dataVersion,
+  resourceUrls,
+  valueRevision,
+} from "../source/data";
+import { dataContractsOf } from "../source/registry-types";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import {
   orLayerUnavailable,
@@ -68,7 +77,6 @@ import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
-  exampleOf,
   TYPE_FINDINGS,
   type PackageCheckResult,
 } from "./packages";
@@ -391,24 +399,20 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
-  // Each source is named once, by the first element that reads it.
-  const supplied = new Set(yield* suppliedSources(canonicalDir));
-  const unsupplied =
+  const read =
     result.registry === null
       ? []
-      : dataBindings(result.reading.document.lfElements, result.registry)
-          .filter(({ source }) => {
-            if (supplied.has(source)) return false;
-            supplied.add(source);
-            return true;
-          })
-          .map(({ record, source }) =>
-            makeCheckFinding("no-data", elementAt(record.tag, record.attrs.id ?? ""), {
-              line: record.line,
-              source,
-            }),
-          )
-          .toArray();
+      : dataBindings(result.reading.document.lfElements, result.registry);
+  const unsupplied = [...Map.groupBy(read, ({ source }) => source)].flatMap(
+    ([source, [first]]) =>
+      result.supplied.has(source)
+        ? []
+        : makeCheckFinding(
+            "no-data",
+            elementAt(first!.record.tag, first!.record.attrs.id ?? ""),
+            { line: first!.record.line, source },
+          ),
+  );
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -685,7 +689,7 @@ const buildExamplePages = (
   const groups: Array<Array<string>> = [];
   let usedIds = new Set<string>();
   for (const tag of tags) {
-    const example = exampleOf(registry, tag);
+    const example = elementDeclaration(registry, tag)?.example;
     if (example === undefined) continue;
     const ownIds = parseSourceDocument(example, { fragment: true }).ids;
     let collides = false;
@@ -712,44 +716,6 @@ const buildExamplePages = (
     }
   }
   return pages;
-};
-
-/** Each source `document` binds, for a contract that gives an example value, with it. */
-const exampleData = (
-  document: SourceDocument,
-  registry: ComposedRegistry,
-  updated: string,
-) =>
-  Object.fromEntries(
-    dataBindings(document.lfElements, registry).flatMap(({ source, spec }) => {
-      const { contract } = spec;
-      const declared = registry.$data.contracts[contract];
-      return declared !== undefined && "example" in declared
-        ? [[source, { contract, run: "example", updated, value: declared.example }]]
-        : [];
-    }),
-  );
-
-/** The package's widgets whose examples read contracts that give no example value. */
-const undrawnData = (
-  pages: ReadonlyArray<readonly [layout: string, document: SourceDocument]>,
-  registry: ComposedRegistry,
-  tags: ReadonlyArray<string>,
-): ReadonlyArray<RenderFinding> => {
-  const missing = new Map<string, Set<string>>();
-  for (const [, document] of pages)
-    for (const { record, spec } of dataBindings(document.lfElements, registry))
-      if (
-        tags.includes(record.tag) &&
-        !("example" in (registry.$data.contracts[spec.contract] ?? {}))
-      )
-        getOrInsert(missing, record.tag, () => new Set<string>()).add(spec.contract);
-  return [...missing].map(([tag, contracts]) =>
-    makeFinding("example-without-data", {
-      at: elementAt(tag, ""),
-      values: { tag, contracts: [...contracts] },
-    }),
-  );
 };
 
 /**
@@ -805,6 +771,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           readonly registry: ComposedRegistry;
         }> = [];
 
+        const undrawn: Array<RenderFinding> = [];
         const serveResult = yield* Effect.gen(function* () {
           if (pages.length === 0) return;
           const tmpPage = yield* fs.makeTempDirectoryScoped({
@@ -822,8 +789,34 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           yield* fs.makeDirectory(pathService.join(tmpPage, MEDIA_DIR), {
             recursive: true,
           });
+          const { contracts } = candidate.registry.$data;
+          const declared = dataContractsOf(candidate.registry);
           for (const [layout, doc] of pages) {
-            for (const ref of [...doc.authoring.mediaRefs].sort()) {
+            const sources: Record<string, DataSourceEntry> = {};
+            const media = new Set(doc.authoring.mediaRefs);
+            for (const binding of dataBindings(doc.lfElements, candidate.registry)) {
+              const { contract } = binding.spec;
+              const { tag } = binding.record;
+              const [value] = declared[contract]?.schema.examples ?? [];
+              if (value === undefined) {
+                if (ownTags.includes(tag))
+                  undrawn.push(
+                    makeFinding("example-without-data", {
+                      at: elementAt(tag),
+                      values: { tag, contract },
+                    }),
+                  );
+                continue;
+              }
+              const revision = valueRevision(value);
+              const updated = yield* localNowIso;
+              sources[binding.source] = { contract, revision, run: "", updated, value };
+              for (const url of yield* Effect.fromResult(
+                resourceUrls(value, contracts[contract]!),
+              ))
+                if (url.startsWith(`/${MEDIA_DIR}/`)) media.add(url);
+            }
+            for (const ref of [...media].sort()) {
               if (!SERVED_MEDIA_RE.test(ref)) {
                 return yield* new RefusedError({
                   reason: `${ref} isn't a media name a page serves; write a path \`leaf page media\` prints, such as /media/0f2c91a4b7de3105.png`,
@@ -838,14 +831,11 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                 blankStandInImage(pathService.extname(target)),
               );
             }
-            yield* writeData(
-              tmpPage,
-              exampleData(doc, candidate.registry, yield* localNowIso),
-            );
             const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",
               artifact,
+              data: { version: dataVersion(sources), sources },
             });
             const preview = yield* startPageServer({
               snapshot: snapshot.source,
@@ -914,10 +904,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [
-          ...quality.findings,
-          ...undrawnData(pages, composed.registry, ownTags),
-        ];
+        const allRaw: Array<RenderFinding> = [...quality.findings, ...undrawn];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

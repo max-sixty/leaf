@@ -20,10 +20,9 @@ import {
   PANEL_PAGE,
   QUESTION_PAGE,
   regionsSideBySide,
-  REPORT_PAGE,
 } from "../../harness/pages.ts";
 import { currentLocationRing } from "../../harness/rings.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   addressCode,
   closePanelMenu,
@@ -970,17 +969,25 @@ test("a marker scrolled near and focused at once answers the walk keys", async (
 });
 
 test("Page Map-only origins do not count as margin entries", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(REPORT_PAGE, {
+  const source = leafPage(
+    "Page Map origins",
+    '<h1 id="h">The feeders</h1>' +
+      '<p id="t-parser">Fit squirrel baffles</p>' +
+      '<lf-draft id="t-mounts"><pre>Replace the mounts</pre></lf-draft>',
+  );
+  const served = await serve(source, {
     events: [commentOn("t-parser", "Check the squirrel baffle fit.")],
   });
-  await runLeaf(
-    ["page", "report", served.pageDir, "t-mounts", "status", "value=active"],
-    isolatedSession.env,
-  );
+  await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "t-mounts",
+    verb: "edit",
+    detail: { value: "Replace the mounts cleanly" },
+  });
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const marker = rowFor(page, "t-parser").locator("> .lf-margin-marker");
@@ -991,7 +998,7 @@ test("Page Map-only origins do not count as margin entries", async ({
     page.getByRole("navigation", { name: "Page Map, 2 locations" }),
   ).toHaveCount(1);
   await openMapDialog(page);
-  await page.getByRole("button", { name: /^Show Agent’s change · / }).focus();
+  await page.getByRole("button", { name: /^Show My change · / }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#t-mounts")).toBeFocused();
   await expect(marker).not.toBeFocused();

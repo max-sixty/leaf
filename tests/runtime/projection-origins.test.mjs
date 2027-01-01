@@ -2,9 +2,9 @@
    render its widget state.
 
    Each provenance channel gets one reading on a target: independent user verbs
-   collapse to a single one, while user, report, and restatement stay separate. An
-   outline property could only show the last of these, and the projection handed to the
-   margin has to preserve all three. */
+   collapse to a single one, while user and restatement stay separate. An outline
+   property could only show one of these, and the projection handed to the margin has to
+   preserve both. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -20,7 +20,7 @@ const entry = (id, kind, verb, value = null, record = null) => ({
   value,
 });
 
-test("user, reported and invalidated origins stand separately on one unit", () => {
+test("user and invalidated origins stand separately on one unit", () => {
   const projection = {
     classified: new Map([
       ["old-user", { e: { id: "old-user" }, invalidated: ["t-parser"] }],
@@ -28,7 +28,6 @@ test("user, reported and invalidated origins stand separately on one unit", () =
     desired: new Map([
       [coordinate("status"), entry("user-status", "action", "status")],
       [coordinate("owner"), entry("user-owner", "action", "owner")],
-      [coordinate("progress"), entry("report-progress", "report", "progress")],
     ]),
   };
 
@@ -37,7 +36,6 @@ test("user, reported and invalidated origins stand separately on one unit", () =
   assert.deepEqual(projectionOrigins(new Map(), projection), [
     { origin: "invalidated", unit: "t-parser" },
     { origin: "user", unit: "t-parser" },
-    { origin: "reported", unit: "t-parser" },
   ]);
 });
 

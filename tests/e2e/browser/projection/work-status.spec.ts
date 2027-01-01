@@ -1,17 +1,15 @@
-/** A work item's generated status as a passage the user can comment on, and a worker's
- *  report arriving while the user reads that worker. */
+/** A work item's generated status as a passage the user can comment on. */
 import path from "node:path";
 import type * as RenderWork from "../../../in_page/render_work.ts";
 import { openPanelThread, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
   select,
   sending,
-  told,
   waitForRevision,
   waitUntilReady,
   wordBox,
@@ -35,11 +33,10 @@ for (const { owner, plan, task, packages } of [
   },
 ])
   test.describe(() => {
-    // The report and the revision redraw the work the user reads.
+    // The revision redraws the work the user reads.
     test.use({ watchShifts: false });
 
-    test(`a comment on ${owner}'s status words keeps them through a report, a revision and a reload`, async ({
-      isolatedSession,
+    test(`a comment on ${owner}'s status words keeps them through a revision and a reload`, async ({
       page,
       serve,
     }) => {
@@ -58,11 +55,10 @@ for (const { owner, plan, task, packages } of [
         prefix: "",
         suffix: "",
       });
-      const reads = async (status: string, reported = false) => {
+      const reads = async (status: string) => {
         await expect(line).toHaveText(status);
         expect((await goal.ariaSnapshot()).split(status)).toHaveLength(2);
-        if (reported) await expect(goal.locator(".lf-quiet")).not.toContainText(status);
-        else await expect(goal.locator(".lf-quiet")).toHaveCount(0);
+        await expect(goal.locator(".lf-quiet")).toHaveCount(0);
         expect(await renderWork.call("statusReading", line)).toEqual({
           words: status,
           anchor: anchored(status),
@@ -95,21 +91,6 @@ for (const { owner, plan, task, packages } of [
 
       await reads("blocked");
       const blocked = await commentOn("blocked");
-      await runLeaf(
-        ["page", "report", served.pageDir, "goal", "status", "value=active"],
-        isolatedSession.env,
-      );
-      await told(page);
-      await reads("active", true);
-      const active = await commentOn("active");
-      const logged = await comments();
-      // Where the anchors the log admitted stand now, not a range captured again.
-      const quotes = async () =>
-        expect(await renderWork.call("threadQuotes", page, [blocked, active])).toEqual([
-          { quote: "blocked", exact: false },
-          { quote: "active", exact: true },
-        ]);
-      await quotes();
 
       await served.publish(
         2,
@@ -118,6 +99,14 @@ for (const { owner, plan, task, packages } of [
       );
       await waitForRevision(page, 2);
       await reads("active");
+      const active = await commentOn("active");
+      const logged = await comments();
+      // Where the anchors the log admitted stand now, not a range captured again.
+      const quotes = async () =>
+        expect(await renderWork.call("threadQuotes", page, [blocked, active])).toEqual([
+          { quote: "blocked", exact: false },
+          { quote: "active", exact: true },
+        ]);
       await quotes();
       await page.reload();
       await waitUntilReady(page);
@@ -137,43 +126,3 @@ for (const { owner, plan, task, packages } of [
       expect(await comments()).toEqual(logged);
     });
   });
-
-test("a worker's report waits behind Show latest while its remit holds still", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve.authored("command-hub");
-  await openPage(page, served.baseUrl);
-  const worker = page.locator("#w-1");
-  await worker.locator(".atlas-worker-state").click();
-  const report = worker.locator(".atlas-worker-report");
-  // The worker has reported no note yet, so its remit stands first in its body.
-  await expect(report).toHaveCount(0);
-  const remit = worker.getByText("Parser area owner");
-  await remit.scrollIntoViewIfNeeded();
-  const before = (await remit.boundingBox())!;
-
-  const words = "Expanded report. ".repeat(50).trim();
-  await runLeaf(
-    [
-      "page",
-      "report",
-      served.pageDir,
-      "w-1",
-      "state",
-      "value=working",
-      `text=${words}`,
-    ],
-    isolatedSession.env,
-  );
-  await told(page);
-  const latest = page.getByRole("button", { name: "Show latest", exact: true });
-  await expect(latest).toBeEnabled();
-  await expect(report).toHaveCount(0);
-  expect(Math.abs((await remit.boundingBox())!.y - before.y)).toBeLessThan(1);
-
-  await latest.click();
-  await expect(report).toContainText("Expanded report.");
-  await expect(latest).toBeDisabled();
-});

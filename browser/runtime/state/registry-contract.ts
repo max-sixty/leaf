@@ -1,23 +1,8 @@
 /* Registry-declared widget commands as the browser reads them. Composition stamps each
-   verb's writer and admitted definition into `$states`
-   (`stampDerivedStates` in server/source/registry.ts), so this module derives neither:
-   it finds a verb's stamped state and compares a recorded definition with it. */
-import { VERB_WRITERS, WIDGET_NAME } from "./kernel-facts.js";
-
-/** One verb's state as composition stamps it (`registry.contract.stamp_states`). */
-type StampedState = { writer: "user" | "agent"; definition: unknown };
-export type StampedRegistry = { $states: Record<string, Record<string, StampedState>> };
-
-// The stamped state of the verb an action or report names on `tag`, when the side that
-// sent it is the verb's writer.
-export function stampedState(
-  registry: StampedRegistry,
-  tag: string,
-  event: { kind: string; verb: string },
-) {
-  const state = registry.$states[tag]?.[event.verb];
-  return state?.writer === VERB_WRITERS[event.kind] ? state : null;
-}
+   verb's admitted definition into `$states`
+   (`stampDerivedStates` in server/source/registry.ts), so this module derives none:
+   it compares a recorded definition with the stamped one and reads words/units from it. */
+import { WIDGET_NAME } from "./kernel-facts.js";
 
 /** The words the user wrote that an action records: a body record's `value`, or the
  *  `words` a verb takes beside its record (`$verbs`). Read from the definition the

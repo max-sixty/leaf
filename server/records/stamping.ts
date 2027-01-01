@@ -2,7 +2,7 @@
  * Stamping a page's saved source as the next numbered version, with optional
  * atomic authored-tree replacement guarded by `authoredDigest`.
  */
-import { Bytes, Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
+import { Bytes, Effect, FileSystem, Path, type PlatformError } from "effect";
 import {
   type FileLock,
   type FileLockError,
@@ -20,7 +20,6 @@ import {
 } from "./activation";
 import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
-import { attributeMarks, foldedValue, markupValue, pageReading } from "./projection";
 import { type SourceCheck, checkSource, checkedText } from "./source-checks";
 import { type PageTransactionHandle, withPageTransaction } from "./transaction";
 
@@ -91,33 +90,6 @@ export const writeAuthoredFiles = Effect.fn("stamping.writeAuthoredFiles")(funct
   }
 });
 
-const settledReports = (
-  events: ReadonlyArray<EventRecord>,
-  checked: SourceCheck,
-  revision: number,
-): ReadonlyArray<string> => {
-  const registry = checked.registry!;
-  const reading = pageReading(checked.reading, events, revision);
-  const marks = attributeMarks(reading.document.byId, reading.spoken, registry);
-  const settled: Array<string> = [];
-  for (const entries of reading.projection.reports.values()) {
-    const last = entries[entries.length - 1]!;
-    const unit = last.coordinate[1];
-    const absorbed =
-      reading.document.superseded.has(unit) ||
-      (last.spec.record?.kind !== "position" &&
-        Equal.equals(
-          markupValue(unit, last.spec, reading.document.byId, marks),
-          foldedValue(last.event, last.spec),
-        ));
-    if (absorbed) {
-      for (const entry of entries) settled.push(entry.event.id);
-    }
-  }
-  settled.sort();
-  return settled;
-};
-
 const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   tx: PageTransactionHandle,
   checked: SourceCheck,
@@ -143,7 +115,6 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
     });
   }
 
-  const settled = settledReports(tx.events, checked, revision);
   let maxVersion = 0;
   for (const ev of tx.events) {
     if (ev.kind === "version" && ev.version > maxVersion) {
@@ -156,7 +127,6 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
     version: maxVersion + 1,
     revision,
     text: body,
-    ...(settled.length > 0 ? { settles: settled } : {}),
   };
   return yield* activateCheckedEvent(tx, checked, event, [], undefined, voice);
 });
@@ -168,8 +138,7 @@ interface StampOptions {
 
 /**
  * Record the saved source (or an atomically swapped `--replace` candidate) as
- * the page's next stamped version, settling any absorbed or superseded worker
- * reports and rolling back refused replacements cleanly.
+ * the page's next stamped version, rolling back refused replacements cleanly.
  */
 export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
   pageDir: string,

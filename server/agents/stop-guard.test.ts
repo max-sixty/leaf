@@ -863,7 +863,7 @@ describe("agents/stop-guard", () => {
   );
 
   it.live(
-    "page close over unread/owed/reports, queued vs opened moves, lock-race close, and Codex reply ref recovery",
+    "page close over unread/owed/errors, queued vs opened moves, lock-race close, and Codex reply ref recovery",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -871,7 +871,7 @@ describe("agents/stop-guard", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stop-close-" });
         const stateHome = path.join(dir, "state");
 
-        // 1. `page close` refuses unacked comment, acked unanswered comment, and unacked agent report.
+        // 1. `page close` refuses unacked comment, acked unanswered comment, and unacked page error.
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           const delivery = yield* Delivery;
@@ -914,24 +914,21 @@ describe("agents/stop-guard", () => {
           assert.strictEqual(yield* hook("claude-code", "Stop", "s1"), "");
 
           yield* claimSession(p, { id: "s1" });
-          const report = yield* appendRawRecord(p, {
-            kind: "report",
-            author: "agent",
-            widget: "t1",
-            meaning: { scope: "page", unit: "t1", depends: ["t1"] },
-            verb: "status",
-            detail: { value: "review" },
+          const errorEv = yield* appendRawRecord(p, {
+            kind: "error",
+            author: "page",
+            text: "Widget failed to draw.",
             revision: 1,
             attention: true,
           });
           assert.include(yield* closeError(p), "1 event not acknowledged");
           yield* sessions.promptTurn("s1");
-          const repPayload = yield* withPageTransaction(p, {}, (t) =>
+          const errPayload = yield* withPageTransaction(p, {}, (t) =>
             delivery
-              .batchData(p, t, [report])
+              .batchData(p, t, [errorEv])
               .pipe(Effect.flatMap((b) => delivery.recordDelivery([b]))),
           );
-          yield* delivery.cmdDeliveryAck(repPayload.id);
+          yield* delivery.cmdDeliveryAck(errPayload.id);
           yield* cmdClose(p);
         }).pipe(
           Effect.provide(

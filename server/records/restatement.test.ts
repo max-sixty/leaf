@@ -111,17 +111,21 @@ const sameCoord = (
   b: readonly [string, string, string],
 ): boolean => a.length === 3 && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
+const desiredEntries = (projection: ReturnType<typeof projected>) => [
+  ...new Map(
+    projection.entries
+      .filter((entry) => entry.in_force)
+      .map((entry) => [JSON.stringify(entry.coordinate), entry]),
+  ).values(),
+];
+
 const standing = (
   state: ServedBrowser,
   coordinate: readonly [string, string, string],
   revision = 2,
 ): unknown => {
-  const projection = projected(state, revision);
-  const winners = new Set(projection.desired);
-  const values = projection.entries
-    .filter(
-      (entry) => winners.has(entry.event.id) && sameCoord(entry.coordinate, coordinate),
-    )
+  const values = desiredEntries(projected(state, revision))
+    .filter((entry) => sameCoord(entry.coordinate, coordinate))
     .map((entry) => entry.value);
   return values.length > 0 ? values[0] : null;
 };
@@ -259,11 +263,9 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
 
     const approved = (...events: ReadonlyArray<Record<string, unknown>>): boolean => {
       const state = foldReading(documents, [flag, approval, ...events], registry);
-      const projection = projected(state, 2);
-      const winners = new Set(projection.desired);
-      const verbs = projection.entries
-        .filter((entry) => winners.has(entry.event.id))
-        .map((entry) => entry.event.verb);
+      const verbs = desiredEntries(projected(state, 2)).map(
+        (entry) => entry.event.verb,
+      );
       expect(verbs).toContain("flag");
       expect(asks(state)).toBe(!verbs.includes("approve"));
       return verbs.includes("approve");
@@ -461,10 +463,8 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
         evs: ReadonlyArray<Record<string, unknown>>,
       ) => {
         const maxRev = Math.max(...Object.keys(docs).map(Number));
-        const projection = projected(playgroundReading(docs, evs), maxRev);
-        const winners = new Set(projection.desired);
-        return projection.entries
-          .filter((entry) => winners.has(entry.event.id) && entry.event.verb === "tune")
+        return desiredEntries(projected(playgroundReading(docs, evs), maxRev))
+          .filter((entry) => entry.event.verb === "tune")
           .map((entry) => entry.event.detail["values"]);
       };
 
@@ -499,12 +499,11 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       formAction("choose", SENT),
       rewrote(["tops"]),
     ]);
-    const projection = projected(state, 2);
-    const winners = new Set(projection.desired);
     expect(
-      projection.entries
-        .filter((entry) => winners.has(entry.event.id))
-        .map((entry) => [entry.event.verb, entry.event.detail["values"]]),
+      desiredEntries(projected(state, 2)).map((entry) => [
+        entry.event.verb,
+        entry.event.detail["values"],
+      ]),
     ).toEqual([["tune", SENT]]);
     expect(asks(state)).toBe(true);
   });
@@ -527,7 +526,9 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       accepted,
       rewrote(["may"]),
     ]);
-    expect(projected(state, 2).desired).toEqual(["e1"]);
+    expect(desiredEntries(projected(state, 2)).map((entry) => entry.event.id)).toEqual([
+      "e1",
+    ]);
   });
 
   test("undoing a pick made on an older version leaves the question answered", () => {

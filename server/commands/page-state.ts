@@ -63,9 +63,7 @@ import { anchorContext, eventFacts } from "../records/facts";
 import { pageDataBindingInventory } from "../records/page-data";
 import {
   AuthoredOrders,
-  type CanonicalReport,
   type StateProjection,
-  canonicalReports,
   foldedPositions,
 } from "../records/projection";
 import { viewedAt } from "../records/reader";
@@ -203,24 +201,6 @@ const WidgetActionSchema = Schema.StructWithRest(
   identifier: "WidgetAction",
   description: "standing widget action with resolved labels and words",
 });
-
-const WidgetReportSchema = Schema.Struct({
-  id: Schema.String,
-  target: Schema.Struct({
-    kind: Schema.Literal("widget"),
-    id: Schema.String,
-  }),
-  source: Schema.Literal("report"),
-  verb: Schema.String,
-  detail: AnyRecord,
-  text: Schema.Unknown,
-  ts: Schema.String,
-  revision: Schema.Int,
-  seq: Schema.Int,
-  agent: Schema.NullOr(Schema.String),
-  session: Schema.NullOr(Schema.String),
-  disposition: Schema.Literals(["effective", "replaced", "settled"]),
-}).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({
   path: Schema.String,
@@ -386,7 +366,6 @@ export const WholePageStateSchema = Schema.Struct({
   state: Schema.Array(WidgetActionSchema).annotateKey({
     description: "widget actions currently in force",
   }),
-  reports: Schema.Array(WidgetReportSchema),
   data: Schema.Struct({
     dir: Schema.String,
     errors: Schema.Array(Schema.String),
@@ -413,7 +392,6 @@ const WidgetPageStateSchema = Schema.Struct({
   page: Schema.String,
   widget: PageElementSchema,
   state: Schema.Array(WidgetActionSchema),
-  reports: Schema.Array(WidgetReportSchema),
   activity: Schema.Struct({ answers: Schema.Array(OwedAnswerSchema) }),
   workflows: Schema.Array(WorkflowSchema),
   questions: Schema.Array(WorkRecordSchema),
@@ -433,7 +411,6 @@ const ThreadPageStateSchema = Schema.Struct({
   content: Schema.Array(ThreadMessageSchema),
   elements: Schema.Array(PageElementSchema),
   state: Schema.Array(WidgetActionSchema),
-  reports: Schema.Array(WidgetReportSchema),
   activity: Schema.Struct({ answers: Schema.Array(OwedAnswerSchema) }),
   workflows: Schema.Array(WorkflowSchema),
   questions: Schema.Array(WorkRecordSchema),
@@ -629,7 +606,6 @@ interface LoadedPageContext {
   readonly elements: ReadonlyArray<PageElement>;
   readonly drawn: Readonly<Record<string, DrawnVisual>>;
   readonly stateEntries: ReadonlyArray<StateActionEntry>;
-  readonly reports: ReadonlyArray<CanonicalReport>;
   readonly allQuestions: ReadonlyArray<RenderedWorkRecord>;
   readonly allTasks: ReadonlyArray<RenderedWorkRecord>;
   readonly lists: WorkLists;
@@ -750,7 +726,6 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   let elements: Array<PageElement> = [];
   let drawn: Readonly<Record<string, DrawnVisual>> = {};
   let stateEntries: Array<StateActionEntry> = [];
-  let reports: Array<CanonicalReport> = [];
   let allQuestions: ReadonlyArray<RenderedWorkRecord> = [];
   let lists = workLists(work.workflows, allTasks, durable.threads, new Map());
   let threadsList: Array<ThreadSummaryEntry> = [];
@@ -789,8 +764,6 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     stateEntries = pageInForce.map((entry) =>
       stateEntry(entry.coordinate, entry.event, pageFacts.get(entry.event.id) ?? {}),
     );
-
-    reports = canonicalReports(docProjection);
 
     const threadOrders = new AuthoredOrders(threadReading.byId, registry);
     for (const [widget, rec] of threadReading.byId) {
@@ -881,7 +854,6 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     elements,
     drawn,
     stateEntries,
-    reports,
     allQuestions,
     allTasks,
     lists,
@@ -955,7 +927,6 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
     server: ctx.server,
     elements: [...ctx.elements],
     state: [...ctx.stateEntries],
-    reports: [...ctx.reports],
     data: {
       dir: DATA_DIR,
       errors: [...dataErrors(ctx.storedData)],
@@ -1013,9 +984,6 @@ const projectWidgetPage = (
     state: ctx.stateEntries.filter(
       (r) => r.thread === null && (inside(r.widget) || inside(r.unit)),
     ),
-    reports: ctx.reports.filter(
-      (r) => r.target.kind === "widget" && inside(r.target.id),
-    ),
     activity: {
       answers: ctx.activity.answers.filter((a) => wfTaskIds.has(a.id)),
     },
@@ -1060,7 +1028,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
 
   const durable = ctx.work.durable;
   const rawThread = durable.threads.get(threadId)!;
-  const threadReading = durable.thread;
   const summariesMap = activeSummaries(ctx.events, durable.threads);
   const about = anchorContext(rawThread);
   const selectedThread: ThreadSummaryEntry = {
@@ -1105,9 +1072,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     content,
     elements: ctx.elements.filter((el) => el.thread === threadId),
     state: ctx.stateEntries.filter((r) => r.thread === threadId),
-    reports: ctx.reports.filter(
-      (r) => threadReading.subjectThread(r.target) === threadId,
-    ),
     activity: {
       answers: ctx.activity.answers.filter((a) => wfTaskIds.has(a.id)),
     },
@@ -1352,7 +1316,7 @@ export const pageStateCommand = resultCommand(
   Command.withShortDescription("Print where the page, a thread, or a widget stands."),
   Command.withDescription(
     "Print where the page, a thread, or a widget stands. This first activates the saved source, so a valid save goes live even on a page nothing serves; `leaf page events` reads a page without doing so.\n\n" +
-      "`active` names the live revision and its HTML `file`; `source` has the saved source's `digest`, and its `error` where it can't go live. `state` holds the widget actions in force and `reports` the workers' reports. `work_lists`, `questions` and `tasks` say what waits on the user and on you, and `activity.answers` the answers you owe, each with the `answer.ref` that `leaf thread reply` takes once its update has been delivered. `threads` lists the open threads, each with the ids of your messages the user hasn't read (`unread`). `data_bindings` gives each data source's contract and the elements that read it. `viewed` is when a browser last showed the user the page, in epoch seconds. `omitted` counts the ended questions and tasks and the resolved threads that only --all prints.\n\n" +
-      "A message id prints its thread, with the messages in it; a widget id prints its element, actions, reports, questions and tasks. The element's `parts` are the parts and data items it drew, up to 200, and `omitted.parts` counts the rest.",
+      "`active` names the live revision and its HTML `file`; `source` has the saved source's `digest`, and its `error` where it can't go live. `state` holds the widget actions in force. `work_lists`, `questions` and `tasks` say what waits on the user and on you, and `activity.answers` the answers you owe, each with the `answer.ref` that `leaf thread reply` takes once its update has been delivered. `threads` lists the open threads, each with the ids of your messages the user hasn't read (`unread`). `data_bindings` gives each data source's contract and the elements that read it. `viewed` is when a browser last showed the user the page, in epoch seconds. `omitted` counts the ended questions and tasks and the resolved threads that only --all prints.\n\n" +
+      "A message id prints its thread, with the messages in it; a widget id prints its element, actions, questions and tasks. The element's `parts` are the parts and data items it drew, up to 200, and `omitted.parts` counts the rest.",
   ),
 );

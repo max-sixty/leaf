@@ -33,9 +33,11 @@ export type Coordinate = readonly [widget: string, unit: string, verb: string];
 export const coordinateKey = (coordinate: Coordinate): string =>
   `${coordinate[0]}\0${coordinate[1]}\0${coordinate[2]}`;
 
-export const eventCoordinate = (
-  event: EventMap["action"] | EventMap["report"],
-): Coordinate => [event.widget, event.meaning.unit, event.verb];
+export const eventCoordinate = (event: EventMap["action"]): Coordinate => [
+  event.widget,
+  event.meaning.unit,
+  event.verb,
+];
 
 export const isAnswer = (event: EventRecord): boolean =>
   event.kind === "reply" &&
@@ -267,7 +269,7 @@ export const threadStructure = (
   };
 };
 
-// --- Retractions, settlements, and `InForce` action liveness ---
+// --- Retractions and `InForce` action liveness ---
 
 export const retractions = (
   events: ReadonlyArray<EventRecord>,
@@ -282,25 +284,6 @@ export const retractions = (
     ) {
       for (const named of event.invalidated) {
         at.set(named, Math.max(at.get(named) ?? 0, event.revision));
-      }
-    }
-  }
-  return at;
-};
-
-export const reportSettlements = (
-  events: ReadonlyArray<EventRecord>,
-  upto?: number | null,
-): Map<string, number> => {
-  const at = new Map<string, number>();
-  for (const event of events) {
-    if (
-      event.kind === "version" &&
-      (upto === undefined || upto === null || event.revision <= upto) &&
-      event.settles !== undefined
-    ) {
-      for (const identity of event.settles) {
-        at.set(identity, Math.max(at.get(identity) ?? 0, event.revision));
       }
     }
   }
@@ -1307,10 +1290,7 @@ export const idSubject = (
   if (thread === undefined) {
     const event = events.find((e) => e.id === name);
     if (event === undefined) return null;
-    if (
-      (event.kind === "action" || event.kind === "report") &&
-      pageWidgets.has(event.widget)
-    ) {
+    if (event.kind === "action" && pageWidgets.has(event.widget)) {
       return { kind: "widget", id: event.widget };
     }
     const named =

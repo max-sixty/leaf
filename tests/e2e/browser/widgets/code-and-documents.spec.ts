@@ -1559,9 +1559,7 @@ test("document views remember independently and follow live source updates", asy
   const first = page.locator("#first");
   const second = page.locator("#second");
   const readDecisions = async () =>
-    (await served.readEvents()).filter((e) =>
-      ["action", "report", "undo"].includes(e.kind),
-    );
+    (await served.readEvents()).filter((e) => ["action", "undo"].includes(e.kind));
   const before = await readDecisions();
 
   await docTab(first, "Source").click();

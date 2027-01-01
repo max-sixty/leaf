@@ -8,11 +8,9 @@
 export const stillAsks = (attrs: Readonly<Record<string, unknown>>): boolean =>
   !Object.hasOwn(attrs, "settled");
 
-type Verbs = Readonly<
-  Record<string, { readonly writer?: unknown; readonly task?: unknown }>
->;
+type Verbs = Readonly<Record<string, { readonly task?: unknown }>>;
 
-/** Whether the user's acts on `verb` are quiet: they neither answer their widget's question
+/** Whether acts on `verb` are quiet: they neither answer their widget's question
  *  nor give the agent work (`task`). Leaf saves them, and the agent hears of the last of
  *  them with its next delivery, as something the user hasn't sent. */
 export const isQuiet = (
@@ -23,9 +21,7 @@ export const isQuiet = (
   verb: string,
 ): boolean => {
   const spec = verbs[verb];
-  return (
-    spec !== undefined && spec.writer !== "agent" && verb !== question && !spec.task
-  );
+  return spec !== undefined && verb !== question && !spec.task;
 };
 
 /** Where a verb records the values of its widget's fields: the property of its `detail`

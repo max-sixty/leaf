@@ -4,12 +4,7 @@ import path from "node:path";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import {
-  addTestWidgetPackage,
-  leafPage,
-  LONG_PAGE,
-  runLeaf,
-} from "../../harness/serve.ts";
+import { addTestWidgetPackage, leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { evaluateProbe, openPage, rendered } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { REPLY_HOST_PAGE, serveDrift } from "../projection/helpers.ts";
@@ -821,12 +816,6 @@ const IN_FORCE_PAGE = leafPage(
   <lf-column id="ab-doing" label="Doing"><lf-card id="ab-importer" label="Wire the importer"><strong>Wire the importer</strong></lf-card></lf-column>
   <lf-column id="ab-done" label="Done"><lf-card id="ab-notes" label="Draft the notes"><strong>Draft the notes</strong></lf-card></lf-column>
 </lf-board>
-<lf-test-tasks id="ab-plan">
-  <lf-test-task id="ab-baffles" status="active" owner="wren"><strong>Fit the baffles</strong></lf-test-task>
-</lf-test-tasks>
-<lf-test-roster id="ab-crew">
-  <lf-test-worker id="ab-wren" state="working"><strong>wren</strong> The importer.</lf-test-worker>
-</lf-test-roster>
 <lf-draft id="ab-email"><pre>The words as this version authored them.</pre></lf-draft>
 <lf-suggestion id="ab-sug-410">
   <lf-old><p id="ab-404">The retired response is a plain 404.</p></lf-old>
@@ -952,7 +941,6 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
 ];
 
 test("the render check applies every action in force a second time", async ({
-  isolatedSession,
   page,
   serve,
   watchedBrowser,
@@ -991,24 +979,9 @@ test("the render check applies every action in force a second time", async ({
       detail,
     });
   }
-  for (const [widget, verb, fields] of [
-    ["ab-baffles", "status", ["value=done"]],
-    ["ab-wren", "state", ["value=blocked", "text=waiting on the fixture"]],
-  ] as const) {
-    await runLeaf(
-      ["page", "report", served.pageDir, widget, verb, ...fields],
-      isolatedSession.env,
-    );
-  }
 
   await openPage(page, served.url);
-  const inForceIds = [
-    ...new Set([
-      ...ACTIONS_IN_FORCE.map(([widget]) => widget),
-      "ab-baffles",
-      "ab-wren",
-    ]),
-  ].sort();
+  const inForceIds = [...new Set(ACTIONS_IN_FORCE.map(([widget]) => widget))].sort();
   const inForce: {
     readonly widget: string;
     readonly tag: string;

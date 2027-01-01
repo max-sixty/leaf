@@ -2340,10 +2340,12 @@ it.layer(ProcessContractsLayer, {
         });
 
         const compView = yield* c.json<{
-          document: { projection: { desired: string[] } };
+          document: { projection: { entries: ReadonlyArray<{ in_force: boolean }> } };
         }>("/api/view?revision=1");
         // Both picks came after the stamp.
-        expect(compView.document.projection.desired).toEqual([]);
+        expect(compView.document.projection.entries.filter((e) => e.in_force)).toEqual(
+          [],
+        );
 
         // 6. Line separators stay on one JSONL line; kind:"error" stamps author:"page" with user_unacknowledged=0.
         const sepText = "one\u2028two\u2029three\u0085four";

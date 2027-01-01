@@ -158,14 +158,13 @@ const record = (app, id) => app.peek().effective.work.byId.get(id);
 // What the page's registry and the capture of its options group `pick` or `ship` say.
 const CHOOSE = {
   unit: "widget",
-  writer: "user",
   record: { kind: "attribute", attr: "selected" },
 };
 const declaration = { question: "choose", verbs: { choose: CHOOSE } };
 const definition = { origin: "lf-options", unit: "widget", record: CHOOSE.record };
 const registry = {
   "lf-options": declaration,
-  $states: { "lf-options": { choose: { writer: "user", definition } } },
+  $states: { "lf-options": { choose: definition } },
 };
 const captured = (revision) => ({
   registry,

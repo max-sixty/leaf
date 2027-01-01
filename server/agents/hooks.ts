@@ -371,9 +371,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const held = yield* claims.held(sid);
         const closes = event === "Stop" && !spec.stopContinues;
-        const told =
-          event === "UserPromptSubmit" && (yield* queuedAgentLines(sid)).length > 0;
-        if (closes || (unserved.length === 0 && held.length === 0 && !told)) {
+        const idle =
+          unserved.length === 0 &&
+          held.length === 0 &&
+          !(event === "UserPromptSubmit" && (yield* queuedAgentLines(sid)).length > 0);
+        if (closes || idle) {
           if (event === "Stop") {
             yield* sessions.closeTurn(sid, {
               turnId,

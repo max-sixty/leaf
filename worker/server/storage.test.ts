@@ -23,6 +23,7 @@ import { DRAFTS_RECORD } from "../../server/records/drafts-record";
 import { readEvents } from "../../server/records/events";
 import { readDrafts, writeDraft } from "../../server/serving/drafts";
 import { storeUploadedMedia } from "../../server/serving/media";
+import type { ServedState } from "../../server/serving/served-state";
 import { bindFile, unbindFile } from "../../server/source/file-bindings";
 import {
   listRevisions,
@@ -336,6 +337,13 @@ withStorage("worker/server/storage", (it) => {
         };
         expect(staleBody.current.text).toBe("Reader saved words.\n");
         expect(store.state.publications).toHaveLength(1);
+        // The saved state names the file as the running one does, for the page's editor.
+        const saved = store.state.publications[0]!.responses["api/state"]!.chunks.map(
+          (digest) => store.state.blobs.get(digest)!,
+        );
+        const { files } = JSON.parse(Buffer.concat(saved).toString()) as ServedState;
+        expect(files).toEqual((yield* pageState(pageDir)).files);
+        expect(files["notes"]).toBeDefined();
 
         // Read while an agent edit upload is paused answers immediately (`wait: false`).
         const agentGate = yield* makeGate;

@@ -54,6 +54,7 @@ import { type PageRouteServices } from "../../server/serving/page-server";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { SERVICE_FILE } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
+import { grantedFiles } from "../../server/source/file-bindings";
 import { RevisionCache, latestRevision } from "../../server/source/revisions";
 import { MEDIA_DIR } from "../../server/source/urls";
 import {
@@ -461,6 +462,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       process: false,
       publication: PUBLICATION,
       drafts: yield* readDrafts(pageDir),
+      files: yield* grantedFiles(pageDir),
       sourceError: activationError,
     },
   );

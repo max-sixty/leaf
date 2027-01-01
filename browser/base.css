@@ -416,6 +416,11 @@ html[data-lf-layout] {
       border: 0 !important;
     }
   }
+  /* A picture the runtime gives its size (`readings/declared-marks.ts`) keeps its shape
+   * where the page narrows it. */
+  :where(img[data-lf-media-width]) {
+    height: auto;
+  }
   @media print {
     [data-lf-view][hidden] {
       display: block;

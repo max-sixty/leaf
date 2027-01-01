@@ -23,6 +23,26 @@ type Declarations = Readonly<Record<string, WidgetDeclaration | undefined>> & {
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
+const LOADS = ["src", "srcset", "srcdoc", "data", "poster", "autoplay"];
+
+/** Keeps an element of the copy from fetching, running or playing anything, which the
+ *  root's own draw does, and from closing the disclosure the root draws in its group. A
+ *  picture whose size is known keeps its room. */
+const still = (element: Element) => {
+  if (element.localName === "script") return element.remove();
+  for (const { name } of [...element.attributes])
+    if (name.startsWith("on") || LOADS.includes(name)) element.removeAttribute(name);
+  if (element.localName === "details") element.removeAttribute("name");
+  if (!(element instanceof HTMLImageElement)) return;
+  const width = element.getAttribute("width");
+  const height = element.getAttribute("height");
+  element.alt = "";
+  if (width && height)
+    element.src = `data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
+    )}`;
+};
+
 /** `template`'s content as the root will lay it out, marked and inert. */
 const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   const copy = template.content.cloneNode(true) as DocumentFragment;
@@ -62,13 +82,11 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
     for (const [name, value] of Object.entries(marks))
       if (!element.hasAttribute(name)) element.setAttribute(name, value);
     // As a widget stands while its module loads (host/widget-host.ts, the loading view):
-    // inert, its frames without their documents, and one of its views open.
+    // inert, with one of its views open.
     if (declarations.$modules?.[node.tag]) {
       element.toggleAttribute("inert", true);
       element.setAttribute("aria-busy", "true");
     }
-    if (node.tag === "iframe")
-      for (const src of ["src", "srcdoc"]) element.removeAttribute(src);
     const views = node.children.filter(
       (child): child is MarkableElement =>
         typeof child !== "string" && Boolean(child.view),
@@ -78,6 +96,7 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
       drawn.get(member)!.toggleAttribute("hidden", at > 0);
     }
   }
+  for (const element of copy.querySelectorAll("*")) still(element);
   for (const element of copy.children) element.toggleAttribute("inert", true);
   return copy;
 };

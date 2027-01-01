@@ -932,6 +932,7 @@ export const composeDocument = (options: {
       ? runtimeElement("script", {
           type: "module",
           src: delivery.address(FIRST_PAINT_MODULE),
+          "data-lf-first-paint": true,
           fetchpriority: "high",
         })
       : "") +

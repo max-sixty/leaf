@@ -97,7 +97,7 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
 
 // The size of the largest picture of the page's own an element names, which the picture's
 // address states (`<digest>.<width>x<height>.png`), so its room stands before it loads.
-const MEDIA_SIZE = /\/media\/\w+\.(\d+)x(\d+)\.\w+$/;
+const MEDIA_SIZE = /^\/media\/\w+\.(\d+)x(\d+)\.\w+$/;
 const mediaSize = (
   attrs: Readonly<Record<string, string>>,
 ): [string, string] | null => {
@@ -148,14 +148,14 @@ const ownMarks = (
     }
   }
   const size = mediaSize(attrs);
+  if (size && (declaration || tag === "img"))
+    [painted["data-lf-media-width"], painted["data-lf-media-height"]] = size;
   if (size && tag === "img" && attrs.height === undefined) {
     const [width, height] = size.map(Number) as [number, number];
     const drawn = /^\d+$/.test(attrs.width ?? "") ? Number(attrs.width) : width;
     painted.width = String(drawn);
     painted.height = String(Math.round((drawn * height) / width));
   }
-  if (size && declaration)
-    [painted["data-lf-media-width"], painted["data-lf-media-height"]] = size;
   if (isReadonlySample(tag, attrs)) {
     painted[PAGE_PAINT_ATTRIBUTE.readonly] = "";
   }

@@ -133,7 +133,8 @@
   const revealSource = (incomplete: boolean) => {
     const source = document.getElementById("lf-source");
     if (!(source instanceof HTMLTemplateElement)) return;
-    if (source.nextElementSibling && !incomplete) return;
+    const shown = source.nextElementSibling;
+    if (shown && !(incomplete && shown.hasAttribute("inert"))) return;
     while (source.nextSibling) source.nextSibling.remove();
     const fragment = source.content.cloneNode(true) as DocumentFragment;
     for (const script of fragment.querySelectorAll("script")) script.remove();
@@ -196,7 +197,7 @@
       const target = event.target;
       if (
         target instanceof HTMLScriptElement &&
-        target.matches("[type=module][data-lf-runtime]")
+        target.matches("[type=module][data-lf-runtime]:not([data-lf-first-paint])")
       )
         fault("entry module did not load", true);
       else if (

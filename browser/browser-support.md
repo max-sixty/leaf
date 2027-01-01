@@ -822,16 +822,23 @@ user's place back in both.
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
 
-### Firefox focuses a loaded document's fragment target
+### Firefox goes to a fragment's target again after `load`
 
-Firefox 162 focuses the element a document's address names by its fragment, where that
-element takes focus, as a tab's panel does, just after the document's `load`, and
-scrolls to it. Leaf's boot doesn't wait for `load`, so that focus can come before the
-arrival lands or after it. `records/history.ts` (`beginArrival`) counts focus there as
-the arrival's own when it comes first. When it comes after, and the user has done
-nothing since, it puts focus and the page back where the arrival left them, so a
-thread the address opened stays open. Recheck: load a page at `#panel`, whose element
-has `tabindex="0"`, and log `focusin`, `scroll` and `load`.
+Firefox 162 reads the fragment of a document's address as it starts to lay the document
+out, and looks for the element it names as the document parses. Where it finds none, as on
+a page Leaf has yet to draw, it looks again just after `load`, scrolls to the element and
+focuses it. Firefox also holds `load` until every `import()` begun before it has loaded,
+so that came after the user had begun to scroll, select or type, and undid it. So
+`runtime/bootstrap.ts` takes the fragment out of the address until Leaf's entry starts. An
+empty element that bore the name while the document parsed also ended the search, but not
+in a document held back by `blocking="render"`, which Firefox lays out only once the entry
+starts. Without the second look, no element matches `:target` after a reload, as in
+Chromium and WebKit, so a popup that only `:target` shows closes. Aiming it again there
+(`records/history.ts`, `retarget`) scrolled a tab panel away from the reader's place in
+WebKit, and a pane in Firefox. A text fragment (`#:~:text=`) isn't covered: Firefox still
+scrolls to its words after `load`. Recheck: on a page whose script draws `#panel`, with
+`tabindex="0"`, after `DOMContentLoaded`, scroll while an image holds `load`, and log
+`focusin`, `scroll` and `load`.
 
 ### `hashchange` and `:target` for an intercepted traversal
 

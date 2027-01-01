@@ -104,6 +104,7 @@ const answerThreadCommand = Effect.gen(function* () {
 // The document's entry calls it with what draws the page's annotations, or with null on a
 // page that presents its own (`entryModule` in server/serving/delivery.ts).
 export function boot(annotationRenderer: typeof AnnotationOverlay | null) {
+  window.lfNameFragment();
   if (document.documentElement.hasAttribute("data-lf-outdated")) return;
   let serverClient: ServerClientService | undefined;
   const startDocument = Effect.gen(function* () {

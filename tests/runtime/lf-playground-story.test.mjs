@@ -1150,12 +1150,12 @@ test("HtmlPlay ignores touch pointerenter on a preset so touch never aims contro
         play.root.send(read({}, { by: "page", seen: 1 }));
         yield* TestHost.settle;
         const preset = Locator.attr("id", "preset-loud");
-        const leftOut = play.expect(Locator.attr("name", "size"));
+        const changed = play.expect(Locator.attr("name", "title"));
         yield* play.fire(preset, "pointerenter", { pointerType: "touch" });
         yield* play.expectIgnored();
-        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", false);
+        yield* changed.toHaveAttribute("data-lf-playground-would", false);
         yield* play.fire(preset, "pointerenter", { pointerType: "mouse" });
-        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", "");
+        yield* changed.toHaveAttribute("data-lf-playground-would", "on");
       }),
     { layer },
   );

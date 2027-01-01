@@ -183,6 +183,7 @@ import { Traffic } from "./transport/traffic.js";
 
 /** The services `/runtime/check-api.js` runs its operations on. */
 export type DiagnosticServices =
+  | AtomRegistry.AtomRegistry
   | CommandDispatch
   | DocumentConfig
   | Errors
@@ -212,7 +213,7 @@ type BoundaryServices =
 /** Bind `doc`'s write-once synchronous boundary from its newly built root `context` and
  *  `scope`, with one lazy cached `SampleRuntime` acquisition bound to `scope`. */
 export const bindDocumentBoundary = (
-  context: Context.Context<AtomRegistry.AtomRegistry | BoundaryServices>,
+  context: Context.Context<BoundaryServices>,
   scope: Scope.Scope,
 ): Effect.Effect<DocumentBoundary> =>
   // A load that failed is tried again by the next sample.

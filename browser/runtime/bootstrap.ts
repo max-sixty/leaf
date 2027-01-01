@@ -49,7 +49,23 @@ import type {
   if (away)
     arrived.pathname =
       pageRoot + (/(?:versions|revisions)\/[^/]+$/.exec(arrived.pathname)?.[0] ?? "");
-  if (away || marks.length) rename(arrived);
+  // The arrival takes the user to what the address's fragment names
+  // (features/version-continuity.js, `landFragment`), which Leaf draws after the document
+  // has parsed. Firefox reads the fragment as it starts laying the document out and, where
+  // nothing bears the name yet, goes there just after `load`, whatever the user has done on
+  // the page by then (browser/browser-support.md, "Firefox goes to a fragment's target
+  // again after `load`"). So the address goes without it until the entry starts, or until
+  // the document has parsed or is left, where the entry hasn't started.
+  const { hash } = arrived;
+  arrived.hash = "";
+  if (away || marks.length || hash) rename(arrived);
+  window.lfNameFragment = () => {
+    if (arrived.hash === hash) return;
+    arrived.hash = hash;
+    rename(arrived);
+  };
+  document.addEventListener("DOMContentLoaded", window.lfNameFragment);
+  addEventListener("pagehide", window.lfNameFragment);
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.

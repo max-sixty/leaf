@@ -373,7 +373,7 @@ test(
       });
     });
     const served = await serve(executableRevision(LIVE_V1, "one"));
-    await openPage(page, served.baseUrl);
+    await openPage(page, `${served.baseUrl}#live-reading`);
 
     await saveSource(served, page, executableRevision(LIVE_V2, "two"));
 

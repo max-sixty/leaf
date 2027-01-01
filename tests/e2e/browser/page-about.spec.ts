@@ -60,18 +60,18 @@ async function expectCopied(control: Locator, text: string): Promise<void> {
   await paper.close();
 }
 
-const detailsOf = (about: Locator) => about.locator("details dl");
-const foldOf = (about: Locator) => about.locator("summary", { hasText: "Details" });
+const diagnosticsOf = (about: Locator) => about.locator("details dl");
+const foldOf = (about: Locator) => about.locator("summary", { hasText: "Diagnostics" });
 
-async function unfoldDetails(about: Locator): Promise<Locator> {
-  if (!(await detailsOf(about).isVisible())) await foldOf(about).click();
-  await expect(detailsOf(about)).toBeVisible();
-  return detailsOf(about);
+async function unfoldDiagnostics(about: Locator): Promise<Locator> {
+  if (!(await diagnosticsOf(about).isVisible())) await foldOf(about).click();
+  await expect(diagnosticsOf(about)).toBeVisible();
+  return diagnosticsOf(about);
 }
 
-// The details' lines, which the dialog shows as facts, copies, and fills an issue with.
-async function detailsIn(about: Locator): Promise<string[]> {
-  const facts = (await unfoldDetails(about)).locator(":scope > div");
+// The diagnostics' lines, which the dialog shows as facts, copies, and fills an issue with.
+async function diagnosticsIn(about: Locator): Promise<string[]> {
+  const facts = (await unfoldDiagnostics(about)).locator(":scope > div");
   const lines = await facts.evaluateAll((all) =>
     all.map((fact) =>
       [...fact.children].map((part) => (part as HTMLElement).innerText).join(": "),
@@ -80,7 +80,7 @@ async function detailsIn(about: Locator): Promise<string[]> {
   const copied = lines.join("\n");
   await allowClipboard(about.page().context());
   await expectCopied(
-    about.getByRole("button", { name: "Copy details", exact: true }),
+    about.getByRole("button", { name: "Copy diagnostics", exact: true }),
     copied,
   );
   const link = about.getByRole("link", { name: "Open an issue", exact: true });
@@ -129,9 +129,9 @@ test(
 
     // An error is what brings the user here, so it shows without a press.
     const about = await openAbout(page);
-    await expect(detailsOf(about)).toBeVisible();
-    await expect(detailsOf(about)).toContainText("Image not added");
-    const lines = await detailsIn(about);
+    await expect(diagnosticsOf(about)).toBeVisible();
+    await expect(diagnosticsOf(about)).toContainText("Image not added");
+    const lines = await diagnosticsIn(about);
     expect(lines).toHaveLength(6);
     for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
     expect(lines[4]).toMatch(/^Error at \d\d:\d\d: Image not added — \S.*$/);
@@ -140,7 +140,7 @@ test(
 );
 
 test(
-  "a small dark window's details are true and can be read to their end",
+  "a small dark window's diagnostics are true and can be read to their end",
   { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -153,12 +153,16 @@ test(
     await page.setViewportSize({ width: 700, height: 340 });
 
     const about = await openAbout(page);
-    const details = await unfoldDetails(about);
-    await expect(details).toContainText(", 700 × 340 window, dark, mouse");
-    await details.getByText("2 not listed", { exact: true }).scrollIntoViewIfNeeded();
-    await expect(details.getByText("2 not listed", { exact: true })).toBeInViewport();
+    const diagnostics = await unfoldDiagnostics(about);
+    await expect(diagnostics).toContainText(", 700 × 340 window, dark, mouse");
+    await diagnostics
+      .getByText("2 not listed", { exact: true })
+      .scrollIntoViewIfNeeded();
+    await expect(
+      diagnostics.getByText("2 not listed", { exact: true }),
+    ).toBeInViewport();
     expect(
-      await details.evaluate((el) => [
+      await diagnostics.evaluate((el) => [
         el.scrollHeight - el.clientHeight,
         el.scrollWidth - el.clientWidth,
       ]),
@@ -167,7 +171,7 @@ test(
   },
 );
 
-test("the details leave out what is private", async ({
+test("the diagnostics leave out what is private", async ({
   page,
   serve,
   isolatedSession: { env },
@@ -199,7 +203,7 @@ test("the details leave out what is private", async ({
   await expect(link).toHaveAttribute("href", await link.innerText());
   await expect(link).toContainText(served.url.split("?")[1]!);
   await expect(rows).toContainText("“Croissant costs”");
-  const lines = await detailsIn(about);
+  const lines = await diagnosticsIn(about);
   expect(lines.slice(4).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
     "Error at TIME: “(removed)” wasn’t sent to (removed)’s (removed)",
     "Error at TIME: Could not read (removed): denied",
@@ -210,12 +214,12 @@ test("the details leave out what is private", async ({
   await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
   const listed = page.locator(panelView("errors")).locator(".lf-fp-error").last();
   await expectCopied(
-    listed.getByRole("button", { name: /^Copy with page details/ }),
+    listed.getByRole("button", { name: /^Copy with diagnostics/ }),
     [...lines.slice(0, 4), lines[6]].join("\n"),
   );
 });
 
-test("the details copy over plain HTTP on a machine's name", async ({
+test("the diagnostics copy over plain HTTP on a machine's name", async ({
   browser,
   serve,
 }) => {
@@ -225,7 +229,7 @@ test("the details copy over plain HTTP on a machine's name", async ({
   const page = await openPage(await context.newPage(), url);
   expect(await page.evaluate(() => navigator.clipboard === undefined)).toBe(true);
   const about = await openAbout(page);
-  await about.getByRole("button", { name: "Copy details", exact: true }).click();
+  await about.getByRole("button", { name: "Copy diagnostics", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.goto(served.url);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
@@ -240,7 +244,7 @@ test("a script's close, keyboard route, backdrop click, and going back end About
   const served = await serve(leafPage("Bakery prices", PRICES), { packages: [] });
   await openPage(page, served.url);
 
-  await test.step("keyboard opens About, tabs through its controls, toggles Details, and Escape returns focus", async () => {
+  await test.step("keyboard opens About, tabs through its controls, toggles Diagnostics, and Escape returns focus", async () => {
     await (await panelControl(page, "about")).press("Enter");
     const about = dialogOf(page);
     await expect(
@@ -251,9 +255,9 @@ test("a script's close, keyboard route, backdrop click, and going back end About
       await putPreviewAway(page);
       await tabOnto(foldOf(about));
       await page.keyboard.press("Enter");
-      await expect(detailsOf(about)).toBeVisible();
+      await expect(diagnosticsOf(about)).toBeVisible();
       await page.keyboard.press("Enter");
-      await expect(detailsOf(about)).toBeHidden();
+      await expect(diagnosticsOf(about)).toBeHidden();
       await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
     }
     await page.keyboard.press("Escape");
@@ -323,16 +327,16 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   await expect(aboutRow).toBeVisible();
   await aboutRow.click();
   const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
-  await dialog.getByRole("button", { name: "Copy details", exact: true }).click();
+  await dialog.getByRole("button", { name: "Copy diagnostics", exact: true }).click();
   await expect(
-    dialog.getByRole("button", { name: "Details not copied", exact: true }),
+    dialog.getByRole("button", { name: "Diagnostics not copied", exact: true }),
   ).toBeVisible();
   await consumeBrowserErrors(
     page,
     "Permissions policy violation: The Clipboard API has been blocked",
   );
-  const details = await unfoldDetails(dialog);
-  await details.getByText(/, protocol \d+$/).click({ clickCount: 3 });
+  const diagnostics = await unfoldDiagnostics(dialog);
+  await diagnostics.getByText(/, protocol \d+$/).click({ clickCount: 3 });
   expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(
     "protocol",
   );

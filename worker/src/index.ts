@@ -1238,6 +1238,12 @@ function askedPart(request: Request, response: Response): Response {
   return new Response(response.body.pipeThrough(part), { status: 206, headers });
 }
 
+const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.registration.unregister()),
+);
+`;
+
 /** X's iPhone app opens a link in a browser of its own, whose round buttons float over
  * the page's last 48px, and whose safe area doesn't count them. */
 const X_BUTTONS =
@@ -1257,6 +1263,17 @@ const handleEdgeFetch = (
     const pathname = url.pathname;
     if (isPrivatePageRequest(pathname)) {
       return new Response("not found", { status: 404 });
+    }
+    // Leaf registers no service worker, and a browser asks for the script of one it has
+    // on each visit, so the answer is a worker that removes itself.
+    if (request.headers.has("Service-Worker")) {
+      return new Response(NO_SERVICE_WORKER, {
+        headers: {
+          "Cache-Control": "no-store",
+          "Content-Type": "text/javascript",
+          "Service-Worker-Allowed": "/",
+        },
+      });
     }
     const secure = url.protocol === "https:";
     const cookie = request.headers.get("Cookie");

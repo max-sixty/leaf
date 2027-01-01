@@ -57,6 +57,13 @@ export default Html.component({
       left: `${(100 * x) / width}%`,
       top: `${(100 * y) / height}%`,
     });
+    // On the side with more room, where the words wrap once it runs out.
+    const beside = (at) => {
+      const { left, top } = put(at);
+      return at.x > width * 0.5
+        ? { right: `calc(100% - ${left})`, top }
+        : { left, top };
+    };
     const [from, to] = walk.bare;
     const line = (rows) => `M${rows.map(([, x, y]) => `${x} ${y}`).join("L")}`;
     return renderHost(h, (root) =>
@@ -105,8 +112,7 @@ export default Html.component({
             here &&
               h.span
                 .class("said")
-                .attr("data-side", here.x > width * 0.5 ? "left" : "right")
-                .style(put(here))
+                .style(beside(here))
                 .children(h.strong.children(whereabouts(walk, place))),
           ),
       ),

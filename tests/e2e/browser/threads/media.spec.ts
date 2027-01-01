@@ -1635,6 +1635,34 @@ test("authored non-decorative images zoom by click and keyboard regardless of pa
   expect(await seriousAxeViolations(page)).toEqual([]);
 });
 
+test("a press on an image that the page's script answers opens no viewer", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Spots",
+      `<h1>Spots</h1><p id="spots"></p><img id="map" src="${SHOT_SRC.before}" width="180" height="90" alt="Map">
+      <img id="plain" src="${SHOT_SRC.before}" width="180" height="90" alt="Plain">
+      <script type="module">
+        document.addEventListener("click", ({ target }) => {
+          if (target.id !== "map") return;
+          document.querySelector("#spots").innerHTML = '<input aria-label="Spot" />';
+          document.querySelector("#spots input").focus();
+        });
+      </script>`,
+    ),
+    { files: shotFiles() },
+  );
+  await openPage(page, served.url);
+  await page.locator("#map").click();
+  await page.keyboard.type("red ball", { delay: 40 });
+  await expect(page.getByLabel("Spot")).toHaveValue("red ball");
+  await expect(viewerOf(page)).toBeHidden();
+  await page.locator("#plain").click();
+  await expect(viewerOf(page)).toBeVisible();
+});
+
 test(
   "going back under the viewer lands where going back does",
   { tag: "@webkit" },

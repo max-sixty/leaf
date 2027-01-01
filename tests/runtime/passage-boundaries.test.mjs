@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gc } from "bun";
 
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -39,7 +39,7 @@ import {
 } from "/runtime/readings/passages.js";
 import { eachPlace } from "/runtime/readings/quote-search.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
-import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
+import { heardQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { upFrom } from "/runtime/lib/composed-tree.js";
@@ -47,6 +47,9 @@ import { closestAcross } from "/runtime/shared/shadow-tree.js";
 import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
 import { anchorForRange } from "/runtime/readings/anchor-resolution.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
+
+const boot = useBoot();
+const { hearQuotes, trackQuotes } = heardQuotes(boot);
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [

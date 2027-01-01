@@ -1,11 +1,9 @@
 /* Concise Effect, Story, HtmlScene, and HtmlPlay test runners for `tests/runtime/`. */
 import test from "node:test";
-import * as Clock from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 import { Story, TestHost } from "effect/ui/testing";
 import { HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 /** Run a scoped Effect test under `TestClock.layer()`, as `@effect/vitest`'s `it.effect`
@@ -20,22 +18,6 @@ export function effectTest(name, body, { layer, ...options } = {}) {
     ),
   );
 }
-
-/** Merge `layer` into `document`'s shared document context for the active Effect scope,
- *  carrying the active `Clock` and `Scheduler` so `TestClock` drives background timers
- *  and fibers built inside `layer`. */
-export const provideDocumentTestLayer = (layer = Layer.empty) =>
-  Effect.gen(function* () {
-    const clocked = Context.pick(
-      Clock.Clock,
-      Scheduler.Scheduler,
-    )(yield* Effect.context());
-    const env = layer.pipe(Layer.provideMerge(Layer.succeedContext(clocked)));
-    yield* Effect.acquireRelease(
-      Effect.sync(() => provideDocumentLayer(document, env)),
-      (restore) => Effect.sync(restore),
-    );
-  });
 
 const syncRunner = (make, name) => (component, props, body) =>
   Effect.gen(function* () {

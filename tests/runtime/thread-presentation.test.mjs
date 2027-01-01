@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect } from "/vendor/effect-ui.js";
+import { useBoot } from "./boot.mjs";
 import {
   boxesOnScreen,
-  mountSeat,
   said,
+  seatedThreads,
   servedThreadAbout,
 } from "./seated-threads.mjs";
 import { turns } from "./timing.mjs";
@@ -33,6 +34,9 @@ import {
   savedDraftPlace,
 } from "/runtime/records/thread/anchor-placement.js";
 import "./first-answer.mjs";
+
+const boot = useBoot();
+const { mountSeat } = seatedThreads(boot);
 
 applicationState.identify(1);
 pageScriptsRan.set(true);

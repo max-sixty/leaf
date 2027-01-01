@@ -271,9 +271,8 @@ test("the boxes whose marks stand at a control's gap are the runtime's presses",
   const gapRule = qualifiedRules(sheet).find((rule) =>
     rule.declarations.some(
       (decl) =>
-        decl.name === "--lf-band-gap" &&
-        decl.value ===
-          "var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)))",
+        decl.name === "--lf-kind-gap" &&
+        decl.value === "var(--lf-ring-at, var(--lf-focus-ring-gap))",
     ),
   );
   assert.ok(gapRule, "element-marks.css no longer lists the boxes at a control's gap");

@@ -215,6 +215,20 @@ Recheck: tag `a pin in a pane paints in the frame its target scrolls`
 `--project=webkit-main`, where it fails. Once it passes, `onPage` and `standsInDocument`
 can go, and paint, boxes and cards can be anchored everywhere.
 
+### A press on a box anchored in nested scrollers, in WebKit
+
+Where a fixed box is anchored to a row in a scroller, and the fixed box holding it is
+anchored to that scroller, a scroll of the box around the scroller leaves WebKit taking
+presses where the box stood before. It draws the box in the right place. So a comment's
+marker beside a row of a log or table that scrolls inside a pane couldn't be pressed once
+the pane had scrolled. Any style change around the box ends it, so the margin writes a
+property on its root at the end of such a scroll (`margin-layout.ts`, `--lf-carried`).
+
+Recheck:
+`a marker in a log takes its press after the pane around the log scrolls`
+(`tests/e2e/browser/margin/scrollers.spec.ts`) fails in WebKit without that write. Once it
+passes, delete the write. Seen on January 1, 2027 in WebKit build 2413.
+
 ### An anchor inside an SVG foreignObject in Chromium
 
 A box anchored to HTML inside an SVG `<foreignObject>` takes its `anchor()` fallback,

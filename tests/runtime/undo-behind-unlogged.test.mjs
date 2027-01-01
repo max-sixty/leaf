@@ -49,7 +49,6 @@ const reading = (events) =>
                 rank: null,
                 in_force: true,
               })),
-              desired: events.slice(-1).map((event) => event.id),
             },
           },
         },
@@ -62,9 +61,9 @@ applicationState.captureDocument({
   ...applicationState.peek().document,
   registry: {
     "lf-choice": {
-      verbs: { decide: { ...spec, writer: "user" } },
+      verbs: { decide: spec },
     },
-    $states: { "lf-choice": { decide: { writer: "user", definition: {} } } },
+    $states: { "lf-choice": { decide: {} } },
   },
   authored: new Map([
     [

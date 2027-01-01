@@ -1,10 +1,10 @@
 /* The plan names its hierarchy as one group, and wires the authored overview's Show
- * latest button, which stands outside the plan, to the workers and worktrees inside
- * it: the button is enabled while one of them holds a newer reading back, and a press
- * asks each to release its own. The plan finds the button by the overview's address
- * each time it acts, and sets the button's `disabled` again after each in-place
- * revision (`lf-page-interface`), since a revision can replace the overview with one
- * at the same address, which moves no prop. */
+ * latest button, which stands outside the plan, to the worktrees inside it: the button
+ * is enabled while one of them holds a newer reading back, and a press asks each to
+ * release its own. The plan finds the button by the overview's address each time it
+ * acts, and sets the button's `disabled` again after each in-place revision
+ * (`lf-page-interface`), since a revision can replace the overview with one at the same
+ * address, which moves no prop. */
 import {
   Command,
   Component,
@@ -51,7 +51,7 @@ export const ShowAtlasChildren = Command.make("ShowAtlasChildren", { args: {} },
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const host = Option.getOrNull(yield* refs.lookup(PlanRoot));
-    for (const child of host?.querySelectorAll("lf-atlas-worker, lf-atlas-tree") ?? [])
+    for (const child of host?.querySelectorAll("lf-atlas-tree") ?? [])
       child.dispatchEvent(new Event("atlas-show-latest"));
     return Component.noop;
   }),

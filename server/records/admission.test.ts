@@ -162,16 +162,6 @@ const TEST_REGISTRY: ComposedRegistry = {
         unit: "unit",
         record: { kind: "position", within: "lf-column" },
       },
-      status: {
-        unit: "widget",
-        writer: "agent",
-        detail: {
-          type: "object",
-          properties: { text: { type: "string" } },
-          required: ["text"],
-          additionalProperties: false,
-        },
-      },
     },
   },
   "lf-column": {
@@ -427,7 +417,7 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
-  test("widget action/report gates: sender, verb, detail, demo, members, positions, slots", () => {
+  test("widget action gates: sender, verb, detail, demo, members, positions, slots", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {
@@ -439,17 +429,6 @@ describe("Event admission refusal classes & enrichment", () => {
         detail: { value: ["opt-a"] },
       }),
       "unknown-sender",
-    );
-    expectRefused(
-      admit(view, [], {
-        kind: "action",
-        author: "user",
-        revision: 1,
-        widget: "board1",
-        verb: "status",
-        detail: { text: "hi" },
-      }),
-      "foreign-verb",
     );
     expectRefused(
       admit(view, [], {
@@ -587,30 +566,6 @@ describe("Event admission refusal classes & enrichment", () => {
       TEST_REGISTRY,
     );
     expect(slotErrors.some((e) => e.code === "member-record-slot")).toBe(true);
-
-    expectRefused(
-      admit(view, [], {
-        kind: "report",
-        author: "agent",
-        revision: 1,
-        widget: "no-widget",
-        verb: "status",
-        detail: { text: "ok" },
-      }),
-      "unknown-sender",
-    );
-    const okReport = admit(view, [], {
-      kind: "report",
-      author: "agent",
-      revision: 1,
-      widget: "board1",
-      verb: "status",
-      detail: { text: "synced" },
-    });
-    expect(Result.isSuccess(okReport)).toBe(true);
-    if (Result.isSuccess(okReport)) {
-      expect(okReport.success.attention).toBe(true);
-    }
   });
 
   test("stale-move, stale-decision, and left-out-widget across revisions", () => {

@@ -1,9 +1,8 @@
 /* The one traversal of `verbs`, and the registry it belongs to.
 
    Derived state declarations belong to one complete registry. Warming the index must
-   not make a later registry inherit the declarations of the one before it, and verbs
-   of both writers contribute while only recorded declarations contribute owner
-   selectors.
+   not make a later registry inherit the declarations of the one before it, and only
+   recorded declarations contribute owner selectors.
 
    The vocabulary is stated here rather than loaded, so what the index returns is caused
    by these declarations and by nothing else a page might have vendored. */
@@ -60,14 +59,14 @@ test("authoring selectors and shared facts never enter widget state", () => {
   );
 });
 
-test("both writers contribute, and only recorded declarations own a selector", () => {
-  load("writers", {
+test("only recorded declarations own a selector", () => {
+  load("recorded", {
     "lf-index-action": {
       verbs: { set: { record: { kind: "value", attr: "phase" } } },
     },
-    "lf-index-report": {
+    "lf-index-second": {
       verbs: {
-        measure: { writer: "agent", record: { kind: "value", attr: "phase" } },
+        measure: { record: { kind: "value", attr: "phase" } },
       },
     },
     "lf-index-recordless": {
@@ -79,13 +78,13 @@ test("both writers contribute, and only recorded declarations own a selector", (
     stateSpecs().map(({ tag, verb, spec }) => [tag, verb, Boolean(spec.record)]),
     [
       ["lf-index-action", "set", true],
-      ["lf-index-report", "measure", true],
+      ["lf-index-second", "measure", true],
       ["lf-index-recordless", "settle", false],
     ],
   );
   assert.deepEqual(
     recordedWidgetSelector({ kind: "value", attr: "phase" }).split(","),
-    ["lf-index-action", "lf-index-report"],
+    ["lf-index-action", "lf-index-second"],
   );
 });
 

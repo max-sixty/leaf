@@ -35,7 +35,6 @@ allowed-tools:
   - Bash(leaf page reference:*)
   - Bash(leaf page release:*)
   - Bash(leaf page render-drawing:*)
-  - Bash(leaf page report:*)
   - Bash(leaf page state:*)
   - Bash(leaf page try --help)
   - Bash(leaf server --help)

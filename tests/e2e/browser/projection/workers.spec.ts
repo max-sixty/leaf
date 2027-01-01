@@ -1,16 +1,15 @@
-/** Worker reports, rosters, worktree evidence, version comparisons, and the command
- *  hub's goals and tasks as the live page shows them. */
+/** Worktree evidence, version comparisons, and the command hub's goals and tasks as
+ *  the live page shows them. */
 import fs from "node:fs";
 import path from "node:path";
 import type { Route } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
-import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import { openDevtools, panelField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { REPORT_PAGE } from "../../harness/pages.ts";
-import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { changeBar, changeBars } from "../../harness/change-bars.ts";
+import { TASKS_PAGE } from "../../harness/pages.ts";
+import { leafPage } from "../../harness/serve.ts";
+import { changeBar } from "../../harness/change-bars.ts";
 import {
   compareWith,
   draftControl,
@@ -25,115 +24,12 @@ import {
 test.use({ watchShifts: false });
 
 const anchorsInPage = inPage<typeof Anchors>("tests/in_page/anchors.js");
-const widgetPreparation = inPage<typeof WidgetPreparation>(
-  "tests/in_page/widget_preparation.js",
-);
-
-const ROSTER_PAGE = leafPage(
-  "fleet",
-  `
-<h1 id="h">The aviary crew</h1>
-<lf-test-roster id="crew">
-  <lf-test-worker id="ag-wren" state="working">
-    <strong>wren</strong> The feeders.</lf-test-worker>
-  <lf-test-worker id="ag-finch" state="idle"><strong>finch</strong> Free.</lf-test-worker>
-  <lf-test-worker id="ag-siskin" state="working"><strong>siskin</strong> Has never reported.</lf-test-worker>
-</lf-test-roster>
-`,
-);
-
-function reportState(
-  served: ServedPage,
-  worker: string,
-  value: string,
-  text: string,
-): Promise<string> {
-  return served.run([
-    "page",
-    "report",
-    served.pageDir,
-    worker,
-    "state",
-    `value=${value}`,
-    `text=${text}`,
-  ]);
-}
-
-test("worker report paints live, supersedes, ends at the overruling version, and stands in a version stamped under it", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(REPORT_PAGE);
-  await openPage(page, served.baseUrl);
-
-  const icon = page.locator(".lf-fp-icon");
-  await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
-
-  await served.run([
-    "page",
-    "report",
-    served.pageDir,
-    "t-parser",
-    "status",
-    "value=review",
-  ]);
-  await told(page);
-  const task = page.locator("#t-parser");
-  await expect(task).toHaveAttribute("status", "review");
-  await expect(task).toHaveAttribute("data-lf-reported", "1");
-  await expect(task).not.toHaveAttribute("data-lf-user-override", "1");
-
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+P");
-  await expect(
-    page.getByRole("button", { name: /^Show Agent’s change · / }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  expect(await task.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
-  expect(await task.ariaSnapshot()).toContain("review");
-  await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
-
-  await served.run([
-    "page",
-    "report",
-    served.pageDir,
-    "t-parser",
-    "status",
-    "value=done",
-  ]);
-  await told(page);
-  await expect(task).toHaveAttribute("status", "done");
-  const said = await task.ariaSnapshot();
-  expect(said).toContain("done");
-  expect(said).not.toContain("review");
-  await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
-
-  const v2 = REPORT_PAGE.replace("</main>", '<p id="new-copy">New prose.</p></main>');
-  await served.publish(2, v2, "added prose");
-  const v3 = v2.replace(
-    '<lf-test-task id="t-parser" status="active">',
-    '<lf-test-task id="t-parser" status="active" superseded>',
-  );
-  await served.publish(3, v3, "not done yet");
-  const lastEvent = (await served.readEvents()).at(-1);
-  expect(
-    Array.isArray(lastEvent?.["settles"]) ? lastEvent["settles"] : [],
-  ).toHaveLength(2);
-  await waitForRevision(page, 3);
-  await expect(task).toHaveAttribute("status", "active");
-  await expect(task).not.toHaveAttribute("data-lf-reported", "1");
-
-  await compareWith(page, 2);
-  await expect(changeBar(page, "t-parser")).toHaveCount(1);
-  await expect(changeBars(page)).toHaveCount(1);
-});
 
 test("a pick made while a comparison loads is a change since its version", async ({
   page,
   serve,
 }) => {
-  const basePage = REPORT_PAGE.replace(
+  const basePage = TASKS_PAGE.replace(
     "</main>",
     '<lf-group id="route-ask" label="Which route?"><h2 id="route-ask-h">Which route?</h2>' +
       '<lf-options id="route"><lf-option id="route-a">Alpha</lf-option><lf-option id="route-b">Beta</lf-option></lf-options>' +
@@ -193,11 +89,11 @@ test("comparison reaches a version stamped before a re-vendor", async ({
   page,
   serve,
 }) => {
-  const served = await serve(REPORT_PAGE);
+  const served = await serve(TASKS_PAGE);
   await served.run(["page", "init", served.pageDir]);
   await served.publish(
     2,
-    REPORT_PAGE.replace("</main>", '<p id="new-copy">A new prose line.</p></main>'),
+    TASKS_PAGE.replace("</main>", '<p id="new-copy">A new prose line.</p></main>'),
     "added prose",
   );
   await openPage(page, served.versionUrl(2));
@@ -209,53 +105,6 @@ test("comparison reaches a version stamped before a re-vendor", async ({
     "placeholder",
     /Waiting for the server to finish updating/,
   );
-});
-
-test("worker note paints on its row, its drawing waits for its own preparation, and an absorbing version clears it", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(ROSTER_PAGE);
-  await openPage(page, served.baseUrl);
-  const wren = page.locator("#ag-wren");
-
-  await expect(wren.locator(".lf-state")).toHaveText("working");
-  await expect(wren.locator(".lf-doing")).toHaveCount(0);
-
-  await reportState(served, "ag-wren", "working", "first report");
-  await told(page);
-  await expect(wren.locator(".lf-doing")).toHaveText("first report");
-
-  await widgetPreparation.call("prepare", page.locator("#ag-wren strong"), "wren");
-  await widgetPreparation.call("prepare", page.locator("#ag-finch strong"), "finch");
-
-  await reportState(served, "ag-wren", "waiting", "rebasing onto main");
-  await expect(wren).toHaveAttribute("state", "waiting");
-  await expect(wren.locator(".lf-doing")).toHaveText("rebasing onto main");
-  await expect(wren).toHaveAttribute("data-lf-reported", "1");
-  expect(
-    await widgetPreparation.call("drawingsPending", page, "ag-wren"),
-  ).toBeGreaterThan(0);
-
-  await widgetPreparation.call("finish", page, "wren");
-  await expect
-    .poll(() => widgetPreparation.call("drawingsPending", page, "ag-wren"))
-    .toBe(0);
-  expect(
-    await widgetPreparation.call("drawingsPending", page, "ag-finch"),
-    "an unrelated widget's preparation must not hold the report's drawing",
-  ).toBeGreaterThan(0);
-  await widgetPreparation.call("finish", page, "finch");
-
-  const absorbing = ROSTER_PAGE.replace(
-    '<lf-test-worker id="ag-wren" state="working">',
-    '<lf-test-worker id="ag-wren" state="waiting">',
-  );
-  await served.publish(2, absorbing, "absorbing");
-  await waitForRevision(page, 2);
-  await expect(wren).not.toHaveAttribute("data-lf-reported", "1");
-  await expect(wren).toHaveAttribute("state", "waiting");
-  await expect(wren.locator(".lf-doing")).toHaveCount(0);
 });
 
 test("worktree identity does not follow the missing evidence placeholder", async ({
@@ -307,23 +156,12 @@ test("worktree identity does not follow the missing evidence placeholder", async
   expect(await status()).toBe("exact");
 });
 
-test("command hub shows pre-open reports, pauses after ordinary threads, and logs only saved draft edits", async ({
+test("command hub pauses after ordinary threads and logs only saved draft edits", async ({
   page,
   serve,
 }) => {
   const served = await serve.authored("command-hub");
-  await reportState(served, "w-1", "working", "Parsing entity declarations.");
   await openPage(page, served.url);
-
-  await test.step("report logged before opening shows without Show latest", async () => {
-    await page.locator("#w-1 .atlas-worker-state").click();
-    await expect(page.locator("#w-1 .atlas-worker-report")).toHaveText(
-      "Parsing entity declarations.",
-    );
-    await expect(
-      page.getByRole("button", { name: "Show latest", exact: true }),
-    ).toBeDisabled();
-  });
 
   await test.step("goal can pause after an ordinary thread started", async () => {
     const goal = page.locator("#goal-parser");
@@ -391,10 +229,7 @@ interface AxNode {
   readonly name?: { readonly value?: string };
 }
 
-test("task hierarchy stays accessible through reports and revisions", async ({
-  page,
-  serve,
-}) => {
+test("task hierarchy stays accessible through revisions", async ({ page, serve }) => {
   const cdp = await openDevtools(page);
   const served = await serve.authored("command-hub");
   await openPage(page, served.baseUrl);
@@ -405,7 +240,6 @@ test("task hierarchy stays accessible through reports and revisions", async ({
     "Declarations and entities",
     "CDATA edge cases",
   ];
-  const leafId = "parser-cdata";
 
   const readHierarchy = async (expected: readonly string[]) => {
     const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as {
@@ -436,12 +270,6 @@ test("task hierarchy stays accessible through reports and revisions", async ({
   };
 
   await readHierarchy(hierarchyPath);
-  await served.run(["page", "report", served.pageDir, leafId, "status", "value=done"]);
-  await told(page);
-  const leafTask = page.locator(`#${leafId}`);
-  await expect(leafTask).toHaveAttribute("status", "done");
-  await readHierarchy(hierarchyPath);
-  expect(await leafTask.ariaSnapshot()).toContain("done");
 
   const changed = fs
     .readFileSync(path.join(served.pageDir, "index.html"), "utf8")

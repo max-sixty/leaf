@@ -599,7 +599,6 @@ export interface SourceDocument {
   readonly duplicateIds: ReadonlyArray<string>;
   readonly reservedIds: ReadonlyArray<string>;
   readonly invalidated: ReadonlySet<string>;
-  readonly superseded: ReadonlySet<string>;
   readonly lfElements: ReadonlyArray<LfElementRecord>;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
@@ -877,7 +876,6 @@ export const parseSourceDocument = (
 
   const allIds: Array<string> = [];
   const invalidated = new Set<string>();
-  const superseded = new Set<string>();
   const lfElements: Array<MutableLfElementRecord> = [];
   const byId = new Map<string, LfElementRecord>();
   const holders = new Map<string, LfElementRecord | null>();
@@ -991,9 +989,6 @@ export const parseSourceDocument = (
           if (identity !== undefined && identity.length > 0) {
             holders.set(identity, record);
             byId.set(identity, record);
-            if ("superseded" in attrs) {
-              superseded.add(identity);
-            }
           }
         }
       }
@@ -1312,7 +1307,6 @@ export const parseSourceDocument = (
     duplicateIds,
     reservedIds,
     invalidated,
-    superseded,
     lfElements,
     byId,
     holders,

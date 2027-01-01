@@ -273,7 +273,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("stamps $states, retractions (invalidated/superseded), goals, and lookup grammars", () => {
+    it("stamps $states, retractions (invalidated), goals, and lookup grammars", () => {
       const named = makeElementDeclaration("lf-named", { upgrade: true });
       const props = (named["attributes"] as RegistryObject)[
         "properties"
@@ -295,7 +295,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         },
         measure: {
           unit: "widget",
-          writer: "agent",
           record: { kind: "value", attr: "reading" },
         },
       };
@@ -323,7 +322,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.strictEqual(stampedProps["about"]?.["pattern"], undefined);
       assert.strictEqual(stampedProps["source"]?.["pattern"], `^${DATA_SOURCE_NAME}$`);
       assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
-      assert.deepStrictEqual(stampedProps["superseded"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });
       assert.deepStrictEqual(stampedProps["settled"], { type: "boolean" });
 
@@ -331,13 +329,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         (composed["lf-board"] as RegistryObject)["attributes"] as RegistryObject
       )["properties"] as RegistryObject;
       assert.isFalse("invalidated" in boardProps);
-      assert.isFalse("superseded" in boardProps);
 
       const states = (composed["$states"] as RegistryObject)[
         "lf-named"
       ] as RegistryObject;
-      assert.strictEqual((states["submit"] as RegistryObject)["writer"], "user");
-      assert.strictEqual((states["measure"] as RegistryObject)["writer"], "agent");
+      assert.strictEqual((states["submit"] as RegistryObject)["origin"], "lf-named");
+      assert.strictEqual((states["measure"] as RegistryObject)["origin"], "lf-named");
     });
 
     it("closes omitted attributes and verb detail schemas and preserves explicit additionalProperties: true", () => {
@@ -538,12 +535,8 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           const stateValueSchema = (
             (
               (
-                (
-                  (composed["$states"] as RegistryObject)[
-                    "lf-tone-rec"
-                  ] as RegistryObject
-                )["set"] as RegistryObject
-              )["definition"] as RegistryObject
+                (composed["$states"] as RegistryObject)["lf-tone-rec"] as RegistryObject
+              )["set"] as RegistryObject
             )["detail"] as RegistryObject
           )["properties"] as RegistryObject;
           assert.deepStrictEqual(stateValueSchema["value"], { enum: baseTones });
@@ -1185,8 +1178,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           }),
         );
         const states = composed.registry["$states"] as RegistryObject;
-        const bState = (states["lf-x"] as RegistryObject)["b"] as RegistryObject;
-        const bDef = bState["definition"] as RegistryObject;
+        const bDef = (states["lf-x"] as RegistryObject)["b"] as RegistryObject;
         const bDetailProps = (bDef["detail"] as RegistryObject)[
           "properties"
         ] as RegistryObject;
@@ -1406,14 +1398,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             if (!wholeDoc) recordDoc(doc);
           }
 
-          const exempt = new Set([
-            "id",
-            "invalidated",
-            "superseded",
-            "resolves",
-            "goal",
-            "settled",
-          ]);
+          const exempt = new Set(["id", "invalidated", "resolves", "goal", "settled"]);
           const declaredWords = new Set(["tone"]);
           const missing: Array<string> = [];
           for (const tag of Object.keys(registry).sort()) {

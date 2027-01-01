@@ -15,7 +15,6 @@ import {
   type ElementDeclaration,
   type RegistryObject,
   type VerbSpec,
-  verbWriter,
 } from "./registry";
 
 export const ANNOTATIONS = new Set([
@@ -170,8 +169,7 @@ function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): stri
   const schema = detailSchema(entry, spec) as JsonSchemaObject;
   const detail = typeOf(schema);
   const cleared = entry.question === verb ? ['{ "value": null; }'] : [];
-  const action =
-    verbWriter(spec) === "user" ? ` action: ${[detail, ...cleared].join(" | ")};` : "";
+  const action = ` action: ${[detail, ...cleared].join(" | ")};`;
   if (spec.record?.kind === "position") {
     return `{ kind: "position"; detail: ${detail};${action} }`;
   }
@@ -180,13 +178,7 @@ function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): stri
   }
   const held = !spec.record
     ? [`Partial<${detail}>`, ...cleared]
-    : [
-        detail,
-        ...(spec.text
-          ? [`{ "value": ${typeOf(schema.properties?.["value"] ?? {})}; }`]
-          : []),
-        ...(spec.record.kind === "value" ? ['{ "value": null; }'] : cleared),
-      ];
+    : [detail, ...(spec.record.kind === "value" ? ['{ "value": null; }'] : cleared)];
   return `{ kind: "widget"; detail: ${held.join(" | ")};${action} }`;
 }
 

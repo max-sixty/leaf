@@ -3,8 +3,8 @@
 exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
-    "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 16246,
+    "delivery_clauses_distinct_count": 35,
+    "delivery_clauses_distinct_total_chars": 15969,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -604,16 +604,6 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
     },
     "c27": {
       "applies_to": [
-        "handling.report",
-      ],
-      "chars": 277,
-      "opening": "A worker reported provisional state for a page widget,",
-      "when": [
-        "always",
-      ],
-    },
-    "c28": {
-      "applies_to": [
         "handling.error",
       ],
       "chars": 140,
@@ -622,7 +612,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c29": {
+    "c28": {
       "applies_to": [
         "handling.render",
       ],
@@ -632,7 +622,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c30": {
+    "c29": {
       "applies_to": [
         "answering.reply",
       ],
@@ -642,7 +632,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c31": {
+    "c30": {
       "applies_to": [
         "answering.reply",
       ],
@@ -656,7 +646,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c32": {
+    "c31": {
       "applies_to": [
         "answering.reply",
       ],
@@ -666,7 +656,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         "always",
       ],
     },
-    "c33": {
+    "c32": {
       "applies_to": [
         "answering.reply",
       ],
@@ -692,7 +682,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c34": {
+    "c33": {
       "applies_to": [
         "answering.reply",
         "answering.status",
@@ -707,7 +697,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c35": {
+    "c34": {
       "applies_to": [
         "answering.status",
       ],
@@ -723,7 +713,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
         },
       ],
     },
-    "c36": {
+    "c35": {
       "applies_to": [
         "answering.status",
       ],

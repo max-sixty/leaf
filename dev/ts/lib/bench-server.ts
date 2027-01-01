@@ -258,7 +258,7 @@ const writeLog = Effect.fn("benchServer.writeLog")(function* (
       // against the cached empty-log `pageReading`; the last copy of each shape
       // is verified byte-for-byte against full admission below.
       const pr = readingFor(Number(cloned["revision"]));
-      if (cloned["kind"] === "action" || cloned["kind"] === "report") {
+      if (cloned["kind"] === "action") {
         cloned["facts"] = widgetFacts(
           cloned as unknown as Parameters<typeof widgetFacts>[0],
           pr.reading,

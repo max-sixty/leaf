@@ -1,11 +1,11 @@
 /** `widgetVerbEntries` derives each package's `registry.d.ts` verb map from raw registry declarations, including
- * omitted defaults (`completeDeclarations`), scalar value records, cleared unrecorded
- * questions, and recorded verbs with `text: true` whose authored state has no `text` yet. */
+ * omitted defaults (`completeDeclarations`), scalar value records, and cleared unrecorded
+ * questions. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { widgetVerbEntries } from "../../server/source/registry-types.ts";
 
-test("widgetVerbEntries handles scalar shorthands, cleared questions, and text-bearing agent verbs", () => {
+test("widgetVerbEntries handles scalar shorthands and cleared questions", () => {
   const entries = widgetVerbEntries({
     $data: { contracts: {} },
     "lf-select": {
@@ -31,17 +31,6 @@ test("widgetVerbEntries handles scalar shorthands, cleared questions, and text-b
         },
       },
     },
-    "lf-worker": {
-      description: "Agent value record with text",
-      attributes: { properties: { status: { enum: ["idle", "done"] } } },
-      verbs: {
-        report: {
-          writer: "agent",
-          record: { attr: "status" },
-          text: true,
-        },
-      },
-    },
   });
   assert.deepEqual(entries, [
     [
@@ -55,10 +44,6 @@ test("widgetVerbEntries handles scalar shorthands, cleared questions, and text-b
     [
       "lf-confirm",
       '{ "done": { kind: "widget"; detail: Partial<{ "ok": boolean; }> | { "value": null; }; action: { "ok": boolean; } | { "value": null; }; }; }',
-    ],
-    [
-      "lf-worker",
-      '{ "report": { kind: "widget"; detail: { "value": "idle" | "done"; "text": string; } | { "value": "idle" | "done"; } | { "value": null; }; }; }',
     ],
   ]);
 });

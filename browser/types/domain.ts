@@ -12,7 +12,6 @@ import type {
   ServedThread,
   ServedVerb,
   ServedWorkflow,
-  WidgetKind,
 } from "./contract.js";
 export type { Event, BrowserCommand };
 import type { Immutable } from "../runtime/base/snapshot.js";
@@ -20,8 +19,6 @@ export type StateRecord = NonNullable<ServedVerb["record"]>;
 export interface ActionSpec {
   unit: string;
   record?: StateRecord;
-  writer?: "user" | "agent";
-  text?: boolean;
   words?: boolean;
   detail?: object | boolean;
 }
@@ -155,7 +152,7 @@ type Resolution = Extract<Command, { kind: "resolve" | "reopen" }> & {
   id: string;
   ts: string;
 };
-type WidgetEvent = EventMap[WidgetKind];
+type WidgetEvent = EventMap["action"];
 type LocalAction = Extract<Command, { kind: "action" }> & {
   id: string;
   seq?: never;
@@ -175,7 +172,6 @@ export interface ProjectionEntry {
 }
 export interface ProjectionInput {
   entries?: readonly ProjectionEntry[];
-  desiredIds?: string[];
   pendingEntries?: readonly ProjectionEntry[];
   undone?: ReadonlyMap<string, unknown>;
 }

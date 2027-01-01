@@ -701,10 +701,10 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
   assert.equal(countedKind(KINDS["question"], 2), "2 questions");
   assert.equal(countedKind(KINDS.user, 2), "2 of my changes");
   assert.equal(countedKind(KINDS.activity, 3), "3 working");
-  const reported = inventory({
-    items: [marker("r1", "reported", { text: "API latency" })],
+  const edited = inventory({
+    items: [marker("r1", "user", { text: "API latency" })],
   });
-  assert.equal(map([reported])[0].actions[0].label, "Show API latency");
+  assert.equal(map([edited])[0].actions[0].label, "Show API latency");
 });
 
 test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {

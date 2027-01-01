@@ -11,7 +11,7 @@ import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName } from "../source/passages";
 import type { SourceReading } from "../source/reading";
-import { elementDeclaration, verbWriters } from "../source/registry";
+import { elementDeclaration } from "../source/registry";
 import {
   type EventMap,
   type EventRecord,
@@ -353,7 +353,7 @@ const eventSubject = (
   threads: ReadonlyArray<string>,
   byId: ReadonlyMap<string, EventRecord>,
 ): Readonly<Record<string, unknown>> => {
-  if (event.kind === "action" || event.kind === "report") {
+  if (event.kind === "action") {
     return { kind: "widget", id: event.widget };
   }
   if (event.kind === "undo") {
@@ -382,7 +382,6 @@ export const eventFacts = (
 ): Map<string, Record<string, unknown>> => {
   const byId = new Map<string, EventRecord>();
   for (const e of work.events) byId.set(e.id, e);
-  const writers = verbWriters();
   const found = new Map<string, Record<string, unknown>>();
 
   for (const event of inputs) {
@@ -392,10 +391,7 @@ export const eventFacts = (
       threads: [...threads],
     };
     const acted = event.kind === "undo" ? (byId.get(event.undoes) ?? event) : event;
-    if (
-      Object.hasOwn(writers, acted.kind) &&
-      (acted.kind === "action" || acted.kind === "report")
-    ) {
+    if (acted.kind === "action") {
       facts["excerpts"] = acted.facts?.excerpts;
       facts["names"] = Object.fromEntries(actionNames(acted));
       facts["words"] =
@@ -449,7 +445,6 @@ const SHOWN_HISTORY_KINDS: ReadonlySet<string> = new Set([
   "reopen",
   "comment",
   "action",
-  "report",
   "version",
 ]);
 
@@ -502,11 +497,6 @@ export const history = (
     } else if (event.kind === "action") {
       row["widget"] = event.widget;
       row["action"] = actionSummary(event);
-    } else if (event.kind === "report") {
-      const value = event.detail["value"];
-      row["widget"] = event.widget;
-      row["value"] = value !== null && value !== undefined ? value : event.verb;
-      row["excerpt"] = event.detail["text"] ?? null;
     } else if (event.kind === "version") {
       row["version"] = event.version;
       row["excerpt"] = event.text;

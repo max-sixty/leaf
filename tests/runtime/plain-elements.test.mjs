@@ -1,8 +1,8 @@
 /* Plain custom elements declared in packages (`lf-verdict`, `lf-select`, `lf-chosen`,
-   `lf-level`, `lf-plain-worker`) running on Leaf's single-tree Seat backed by live server
-   `foldPage`: recording once, operating inside agent replies, propagating outputs through
-   `WidgetOutput`, unwinding optimistic predictions on refusal, suppressing spurious emits
-   on clamped sets, and drawing agent reports in force. */
+   `lf-level`) running on Leaf's single-tree Seat backed by live server `foldPage`:
+   recording once, operating inside agent replies, propagating outputs through
+   `WidgetOutput`, unwinding optimistic predictions on refusal, and suppressing spurious
+   emits on clamped sets. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -20,24 +20,6 @@ const readJson = (relative) =>
 const DOCS_VERDICT_REG = readJson("../../docs/verdict/registry.json");
 const FIXTURE_VERDICT_REG = readJson("../fixtures/packages/verdict/registry.json");
 const CONTROLS_REG = readJson("../fixtures/packages/controls/registry.json");
-const WORKER_REG = {
-  "lf-plain-worker": {
-    description: "A worker, which says what its agent last reported.",
-    attributes: {
-      properties: { state: { enum: ["idle", "working"] } },
-      required: ["id", "state"],
-    },
-    content: "empty",
-    verbs: {
-      state: {
-        writer: "agent",
-        unit: "widget",
-        text: true,
-        record: { kind: "value", attr: "state" },
-      },
-    },
-  },
-};
 
 /** Build a `CommandDispatch` Layer wired to a local `recordWidgetAction` handler. */
 const recordDispatchLayer = (onRecord) =>
@@ -315,30 +297,4 @@ test("lf-level clamps out-of-range logged state without emitting a spurious user
 
   await stepTo("9");
   assert.deepEqual(recorded, ["9", "9"]);
-});
-
-test("lf-plain-worker draws initial authored state and updates when an agent report arrives", async (t) => {
-  const html =
-    '<main><lf-plain-worker id="wren" state="idle"></lf-plain-worker></main>';
-  const page = createProjectedPage({ declarations: WORKER_REG, html });
-  const { default: PlainWorker } = await import("../fixtures/widgets/plain-worker.ts");
-  defineTestWidget("lf-plain-worker", PlainWorker);
-
-  const host = document.createElement("div");
-  document.body.append(host);
-  const tree = mountTree(host, page.nodes);
-  t.after(() => {
-    tree.close();
-    host.remove();
-  });
-  page.adopt();
-  await settleProjection();
-
-  const output = () => host.querySelector("#wren output");
-  assert.equal(output()?.textContent, "idle: no report yet");
-
-  page.report("wren", "state", { value: "working", text: "checking the mount prices" });
-  page.adopt();
-  await settleProjection();
-  assert.equal(output()?.textContent, "working: checking the mount prices");
 });

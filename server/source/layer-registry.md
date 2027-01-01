@@ -23,9 +23,8 @@ comes from the Leaf serving it and may change with that Leaf.
 settled before anything is written, so a refused change, like one that changes nothing,
 leaves the page and its server as they were. A change that goes through restarts the
 server. If the page's own declarations or source fail the checks under the new layer,
-the command says so, and the page makes no new revision until they pass. Running `page
-init` again keeps the selection unless `--package` or `--no-packages` replaces it. What
-the user decided and the agent reported never blocks a change. Each records the
+the command says so, and the page makes no new revision until they pass. Running `page init` again keeps the selection unless `--package` or `--no-packages`
+replaces it. What the user decided never blocks a change. Each action records the
 operation it was admitted under ([events.md](../records/events.md), "Admission",
 `meaning.state`), so one the new layer still accepts goes on applying, and any other
 stays in the log and sets nothing, which `page check` and claiming the page say of what
@@ -169,13 +168,13 @@ anything a package declared under those names:
 - `$modules`: the module that draws each element. Having one is what makes a tag a
   widget that its module draws, rather than one drawn by CSS alone. A page's own
   `page/widgets/<tag>.js` (or `.ts`, captured as `.js`) comes before a package's.
-- `$states`: for each verb, whether the user or the agent writes it, and the operation
-  that an admitted event records in `meaning.state`.
+- `$states`: for each verb, the operation that an admitted event records in
+  `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the
   `id` every element takes, the values the layer allows for an attribute such as a tone,
   the pattern for an attribute holding a name, an asking widget's `goal`, and the
-  attribute (`invalidated` for the user's verbs, `superseded` for the agent's) with which a
-  revision takes back an event that set the whole widget.
+  `invalidated` attribute with which a revision takes back an event that set the whole
+  widget.
 
 `source/registry.ts` writes them. The server and the browser also read some facts
 straight from the serving Leaf's kernel registry: the ones listed in `KERNEL_FACTS`, and

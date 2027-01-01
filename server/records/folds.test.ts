@@ -1,11 +1,11 @@
 /**
  * Behavioral unit tests for pure domain folds under `server/records/`:
  * - `work-status.ts`: status helpers & `leading` tie-breaking
- * - `threads.ts`: `InForce`, undo/reopen/resolve/invalidated/superseded, `ClosureHistory`,
+ * - `threads.ts`: `InForce`, undo/reopen/resolve/invalidated, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
  *   all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
- *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
+ *   `id="constructor"` safety, `onceAsked`, `replacedBindings`
  * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `answerRef`, `ownTaskIds`, `WorkReading.viewing`
@@ -85,7 +85,6 @@ import {
 } from "./facts";
 import {
   AuthoredOrders,
-  canonicalReports,
   foldedPositions,
   onceAsked,
   pageReading,
@@ -132,16 +131,6 @@ const BOARD_AND_DRAFT_REG: ComposedRegistry = {
     attributes: { type: "object", properties: { id: { type: "string" } } },
     verbs: {
       move: { unit: "unit", record: { kind: "position", within: "lf-column" } },
-      sync: {
-        unit: "widget",
-        writer: "agent",
-        detail: {
-          type: "object",
-          properties: { status: { type: "string" } },
-          required: ["status"],
-          additionalProperties: false,
-        },
-      },
     },
   },
   "lf-column": {
@@ -589,7 +578,7 @@ describe("a comment the agent posted a progress line under", () => {
   });
 });
 
-describe("projection: translatedRanks, numeric card/column IDs, constructor ID, canonicalReports", () => {
+describe("projection: translatedRanks, numeric card/column IDs, constructor ID", () => {
   test("preserves authored order for numeric column/card IDs (25, 7, 18) and handles id='constructor'", () => {
     const doc = parseSourceDocument(
       `<main><lf-board id="board">` +
@@ -660,67 +649,6 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     const tr = translatedRanks(prevPage, r2);
     expect(tr.get("mv1")).toBeDefined();
     expect(tr.get("mv1")).not.toBe("0i");
-  });
-
-  test("canonicalReports classifies effective, replaced, and settled", () => {
-    const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
-    const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
-    const syncSpec = (
-      (BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject)["verbs"] as Record<
-        string,
-        Record<string, unknown>
-      >
-    )["sync"]!;
-    const meaning = {
-      scope: "page",
-      unit: "b",
-      depends: ["b"],
-      state: stateDefinition(
-        "lf-board",
-        BOARD_AND_DRAFT_REG["lf-board"] as RegistryObject,
-        syncSpec,
-      ),
-    };
-    const events: Array<EventRecord> = [
-      ev({
-        kind: "report",
-        id: "rep1",
-        seq: 1,
-        ts: NOW,
-        author: "agent",
-        revision: 1,
-        widget: "b",
-        verb: "sync",
-        detail: { status: "first" },
-        meaning,
-        attention: true,
-      }),
-      ev({
-        kind: "report",
-        id: "rep2",
-        seq: 2,
-        ts: NOW,
-        author: "agent",
-        revision: 1,
-        widget: "b",
-        verb: "sync",
-        detail: { status: "second" },
-        meaning,
-        attention: true,
-      }),
-    ];
-    const proj = stateProjection(
-      events,
-      doc.byId,
-      reading.spoken,
-      BOARD_AND_DRAFT_REG,
-      1,
-    );
-    const reports = canonicalReports(proj);
-    expect(reports.map((r) => [r.id, r.disposition])).toEqual([
-      ["rep1", "replaced"],
-      ["rep2", "effective"],
-    ]);
   });
 
   test("onceAsked and replacedBindings read activation records", () => {

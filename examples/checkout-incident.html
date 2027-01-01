@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>What broke checkout</title>
+    <meta
+      name="description"
+      content="One in seven checkouts failed for 12 minutes. Drag across the chart to read any stretch of the hour, then say which of three changes to revert."
+    />
+    <link rel="stylesheet" href="/page/incident.css" />
+  </head>
+  <body>
+    <main class="layout-workspace">
+      <header>
+        <h1>What broke checkout at 14:07?</h1>
+        <p id="finding">
+          Wallet payments failed for 12 minutes, then worked again before anyone had
+          touched anything. Drag across the chart to read any other minutes.
+        </p>
+      </header>
+
+      <div id="regions">
+        <div>
+          <lf-pane id="hour" label="The hour">
+            <header>
+              <p id="total">
+                <b
+                  ><lf-metric for="chart" key="failed"></lf-metric> of
+                  <lf-metric for="chart" key="checkouts"></lf-metric> checkouts
+                  failed</b
+                >
+                in <lf-metric for="chart" key="length"></lf-metric>
+              </p>
+              <p id="jumps">
+                <button commandfor="chart" command="--show" value="14:07/14:19">
+                  14:07 – 14:19
+                </button>
+                <button commandfor="chart" command="--show" value="13:30/14:30">
+                  Whole hour
+                </button>
+              </p>
+            </header>
+            <div>
+              <lf-checkout-chart
+                id="chart"
+                source="checkout-minutes"
+                opens="14:07/14:19"
+              ></lf-checkout-chart>
+              <h2>What went out</h2>
+              <lf-went-out
+                id="went-out"
+                source="changes"
+                for="chart"
+                opens="token"
+              ></lf-went-out>
+            </div>
+          </lf-pane>
+
+          <lf-pane id="evidence" label="What these minutes hold">
+            <lf-tabs id="evidence-views" flow="page">
+              <lf-tab id="log-view" label="Log">
+                <lf-log-messages
+                  id="log"
+                  source="log-messages"
+                  for="chart"
+                ></lf-log-messages>
+              </lf-tab>
+              <lf-tab id="who-view" label="Who it hit">
+                <lf-who-failed
+                  id="who"
+                  source="checkout-splits"
+                  for="chart"
+                ></lf-who-failed>
+              </lf-tab>
+            </lf-tabs>
+          </lf-pane>
+        </div>
+
+        <div>
+          <lf-pane id="decision" label="Which change to revert">
+            <div>
+              <lf-group id="revert-question">
+                <h2>Which change should I revert?</h2>
+                <p>
+                  I’d revert the 13:54 config.
+                  <a
+                    href="#log:payments:%20wallet%20token%20cached:%20ttl=1500%20expires_in=774"
+                    >It cached one wallet token for 25 minutes</a
+                  >
+                  when that token had 13 left, so wallet payments carried a dead one
+                  from 14:07 until the cache let go at 14:19. The token it holds now
+                  runs out at 15:19, and payments would fail again until 15:34.
+                </p>
+                <lf-options id="revert">
+                  <lf-option id="revert-index" label="Drop the order email index">
+                    <strong>Drop the order email index</strong>
+                    <small class="lf-tag">13:41 migration</small>
+                    <p>
+                      Checkout was slow for the four minutes it built. Nothing failed.
+                    </p>
+                  </lf-option>
+                  <lf-option id="revert-token" label="Stop sharing the wallet token">
+                    <strong class="lf-recommended"
+                      >Stop sharing the wallet token</strong
+                    >
+                    <small class="lf-tag">13:54 config</small>
+                    <p>
+                      Each pod fetches its own again, which brings back the calls that
+                      sharing was meant to save.
+                    </p>
+                  </lf-option>
+                  <lf-option id="revert-web" label="Roll back to web build 2.380">
+                    <strong>Roll back to web build 2.380</strong>
+                    <small class="lf-tag">14:05 deploy</small>
+                    <p>
+                      Takes the wallet button off the cart. The apps never had it and
+                      failed as often.
+                    </p>
+                  </lf-option>
+                </lf-options>
+                <p>Once you pick, I’ll open the pull request for you to merge.</p>
+              </lf-group>
+            </div>
+          </lf-pane>
+
+          <lf-pane id="change" label="The change you’re looking at">
+            <lf-shown-change id="shown" for="went-out">
+              <section id="change-index" data-change="index">
+                <h2>13:41 Index orders by customer email</h2>
+                <lf-diff id="diff-index" source="patch-index" overflow="wrap"></lf-diff>
+              </section>
+              <section id="change-token" data-change="token">
+                <h2>13:54 One wallet token for all pods</h2>
+                <lf-diff id="diff-token" source="patch-token" overflow="wrap"></lf-diff>
+              </section>
+              <section id="change-web" data-change="web">
+                <h2>14:05 Pay by wallet from the cart, web build 2.381</h2>
+                <lf-diff id="diff-web" source="patch-web" overflow="wrap"></lf-diff>
+              </section>
+            </lf-shown-change>
+          </lf-pane>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

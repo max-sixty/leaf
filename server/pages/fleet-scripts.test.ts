@@ -1831,7 +1831,6 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         const body = (await req.json()) as Record<string, unknown>;
         const method = new URL(req.url).pathname.split("/").pop() ?? "";
         const answers: Record<string, unknown> = {
-          ListConversations: { conversations: [] },
           GetConversation: { conversation: {} },
         };
         const found = method in answers && body["conversationId"] !== "gone";

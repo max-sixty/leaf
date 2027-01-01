@@ -798,11 +798,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       };
 
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
-      // page a reading of them, which for each letter was more than all else the letter
-      // did. So the drafts that changed (`due`) are written together and then none for
-      // `SAVE_GAP`, unless a draft is sent or ends (`now`). Together, since one gesture can
-      // change several, as a move puts one draft's words in another, and the server should
-      // never hold the end of the first without the words in the second.
+      // page a reading of them. So the drafts that changed (`due`) are written together and
+      // then none for `SAVE_GAP`, unless a draft is sent or ends (`now`). Together, since
+      // one gesture can change several, as a move puts one draft's words in another, and the
+      // server should never hold the end of the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);

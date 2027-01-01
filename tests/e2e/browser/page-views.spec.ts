@@ -186,9 +186,10 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   await expect(window.getByRole("button", { name: "Show on page" })).toBeInViewport();
   expect(
     await window.evaluate((el) =>
-      [el, ...el.querySelectorAll(".lf-page-views-stage, .lf-life, .lf-place-story")].map(
-        (box) => box.scrollWidth - box.clientWidth,
-      ),
+      [
+        el,
+        ...el.querySelectorAll(".lf-page-views-stage, .lf-life, .lf-place-story"),
+      ].map((box) => box.scrollWidth - box.clientWidth),
     ),
   ).toEqual([0, 0, 0, 0]);
 });

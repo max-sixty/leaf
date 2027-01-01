@@ -1205,7 +1205,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   .lf-life-band {
-    fill: color-mix(in oklab, var(--lf-ink) 85%, var(--lf-paper));
+    fill: color-mix(in oklab, var(--lf-ink) 75%, var(--lf-paper));
   }
   .lf-life-news {
     fill: var(--lf-life-fresh);

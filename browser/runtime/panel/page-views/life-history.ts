@@ -41,6 +41,8 @@ export type Mark = Readonly<{
   passage: number | null;
   /** How far down the passage it stands, from 0 to 1. */
   depth: number;
+  /** How many of the marks before it stand in the same place. */
+  beside: number;
 }>;
 /** The passages of one revision that hold words of their own, in reading order. They are
  *  typed arrays, since a long history has a million places in its columns. */
@@ -173,11 +175,18 @@ export function lifeOf(
   }
   const totals = columns.map(({ tops }) => tops.at(-1)!);
   const end = revisions.length - 1;
+  const stood = new Map<string, number>();
   const marks = said.flatMap((one) => {
     const { at, words, thread } = one;
-    const column = revisions.findLastIndex((revision) => revision.at <= at);
-    if (column < 0 || (!whole && column === end)) return [];
-    return [{ at, words, thread, column, ...standing(revisions[column]!, one) }];
+    const seen = revisions.findLastIndex((revision) => revision.at <= at);
+    // Until the next revision is read, the last one may not be the one they saw.
+    if (!revisions.length || (!whole && seen === end)) return [];
+    const column = Math.max(0, seen);
+    const place = standing(revisions[column]!, one);
+    const key = `${column} ${place.passage} ${place.depth}`;
+    const beside = stood.get(key) ?? 0;
+    stood.set(key, beside + 1);
+    return [{ at, words, thread, column, ...place, beside }];
   });
   return {
     revisions,

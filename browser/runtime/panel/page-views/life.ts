@@ -114,16 +114,23 @@ function passageAt({ columns }: PageLife, column: number, at: number) {
     : passages[tops.findIndex((top) => top > at) - 1]!;
 }
 
-const markPlace = (life: PageLife, size: Size, { column, passage, depth }: Mark) => {
+// A mark's half width, and how far apart those that share a place stand, in a row toward
+// the middle of the chart.
+const MARK = 4;
+const APART = 10;
+const markPlace = (life: PageLife, size: Size, mark: Mark) => {
+  const { column, passage, depth, beside } = mark;
   const stripe = stripeOf(life, size.height, { column, passage, mark: null });
+  const middle = (column + 0.5) * columnWidth(life, size);
+  const along = middle + beside * (middle < size.width / 2 ? APART : -APART);
   return {
-    x: (column + 0.5) * columnWidth(life, size),
+    x: Math.min(size.width - MARK - 1, Math.max(MARK + 1, along)),
     y: stripe ? stripe.top + stripe.height * depth : -HEAD / 2,
   };
 };
 
 /** What stands at a point of the chart. */
-export function spotAt(life: PageLife, size: Size, x: number, y: number): Spot | null {
+function spotAt(life: PageLife, size: Size, x: number, y: number): Spot | null {
   const near = life.marks
     .map((mark, i) => {
       const at = markPlace(life, size, mark);
@@ -151,7 +158,7 @@ const ALONG: Record<string, (due: number) => number> = {
 };
 /** Where a key takes the user from `from`. Along the revisions they stay on the passage
  *  they are at, or where it isn't on the page, on the one that stands at its height. */
-export function walked(life: PageLife, from: Spot, binding: string): Spot {
+function walked(life: PageLife, from: Spot, binding: string): Spot {
   const { columns } = life;
   const { passages, tops } = columns[from.column]!;
   const at = Math.max(0, from.passage === null ? 0 : passages.indexOf(from.passage));
@@ -191,7 +198,7 @@ const Paint = Mount.make(
       let { life, size } = first;
       const paint = () => {
         const { width, height } = size;
-        const ratio = devicePixelRatio;
+        const ratio = window.devicePixelRatio;
         const across = Math.round(width * ratio);
         const down = Math.round(height * ratio);
         if (canvas.width !== across) canvas.width = across;
@@ -366,7 +373,7 @@ const bandOf = (life: PageLife, size: Size, one: PassageLife) => {
 const marksOf = (h: H, life: PageLife, size: Size, shown: Spot | null) =>
   life.marks.map((mark, i) => {
     const { x, y } = markPlace(life, size, mark);
-    const r = i === shown?.mark ? 6 : 4;
+    const r = i === shown?.mark ? MARK + 2 : MARK;
     const shape = mark.thread
       ? h.circle.attrs({ class: "lf-life-said", cx: `${x}`, cy: `${y}`, r: `${r}` })
       : h.rect.attrs({
@@ -479,10 +486,12 @@ const spoken = (life: PageLife, at: Spot) => {
     .join("\n");
 };
 
-const summaryOf = ({ revisions, due, whole, ever, now }: PageLife) =>
-  whole
-    ? `${revisionsOf(due)}. The agent wrote ${ever.toLocaleString()} words to end with ${now.toLocaleString()}.`
-    : `Read ${revisions.length} of ${revisionsOf(due)}`;
+const summaryOf = ({ revisions, due, whole, ever, now }: PageLife) => {
+  if (!whole) return `Read ${revisions.length.toLocaleString()} of ${revisionsOf(due)}`;
+  return ever === now
+    ? `${revisionsOf(due)}, ${now.toLocaleString()} words`
+    : `${revisionsOf(due)}. The agent wrote ${ever.toLocaleString()} words to end with ${now.toLocaleString()}.`;
+};
 
 const KEY = [
   ["fresh", "New words"],

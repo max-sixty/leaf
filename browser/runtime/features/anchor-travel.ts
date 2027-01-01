@@ -95,7 +95,7 @@ import { enclosingScroller } from "../readings/scroll-containers.js";
 import { browserRevealed, openedThisInput, reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { placeAgain } from "../records/thread/anchor-placement.js";
+import { AnchorPlacement } from "../records/thread/anchor-placement.js";
 import {
   endedAs,
   endUnless,
@@ -503,12 +503,14 @@ function createAnchorTravel({
   travelingTo,
   notifications,
   history,
+  placeAgain,
   scope,
 }: {
   // The thread opening, whose routes travel takes (thread-routes.js).
   opening: ThreadDestinations["Service"];
   notifications: NotificationsService;
   history: HistoryService;
+  placeAgain: () => void;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
   // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
@@ -934,10 +936,12 @@ function createAnchorTravel({
 export const anchorTravelLayer = Layer.effect(
   AnchorTravel,
   Effect.gen(function* () {
+    const placement = yield* AnchorPlacement;
     const { lifetime, ...travel } = createAnchorTravel({
       opening: yield* ThreadDestinations,
       notifications: yield* Notifications,
       history: yield* History,
+      placeAgain: placement.placeAgain,
       scope: yield* Effect.scope,
       ...(yield* navigations),
     });

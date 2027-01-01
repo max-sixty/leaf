@@ -20,6 +20,7 @@ import { tsToJsName } from "./ts-names";
 // What a page starts from, and what only Leaf's own checks import.
 const roots = [
   "leaf.js",
+  "runtime/first-paint.js",
   OVERLAY,
   "runtime/check-api.js",
   "runtime/annotations/annotation-overlay/check-api.js",

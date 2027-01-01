@@ -4,12 +4,18 @@
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
    are not authored markup, plus pure `isOpaqueTag` and `scrolls` helpers safe to import
    without a DOM lib. */
-import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
+import { opensElsewhere } from "../base/links.js";
+import {
+  PAGE_PAINT_ATTRIBUTE,
+  RUNTIME_PROJECTED_ATTRIBUTE,
+  sidewaysBlock,
+} from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { authoredInert, holdsFor, isReadonlySample } from "../shared/declared-fact.js";
 import { openingTitle } from "../lib/element-title.js";
 import { titleWords } from "../shared/element-title.js";
 import { layoutNames } from "../shared/layout-names.js";
+import { DRAWING_TAGS } from "../shared/shown-box.js";
 import { isViewElement } from "../lib/source-nodes.js";
 import { labelWords } from "../lib/text-format.js";
 import { isElementName } from "../state/registry-contract.js";
@@ -54,6 +60,8 @@ export type MarkableElement = {
   readonly tag: string;
   readonly attrs: Readonly<Record<string, string>>;
   readonly children: readonly (MarkableElement | string)[];
+  readonly markup?: string | undefined;
+  readonly ns?: string | undefined;
   // One of its parent's declared views (`SourceElement`'s `view`).
   readonly view?: true | undefined;
 };
@@ -242,5 +250,46 @@ export function computeDeclaredMarks(
       }
     }
   }
+  for (const [node, painted] of result) markLinkAndScroll(node, painted, result);
   return result;
 }
+
+/** Whether `node` shows words outside its drawings, as a link's external mark asks
+ *  (base/links.ts). */
+const showsWords = (node: MarkableElement | string): boolean =>
+  typeof node === "string"
+    ? /\S/.test(node)
+    : !DRAWING_TAGS.includes(node.tag) &&
+      (node.markup === undefined
+        ? node.children.some(showsWords)
+        : /\S/.test(node.markup.replace(/<[^>]*>/g, "")));
+
+// A link that leaves the page opens in a new tab where its author set no `target`, as a
+// Markdown link does (records/page-markdown.js, `pageLinks`), so the page and the thread
+// the reader followed it from stay open; the author's `target` outranks the mark
+// (`mergeSourceAttrs`). Only an HTML link takes the external mark, as `markExternalLink`:
+// an SVG `<a>` draws no `::after` mark, and one that shows no words takes none.
+const markLinkAndScroll = (
+  node: MarkableElement,
+  painted: Record<string, string>,
+  result: ReadonlyMap<MarkableElement, Record<string, string>>,
+) => {
+  if (
+    node.tag === "a" &&
+    Object.hasOwn(node.attrs, "href") &&
+    opensElsewhere(node.attrs.href!)
+  ) {
+    painted[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
+    if (!node.ns && showsWords(node)) painted[PAGE_PAINT_ATTRIBUTE.external] = "";
+  }
+  if (painted[KERNEL_MARKS["reading-role"].attribute] === "pane") {
+    painted[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
+    const body = node.children.find(
+      (child): child is MarkableElement =>
+        typeof child !== "string" && child.tag !== "header" && child.tag !== "footer",
+    );
+    const bodyMarks = body && result.get(body);
+    if (bodyMarks) bodyMarks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
+  }
+  if (scrolls(node, painted)) painted[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
+};

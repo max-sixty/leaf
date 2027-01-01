@@ -30,6 +30,7 @@ export const OVERLAY = "runtime/annotations/annotation-overlay/index.js";
 
 export const runtimeEntries = [
   "leaf.js",
+  "runtime/first-paint.js",
   OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",

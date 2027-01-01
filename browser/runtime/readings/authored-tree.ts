@@ -49,18 +49,13 @@ import {
   Subscription,
   UiAtom,
 } from "/vendor/effect-ui.js";
-import { opensElsewhere } from "../base/links.js";
 import type { RenderedOccurrence } from "../base/ui-marks.js";
-import {
-  PAGE_PAINT_ATTRIBUTE,
-  RUNTIME_PROJECTED_ATTRIBUTE,
-} from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { isShadowRoot } from "../shared/shadow-host.js";
 import { builtIn, treesUnder } from "../shared/shadow-tree.js";
 import { isExecutableScript } from "../shared/script-kind.js";
-import { DRAWING_TAGS } from "../shared/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/work/source.js";
@@ -79,7 +74,6 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import {
   computeDeclaredMarks,
   isOpaqueTag,
-  scrolls,
   type MarkableElement,
 } from "./declared-marks.js";
 import { dressEach } from "./code-highlighting.js";
@@ -330,52 +324,14 @@ export function walkSource(
     surface,
   );
 
-  // Stamp pane scroll marks and external links (`opensElsewhere`) onto
-  // `declaredMarks` in the same pass, then freeze bottom-up with `inReadonly` top-down.
-  // A link that leaves the page opens in a new tab where its author set no `target`,
-  // as a Markdown link does (records/page-markdown.js, `pageLinks`), so the page and
-  // the thread the reader followed it from stay open; the author's `target` outranks the
-  // mark (`mergeSourceAttrs`).
-  const freezeNode = (
-    node: MutableSource,
-    inReadonly: boolean,
-    paneBody: boolean,
-  ): SourceElement => {
-    const marks: Record<string, string> = {
-      ...(declaredMarks.get(node as MarkableElement) ?? {}),
-    };
-    // Any link that leaves the page opens in a new tab; only an HTML link takes the
-    // mark, as `markExternalLink`: an SVG `<a>` draws no `::after` mark, and one that
-    // shows no words takes none (`showsWords`).
-    if (
-      node.tag === "a" &&
-      Object.hasOwn(node.attrs, "href") &&
-      opensElsewhere(node.attrs.href!)
-    ) {
-      marks[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
-      if (!node.ns && showsWords(node)) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
-    }
-    const isPane = marks[kernelMarks["reading-role"].attribute] === "pane";
-    if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
-    if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
-    else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
+  // Freeze bottom-up with each element's marks, `inReadonly` top-down.
+  const freezeNode = (node: MutableSource, inReadonly: boolean): SourceElement => {
+    const marks = declaredMarks.get(node as MarkableElement) ?? {};
     const childReadonly =
       inReadonly || Object.hasOwn(marks, PAGE_PAINT_ATTRIBUTE.readonly);
-    let foundPaneBody = false;
-    const frozenChildren: SourceNode[] = node.children.map((child) => {
-      if (typeof child === "string") return child;
-      let markBody = false;
-      if (
-        isPane &&
-        !foundPaneBody &&
-        child.tag !== "header" &&
-        child.tag !== "footer"
-      ) {
-        foundPaneBody = true;
-        markBody = true;
-      }
-      return freezeNode(child, childReadonly, markBody);
-    });
+    const frozenChildren: SourceNode[] = node.children.map((child) =>
+      typeof child === "string" ? child : freezeNode(child, childReadonly),
+    );
     const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
     return sealed({
       tag: node.tag,
@@ -396,7 +352,7 @@ export function walkSource(
 
   return sealed(
     raw.map((node) =>
-      typeof node === "string" ? node : freezeNode(node, false, false),
+      typeof node === "string" ? node : freezeNode(node, false),
     ),
   );
 }
@@ -428,16 +384,6 @@ export function sourceText(node: SourceNode): string {
   }
   return node.children.map(sourceText).join("");
 }
-
-/** Whether a `SourceNode` shows words outside its drawings, as a link's external mark
- *  asks (base/links.ts). */
-const showsWords = (node: SourceNode): boolean =>
-  typeof node === "string"
-    ? /\S/.test(node)
-    : !DRAWING_TAGS.includes(node.tag) &&
-      (node.markup === undefined
-        ? node.children.some(showsWords)
-        : /\S/.test(sourceText(node)));
 
 // ---------- Flush hooks ----------
 

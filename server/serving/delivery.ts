@@ -835,6 +835,7 @@ export const composeDocument = (options: {
           rel: "stylesheet",
           href: delivery.address("/theme.css"),
           crossorigin: "anonymous",
+          fetchpriority: hasRuntime ? "high" : undefined,
         });
   if (hasRuntime && mode === "overlay") {
     const annResource = resources.get(
@@ -916,6 +917,13 @@ export const composeDocument = (options: {
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
+      : "") +
+    (hasRuntime && delivery.preloadModules
+      ? runtimeElement("script", {
+          type: "module",
+          src: delivery.address("/runtime/first-paint.js"),
+          fetchpriority: "high",
+        })
       : "") +
     (hasRuntime
       ? runtimeElement("script", {

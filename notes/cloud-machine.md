@@ -17,9 +17,9 @@ session on the repository shares GitHub's runners.
   Chromium, Firefox and WebKit from Playwright's container image on `mcr.microsoft.com`,
   after printing Playwright's failed downloads.
 - **Commands.** `wt` isn't installed, so a builder runs the commands that
-  `.config/wt.toml` gives its aliases, such as
-  `uv run pre-commit run -a --hook-stage manual` for `wt lint`. `gh pr` is refused, so the
-  builder pushes a branch and someone opens its pull request from another machine.
+  `.config/wt.toml` gives its aliases, such as `dev/leaf-dev setup` for `wt setup`.
+  `gh pr` is refused, so the builder pushes a branch and someone opens its pull request
+  from another machine.
 - **A `claude` the builder starts itself**, as for a trial, joins the builder's own session
   if it inherits the session's variables. Start it with `env -i` and only `HOME`, `PATH`
   and `TERM`, which is enough for it to reach the model, plus the proxy and certificate

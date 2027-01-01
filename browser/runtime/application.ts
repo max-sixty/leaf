@@ -234,7 +234,7 @@ function readThreadsWithComposing(
         return words;
       },
       get open() {
-        return drawn(get)?.key ?? null;
+        return drawn(get)?.id ?? null;
       },
       get composing() {
         return readActiveComposition(get);

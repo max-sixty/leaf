@@ -268,8 +268,7 @@ const handedOver = (params: {
       handed_seq: handed?.seq ?? null,
       agent: authorRec?.agent ?? null,
       session: authorRec?.session ?? null,
-      failure:
-        failure !== null ? { id: failure.id, attempt: failure.attempt ?? null } : null,
+      failure: failure !== null ? { id: failure.id } : null,
       delivery_failed: failure !== null,
       start,
       started_by:

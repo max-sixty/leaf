@@ -421,7 +421,7 @@ test("the card's selection tracks open, switch without transient null, canonical
   const unmount = await mountPreview(preview);
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => preview.selection(get)?.threadId ?? null),
+    Atom.make((get) => preview.selection(get)?.threadKey ?? null),
     (id) => seen.push(id),
   );
   t.after(() => {
@@ -819,10 +819,9 @@ test("Story.explore: ThreadCard arrival, deduplicated Shown/OfferedUnread, surfa
               `${surface} card never emits ReplyChanged`,
             );
           }
-          // Every ResolutionPress command carries this card's exact key, id, and surface.
+          // Every ResolutionPress command carries this card's exact id and surface.
           for (const { command } of pending) {
             if (command.name !== ResolutionPress.key) continue;
-            assert.equal(command.args.key, "t1");
             assert.equal(command.args.id, "t1");
             assert.equal(command.args.surface, surface);
             assert.equal(typeof command.args.reopen, "boolean");

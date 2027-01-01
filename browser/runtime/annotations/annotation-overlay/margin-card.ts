@@ -554,7 +554,7 @@ export function createMarginCard({
   const placed = (get: AtomRead) => {
     const at = drawn(get);
     const { place } = get(cardPlace.atom);
-    return at?.at === "card" && place?.threadKey === at.key ? place : null;
+    return at?.at === "card" && place?.threadKey === at.id ? place : null;
   };
   const shownCardAtom: Atom.Atom<ResolvedCard | null> = Atom.make((get) => {
     const place = placed(get);
@@ -1810,7 +1810,7 @@ export function createMarginCard({
       get(cardDrawn);
       get(cardsDrawnAtom);
       return (
-        [...drawnThreadsWithId(list, shown.threadId)].find(
+        [...drawnThreadsWithId(list, shown.threadKey)].find(
           (thread) => thread.getBoundingClientRect().height > 0,
         ) ?? null
       );

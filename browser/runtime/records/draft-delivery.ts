@@ -275,7 +275,7 @@ export function giveBackWords(
 // refusal's error reads where they are.
 //
 // A thread this tab opened goes with its first message, and with it the box under it,
-// whose draft keys by that message's attempt (`reply:<attempt>`), whether its words were
+// whose draft keys by that message's id (`reply:<thread id>`), whether its words were
 // sent behind the message or still unsent. That box began with any reply the draft held,
 // so its words now are the draft's held reply (`held`), part of the draft the message
 // was sent from, which brings them to the thread its next send opens,

@@ -176,7 +176,7 @@ export const newestFirst = <T>(items: readonly T[], at: (item: T) => number) =>
 // depends on what the rest of the log leaves in force, so it keeps the leading record the
 // server read until the log answers the gesture. A thread the user opened with words has
 // no log beyond the gesture: it waits on the agent for its send, whose record the
-// publisher makes under the pending id its local workflow shares
+// publisher makes under the attempt-derived id its local workflow shares
 // (`state/semantic-application.js`, `localUpdates`), and asks nothing yet.
 const sending = (turn: { id: string }): Leading => turn.id;
 
@@ -187,9 +187,9 @@ export type Undoing = Readonly<{
   closing: { thread: string; resolved: NonNullable<Thread["resolved"]> } | null;
 }>;
 
-// `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
-// rewrite as the thread draws it, and each resolution under its pending id. `undone` holds
-// the undo that takes each gesture back, and `events` the user's events the log holds.
+// `gestures` are the ledger's thread gestures, oldest first: each comment, reply,
+// rewrite, or resolution under its attempt-derived id. `undone` holds the undo that takes
+// each gesture back, and `events` the user's events the log holds.
 export function foldThreads(
   threads: readonly Thread[],
   gestures: readonly ThreadGesture[],
@@ -202,10 +202,8 @@ export function foldThreads(
   // threads this fold made, which a gesture may change in place.
   const owned: Set<Thread> = new Set();
   const copies: Thread[] = [...threads];
-  // A thread the user opened answers to two names for as long as this tab holds a
-  // reply written against the first: the one this page gave it, and the one the log
-  // gave back. Both reach the one thread, so a reply written into the card a
-  // send had just drawn stays in it when the answer arrives.
+  // Index every thread by its own id and each of its messages' ids so replies, edits, and
+  // undos resolve straight to the owning thread.
   const byName = threadNames(copies);
   // A served thread a gesture changes is copied first, where it stands in the list
   // and under each of its names.

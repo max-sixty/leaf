@@ -1899,23 +1899,7 @@ describe("an undo of an action the agent wasn't told of", () => {
     expect(titled({ author: "user" })).toBe(false);
   });
 
-  test("user events with an attempt derive a deterministic 16-hex SHA-256 id; agent and attempt-free events stay 8-hex random", () => {
-    // Pure SHA-256 prefix matches server sha256Hex across block boundaries and UTF-8.
-    for (const sample of [
-      "",
-      "attempt-1",
-      "a".repeat(55),
-      "a".repeat(56),
-      "a".repeat(64),
-      "a".repeat(128),
-      "café-🚀-attempt",
-      "0123456789abcdef".repeat(4),
-    ]) {
-      const expected = sha256Hex(sample).slice(0, 16);
-      expect(deriveEventId(sample)).toBe(expected);
-      expect(deriveEventId(sample)).toMatch(/^[0-9a-f]{16}$/);
-    }
-
+  test("user events with an attempt take their id from it; agent and attempt-free events get a random one", () => {
     const view = makeView();
     const log: Array<EventRecord> = [];
     const append = (input: Record<string, unknown>) => {

@@ -74,7 +74,6 @@ export type ResolvedCard = {
   readonly choice: Choice;
   readonly item: Item;
   readonly index: number;
-  readonly threadId: string;
   readonly threadKey: string;
   readonly moved: boolean;
 };
@@ -153,7 +152,6 @@ export function resolveCard(
     choice: found.choice,
     item: found.item,
     index: found.index,
-    threadId: found.item.thread.id,
     threadKey: found.item.thread.id,
     moved: found.entry.key !== intent.entryKey,
   };

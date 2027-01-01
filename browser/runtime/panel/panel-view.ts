@@ -850,7 +850,7 @@ const headView = (
               .children(
                 controls?.news
                   ? headNoticeView(h, controls.news, asked("thread.news"), {
-                      key: `news:${thread.key}`,
+                      key: `news:${thread.id}`,
                     })
                   : null,
               )
@@ -867,8 +867,8 @@ const headView = (
               ? nextUnreadView(
                   h,
                   controls?.unread ?? null,
-                  FloatingPanelMessage.PressedNextUnread({ thread: thread.key }),
-                  `unread:${thread.key}`,
+                  FloatingPanelMessage.PressedNextUnread({ thread: thread.id }),
+                  `unread:${thread.id}`,
                 )
               : null,
             thread
@@ -913,7 +913,7 @@ const headView = (
               : null,
             thread && controls?.resolution
               ? Resolution(h, {
-                  key: `resolution:${thread.key}`,
+                  key: `resolution:${thread.id}`,
                   props: {
                     ...controls.resolution,
                     at: { scope: PANEL_THREAD_SCOPE, of: thread.id },
@@ -1366,7 +1366,6 @@ const resolutionPress = (thread: OpenThread, reopen: boolean) =>
   !thread
     ? null
     : ResolutionPress.make({
-        key: thread.key,
         id: thread.id,
         reopen,
         surface: PANEL,

@@ -275,7 +275,6 @@ export const MessagePart = Html.component({
       .attr("tabindex", "-1")
       .attr("data-lf-offer", "")
       .attr("data-lf-thread", shown.id)
-      .attr("data-lf-attempt", shown.source.root.attempt ?? undefined)
       .attr(
         KEY_SCOPE,
         drawingScopes(

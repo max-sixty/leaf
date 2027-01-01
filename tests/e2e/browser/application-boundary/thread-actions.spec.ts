@@ -54,8 +54,8 @@ test("the gallery's headless inbox edits, replies, reacts, resolves, starts and 
   await openPage(page, served.url);
   const inbox = page.locator("#inbox");
   const turns = inbox.locator(".turn");
-  const rootTurn = inbox.locator('.turn[data-turn="inbox-root-key"]');
-  const agentTurn = inbox.locator('.turn[data-turn="inbox-agent-key"]');
+  const rootTurn = inbox.locator('.turn[data-turn="inbox-root"]');
+  const agentTurn = inbox.locator('.turn[data-turn="inbox-agent"]');
   const words = rootTurn.locator(".turn-body");
   const field = rootTurn.getByRole("textbox", { name: "Edit message" });
   const edit = rootTurn.getByRole("button", { name: "Edit" });
@@ -67,7 +67,7 @@ test("the gallery's headless inbox edits, replies, reacts, resolves, starts and 
     const base = await threads.call("rootVersion", page, "inbox-root");
     expect(
       await sending(page, `the edit to "${text}"`, () =>
-        commands.call("editMessage", page, "inbox-root", "inbox-root-key", text, base),
+        commands.call("editMessage", page, "inbox-root", "inbox-root", text, base),
       ),
     ).toBe("admitted");
     await roundTrip(page);

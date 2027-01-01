@@ -6,9 +6,10 @@
 
    - Its words are a draft under `rewrite:<message id>` (records/drafts.js), once the
      user changes them, so they survive a reload, reach every tab, and come back on a
-     refusal. Because a user message's id is derived from its attempt before admission, an
-     edit begun while the message is sending stays under the same id once it is sent. Discard and Save settle them;
-     words left by Escape, Back, a reload, or a refusal the user has acted since wait in
+     refusal. Because a user message's id is derived from its attempt before admission,
+     an edit begun while the message is sending stays under the same id once it is sent.
+     Discard and Save settle them; words left by Escape, Back, a reload, or a refusal the
+     user has acted since wait in
      the draft, the message saying it holds them (`KeptRewrite`), and opening the
      rewrite again finds them. An edit that leaves the words exactly as the message says
      them clears the draft, even while the box stands open. Those words, and no words at

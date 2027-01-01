@@ -776,7 +776,7 @@ export const createField = Effect.fnUntraced(function* (
     };
   }
 
-  // A page comment starts a thread, keyed by the attempt that sent it, which the panel
+  // A page comment starts a thread under its attempt-derived id, which the panel
   // opens, its reply in the same field, and the send lands the user on its view, as
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends

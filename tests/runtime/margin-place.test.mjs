@@ -101,7 +101,6 @@ test("resolveCard keeps a thread across admission under its constant event id", 
   const entry = entryWithThreads("e1", "p1", [canonical]);
   const resolved = resolveCard(intentFor("e1", "ev_42", 0), [entry], new Set());
   assert.ok(resolved);
-  assert.equal(resolved.threadId, "ev_42");
   assert.equal(resolved.threadKey, "ev_42");
   assert.equal(resolved.moved, false);
 });
@@ -116,7 +115,7 @@ test("resolveCard follows a thread moved to another row and marks moved=true", (
   );
   assert.ok(resolved);
   assert.equal(resolved.entry.key, "id:p1");
-  assert.equal(resolved.threadId, "t1");
+  assert.equal(resolved.threadKey, "t1");
   assert.equal(resolved.moved, true);
 });
 

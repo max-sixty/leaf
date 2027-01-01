@@ -135,7 +135,6 @@ export type WorkingMessage = {
 export type ThreadReading = {
   name: string;
   id: string;
-  attempt: string | null;
   resolved: boolean;
   leading: ReturnType<typeof threadLeading>;
   resolvedBy: string;
@@ -430,7 +429,6 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   return Object.freeze({
     name: inlineText(threadName(thread)),
     id: thread.id,
-    attempt: thread.root.attempt ?? null,
     resolved,
     leading,
     // Where a resolved thread stands already says it is resolved: in a seat's Resolved

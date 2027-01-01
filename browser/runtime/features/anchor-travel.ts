@@ -648,7 +648,7 @@ function createAnchorTravel({
               // records the new entry, so the entry carries no stale `?thread=`.
               if (onFrame && mayArrive() && resolve()?.frame?.()) {
                 const card = drawnNow();
-                if (card?.at === "card") releaseThread(card.key);
+                if (card?.at === "card") releaseThread(card.id);
               }
             }),
           },

@@ -5953,9 +5953,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     local.id = localId;
 
     // 4. Undo draws in its own task, sends once, and a refusal restores "chosen".
-    const [target] = readWidget(local).actions.choose.undo.map((c) =>
-      "attempt" in c ? (c.attempt ?? c.id) : c.id,
-    );
+    const [target] = readWidget(local).actions.choose.undo.map((c) => c.id);
     const beforeUndos = sent.length;
     const firstUndo = dispatchWidget(local, { kind: "undo", target });
     const secondUndo = dispatchWidget(local, { kind: "undo", target });

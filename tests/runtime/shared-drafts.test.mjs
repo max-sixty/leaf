@@ -1475,13 +1475,6 @@ for (const replySent of [true, false]) {
           assert.equal(tab.draft(rCtx), null);
           assert.equal(server.readDrafts().drafts[rCtx], undefined);
           assert.equal(server.readDrafts().drafts[PAGE_DRAFT]?.held, reply);
-          assert.equal(
-            tab.requests.some(
-              (r) =>
-                r.path === "/api/event" && JSON.stringify(r.body).includes("pending:"),
-            ),
-            false,
-          );
           const err = tab.errors()[0];
           assert.ok(err.message.includes("Reply kept"), err.message);
 

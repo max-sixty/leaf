@@ -1021,7 +1021,7 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
       await settled();
       const pendingNode = mounted
         .el()
-        .querySelector('.lf-msg[data-lf-attempt="retain-node-attempt"]');
+        .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
       assert.ok(pendingNode);
       assert.equal(pendingNode.getAttribute("data-lf-event"), expectedTurnId);
       assert.equal(pendingNode.getAttribute("aria-busy"), "true");
@@ -1058,7 +1058,7 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
       await settled();
       const afterNode = mounted
         .el()
-        .querySelector('.lf-msg[data-lf-attempt="retain-node-attempt"]');
+        .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
       assert.equal(afterNode, pendingNode);
       assert.equal(afterNode?.isConnected, true);
       assert.equal(afterNode?.getAttribute("data-lf-event"), expectedTurnId);

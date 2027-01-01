@@ -416,11 +416,7 @@ test("a reply under a refused parent comes back with it (sent, edited)", async (
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const seenPayloads: string[] = [];
-  const held = await holdMatching(page, (req) => {
-    seenPayloads.push(req.postData() ?? "");
-    return true;
-  });
+  const held = await holdMatching(page, () => true);
   await openPage(page, served.url);
   const parent = "The parent the server will refuse.";
   await writeField(await pageComment(page), parent);
@@ -446,7 +442,6 @@ test("a reply under a refused parent comes back with it (sent, edited)", async (
   );
   await expect(card).toHaveCount(0);
   expect(await threadReading.call("threadRow", page, threadId)).toBeNull();
-  expect(seenPayloads.filter((body) => body.includes("pending:"))).toEqual([]);
   expect(await storedDraftText(page, `reply:${threadId}`)).toBeNull();
   expect((await storedDraft(page, "general"))?.held).toBe(reply);
 

@@ -476,7 +476,7 @@ test("openedRewrite detects stale bases, holdShown preserves editor text, and Di
     ]);
     assert.equal(loadDraft(ctx)?.payload?.over, "e2");
 
-    // 2. Matching `over` base (same id before and after admission) raises no conflict error.
+    // 2. Matching `over` base raises no conflict error.
     raised.length = 0;
     saveDraft(ctx, "My kept rewrite", { over: "e3" });
     editing.openedRewrite(id, "Admitted text.", "e3", errors);

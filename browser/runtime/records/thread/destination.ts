@@ -200,7 +200,6 @@ type Asked = { readonly key: string; readonly reader: ThreadReader };
  *  margin's card; and whether Leaf placed it in the primary (`placed`), which it does
  *  only until the page can draw it. */
 export type ThreadDrawn = {
-  readonly key: string;
   readonly id: string;
   readonly at: "primary" | "seat" | "card";
   readonly placed: boolean;
@@ -362,16 +361,15 @@ const placedIn = (
   const thread = asked && threadNamed(asked.key, get(threadStateAtom));
   if (!asked || !thread) return null;
   const { id } = thread;
-  const key = id;
   const owner = primaryOwner(get);
   if (
     owner &&
-    (asked.reader === "primary" || (asked.reader === null && primaryTakes(get, key)))
+    (asked.reader === "primary" || (asked.reader === null && primaryTakes(get, id)))
   )
-    return { key, id, at: "primary", placed: false };
+    return { id, at: "primary", placed: false };
   const at = get(outletThreadsAtom).has(id)
     ? "seat"
-    : get(marginCard.atom)?.stands(get, key)
+    : get(marginCard.atom)?.stands(get, id)
       ? "card"
       : null;
   if (at) {
@@ -381,10 +379,10 @@ const placedIn = (
       last?.asked === asked &&
       last.drawn?.at === "primary" &&
       (!last.drawn.placed || isLocationWithin(get, owner));
-    return { key, id, at: stays ? "primary" : at, placed: false };
+    return { id, at: stays ? "primary" : at, placed: false };
   }
-  if (last?.drawn?.key === key && get(travel.atom)?.()) return { ...last.drawn, id };
-  return owner ? { key, id, at: "primary", placed: true } : null;
+  if (last?.drawn?.id === id && get(travel.atom)?.()) return last.drawn;
+  return owner ? { id, at: "primary", placed: true } : null;
 };
 // Where the open thread is drawn (the header), kept with the request it answers, since a
 // new request for the page takes the thread out of the primary the user is in.
@@ -420,7 +418,7 @@ export const record = (id: string, reader: ThreadReader) => {
   const now = drawnNow();
   if (
     (reader === null || reader === "primary") &&
-    now?.key === thread.id &&
+    now?.id === thread.id &&
     now.at === "primary"
   )
     return;
@@ -437,19 +435,19 @@ export const release = (key: string) => {
  *  the thread open there closes. */
 export const closeIn = (owner: Element) => {
   const now = drawnNow();
-  if (now?.at === "primary" && primaryNow()?.owner === owner) release(now.key);
+  if (now?.at === "primary" && primaryNow()?.owner === owner) release(now.id);
 };
 /** Closes the thread open in a package's reader, as Back to a step that showed none does. */
 export const closeReader = () => {
   const now = drawnNow();
-  if (now?.at === "primary" && packageReads()) release(now.key);
+  if (now?.at === "primary" && packageReads()) release(now.id);
 };
 /** The primary's view the user closes lets go of the thread `key` it draws: one the
  *  reading puts in the primary closes (`release`); one the reading has moved to the
  *  page stays open there, and the view stops standing for the move (`handOn`). */
 export const leave = (key: string) => {
   const now = drawnNow();
-  if (now?.key === key && now.at !== "primary") handOn();
+  if (now?.id === key && now.at !== "primary") handOn();
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
@@ -488,9 +486,9 @@ export const leaveMargin = (
  *  primary, unless the user is in it or it holds words they haven't sent. */
 export const leaveCard = (get: AtomRead) => {
   const now = get(drawnAtom);
-  if (now?.at !== "card" || get(marginCard.atom)?.stands(get, now.key)) return;
+  if (now?.at !== "card" || get(marginCard.atom)?.stands(get, now.id)) return;
   const drafted = draftedThreads(get(draftsAtom), get(threadStateAtom));
-  if (!heldThread(get) && !drafted.has(now.id)) release(now.key);
+  if (!heldThread(get) && !drafted.has(now.id)) release(now.id);
 };
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the
@@ -527,7 +525,7 @@ const threadFocusTarget = (
   // The primary's view of a thread the reading has moved to the page, which stands
   // until the user lands there (`handedOn`), is no destination.
   const now = drawnNow();
-  const moved = now?.key === thread?.id && now?.at !== "primary";
+  const moved = now?.id === thread?.id && now?.at !== "primary";
   const primary =
     !page && !moved && thread && presentation?.owner.isConnected
       ? presentation.reader.destination(thread, addressedPart(thread, id, part))
@@ -652,7 +650,7 @@ export function createThreadDestinations({
       const thread = threadNamed(key, get(threadStateAtom));
       if (!thread) return true;
       const at = get(drawnAtom);
-      return at?.key === thread.id && at.placed
+      return at?.id === thread.id && at.placed
         ? placeDrawn(get, thread.id)
         : threadTarget(get, thread.id) !== null;
     },

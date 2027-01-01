@@ -643,7 +643,6 @@ test("a thread nothing on the page shows goes to the primary as Leaf's placement
     assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
     assert.deepEqual(requests, [thread.id]);
     assert.deepEqual(drawn(), {
-      key: thread.id,
       id: thread.id,
       at: "primary",
       placed: true,
@@ -807,7 +806,6 @@ test("a card that can't stand its thread leaves it to the primary, owed back", a
     assert.equal(drawn().at, "card");
     stands.set(false);
     assert.deepEqual(drawn(), {
-      key: thread.id,
       id: thread.id,
       at: "primary",
       placed: true,
@@ -829,7 +827,7 @@ test("a card keeps the thread the user is leaving until their navigation ends", 
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const { router, stands, drawn, end } = await placingRouter();
-  const placed = { key: thread.id, id: thread.id };
+  const placed = { id: thread.id };
   try {
     stands.set(true);
     router.record(thread.id, null);

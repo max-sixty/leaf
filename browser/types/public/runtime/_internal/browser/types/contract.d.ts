@@ -280,7 +280,6 @@ export type ServedWorkflow = {
     "session": string | null;
     "failure": {
         "id": string;
-        "attempt": string | null;
     } | null;
     "started_by": ReadonlyArray<{
         "item": string;
@@ -317,7 +316,6 @@ export type ServedWorkflow = {
     "session": string | null;
     "failure": {
         "id": string;
-        "attempt": string | null;
     } | null;
     "started_by": ReadonlyArray<{
         "item": string;
@@ -354,7 +352,6 @@ export type ServedWorkflow = {
     "session": string | null;
     "failure": {
         "id": string;
-        "attempt": string | null;
     } | null;
     "started_by": ReadonlyArray<{
         "item": string;
@@ -391,7 +388,6 @@ export type ServedWorkflow = {
     "session": string | null;
     "failure": {
         "id": string;
-        "attempt": string | null;
     } | null;
     "started_by": ReadonlyArray<{
         "item": string;

@@ -571,12 +571,9 @@ const undoneAtom = Atom.make((get) => {
   return new Set([...logged, ...get(runtimeAtoms.undone).keys()]);
 });
 // Whether the log holds `event`, and no undo takes it back.
-const inForce = (get: AtomRead, { id, attempt }: UndoEvent) => {
-  const held = get(runtimeAtoms.state)?.events.find(
-    (one) => one.id === id || (attempt && one.attempt === attempt),
-  );
-  return held !== undefined && !get(undoneAtom).has(held.id);
-};
+const inForce = (get: AtomRead, { id }: UndoEvent) =>
+  Boolean(get(runtimeAtoms.state)?.events.some((one) => one.id === id)) &&
+  !get(undoneAtom).has(id);
 
 const UNDO_KEYS = ["Mod+z"];
 // Outside a field, Chromium's and WebKit's own undo and redo change the last field typed
@@ -683,9 +680,9 @@ const undoneSays = (get: AtomRead, event: UndoEvent) => ({
 // A gesture of this tab's as the page draws it, under the log's id once its POST has
 // answered, with the definition an action's drawing stands under, as an admitted action
 // carries it (`writtenIn`).
-const drawnAs = ({ event, projection, localId, timestamp, admitted }: Unresolved) => ({
+const drawnAs = ({ event, projection, localId, timestamp }: Unresolved) => ({
   ...event,
-  id: admitted?.id ?? localId,
+  id: localId,
   ts: timestamp,
   ...(projection && { meaning: { state: projection.e.meaning.state } }),
 });

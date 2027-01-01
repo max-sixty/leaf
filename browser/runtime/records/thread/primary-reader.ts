@@ -342,7 +342,6 @@ const ReplyPartNoDeps = Html.component({
       .attr("tabindex", "-1")
       .attr("data-lf-offer", "")
       .attr("data-lf-thread", shown.id)
-      .attr("data-lf-attempt", shown.source.root.attempt ?? undefined)
       .onMount(LandsSend({ thread, sent: model.sent, answer, laidOut }))
       .children(
         ReplyBox(h, {

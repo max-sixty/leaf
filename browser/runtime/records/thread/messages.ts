@@ -36,7 +36,6 @@ import {
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { deleted, editable, isReaction, turns } from "../../state/thread/model.js";
-import { deriveEventId } from "../../shared/event-id.js";
 import {
   renderInline,
   excerptInline,
@@ -149,7 +148,6 @@ type MessageRecord = Immutable<
   ReturnType<typeof readThreadRecords>[number]["msgs"][number]
 >;
 type ProseReading = {
-  id: string | undefined;
   edited: string | null;
   text: string;
   html: string;
@@ -270,17 +268,11 @@ const inertBox = (html: string): HTMLDivElement => {
 // retaining generated DOM.
 const renderedProse = new Map<string | undefined, ProseReading>();
 function proseReading(message: Parameters<typeof messageText>[0]): ProseReading {
-  const key =
-    message.id ?? (message.attempt ? deriveEventId(message.attempt) : undefined);
+  const key = message.id;
   const edited = message.edited?.id ?? null;
   const text = message.text ?? "";
   let reading = renderedProse.get(key);
-  if (
-    !reading ||
-    reading.id !== message.id ||
-    reading.edited !== edited ||
-    reading.text !== text
-  ) {
+  if (!reading || reading.edited !== edited || reading.text !== text) {
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
     const links: string[] = [];
@@ -303,7 +295,6 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
       mediaText = fragmentWords(media, false);
     }
     reading = Object.freeze({
-      id: message.id,
       edited,
       text,
       html,
@@ -327,7 +318,6 @@ export const DELETED = leafText("Deleted");
 
 export function messageText(message: {
   readonly id?: string;
-  readonly attempt?: string;
   readonly text?: string | undefined;
   readonly emoji?: string;
   readonly suggestion?: boolean;
@@ -714,7 +704,7 @@ export const draftWords = (draft: ListedDraft, get: AtomRead): Inline => {
   const text = reading && !reading.sending ? reading.text : "";
   const drawing = draft.part === "comment" ? draft.payload?.drawing : undefined;
   return messageWords({
-    attempt: `draft:${draft.context}`,
+    id: `draft:${draft.context}`,
     text: text.trim() || drawing ? text : (draft.held ?? ""),
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
     drawing,

@@ -490,7 +490,6 @@ export const createPanelThread = Effect.gen(function* () {
     const inMessage = Boolean(placedThread(get, thread.id)?.messageTarget);
     const siblings = get(siblingRowAtom);
     return {
-      key: thread.id,
       id: thread.id,
       question: threadQuestion(get, thread),
       heading: threadHeadingWords(get, thread),

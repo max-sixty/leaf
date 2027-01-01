@@ -2190,7 +2190,7 @@ it.layer(ProcessContractsLayer, {
         expect(batch.every(([st]) => st === 200)).toBe(true);
         const ids = new Set(batch.map(([, b]) => (b["event"] as { id: string }).id));
         expect(ids.size).toBe(1);
-        expect([...ids][0]).toMatch(/^[0-9a-f]{16}$/);
+        expect([...ids][0]).toMatch(/^[\w-]{16}$/);
         expect((yield* postEv({ ...concurrentEv, text: "Changed" }))[0]).toBe(409);
         expect(
           (yield* postEv({ ...concurrentEv, attempt: "attempt_concurrent_2" }))[0],
@@ -2279,7 +2279,7 @@ it.layer(ProcessContractsLayer, {
           meaning: { depends: string[] };
         };
         expect([owSt, owEv.meaning.depends]).toEqual([200, ["delivery"]]);
-        expect(owEv.id).toMatch(/^[0-9a-f]{16}$/);
+        expect(owEv.id).toMatch(/^[\w-]{16}$/);
         expect(((yield* postEv(ownWordsCmd))[1]["event"] as { id: string }).id).toBe(
           owEv.id,
         );

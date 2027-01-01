@@ -11,11 +11,11 @@ structures](https://leaf.page/data-structures/#events) page shows field by field
 Every event carries `id`, `ts`, `author`, `kind`, `seq` (its line number in the log) and
 `attention` ("Authorship and attention"). An event about a document also carries the
 `revision` it was made on, and an agent's event posted from a harness session carries
-that session's `agent` and `session`. An `id` is an opaque string, matched whole. For a user event carrying an `attempt`, both
-the browser and admission derive sixteen hex characters from `attempt`
-(`../../browser/runtime/shared/event-id.ts`), so the event keeps one id from the gesture
-through admission; otherwise admission mints eight hex characters unique within the
-page's log. Either way an id names an event only together with its page.
+that session's `agent` and `session`. An `id` is an opaque string, matched whole. For a
+user event carrying an `attempt`, both the browser and admission take the last sixteen
+characters of `attempt` (`../../browser/runtime/shared/event-id.ts`), so the event keeps
+one id from the gesture through admission; otherwise admission mints eight hex characters
+unique within the page's log. Either way an id names an event only together with its page.
 
 A line that isn't JSON is what a crash left of an append whose sender saw it fail, so
 every reading skips it.

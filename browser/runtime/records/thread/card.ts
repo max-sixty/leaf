@@ -763,20 +763,15 @@ export class AlreadyResolved extends Command.Service<AlreadyResolved>()(
  *  `changeResolution`), else where the surface takes them (`landing`), as the floating
  *  panel's view does (thread.ts), else into the thread's card `node`. */
 function pressResolution(
-  {
-    key,
-    id,
-    reopen,
-    surface,
-  }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
+  { id, reopen, surface }: Readonly<{ id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
   commands: ThreadCommands["resolution"],
   notifications: Context.Service.Shape<typeof Notifications>,
   read: AtomRead,
 ) {
-  showHeld(key);
+  showHeld(id);
   const floats = surface === FLOATING;
-  if (!reopen) dismissReply(key);
+  if (!reopen) dismissReply(id);
   const ownLanding = () => {
     // A floating card's surface places it as it resolves; the landing stands only so a
     // refusal still takes the user back.
@@ -806,7 +801,7 @@ function pressResolution(
   };
   return changeResolution({
     parent: () => id,
-    key,
+    key: id,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
     notifications,
@@ -814,7 +809,7 @@ function pressResolution(
     ...commands,
   });
 }
-/** A press of the resolution drawn for the thread `id` (its key `key`) on the surface
+/** A press of the resolution drawn for the thread `id` on the surface
  *  `surface`, Reopen where `reopen`: a card's own, and the floating panel's head line's,
  *  which stands apart from its card. It means what it drew, even where a newer reading
  *  has yet to draw, and where the thread already stands as the press means it sends
@@ -828,7 +823,6 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
   "ThreadCard.resolution",
   {
     args: {
-      key: Schema.String,
       id: Schema.String,
       reopen: Schema.Boolean,
       surface: Schema.String,
@@ -989,7 +983,6 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedResolution":
           return $.run(
             ResolutionPress.make({
-              key: thread.id,
               id: thread.id,
               reopen: event.reopen,
               surface: $.props.surface,
@@ -1044,7 +1037,6 @@ const ThreadCardNoDeps = Html.component({
         .attr("data-lf-offer", "")
         .attr("data-lf-thread", drawn.id)
         .attr("data-lf-resolved", drawn.resolved ? "" : undefined)
-        .attr("data-lf-attempt", drawn.attempt || undefined)
         // A card is itself where a send or a walk stands the user, so it carries the
         // thread's name, cut short: an untitled thread's name is its first message,
         // which the card reads next, and said whole in the name it was heard twice.

@@ -1463,7 +1463,7 @@ export class MarginOverlay extends Context.Service<
       const entryThread = (node: Element | null) => {
         if (under(node, preview()) && previewOpen()) {
           const selected = card.selection(readAtom);
-          if (selected) return selected.threadId;
+          if (selected) return selected.threadKey;
         }
         const mark = closestAcross(node, "[data-lf-thread-mark]");
         if (mark) {

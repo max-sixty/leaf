@@ -366,7 +366,7 @@ export function createThreadRoutes(
               return (
                 primaryNow() === selected &&
                 selected.owner.isConnected &&
-                now?.key === thread.id &&
+                now?.id === thread.id &&
                 now.at === "primary" &&
                 mayGoOn()
               );
@@ -383,7 +383,7 @@ export function createThreadRoutes(
               navigationStep &&
               packageReads() &&
               part !== "message" &&
-              drawnNow()?.key !== thread.id;
+              drawnNow()?.id !== thread.id;
             record(id, reader);
             const result = selected.open(thread.id, request);
             // A route that travels brings the passage into view after the reader's view
@@ -604,7 +604,7 @@ export function createThreadRoutes(
         !page &&
         !card &&
         (primaryTakes(readAtom, primary.thread.id) ||
-          (now?.key === primary.thread.id && now.at === "primary"))
+          (now?.id === primary.thread.id && now.at === "primary"))
           ? yield* inPrimary(primary)
           : DECLINED;
       if (first !== DECLINED) return first;
@@ -759,7 +759,7 @@ export function createThreadRoutes(
   const finishMove = (name: string, opened: ThreadCardOpen) =>
     Effect.gen(function* () {
       const drawn = drawnNow();
-      if (!drawn || !namesKey(name, drawn.key) || drawn.at === "primary") return;
+      if (!drawn || !namesKey(name, drawn.id) || drawn.at === "primary") return;
       if (drawn.at === "seat") yield* seatDraws(drawn.id, "thread");
       else if (!opened || !(yield* opened.presented)) return;
       if (drawnNow() !== drawn) return;
@@ -776,7 +776,7 @@ export function createThreadRoutes(
       }
       handOn();
       // The seat holds the thread from here, as a route into one leaves it (`movedToSeat`).
-      if (drawn.at === "seat") release(drawn.key);
+      if (drawn.at === "seat") release(drawn.id);
     });
   // Leaf moving the open thread into or out of the primary, or from the margin's card
   // into a seat, as a window crossing the card breakpoint, a thread reopened or a seat a
@@ -834,7 +834,7 @@ export function createThreadRoutes(
         const shows = drawn.at === "seat" && from === "card";
         yield* landIn(drawn.id, on, shows, intent);
       }
-      yield* finishMove(drawn.key, opened);
+      yield* finishMove(drawn.id, opened);
     });
   // A seat taking or letting go of a thread `carry` isn't moving, as one a route put in
   // a seat (`movedToSeat`), one standing for itself in the margin, or the open thread a
@@ -970,7 +970,7 @@ export function createThreadRoutes(
     const was = before.drawn;
     if (drawn === null) return null;
     if (was === null) return { drawn, from: null };
-    if (was.key !== drawn.key) return null;
+    if (was.id !== drawn.id) return null;
     if (was.at === "primary" && drawn.at === "primary")
       return before.primary !== now.primary ? { drawn, from: was.at } : null;
     return was.at !== drawn.at &&
@@ -990,7 +990,7 @@ export function createThreadRoutes(
     const was = before.value;
     if (was.asked !== now.asked || was.chosen !== now.chosen) return Effect.void;
     const move = leafMove(was, now);
-    const seats = seatWork(was.seats, now.seats, move?.drawn.key ?? null);
+    const seats = seatWork(was.seats, now.seats, move?.drawn.id ?? null);
     if (!move && was.drawn === now.drawn && !seats) return null;
     return Effect.all(
       [move ? carry(move.drawn, move.from) : Effect.void, seats ?? Effect.void],

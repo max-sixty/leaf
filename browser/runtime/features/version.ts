@@ -316,8 +316,10 @@ function storeApart() {
  *  Leaf's elements stay undrawn there. */
 export function authoredPage(get: AtomRead): Document {
   const page = get(shownRevision)!.source.ownerDocument.cloneNode(true) as Document;
+  // Leaf's module preloads go too: a frame holds its `load` until they arrive, which
+  // Firefox takes hundreds of milliseconds to do.
   for (const script of page.querySelectorAll(
-    'script[data-lf-runtime]:not([type="importmap"])',
+    'script[data-lf-runtime]:not([type="importmap"]), link[data-lf-runtime][rel="modulepreload"]',
   ))
     script.remove();
   const first = page.createElement("script");

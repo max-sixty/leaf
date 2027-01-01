@@ -4,7 +4,7 @@
     <title>Course page design</title>
     <meta
       name="description"
-      content="A print studio picks the look of its course pages. Point at any option to see every option of that setting drawn side by side."
+      content="A print studio picks the look of its course pages. Each option draws itself, and the ⓘ beside Evenings shows what it changes on the page."
     />
     <style>
       :root {
@@ -45,15 +45,18 @@
 
       /* The page being designed. The studio prints its flyers in two inks, and the site
          takes the same two. */
-      #course {
+      #course,
+      #look .mini {
         --paper: #ffffff;
         --light: #ff5cb8;
         --deep: #1c5fae;
         --words: #20242c;
         --title:
-          800 var(--size) / 0.95 "Avenir Next Condensed", "Roboto Condensed",
-          "Arial Narrow", sans-serif;
+          800 calc(var(--size) * var(--scale, 1)) / 0.95 "Avenir Next Condensed",
+          "Roboto Condensed", "Arial Narrow", sans-serif;
         --size: 3.9rem;
+      }
+      #course {
         container: course / inline-size;
         overflow: clip;
         border-radius: 6px;
@@ -66,27 +69,215 @@
           system-ui,
           sans-serif;
       }
-      #look[data-lf-playground-field-inks="moss"] #course {
-        --paper: #f1f3e6;
-        --light: #edb71f;
-        --deep: #22583f;
+      /* The inks and faces, for the page and for each option's drawing of itself, which
+         holds the values that option would set. */
+      @container style(--lf-playground-field-inks: moss) {
+        #course,
+        #look .mini {
+          --paper: #f1f3e6;
+          --light: #edb71f;
+          --deep: #22583f;
+        }
       }
-      #look[data-lf-playground-field-inks="cobalt"] #course {
-        --paper: #eef2fb;
-        --light: #ff7a45;
-        --deep: #2434a6;
+      @container style(--lf-playground-field-inks: cobalt) {
+        #course,
+        #look .mini {
+          --paper: #eef2fb;
+          --light: #ff7a45;
+          --deep: #2434a6;
+        }
       }
-      #look[data-lf-playground-field-inks="black"] #course {
-        --light: #c4c4c4;
-        --deep: #161616;
+      @container style(--lf-playground-field-inks: black) {
+        #course,
+        #look .mini {
+          --light: #c4c4c4;
+          --deep: #161616;
+        }
       }
-      #look[data-lf-playground-field-title="slab"] #course {
-        --title: 700 var(--size) / 1 Rockwell, "Roboto Slab", Georgia, serif;
-        --size: 3.1rem;
+      @container style(--lf-playground-field-title: slab) {
+        #course,
+        #look .mini {
+          --title:
+            700 calc(var(--size) * var(--scale, 1)) / 1 Rockwell, "Roboto Slab",
+            Georgia, serif;
+          --size: 3.1rem;
+        }
       }
-      #look[data-lf-playground-field-title="modern"] #course {
-        --title: 400 var(--size) / 1 "Bodoni 72", Didot, "Playfair Display", serif;
-        --size: 3.7rem;
+      @container style(--lf-playground-field-title: modern) {
+        #course,
+        #look .mini {
+          --title:
+            400 calc(var(--size) * var(--scale, 1)) / 1 "Bodoni 72", Didot,
+            "Playfair Display", serif;
+          --size: 3.7rem;
+        }
+      }
+
+      /* Each option's drawing of itself, over its name. */
+      #look label:has(> .mini),
+      #look button:has(> .mini) {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.3rem;
+      }
+      #look .mini {
+        --scale: 0.3;
+        order: -1;
+        box-sizing: border-box;
+        display: grid;
+        inline-size: 3.25rem;
+        block-size: 2.25rem;
+        overflow: clip;
+        border-radius: 3px;
+        background: var(--paper);
+        max-inline-size: 100%;
+        box-shadow: 0 0 0 1px var(--lf-rule);
+        color: var(--deep);
+        color-scheme: light;
+      }
+      /* A course page: its picture, and its name in its face. */
+      #look .mini.page {
+        --scale: 0.085;
+        inline-size: 66px;
+        block-size: 50px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 3px;
+        padding: 3px;
+
+        & > canvas {
+          min-block-size: 0;
+          inline-size: 100%;
+          block-size: 100%;
+          object-fit: cover;
+        }
+        & > b {
+          place-self: center;
+          font: var(--title);
+        }
+      }
+      @container style(--lf-playground-field-arrange: over) {
+        #look .mini.page {
+          grid-template: 1fr auto / 1fr;
+          gap: 1px;
+        }
+      }
+      @container style(--lf-playground-field-arrange: poster) {
+        #look .mini.page {
+          grid-template: 1fr / 1fr;
+
+          & > * {
+            grid-area: 1 / 1;
+          }
+          & > b {
+            place-self: end start;
+            padding: 1px 2px;
+            background: var(--paper);
+          }
+        }
+      }
+      /* Each setting's options stand in one row. Inks, Course name and Picture each show
+         the piece of the course page they change, small: the lemons and Book, the course
+         name, and the print. */
+      #look :is(#look-presets, #look-arrange, #look-inks, #look-title, #look-print) {
+        --n: 3;
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+        gap: 6px;
+
+        & > :is(label, button) {
+          min-inline-size: 0;
+          padding-inline: 0;
+          font-size: 0.8rem;
+          overflow-wrap: normal;
+        }
+        &::before,
+        & > :not(label, button) {
+          grid-column: 1 / -1;
+        }
+      }
+      #look #look-inks {
+        --n: 4;
+      }
+      #look :is(.mini.inks, .mini.face, .mini.print) {
+        --w: 66px;
+        --h: 50px;
+        position: relative;
+        display: block;
+        inline-size: var(--w);
+        block-size: var(--h);
+        padding: 0;
+        border-radius: 4px;
+
+        & > .scale {
+          position: absolute;
+          inset: 0 auto auto 0;
+          transform-origin: 0 0;
+          transform: scale(var(--k)) translate(var(--x, 0), var(--y, 0));
+          pointer-events: none;
+        }
+      }
+      #look .mini.inks {
+        --w: 48px;
+        --h: 44px;
+        --k: calc(48 / 150);
+
+        & > .scale {
+          display: grid;
+          grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+          inline-size: 150px;
+          block-size: calc(44px * 150 / 48);
+          overflow: clip;
+        }
+        & canvas {
+          inline-size: 420px;
+          block-size: 280px;
+          margin: -118px 0 0 -62px;
+        }
+        & .book {
+          margin: 12px;
+          padding: 0.4rem;
+          border-radius: 3px;
+          background: var(--deep);
+          box-shadow: 0 0 0 12px var(--paper);
+          color: var(--paper);
+          font:
+            600 19px/1.2 "Avenir Next",
+            "Segoe UI",
+            system-ui,
+            sans-serif;
+          text-align: center;
+        }
+      }
+      #look .mini.face {
+        --scale: 1;
+        --k: calc(66 / 200);
+        --x: -8px;
+        --y: -6px;
+
+        & > .scale {
+          inline-size: 648px;
+        }
+        & .name {
+          display: block;
+          inline-size: 390px;
+          padding: 12px 8px 0;
+          color: var(--deep);
+          font: var(--title);
+          letter-spacing: -0.01em;
+          white-space: normal;
+        }
+      }
+      #look .mini.print {
+        --k: calc(66 / 132);
+        --x: -215px;
+        --y: -215px;
+
+        & canvas {
+          display: block;
+          inline-size: 648px;
+          block-size: 432px;
+        }
       }
 
       #course > header {
@@ -305,7 +496,8 @@
       <p id="intro">
         Every course gets this page.
         <span
-          >Point at an option to see what it does, and press the ones you want.</span
+          >Point at an ⓘ to see what its option changes, and press the ones you
+          want.</span
         >
       </p>
       <lf-playground
@@ -314,7 +506,7 @@
         controls="rail"
       >
         <form>
-          <fieldset>
+          <fieldset id="look-presets">
             <button
               id="look-handbill"
               commandfor="look"
@@ -322,6 +514,10 @@
               value="arrange=poster&amp;inks=pink&amp;title=condensed&amp;print=halftone&amp;evenings=weeks"
             >
               Handbill
+              <span class="mini page" aria-hidden="true"
+                ><canvas width="600" height="400"></canvas
+                ><b>Screenprinting for beginners</b></span
+              >
             </button>
             <button
               id="look-prospectus"
@@ -330,6 +526,10 @@
               value="arrange=beside&amp;inks=moss&amp;title=modern&amp;print=line&amp;evenings=rows"
             >
               Prospectus
+              <span class="mini page" aria-hidden="true"
+                ><canvas width="600" height="400"></canvas
+                ><b>Screenprinting for beginners</b></span
+              >
             </button>
             <button
               id="look-notice"
@@ -338,81 +538,148 @@
               value="arrange=over&amp;inks=black&amp;title=slab&amp;print=flat&amp;evenings=names"
             >
               Noticeboard
+              <span class="mini page" aria-hidden="true"
+                ><canvas width="600" height="400"></canvas
+                ><b>Screenprinting for beginners</b></span
+              >
             </button>
           </fieldset>
           <fieldset>
-            <fieldset id="look-arrange" data-pictures="all">
+            <fieldset id="look-arrange">
               <legend>Layout</legend>
               <label id="arrange-beside"
-                ><input type="radio" name="arrange" value="beside" checked /> Side by
-                side
+                ><input type="radio" name="arrange" value="beside" checked />
+                Side by side
+                <span class="mini page" aria-hidden="true"
+                  ><canvas width="600" height="400"></canvas
+                  ><b>Screenprinting for beginners</b></span
+                >
                 <small>The price and Book stand level with the picture</small></label
               >
               <label id="arrange-over"
                 ><input type="radio" name="arrange" value="over" /> Stacked
+                <span class="mini page" aria-hidden="true"
+                  ><canvas width="600" height="400"></canvas
+                  ><b>Screenprinting for beginners</b></span
+                >
                 <small>The picture pushes the price and Book below it</small></label
               >
               <label id="arrange-poster"
                 ><input type="radio" name="arrange" value="poster" /> Poster
+                <span class="mini page" aria-hidden="true"
+                  ><canvas width="600" height="400"></canvas
+                  ><b>Screenprinting for beginners</b></span
+                >
                 <small
                   >The name is set over the picture, so it needs a picture with
                   room</small
                 ></label
               >
             </fieldset>
-            <fieldset id="look-inks" data-pictures="all">
+            <fieldset id="look-inks">
               <legend>Inks</legend>
               <label id="inks-pink"
                 ><input type="radio" name="inks" value="pink" checked /> Pink
+                <span class="mini inks" aria-hidden="true"
+                  ><span class="scale"
+                    ><canvas width="600" height="400"></canvas
+                    ><span class="book">Book</span></span
+                  ></span
+                >
                 <small>The two inks on this year’s flyers</small></label
               >
               <label id="inks-moss"
                 ><input type="radio" name="inks" value="moss" /> Moss
+                <span class="mini inks" aria-hidden="true"
+                  ><span class="scale"
+                    ><canvas width="600" height="400"></canvas
+                    ><span class="book">Book</span></span
+                  ></span
+                >
                 <small>Nearest to the sign over the door</small></label
               >
               <label id="inks-cobalt"
                 ><input type="radio" name="inks" value="cobalt" /> Cobalt
+                <span class="mini inks" aria-hidden="true"
+                  ><span class="scale"
+                    ><canvas width="600" height="400"></canvas
+                    ><span class="book">Book</span></span
+                  ></span
+                >
                 <small>Two new inks to buy for the flyers</small></label
               >
               <label id="inks-black"
                 ><input type="radio" name="inks" value="black" /> Black
+                <span class="mini inks" aria-hidden="true"
+                  ><span class="scale"
+                    ><canvas width="600" height="400"></canvas
+                    ><span class="book">Book</span></span
+                  ></span
+                >
                 <small>The flyer needs one screen in place of two</small></label
               >
             </fieldset>
             <fieldset id="look-title">
               <legend>Course name</legend>
               <label id="title-condensed"
-                ><input type="radio" name="title" value="condensed" checked /> Condensed
+                ><input type="radio" name="title" value="condensed" checked />
+                Condensed
+                <span class="mini face" aria-hidden="true"
+                  ><span class="scale"
+                    ><span class="name">Screenprinting for beginners</span></span
+                  ></span
+                >
                 <small>Fits the longest course name on two lines</small></label
               >
               <label id="title-slab"
                 ><input type="radio" name="title" value="slab" /> Slab
+                <span class="mini face" aria-hidden="true"
+                  ><span class="scale"
+                    ><span class="name">Screenprinting for beginners</span></span
+                  ></span
+                >
                 <small>The face on the studio’s letterpress cards</small></label
               >
               <label id="title-modern"
                 ><input type="radio" name="title" value="modern" /> Modern
+                <span class="mini face" aria-hidden="true"
+                  ><span class="scale"
+                    ><span class="name">Screenprinting for beginners</span></span
+                  ></span
+                >
                 <small>Its hairlines fill in when we print them small</small></label
               >
             </fieldset>
             <fieldset id="look-print">
               <legend>Picture</legend>
               <label id="print-halftone"
-                ><input type="radio" name="print" value="halftone" checked /> Halftone
+                ><input type="radio" name="print" value="halftone" checked />
+                Halftone
+                <span class="mini print" aria-hidden="true"
+                  ><span class="scale"><canvas width="600" height="400"></canvas></span
+                ></span>
                 <small>What students print in week three</small></label
               >
               <label id="print-flat"
                 ><input type="radio" name="print" value="flat" /> Cut paper
+                <span class="mini print" aria-hidden="true"
+                  ><span class="scale"><canvas width="600" height="400"></canvas></span
+                ></span>
                 <small>What students print on their first evening</small></label
               >
               <label id="print-line"
                 ><input type="radio" name="print" value="line" /> Lines
+                <span class="mini print" aria-hidden="true"
+                  ><span class="scale"><canvas width="600" height="400"></canvas></span
+                ></span>
                 <small>The halftone with a line screen in place of dots</small></label
               >
             </fieldset>
             <fieldset id="look-evenings">
               <legend>Evenings</legend>
               <label id="evenings-rows"
-                ><input type="radio" name="evenings" value="rows" checked /> Rows
+                ><input type="radio" name="evenings" value="rows" checked />
+                Rows
                 <small>Each evening’s plan reads as a sentence</small></label
               >
               <label id="evenings-weeks"
@@ -456,7 +723,9 @@
               aria-label="A two-color screenprint of lemons, two of them cut, among leaves"
             ></canvas>
             <div class="said">
-              <h2 id="course-name"><span>Screenprinting for beginners</span></h2>
+              <h2 id="course-name">
+                <span>Screenprinting for beginners</span>
+              </h2>
               <p id="course-lede">
                 Five Tuesday evenings at the press. You cut, expose and print, and go
                 home with an edition of ten in two colors.
@@ -647,19 +916,46 @@
         ));
       const inked = new OffscreenCanvas(width, height).getContext("2d");
 
+      // The print with a look and a pair of inks, made once for each pair.
+      const printed = {};
+      const printFor = (how, inks) =>
+        (printed[`${how} ${inks}`] ??= (() => {
+          const sheet = new OffscreenCanvas(width, height);
+          const out = sheet.getContext("2d");
+          out.globalCompositeOperation = "multiply";
+          for (const [at, plate] of platesFor(how).entries()) {
+            inked.globalCompositeOperation = "copy";
+            inked.drawImage(plate, 0, 0);
+            inked.globalCompositeOperation = "source-in";
+            inked.fillStyle = INKS[inks][at];
+            inked.fillRect(0, 0, width, height);
+            // Cut paper is laid by hand, a little out of line.
+            const slip = how === "flat" ? at : 0;
+            out.drawImage(inked.canvas, slip * 7, slip * -5);
+          }
+          return sheet;
+        })());
+      const paint = (target, sheet) => {
+        const pen = target.getContext("2d");
+        pen.clearRect(0, 0, target.width, target.height);
+        pen.drawImage(sheet, 0, 0, target.width, target.height);
+      };
+
+      // The page, and each option's drawing of the print with that option set.
       function draw() {
-        const how = form.elements.print.value;
-        print.clearRect(0, 0, width, height);
-        print.globalCompositeOperation = "multiply";
-        for (const [at, plate] of platesFor(how).entries()) {
-          inked.globalCompositeOperation = "copy";
-          inked.drawImage(plate, 0, 0);
-          inked.globalCompositeOperation = "source-in";
-          inked.fillStyle = INKS[form.elements.inks.value][at];
-          inked.fillRect(0, 0, width, height);
-          // Cut paper is laid by hand, a little out of line.
-          const slip = how === "flat" ? at : 0;
-          print.drawImage(inked.canvas, slip * 7, slip * -5);
+        const { print: how, inks } = form.elements;
+        paint(canvas, printFor(how.value, inks.value));
+        for (const label of document.querySelectorAll(
+          "#look form :is(label, button):has(.mini canvas)",
+        )) {
+          const radio = label.querySelector("input");
+          const sets = radio
+            ? { [radio.name]: radio.value }
+            : Object.fromEntries(new URLSearchParams(label.value));
+          paint(
+            label.querySelector("canvas"),
+            printFor(sets.print ?? how.value, sets.inks ?? inks.value),
+          );
         }
       }
       form.addEventListener("input", draw);

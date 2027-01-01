@@ -3,6 +3,7 @@ export {
   TitleWhereCut,
   aims,
   nextTurn,
+  ofTooltip,
   placeLink,
   placedTip,
   tooltip,

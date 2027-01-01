@@ -301,7 +301,8 @@
   --lf-band-from: calc(-1 * var(--lf-band-edge) - var(--lf-band-reach-left));
   --lf-band-to: calc(100% + var(--lf-band-edge) + var(--lf-band-reach-right));
   /* How deep the cut is: the band and half a pixel each side, or nothing where the band
-     stands inside the box. */
+     stands inside the box. Ending it at the box's edge instead would leave ink between
+     the lips round a box on a fraction of a pixel, whose outline Chromium rounds inward. */
   --lf-band-cut: clamp(0px, 9999 * var(--lf-band-edge), 1px + var(--lf-band-w, 1.5px));
   --lf-band-aside: calc(
     0.5px + var(--lf-band-over) -

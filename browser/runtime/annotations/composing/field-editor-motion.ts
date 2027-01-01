@@ -74,8 +74,8 @@ const lineStep =
       }),
       selection.mainIndex,
     );
-    // A step that moves no caret leaves the press to the keys after this one, though it
-    // would drop the goal column a vertical step carries.
+    // A caret at the draft's start stays there on Up, and one at its end on Down.
+    // CodeMirror's own binding, next, would take it past the markers that open the line.
     if (
       moved.ranges.every(
         (range, at) =>
@@ -83,7 +83,7 @@ const lineStep =
           range.head === selection.ranges[at].head,
       )
     )
-      return false;
+      return true;
     const select = (selection: EditorSelection) =>
       view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
     const left = doc.lineAt(selection.main.head).number;

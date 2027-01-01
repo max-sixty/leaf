@@ -58,6 +58,72 @@ test("identical images differ nowhere", () => {
   });
 });
 
+test("a card with a faint border that moves over its old place only moved", () => {
+  // The border differs from the page by fewer levels than a change is outlined at, and the
+  // words land where its lower edge was.
+  const card = (y) => {
+    const at = [20, y, 112, 60];
+    const [x, , width, height] = at;
+    return painted(
+      page(300, 260),
+      [x, y, width, 1, undefined, 217],
+      [x, y + height - 1, width, 1, undefined, 217],
+      [x, y, 1, height, undefined, 217],
+      [x + width - 1, y, 1, height, undefined, 217],
+      [x + 12, y + 14, 24, 9],
+    );
+  };
+  assert.equal(
+    describeDifference(differingRegions(card(100), card(141))),
+    "1 area moved",
+  );
+});
+
+test("an icon that went is no move to one beside it that stayed", () => {
+  const icons = (count, ink, ...faint) =>
+    painted(
+      page(300, 200),
+      ...faint,
+      ...Array.from({ length: count }, (_, i) => [
+        20 + i * 30,
+        58,
+        12,
+        12,
+        undefined,
+        ink,
+      ]),
+    );
+  // Something pale in one image alone: a tint behind those that stayed, a line under one,
+  // and a dot inside one.
+  const tint = [10, 50, 125, 30, undefined, 235];
+  const line = [110, 70, 12, 1, undefined, 217];
+  for (const ink of [0, 200])
+    for (const [before, after] of [
+      [icons(5, ink), icons(4, ink, tint)],
+      [icons(5, ink, line), icons(4, ink)],
+      [icons(5, ink), painted(icons(4, ink), [25, 61, 2, 2, undefined, ink + 30])],
+    ])
+      assert.equal(
+        describeDifference(differingRegions(before, after)),
+        "1 changed area",
+      );
+  // A tile, whose sides are long enough to be lines, and a pale ring inside the other.
+  const tiles = (count) =>
+    painted(
+      page(300, 200),
+      ...Array.from({ length: count }, (_, i) => [20 + i * 70, 58, 48, 48]),
+    );
+  const ringed = painted(
+    tiles(1),
+    [22, 60, 44, 44, undefined, 25],
+    [23, 61, 42, 42, undefined, 0],
+  );
+  assert.equal(
+    describeDifference(differingRegions(tiles(2), ringed)),
+    "1 changed area",
+  );
+});
+
 test("one level in any one channel, alpha included, is a change", () => {
   const image = blank(40, 40);
   for (const channel of [0, 1, 2, 3])

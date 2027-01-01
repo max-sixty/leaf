@@ -951,17 +951,18 @@ input[data-lf-voice="leaf"]::placeholder {
  * the browser ignores the float and places the mark like any other item.
  *
  * The words give the choice its baseline, so they align with a legend or another
- * choice whichever mark is checked. In a taller target, as under a finger, the
- * label centers its content. Using flex by default took the baseline from the
- * mark and moved the words when it was checked. A grid gave each inline element
- * its own cell, wrapping each part of a sentence separately. */
+ * choice whichever mark is checked. Block padding supplies the vertical target minimum,
+ * so a one-line choice sits centered in a touch target, a page's own padding sets its
+ * label's height, and a shorter card in a row keeps its words at the top. Using flex by
+ * default took the baseline from the mark and moved the words when it was checked. A
+ * grid gave each inline element its own cell, wrapping each part of a sentence
+ * separately. */
 /* #region Face: Choice */
 .lf-choice {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
   display: inline-block;
-  align-content: center;
-  padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-target-min);
+  padding: max(var(--lf-choice-pad), (var(--lf-target-min) - 1lh) / 2)
+    var(--lf-choice-pad);
   min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { settled as heard } from "./timing.mjs";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -32,7 +32,10 @@ import {
 } from "/runtime/readings/passages.js";
 import { partOver } from "/runtime/records/thread/placement.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
-import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
+import { heardQuotes } from "./heard-quotes.mjs";
+
+const boot = useBoot();
+const { hearQuotes, trackQuotes } = heardQuotes(boot);
 
 let layers = 0;
 // A vocabulary no reading has been read against, which forgets what the walk keeps. With
@@ -1426,7 +1429,6 @@ test("the part over a node follows the headings, ids and names a script or a wid
 // keeps a record of the page's words hears the swap.
 test("a lookup within a thread's view follows an element bearing its id swapped in", async () => {
   const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
-  const { documentContextFor } = await import("/runtime/base/document-context.js");
   freshVocabulary();
   document.body.innerHTML =
     '<main><p id="p">Words</p></main>' +
@@ -1446,7 +1448,7 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
-    documentContextFor(document),
+    boot.context,
   );
   const reading = pageText();
   const asked = await following((get) => elementByIdWith(get, "ask", thread));

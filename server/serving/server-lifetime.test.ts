@@ -1325,6 +1325,7 @@ it.layer(LifetimeWorkspaceLayer, {
             session_name: null,
             session_cwd: null,
             agent: "Agent",
+            opened: true,
             activity: {
               presence: "away" as const,
               state: "idle" as const,

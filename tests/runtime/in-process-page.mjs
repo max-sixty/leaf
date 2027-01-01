@@ -25,6 +25,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { openDocumentLayer } from "/runtime/base/document-context.js";
+import { bindDocumentBoundary } from "/runtime/document-root.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -1054,7 +1055,7 @@ export const openTab = (
 
     const draftsLayer = documentServicesLayer(server, http.client, { release });
     const placementLayer = AnchorPlacement.layer({
-      pendingAnchor: () => null,
+      pending: () => null,
       placed: () => {},
     }).pipe(Layer.provideMerge(draftsLayer));
     const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
@@ -1084,9 +1085,11 @@ export const openTab = (
     const scopedLayer = fullLayer.pipe(
       Layer.provideMerge(Layer.succeedContext(clocked)),
     );
-    const tabContext = yield* openDocumentLayer(document, scopedLayer).pipe(
-      Effect.provideService(Scope.Scope, tabScope),
-    );
+    const tabContext = yield* openDocumentLayer(
+      document,
+      scopedLayer,
+      bindDocumentBoundary,
+    ).pipe(Effect.provideService(Scope.Scope, tabScope));
 
     const sending = Context.getUnsafe(tabContext, Sending);
     const undo = Context.getUnsafe(tabContext, Undo);

@@ -1842,6 +1842,213 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
   expect(await box()).toEqual(empty);
 });
 
+test("unthemed rail playgrounds style buttons and checkboxes with Leaf faces", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Unthemed rail",
+      `<main class="layout-workspace"><header><h1>Unthemed rail</h1></header>
+<lf-playground id="unthemed-rail" label="Unthemed choices" controls="rail">
+  <form>
+    <fieldset>
+      <label id="chk-wrap"><input id="chk-box" type="checkbox" name="grid"> Show grid</label>
+    </fieldset>
+    <footer>
+      <button>Use this</button>
+      <output name="summary">Grid: <output for="grid"></output>.</output>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <button type="button" id="rail-trigger">Replay</button>
+    </fieldset>
+  </form>
+  <div>Preview</div>
+</lf-playground></main>`,
+    ),
+    { reading: false, packages: ["default", "playground"] },
+  );
+  await openPage(page, served.url);
+
+  const [card, rule, ink, field, accent] = await Promise.all([
+    tokenColor(page, "--lf-card"),
+    tokenColor(page, "--lf-rule"),
+    tokenColor(page, "--lf-ink"),
+    tokenColor(page, "--lf-field"),
+    tokenColor(page, "--lf-accent"),
+  ]);
+
+  const trigger = page.locator("#rail-trigger");
+  await expect(trigger).toHaveCSS("border-radius", "6px");
+  await expect(trigger).toHaveCSS("border-top-color", rule);
+  await expect(trigger).toHaveCSS("background-color", card);
+  await expect(trigger).toHaveCSS("color", ink);
+
+  const checkbox = page.locator("#chk-box");
+  const wrap = page.locator("#chk-wrap");
+  await expect(checkbox).toHaveCSS("appearance", "none");
+  await expect(checkbox).toHaveCSS("background-color", field);
+  await wrap.click();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toHaveCSS("background-color", accent);
+
+  // Keyboard focus draws one ring on the label rather than doubling on the input.
+  await page.locator("#unthemed-rail button:has-text('Use this')").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(checkbox).toBeFocused();
+  await expect(checkbox).toHaveCSS("outline-style", "none");
+  await expect(wrap).toHaveCSS("outline-style", "solid");
+
+  // The summary popover opens cleanly with Leaf's popover face on unthemed pages.
+  await page
+    .locator("#unthemed-rail button[popovertarget]:not([popovertargetaction])")
+    .click();
+  const said = page.locator(".lf-playground-said");
+  await expect(said).toBeVisible();
+  await expect(said).toHaveCSS("background-color", card);
+});
+
+test("scene trigger buttons wear a framed face beside scene radios and stack on a phone", async ({
+  page,
+  serve,
+}) => {
+  const playgroundMarkup = (id: string, controls: "top" | "rail") => `
+<lf-playground id="${id}" label="Choose a surface (${controls})" controls="${controls}" data-width="available">
+  <form>
+    <fieldset>
+      <button id="${id}-preset" commandfor="${id}" command="--set" value="tone=bold">Bold preset</button>
+    </fieldset>
+    <fieldset>
+      <fieldset id="${id}-tone"><legend>Tone</legend>
+        <label><input type="radio" name="tone" value="calm" checked> Calm</label>
+        <label><input type="radio" name="tone" value="bold"> Bold</label>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Use this</button>
+      <button type="reset" id="${id}-reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <fieldset id="${id}-scenario"><legend>Scenario</legend>
+        <label><input type="radio" name="scenario" value="a" checked> Default</label>
+        <label><input type="radio" name="scenario" value="b"> Busy</label>
+      </fieldset>
+      <fieldset id="${id}-events"><legend>Events</legend>
+        <button type="button" id="${id}-trigger">Fire event</button>
+        <button type="button" id="${id}-disabled" disabled>Disabled</button>
+      </fieldset>
+    </fieldset>
+  </form>
+  <p>Preview</p>
+</lf-playground>`;
+
+  await openDoc(
+    serve,
+    page,
+    "Scene triggers",
+    `<div style="container-type: inline-size">${playgroundMarkup("pg-top", "top")}${playgroundMarkup("pg-rail", "rail")}</div>`,
+  );
+  await resized(page, 1280, 900);
+
+  const [card, rule, ink, field] = await Promise.all([
+    tokenColor(page, "--lf-card"),
+    tokenColor(page, "--lf-rule"),
+    tokenColor(page, "--lf-ink"),
+    tokenColor(page, "--lf-field"),
+  ]);
+
+  for (const id of ["pg-top", "pg-rail"] as const) {
+    await test.step(`desktop alignment and framed face (${id})`, async () => {
+      const scenarioLegend = page.locator(`#${id}-scenario > legend`);
+      const eventsLegend = page.locator(`#${id}-events > legend`);
+      const radioLabel = page.locator(`#${id}-scenario > label`).first();
+      const trigger = page.locator(`#${id}-trigger`);
+      const disabled = page.locator(`#${id}-disabled`);
+      const reset = page.locator(`#${id}-reset`);
+      const preset = page.locator(`#${id}-preset`);
+
+      await trigger.scrollIntoViewIfNeeded();
+      await rendered(page);
+
+      const [sLegBox, eLegBox, radioBox, trigBox] = await Promise.all([
+        boxOf(scenarioLegend),
+        boxOf(eventsLegend),
+        boxOf(radioLabel),
+        boxOf(trigger),
+      ]);
+      expectNear(eLegBox.y, sLegBox.y, 1);
+      expectNear(eLegBox.x, trigBox.x, 1);
+      expectNear(trigBox.height, radioBox.height + 6, 1);
+      expectNear(trigBox.y + trigBox.height, radioBox.y + radioBox.height + 3, 1);
+
+      // Resting framed neutral face.
+      await expect(trigger).toHaveCSS("border-radius", "6px");
+      await expect(trigger).toHaveCSS("border-top-color", rule);
+      await expect(trigger).toHaveCSS("background-color", card);
+      await expect(trigger).toHaveCSS("color", ink);
+
+      // Hover and active responses on the enabled trigger.
+      await page.mouse.move(
+        trigBox.x + trigBox.width / 2,
+        trigBox.y + trigBox.height / 2,
+      );
+      await expect(trigger).toHaveCSS("background-color", field);
+      const hoverBorder = await trigger.evaluate(
+        (el) => getComputedStyle(el).borderTopColor,
+      );
+      expect(hoverBorder).not.toBe(rule);
+
+      await page.mouse.down();
+      const active = await trigger.evaluate((el) => ({
+        matchesActive: el.matches(":active"),
+        bg: getComputedStyle(el).backgroundColor,
+        border: getComputedStyle(el).borderTopColor,
+      }));
+      await page.mouse.up();
+      expect(active.matchesActive).toBe(true);
+      expect(active.bg).not.toBe(card);
+      expect(active.bg).not.toBe(field);
+      expect(active.border).not.toBe(rule);
+      expect(active.border).not.toBe(hoverBorder);
+
+      // Disabled trigger stays dimmed and ignores hover.
+      await expect(disabled).toHaveCSS("opacity", "0.5");
+      const disBox = await boxOf(disabled);
+      await page.mouse.move(disBox.x + disBox.width / 2, disBox.y + disBox.height / 2);
+      await expect(disabled).toHaveCSS("background-color", card);
+
+      // Reset and presets stay quiet.
+      await page.mouse.move(2, 2);
+      await expect(reset).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(reset).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(preset).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(preset).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    });
+  }
+
+  await test.step("stacks cleanly at phone width", async () => {
+    await resized(page, 390, 844);
+    for (const id of ["pg-top", "pg-rail"] as const) {
+      const scenario = page.locator(`#${id}-scenario`);
+      const events = page.locator(`#${id}-events`);
+      await events.scrollIntoViewIfNeeded();
+      await rendered(page);
+      const [sBox, eBox] = await Promise.all([boxOf(scenario), boxOf(events)]);
+      expect(eBox.y).toBeGreaterThanOrEqual(sBox.y + sBox.height - 1);
+      expect(eBox.x + eBox.width).toBeLessThanOrEqual(390);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBe(0);
+  });
+});
+
 test("playgrounds keep their own radios from the first paint", async ({
   page,
   serve,

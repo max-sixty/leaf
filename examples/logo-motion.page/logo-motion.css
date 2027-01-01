@@ -549,10 +549,6 @@
   gap: var(--lf-sp-2);
   padding-top: var(--lf-sp-1);
 }
-.lm-submit-row > button[type="submit"] {
-  background: var(--lf-accent);
-  color: var(--lf-paper);
-}
 .lm-submit-row > output {
   font: var(--lf-font-small);
   color: var(--lf-muted);

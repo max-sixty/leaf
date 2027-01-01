@@ -44,13 +44,13 @@ test("unifies all categories, takes recommendations, acts without duplication, d
   });
 
   await test.step("filter bar narrows sections and survives reload", async () => {
-    await oi.getByRole("button", { name: /^Calls\s+2$/ }).click();
+    await oi.getByRole("radio", { name: /^Calls\s+2$/ }).click();
     await expect(oi.locator(".lf-oi-section")).toHaveCount(1);
     await expect(oi.locator('.lf-oi-section[data-lf-oi-kind="call"]')).toBeVisible();
     await page.reload();
     await expect(oi).toBeVisible();
     await expect(oi.locator(".lf-oi-section")).toHaveCount(1);
-    await oi.getByRole("button", { name: /^All\s+13$/ }).click();
+    await oi.getByRole("radio", { name: /^All\s+13$/ }).click();
     await expect(oi.locator(".lf-oi-section")).toHaveCount(6);
   });
 

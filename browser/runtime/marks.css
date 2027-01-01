@@ -25,7 +25,7 @@
    opens a thread: on a passage's marked words, but not where they stand in a control or
    field, which keeps its own press; not on a mark in the chrome, which a press never
    opens; not while the annotations are hidden. Armed, a press is the aim's, and where
-   it takes an item the aim's hand stands there too (chrome.css). */
+   it takes an item the aim's hand stands there too (integration.css). */
 [data-lf-over-mark] {
   cursor: pointer;
 }

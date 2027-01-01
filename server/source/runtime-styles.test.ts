@@ -1368,6 +1368,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "command-reference.js": 1,
           "panel-view.js": 1,
           "media.js": 1,
+          "launch-box.js": 1,
           "lf-file-tree.js": 1,
           "lf-playground.js": 1,
           "shot-component.js": 1,

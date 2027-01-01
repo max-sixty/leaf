@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { readPageLog } from "/runtime/panel/page-views/page-log.js";
 import { readHistory } from "/runtime/panel/page-views/time-history.js";
 import { inside, readTrace } from "/runtime/panel/page-views/trace-reading.js";
 
@@ -154,7 +155,7 @@ const turnsOf = (log, asks) => ({
 });
 const read = (log, asks, rows = null, readAt = 1e6) =>
   readHistory(
-    { events: log, turns: turnsOf(log, asks) },
+    readPageLog({ events: log, turns: turnsOf(log, asks) }),
     "Claude",
     rows && { rows, at: START + readAt * MINUTE },
   );

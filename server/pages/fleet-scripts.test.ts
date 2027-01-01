@@ -1387,6 +1387,13 @@ describe("packages/fleet/scripts/sessions.ts", () => {
     "watch writes the list as it changes until a later watch takes over",
     function* ({ dir }) {
       const listed = yield* makeListedFixture(dir);
+      // `agy` says what it is doing on standard error, and a model on each line.
+      yield* writeFakeExe(
+        listed.binDir,
+        "agy",
+        `console.error("Fetching available models...");
+console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
+      );
 
       listed.state.sessions = [listed.makeSession("s1", null, 1)];
       yield* listed.write;
@@ -1411,9 +1418,14 @@ describe("packages/fleet/scripts/sessions.ts", () => {
 
       const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
+      const models = written[0]?.[1]["models"] as Record<string, unknown>;
+      assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);
+      assert.deepStrictEqual(models["antigravity"], [
+        { id: "gemini-4-neon-high", name: "Gemini Neon (High)" },
+      ]);
       assert.deepStrictEqual(written, [
-        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }] }],
-        [dataSet, { agent: null, sessions: [] }],
+        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }], models }],
+        [dataSet, { agent: null, sessions: [], models }],
       ]);
     },
   );

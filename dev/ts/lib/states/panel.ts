@@ -143,7 +143,22 @@ export async function pagePlace(
     .locator(".lf-about-dialog")
     .getByRole("button", { name: "Place", exact: true })
     .click();
-  await ctx.expect(page.locator(".lf-place-story")).toBeVisible();
+  await ctx.expect(page.getByRole("region", { name: "Its story" })).toBeVisible();
+  await page.locator(".lf-page-views .lf-dialog-title").hover();
+}
+
+/** Life with the page's first passage held, as the keyboard reaches it. */
+export async function pageLife(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await pageAbout(page);
+  await page
+    .locator(".lf-about-dialog")
+    .getByRole("button", { name: "Life", exact: true })
+    .click();
+  await ctx.expect(page.locator(".lf-life")).toContainText("on the page now");
+  await page.locator(".lf-life-cursor").press("ArrowDown");
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }
 

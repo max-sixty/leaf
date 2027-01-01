@@ -2104,6 +2104,7 @@
     font: var(--lf-font-small);
   }
   .lf-fp-status-mark {
+    align-self: start;
     width: 15px;
     height: 15px;
     margin-top: 2px;

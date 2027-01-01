@@ -326,9 +326,12 @@ lf-fleet {
     min-inline-size: 0;
   }
 
+  .lf-fleet-row-main > :is(.lf-fleet-mark, .lf-fleet-unread, .lf-fleet-count) {
+    align-self: center;
+  }
+
   .lf-fleet-mark {
     display: inline-block;
-    align-self: center;
     inline-size: 7px;
     block-size: 7px;
     /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
@@ -415,7 +418,6 @@ lf-fleet {
    * covers neither; a row showing both `>_` and a Questions count shifts the dot one
    * count left. */
   .lf-fleet-unread {
-    align-self: center;
     flex: none;
     width: 6px;
     height: 6px;
@@ -444,7 +446,6 @@ lf-fleet {
   }
 
   .lf-fleet-count {
-    align-self: center;
     min-inline-size: var(--lf-fleet-count-size);
   }
 

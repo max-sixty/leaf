@@ -278,7 +278,7 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
-/* A symbol has no words to stand on a row's baseline, so it centers itself on the line.
+/* A symbol has no words to stand on a row's baseline, so it centers itself on the row.
    A row of words and symbols then needs only `align-items: baseline`, which stands words
    of any size on one line (browser/AGENTS.md, "Words read together share a baseline"). */
 :where(svg[data-lf-symbol]),

@@ -9,7 +9,7 @@
    "focus", target, expanded, land }` over `embed-host.ts` and lands focus directly on
    the focused question through Leaf's canonical arrival rule so digits `1`–`9`, `c`,
    `⌘Z`, and `Escape` work natively inside the frame. */
-import { Atom, Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { landingOwed, parentFocusAtom } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -97,6 +97,7 @@ export const focusModeLayer = ({
 }) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
       const asked = new URLSearchParams(location.search).get("focus")?.trim() || null;
       const markSlice = trackSingleAttr("data-lf-focus-slice");
       const markHidden = syncAttrMap("data-lf-focus-hidden");
@@ -145,7 +146,7 @@ export const focusModeLayer = ({
               opened = threadId;
               openThread(threadId);
             }
-            if (!slice || !landingOwed.peek()) return;
+            if (!slice || !registry.get(landingOwed.atom)) return;
             reveal(slice, () => true);
             // Once initial state has arrived, stop retrying even if this slice holds no
             // asking control so a later unrelated update can never steal focus.

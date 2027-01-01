@@ -8,7 +8,8 @@
  * - `<button commandfor="ID" command="--set" value="surface=plain&radius=0">` is a preset:
  *   its value is form data, as a URL's query holds it.
  * - `<output for>` shows a field, and `<output name>` is sent as the words it shows.
- * - `type="reset"`, validation, Enter and `form=` do what they do on the web.
+ * - `type="reset"`, validation, Enter and `form=` do what they do on the web, but for the
+ *   box a browser says what is missing in, which Leaf's tooltip replaces (`HeldBack`).
  *
  * The form is the one holder of its values. `Form`, the Mount on `<lf-playground>`, reads
  * them after each of the user's acts and writes them only where the Model moved: on a
@@ -42,6 +43,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   AgentName,
+  Announce,
+  Focus,
   type WidgetComponent,
   type RenderedRow,
   renderHost,
@@ -56,6 +59,7 @@ import {
   widgetContract,
   withKeys,
   afterPresentation,
+  alreadyShown,
   authoredPage,
   drawnFrom,
   onPress,
@@ -76,6 +80,7 @@ import {
   aims,
   nextTurn,
   ofTooltip,
+  placedTip,
   OpenTooltips,
   tooltip,
 } from "/runtime/lib/tooltip.js";
@@ -880,6 +885,56 @@ const reading = (
           },
           { signal },
         );
+        // A form with a field missing or wrong isn't sent, and the browser would say so in a
+        // box of its own look, which no page can restyle. Leaf says it in a tooltip at the
+        // first such field, until the user answers or leaves it. The browser fires `invalid`
+        // at each such field for the press, and for a script's `checkValidity()` too, which
+        // asks for no message.
+        let pressed: "asks" | "told" | null = null;
+        window.addEventListener(
+          "click",
+          ({ target }) => {
+            const button = (target as Element).closest<HTMLButtonElement>(
+              "button, input",
+            );
+            if (button?.type !== "submit" || !forms().includes(button.form!)) return;
+            pressed = "asks";
+            setTimeout(() => (pressed = null));
+          },
+          { capture: true, signal },
+        );
+        window.addEventListener(
+          "invalid",
+          (event) => {
+            const field = event.target as Control;
+            if (!pressed || !forms().includes(field.form!)) return;
+            event.preventDefault();
+            if (pressed === "told") return;
+            pressed = "told";
+            Focus.to(field, "press");
+            const at = fieldWords(field);
+            const words = document.querySelector(at) ?? field;
+            // The browser's own scroll to the field would be undone, as Leaf keeps the
+            // button where it was pressed (readings/user-place.ts, `holdSetting`).
+            if (!alreadyShown(words))
+              scrollIntoView(words, { block: "center", walk: true });
+            const { valueMissing, customError } = field.validity;
+            const says =
+              valueMissing && !customError
+                ? "Needs an answer"
+                : field.validationMessage;
+            send(Message.HeldBack({ held: { says, at } }));
+          },
+          { capture: true, signal },
+        );
+        for (const type of ["input", "focusout"])
+          window.addEventListener(
+            type,
+            (event) => {
+              if (ours(event)) send(Message.HeldBack({ held: null }));
+            },
+            { signal },
+          );
         // Enter held on a button presses it once.
         host.addEventListener(
           "keydown",
@@ -1412,6 +1467,28 @@ const Tip = Schema.Struct({
   turn: Schema.Number,
 });
 
+/** What the first field that holds the form back needs, and the words a tooltip says it
+ *  beside, by their selector. */
+const HeldBack = Schema.Struct({ says: Schema.String, at: Schema.String });
+// The words that name the field the user is on, or the field where none do: a group of
+// radios by its legend, where its fieldset holds no other setting, and any other by its
+// label.
+const fieldWords = (field: Control) => {
+  const group = field.type === "radio" && field.closest("fieldset");
+  const named =
+    group &&
+    group.querySelector(":scope > legend") &&
+    [...group.querySelectorAll<Control>("input, select, textarea")].every(
+      ({ name }) => name === field.name,
+    );
+  if (named) return "fieldset:focus-within:not(:has(fieldset:focus-within)) > legend";
+  const label = field.labels?.[0];
+  if (!label) return ":focus";
+  return label.contains(field)
+    ? "label:focus-within"
+    : `label[for="${CSS.escape(field.id)}"]`;
+};
+
 const Buttons = Schema.Array(
   Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
@@ -1462,6 +1539,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     entered: Schema.Boolean,
     spoken: Schema.Record(Schema.String, Schema.String),
   },
+  /** A press sent nothing, since a field is missing or wrong, or the user went on. */
+  HeldBack: { held: Schema.NullOr(HeldBack) },
   WasReset: { form: Schema.Number },
   /** The keys, which press a button of the form that is sent, or reset it. */
   PressedKey: { button: Schema.NullOr(Schema.Number) },
@@ -1501,6 +1580,7 @@ const Model = Schema.Struct({
   held: Schema.Literals(["aimed", "pinned", "left", "away"]),
   /** Outcome of picturing the setting aimed at, once drawn. */
   pictured: Schema.NullOr(PictureState),
+  heldBack: Schema.NullOr(HeldBack),
   /** How many pictures of the preview can open at once, or null until it is measured. A
    *  setting takes ⓘs only where all its pictures can open. */
   room: Schema.NullOr(Schema.Number),
@@ -1758,6 +1838,7 @@ export const Playground = Html.component({
       tip: null,
       held: "left",
       pictured: null,
+      heldBack: null,
       room: null,
       deck: null,
     };
@@ -1951,6 +2032,12 @@ export const Playground = Html.component({
         }),
       );
     },
+    HeldBack: ($, { held }) =>
+      held
+        ? $.evolve({ heldBack: held }).run(Announce.make({ words: held.says }))
+        : $.model.heldBack
+          ? $.evolve({ heldBack: null })
+          : $,
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, deck) => $.evolve({ deck }),
@@ -2374,7 +2461,18 @@ export const Playground = Html.component({
             props: { appearance: { attributes, properties } },
             onEmit: (message) => message,
             view: () =>
-              contents(h, [...children.map(draw), outcomes && drawPictures()]),
+              contents(h, [
+                ...children.map(draw),
+                outcomes && drawPictures(),
+                model.heldBack &&
+                  placedTip(h, {
+                    at: model.heldBack.at,
+                    // Above, as tooltips stand: the settings there are answered, where
+                    // beside or under it is one that may need an answer too.
+                    name: model.heldBack.says,
+                    dismissed: Message.HeldBack({ held: null }),
+                  }),
+              ]),
           }),
         ),
       );

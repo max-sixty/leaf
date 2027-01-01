@@ -25,13 +25,14 @@ const takes = (...props) =>
 
 test("a widget module must export an Effect UI component as default", () => {
   registry["lf-empty"] = {};
+  registry.$modules = { "lf-empty": "page/widgets/lf-empty.js" };
   assert.throws(
     () => adoptWidgetModule("lf-empty", {}),
-    /\/widgets\/lf-empty\.js must export an Effect UI component as default/,
+    /\/page\/widgets\/lf-empty\.js must export an Effect UI component as default/,
   );
   assert.throws(
     () => adoptWidgetModule("lf-empty", { default: {} }),
-    /\/widgets\/lf-empty\.js must export an Effect UI component as default/,
+    /\/page\/widgets\/lf-empty\.js must export an Effect UI component as default/,
   );
   assert.throws(
     () =>
@@ -43,7 +44,7 @@ test("a widget module must export an Effect UI component as default", () => {
           message: Schema.Never,
         }),
       }),
-    /\/widgets\/lf-empty\.js must export an Effect UI component as default/,
+    /\/page\/widgets\/lf-empty\.js must export an Effect UI component as default/,
   );
 });
 

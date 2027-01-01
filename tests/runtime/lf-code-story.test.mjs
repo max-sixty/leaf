@@ -149,7 +149,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
   );
   adoptRegistry({
     "lf-code-held": { content: "data", inputs: INPUTS },
-    $modules: { "lf-code-held": true },
+    $modules: { "lf-code-held": "widgets/lf-code-held.js" },
   });
   defineTestWidget("lf-code-held", Component.provide(Code, coloring));
   for (const outcome of ["colored", "failed"]) {
@@ -206,7 +206,7 @@ test("docked notes keep data-lf-authored on their wrapper span so authoredHolder
   adoptRegistry({
     "lf-code-notes-holder": { content: "data", inputs: INPUTS },
     "lf-note": { content: "markup" },
-    $modules: { "lf-code-notes-holder": true },
+    $modules: { "lf-code-notes-holder": "widgets/lf-code-notes-holder.js" },
   });
   defineTestWidget("lf-code-notes-holder", Code);
   const host = document.createElement("div");

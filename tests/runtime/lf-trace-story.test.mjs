@@ -668,7 +668,7 @@ async function mounted(markup, steps) {
       },
     },
     "lf-trace-bookmark": { content: "empty", owners: ["lf-trace"] },
-    $modules: { "lf-trace": true },
+    $modules: { "lf-trace": "widgets/lf-trace.js" },
   });
   const contract = "playwright-trace";
   acceptData(

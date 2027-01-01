@@ -213,6 +213,8 @@ type Seating = {
   band: Band;
   pass: number;
   moved: Move | null;
+  // Where the rail stood when the row was read, or null where none stood (`railAt`).
+  rail: number | null;
 };
 type PlacedRow = {
   key: HTMLElement;
@@ -253,6 +255,12 @@ type PassContext = {
 };
 
 const shownRead = (read: Read): read is ShownRead => read.shown;
+
+// The rail's inner edge in a pass where it stands, or null where it doesn't. Every row's
+// posture and a rail row's seat depend on it, so a record read under another rail is no
+// seat to carry. It can change with no row near the window, as when WebKit runs the
+// first pass before the theme's sheet applies.
+const railAt = ({ stands, railInner }: PassContext) => (stands ? railInner : null);
 
 const onSurface = (node: Node) => Boolean(closestAcross(node, SURFACES));
 // A row the user holds, which packing seats before every other (`packRow`): one under
@@ -1195,6 +1203,7 @@ function standLayout(
   function keptSeating(row: HTMLElement, options: RowOptions, context: PassContext) {
     const { holding, windowX, windowY, outsideWindow } = context;
     const seating = holding.has(row) ? null : seatings.get(row);
+    if (seating && seating.rail !== railAt(context)) return null;
     if (!seating || seating.pass > pageMoved) return seating;
     const { read, frame } = seating;
     const subject = read.point ?? read.anchor;
@@ -1579,6 +1588,7 @@ function standLayout(
           band: entry.band!,
           pass,
           moved: null,
+          rail: railAt(context),
         });
     };
     const seated = placed.map((entry) => {

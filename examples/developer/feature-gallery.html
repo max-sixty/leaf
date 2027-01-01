@@ -1722,9 +1722,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               reader's layout viewport, color scheme, browser engine, and last view time
               so <code>leaf page check --render</code> checks the page as you see it. To
               report a fault, open <strong>About this page</strong> from the Leaf menu.
-              Its details say which Leaf and browser you have, the errors you were shown
-              and whether the page is too wide, and leave out the page's link and title.
-              Copy them, or open an issue on GitHub with them filled in.
+              <strong>Diagnostics</strong> there says which Leaf and browser you have,
+              the errors you were shown and whether the page is too wide, and leaves out
+              the page's link and title. Copy them, or open an issue on GitHub with them
+              filled in.
             </p>
           </section>
 
@@ -3248,7 +3249,11 @@ gallery/
                 ></iframe>
               </section>
               <script type="module">
-                import { afterPresentation } from "/runtime/leaf.js";
+                import {
+                  afterPresentation,
+                  PageHistory,
+                  readAtom,
+                } from "/runtime/leaf.js";
 
                 const pageRoot = document.querySelector(
                   'link[rel="canonical"][data-lf-runtime]',
@@ -3257,11 +3262,8 @@ gallery/
                 // Show the section where this page's history holds v2. Composing this markup into
                 // another page does not copy its stamped history.
                 if (pageRoot)
-                  void afterPresentation(async () => {
-                    const response = await fetch(new URL("api/state", pageRoot));
-                    if (!response.ok)
-                      throw new Error(`Page history: HTTP ${response.status}`);
-                    const { versions } = await response.json();
+                  void afterPresentation(() => {
+                    const { versions } = readAtom(PageHistory.atom);
                     if (versions.some(({ version }) => version === 2))
                       document.getElementById("bg-durable-embedding").hidden = false;
                   });

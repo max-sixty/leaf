@@ -967,6 +967,19 @@ export async function playgroundSent(
   await ctx.expect(page.locator(".lf-fp-badge[data-lf-shown]")).toBeVisible();
 }
 
+/** A press that sends nothing, since one of the form's settings has no answer. */
+export async function playgroundHeldBack(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const quiz = page.locator("#quiz");
+  await quiz.getByLabel("False").first().check();
+  await quiz.locator("button").last().click();
+  await ctx.expect(page.locator(".lf-preview")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await settle(page);
+}
+
 /** A playground sent on one preset and then reset, showing the edited button's ringed
  *  corner mark and the sent marks on the previously sent preset and radio options. */
 export async function playgroundEdited(

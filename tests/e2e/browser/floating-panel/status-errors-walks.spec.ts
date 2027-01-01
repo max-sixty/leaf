@@ -483,7 +483,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
     true,
   );
 
-  const copy = /^Copy with page/;
+  const copy = /^Copy with diagnostics/;
   await listed.nth(1).getByRole("button", { name: copy }).focus();
   await clear("Image not added — disk full");
   await expect(listed.nth(1)).toBeHidden();

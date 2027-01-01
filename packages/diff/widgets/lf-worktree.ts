@@ -26,8 +26,6 @@ import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { counted, signedCount } from "/runtime/lib/text-format.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
-const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"] as const;
-
 function countChildDiffs(children: readonly SourceNode[] | undefined): number {
   let total = 0;
   for (const node of walkSourceElements(
@@ -39,10 +37,10 @@ function countChildDiffs(children: readonly SourceNode[] | undefined): number {
 }
 
 /** Effective counts for an `<lf-worktree>` from its authored attributes and collected
- *  child `<lf-diff>` summaries: null when `unavailable`, when `changed` has neither count
- *  attributes nor a child `<lf-diff>`, or when `changed` relies on a child `<lf-diff>`
- *  whose summary is still pending or refused; otherwise explicit attributes win over
- *  child `<lf-diff>` totals (or `0` when `clean`). */
+ *  child `<lf-diff>` summaries: null when `unavailable`, when `changed` omits one of
+ *  `files`, `additions` and `deletions` and has no child `<lf-diff>`, or when `changed`
+ *  relies on a child `<lf-diff>` whose summary is still pending or refused; otherwise
+ *  explicit attributes win over child `<lf-diff>` totals (or `0` when `clean`). */
 export function resolveWorktreeCounts(
   attrs: Readonly<Record<string, string>>,
   expectedDiffs: number,
@@ -52,12 +50,11 @@ export function resolveWorktreeCounts(
   if (status === "unavailable") return null;
   const derived = { files: 0, additions: 0, deletions: 0, binaryFiles: 0 };
   if (status !== "clean") {
-    if (expectedDiffs === 0 && COUNT_ATTRS.every((attr) => !Object.hasOwn(attrs, attr)))
-      return null;
     const needsDerived = ["files", "additions", "deletions"].some(
       (attr) => !Object.hasOwn(attrs, attr),
     );
-    if (needsDerived && reports.length < expectedDiffs) return null;
+    if (needsDerived && (expectedDiffs === 0 || reports.length < expectedDiffs))
+      return null;
     for (const { summary } of reports) {
       if (!summary) {
         if (needsDerived) return null;
@@ -128,7 +125,7 @@ export const drawCounts = <Msg>(h: Html.H<Msg>, counts: DiffSummary | null) =>
     );
 
 // Tells the page, with an `error` event on the worktree's own element, once its markup
-// says it changed and gives neither counts nor an `<lf-diff>` to count.
+// says it changed and omits a count with no `<lf-diff>` to derive it from.
 const ReportMissingCounts = Mount.make(
   "WorktreeMissingCounts",
   { args: { missing: Schema.Boolean } },

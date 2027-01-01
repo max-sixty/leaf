@@ -470,7 +470,6 @@ export type ServedHistoryRow = {
     "excerpt"?: string | null;
     "widget"?: string;
     "action"?: ServedActionWords;
-    "value"?: unknown;
     "version"?: number;
     "kind": "comment";
 } | {
@@ -490,7 +489,6 @@ export type ServedHistoryRow = {
     "excerpt"?: string | null;
     "widget"?: string;
     "action"?: ServedActionWords;
-    "value"?: unknown;
     "version"?: number;
     "kind": "reply" | "edit" | "resolve" | "reopen";
 } | {
@@ -510,7 +508,6 @@ export type ServedHistoryRow = {
     "excerpt"?: string | null;
     "widget": string;
     "action": ServedActionWords;
-    "value"?: unknown;
     "version"?: number;
     "kind": "action";
 } | {
@@ -528,29 +525,8 @@ export type ServedHistoryRow = {
     "holds"?: Exclude<EventMap["comment"]["holds"], undefined> | null;
     "drawing"?: boolean;
     "excerpt": string | null;
-    "widget": string;
-    "action"?: ServedActionWords;
-    "value": unknown;
-    "version"?: number;
-    "kind": "report";
-} | {
-    "id": string;
-    "ts": string;
-    "author": string;
-    "agent": string | null;
-    "withdrawn": boolean;
-    "thread"?: {
-        "id": string;
-    } | null;
-    "anchor"?: ServedAnchor;
-    "about"?: Exclude<EventMap["comment"]["about"], undefined> | null;
-    "emoji"?: string;
-    "holds"?: Exclude<EventMap["comment"]["holds"], undefined> | null;
-    "drawing"?: boolean;
-    "excerpt": string | null;
     "widget"?: string;
     "action"?: ServedActionWords;
-    "value"?: unknown;
     "version": number;
     "kind": "version";
 };
@@ -768,7 +744,7 @@ export type ServedThread = {
 };
 export type ServedProjection = {
     "entries": ReadonlyArray<{
-        "event": EventMap["action"] | EventMap["report"];
+        "event": EventMap["action"];
         "coordinate": readonly [string, string, string];
         "spec": ServedVerb;
         "value": unknown;
@@ -777,7 +753,6 @@ export type ServedProjection = {
         "rank": string | null;
         "in_force": boolean;
     }>;
-    "desired": ReadonlyArray<string>;
 };
 export type ServedViewDocument = {
     "revision": number;
@@ -878,10 +853,8 @@ export type ServedVerb = {
         "kind": "value";
         "attr": string;
     };
-    "writer"?: "agent";
     "task"?: true;
     "runs"?: string;
-    "text"?: true;
     "words"?: true;
 };
 export type ServedState = ServedReading & {

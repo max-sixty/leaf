@@ -51,15 +51,9 @@ export const marks: Record<keyof typeof declaredMarks, Mark> & Record<string, Ma
   declaredMarks;
 
 const kinds = Object.entries(kernel.$events.kinds);
-// The kinds said in a thread, and each widget kind with the side that writes the
-// verb (`verbs`) it carries. `contract-types.ts` derives the matching types.
+// The kinds said in a thread. `contract-types.ts` derives the matching type.
 export const MESSAGE_KINDS = new Set(
   kinds.filter(([, kind]) => "message" in kind && kind.message).map(([name]) => name),
-);
-export const VERB_WRITERS = Object.fromEntries(
-  kinds.flatMap(([name, kind]) =>
-    "verb_writer" in kind ? [[name, kind.verb_writer]] : [],
-  ),
 );
 
 // The page protocol, which the serving Leaf and every page it serves share

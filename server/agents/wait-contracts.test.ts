@@ -13,10 +13,8 @@ import {
   Effect,
   Exit,
   Fiber,
-  FileSystem,
   Layer,
   Option,
-  Path,
   Scope,
 } from "effect";
 import { TestClock } from "effect/testing";
@@ -32,7 +30,7 @@ import { appendComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { renameSync, writeJsonFile as writeJson } from "../platform/fs-test-helpers";
+import { renameSync } from "../platform/fs-test-helpers";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -83,43 +81,8 @@ const BOARD_HTML =
   '<lf-board id="b"><lf-column id="x" label="X"><lf-card id="c-card" label="Card">Card</lf-card></lf-column>' +
   '<lf-column id="y" label="Y"></lf-column></lf-board></main></body></html>';
 
-const WORKER_REGISTRY = {
-  "lf-worker-task": {
-    description: "Worker status.",
-    attributes: {
-      properties: { status: { type: "string", enum: ["active", "review", "done"] } },
-      required: ["status"],
-    },
-    content: "markup",
-    verbs: { status: { writer: "agent", record: { kind: "value", attr: "status" } } },
-    example: '<lf-worker-task id="t1" status="active">Task</lf-worker-task>',
-    instructions: "Worker task.",
-  },
-};
-
-const makePage = Effect.fnUntraced(function* (
-  dir: string,
-  name = "page",
-  withWorker = false,
-) {
-  const html = withWorker
-    ? BOARD_HTML.replace(
-        "</main>",
-        '<lf-worker-task id="t1" status="active">Task</lf-worker-task></main>',
-      )
-    : BOARD_HTML;
-  const pageDir = yield* createPage(dir, html, name);
-  if (withWorker) {
-    const fs = yield* FileSystem.FileSystem;
-    const p = yield* Path.Path;
-    yield* fs.makeDirectory(p.join(pageDir, "page", "widgets"), { recursive: true });
-    yield* writeJson(p.join(pageDir, "page", "registry.json"), WORKER_REGISTRY);
-    yield* fs.writeFileString(
-      p.join(pageDir, "page", "widgets", "lf-worker-task.js"),
-      "export class LfWorkerTask extends HTMLElement {}\n",
-    );
-  }
-  return pageDir;
+const makePage = Effect.fnUntraced(function* (dir: string, name = "page") {
+  return yield* createPage(dir, BOARD_HTML, name);
 });
 
 const fakeServing = (
@@ -161,10 +124,10 @@ const startTask = (pageDir: string, title: string, text: string) =>
 
 describe("agents/wait contracts", () => {
   liveTest(
-    "prints unacked input without pickup, repeats stable batches until ack, answers across delivery refs, and wakes on agent reports",
+    "prints unacked input without pickup, repeats stable batches until ack, answers across delivery refs, and wakes on page errors",
     "leaf-wait-batch-",
     function* ({ dir, st, fs, p }) {
-      const page = yield* makePage(dir, "p1", true);
+      const page = yield* makePage(dir, "p1");
 
       yield* inClaude(st, undefined, function* () {
         const d = yield* Delivery;
@@ -264,16 +227,12 @@ describe("agents/wait contracts", () => {
           if (row["kind"] === "delivery") assert.isUndefined(row["seq"]);
         }
 
-        // Agent worker report keeps user_unacknowledged === 0 yet wakes cmdWait.
+        // Page error keeps user_unacknowledged === 0 yet wakes cmdWait.
         yield* withPageTransaction(page, {}, (txn) =>
           txn.appendAdmitted({
-            kind: "report",
-            author: "agent",
-            agent: "Indexer",
-            session: "worker-1",
-            widget: "t1",
-            verb: "status",
-            detail: { value: "review" },
+            kind: "error",
+            author: "page",
+            text: "Widget failed to draw.",
             revision: 1,
           }),
         );
@@ -281,9 +240,9 @@ describe("agents/wait contracts", () => {
         assert.deepStrictEqual(
           firstBatch(yield* silentWait(page)).events.map((e) => [
             e["kind"],
-            e["agent"],
+            e["author"],
           ]),
-          [["report", "Indexer"]],
+          [["error", "page"]],
         );
       });
     },

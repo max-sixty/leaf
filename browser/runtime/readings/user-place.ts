@@ -38,7 +38,7 @@
    holds the user's place around each of its own Effect UI flushes from a reading's
    adoption until the frame pass's `nextRender` callback closes the window
    (`ReadingPlace`): the flush reads the place before it writes and keeps it once it
-   has committed, a package's reader's parts among what it draws (threads.js,
+   has committed, a package's reader's parts among what it draws (annotations/thread-widgets.ts,
    `ThreadPart`). A callback registered after that one in the same frame pass draws
    outside the hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code

@@ -353,7 +353,11 @@ describe("server/serving/served-page", () => {
 
     const r1View = state.browser!.views["1"]!;
     expect(r1View.basis).toEqual({ revision: 1, through_seq: 4 });
-    expect(r1View.document.projection.desired).toEqual(["a1"]);
+    expect(
+      r1View.document.projection.entries
+        .filter((e) => e.in_force)
+        .map((e) => e.event.id),
+    ).toEqual(["a1"]);
     expect(r1View.questions).toHaveLength(1);
     expect(r1View.questions[0]?.answered).toBe(true);
     expect(r1View.thread.threads).toHaveLength(1);
@@ -441,7 +445,13 @@ describe("server/serving/served-page", () => {
         );
         const { document, undo, questions } = views["2"]!;
         return {
-          standing: document.projection.desired,
+          standing: [
+            ...new Map(
+              document.projection.entries
+                .filter((e) => e.in_force)
+                .map((e) => [JSON.stringify(e.coordinate), e.event.id]),
+            ).values(),
+          ],
           undo: undo.map(({ event }) => event.id),
           answer: questions[0]?.answer?.value ?? null,
         };

@@ -18,6 +18,7 @@ import {
   Path,
   PlatformError,
   Ref,
+  Schedule,
 } from "effect";
 import * as os from "node:os";
 import defaultPackageRegistry from "../../packages/default/registry.json";
@@ -46,7 +47,13 @@ import {
 } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
-import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import { FileLock } from "../platform/file-lock";
+import {
+  FILE_BINDINGS_FILE,
+  PACKAGES_DIR,
+  VIEWER_LOCK,
+  canonicalPath,
+} from "../storage/files";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { cmdMedia } from "./media";
@@ -1668,6 +1675,40 @@ it.layer(PageServerTestLayer, {
       }),
   );
 
+  it.effect("holds the viewer lease while a tab, not a script, follows the page", () =>
+    Effect.gen(function* () {
+      const { path: pathService } = yield* Workspace;
+      const { pageDir } = yield* setupLivePage;
+      const server = yield* startPageServer({ pageDir });
+      const follow = (headers: Readonly<Record<string, string>>) =>
+        openSseReader(`${server.origin}${server.pageRoot}/api/stream`, {
+          Cookie: `${server.cookieName}=${server.token}`,
+          ...headers,
+        }).pipe(Effect.tap((reader) => reader.nextEvent("freshness")));
+      const viewed = FileLock.use((locks) =>
+        locks.probeHeld(pathService.join(pageDir, VIEWER_LOCK)),
+      );
+
+      yield* follow({});
+      expect(yield* viewed).toBe(false);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* follow({ "Leaf-View-Revision": "1" });
+          yield* Effect.scoped(follow({ "Leaf-View-Revision": "1" }));
+          expect(yield* viewed).toBe(true);
+        }),
+      );
+      // The server hears that the tab has gone a moment after it goes.
+      yield* viewed.pipe(
+        Effect.repeat({
+          while: (held) => held,
+          schedule: Schedule.spaced("20 millis"),
+        }),
+        Effect.timeout("2 seconds"),
+      );
+    }),
+  );
+
   it.effect("shows an open tab a data file somebody changes by hand", () =>
     Effect.gen(function* () {
       const { fs, path: pathService } = yield* Workspace;
@@ -2579,14 +2620,13 @@ it.layer(PageServerTestLayer, {
         expect(drawEv.drawing).toEqual(drawing);
         expect("text" in drawEv).toBe(false);
 
-        // Browser-refused `report` and unknown-message `edit` return 400 {ok: false, final: true}.
+        // Browser-refused `version` and unknown-message `edit` return 400 {ok: false, final: true}.
         for (const bad of [
           {
-            kind: "report",
-            widget: "feeder-board",
-            verb: "move",
-            detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
+            kind: "version",
+            version: 2,
             revision: 1,
+            text: "Not from a browser.",
           },
           { kind: "edit", message: "no-such-message", text: "rewritten" },
         ]) {

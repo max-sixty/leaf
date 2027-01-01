@@ -1532,10 +1532,15 @@ test.describe("the summary", () => {
       launch: panel,
     });
 
-    // The color is Fleet's page's own, so without its mark no box wears it.
-    await page.evaluate(() => document.documentElement.classList.remove("fleet-page"));
-    await expect.poll(() => ground(field)).not.toBe(panel);
-    expect(await ground(view.locator("leaf-text"))).toBe(await ground(field));
+    // The color is Fleet's page's own, so without its mark no box wears it. An unmarked
+    // page shows it: taking the mark off this one would also unfix Fleet's frame and move it.
+    const unmarked = await serve(ORDERED, ON_FLEET);
+    await openPage(page, withPage(unmarked.url, "summary"));
+    await page.locator(".lf-fp-icon").click();
+    await field.click();
+    await expect(field).toBeFocused();
+    expect(await ground(field)).not.toBe(panel);
+    expect(await ground(box)).toBe(await ground(field));
   });
 
   test.describe("as sessions ask and go quiet", () => {

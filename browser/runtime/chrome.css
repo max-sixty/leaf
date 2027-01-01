@@ -821,7 +821,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     grid-template-columns: 5.6em minmax(0, max-content) minmax(0, 1fr);
     grid-template-areas: "key action desc";
     align-items: baseline;
-    align-content: center;
     column-gap: 10px;
     min-height: var(--lf-target-min);
     padding-inline: 8px;
@@ -982,8 +981,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
-  /* The page's facts and its details start their values on one edge, whichever labels
-     each list holds and whether or not the details are shown. */
+  /* The page's facts and its diagnostics start their values on one edge, whichever
+     labels each list holds and whether or not the diagnostics are shown. */
   .lf-about-body dl.lf-facts {
     grid-template-columns: 7em minmax(0, 1fr);
     margin: 0;

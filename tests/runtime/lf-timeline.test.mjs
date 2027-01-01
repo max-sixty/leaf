@@ -18,7 +18,7 @@ adoptRegistry({
   "lf-lane": { content: "members", owners: ["lf-timeline", "lf-run"] },
   "lf-run": { content: "members", owners: ["lf-timeline"] },
   "lf-event": { content: "empty", owners: ["lf-lane"] },
-  $modules: { "lf-timeline": true },
+  $modules: { "lf-timeline": "widgets/lf-timeline.js" },
 });
 {
   const preload = document.createElement("template");

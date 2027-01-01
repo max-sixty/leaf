@@ -186,25 +186,12 @@ const ADMISSION_TEMPLATES = {
   "unknown-sender": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      v["kind"] === "report"
-        ? `unknown report widget ${formatQuoted(String(v["widget"]))} in revision r${String(v["revision"])}; reports name page widgets only`
-        : `unknown action widget ${formatQuoted(String(v["widget"]))} in revision r${String(v["revision"])} or agent-authored thread markup`,
-  },
-  "foreign-verb": {
-    keeps: GUARANTEES.ownVoice,
-    say: (_at, v) =>
-      `<${String(v["tag"])}> ${formatQuoted(String(v["verb"]))} is a verb the ${String(v["writer"])} writes; this ${String(v["kind"])} came from the ${String(v["sender"])}`,
+      `unknown action widget ${formatQuoted(String(v["widget"]))} in revision r${String(v["revision"])} or agent-authored thread markup`,
   },
   "undeclared-verb": {
     keeps: GUARANTEES.admits,
-    say: (_at, v) => {
-      const declared = v["declared"] as ReadonlyArray<string> | undefined;
-      const suffix =
-        v["kind"] === "report" && declared !== undefined && declared.length > 0
-          ? `; it declares ${jsonValue(declared)}`
-          : "";
-      return `<${String(v["tag"])}> does not declare ${String(v["kind"])} verb ${formatQuoted(String(v["verb"]))}${suffix}`;
-    },
+    say: (_at, v) =>
+      `<${String(v["tag"])}> does not declare ${String(v["kind"])} verb ${formatQuoted(String(v["verb"]))}`,
   },
   "invalid-detail": {
     keeps: GUARANTEES.admits,
@@ -907,11 +894,6 @@ const CHECK_TEMPLATES = {
     ) =>
       `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or tell the user what they'll have to do again`,
   ),
-  "detail-field": defineTemplate(
-    (_at, v: { readonly field: string }) =>
-      `detail fields are name=value, got ${formatQuoted(v.field)}`,
-    GUARANTEES.plain,
-  ),
   "another-leaf-serving": defineTemplate(
     (
       _at,
@@ -928,7 +910,7 @@ const CHECK_TEMPLATES = {
         : v.installed !== undefined
           ? ` (installed ${v.installed})`
           : "") +
-      `, not this one, so the user's tab may not draw what this Leaf checked; restart it with \`leaf server start ${v.page}\``,
+      `, not this one, so the user's tab may not draw what this Leaf checked; if the page needs something that Leaf lacks, \`leaf server start ${v.page}\` restarts it on this one, which reloads the page under the user`,
   ),
 } as const;
 

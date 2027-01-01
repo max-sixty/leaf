@@ -50,11 +50,6 @@ lf-atlas-worker .atlas-worker-body {
   --lf-block-frame: 1;
   padding: 0.6rem 1rem 1rem;
 }
-lf-atlas-worker .atlas-worker-report {
-  margin-block-start: 0;
-  font-size: 0.85rem;
-  color: var(--lf-muted);
-}
 .atlas-tree {
   margin-block-start: 1rem;
 }

@@ -134,7 +134,7 @@ const ServedProjection = named(
     entries: doc(
       Schema.Array(
         Schema.Struct({
-          event: logged(["action", "report"]),
+          event: logged(["action"]),
           coordinate: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
           spec: ServedVerb.annotateKey({
             description:
@@ -158,7 +158,6 @@ const ServedProjection = named(
       ),
       "Each widget event this projection classifies, in log order, or in an answer with `since` those new or changed since.",
     ),
-    desired: Strings,
   }),
   "One declared state projection (`served-page.browserProjection`).",
 );

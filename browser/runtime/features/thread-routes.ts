@@ -85,8 +85,8 @@
    no Back step, and the latest move supersedes one still waiting on its view. A move
    that opens the thread where it stands now records the opening, which changes the
    reading under the move, so its route runs on in travel's scope and lands on its own
-   intent (`outlive`). A navigation to the thread under way lands the user itself
-   (`travelingTo`). */
+   intent (`outlive`). A navigation to the thread under way, or a step Back or Forward's
+   return, lands the user itself (`travelingTo`). */
 import {
   Atom,
   AtomRegistry,
@@ -860,8 +860,8 @@ export function createThreadRoutes(
   // a user on the thread goes on with it on the page, as Show on page takes it. A reply
   // the user was writing elsewhere goes on in the box of the view a seat's letting go
   // opens, which takes no focus. A travel
-  // to the thread lands the user itself (`travelingTo`), and a user who has gone on to
-  // another drawn node since stays there.
+  // to the thread, or a step Back or Forward's return, lands the user itself
+  // (`travelingTo`), and a user who has gone on to another drawn node since stays there.
   type Seats = ReadonlyMap<string, CardsOffer>;
   const sameSeat = (a: CardsOffer | undefined, b: CardsOffer | undefined) =>
     a?.outlet === b?.outlet && a?.item === b?.item;

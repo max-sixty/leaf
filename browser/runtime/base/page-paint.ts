@@ -21,7 +21,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   drawnValue: "data-lf-value",
   userOverride: "data-lf-user-override",
   presented: "data-lf-presented",
-  reported: "data-lf-reported",
   upgraded: "data-lf-upgraded",
   // A box the runtime or a module opts into scroll reach (dom/reach.js), as the page's
   // `scroll` class does for its own boxes. A value names the box a reading region,

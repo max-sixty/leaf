@@ -180,7 +180,6 @@ const okResponse = (body, events = []) => {
               document: {
                 projection: {
                   entries,
-                  desired: entries.map(({ event: e }) => e.id),
                 },
               },
             },
@@ -489,7 +488,7 @@ effectTest(
             views: {
               1: {
                 undo: [],
-                document: { projection: { entries: [], desired: [] } },
+                document: { projection: { entries: [] } },
               },
             },
           },
@@ -954,7 +953,6 @@ const threadStateAt = (events = [], entries = [], answered = false) => {
           document: {
             projection: {
               entries,
-              desired: entries.filter((e) => e.in_force).map(({ event }) => event.id),
             },
           },
         },

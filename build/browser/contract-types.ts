@@ -32,7 +32,6 @@ interface EventContract {
   readonly browser?: JsonSchemaObject;
   readonly message?: boolean;
   readonly undoable?: boolean;
-  readonly verb_writer?: boolean;
   readonly [key: string]: unknown;
 }
 
@@ -117,7 +116,6 @@ function eventTypes(events: EventsSection): string {
   const classifications = [
     ["MessageKind", "message"],
     ["UndoableKind", "undoable"],
-    ["WidgetKind", "verb_writer"],
   ] as const;
   const classified = classifications.map(
     ([type, flag]) =>

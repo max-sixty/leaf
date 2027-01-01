@@ -1,4 +1,4 @@
-/* A seat's threads: the cards a widget's outlet draws (`ThreadCards`, threads.ts), each
+/* A seat's threads: the cards a widget's outlet draws (`ThreadCards`, annotations/thread-widgets.ts), each
    a `ThreadCard` (card.ts) bound by its thread, its open threads in order and then its
    Resolved disclosure.
 
@@ -222,7 +222,7 @@ const HandOn = Command.make(
  *  class, threads, editing }, slots: { anchoredCommentBox } })`, `outlet` the id its element
  *  wears, `threads` the threads it draws in order and `editing` the keys of those the
  *  user is in the reply of. It draws the threads, then the row the comment box stands in,
- *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; threads.ts,
+ *  which its owner fills with the box while the box stands here (`anchoredCommentBox`; annotations/thread-widgets.ts,
  *  `ThreadCards`). */
 export const OutletThreads = Html.component({
   name: "leaf/OutletThreads",

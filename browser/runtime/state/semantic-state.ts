@@ -6,7 +6,7 @@
    Each owner a publication leaves behind holds its region of the presentation from the
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-host.js, `makeWidgetHostLayer`) and a package's reader until its view has
-   laid out the threads it tells it of (threads.js, `PrimaryThreadView`). */
+   laid out the threads it tells it of (annotations/thread-widgets.ts, `PrimaryThreadView`). */
 import { UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
@@ -54,10 +54,12 @@ export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
-// The page's history as widgets read it (`PageHistory`, /runtime/leaf.js).
+// The page's recent history and stamped versions as widgets read them
+// (`PageHistory`, /runtime/leaf.js).
 const history = selectPart((root) => ({
   phase: root.effective.phase,
   events: root.authoritative?.browser.history ?? [],
+  versions: root.authoritative?.versions ?? [],
 }));
 export const PageHistory = UiAtom.share(history.atom, { name: "leaf/PageHistory" });
 export const projectDocument = applicationState.projectDocument;

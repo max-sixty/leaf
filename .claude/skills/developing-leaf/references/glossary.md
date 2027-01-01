@@ -127,7 +127,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `awaiting_user`); “Working”, “Waiting for you in Claude” |
-| **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
+| **Worker** | A helper the agent starts | |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
 
 ## Threads
@@ -195,9 +195,8 @@ protocol.
 |---|---|---|
 | **Update** | One input the user sends the agent, of any kind | `comment`, `reply`, `edit`, `action`, `Workflow.input` |
 | **Action** | A user's update through a widget | `action`, `verb` |
-| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent’s change” |
 | **Gesture** | Pointer or key input, in the platform's sense | |
-| **In force** | An event that no undo, invalidating revision or version note has taken back (`threads.InForce`) | `in_force` |
+| **In force** | An event that no undo or invalidating revision has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
 

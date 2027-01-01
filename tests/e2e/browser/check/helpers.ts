@@ -153,9 +153,7 @@ export function replayThrowsPackages(session: IsolatedSession): string[] {
       content: "empty",
       verbs: {
         state: {
-          writer: "agent",
           unit: "widget",
-          text: true,
           record: { kind: "value", attr: "state" },
         },
       },

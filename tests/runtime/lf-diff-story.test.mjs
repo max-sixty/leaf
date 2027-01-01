@@ -489,7 +489,7 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
 const mountDiff = (id, diffText) => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -974,7 +974,7 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
 test("a diff rebound to the same text from another source names the new source", async () => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const text = patch("a.py");
   acceptData(
@@ -1028,7 +1028,7 @@ test("a diff rebound to the same text from another source names the new source",
 test("a diff whose source holds no value says so, and draws the patch once it arrives", async () => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -1116,7 +1116,7 @@ let dataSequence = 100;
 const readDiffs = async (form, documents) => {
   adoptRegistry({
     "lf-diff": diffRegistry["lf-diff"],
-    $modules: { "lf-diff": true },
+    $modules: { "lf-diff": "widgets/lf-diff.js" },
   });
   const ids = Object.keys(documents);
   acceptData(

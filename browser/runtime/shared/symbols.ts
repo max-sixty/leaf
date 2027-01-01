@@ -129,6 +129,7 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   pause: { name: "Pause", symbol: "pause" },
   play: { name: "Play", symbol: "play" },
   previous: { name: "Previous", symbol: "previous" },
+  preview: { name: "Preview", symbol: "info" },
   "previous-match": { name: "Previous match", symbol: "up" },
   react: { name: "Add reaction", symbol: "reaction" },
   remove: { name: "Remove", symbol: "cross" },

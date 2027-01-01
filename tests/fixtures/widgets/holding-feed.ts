@@ -1,6 +1,6 @@
 /* A feed bound to page data whose view stands busy over each value it hasn't drawn
  * until `/feed-hold` answers, so the data's delivery, and with it the application of
- * the reading that brings the value, waits on it (effect-widget.js, `Tell`). */
+ * the reading that brings the value, waits on it (leaf.ts, `Tell`). */
 import { Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { type WidgetComponent, renderHost, Tell, widgetProps } from "/runtime/leaf.js";
 

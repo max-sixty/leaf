@@ -312,8 +312,8 @@ export const FOLDING_PAGE = leafPage(
     "links the pull request for anyone who wants to read the diff.</p>",
 );
 
-export const REPORT_PAGE = leafPage(
-  "reports",
+export const TASKS_PAGE = leafPage(
+  "tasks",
   `
 <h1 id="h">The feeders</h1>
 <lf-test-tasks id="plan">

@@ -66,6 +66,6 @@ shows any question left open, then close the page:
 leaf page close <page>
 ```
 
-It keeps the page's files, and is refused, with what remains, while an update, a worker's
-report, a page error or a task of yours is open. A session's server stops once no session
-holds its page (`serving-pages.md`, "Page lifetime").
+It keeps the page's files, and is refused, with what remains, while an update, a page
+error or a task of yours is open. A session's server stops once no session holds its page
+(`serving-pages.md`, "Page lifetime").

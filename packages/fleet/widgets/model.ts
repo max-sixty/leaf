@@ -106,6 +106,7 @@ import type { FleetState } from "./lf-fleet.js";
 import {
   bySession,
   holder,
+  promptTitle,
   sessionStep,
   sessionWaiting,
   type Waiting,
@@ -904,15 +905,6 @@ export const unreadIn = (...pages: readonly FleetPage[]): Unread => ({
     (page) => dedupedUnreadThreads(page).length < page.unread_threads.length,
   ),
 });
-
-const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
-
-/** A launch's name: its prompt's first line of words. */
-const promptTitle = (prompt: string) =>
-  prompt
-    .split("\n")
-    .map((line) => line.trim())
-    .find((line) => line && !IMAGE_LINE.test(line)) ?? "New session";
 
 /** The user's requests whose answer stands unresolved or is still to come, and those that
  *  started a session among `unpaged`, the running ones that hold no page, newest first. */

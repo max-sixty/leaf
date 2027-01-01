@@ -41,11 +41,9 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
    entries are already filtered for rejection and authoritative receipts by their
    delivery owner. An entry `undone` names leaves the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
-   says is in force (`inForce`), or authored state in that order. A verb has one writer, so a
-   coordinate a local gesture reaches never holds an agent's report. */
+   says is in force (`inForce`), or authored state in that order. */
 export function foldProjection({
   entries = [],
-  desiredIds = [],
   pendingEntries = [],
   undone = new Map(),
 }: ProjectionInput = {}): Projection {
@@ -53,11 +51,13 @@ export function foldProjection({
   const desired: Map<string, ProjectionEntry> = new Map();
   const pendingWithdrawals: Map<string, ProjectionEntry> = new Map();
 
-  for (const entry of entries) classified.set(entry.e.id, entry);
-
-  for (const id of desiredIds) {
-    const entry = classified.get(id);
-    if (entry) desired.set(entry.coordinate, entry);
+  for (const entry of entries) {
+    classified.set(entry.e.id, entry);
+    if (entry.inForce) {
+      const prev = desired.get(entry.coordinate);
+      if (!prev || compareProjected(prev, entry) <= 0)
+        desired.set(entry.coordinate, entry);
+    }
   }
 
   const recompute = (coordinate: string) => {
@@ -110,11 +110,9 @@ export function projectionOrigins(
   authoredSnapshots: AuthoredMap,
   projection: Projection,
 ) {
-  const origins: Map<
-    string,
-    { origin: "invalidated" | "user" | "reported"; unit: string }
-  > = new Map();
-  const add = (origin: "invalidated" | "user" | "reported", unit: string) => {
+  const origins: Map<string, { origin: "invalidated" | "user"; unit: string }> =
+    new Map();
+  const add = (origin: "invalidated" | "user", unit: string) => {
     const key = `${origin}:${unit}`;
     if (!origins.has(key)) origins.set(key, { origin, unit });
   };
@@ -123,12 +121,12 @@ export function projectionOrigins(
     for (const unit of entry.invalidated ?? []) add("invalidated", unit);
 
   for (const entry of projection.desired.values()) {
-    const { unit, e, spec, value } = entry;
+    const { unit, spec, value } = entry;
     const overridesSource = spec.record
       ? !sameValue(value, authoredValue(authoredSnapshots, entry))
       : true;
     if (!overridesSource) continue;
-    add(e.kind === "action" ? "user" : "reported", unit);
+    add("user", unit);
   }
   return [...origins.values()];
 }
@@ -230,5 +228,4 @@ function foldWidget(
  *  answers it. The log says so of an act it holds (`meaning.answer`), which a revision
  *  that asks again takes away, and a gesture on its way there by what it gives. */
 export const answers = ({ e }: Pick<ProjectionEntry, "e">) =>
-  e.kind === "action" &&
-  ("answer" in e.meaning || (!Number.isInteger(e.seq) && givesAnswer(e.detail)));
+  "answer" in e.meaning || (!Number.isInteger(e.seq) && givesAnswer(e.detail));

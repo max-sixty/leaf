@@ -36,7 +36,7 @@ import { cmdRead } from "../pages/page-check";
 
 const WORKER_REGISTRY = {
   "lf-worker-task": {
-    description: "Worker-updated task widget.",
+    description: "Task widget.",
     attributes: {
       properties: {
         status: { type: "string", enum: ["active", "review", "done"] },
@@ -44,14 +44,8 @@ const WORKER_REGISTRY = {
       required: ["status"],
     },
     content: "markup",
-    verbs: {
-      status: {
-        writer: "agent",
-        record: { kind: "value", attr: "status" },
-      },
-    },
     example: '<lf-worker-task id="ex-task" status="active">Task</lf-worker-task>',
-    instructions: "Use lf-worker-task for worker-reported statuses.",
+    instructions: "Use lf-worker-task for task status rows.",
   },
 };
 
@@ -96,27 +90,26 @@ const makePage = Effect.fnUntraced(function* (
   return pageDir;
 });
 
-const workerHtml = (status: string, extra = "") =>
+const workerHtml = (status: string) =>
   "<!doctype html><html><head><title>Worker Page</title></head><body><main>" +
-  `<lf-worker-task id="t-parser" status="${status}"${extra}><strong>Parser</strong></lf-worker-task>` +
+  `<lf-worker-task id="t-parser" status="${status}"><strong>Parser</strong></lf-worker-task>` +
   '<lf-group id="g-choice" label="Which choice?">' +
   '<lf-options id="choice"><lf-option id="opt-a">Option A</lf-option></lf-options>' +
   "</lf-group>" +
   "</main></body></html>";
 
-describe("commands/page {publish, report, render-drawing, _read}", () => {
+describe("commands/page {publish, render-drawing, _read}", () => {
   it.live(
-    "lists publish, report, and render-drawing in page --help with RESULT schemas while keeping _read unlisted",
+    "lists publish and render-drawing in page --help with RESULT schemas while keeping _read unlisted",
     () =>
       Effect.gen(function* () {
         const pageHelp = yield* runMainCli(["page", "--help"]);
         assert.strictEqual(pageHelp.exitCode, 0, pageHelp.stderr);
         assert.include(pageHelp.stdout, "publish");
-        assert.include(pageHelp.stdout, "report");
         assert.include(pageHelp.stdout, "render-drawing");
         assert.notInclude(pageHelp.stdout, "_read");
 
-        for (const sub of ["publish", "report", "render-drawing"]) {
+        for (const sub of ["publish", "render-drawing"]) {
           const help = yield* runMainCli(["page", sub, "--help"]);
           assert.strictEqual(help.exitCode, 0, help.stderr);
           assert.include(help.stdout, "RESULT");
@@ -125,7 +118,7 @@ describe("commands/page {publish, report, render-drawing, _read}", () => {
   );
 
   it.live(
-    "stamps versions, enforces refusals (including socket stdin), settles absorbed/superseded reports, and reads piped/FIFO stdin",
+    "stamps versions, enforces refusals (including socket stdin), and reads piped/FIFO stdin",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -239,43 +232,27 @@ describe("commands/page {publish, report, render-drawing, _read}", () => {
         assert.strictEqual((yield* readEvents(pageDir)).length, 2);
         yield* fs.writeFileString(index, workerHtml("active"));
 
-        // 4. Post a worker report on r1, then absorb it in r2 -> `settles` lists the report id.
-        const repRes = yield* runMainCli(
-          ["page", "report", pageDir, "t-parser", "status", "value=review"],
-          { env },
-        );
-        assert.strictEqual(repRes.exitCode, 0, repRes.stderr || repRes.stdout);
-        const repEvent = JSON.parse(repRes.stdout) as { id: string };
-
+        // 4. Publishing a revised source from piped stdin stamps v2, and a leading dash note stamps v3.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           workerHtml("review"),
         );
         const v2Res = yield* runMainCliWithStdin(
           ["page", "publish", pageDir],
-          "Absorbed review status",
+          "Review status",
           { env },
         );
         assert.strictEqual(v2Res.exitCode, 0, v2Res.stderr || v2Res.stdout);
         const v2 = JSON.parse(v2Res.stdout) as {
           version: number;
           revision: number;
-          settles?: ReadonlyArray<string>;
         };
         assert.strictEqual(v2.version, 2);
         assert.strictEqual(v2.revision, 2);
-        assert.deepStrictEqual(v2.settles, [repEvent.id]);
 
-        // 5. Overruling a report with `superseded` also settles it.
-        const rep2Res = yield* runMainCli(
-          ["page", "report", pageDir, "t-parser", "status", "value=done"],
-          { env },
-        );
-        assert.strictEqual(rep2Res.exitCode, 0, rep2Res.stderr || rep2Res.stdout);
-        const rep2 = JSON.parse(rep2Res.stdout) as { id: string };
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          workerHtml("active", " superseded"),
+          workerHtml("done"),
         );
         const v3Res = yield* runMainCli(
           ["page", "publish", pageDir, "--text", "- Fixed the chart"],
@@ -286,13 +263,11 @@ describe("commands/page {publish, report, render-drawing, _read}", () => {
           version: number;
           revision: number;
           text: string;
-          settles?: ReadonlyArray<string>;
         };
         assert.strictEqual(v3.version, 3);
         assert.strictEqual(v3.text, "- Fixed the chart");
-        assert.deepStrictEqual(v3.settles, [rep2.id]);
 
-        // 6. Real shell FIFO pipe works without `LEAF_STDIN_PIPED`.
+        // 5. Real shell FIFO pipe works without `LEAF_STDIN_PIPED`.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           workerHtml("active").replace("Worker Page", "Fifo Page"),
@@ -573,124 +548,6 @@ describe("commands/page {publish, report, render-drawing, _read}", () => {
           { env },
         );
         assert.strictEqual(missingDirReplace.exitCode, 2);
-      }).pipe(Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "validates page report fields, widget verbs, voice stamping, and missing active revision",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-report-cli-" });
-        const stateHome = pathService.join(dir, "state");
-        const env: Record<string, string | undefined> = {
-          ...SCRUBBED_IDENTITY_OVERLAY,
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "worker-1",
-          LEAF_AGENT: "Indexer",
-        };
-
-        // Page with no index.html -> refuses with no live revision.
-        const emptyPage = yield* makePage(dir, "empty");
-        const noRev = yield* runMainCli(
-          ["page", "report", emptyPage, "t-parser", "status", "value=review"],
-          { env },
-        );
-        assert.strictEqual(noRev.exitCode, 1);
-        assert.include(JSON.parse(noRev.stdout).error, "no live revision yet");
-
-        const pageDir = yield* makePage(dir, "page", {
-          html: workerHtml("active"),
-          withWorkerWidget: true,
-        });
-
-        // Happy path activates index.html and stamps voice + revision.
-        const ok = yield* runMainCli(
-          ["page", "report", pageDir, "t-parser", "status", "value=review"],
-          { env },
-        );
-        assert.strictEqual(ok.exitCode, 0, ok.stderr || ok.stdout);
-        const event = JSON.parse(ok.stdout) as {
-          kind: string;
-          author: string;
-          agent: string;
-          session: string;
-          widget: string;
-          verb: string;
-          detail: Record<string, unknown>;
-          revision: number;
-        };
-        assert.strictEqual(event.kind, "report");
-        assert.strictEqual(event.author, "agent");
-        assert.strictEqual(event.agent, "Indexer");
-        assert.strictEqual(event.session, "worker-1");
-        assert.strictEqual(event.widget, "t-parser");
-        assert.strictEqual(event.verb, "status");
-        assert.deepStrictEqual(event.detail, { value: "review" });
-        assert.strictEqual(event.revision, 1);
-
-        // Outside a harness session, `report` omits agent/session voice fields.
-        const plainEnv: Record<string, string | undefined> = {
-          ...SCRUBBED_IDENTITY_OVERLAY,
-          XDG_STATE_HOME: stateHome,
-        };
-        const unvoiced = yield* runMainCli(
-          ["page", "report", pageDir, "t-parser", "status", "value=done"],
-          { env: plainEnv },
-        );
-        assert.strictEqual(unvoiced.exitCode, 0, unvoiced.stderr || unvoiced.stdout);
-        const unvoicedEv = JSON.parse(unvoiced.stdout) as Record<string, unknown>;
-        assert.isUndefined(unvoicedEv["agent"]);
-        assert.isUndefined(unvoicedEv["session"]);
-
-        // All refusal cases preserve structured findings and append nothing.
-        const beforeCount = (yield* readEvents(pageDir)).length;
-        for (const [args, expectedError, expectedCode] of [
-          [
-            ["nope", "status", "value=review"],
-            "unknown report widget",
-            "unknown-sender",
-          ],
-          [
-            ["g-choice", "status", "value=review"],
-            "does not declare report verb",
-            "undeclared-verb",
-          ],
-          [
-            ["t-parser", "finish", "value=done"],
-            "does not declare report verb",
-            "undeclared-verb",
-          ],
-          [
-            ["choice", "choose", "option=opt-a"],
-            "'choose' is a verb the user writes; this report came from the agent",
-            "foreign-verb",
-          ],
-          [
-            ["t-parser", "status", "value=shipping"],
-            "detail is invalid",
-            "invalid-detail",
-          ],
-          [["t-parser", "status", "malformed"], "name=value", "detail-field"],
-          [["t-parser", "status", "=empty-name"], "name=value", "detail-field"],
-          [["t-parser", "status"], "detail is invalid", "invalid-detail"],
-        ] as const) {
-          const refused = yield* runMainCli(["page", "report", pageDir, ...args], {
-            env,
-          });
-          assert.strictEqual(refused.exitCode, 1, args.join(" "));
-          const payload = JSON.parse(refused.stdout) as {
-            error: string;
-            findings: ReadonlyArray<{ code: string }>;
-          };
-          assert.include(payload.error, expectedError, args.join(" "));
-          assert.isTrue(
-            payload.findings.some((f) => f.code === expectedCode),
-            `${args.join(" ")}: expected ${expectedCode} in ${JSON.stringify(payload.findings)}`,
-          );
-        }
-        assert.strictEqual((yield* readEvents(pageDir)).length, beforeCount);
       }).pipe(Effect.provide(BunServices.layer)),
   );
 

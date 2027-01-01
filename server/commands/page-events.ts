@@ -26,7 +26,6 @@ import {
   pagePublishCommand,
   pageReadCommand,
   pageRenderDrawingCommand,
-  pageReportCommand,
 } from "./page-actions";
 import { pageCheckCommand } from "./page-check";
 import { pageExportCommand, pageInitCommand, pageMediaCommand } from "./page-export";
@@ -215,7 +214,7 @@ const pageCloseCommand = resultCommand(
   Command.withShortDescription("Stop holding a page whose work is done."),
   Command.withDescription(
     "Drop this session's claim on a page whose work is done.\n\n" +
-      "Refuses while updates, workers' reports or page errors are unread, an answer is owed, a task of yours is open, or another session holds PAGE. Questions on the user stay open and don't prevent it. A session server stops once no session holds its page; a persistent one keeps running.",
+      "Refuses while updates or page errors are unread, an answer is owed, a task of yours is open, or another session holds PAGE. Questions on the user stay open and don't prevent it. A session server stops once no session holds its page; a persistent one keeps running.",
   ),
 );
 
@@ -242,7 +241,6 @@ export const pageCommand = Command.make("page").pipe(
     pageReferenceCommand,
     pageReleaseCommand,
     pageRenderDrawingCommand,
-    pageReportCommand,
     pageStateCommand,
     pageTryCommand,
     pageDriveCopyCommand,

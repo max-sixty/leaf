@@ -430,10 +430,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
           const t = r["lf-test-task"];
           t.attributes.properties.owner = { type: "string" };
           (t.attributes.required ??= []).push("owner");
-          t.verbs.owner = {
-            ...structuredClone(t.verbs.status),
-            record: { kind: "value", attr: "owner" },
-          };
+          (t.verbs ??= {}).owner = valueVerb("owner");
           return { "lf-test-task": t };
         });
         expect((yield* c.check()).status).toBe(0);

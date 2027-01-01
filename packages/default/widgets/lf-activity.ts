@@ -166,8 +166,6 @@ function describe(
       return thread("reopened");
     case "action":
       return { ...actionPhrase(row.action), widget: row.widget };
-    case "report":
-      return { what: `reported ${quoted(row.value)} on`, widget: row.widget };
     case "version":
       return { what: `published v${row.version}` };
   }
@@ -291,7 +289,7 @@ const liveFragmentsFor = Atom.family((keptAtom: Atom.Atom<Presentation>) =>
     const candidates = new Set<string>();
     if (history.phase === "ready") {
       for (const served of history.events) {
-        if ((served.kind === "action" || served.kind === "report") && served.widget)
+        if (served.kind === "action" && served.widget)
           candidates.add(`#${encodeURIComponent(served.widget)}`);
       }
     } else {

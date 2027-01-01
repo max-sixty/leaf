@@ -53,6 +53,39 @@ test("words a lost signal kept from the file are saved once it is back", async (
   await consumeBrowserErrors(page, NO_ANSWER);
 });
 
+test("an editor inside a read-only sample takes no typing and writes nothing to its file", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-sample id="quoted" label="an editor"><lf-file-editor id="notes" source="a"></lf-file-editor></lf-sample>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Notes.\n", "utf8");
+  await served.run(["file", "bind", served.pageDir, "a", file]);
+  await openPage(page, served.baseUrl);
+  const line = page.locator("#notes .cm-line", { hasText: "Notes." });
+  await expect(line).toBeVisible();
+
+  await expect(page.locator("#notes .cm-content")).toHaveAttribute(
+    "contenteditable",
+    "false",
+  );
+  await expect(page.locator("#notes .lf-file-editor-status")).not.toContainText(
+    "Auto-saves",
+  );
+  await line.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Typed");
+  await expect(line).toHaveText("Notes.");
+  expect(fs.readFileSync(file, "utf8")).toBe("Notes.\n");
+});
+
 test("a version adds a file to an open editor, and takes one with unsaved words out and back", async ({
   isolatedSession,
   page,

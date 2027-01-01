@@ -9,7 +9,7 @@ type Verb = {
   action: string | null;
   /** For a verb that holds a state for each unit, the action in force on each. */
   units: Record<string, string | null> | null;
-  /** Whether the user may act on it now: false for a verb the agent writes. */
+  /** Whether the user may act on it now. */
   available: boolean;
 };
 

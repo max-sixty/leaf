@@ -11,7 +11,6 @@ import AtlasPlanWidget, {
   AtlasPlan,
   ShowAtlasChildren,
 } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-plan.js";
-import { AtlasWorker } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-worker.js";
 import { AtlasTree } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-tree.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 
@@ -65,7 +64,7 @@ test("Show latest requests the latest from the plan's children", () =>
 test("a revision that replaces the overview at the same address leaves Show latest enabled", async () => {
   adoptRegistry({
     "lf-atlas-plan": {},
-    $modules: { "lf-atlas-plan": true },
+    $modules: { "lf-atlas-plan": "widgets/lf-atlas-plan.js" },
   });
   const tpl = document.createElement("template");
   tpl.innerHTML =
@@ -95,22 +94,3 @@ test("a revision that replaces the overview at the same address leaves Show late
     main.remove();
   }
 });
-
-test("a worker shows its report's note from its state, and releases a held one when asked", () =>
-  Effect.gen(function* () {
-    const note = "Checking declarations.";
-    const verb = {
-      action: "state",
-      value: "working",
-      detail: { value: "working", text: note },
-    };
-    const s = yield* Story.make(AtlasWorker, { id: "parser", state: { state: verb } });
-    assert.equal(s.model.note, note);
-
-    // A newer note held back while it is read leaves the one drawn.
-    s.send({ _tag: "NoteRead", note, pending: true });
-    assert.equal(s.model.note, note);
-    assert.equal(s.model.pending, true);
-    s.send({ _tag: "ShowLatest" }).expectNone();
-    assert.equal(s.model.release, 1);
-  }).pipe(Effect.scoped, Effect.runSync));

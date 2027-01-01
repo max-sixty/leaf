@@ -341,7 +341,7 @@ test("a patch draws again on a return that cut its drawing short", async ({
       );
       try {
         const next = held.next();
-        await page.goto(served.url);
+        await page.goto(served.url, { waitUntil: "domcontentloaded" });
         const route = await next;
         await page.evaluate(async () => {
           const el = document.getElementById("patch")!;

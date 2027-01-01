@@ -17,6 +17,7 @@ import {
   Option,
   Path,
   Predicate,
+  RcRef,
   Ref,
   Result,
   Scope,
@@ -34,7 +35,7 @@ import {
 } from "effect/http";
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
-import type { FileLock } from "../platform/file-lock";
+import { FileLock } from "../platform/file-lock";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
@@ -46,7 +47,7 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { safeUnquote } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { VIEWER_LOCK, canonicalPath } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
 import { resourceResponse } from "./assets";
 import type { ConnectionHttpClient } from "./connections";
@@ -544,6 +545,12 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const noteRequest = Clock.currentTimeMillis.pipe(
     Effect.flatMap((now) => Ref.set(lastRequestAt, now)),
   );
+  // Shared by every tab that shows the page, so the last to go lets it go.
+  const fileLock = yield* FileLock;
+  const viewerLock = (yield* Path.Path).join(canonicalDir, VIEWER_LOCK);
+  const viewers = yield* RcRef.make({
+    acquire: fileLock.takeLease(viewerLock).pipe(Effect.ignore),
+  });
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -673,6 +680,12 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         shutdownSignal,
         runScript: options.runScript,
         noteRequest,
+        // A tab names the revision it shows. A script that follows the stream, as Fleet's
+        // `order.ts` does, names none.
+        holdViewer:
+          request.headers["leaf-view-revision"] === undefined
+            ? undefined
+            : RcRef.get(viewers),
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },

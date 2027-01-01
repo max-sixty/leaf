@@ -359,11 +359,18 @@ serves, still takes input and still wakes the session, all under the old copy. T
 prompt's hook runs the new one and has the session's servers and adapter replaced by the
 new copy's while the turn runs (`reconnect.ts`), as does the first hook of any kind to
 run a copy at another path. Where an update has Codex ask the user to trust the plugin's
-hooks again, no hook runs until they do, so the move waits for the prompt after that. A
-move leaves alone a server that some other git checkout started, and a developer
-preview's. The server keeps its address. A page the new copy can't serve stays with the
-server it has, and the prompt says why. A page no session holds stays on the Leaf that
-serves it until `leaf server start` or a session claims it.
+hooks again, no hook runs until they do, so the move waits for the prompt after that.
+
+A new server usually reloads the page's open tabs, and the prompt is often a message the
+user has just sent from one of them. So a move leaves the server of a page that a tab is
+showing (`viewer.lock`, [page-storage.md](../storage/page-storage.md)) until a prompt
+finds it out of sight. Copies at one protocol share the page meanwhile. A turn's end
+doesn't try again, since that is when the user comes back to read; it moves servers only
+as the first hook from a new path. A move also leaves alone a server that some other git
+checkout started, and a developer preview's. The server keeps its address. A page the
+new copy can't serve stays with the server it has, and the prompt says why. A page no
+session holds stays on the Leaf that serves it until `leaf server start` or a session
+claims it.
 
 **Whose page it is to change.** Only the session holding a page serves it or changes its
 layer record, whether its server is up or down (`refuseHeld`). Another session claims
@@ -439,7 +446,7 @@ claim; reconnect lets the detached adapter check it). Because the claim is publi
 first, the adapter retires as soon as no live claims remain, rechecking once after
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
-Long-lived process leases (`server.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
+Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
 `bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
 its own lease while running page transactions, and nothing acquires a process lease while
 holding a data lock. Short data locks are taken in this order, and nothing is taken under

@@ -482,9 +482,10 @@ export const navigations = Effect.gen(function* () {
       if (returning === intent) reportTravel((returning = null));
     }
   };
-  // Whether a navigation, to the thread `id` names where given, may still land the user
-  // itself.
+  // Whether a navigation, to the thread `id` names where given, or a step Back or
+  // Forward's return, whatever it opens, may still land the user itself.
   const travelingTo = (id?: string) =>
+    Boolean(returning?.()) ||
     Boolean(
       latest &&
       (id === undefined ||

@@ -1,5 +1,5 @@
 /**
- * `leaf page {publish,report,render-drawing,_read}` CLI subcommands.
+ * `leaf page {publish,render-drawing,_read}` CLI subcommands.
  */
 import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
@@ -13,7 +13,6 @@ import { resultCommand } from "../platform/command-result";
 import { lowerProcessPriority } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
-import { cmdReport } from "../records/reports";
 import { cmdStamp } from "../records/stamping";
 import { resolvePageDir, statIfExists } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
@@ -92,42 +91,6 @@ export const pagePublishCommand = resultCommand(
   Command.withDescription(
     "Record the saved source as the page's next version, with a version note.\n\n" +
       "The note is required, and the user reads it beside the version. A save goes live without publishing. Refuses a source with an error `leaf page check` finds without a browser, or one already published, and leaves the page as it was.",
-  ),
-);
-
-export const pageReportCommand = resultCommand(
-  "report",
-  {
-    page: Argument.String("page").pipe(
-      Argument.withDescription("Page directory or PAGE/index.html."),
-    ),
-    widget: Argument.String("widget").pipe(
-      Argument.withDescription("Id of the widget on the active revision."),
-    ),
-    verb: Argument.String("verb").pipe(
-      Argument.withDescription(
-        "One of the widget's `verbs` in `leaf page reference` whose `writer` is `agent`.",
-      ),
-    ),
-    fields: Argument.String("fields").pipe(
-      Argument.variadic(),
-      Argument.withDescription("The verb's fields, as NAME=VALUE."),
-    ),
-  },
-  EventRecord,
-  ({ fields, page, verb, widget }) =>
-    Effect.gen(function* () {
-      const pageDir = yield* writablePageDir(page);
-      const harnesses = yield* Harnesses;
-      const voice = yield* harnesses.messageIdentity;
-      return yield* cmdReport(pageDir, widget, verb, fields, { voice });
-    }).pipe(Effect.provide(LiveLayer)),
-).pipe(
-  Command.withShortDescription(
-    "Report a state change onto a page widget, as a worker.",
-  ),
-  Command.withDescription(
-    "Report a state change onto a page widget, as a worker: `leaf page report <page> t-parser status value=review` moves a task. The page shows the report at once, marked provisional, until a published version writes it into the markup or supersedes it.",
   ),
 );
 

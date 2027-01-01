@@ -5,11 +5,10 @@
  * The view draws on both sides of the authored children (`[data-lf-authored]`): the status
  * Leaf's reading gives above them, and the row's conversations and Comment control under
  * them. The task's own element is a group named from its leading authored `<strong>` (or
- * `label` attribute), keeping the accessible hierarchy in sync across reports and
- * revisions.
+ * `label` attribute), keeping the accessible hierarchy in sync across revisions.
  *
  * Every thread the row is offered is about the row itself, so its threads stand in one
- * `ThreadCards` component (`runtime/threads.js`), whose second send, Send & pause, holds
+ * `ThreadCards` component (`/runtime/leaf.js`), whose second send, Send & pause, holds
  * the task while its thread is open. The Comment control gives way to the box while Leaf
  * seats the comment box in this row (`readThreads(get, id).composing?.seated`). */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
@@ -74,8 +73,7 @@ export const AtlasTask = Html.component({
     const attrs = h.props.attrs ?? {};
     const talk = Object.hasOwn(attrs, "talk");
     const { commentable, writing } = h.reads.threads;
-    const value = /** @type {any} */ (h.props.state)?.status?.value;
-    const status = typeof value === "string" ? value : (attrs.status ?? null);
+    const status = attrs.status ?? null;
     const label = taskTitle(h.props.children) || attrs.label || undefined;
     return renderHost(h, (root) =>
       root

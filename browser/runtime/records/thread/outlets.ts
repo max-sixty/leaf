@@ -1,7 +1,7 @@
 /* Where a thread is drawn: the outlets each page widget offers for the threads about it,
    and the one reading of which outlet draws each thread (`outletThreadsAtom`).
 
-   A widget offers an outlet by drawing `ThreadCards` (threads.ts) where it shows the
+   A widget offers an outlet by drawing `ThreadCards` (annotations/thread-widgets.ts) where it shows the
    threads about a datum it draws, or about itself. The outlet reports what it offers
    (`CardsOffer`): its element's id, the datum, and the hold a comment box standing in it
    offers as a second send. The widget's host collects those reports (`WidgetOutlets`,
@@ -60,7 +60,7 @@ export const CardsOffer = Schema.Struct({
   hold: Schema.NullOr(Schema.String),
 });
 export type CardsOffer = typeof CardsOffer.Type;
-/** What a primary thread view's part offers (threads.js, `ThreadPart`; primary-reader.js):
+/** What a primary thread view's part offers (annotations/thread-widgets.ts, `ThreadPart`; primary-reader.js):
  *  an id of its own, and the part of a thread, by the thread's key, it draws: the whole
  *  thread, one message of it, by the message's key, or its reply box. */
 const PartOffer = Schema.Struct({
@@ -70,7 +70,7 @@ const PartOffer = Schema.Struct({
   message: Schema.NullOr(Schema.String),
 });
 export type PartOffer = typeof PartOffer.Type;
-/** What a widget's `<ThreadMark />` offers (threads.ts): the id its outlet wears.
+/** What a widget's `<ThreadMark />` offers (annotations/thread-widgets.ts): the id its outlet wears.
  *  Widget-level threads and drafts stand on the mark instead of the margin rail,
  *  opening Leaf's thread card or comment box from that button. */
 const MarkOffer = Schema.Struct({

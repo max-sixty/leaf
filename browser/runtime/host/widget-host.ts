@@ -3,7 +3,7 @@
    Every declared tag with a widget module renders through one shared `WidgetHost`, which draws
    no element of its own, and, after a widget in a thread message, the controls its
    contributions put beside it (features/inline-contributions.js, `InlineContributions`):
-   - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
+   - Places the widget's component, the `export default` of `/${registry.$modules[tag]}`, as an
      Effect UI `Component.lazy` child (`WidgetHostInner`), which draws the widget's own `<tag>`
      from what the seat computes for it once (`WidgetRoot`, readings/widget-primitives.js,
      `renderHost`): the authored attributes and any a view around the widget draws over
@@ -226,7 +226,6 @@ type BoundInputEntry = Readonly<{
 type UnitOriginMarks = Readonly<{
   readonly [PAGE_PAINT_ATTRIBUTE.invalidated]?: "1" | undefined;
   readonly [PAGE_PAINT_ATTRIBUTE.userOverride]?: "1" | undefined;
-  readonly [PAGE_PAINT_ATTRIBUTE.reported]?: "1" | undefined;
 }>;
 const EMPTY_ORIGIN_MARKS: UnitOriginMarks = Object.freeze({});
 const originPresentation = (
@@ -240,15 +239,9 @@ const originPresentation = (
     words.push("rewritten since the decision");
     marks[PAGE_PAINT_ATTRIBUTE.invalidated] = "1";
   }
-  if (surface === "page") {
-    if (origins.has("user")) {
-      words.push("my change");
-      marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
-    }
-    if (origins.has("reported")) {
-      words.push("agent’s change");
-      marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
-    }
+  if (surface === "page" && origins.has("user")) {
+    words.push("my change");
+    marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
   }
   return { quietWords: words.join(", "), originMarks: Object.freeze(marks) };
 };
@@ -1379,7 +1372,6 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.invalidated],
         [PAGE_PAINT_ATTRIBUTE.userOverride]:
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
-        [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
         ...(node.tag === SUGGESTION
           ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
           : {}),

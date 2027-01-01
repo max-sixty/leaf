@@ -30,6 +30,7 @@ import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
+  TraceCompareMessage,
   TraceCompareReport,
   TraceCompareShare,
   TraceCompareState,
@@ -67,9 +68,6 @@ const Message = UiSchema.TaggedEnum({
   MeasuredHeader: { height: Schema.Number },
 });
 
-const ScopeMessage = UiSchema.TaggedEnum({
-  ChoseMoment: { id: Schema.String, key: Schema.String },
-});
 const TraceCompareScope = Html.component({
   name: "TraceCompare",
   props: Schema.Struct({
@@ -77,8 +75,8 @@ const TraceCompareScope = Html.component({
     paired: TraceCompareState.fields.paired,
   }),
   model: Schema.Null,
-  message: ScopeMessage,
-  events: ScopeMessage,
+  message: TraceCompareMessage,
+  events: TraceCompareMessage,
   shares: {
     key: TraceCompareShare,
     schema: TraceCompareState,

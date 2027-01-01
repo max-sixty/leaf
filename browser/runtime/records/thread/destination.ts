@@ -184,7 +184,7 @@ type PrimaryRequest = {
 };
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
  *  when the primary has drawn it: a package's reader once its parts of the thread have
- *  drawn in the layout its view committed for it (threads.js, `PrimaryThreadView`). */
+ *  drawn in the layout its view committed for it (annotations/thread-widgets.ts, `PrimaryThreadView`). */
 export type OpenPrimary = (
   key: string,
   request: PrimaryRequest,

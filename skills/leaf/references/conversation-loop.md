@@ -118,10 +118,8 @@ integrate the returned files.
 
 ## Activity from several contributors
 
-When several workers report to one orchestrator, write a page-owned adapter that declares
-their report verbs and reads task and worker state from the public work projection. A page
-several people revisit, such as a working board or long review, can show recent changes in
-an activity feed (such as `lf-activity`).
+A page several people revisit, such as a working board or long review, can show recent
+changes in an activity feed (such as `lf-activity`).
 
 ## Questions and Tasks
 

@@ -4160,7 +4160,8 @@ test(
     const read = (kind: string) =>
       page.locator(`[id="${kind}"]`).evaluate((el) => {
         const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
-        const box = el.getBoundingClientRect();
+        const whole = el.getBoundingClientRect();
+        const box = el.querySelector("[type=checkbox]")?.getBoundingClientRect();
         const legend = el.querySelector("legend")?.getBoundingClientRect();
         const field = el.querySelector(
           ":scope > :is(select, textarea, input:not([type=checkbox]))",
@@ -4170,9 +4171,9 @@ test(
         const name = legend ?? (field ? text.getBoundingClientRect() : undefined);
         const option = el.querySelector(":scope > label")?.getBoundingClientRect();
         const words = el.querySelector(".lf-playground-words")?.getBoundingClientRect();
-        const control = field?.getBoundingClientRect() ?? option ?? box;
+        const control = field?.getBoundingClientRect() ?? option ?? whole;
         const { height, bottom } = getComputedStyle(el, "::before");
-        const end = box.bottom - parseFloat(bottom);
+        const end = whole.bottom - parseFloat(bottom);
         const track = el.querySelector(":scope > label > [type=radio]") && {
           top: end - parseFloat(height),
           left: option!.left - 3,
@@ -4182,7 +4183,7 @@ test(
         return {
           name: name && { middle: middle(name), left: name.left },
           top: track?.top ?? control.top,
-          left: track?.left ?? control.left,
+          left: track?.left ?? (box ?? control).left,
           middle: middle(control),
           words: words && { top: words.top, left: words.left },
           track,

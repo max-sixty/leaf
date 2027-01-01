@@ -769,8 +769,14 @@ lf-playground[controls="rail"] {
      * level with a control. */
     &
       > :is(
-        :has(> legend, > :is(input:not([type="checkbox"]), select, textarea)),
-        :first-child:has(> fieldset > legend, > label > :not([type="checkbox"]))
+        :has(
+          > legend,
+          > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+        ),
+        :first-child:has(
+          > fieldset > legend,
+          > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+        )
       )
       + footer {
       min-block-size: var(--lf-playground-control);

@@ -268,7 +268,7 @@ test("a press on the user's own words while the question is asked again answers 
 
 test("a group that takes no pick now asks nothing", () => {
   tell({ readonly: true }, (s) => s.send({ _tag: "Picked", id: "ship" }).expectNone());
-  tell({ state: { choose: { available: false }, mark: { available: false } } }, (s) =>
+  tell({ state: { ...reading([]), choose: { available: false } } }, (s) =>
     s.send({ _tag: "Picked", id: "ship" }).expectNone(),
   );
   tell({}, (s) => s.send({ _tag: "Picked", id: "nowhere" }).expectNone());
@@ -706,11 +706,7 @@ test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled dis
     Options,
     makeProps({
       readonly: true,
-      state: {
-        ...reading(["ship"]),
-        choose: { ...reading(["ship"]).choose, available: false },
-        mark: { available: false },
-      },
+      state: { ...reading(["ship"]), choose: { available: false } },
     }),
     {
       shared: [

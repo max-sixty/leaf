@@ -246,6 +246,7 @@ lf-shot::before,
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
 @container lf-shot (width <= 30.25rem) {
+  lf-shot::before,
   .lf-shot-toolbar,
   .lf-shotstage {
     --lf-shot-toolbar-height: calc(

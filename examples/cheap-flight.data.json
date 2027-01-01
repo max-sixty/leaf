@@ -1,7 +1,7 @@
 {
   "flights": {
     "checkIn": "16:00",
-    "sunset": "16:46",
+    "sunset": "16:45",
     "advised": "f1050",
     "firstTrain": { "leaves": "05:33", "reaches": "06:02" },
     "airportBy": 90,
@@ -181,7 +181,7 @@
         "id": "sunset",
         "name": "Sunset on the bay",
         "opens": "16:10",
-        "shuts": "16:46",
+        "shuts": "16:45",
         "needs": 30
       },
       {

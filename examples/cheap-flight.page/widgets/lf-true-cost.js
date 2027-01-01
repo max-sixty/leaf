@@ -86,25 +86,28 @@ const TrueCost = Html.component({
                 type: "button",
                 disabled: !choice || choice.disabled ? "" : undefined,
                 "aria-pressed": String(each === flight),
-                "aria-label": `${each.name}: ${costs(each)
+                "aria-description": costs(each)
                   .filter(({ cost }) => cost)
                   .map(({ name, cost }) => `${name} ${dollars(cost)}`)
-                  .join(", ")}. ${dollars(toTheDoor(each))} in all`,
+                  .join(", "),
               })
               .on("click", Message.Picked({ id: each.id, name: each.name }))
               .children(
                 h.span.class("name").children(each.name),
-                h.span.class("bar").children(
-                  costs(each)
-                    .filter(({ cost }) => cost)
-                    .map(({ kind, cost }) =>
-                      h.span
-                        .key(kind)
-                        .attr("data-kind", kind)
-                        .style({ width: `${(cost / most) * 100}%` })
-                        .children(h.span.children(dollars(cost))),
-                    ),
-                ),
+                h.span
+                  .class("bar")
+                  .attr("aria-hidden", "true")
+                  .children(
+                    costs(each)
+                      .filter(({ cost }) => cost)
+                      .map(({ kind, cost }) =>
+                        h.span
+                          .key(kind)
+                          .attr("data-kind", kind)
+                          .style({ width: `${(cost / most) * 100}%` })
+                          .children(h.span.children(dollars(cost))),
+                      ),
+                  ),
                 h.span.class("total").children(dollars(toTheDoor(each))),
               ),
           ),

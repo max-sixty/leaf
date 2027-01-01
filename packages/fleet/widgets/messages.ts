@@ -92,7 +92,7 @@ const chatThreadsAtom = Atom.make((get) => {
             ? resolved.ts
             : null;
         // The work the agent is at, each with its newest step's words and place in the log.
-        // Work with a `reason` is held, as by a dialog in the agent's window.
+        // Work with a `reason` has stalled, as where a dialog in the agent's window holds it.
         const work = resolved
           ? []
           : [

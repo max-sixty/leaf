@@ -896,12 +896,10 @@ summary {
   display: flex;
   align-items: baseline;
   gap: var(--lf-sp-2);
-  min-block-size: var(--lf-msg-head-height);
-  --lf-head-room: calc(
+  block-size: var(--lf-msg-head-height);
+  padding-block: calc(
     (var(--lf-msg-head-height) - var(--lf-text-label) * var(--lf-ui-lh)) / 2
   );
-  padding-block-start: var(--lf-head-room);
-  padding-block-end: var(--lf-head-room);
   box-sizing: border-box;
   min-width: 0;
   white-space: nowrap;

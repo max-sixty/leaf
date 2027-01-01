@@ -77,7 +77,6 @@ import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
-  aims,
   nextTurn,
   ofTooltip,
   placedTip,
@@ -1215,25 +1214,6 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
     ),
   );
 
-// In Leaf's layout, the line under a setting says the words of the option or preset the
-// user points at or steps onto, or of its ⓘ (`INFO`), at once.
-const nearing = (host: HTMLElement) =>
-  aims(host, {
-    things: `form fieldset > :is(label:has(> input[type="radio"][value]), [command="--set"], .${INFO})`,
-    rest: 0,
-  }).pipe(
-    Stream.map((thing) => {
-      const option = thing?.classList.contains(INFO)
-        ? thing.previousElementSibling
-        : thing;
-      const drawn = option && within(host, option) ? drawnFrom(option) : undefined;
-      return Message.AimedOption({
-        option: drawn?.key ?? null,
-        setting: (drawn && drawnFrom(option!.parentElement!)?.key) ?? null,
-      });
-    }),
-  );
-
 /** The Mount on `<lf-playground>`. */
 const Form = Mount.makeStream(
   "PlaygroundForm",
@@ -1243,7 +1223,7 @@ const Form = Mount.makeStream(
       [
         reading(host, args, changes),
         ...(args.interactive && host.hasAttribute("controls")
-          ? [sticking(host, changes), nearing(host)]
+          ? [sticking(host, changes)]
           : []),
       ],
       { concurrency: "unbounded" },
@@ -1517,11 +1497,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   AimedPreset: { query: Schema.String },
   /** The pointer or the keys left a preset, perhaps for one already aimed at. */
   LeftPreset: { query: Schema.String },
-  /** The option or preset the user points at or steps onto, by its node's key. */
-  AimedOption: {
-    option: Schema.NullOr(Schema.String),
-    setting: Schema.NullOr(Schema.String),
-  },
+  /** The option or preset the pointer or the keys are on, by its node's key, or null as
+   *  they leave its setting. */
+  AimedOption: { option: Schema.NullOr(Schema.String) },
   /** The pointer or the keys reached an option's ⓘ, or left it. */
   AimedInfo: { tip: Schema.NullOr(Tip) },
   /** A press on an ⓘ, which keeps its picture open, or closes the one it kept. */
@@ -1751,6 +1729,8 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 const saidBeside = (button: HTMLButtonElement) =>
   button.closest("[popover]")!.querySelector("output")!.innerText;
 
+const AWAY = PlaygroundMessage.AimedOption({ option: null });
+
 /** An author's button as drawn, which may still take events. */
 const asButton = (drawn: ReturnType<typeof renderSource<Msg>>) =>
   drawn as PressButton<Msg>;
@@ -1880,7 +1860,9 @@ export const Playground = Html.component({
       if (by === "script") return { ...model, mine };
       if (same(mine, model.mine)) return model;
       const [next, commands] = set($.props, model, mine);
-      return $.set(next).run(...commands);
+      // Frames kept for the setting's next ⓘ hold the values the user has now changed.
+      const stale = model.held === "left" && { tip: null, pictured: null };
+      return $.set({ ...next, ...stale }).run(...commands);
     },
     Paused: ($) => {
       const { props, model } = $;
@@ -1955,12 +1937,11 @@ export const Playground = Html.component({
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     LeftPreset: ($, { query }) =>
       $.model.aimed === query ? $.evolve({ aimed: null }) : $,
-    // Aiming away from the options of the setting whose ⓘ was left closes its frames.
-    AimedOption: ($, { option, setting }) =>
+    // Leaving the setting whose ⓘ was left closes its frames.
+    AimedOption: ($, { option }) =>
       $.evolve({
         near: option,
-        ...($.model.held === "left" &&
-          setting !== $.model.tip?.setting && { tip: null, pictured: null }),
+        ...(!option && $.model.held === "left" && { tip: null, pictured: null }),
       }),
     // A picture that a press keeps stays until Escape or a press elsewhere, though the
     // pointer crosses another ⓘ on its way. One put away stays so while the user is still
@@ -1970,7 +1951,7 @@ export const Playground = Html.component({
       if (held === "pinned") return $;
       if (!tip) return $.evolve({ held: "left" });
       if (tip.option === $.model.tip?.option && held === "away") return $;
-      return $.evolve(opening($.model, tip, "aimed"));
+      return $.evolve({ ...opening($.model, tip, "aimed"), near: null });
     },
     // A press keeps the picture open, and a second on the same ⓘ closes it.
     PressedInfo: ($, { tip }) =>
@@ -2304,6 +2285,17 @@ export const Playground = Html.component({
         .on("blur", () => Message.AimedInfo({ tip: null }))
         .on("click", () => Message.PressedInfo({ tip: aim() }));
     };
+    // An option that says the pointer or the keys are on it. Pressing one takes focus from
+    // another, which ends no aim but its own.
+    const drawOption = (node: SourceElement) => {
+      const here = Message.AimedOption({ option: node.key });
+      return asButton(draw(node))
+        .on("pointermove", ({ pointerType }) =>
+          pointerType === "touch" || model.near === node.key ? undefined : here,
+        )
+        .on("focusin", here)
+        .on("focusout", () => (model.near === node.key ? AWAY : undefined));
+    };
     // One line under a setting, with the words of the option the user aims at, or else of
     // the one that stands. Each option's words take the same place, so the line stands as
     // tall as the longest and moves nothing as it changes.
@@ -2370,7 +2362,7 @@ export const Playground = Html.component({
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
-      return renderSource(h, node, {
+      const box = renderSource(h, node, {
         attrs: {
           ...attrs,
           // Its options' words stand in the line under it (`drawWords`).
@@ -2379,12 +2371,18 @@ export const Playground = Html.component({
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];
-            const option = infos && own.find((one) => one.node === each);
-            return option ? [draw(each), drawInfo(option, node)] : [draw(each)];
+            const option = own.find((one) => one.node === each);
+            if (!option) return [draw(each)];
+            const shown = interactive ? drawOption(each) : draw(each);
+            return [shown, infos && drawInfo(option, node)];
           }),
           own.length > 0 && drawWords(own),
         ],
       });
+      if (!interactive || !own.length) return box;
+      return asButton(box)
+        .on("pointerleave", AWAY)
+        .on("focusout", ({ within }) => (within || model.near ? undefined : AWAY));
     };
 
     const { attributes, properties } = appearanceOf(model.fields);

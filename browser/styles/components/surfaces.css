@@ -1199,11 +1199,17 @@ summary {
   }
   from {
     mask-position: 100% 0;
-    animation-timing-function: linear;
+    /* The maintainer chose 12 steps a second over a smooth highlight, which costs more. */
+    animation-timing-function: steps(24);
   }
   to {
     mask-position: 0% 0;
   }
+}
+/* Without a length the sheen is over as it starts. In a page out of sight
+   (base/frame-visibility.js) it would redraw the page at every refresh. */
+:root[data-lf-unshown] {
+  --lf-motion-sheen: 0s;
 }
 @media (forced-colors: active) {
   @keyframes lf-sheen {

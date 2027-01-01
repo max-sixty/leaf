@@ -88,7 +88,9 @@ export function read(): Partial<Rest> & { writes: unknown; endless: string[] } {
   const endless = document
     .getAnimations()
     .filter(
-      (animation) => animation.effect?.getComputedTiming().iterations === Infinity,
+      (animation) =>
+        animation.playState === "running" &&
+        animation.effect?.getComputedTiming().iterations === Infinity,
     )
     .map((animation) => {
       const target =

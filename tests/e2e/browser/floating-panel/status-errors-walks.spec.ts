@@ -6,6 +6,7 @@ import type { Locator, Page, Response } from "playwright/test";
 import {
   appendComment,
   boxOf,
+  EDITOR_ROOTS,
   openQuestions,
   openThreads,
   pressKeys,
@@ -31,6 +32,7 @@ import {
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
   claimPage,
+  type EditorRootsWindow,
   expectPlaceholder,
   expectRest,
   expectSays,
@@ -39,6 +41,7 @@ import {
   fromBody,
   inField,
   leafBtn,
+  openWithScript,
   QUESTION_PAGE,
   raisedErrors,
   renderFloatingPanel,
@@ -75,19 +78,46 @@ async function assertSheenMovesWordsOnly(
   words: Locator,
   ...stillLocators: readonly Locator[]
 ): Promise<void> {
-  const wordsBox = await boxOf(words);
-  const boxes = await Promise.all(stillLocators.map(boxOf));
-  const wordsBefore = await page.screenshot({ clip: wordsBox });
-  const stillBefore = await Promise.all(boxes.map((clip) => page.screenshot({ clip })));
-  await expect
-    .poll(async () =>
-      Buffer.compare(await page.screenshot({ clip: wordsBox }), wordsBefore),
-    )
-    .not.toBe(0);
-  for (let i = 0; i < stillLocators.length; i += 1) {
+  const anims = await field(page).evaluateHandle((host) =>
+    [
+      ...document.getAnimations(),
+      ...(window as EditorRootsWindow).editorRoots!.get(host)!.getAnimations(),
+    ].filter((a) => (a as CSSAnimation).animationName === "lf-sheen"),
+  );
+  try {
     expect(
-      Buffer.compare(await page.screenshot({ clip: boxes[i]! }), stillBefore[i]!),
-    ).toBe(0);
+      await anims.evaluate(
+        (l) => l.length > 0 && l.every((a) => a.playState === "running"),
+      ),
+    ).toBe(true);
+    const [wordsBox, boxes] = [
+      await boxOf(words),
+      await Promise.all(stillLocators.map(boxOf)),
+    ];
+    await anims.evaluate((l) =>
+      l.forEach((a) => {
+        a.pause();
+        a.currentTime = 0;
+      }),
+    );
+    const wordsZero = await page.screenshot({ clip: wordsBox });
+    const stillZero = await Promise.all(boxes.map((clip) => page.screenshot({ clip })));
+    await anims.evaluate((l) =>
+      l.forEach((a) => {
+        a.currentTime = 1000;
+      }),
+    );
+    expect(
+      Buffer.compare(await page.screenshot({ clip: wordsBox }), wordsZero),
+    ).not.toBe(0);
+    for (let i = 0; i < stillLocators.length; i += 1) {
+      expect(
+        Buffer.compare(await page.screenshot({ clip: boxes[i]! }), stillZero[i]!),
+      ).toBe(0);
+    }
+    await anims.evaluate((l) => l.forEach((a) => a.play()));
+  } finally {
+    await anims.dispose();
   }
 }
 
@@ -246,7 +276,7 @@ test("working status sheen animates words only and responds to media preferences
     const served = await serve(html);
     await claimPage(served);
     await startWork(served, "Drafting the rollout");
-    const page = await floating(await browser.newPage(), served.url);
+    const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
     await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
   };
 
@@ -277,7 +307,6 @@ test("working status sheen animates words only and responds to media preferences
       );
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await waitSheen(true);
-      await assertSheenMovesWordsOnly(page, words);
 
       await page.emulateMedia({ forcedColors: "active" });
       await page.reload();
@@ -286,7 +315,11 @@ test("working status sheen animates words only and responds to media preferences
         document
           .querySelector(".lf-fp-field .lf-compose-placeholder-words")
           ?.getAnimations()
-          .some((a) => (a as CSSAnimation).animationName === "lf-sheen"),
+          .some(
+            (a) =>
+              (a as CSSAnimation).animationName === "lf-sheen" &&
+              a.playState === "running",
+          ),
       );
       expect(await words.evaluate((n) => getComputedStyle(n).maskImage)).toBe("none");
 
@@ -333,6 +366,20 @@ test("working status sheen animates words only and responds to media preferences
       await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
         "Next question",
       );
+      await page.waitForFunction(() => {
+        const h = document.querySelector(".lf-fp-field leaf-text");
+        return (
+          Boolean(h) &&
+          [
+            ...document.getAnimations(),
+            ...(window as EditorRootsWindow).editorRoots!.get(h!)!.getAnimations(),
+          ].some(
+            (a) =>
+              (a as CSSAnimation).animationName === "lf-sheen" &&
+              a.playState === "running",
+          )
+        );
+      });
       await assertSheenMovesWordsOnly(page, words, endPress);
 
       await fromBody(page, "q");

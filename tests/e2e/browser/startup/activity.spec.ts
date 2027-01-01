@@ -97,7 +97,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   // Confirm controls.css's 1.6px stroke never leaks onto filled anatomical parts, and
-  // the standing working sap pulse runs on the icon's own custom property.
+  // the standing working sap pulse runs stepped using the icon's own custom property.
   expect(
     await page.evaluate(() => {
       const svg = document.querySelector('.lf-fp-icon > svg[data-lf-symbol="leaf"]')!;
@@ -108,6 +108,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
         stemStroke: getComputedStyle(stem).stroke,
         sapName: glintStyle.animationName,
         sapDuration: glintStyle.animationDuration,
+        sapTiming: glintStyle.animationTimingFunction,
         glintInlineStroke: (glint as SVGElement).style.stroke,
       };
     }),
@@ -115,6 +116,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     stemStroke: "none",
     sapName: "lf-runtime-4f3c2a8d-icon-sap",
     sapDuration: "2.2s",
+    sapTiming: "steps(24)",
     glintInlineStroke: "",
   });
   await page.waitForFunction(

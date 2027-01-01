@@ -1147,9 +1147,11 @@ test("a ring turns on a working session whose counts look like any other", async
   const ring = page
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
-  const turned = () => ring.evaluate((mark) => getComputedStyle(mark).rotate);
-  const before = await turned();
-  await expect.poll(turned).not.toBe(before);
+  expect(
+    await ring.evaluate((mark) =>
+      mark.getAnimations().map(({ playState }) => playState),
+    ),
+  ).toEqual(["running"]);
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");

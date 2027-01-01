@@ -37,7 +37,6 @@ import { acceptAll, stampQuestionHere } from "./features/question-view.js";
 import { Traffic } from "./transport/traffic.js";
 import { ThreadDestinations, Undo, WritingResume } from "./records/app-services.js";
 import { syncScheduler } from "./base/effect-runtime.js";
-import { workMarksLayer } from "./base/work-marks.js";
 import { Delivery, sendingLayer } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { onScreenLayer } from "./host/on-screen.js";
@@ -469,7 +468,6 @@ export function applicationLayer({
         reactionsLayer,
         trafficWatchLayer,
         revealOnShrink,
-        workMarksLayer,
         createDataProjection({ placeAgain, refuse: refuseData }),
         ...(config.offlineInteractive
           ? []

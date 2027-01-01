@@ -193,10 +193,10 @@ tooltip alone.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
-  icon's midrib sap pulse, or the turning ring in Fleet. An endless animation whose name
-  starts `lf-` is such a mark, and `runtime/base/work-marks.js` steps them together.
-  Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
-  reduced-motion setting.
+  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
+  in Fleet. Script plays
+  motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
+  setting.
 
 ### A region that must scroll behaves like the document
 

@@ -337,6 +337,8 @@ lf-fleet {
     background: var(--lf-muted);
   }
 
+  /* The ring turns in steps, since a dozen turning smoothly take Firefox more than twice
+   * the processor time on a page that is otherwise idle. */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
     inline-size: 9px;
     block-size: 9px;
@@ -344,7 +346,7 @@ lf-fleet {
     background: transparent;
     border: 1.5px solid var(--lf-accent);
     border-block-start-color: transparent;
-    animation: lf-fleet-turn calc(var(--lf-motion-fold) * 9) linear infinite;
+    animation: lf-fleet-turn calc(var(--lf-motion-fold) * 9) steps(24) infinite;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="waiting_me"] {

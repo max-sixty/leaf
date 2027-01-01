@@ -134,6 +134,19 @@ export async function pageAboutDetails(page: Playwright.Page): Promise<void> {
   await page.locator(".lf-about-dialog .lf-dialog-title").hover();
 }
 
+export async function pagePlace(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await pageAbout(page);
+  await page
+    .locator(".lf-about-dialog")
+    .getByRole("button", { name: "Place", exact: true })
+    .click();
+  await ctx.expect(page.locator(".lf-place-story")).toBeVisible();
+  await page.locator(".lf-page-views .lf-dialog-title").hover();
+}
+
 export async function panelIcon(page: Playwright.Page): Promise<void> {
   await keyboardModality(page);
   await page.locator(".lf-fp-icon").focus();

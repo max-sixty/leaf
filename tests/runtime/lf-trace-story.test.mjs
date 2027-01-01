@@ -13,9 +13,9 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Announce, Tell } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Trace,
@@ -23,6 +23,8 @@ import {
   TraceCompareShare,
   TraceView,
 } from "../../packages/playwright/widgets/lf-trace.js";
+
+const { mountTree } = useBoot();
 
 const sha = "a".repeat(64);
 const phase = (/** @type {string} */ action, /** @type {string} */ name) =>

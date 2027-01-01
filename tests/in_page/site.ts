@@ -5,19 +5,18 @@ import {
   chromeRest,
   documentRuntime,
   effectiveScroller,
-  getService,
   readApplication,
   readAtom,
+  serverClient,
   tabValue,
   unconcealedReadingRegions,
 } from "/runtime/check-api.js";
 import { Effect } from "/vendor/effect-ui.js";
-import { ServerClient } from "/runtime/transport/server-client.js";
 import { scopedMediaUrl } from "/runtime/leaf.js";
 import type { ServedViewResponse } from "../../browser/types/contract.js";
 import { servedState } from "./served_state.js";
 
-const client = () => getService(ServerClient);
+const client = () => serverClient();
 
 /** Whether a workspace example's reading regions each scroll on their own: the page
  *  itself has nothing to scroll, and every region in the workspace scrolls in a box of

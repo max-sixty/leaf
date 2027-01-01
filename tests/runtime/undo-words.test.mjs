@@ -4,7 +4,7 @@
    (panel/field.js, `SHOWN_FOLDED`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { annotationsHiddenAtom } from "/runtime/annotations/annotation-layer.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -16,11 +16,14 @@ import { createMenu } from "/runtime/panel/menu.js";
 import { passing } from "/runtime/panel/field.js";
 import { acts, answering } from "./acts.mjs";
 import { hostKeyboard } from "./keyboard-host.mjs";
-import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { settled } from "./timing.mjs";
 import { servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import "./first-answer.mjs";
+
+const boot = useBoot();
+const { panelStore, standingPanel } = panelFixtures(boot);
 
 const event = {
   kind: "action",
@@ -37,7 +40,11 @@ const event = {
 // A widget's own Undo of `event`: `withdraw` with its default `about`.
 const undone = async (event, taken) => {
   applicationState.identify(1);
-  const { withdraw } = answering(makeUndo, { post: () => Promise.resolve({}) });
+  const { withdraw } = answering(
+    makeUndo,
+    { post: () => Promise.resolve({}) },
+    boot.context,
+  );
   applicationState.adopt(
     servedState({
       taken,
@@ -106,7 +113,7 @@ test("Undo quotes no comment in the menu, command reference, or notice while ann
       return Promise.resolve({ id: "u-private" });
     },
   };
-  const { withdraw } = answering(makeUndo, answers);
+  const { withdraw } = answering(makeUndo, answers, boot.context);
   applicationState.adopt(
     servedState({
       taken: 10,
@@ -123,7 +130,13 @@ test("Undo quotes no comment in the menu, command reference, or notice while ann
       },
     }),
   );
-  await hostKeyboard(t, UndoKeys, undoLayer.pipe(Layer.provide(acts(answers))));
+  await hostKeyboard(
+    t,
+    UndoKeys,
+    undoLayer.pipe(Layer.provide(acts(answers, boot.context))),
+    undefined,
+    boot.context,
+  );
   await standingPanel();
   const menu = createMenu(panelStore());
   t.after(() => {

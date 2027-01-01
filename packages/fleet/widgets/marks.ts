@@ -13,16 +13,19 @@ export const statusMark = <M>(h: Html.H<M>, mark: StatusMark | "asked" | "failed
     .attr("aria-hidden", "true")
     .children(mark === "running" ? symbolSvg(h, "activity", "lf-fleet-working") : null);
 
+/** The dot of what the user hasn't read, green where it waits on them. */
+export const unreadDot = <M>(h: Html.H<M>, userTurn: boolean, label: string) =>
+  h.span
+    .class("lf-fleet-unread")
+    .attr("data-lf-fleet-turn", userTurn ? "user" : undefined)
+    .attr("role", "img")
+    .attr("aria-label", label);
+
 /** The dot of the chat's threads that wait on the user or hold something unread, green
  *  where one waits on them. */
 export const threadsForYou = <M>(h: Html.H<M>, { count, userTurn }: Unread) =>
   count > 0
-    ? h.span
-        .key("threads")
-        .class("lf-fleet-unread")
-        .attr("data-lf-fleet-turn", userTurn ? "user" : undefined)
-        .attr("role", "img")
-        .attr("aria-label", `${counted(count, "thread")} for you`)
+    ? unreadDot(h, userTurn, `${counted(count, "thread")} for you`).key("threads")
     : null;
 
 /** What waits in the chat's other threads: the count of those that wait on the user, or
@@ -50,12 +53,7 @@ export const waitingMarks = <M>(
   counters: readonly PriorityCounter[],
 ) => [
   unread.count > 0
-    ? h.span
-        .key("unread")
-        .class("lf-fleet-unread")
-        .attr("data-lf-fleet-turn", unread.userTurn ? "user" : undefined)
-        .attr("role", "img")
-        .attr("aria-label", `${unread.count} unread`)
+    ? unreadDot(h, unread.userTurn, `${unread.count} unread`).key("unread")
     : null,
   ...counters.map((counter) =>
     h.span

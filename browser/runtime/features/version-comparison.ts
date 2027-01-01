@@ -240,7 +240,7 @@ const ownWords = (block: Element, opaque?: string) =>
 
 // The blocks of a painted source (`paintedSource`), each keyed by its own authored text
 // (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
-function diffBlocks(root: Element): [Element, string][] {
+export function diffBlocks(root: Element): [Element, string][] {
   const keys = new Map<Element, string>();
   const opaque = diffOpaqueSel();
   // Comparing a Markdown body's source also detects changed emphasis.
@@ -347,7 +347,7 @@ function paintBodies(
 }
 
 /** Build an on-demand map from `SourceElement` to live DOM `Element` (`drawnFrom`). */
-function liveElementsBySource(
+export function liveElementsBySource(
   root: Element = pageDocument(),
 ): Map<SourceElement, Element> {
   const map = new Map<SourceElement, Element>();

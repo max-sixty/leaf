@@ -447,11 +447,11 @@
       "edit": [
         {
           "when": { "properties": { "text": { "minLength": 1 } } },
-          "text": "The user rewrote their message `message`: `text` is the new wording and `was` the old, and the thread shows only the new. Answer it as it now reads. If your earlier answer or work depended on what changed, say what that changes and redo the work; if it didn't, say so. If `message` opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
+          "text": "The user rewrote their message `message` in place: `text` is the new wording and `was` the old. If `message` opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
         },
         {
           "when": { "properties": { "text": { "maxLength": 0 } } },
-          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. Treat what it said as withdrawn. If your earlier answer or work depended on it, say what that changes and undo or redo the work; if nothing did, settle it with `leaf thread reply <answer.ref> --no-reply`, adding `--resolve` where the thread holds nothing else."
+          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. If you have nothing to tell them, settle it with `leaf thread reply <answer.ref> --no-reply`, adding `--resolve` where the thread holds nothing else."
         },
         {
           "when": {
@@ -622,7 +622,7 @@
       ],
       "undo": [
         {
-          "text": "The user withdrew the event in `withdrawn`: don't answer or record it, and if you have already acted on it, undo or redo what depended on it, and drop a task you opened for it with `leaf task status <page> <id> dropped --text \"<why>\"`. A pick they undo asks its question again, unless you have closed the thread that asks it: then reopen it with `leaf thread reopen <page> <message>`. Undoing an `edit` takes that rewrite of its message back."
+          "text": "The user withdrew the event in `withdrawn`."
         }
       ],
       "error": [

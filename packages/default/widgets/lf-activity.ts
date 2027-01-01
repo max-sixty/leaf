@@ -490,7 +490,7 @@ export const Activity = Html.component({
                         .attr("datetime", row.ts),
                       row.withdrawn ? " " : null,
                       row.withdrawn
-                        ? h.span.class("lf-activity-withdrawn").children("withdrawn")
+                        ? h.span.class("lf-tag").children("withdrawn")
                         : null,
                     ),
                   row.excerpt

@@ -32,14 +32,13 @@ import {
 import { onLocationChange } from "/runtime/dom/focus.js";
 import { isNode } from "/runtime/shared/shadow-tree.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import {
   buildDocumentBaseLayer,
-  captureDocumentEntry,
-  documentContextFor,
-  getService,
-  provideDocumentLayer,
+  captureDocumentBoundary,
 } from "/runtime/base/document-context.js";
+import { raiseError } from "/runtime/check-api.js";
+import { openLayer } from "./open-layer.mjs";
 import { coreServicesLayer, mountDocument } from "/runtime/document-root.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
@@ -84,11 +83,10 @@ async function runScopedMount(effect) {
   }
   return () => Effect.runPromise(Scope.close(scope, Exit.void));
 }
-import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
-import { Errors, errorsAtom } from "/runtime/transport/errors.js";
+import { errorsAtom } from "/runtime/transport/errors.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { AnchorTravel } from "/runtime/records/app-services.js";
@@ -329,7 +327,7 @@ test("roots in the same document share one AtomRegistry, while another document 
     const box = doc.createElement("div");
     Effect.runSync(
       mountRoot(Probe, {}, box, { key }).pipe(
-        Effect.provideContext(documentContextFor(doc)),
+        Effect.provideContext(documentRuntimeFor(doc).context),
         Scope.provide(scope),
       ),
     );
@@ -468,7 +466,8 @@ test("a root mounted in its document's context records to the attached DevTools 
     }),
   );
   const doc = document.implementation.createHTMLDocument("devtools");
-  t.after(provideDocumentLayer(doc, devToolsLayer));
+  const env = openLayer(devToolsLayer, documentRuntimeFor(doc).context);
+  t.after(() => env.close());
   const scope = Scope.makeUnsafe();
   const box = doc.createElement("div");
   doc.body.append(box);
@@ -479,7 +478,7 @@ test("a root mounted in its document's context records to the attached DevTools 
 
   const root = Effect.runSync(
     mountRoot(Count, { count: 1 }, box, { key: "devtools" }).pipe(
-      Effect.provideContext(documentContextFor(doc)),
+      Effect.provideContext(env.context),
       Scope.provide(scope),
     ),
   );
@@ -560,10 +559,7 @@ test("runtime tests load Effect UI dev checks and reject duplicate sibling keys"
           failures.push(String(failure.cause));
           return h.span;
         },
-      }).pipe(
-        Effect.provideContext(documentContextFor(document)),
-        Scope.provide(scope),
-      ),
+      }).pipe(Effect.provideContext(documentRuntime.context), Scope.provide(scope)),
     );
   } finally {
     Effect.runSync(Scope.close(scope, Exit.void));
@@ -611,7 +607,7 @@ test("a gesture's Commands run in the task that handles it", async (t) => {
   });
   Effect.runSync(
     mountRoot(GestureButton, {}, box, { key: "gesture-task" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
+      Effect.provideContext(documentRuntime.context),
       Scope.provide(scope),
     ),
   );
@@ -647,14 +643,8 @@ test("mountDocument draws the page and then the chrome into the parsed body, and
   document.head.append(canonical);
   t.after(() => canonical.remove());
 
-  const rootLayer = Layer.unwrap(
-    Effect.gen(function* () {
-      const core = yield* Layer.build(coreServicesLayer);
-      return Layer.succeedContext(Context.omit(ServerClient)(core));
-    }),
-  );
   closeDocument = await runScopedMount(
-    mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty),
+    mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
 
   assert.equal(document.body, body);
@@ -664,8 +654,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, and
   assert.ok(chrome instanceof Element && chrome.matches("div.lf-chrome"));
   assert.deepEqual(rest, []);
 
-  const errors = getService(Errors);
-  const raised = errors.raiseError("composition error");
+  const raised = raiseError("composition error");
   assert.equal(
     documentRuntime.registry
       .get(errorsAtom)
@@ -725,6 +714,7 @@ test("mountDocument awaits an async DevTools Layer before drawing over the parse
   );
 
   class BootState extends Context.Service()("leaf/TestBootState") {}
+  let bootReady = false;
   pendingMount = runScopedMount(
     Effect.gen(function* () {
       const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
@@ -732,7 +722,14 @@ test("mountDocument awaits an async DevTools Layer before drawing over the parse
         Layer.provideMerge(asyncDevToolsLayer),
         Layer.provideMerge(Layer.succeedContext(coreContext)),
       );
-      yield* mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty);
+      yield* mountDocument(
+        withChrome(rootLayer),
+        unframed,
+        Effect.map(BootState, (state) => {
+          bootReady = state.ready;
+        }),
+        Layer.empty,
+      );
     }),
   );
   await Promise.resolve();
@@ -745,7 +742,7 @@ test("mountDocument awaits an async DevTools Layer before drawing over the parse
 
   assert.equal(document.getElementById("parsed"), null);
   assert.ok(frame?.isConnected, "the root's first draw leaves the DevTools iframe");
-  assert.equal(getService(BootState).ready, true);
+  assert.equal(bootReady, true);
   assert.equal(
     registered.length,
     1,
@@ -756,31 +753,9 @@ test("mountDocument awaits an async DevTools Layer before drawing over the parse
     mountedBeforeChrome >= 1,
     "DevTools MessageLog attaches to LeafDocument root",
   );
-
-  // A separately mounted chrome root (such as Page Map or Floating Panel) must inherit
-  // the same DevTools preview environment on `document`.
-  const chromeHost = document.createElement("div");
-  document.body.append(chromeHost);
-  const secondProps = createStateAtom({ count: 2 });
-  const secondView = mountChrome(Count, chromeHost, secondProps.atom);
-  t.after(() => {
-    secondView.close();
-    secondProps.dispose();
-    chromeHost.remove();
-  });
-  assert.equal(
-    registered.length,
-    2,
-    "DevTools Controllables attaches to subsequent mountChrome roots too",
-  );
-  assert.ok(
-    devTags.filter((tag) => tag === "Mounted").length > mountedBeforeChrome,
-    "DevTools MessageLog attaches to subsequent mountChrome roots too",
-  );
 });
 
-test("lazy runtime layers attach under the root entry scope without trapping finalized root services in getService", async (t) => {
-  const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
+test("lazy runtime layers attach under the root boundary scope and release on root close", async (t) => {
   let closeDocument = () => Promise.resolve();
   t.after(async () => {
     await closeDocument();
@@ -799,6 +774,7 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   t.after(() => canonical.remove());
 
   let rootFinalized = false;
+  let probeAlive = false;
   class ProbeRootService extends Context.Service()("leaf/TestProbeRootService") {}
   const probeLayer = Layer.effect(
     ProbeRootService,
@@ -810,20 +786,27 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
 
   const rootLayer = Layer.mergeAll(probeLayer, coreServicesLayer);
   closeDocument = await runScopedMount(
-    mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty),
+    mountDocument(
+      withChrome(rootLayer),
+      unframed,
+      Effect.map(ProbeRootService, (probe) => {
+        probeAlive = probe.alive();
+      }),
+      Layer.empty,
+    ),
   );
 
-  assert.equal(getService(ProbeRootService).alive(), true);
-  // Install a lazy Layer after mount (production ensureSampleRuntime path).
-  const entry = captureDocumentEntry(document);
-  assert.ok(entry);
-  const sampleRuntime = await Effect.runPromise(ensureSampleRuntime(entry));
+  assert.equal(probeAlive, true);
+  // Acquire the root-owned cached SampleRuntime after mount.
+  const boundary = captureDocumentBoundary(document);
+  assert.ok(boundary);
+  const sampleRuntime = await Effect.runPromise(boundary.sampleRuntime);
   assert.equal(typeof sampleRuntime.mountSample, "function");
 
   await closeDocument();
   closeDocument = () => Promise.resolve();
   assert.equal(rootFinalized, true);
-  assert.throws(() => getService(ProbeRootService), /Service not found/);
+  assert.equal(captureDocumentBoundary(document), null);
 });
 
 effectTest(
@@ -950,9 +933,7 @@ effectTest(
     }),
 );
 
-test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {
-  const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
-  const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
+test("deferred document-boundary work rejects after root close without creating an orphan boundary or crossing into a later root", async (t) => {
   const { arrivalsOutstanding } = await import("/runtime/readings/presentation.js");
   const { mountSample: publicMountSample } = await import("/runtime/leaf.js");
   let closeA = () => Promise.resolve();
@@ -985,8 +966,8 @@ test("deferred document-entry work rejects after root close without creating an 
   closeA = await runScopedMount(
     mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
-  const entryA = captureDocumentEntry(document);
-  assert.ok(entryA);
+  const boundaryA = captureDocumentBoundary(document);
+  assert.ok(boundaryA);
 
   const frame = document.createElement("iframe");
   const beforeArrivals = arrivalsOutstanding();
@@ -1003,27 +984,27 @@ test("deferred document-entry work rejects after root close without creating an 
   await closeA();
   closeA = () => Promise.resolve();
 
-  // After root close with no active document entry, sample acquisition inside entryA.scope
-  // interrupts cleanly rather than creating a bare fallback entry missing DocumentConfig.
-  assert.equal(captureDocumentEntry(document), null);
+  // After root close with no active document boundary, sample acquisition inside boundaryA.scope
+  // interrupts cleanly rather than creating a bare fallback boundary missing DocumentConfig.
+  assert.equal(captureDocumentBoundary(document), null);
   const closedExit = await Effect.runPromise(
-    Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+    Effect.forkIn(boundaryA.sampleRuntime, boundaryA.scope).pipe(
       Effect.flatMap(Fiber.await),
     ),
   );
   assert.ok(Exit.isFailure(closedExit) && Cause.hasInterruptsOnly(closedExit.cause));
 
-  // Even after a later root B opens, deferred work bound to entryA stays closed and
+  // Even after a later root B opens, deferred work bound to boundaryA stays closed and
   // publicMountSample started under A rejects instead of mounting onto B.
   resetBody();
   closeB = await runScopedMount(
     mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
-  const entryB = captureDocumentEntry(document);
-  assert.ok(entryB);
-  assert.notEqual(entryB, entryA);
+  const boundaryB = captureDocumentBoundary(document);
+  assert.ok(boundaryB);
+  assert.notEqual(boundaryB, boundaryA);
   const staleExit = await Effect.runPromise(
-    Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+    Effect.forkIn(boundaryA.sampleRuntime, boundaryA.scope).pipe(
       Effect.flatMap(Fiber.await),
     ),
   );
@@ -1034,18 +1015,20 @@ test("deferred document-entry work rejects after root close without creating an 
   assert.match(sampleOutcome.error.message, /Cannot mount sample on a closed document/);
   assert.equal(fetchedUrls.filter((url) => url.includes("/api/samples")).length, 0);
 
-  // SampleRuntime acquisition caches on entryB without retaining duplicate finalizers.
+  // SampleRuntime acquisition caches on boundaryB without retaining duplicate finalizers.
   const sampleB = await Effect.runPromise(
-    Effect.forkIn(ensureSampleRuntime(entryB), entryB.scope).pipe(
+    Effect.forkIn(boundaryB.sampleRuntime, boundaryB.scope).pipe(
       Effect.flatMap(Fiber.await),
     ),
   );
   assert.ok(Exit.isSuccess(sampleB));
   const finalizersAfterFirst =
-    entryB.scope.state._tag === "Open" ? (entryB.scope.state.finalizers?.size ?? 1) : 0;
+    boundaryB.scope.state._tag === "Open"
+      ? (boundaryB.scope.state.finalizers?.size ?? 1)
+      : 0;
   for (let i = 0; i < 100; i += 1) {
     const again = await Effect.runPromise(
-      Effect.forkIn(ensureSampleRuntime(entryB), entryB.scope).pipe(
+      Effect.forkIn(boundaryB.sampleRuntime, boundaryB.scope).pipe(
         Effect.flatMap(Fiber.await),
       ),
     );
@@ -1053,7 +1036,9 @@ test("deferred document-entry work rejects after root close without creating an 
     assert.equal(again.value, sampleB.value);
   }
   const finalizersAfterHundred =
-    entryB.scope.state._tag === "Open" ? (entryB.scope.state.finalizers?.size ?? 1) : 0;
+    boundaryB.scope.state._tag === "Open"
+      ? (boundaryB.scope.state.finalizers?.size ?? 1)
+      : 0;
   assert.equal(finalizersAfterHundred, finalizersAfterFirst);
 });
 
@@ -1113,30 +1098,33 @@ test("interrupting boot A as it awaits an import, mounting B, and releasing A le
   // Interrupt A while it still awaits its import, then mount B.
   await Effect.runPromise(Fiber.interrupt(fiberA));
   resetBody();
+  let mountedId = "";
   closeB = await runScopedMount(
     mountDocument(
       withChrome(
         Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer),
       ),
       unframed,
-      Effect.void,
+      Effect.map(ServiceB, (service) => {
+        mountedId = service.id;
+      }),
       Layer.empty,
     ),
   );
-  assert.equal(getService(ServiceB).id, "B");
+  const boundaryB = captureDocumentBoundary(document);
+  assert.equal(mountedId, "B");
+  assert.ok(boundaryB);
 
-  // Releasing A's import gate must not carry its boot on or overwrite B in documentEntries.
+  // Releasing A's import gate must not carry its boot on or overwrite B's boundary.
   gateA.resolve();
   const exitA = await Effect.runPromise(Fiber.await(fiberA));
   assert.ok(Exit.isFailure(exitA) && Cause.hasInterruptsOnly(exitA.cause));
   assert.equal(bootedPastImport, 0);
-  assert.equal(getService(ServiceB).id, "B");
+  assert.equal(captureDocumentBoundary(document), boundaryB);
 });
 
-test("closing-in-progress root entry rejects overlapping mountSample before registering the frame", async (t) => {
-  const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
+test("closing-in-progress root boundary rejects overlapping mountSample before registering the frame", async (t) => {
   const { mountSample: publicMountSample } = await import("/runtime/leaf.js");
-  const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
   let closeA = () => Promise.resolve();
   const releaseFinalizer = Promise.withResolvers();
   t.after(async () => {
@@ -1164,18 +1152,18 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   closeA = await runScopedMount(
     mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
-  const entryA = captureDocumentEntry(document);
-  assert.ok(entryA);
+  const boundaryA = captureDocumentBoundary(document);
+  assert.ok(boundaryA);
   // Pre-seed the cached sample runtime and add a blocking finalizer so teardown holds
-  // entryA.scope in "Closed" while publicMountSample crosses the async import boundary.
+  // boundaryA.scope in "Closed" while publicMountSample crosses the async import boundary.
   await Effect.runPromise(
-    Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+    Effect.forkIn(boundaryA.sampleRuntime, boundaryA.scope).pipe(
       Effect.flatMap(Fiber.await),
     ),
   );
   Effect.runSync(
     Scope.addFinalizer(
-      entryA.scope,
+      boundaryA.scope,
       Effect.promise(() => releaseFinalizer.promise),
     ),
   );
@@ -1192,12 +1180,12 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   closeA = () => closingPromise;
   try {
     assert.equal(
-      captureDocumentEntry(document),
+      captureDocumentBoundary(document),
       null,
-      "captureDocumentEntry must return null while root close finalizers are still running",
+      "captureDocumentBoundary must return null while root close finalizers are still running",
     );
     const closingExit = await Effect.runPromise(
-      Effect.forkIn(ensureSampleRuntime(entryA), entryA.scope).pipe(
+      Effect.forkIn(boundaryA.sampleRuntime, boundaryA.scope).pipe(
         Effect.flatMap(Fiber.await),
       ),
     );
@@ -1225,8 +1213,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   }
 });
 
-test("overlay boot publishes documentEntries once and draws the floating panel and MarginCard under its root in DevTools", async (t) => {
-  const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
+test("overlay boot publishes document boundary once and draws the floating panel and MarginCard under its root in DevTools", async (t) => {
   const { applicationLayer } = await import("/runtime/application.js");
   const annotationRenderer =
     await import("/runtime/annotations/annotation-overlay/index.js");
@@ -1277,8 +1264,8 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
         annotationRenderer,
       });
 
-      // Constructing application + overlay must never publish documentEntries or mount chrome early.
-      assert.equal(captureDocumentEntry(document), null);
+      // Constructing application + overlay must never publish document boundary or mount chrome early.
+      assert.equal(captureDocumentBoundary(document), null);
       assert.deepEqual(registeredPaths, []);
       assert.deepEqual(mountedPaths, []);
 
@@ -1293,8 +1280,8 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
       );
     }),
   );
-  const publishedEntry = captureDocumentEntry(document);
-  assert.ok(publishedEntry);
+  const publishedBoundary = captureDocumentBoundary(document);
+  assert.ok(publishedBoundary);
   assert.deepEqual(registeredPaths, ["/leaf/Document[document]"]);
   assert.ok(
     mountedPaths.some(

@@ -45,7 +45,9 @@ import {
   Atom,
   AtomRegistry,
   Component,
+  Context,
   Effect,
+  Exit,
   Feature,
   FetchHttpClient,
   Head,
@@ -124,6 +126,9 @@ import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { History } from "./records/history.js";
+import { CommandDispatch, PageNavigation } from "./records/app-services.js";
+import { ThreadActions } from "./records/thread/actions.js";
+import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { SourceDrawn } from "./records/leaf-root.js";
 import { KeepTypedInputs } from "./records/typed-inputs.js";
 import { ReadingPlace } from "./readings/user-place.js";
@@ -134,6 +139,10 @@ import {
   LeaveBox,
 } from "./annotations/composing/box-view.js";
 import { CommentBox, CommentOutlet } from "./annotations/composing/box.js";
+import { Margin } from "./annotations/overlay.js";
+import { Versions } from "./features/version.js";
+import { StateFeed } from "./host/state-feed.js";
+import { Views } from "./base/views.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -154,6 +163,7 @@ import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { inspectorLayer } from "./host/inspector.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutDialog } from "./panel/page-about.js";
+import { PageViewsDialog, pageViewsLayer } from "./panel/page-views/dialog.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReferenceDialog,
@@ -164,12 +174,84 @@ import { PageMapDialog } from "./panel/page-map-dialog.js";
 import { MediaKeys, MediaViewerDialog } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { syncScheduler } from "./base/effect-runtime.js";
-import { openDocumentLayer } from "./base/document-context.js";
+import { type DocumentBoundary, openDocumentLayer } from "./base/document-context.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
 import { LiveRegion, Notifications } from "./transport/notifications.js";
 import { PageStatus, tellStatusLayer } from "./panel/page-status.js";
 import { Traffic } from "./transport/traffic.js";
+
+/** The services `/runtime/check-api.js` runs its operations on. */
+export type DiagnosticServices =
+  | CommandDispatch
+  | DocumentConfig
+  | Errors
+  | History
+  | InteractionLog
+  | Notifications
+  | PageNavigation
+  | ServerClient
+  | StateFeed
+  | ThreadActions
+  | Versions
+  | AnchorPlacement;
+
+declare module "./base/document-context.js" {
+  interface DocumentBoundary {
+    readonly diagnostics: Context.Context<DiagnosticServices>;
+  }
+}
+
+type BoundaryServices =
+  | DiagnosticServices
+  | EditorSessions
+  | Context.Service.Identifier<typeof Margin>
+  | PageWalk
+  | Views;
+
+/** Bind `doc`'s write-once synchronous boundary from its newly built root `context` and
+ *  `scope`, with one lazy cached `SampleRuntime` acquisition bound to `scope`. */
+export const bindDocumentBoundary = (
+  context: Context.Context<AtomRegistry.AtomRegistry | BoundaryServices>,
+  scope: Scope.Scope,
+): Effect.Effect<DocumentBoundary> =>
+  // A load that failed is tried again by the next sample.
+  Effect.cachedWithTTL(
+    Effect.promise(() => import("./host/sample.js")).pipe(
+      Effect.flatMap(({ SampleRuntime }) =>
+        Layer.buildWithScope(SampleRuntime.layer, scope).pipe(
+          Effect.map((built) => Context.get(built, SampleRuntime)),
+        ),
+      ),
+      Effect.provideContext(context),
+    ),
+    (exit) => (Exit.isSuccess(exit) ? Infinity : 0),
+  ).pipe(
+    Effect.map((sampleRuntime) => ({
+      scope,
+      // Read as each is asked, so a test's root builds only the services it exercises.
+      get views() {
+        return Context.get(context, Views);
+      },
+      get editorSessions() {
+        return Context.get(context, EditorSessions);
+      },
+      get pageWalk() {
+        return Context.get(context, PageWalk);
+      },
+      get replaceEntry() {
+        return Context.get(context, History).replaceEntry;
+      },
+      get reportPageError() {
+        return Context.get(context, ServerClient).reportPageError;
+      },
+      get flushLayout() {
+        return Context.get(context, Margin).flushLayout;
+      },
+      sampleRuntime,
+      diagnostics: context,
+    })),
+  );
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
@@ -269,6 +351,7 @@ const ChromeRoot = Html.component({
           fallback: () => contents(h, []),
         }),
         AboutDialog(h, { key: "about" }),
+        PageViewsDialog(h, { key: "page-views" }),
         CommandReferenceDialog(h, { key: "reference" }),
         PageMapDialog(h, { key: "map" }),
         MediaViewerDialog(h, { key: "viewer" }),
@@ -589,6 +672,7 @@ const chromeCommands = Layer.mergeAll(
   tellStatusLayer,
   commandReferenceLayer,
   captureAreaCommands,
+  pageViewsLayer,
   annotationLayerCommands,
 );
 
@@ -611,6 +695,7 @@ const rootLayers = (port: MessagePort | undefined) =>
  *  document's registry: each requirement of every component the root draws, as its
  *  type carries it to the root, less what the root provides itself. */
 type RootRequirements = Exclude<
+  | BoundaryServices
   | Component.Requirements<typeof LeafRoot>
   | Component.Requirements<typeof ChromeRoot>
   | Layer.Services<ReturnType<typeof rootLayers>>,
@@ -692,6 +777,7 @@ export const mountDocument = <Provided = never>(
         Layer.provideMerge(rootLayers(connection?.port)),
         Layer.provideMerge(rootLayer),
       ),
+      bindDocumentBoundary,
     );
     yield* first.pipe(
       Effect.andThen(

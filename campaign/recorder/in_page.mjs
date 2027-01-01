@@ -490,6 +490,15 @@ export const install = () => {
       host.scrollIntoView({ block: "start", behavior: "instant" });
       return true;
     },
+    /** Go on from a control the page drew anew, or from the one that took its place. */
+    resume(key, used) {
+      const all = [...document.querySelectorAll(HOST)].flatMap((host) => [...host.querySelectorAll(CONTROL)]).filter((e) => !e.matches("label") && !e.disabled && usable(e));
+      const same = all.find((e) => pathOf(controlAt(e) ?? e) === key);
+      const next = same ?? all.find((e) => !used.includes(`tab ${keys.get(controlAt(e) ?? e) ?? pathOf(controlAt(e) ?? e)}`));
+      next?.focus({ preventScroll: true });
+      // Tab then leaves it for the next.
+      return Boolean(next);
+    },
     open: () => [...document.querySelectorAll(FLOATS)].filter((e) => !e.parentElement?.closest(FLOATS) && seen(e) && boxOf(e)[2] > 4).map((e) => pathOf(e)),
     invalid: () => [...document.querySelectorAll(`${HOST} form`)].some((f) => !f.checkValidity?.call || f.querySelector(":invalid")),
     frames: () => document.querySelectorAll(`${HOST} iframe`).length,

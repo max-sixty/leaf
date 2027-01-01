@@ -60,6 +60,8 @@ async function film(page) {
   };
 }
 
+// A reading is made once its frame has drawn, so the film has the frame a little before it.
+const LAG = 20;
 const moments = (f, rec, frames) => {
   const go = rec.epoch + (rec.marks.find(([, m]) => m === "go")?.[0] ?? 0);
   const [from, until] = [go + f.from, f.until === null ? null : go + f.until];
@@ -67,12 +69,12 @@ const moments = (f, rec, frames) => {
   // What lasts is drawn as it stands just before the pointer goes.
   const left = rec.marks.find(([, m]) => m === "leave")?.[0];
   const stands = upTo(rec.epoch + (f.kind === "stays" || left === undefined ? rec.ended : left));
-  const during = until === null ? null : (frames.findLast((one) => one.at >= from - 4 && one.at < until - 4) ?? null);
+  const during = until === null ? null : (frames.findLast((one) => one.at >= from - LAG && one.at < until - LAG) ?? null);
   const out = [
-    { says: "before", ms: f.from - 20, frame: upTo(from - 10) ?? frames[0] },
+    { says: "before", ms: f.from - 20, frame: upTo(from - LAG - 1) ?? frames[0] },
     until === null ? { says: "and stays", ms: null, frame: stands } : { says: f.phase === "held" ? "while held" : "during", ms: f.from, frame: during },
   ];
-  if (until !== null) out.push({ says: "then", ms: f.until, frame: frames.find((one) => one.at >= until - 4) ?? frames.at(-1) });
+  if (until !== null) out.push({ says: "then", ms: f.until, frame: frames.find((one) => one.at >= until - LAG) ?? frames.at(-1) });
   return out;
 };
 
@@ -410,7 +412,7 @@ export async function run(page) {
           on = lands;
         }
         // A press that took the control away leaves nowhere to Tab on from.
-        if ((await call("holds")) === "body") await page.evaluate((key) => window.faults.refocus?.(key), ctl.key);
+        if ((await call("holds")) === "body") await call("resume", ctl.key, [...used]);
       }
     }
   }

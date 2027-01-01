@@ -307,7 +307,7 @@ export async function launchAsked(
   place?: string,
 ) {
   const harness = String(request["harness"]);
-  const own = firstPage(fleet.page, asked, harness);
+  const own = firstPage(fleet.page, asked);
   const shown = shownOn(own.page, harness);
   const prompt = asked.detail["prompt"];
   const result = await launchSession({ ...request, prompt }, fleet.page, {
@@ -317,7 +317,8 @@ export async function launchAsked(
   if (!result.ok) return result;
   const { session_id: started, cwd } = result;
   try {
-    if (started === null) throw new FleetError(`${harness} named no session it started`);
+    if (started === null)
+      throw new FleetError(`${harness} named no session it started`);
     const session = givesPage(harness) ? jobSession(started) : started;
     await answerStarted(fleet, asked, harness, session);
     if (givesPage(harness)) holdFirstPage(own, { job: started, session, cwd });

@@ -124,13 +124,7 @@ export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "goal" | "repo";
 
-type RailBand =
-  | "new"
-  | "needs_attention"
-  | "unread"
-  | "working"
-  | "stranded"
-  | "quiet";
+type RailBand = "new" | "needs_attention" | "unread" | "working" | "stranded" | "quiet";
 
 export type StatusMark =
   | "detached"
@@ -934,7 +928,9 @@ export const railRows = (sections: readonly RailSection[]): readonly string[] =>
 export const visiblePagesInSections = (
   sections: readonly RailSection[],
 ): readonly FleetPage[] =>
-  sections.flatMap(({ drawn }) => drawn.flatMap((entry) => entry.pages));
+  sections
+    .flatMap(sectionRows)
+    .flatMap((row) => ("pages" in row ? row.pages : []));
 
 export function dedupedUnreadThreads(
   page: Pick<ServedLivePage, "questions" | "unread_threads">,

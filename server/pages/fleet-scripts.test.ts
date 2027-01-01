@@ -1422,7 +1422,11 @@ describe("packages/fleet/scripts/sessions.ts", () => {
     "watch takes a launch off its row once its session has held a page or ended",
     function* ({ dir }) {
       const listed = yield* makeListedFixture(dir);
-      const started = (session: string) => ({ line: "Starting", failed: false, session });
+      const started = (session: string) => ({
+        line: "Starting",
+        failed: false,
+        session,
+      });
       const failed = { line: "Couldn’t start", failed: true, thread: "t1" };
       const answers = {
         new: started("new"),
@@ -1449,16 +1453,19 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       const written = (yield* listed.readStored).filter(
         ({ argv }) => argv[3] === "fleet-answers",
       );
-      assert.deepStrictEqual(written.slice(1).map(({ value }) => value), [
-        {
-          answers: {
-            new: started("new"),
-            paged: { ...held, session: "paged" },
-            ended: { ...held, session: "ended" },
-            failed,
+      assert.deepStrictEqual(
+        written.slice(1).map(({ value }) => value),
+        [
+          {
+            answers: {
+              new: started("new"),
+              paged: { ...held, session: "paged" },
+              ended: { ...held, session: "ended" },
+              failed,
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
   );
 

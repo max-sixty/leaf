@@ -9,7 +9,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Asked, PASTED_IMAGE, requestTitle, startingLine } from "./answers.ts";
+import { type Asked, PASTED_IMAGE, requestTitle } from "./answers.ts";
 import { isFile, stateHome } from "./command.ts";
 import { claudeHome, launchEnvironment, leaf } from "./harnesses.ts";
 
@@ -72,10 +72,11 @@ ${Bun.markdown.html(prompt, { noHtmlBlocks: true, noHtmlSpans: true })}
   );
 }
 
-/** The page for a session of `harness` that answers the launch `asked` of the Fleet page at
- *  `fleet`, with a task open there for the whole request, both there before the session
- *  takes its first step. */
-export function firstPage(fleet: string, asked: Asked, harness: string): FirstPage {
+/** The page for a session that answers the launch `asked` of the Fleet page at
+ *  `fleet`, with a task there for the whole request, both there before the session takes
+ *  its first step. The task waits until the session says what it is doing: one that ran
+ *  before the session held the page would read as stopped. */
+export function firstPage(fleet: string, asked: Asked): FirstPage {
   const title = requestTitle(asked);
   const page = join(stateHome(), "pages", `${slug(title)}-${asked.id}`);
   const earlier = isFile(join(page, "index.html"));
@@ -83,20 +84,19 @@ export function firstPage(fleet: string, asked: Asked, harness: string): FirstPa
   const task = earlier
     ? JSON.parse(leaf(["page", "state", page])).work_lists.tasks[0]
     : undefined;
-  leaf([
-    ...(task
-      ? ["task", "status", page, task.id, "running"]
-      : ["task", "create", page, "page", "--title", title, "--status", "running"]),
-    ...["--text", startingLine(harness)],
-  ]);
+  leaf(
+    task
+      ? ["task", "status", page, task.id, "waiting"]
+      : ["task", "create", page, "page", "--title", title],
+  );
   return { page, earlier };
 }
 
 /** What a session of `harness` started on `page` is told of it. */
 export const shownOn = (page: string, harness: string): string => `\
 The user follows this session in Leaf's Fleet, on a Leaf page made for it: \`${page}\`.
-It holds their words, and a running task for the whole request, whose id \`leaf page state\`
-gives. What they say there reaches you as you work.
+It holds their words, and a task of yours for the whole request, whose id
+\`leaf page state\` gives. What they say there reaches you as you work.
 
 Load the leaf skill before anything else. ${
   givesPage(harness)

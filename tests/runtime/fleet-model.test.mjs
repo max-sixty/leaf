@@ -36,7 +36,6 @@ import {
   rowTooltipDetail,
   rowSubtitle,
   sectionRows,
-  sessionsWithoutPage,
   steppingOrder,
   heldGoals,
   stillGiven,
@@ -47,6 +46,7 @@ import {
   unreadIn,
   waitingTitle,
   railRows,
+  visiblePagesInSections,
 } from "../../packages/fleet/widgets/model.js";
 import { waitingChanged } from "../../packages/fleet/widgets/listing.js";
 import { requestTitle } from "../../packages/fleet/scripts/lib/answers.ts";
@@ -1217,7 +1217,14 @@ test("a session New session started leads the list until the user has opened a p
   const page = (title, over = {}) =>
     livePage({ page_key: title, title, claim_session: title, ...over });
   const asks = [
-    { id: "q", kind: "widget", title: "Which?", target: "q", thread: null, offer: null },
+    {
+      id: "q",
+      kind: "widget",
+      title: "Which?",
+      target: "q",
+      thread: null,
+      offer: null,
+    },
   ];
   const entries = (...opened) =>
     railEntries(
@@ -1257,6 +1264,9 @@ test("a session New session started leads the list until the user has opened a p
     ({ id }) => id === "r-first",
   );
   assert.deepEqual(shown(second, { requests }), [["New", ["second", "first"]]]);
+  // The keys step through the pages as they stand.
+  const keys = visiblePagesInSections(buildRailSections(entries(), OPTIONS));
+  assert.deepEqual(keys.slice(0, 2).map(({ title }) => title), ["second", "first"]);
 
   // Opening one moves it once the reader has left the sidebar, and no other row until then.
   const before = syncRailOrder(entries(), {}, {}, 0);

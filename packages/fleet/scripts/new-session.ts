@@ -69,7 +69,8 @@ await runCommand(async () => {
   if (asked?.verb !== "launch") misused(USAGE, `the page holds no launch ${action}`);
   const { url, harness: holding } = fleetServer(page);
   const fleet = { page, url };
-  const harness = holding !== null && holding in HARNESS_NAMES ? holding : "claude-code";
+  const harness =
+    holding !== null && holding in HARNESS_NAMES ? holding : "claude-code";
   const result = await launchAsked(
     fleet,
     asked,

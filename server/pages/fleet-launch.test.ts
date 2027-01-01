@@ -77,9 +77,12 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
   });
 
 const TITLE = "/worktrunk:wt-switch-create -- fix the flaky bench test:";
-const STARTING = "Claude Code is starting on this";
 /** How the launch stands once the session has started. */
-const STARTED = { line: STARTING, failed: false, session: SESSION };
+const STARTED = {
+  line: "Claude Code is starting on this",
+  failed: false,
+  session: SESSION,
+};
 
 describe("packages/fleet/scripts/new-session.ts", () => {
   inTempDir(
@@ -113,12 +116,7 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const calls = yield* fleet.calls;
       assert.deepStrictEqual(
         calls.filter(([group]) => group === "task"),
-        [
-          [
-            ...["task", "create", own, "page", "--title", TITLE],
-            ...["--status", "running", "--text", STARTING],
-          ],
-        ],
+        [["task", "create", own, "page", "--title", TITLE]],
       );
       assert.deepStrictEqual(
         (yield* fleet.callsAs(SESSION)).map(({ job, cwd, args }) => [

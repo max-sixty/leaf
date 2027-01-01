@@ -113,8 +113,7 @@ type Session = Readonly<{
 }>;
 
 /** Claude Code's registry of running sessions. */
-const claudeCodeRegistry = () =>
-  join(claudeHome(), "sessions");
+const claudeCodeRegistry = () => join(claudeHome(), "sessions");
 
 /** What the registry records of the session at `pid`. */
 const claudeCodeRecord = (pid: number) =>

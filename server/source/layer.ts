@@ -21,7 +21,7 @@ import {
 } from "effect";
 import { Toml } from "effect/encoding";
 import type { ChildProcessSpawner } from "effect/process";
-import { runCommandCapture } from "../platform/detached";
+import { readGit } from "../platform/detached";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
 import { tsToJsName } from "../platform/ts-names";
@@ -291,26 +291,6 @@ export interface PayloadProvenance {
 
 const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 
-const runGitStdout = (
-  root: string,
-  args: ReadonlyArray<string>,
-): Effect.Effect<
-  { readonly ok: boolean; readonly stdout: string },
-  never,
-  ChildProcessSpawner.ChildProcessSpawner
-> =>
-  runCommandCapture("git", [
-    "--no-optional-locks",
-    "-c",
-    "core.fsmonitor=false",
-    "-C",
-    root,
-    ...args,
-  ]).pipe(
-    Effect.map(({ exitCode, stdout }) => ({ ok: exitCode === 0, stdout })),
-    Effect.orElseSucceed(() => ({ ok: false, stdout: "" })),
-  );
-
 const resolvePayloadRoot = Effect.fnUntraced(function* (explicitRoot?: string) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -407,7 +387,7 @@ export const installProvenance = Effect.fn("layer.installProvenance")(
       return out;
     }
 
-    const identity = yield* runGitStdout(root, [
+    const identity = yield* readGit(root, [
       "rev-parse",
       "--show-toplevel",
       "--short=12",
@@ -429,10 +409,10 @@ export const installProvenance = Effect.fn("layer.installProvenance")(
     );
     const [committed, dirty] = yield* Effect.all(
       [
-        runGitStdout(root, ["show", "--no-patch", "--format=%cI", "HEAD"]),
+        readGit(root, ["show", "--no-patch", "--format=%cI", "HEAD"]),
         codexMarker?.type === "File"
           ? Effect.succeed(false)
-          : runGitStdout(root, [
+          : readGit(root, [
               "status",
               "--porcelain",
               "--untracked-files=all",
@@ -491,7 +471,7 @@ const sameCode = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   if (!(yield* fs.exists(pathService.join(root, ".git")))) return false;
-  return (yield* runGitStdout(root, [
+  return (yield* readGit(root, [
     ...["diff", "--quiet", before, after, "--"],
     ...["server", "browser", "packages", ":(exclude,glob)**/*.test.ts"],
   ])).ok;

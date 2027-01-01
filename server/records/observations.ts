@@ -195,6 +195,18 @@ const archiveNames = Effect.fnUntraced(function* (
     .sort();
 });
 
+/** The rows of a trace file called `name`, which may be compressed. */
+const rowsOf = (
+  name: string,
+  raw: Uint8Array,
+  prefilter: RegExp | undefined,
+): Array<Row> => {
+  const data = name.endsWith(".gz") ? Option.getOrUndefined(gunzipOption(raw)) : raw;
+  return data === undefined
+    ? []
+    : [...parseJsonlObjects(data, { prefilter })].map(({ record }) => record);
+};
+
 const readTraceRows = Effect.fnUntraced(function* (
   pageDir: string,
   prefilter: RegExp | undefined,
@@ -216,14 +228,8 @@ const readTraceRows = Effect.fnUntraced(function* (
       const raw = yield* fs
         .readFile(pathService.join(archiveDir, name))
         .pipe(recoverNotFound(undefined));
-      if (raw === undefined) continue;
-      const data = name.endsWith(".jsonl.gz")
-        ? Option.getOrUndefined(gunzipOption(raw))
-        : raw;
-      if (data === undefined) continue;
-      for (const { record } of parseJsonlObjects(data, { prefilter })) {
-        rows.push(record);
-      }
+      if (raw !== undefined)
+        for (const row of rowsOf(name, raw, prefilter)) rows.push(row);
     }
 
     const liveData = yield* fs
@@ -231,9 +237,7 @@ const readTraceRows = Effect.fnUntraced(function* (
       .pipe(recoverNotFound(new Uint8Array(0)));
     if (!Equal.equals(yield* archiveNames(archiveDir), before)) continue;
 
-    for (const { record } of parseJsonlObjects(liveData, { prefilter })) {
-      rows.push(record);
-    }
+    for (const row of rowsOf(livePath, liveData, prefilter)) rows.push(row);
     return rows;
   }
 });
@@ -486,7 +490,10 @@ const hasBrokenSymlinkInAncestry = Effect.fnUntraced(function* (targetPath: stri
   }
 });
 
-/** Write the rows of `KEPT_TYPES` that the expiring `filePath` holds to an archive. */
+/**
+ * Write the rows of `KEPT_TYPES` that the expiring `filePath` holds to an archive, named
+ * after that file, so that two servers starting at once write the same one.
+ */
 const keepRows = Effect.fnUntraced(function* (
   filePath: string,
   archiveDir: string,
@@ -495,16 +502,15 @@ const keepRows = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const raw = yield* fs.readFile(filePath);
-  const data = filePath.endsWith(".gz")
-    ? Option.getOrUndefined(gunzipOption(raw))
-    : raw;
-  if (data === undefined) return;
-  const kept = [...parseJsonlObjects(data, { prefilter: buildTypePattern(KEPT_TYPES) })]
-    .map(({ record }) => record)
-    .filter(({ type }) => Predicate.isString(type) && KEPT_TYPES.includes(type));
+  const kept = rowsOf(filePath, raw, buildTypePattern(KEPT_TYPES)).filter(
+    ({ type }) => Predicate.isString(type) && KEPT_TYPES.includes(type),
+  );
   if (kept.length === 0) return;
   yield* fs.makeDirectory(archiveDir, { recursive: true, mode: 0o700 });
-  const name = `${formatUtcArchivePrefix(writtenMs)}-${randomHex4()}.kept.jsonl.gz`;
+  const base = pathService.basename(filePath);
+  const source =
+    base === OBSERVATIONS_FILE ? `${formatUtcArchivePrefix(writtenMs)}-${base}` : base;
+  const name = source.replace(/\.jsonl(?:\.gz)?$/, ".kept.jsonl.gz");
   yield* atomicReplaceFiles([
     {
       path: pathService.join(archiveDir, name),

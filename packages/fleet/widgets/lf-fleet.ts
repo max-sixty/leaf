@@ -51,18 +51,19 @@
  * whether that stop has left the queue since.
  *
  * New session is one box for the user's words, with no field for a repository, harness,
- * branch or model: the session it starts reads those from the words. A launch the user is writing there is Leaf's draft for the `launch` verb, so
- * Escape, a press outside the box, a reload and a revision all keep it. Sending records
- * the `launch` action as that draft's generation, which empties the box once the log
- * takes it and gives the words back if it refuses them. Images pasted into the prompt upload as the
- * page's media, as in a comment, and the launcher gives the session each file's path
- * (`scripts/launch.ts`). The verb `runs` `scripts/new-session.ts`, so the session starts
- * on the press, whatever Fleet's agent is doing, and the request's row stands for it until
- * its own page takes its place (`fleetRequests`). End session, beside Park in a session's `···`, saying how
- * many pages it takes where the session holds several, records the `end` action
- * naming one of the session's pages, which gives Fleet's agent a task
- * (`instructions/author.md`): it ends that session in its harness, or asks the user first where
- * ending it would lose work. Close page, in the `···` of each page beneath its
+ * branch or model: the session it starts reads those from the words. A launch the user is
+ * writing there is Leaf's draft for the `launch` verb, so Escape, a press outside the box,
+ * a reload and a revision all keep it. Sending records the `launch` action as that
+ * draft's generation, which empties the box once the log takes it and gives the words back
+ * if it refuses them. Images pasted into the prompt upload as the page's media, as in a
+ * comment, and the launcher gives the session each file's path (`scripts/launch.ts`). The
+ * verb `runs` `scripts/new-session.ts`, so the session starts on the press, whatever
+ * Fleet's agent is doing, with a page holding the user's words, and the request's row
+ * stands until that page's row takes its place (`fleetRequests`). End session, beside Park
+ * in a session's `···`, saying how many pages it takes where the session holds several,
+ * records the `end` action naming one of the session's pages, which gives Fleet's agent a
+ * task (`instructions/author.md`): it ends that session in its harness, or asks the user
+ * first where ending it would lose work. Close page, in the `···` of each page beneath its
  * session's row, records the `close` action naming that page: Fleet's agent asks the
  * session holding it to close it. No confirmation precedes either press, since the
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
@@ -83,10 +84,11 @@
  * row's `···` opens it, or a press on the row where its session has no page. One that
  * needs the user has a row of its own instead. A launch has no such place, so its row
  * draws at once, and the list clears its filter and scrolls to it (`revealed`) as Send
- * closes the dialog; a refusal opens the dialog again on the words. The agent records
- * which thread answers a request and the row's words in the `answers` input
- * (`fleet-answers` data, `scripts/answer.ts`), and the row then opens that thread. The
- * verb's state keeps each request apart, by the id it carries.
+ * closes the dialog; a refusal opens the dialog again on the words. The `answers` input
+ * (`fleet-answers` data) says how each request was answered, a launch by the script that
+ * starts it and any other by Fleet's agent (`scripts/answer.ts`), and a row whose answer
+ * names a thread opens that thread. The verb's state keeps each request apart, by the id
+ * it carries.
  *
  * A page the user picks opens with focus in it: a press on its row, on its session's
  * row, or on a question or thread its `···` menu lists, or Enter in the filter, which
@@ -171,6 +173,7 @@ import {
   type FleetPage,
   type FleetRequest,
   fleetRequests,
+  launchedSessions,
   isHeld,
   isParked,
   type FleetSession,
@@ -197,9 +200,9 @@ import {
   type StatusMark,
   type SweepStop,
   sweepStopLeft,
+  sectionRows,
   sessionKey,
   sessionPlace,
-  sessionsWithoutPage,
   steppingOrder,
   SUMMARY,
   heldGoals,
@@ -247,6 +250,7 @@ export const Threads = UiAtom.share(
 
 const RailGroupSchema = Schema.Literals(["attention", "goal", "repo"]);
 const RailBandSchema = Schema.Literals([
+  "new",
   "needs_attention",
   "unread",
   "working",
@@ -692,14 +696,15 @@ function railOf(
   parked: ParkedMap = readParked(props.state),
 ) {
   const pages = reads.pages ?? NO_PAGES;
-  const entries = railEntries(pages);
+  const answers = props.answers?.value;
+  const entries = railEntries(pages, launchedSessions(props.state, answers));
   const sessions = reads.pages ? runningSessions(props) : [];
   const agent = props.sessions?.value?.agent ?? null;
   const requests = fleetRequests(
     props.state,
-    props.answers?.value,
+    answers,
     reads.threads,
-    sessionsWithoutPage(sessions, [agent, ...entries.map(({ session }) => session)]),
+    entries.map(({ session }) => session),
   );
   const held = heldFor(model);
   const synced = syncRailOrder(
@@ -1429,30 +1434,24 @@ const sessionName = (session: FleetSession) => session.name || "Untitled session
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
  *  by its name over its harness and where it works, and Ask for a page until the user has
  *  asked. A press on the row then opens the agent's answer. The row's tooltip gives its
- *  words whole and each branch the session has changed. A session `launch` started goes
- *  on in that request's row, by its words, whose press says how to open the session. */
+ *  words whole and each branch the session has changed. */
 function renderUnpaged(
   h: Html.H<FleetMessage>,
   session: FleetSession,
   options: RowOptions,
-  launch: FleetRequest | null = null,
 ) {
   const { readonly, requests } = options;
   const about = sessionKey(session);
-  const key = launch?.id ?? about;
   const name = sessionName(session);
-  const title = launch?.title ?? name;
   const asking = requests.find((one) => one.verb === "ask" && one.about === about);
-  const thread = asking?.thread ?? launch?.thread;
+  const thread = asking?.thread;
   const place = sessionPlace(session);
   const subtitle: RowSubtitle = asking
     ? requestLine(asking, "Page requested")
-    : launch
-      ? requestLine(launch, "Started")
-      : { text: place, voice: "interface", tone: "default", dated: false };
+    : { text: place, voice: "interface", tone: "default", dated: false };
   const tip = {
     side: "inline-end",
-    name: title,
+    name,
     detail: [
       subtitle.text === place ? null : subtitle.text,
       place,
@@ -1461,35 +1460,35 @@ function renderUnpaged(
     disabled: readonly,
   } as const;
   const lines = rowLines(h, {
-    mark: launch ? "idle" : null,
-    title,
-    unread: { count: launch?.unread ? 1 : 0, userTurn: false },
+    mark: null,
+    title: name,
+    unread: { count: 0, userTurn: false },
     subtitle,
-    ts: asking?.asked ?? launch?.asked ?? null,
+    ts: asking?.asked ?? null,
     changes: session.changes,
   });
   return h.div
-    .key(key)
+    .key(about)
     .ref(UnpagedRef.at(about))
     .class("lf-fleet-row-shell lf-fleet-unpaged")
-    .attr("data-lf-glide", key)
+    .attr("data-lf-glide", about)
     .children(
       thread
         ? tooltip(
             h,
             rowPress(
               h,
-              key,
+              about,
               false,
               FleetMessage.OpenAnswer({ thread }),
               lines,
               readonly,
             ),
-            { key: `row:${key}`, ...tip },
+            { key: `row:${about}`, ...tip },
           )
         : h.div
             .class("lf-fleet-row")
-            .attr("title", asking ? `${title}\n${place}` : undefined)
+            .attr("title", asking ? `${name}\n${place}` : undefined)
             .children(lines),
       asking
         ? null
@@ -1498,7 +1497,7 @@ function renderUnpaged(
             "inline",
             "lf-fleet-more-slot",
             undefined,
-            { key: `ask:${key}`, ...(thread ? {} : { ...tip, forParent: true }) },
+            { key: `ask:${about}`, ...(thread ? {} : { ...tip, forParent: true }) },
             (press) =>
               press
                 .attr("data-lf-control", "")
@@ -1516,15 +1515,15 @@ function renderUnpaged(
     );
 }
 
-/** A request's row: what the user asked over how it stands, "Requested" until the agent
- *  answers and then the agent's words, which opens the thread holding the answer. */
+/** A request's row: what the user asked over how it stands, which opens the thread holding
+ *  the answer where it has one. A launch reads "Starting" until its session has started. */
 function renderRequest(
   h: Html.H<FleetMessage>,
   request: FleetRequest,
   options: { readonly revealed: boolean; readonly readonly: boolean },
 ) {
   const { revealed, readonly } = options;
-  const { id, title, asked, line, failed, thread, userTurn, unread } = request;
+  const { id, title, asked, line, failed, thread, session, userTurn, unread } = request;
   const shell = h.div
     .key(id)
     .class("lf-fleet-row-shell lf-fleet-request")
@@ -1535,13 +1534,13 @@ function renderRequest(
       ? "failed"
       : userTurn
         ? "waiting_me"
-        : line === null
+        : line === null || session !== null
           ? "asked"
           : "idle",
     title,
     unread: { count: unread ? 1 : 0, userTurn },
     counters: userTurn ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
-    subtitle: requestLine(request, "Requested"),
+    subtitle: requestLine(request, "Starting"),
     ts: asked,
   });
   if (thread === null) {
@@ -2404,7 +2403,7 @@ export const Fleet = Html.component({
           reason:
             group !== "repo" &&
             !entryParked &&
-            (band === "needs_attention" || band === "unread")
+            (band === "new" || band === "needs_attention" || band === "unread")
               ? (agentReason(
                   entry.key,
                   ranks,
@@ -2435,18 +2434,14 @@ export const Fleet = Html.component({
                 ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
-                section.requests.map((request) => {
-                  const started = rowOptions.running.find(
-                    ({ session }) => session === request.session,
-                  );
-                  return started
-                    ? renderUnpaged(h, started, rowOptions, request)
-                    : renderRequest(h, request, {
-                        revealed: model.revealed === request.id,
+                sectionRows(section).flatMap((row) =>
+                  "pages" in row
+                    ? drawEntry(row)
+                    : renderRequest(h, row, {
+                        revealed: model.revealed === row.id,
                         readonly,
-                      });
-                }),
-                section.drawn.flatMap(drawEntry),
+                      }),
+                ),
                 section.open
                   ? section.sessions.map((session) =>
                       renderUnpaged(h, session, rowOptions),
@@ -2579,10 +2574,11 @@ export const Fleet = Html.component({
                 GlideRows({
                   order: [
                     ...rows.filter((key) => key === SUMMARY),
-                    ...sections.flatMap(({ id, requests: asked, drawn }) => [
-                      ...asked.map((request) => `${id}/${request.id}`),
-                      ...drawn.flatMap(entryRows),
-                    ]),
+                    ...sections.flatMap((section) =>
+                      sectionRows(section).flatMap((row) =>
+                        "pages" in row ? entryRows(row) : `${section.id}/${row.id}`,
+                      ),
+                    ),
                   ].join(" "),
                   glide: model.glide,
                 }),

@@ -11,7 +11,6 @@ import { coreServicesLayer } from "/runtime/document-root.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ringBox } from "/runtime/dom/focus-box.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
-import { readThreads } from "/runtime/records/thread/placement.js";
 
 test("the marks draw focus on a page control, and leave a delegated face its own", async (t) => {
   document.body.innerHTML = `
@@ -25,7 +24,7 @@ test("the marks draw focus on a page control, and leave a delegated face its own
       Layer.provide(
         Layer.mergeAll(
           coreServicesLayer,
-          Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
+          Layer.succeed(ThreadActions, /** @type {any} */ ({})),
         ),
       ),
     ),

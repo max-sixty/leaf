@@ -6355,9 +6355,9 @@ test("annotated playground figures set each example apart from its caption and t
       exampleParaFontSize: parseFloat(getComputedStyle(examplePara).fontSize),
       gapAboveShot:
         shot.getBoundingClientRect().top - capShot.getBoundingClientRect().bottom,
-      shotEdge: getComputedStyle(shot).boxShadow,
+      shotEdge: getComputedStyle(shot).outlineStyle,
       nestedShotEdge: getComputedStyle(document.getElementById("nested-shot")!)
-        .boxShadow,
+        .outlineStyle,
     };
   });
 
@@ -6365,7 +6365,7 @@ test("annotated playground figures set each example apart from its caption and t
   expect(readings.gapBelowForm).toBeGreaterThan(0);
   expect(readings.gapAboveBox).toBeGreaterThan(0);
   expect(readings.gapAboveShot).toBeGreaterThan(0);
-  expect(readings.shotEdge).not.toBe("none");
+  expect(readings.shotEdge).toBe("solid");
   expect(readings.nestedShotEdge).toBe("none");
   expect(readings.sameFirstLine).toBe(true);
   expect(readings.nestedDescDisplay).toBe("block");

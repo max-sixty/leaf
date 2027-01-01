@@ -562,6 +562,25 @@ describe("a comment the agent posted a progress line under", () => {
     expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
+  test("a task's line stands until the agent makes a described call after it", () => {
+    const task = said("task", "k1", 2, "agent", {
+      title: "Ship it",
+      subject: { kind: "page" },
+      state: "running",
+      detail: "waiting for CI",
+      session: "s1",
+      turn: "t1",
+      ts: "2026-12-24T11:57:00.000+00:00",
+    });
+    const line = (since: string) => {
+      const live_turn = { ...present.live_turn!, doing: { text: "Run tests", since } };
+      return workState("/tmp/p", [task], source, 1, { ...present, live_turn }, NOW)
+        .activity.detail;
+    };
+    expect(line("2026-12-24T11:56:00.000Z")).toBe("waiting for CI");
+    expect(line("2026-12-24T11:58:00.000Z")).toBe("");
+  });
+
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
     const answer = said("reply", "a1", 3, "agent", { parent: "c1", text: "This one." });
     expect(messages([comment, line, answer, undo])).toEqual([
@@ -748,6 +767,19 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(termTurn.step?.kind).toBe("awaiting_user");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
+
+    // What the agent said of its running call stands, and so does the last turn's until
+    // this one makes a call.
+    for (const since of ["2026-12-24T11:57:00.000Z", "2026-12-24T11:54:00.000Z"]) {
+      const doing = { text: "Run the tests", since };
+      const live_turn = {
+        state: "busy",
+        since: "2026-12-24T11:58:00.000+00:00",
+        doing,
+      };
+      const turn = claimantTurn({ ...terminalPresent, live_turn }, [], now);
+      expect(turn.step?.doing).toEqual(doing);
+    }
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
 
     // Rolled-over calendar dates are rejected rather than rolling to March 3.

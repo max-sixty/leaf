@@ -352,6 +352,12 @@ const ServedReading = named(
         Schema.Struct({
           state: Schema.Literals(["busy", "awaiting_user", "idle"]),
           since: Schema.String,
+          doing: Schema.optionalKey(
+            doc(
+              Schema.Struct({ text: Schema.String, since: Schema.String }),
+              "What the agent said of the tool call it is running, and when it made the call; absent where the harness records neither.",
+            ),
+          ),
         }),
       ),
       "What the claimant's harness says of its turn now (`Harness.live_turn`), or null.",

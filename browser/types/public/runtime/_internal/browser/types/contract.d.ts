@@ -49,6 +49,10 @@ export type ServedReading = {
     "live_turn": {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
+        "doing"?: {
+            "text": string;
+            "since": string;
+        };
     } | null;
     "cursor": number;
     "user_unacknowledged": number;
@@ -118,6 +122,10 @@ export type ServedOutcome = "done" | "failed" | "dropped" | null;
 export type ServedStep = {
     "kind": "working" | "background" | "awaiting_user";
     "since": string | null;
+    "doing": {
+        "text": string;
+        "since": string;
+    } | null;
 };
 export type ServedCompactActivity = {
     "presence": "here" | "away";

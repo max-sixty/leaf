@@ -89,6 +89,25 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   ]);
 });
 
+test("a page with no line of the agent's says what the agent said of its running call", () => {
+  const step = {
+    kind: "working",
+    since: minutesAgo(30),
+    doing: { text: "Convert the tag plugins", since: minutesAgo(2) },
+  };
+  // With an item of this page in hand, and with none.
+  for (const activity of [WORKING, READY]) {
+    assert.deepEqual(said({ ...activity, detail: "", ts: minutesAgo(9), step }), [
+      "Convert the tag plugins",
+      "Convert the tag plugins (2m ago)",
+    ]);
+  }
+  assert.deepEqual(
+    said({ ...WORKING, detail: "waiting for CI", ts: minutesAgo(1), step }),
+    ["waiting for CI", "waiting for CI (1m ago)"],
+  );
+});
+
 test("authored activity detail retains its exact source only in the words that show it", () => {
   const source = { event_id: "progress-1", item: "question-1" };
   const activity = {

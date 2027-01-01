@@ -243,6 +243,10 @@ export interface ResolvedClaim {
 const LiveTurnSchema = Schema.Struct({
   state: Schema.Literals(["busy", "awaiting_user", "idle"]),
   since: Schema.NonEmptyString,
+  // What the agent said of the tool call it is running, and when it made the call.
+  doing: Schema.optionalKey(
+    Schema.Struct({ text: Schema.NonEmptyString, since: Schema.NonEmptyString }),
+  ),
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 

@@ -94,10 +94,12 @@ The page reads one of four states, the first that holds:
 
 Those are the page's own. `step` says what its session is doing now, whichever page that
 is for: `working`, at work in the `background` after its turn closed, or at a dialog in
-its own window (`terminal`), which only the user can answer. Every page the session
-holds serves the same one. So a view that lists pages by session, as Fleet does, says it
-once, on the session, and a finished page of a busy session reads `idle`. The panel on a
-page reads both, since its status is the agent's.
+its own window (`terminal`), which only the user can answer. While `working` on Claude
+Code, `doing` holds what the agent said of the call it is running, read from the
+session's transcript. Every page the session holds serves the same step. So a view that
+lists pages by session, as Fleet does, says it once, on the session, and a finished page
+of a busy session reads `idle`. The panel on a page reads both, since its status is the
+agent's.
 
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else

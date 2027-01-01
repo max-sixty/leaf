@@ -116,6 +116,7 @@ export interface PresenceReading {
   readonly live_turn?: Readonly<{
     readonly state: string | null;
     readonly since: string | null;
+    readonly doing?: Readonly<{ readonly text: string; readonly since: string }>;
   }> | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
@@ -276,6 +277,9 @@ export const claimantTurn = (
   const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
     kind,
     since: from !== null ? DateTime.formatIsoOffset(from) : null,
+    // Before a turn's first call, the last turn's still says best what goes on, as after
+    // a background command ends; what the user sent meanwhile has a newer line of its own.
+    doing: kind === "working" ? (present.live_turn?.doing ?? null) : null,
   });
   const atDialog =
     said === AWAITING_USER && isNewest(since) ? taking(AWAITING_USER, since) : null;
@@ -733,6 +737,16 @@ export const canonicalActivity = (
     state = "waiting";
   } else {
     state = "idle";
+  }
+
+  // What the agent says of a call comes with the call, so it is current where a line the
+  // agent has to remember to write goes stale. A line written since the call stands, such
+  // as what the work waits on.
+  const made = parseMoment(turn.step?.doing?.since);
+  const wrote = parseMoment(ts);
+  if (made !== null && wrote !== null && DateTime.isGreaterThan(made, wrote)) {
+    detail = "";
+    detailSource = null;
   }
 
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({

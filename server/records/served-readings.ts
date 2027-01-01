@@ -244,6 +244,10 @@ export const ServedStep = named(
   Schema.Struct({
     kind: Schema.Literals(["working", "background", "awaiting_user"]),
     since: NullableString,
+    doing: doc(
+      Schema.NullOr(Schema.Struct({ text: Schema.String, since: Schema.String })),
+      "While `working`, what the agent said of the tool call it is running and when it made the call, or null where it said nothing or its harness keeps no record of it.",
+    ),
   }),
   "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
 );
@@ -263,7 +267,10 @@ export const ActivityDetailSource = Schema.NullOr(
 );
 
 const CompactActivityBase = {
-  detail: Schema.String,
+  detail: doc(
+    Schema.String,
+    "The newest line the agent wrote of an item it has in hand, or empty where it wrote none or has made a described call since (`step.doing`).",
+  ),
   counts: doc(
     ActivityCounts,
     "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",

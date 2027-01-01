@@ -19,6 +19,7 @@ interface LivePageListing {
     readonly step: {
       readonly kind: "working" | "background" | "awaiting_user";
       readonly since: string | null;
+      readonly doing?: { readonly text: string; readonly since: string } | null;
     } | null;
   };
   readonly questions: readonly { readonly id: string }[];

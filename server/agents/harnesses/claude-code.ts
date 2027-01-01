@@ -161,7 +161,52 @@ const ClaudeAnswerSchema = Schema.fromJsonString(
   }),
 );
 const decodeClaudeAnswer = Schema.decodeUnknownOption(ClaudeAnswerSchema);
-// Room for a turn's last answers and what Claude Code writes after them.
+
+// A message of the conversation that makes tool calls or brings back their results.
+const ClaudeCallsSchema = Schema.fromJsonString(
+  Schema.Struct({
+    timestamp: Schema.String,
+    isSidechain: Schema.optional(Schema.Boolean),
+    message: Schema.Struct({
+      content: Schema.Array(
+        Schema.Struct({
+          type: Schema.String,
+          id: Schema.optional(Schema.String),
+          tool_use_id: Schema.optional(Schema.String),
+          input: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+        }),
+      ),
+    }),
+  }),
+);
+const decodeClaudeCalls = Schema.decodeUnknownOption(ClaudeCallsSchema);
+
+/** The `description` of the call the agent is running, as Claude Code's own window shows
+ * it, in the transcript lines `tail`. Claude Code records the calls of one message
+ * together and runs those that can't share a moment in order, so the one after the last
+ * to bring a result is running; between calls, the last one made still says it best. */
+export const describedCall = (tail: string): LiveTurn["doing"] => {
+  const calls: Array<{ id: string; text: string; since: string }> = [];
+  const returned = new Set<string>();
+  for (const line of tail.split("\n")) {
+    if (!line.includes('"tool_use')) continue;
+    const entry = Option.getOrNull(decodeClaudeCalls(line));
+    if (entry === null || entry.isSidechain === true) continue;
+    for (const { type, id, tool_use_id, input } of entry.message.content) {
+      if (type === "tool_result" && tool_use_id !== undefined)
+        returned.add(tool_use_id);
+      const said = input?.["description"];
+      if (type !== "tool_use" || id === undefined || typeof said !== "string") continue;
+      const text = said.trim();
+      if (text !== "") calls.push({ id, text, since: entry.timestamp });
+    }
+  }
+  const done = calls.findLastIndex(({ id }) => returned.has(id));
+  const call = calls[done + 1] ?? calls.at(-1);
+  return call && { text: call.text, since: call.since };
+};
+
+// Room for a turn's last answers or calls, and what Claude Code writes after them.
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 
 export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
@@ -438,6 +483,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return rawName === undefined ? null : uncountedName(rawName);
       });
 
+    // The last described call of each session, which stands while the pictures the agent
+    // has opened since fill the end of its transcript.
+    const described = new Map<string, NonNullable<LiveTurn["doing"]>>();
+
     const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
         const current = yield* currentRecord(harness.session);
@@ -447,7 +496,13 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (mapped === undefined) return null;
         const instant = DateTime.make(current.statusUpdatedAt);
         if (Option.isNone(instant)) return null;
-        return { state: mapped, since: DateTime.formatIso(instant.value) };
+        const live = { state: mapped, since: DateTime.formatIso(instant.value) };
+        if (mapped !== "busy") return live;
+        const tail = yield* transcriptTail(harness.session);
+        const doing = describedCall(tail ?? "") ?? described.get(harness.session);
+        if (doing === undefined) return live;
+        described.set(harness.session, doing);
+        return { ...live, doing };
       });
 
     const lastAnswer = (
@@ -456,12 +511,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       closed: DateTime.Utc,
     ): Effect.Effect<LastAnswer | null> =>
       Effect.gen(function* () {
-        const transcript = yield* transcriptPath(harness.session);
-        if (transcript === undefined) return null;
-        const saved = Bun.file(transcript);
-        const tail = yield* Effect.tryPromise(() =>
-          saved.slice(Math.max(0, saved.size - TRANSCRIPT_TAIL_BYTES)).text(),
-        );
+        const tail = yield* transcriptTail(harness.session);
+        if (tail === undefined) return null;
         const answers = tail
           .split("\n")
           .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)))
@@ -691,6 +742,19 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       sessions
         .readLifecycle(sessionId)
         .pipe(Effect.flatMap((session) => savedTranscript(fs, session)));
+
+    /** The end of the session's transcript, or undefined where none can be read. */
+    const transcriptTail = (sessionId: string): Effect.Effect<string | undefined> =>
+      transcriptPath(sessionId).pipe(
+        Effect.flatMap((path) => {
+          if (path === undefined) return Effect.undefined;
+          const saved = Bun.file(path);
+          return Effect.tryPromise(() =>
+            saved.slice(Math.max(0, saved.size - TRANSCRIPT_TAIL_BYTES)).text(),
+          );
+        }),
+        Effect.orElseSucceed(() => undefined),
+      );
 
     const normalizeHookPayload = (
       payload: HookPayload,

@@ -90,6 +90,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
+| **Call's words** | What the agent said of the tool call it is running; the page's status shows the newer of these and the status line | `step.doing`, a Bash call's `description` |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
 | **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |

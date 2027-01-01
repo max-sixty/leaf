@@ -13,7 +13,6 @@ import type {
   ServedVerb,
   ServedWorkflow,
   WidgetKind,
-  WidgetVerbs,
 } from "./contract.js";
 export type { Event, BrowserCommand };
 import type { Immutable } from "../runtime/base/snapshot.js";
@@ -252,8 +251,6 @@ type VerbStateOf<Spec> = Spec extends { kind: "position" }
 export type StateOf<Verbs> = {
   readonly [Verb in keyof Verbs]?: VerbStateOf<Verbs[Verb]>;
 };
-/** The `state` of a shipped widget, from the verbs its `registry.json` declares. */
-export type WidgetStateFor<Tag extends keyof WidgetVerbs> = StateOf<WidgetVerbs[Tag]>;
 /** What the user may record with those verbs. */
 export type ActionOf<Verbs> = {
   [Verb in keyof Verbs]: Verbs[Verb] extends { action: infer D }

@@ -91,15 +91,14 @@ import {
   Focus,
   Leaf,
   markdownSource,
-  RecordAction,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
-  widgetProps,
+  widgetContract,
   withKeys,
 } from "/runtime/leaf.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { listenEvents, objectRef, registered } from "/runtime/lib/effect-helpers.js";
+import type { LfDraft } from "../registry.js";
+import { listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
@@ -150,10 +149,7 @@ const DraftSnapshot = Schema.Struct({
   text: Schema.String,
   payload: Schema.optional(Schema.Any),
 });
-const draftWidgetProps = {
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-draft">>()),
-};
+const { props: draftWidgetProps, RecordAction } = widgetContract<LfDraft>();
 const DraftProps = Schema.Struct({
   ...draftWidgetProps,
   draft: Schema.optional(Schema.NullOr(DraftSnapshot)),
@@ -272,7 +268,7 @@ const DraftMessage = UiSchema.TaggedEnum({
 type DraftMsg = typeof DraftMessage.Type;
 
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
-const readingOf = (state: WidgetStateFor<"lf-draft"> | undefined) => {
+const readingOf = (state: (typeof DraftProps.Type)["state"]) => {
   const edit = state?.edit;
   if (!edit) throw new Error("A draft reading must contain its Markdown text");
   const unmerged = edit.detail.unmerged;

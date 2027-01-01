@@ -1,4 +1,4 @@
-/** `widgetVerbEntries` derives `WidgetVerbs` from raw registry declarations, including
+/** `widgetVerbEntries` derives each package's `registry.d.ts` verb map from raw registry declarations, including
  * omitted defaults (`completeDeclarations`), scalar value records, cleared unrecorded
  * questions, and recorded verbs with `text: true` whose authored state has no `text` yet. */
 import assert from "node:assert/strict";

@@ -72,10 +72,13 @@ function createExternalPackageFixture() {
     "export declare function localFormat(value: string): string;\n",
   );
 
-  // Copy a real bundled widget verbatim (`lf-metric.ts`).
+  // A bundled package's real widget (`lf-metric.ts`), verbatim beside its `registry.d.ts`.
   cpSync(
-    path.join(root, "packages/monitoring/widgets/lf-metric.ts"),
-    path.join(pkgDir, "widgets/lf-metric.ts"),
+    path.join(root, "packages/monitoring"),
+    path.join(pkgDir, "widgets/monitoring"),
+    {
+      recursive: true,
+    },
   );
 
   // Import every public runtime and vendor module declared in `$public-modules`,

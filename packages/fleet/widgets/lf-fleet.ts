@@ -129,9 +129,8 @@ import {
   InputReading,
   Kept,
   LivePages as SharedLivePages,
-  RecordAction,
   scrollIntoView,
-  widgetProps,
+  widgetContract,
   type WidgetKeys,
   withKeys,
   OpenThread,
@@ -139,7 +138,12 @@ import {
   backgroundFlash,
   WidgetField,
 } from "/runtime/leaf.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import type {
+  DataFleetAnswers,
+  DataFleetOrder,
+  DataFleetSessions,
+  LfFleet,
+} from "../registry.js";
 import {
   actionPress,
   type PressButton,
@@ -148,7 +152,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { noop, objectRef } from "/runtime/lib/effect-helpers.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -207,11 +211,6 @@ import {
   visiblePagesInSections,
   waitingTitle,
 } from "./model.js";
-import type {
-  DataFleetAnswers,
-  DataFleetOrder,
-  DataFleetSessions,
-} from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
 import { ChatNews, NEW } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
@@ -275,9 +274,22 @@ const GoalSchema = Schema.Struct({
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
 // A request of Fleet's agent about one page or session, made from a press.
+const RequestSpec = Schema.Union([
+  Schema.Struct({
+    verb: Schema.Literals(["end", "close"]),
+    detail: Schema.Struct({ page_key: Schema.String, title: Schema.String }),
+  }),
+  Schema.Struct({
+    verb: Schema.Literal("ask"),
+    detail: Schema.Struct({
+      harness: HarnessSchema,
+      session: Schema.String,
+      name: Schema.String,
+    }),
+  }),
+]);
 const RequestFields = {
-  verb: Schema.Literals(["end", "close", "ask"]),
-  detail: Schema.Record(Schema.String, Schema.String),
+  spec: RequestSpec,
   says: Schema.String,
 };
 const CollapsibleSectionSchema = Schema.Literals([
@@ -372,15 +384,16 @@ const FleetModel = Schema.Struct({
 
 type FleetModel = typeof FleetModel.Type;
 
+const { props: fleetProps, RecordAction } = widgetContract<LfFleet>();
 const FleetProps = Schema.Struct({
-  ...widgetProps,
-  state: Schema.optional(objectRef<WidgetStateFor<"lf-fleet">>()),
+  ...fleetProps,
   order: Schema.optional(InputReading<DataFleetOrder>()),
   answers: Schema.optional(InputReading<DataFleetAnswers>()),
   sessions: Schema.optional(InputReading<DataFleetSessions>()),
 });
 
 type FleetProps = typeof FleetProps.Type;
+export type FleetState = NonNullable<FleetProps["state"]>;
 
 const FleetMessage = UiSchema.TaggedEnum({
   PagesChanged: {},
@@ -576,11 +589,11 @@ const DateLaunch = Command.make(
 const DateRequest = Command.make(
   "Fleet.dateRequest",
   { args: { subject: Schema.String, ...RequestFields } },
-  ({ subject, verb, detail, says }) =>
+  ({ subject, spec, says }) =>
     Effect.gen(function* () {
       const asked = yield* isoNow;
       const request = `${subject}@${asked}`;
-      return FleetMessage.RequestReady({ request, asked, verb, detail, says });
+      return FleetMessage.RequestReady({ request, asked, spec, says });
     }),
 );
 
@@ -1969,8 +1982,7 @@ export const Fleet = Html.component({
       return $.run(
         DateRequest.make({
           subject: key,
-          verb: "end",
-          detail: { page_key: pages[0].page_key, title },
+          spec: { verb: "end", detail: { page_key: pages[0].page_key, title } },
           says:
             pages.length > 1
               ? `Asked to end ${title} and its ${pages.length} pages`
@@ -1987,8 +1999,7 @@ export const Fleet = Html.component({
       return $.run(
         DateRequest.make({
           subject: pageKey,
-          verb: "close",
-          detail: { page_key: pageKey, title },
+          spec: { verb: "close", detail: { page_key: pageKey, title } },
           says: `Asked to close ${title}`,
         }),
       );
@@ -1999,20 +2010,25 @@ export const Fleet = Html.component({
       return $.run(
         DateRequest.make({
           subject,
-          verb: "ask",
-          detail: { harness, session, name },
+          spec: { verb: "ask", detail: { harness, session, name } },
           says: `Asked ${name} for a page`,
         }),
         Focus.make({ ref: UnpagedRef.at(subject), cause: "return" }),
       );
     },
-    RequestReady: ($, { request, asked, verb, detail, says }) =>
+    RequestReady: ($, { request, asked, spec, says }) =>
       $.run(
-        RecordAction.make({
-          verb,
-          detail: { request, asked, ...detail },
-          summary: says,
-        }),
+        spec.verb === "ask"
+          ? RecordAction.make({
+              verb: spec.verb,
+              detail: { request, asked, ...spec.detail },
+              summary: says,
+            })
+          : RecordAction.make({
+              verb: spec.verb,
+              detail: { request, asked, ...spec.detail },
+              summary: says,
+            }),
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });

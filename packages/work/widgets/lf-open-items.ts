@@ -31,21 +31,19 @@ import {
   Focus,
   Kept,
   Navigate,
-  RecordAction,
   type SourceElement,
   type SourceNode,
   sourceInline,
   sourceText,
   UndoAction,
-  widgetProps,
+  widgetContract,
   OpenThread,
   Threads,
   nameOf,
   sourceById,
   Work,
 } from "/runtime/leaf.js";
-import { objectRef } from "/runtime/lib/effect-helpers.js";
-import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import type { LfOpenItems } from "../registry.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
@@ -414,7 +412,9 @@ function categoryMark(h: Html.H<Message>, category: Category) {
   );
 }
 
-type OpenItemsState = WidgetStateFor<"lf-open-items">;
+const { props: openItemsProps, RecordAction } = widgetContract<LfOpenItems>();
+const OpenItemsProps = Schema.Struct(openItemsProps);
+type OpenItemsState = NonNullable<(typeof OpenItemsProps.Type)["state"]>;
 
 /** What stands dismissed: the ids `dismiss` records, and the keys `clear` does. */
 const dismissedIn = (
@@ -452,10 +452,7 @@ const focusAfter = (list: readonly string[], index: number, fallback: string) =>
 
 const OpenItems = Html.component({
   name: "OpenItems",
-  props: Schema.Struct({
-    ...widgetProps,
-    state: Schema.optional(objectRef<WidgetStateFor<"lf-open-items">>()),
-  }),
+  props: OpenItemsProps,
   model: Schema.Null,
   message: Message,
   reads: {
@@ -492,12 +489,11 @@ const OpenItems = Html.component({
         const now = dismissedIn(state, verb);
         const keys = new Set(of.map(({ item }) => item));
         const next = [...(dismissed ? now.union(keys) : now.difference(keys))];
+        const summary = setSummary(dismissed, of);
         return [
-          RecordAction.make({
-            verb,
-            detail: verb === "dismiss" ? { value: next } : { finished: next },
-            summary: setSummary(dismissed, of),
-          }),
+          verb === "dismiss"
+            ? RecordAction.make({ verb, detail: { value: next }, summary })
+            : RecordAction.make({ verb, detail: { finished: next }, summary }),
         ];
       };
       return $.run(

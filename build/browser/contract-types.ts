@@ -1,10 +1,8 @@
 /** Derive structural TypeScript records from the kernel's admission schema for each
  * event record (`$events.kinds` in browser/runtime/kernel-registry.json), which the page
  * protocol holds, and the state the server serves the runtime
- * (`server/serving/served-state.ts`), which it doesn't; the values of each page-wide
- * declaration an author writes (`$authored`); and the data contracts (`$data.contracts`)
- * and widget verbs (`verbs`) that `browser/registry.json` and each package's
- * `registry.json` declare. The kernel's types go
+ * (`server/serving/served-state.ts`), which it doesn't; and the values of each page-wide
+ * declaration an author writes (`$authored`). The kernel's types go
  * in `browser/types/kernel.ts`, which `server/` reads, and the rest in `contract.ts`.
  * Value constraints (patterns, ranges, and conditional clauses) stay with the schemas'
  * readers. Kernel event detail stays open: each widget's registry owns its verb detail.
@@ -21,14 +19,11 @@
  * types are generated from it, and `protocol.ts` compares logged events and `layer.json`
  * with the baseline.
  */
-import { glob, readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import {
-  dataContractDeclarations,
   type JsonSchema,
   type JsonSchemaObject,
   typeOf,
-  widgetVerbEntries,
 } from "../../server/source/registry-types.ts";
 import { readServerSchemas, type ServerSchemas } from "./server-schemas.ts";
 
@@ -64,15 +59,6 @@ export interface ProtocolSchemas {
 interface KernelRegistryFile {
   readonly $events: EventsSection & { readonly protocol: number };
   readonly $authored: AuthoredSection;
-}
-
-interface PackageRegistryFile {
-  readonly $data?: {
-    readonly contracts?: Readonly<
-      Record<string, { readonly schema: JsonSchemaObject }>
-    >;
-  };
-  readonly [key: string]: unknown;
 }
 
 function eventTypes(events: EventsSection): string {
@@ -202,35 +188,6 @@ export async function protocolSchemas(): Promise<ProtocolSchemas> {
   };
 }
 
-// Package data contracts and widget verbs. Local `$defs` on a
-// data contract retain that contract's namespace, so two packages can call a definition
-// "node" without creating a second browser vocabulary for either.
-async function registryContractTypes(): Promise<string> {
-  const packageFiles: string[] = [];
-  for await (const file of glob("packages/*/registry.json", {
-    cwd: fileURLToPath(rootURL),
-  }))
-    packageFiles.push(file);
-  const files = ["browser/registry.json", ...packageFiles.sort()];
-  const declarations: string[] = [];
-  const contracts: string[] = [];
-  const widgetVerbs: string[] = [];
-  for (const file of files) {
-    const registry = JSON.parse(
-      await readFile(new URL(file, rootURL), "utf8"),
-    ) as PackageRegistryFile;
-    const emitted = dataContractDeclarations(registry.$data?.contracts ?? {});
-    declarations.push(...emitted.declarations);
-    contracts.push(...emitted.entries);
-    widgetVerbs.push(
-      ...widgetVerbEntries(registry).map(
-        ([tag, verbs]) => `${JSON.stringify(tag)}: ${verbs};`,
-      ),
-    );
-  }
-  return `${declarations.join("\n")}\nexport interface DataContracts { ${contracts.join(" ")} }\nexport interface WidgetVerbs { ${widgetVerbs.join(" ")} }\n`;
-}
-
 /** The event records, browser commands and authored declarations, which the kernel
  * registry alone states, so `server/` can type its own schemas by them. */
 export function kernelTypes({
@@ -241,11 +198,11 @@ export function kernelTypes({
 }
 
 /** The types the browser reads: the kernel's, and those of the served state, HTTP API
- * contracts, a widget declaration, package data and shipped widgets' verbs. */
-export async function contractTypes({
+ * contracts and a widget declaration. */
+export function contractTypes({
   served,
   api,
   widget,
-}: Pick<ProtocolSchemas, "served" | "api" | "widget">): Promise<string> {
-  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await registryContractTypes()}`;
+}: Pick<ProtocolSchemas, "served" | "api" | "widget">): string {
+  return `/* Generated from served-state.ts, api-schemas.ts and VerbSpecSchema by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n`;
 }

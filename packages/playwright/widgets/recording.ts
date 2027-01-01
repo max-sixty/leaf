@@ -11,7 +11,7 @@ import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 import { capitalized } from "/runtime/lib/text-format.js";
 import type { SourceNode } from "/runtime/leaf.js";
-import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
+import type { DataPlaywrightTrace } from "../registry.js";
 import type { TimelineMarks } from "./timeline.js";
 
 export type Recording = DataPlaywrightTrace;

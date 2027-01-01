@@ -246,8 +246,7 @@ const resolveDateRequest = (s, expectedArgs) =>
       _tag: "RequestReady",
       request: `${args.subject}@${NOW}`,
       asked: NOW,
-      verb: args.verb,
-      detail: args.detail,
+      spec: args.spec,
       says: args.says,
     }),
     expectedArgs,
@@ -660,8 +659,7 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     s.send({ _tag: "EndSession", key: "prose" });
     resolveDateRequest(s, {
       subject: "prose",
-      verb: "end",
-      detail: { page_key: baffles, title: "Campaign: prose" },
+      spec: { verb: "end", detail: { page_key: baffles, title: "Campaign: prose" } },
       says: "Asked to end Campaign: prose and its 2 pages",
     });
     s.expectExact(
@@ -680,8 +678,7 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     s.send({ _tag: "ClosePage", pageKey: poles });
     resolveDateRequest(s, {
       subject: poles,
-      verb: "close",
-      detail: { page_key: poles, title: "Mount the poles" },
+      spec: { verb: "close", detail: { page_key: poles, title: "Mount the poles" } },
       says: "Asked to close Mount the poles",
     });
     s.expectExact(
@@ -720,8 +717,7 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     s.click(endBtn);
     resolveDateRequest(s, {
       subject: "prose",
-      verb: "end",
-      detail: { page_key: poles, title: "Mount the poles" },
+      spec: { verb: "end", detail: { page_key: poles, title: "Mount the poles" } },
       says: "Asked to end Mount the poles",
     });
     s.resolve(RecordAction, Component.noop);
@@ -1023,8 +1019,10 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     s.click(askBtn).resolve(Focus, Component.noop);
     resolveDateRequest(s, {
       subject: "codex:chat-1",
-      verb: "ask",
-      detail: { harness: "codex", session: "chat-1", name: "Count the visitors" },
+      spec: {
+        verb: "ask",
+        detail: { harness: "codex", session: "chat-1", name: "Count the visitors" },
+      },
       says: "Asked Count the visitors for a page",
     });
     s.expectExact(

@@ -1,7 +1,7 @@
 /* What the agent has in hand, as the page's log says it: which events start an item and
    which take it out of hand. The server folds the log by these rules for its tasks
    (server/records/tasks.ts), and the page's views for what was in hand as a revision went
-   live (panel/page-views/place-history.ts). */
+   live (panel/page-views/page-log.ts). */
 
 import type { Event } from "../../types/kernel.js";
 

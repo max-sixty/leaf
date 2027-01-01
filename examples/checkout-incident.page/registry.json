@@ -1,0 +1,340 @@
+{
+  "$data": {
+    "description": "An hour of checkout, minute by minute, and the stretch of it being read.",
+    "contracts": {
+      "stretch": {
+        "description": "The stretch of the hour being read: it takes in the minute `from` and stops at `to`.",
+        "instructions": {
+          "producer": "Take the invoker command `--show`, whose button's `value` is a stretch written `14:07/14:19`: cut it to the hour the widget holds and publish it. Ignore a value that names no stretch there."
+        },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            }
+          },
+          "required": ["from", "to"],
+          "additionalProperties": false
+        }
+      },
+      "change-looked-at": {
+        "description": "The change being looked at, by its `id` among those that went out.",
+        "instructions": {
+          "producer": "Take the invoker command `--look`, whose button's `value` is a change's id: publish that change. Ignore an id the widget doesn't hold."
+        },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      },
+      "checkout-minutes": {
+        "description": "Every checkout on a `day`, counted for each minute from the clock time `from`: how many reached payment, how many of them failed through a fault of ours or a provider's (a declined card isn't one), and the 95th percentile of their response time in milliseconds.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "day": {
+              "type": "string",
+              "format": "date"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            },
+            "minutes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "checkouts": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "p95": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": ["checkouts", "failed", "p95"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["day", "from", "minutes"],
+          "additionalProperties": false
+        }
+      },
+      "checkout-splits": {
+        "description": "The same checkouts split several ways, each way adding up to all of them: for every row, the checkouts and the failed ones in each minute from the clock time `from`.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            },
+            "splits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "checkouts": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      },
+                      "required": ["name", "checkouts", "failed"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["name", "rows"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["from", "splits"],
+          "additionalProperties": false
+        }
+      },
+      "log-messages": {
+        "description": "What the services logged, by message: its level, the service, and how many lines carried it in each minute from the clock time `from`.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "enum": ["error", "warn", "info"]
+                  },
+                  "service": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "counts": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "required": ["level", "service", "message", "counts"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["from", "messages"],
+          "additionalProperties": false
+        }
+      },
+      "changes": {
+        "description": "What went out between the clock times `from` and `to`, in order: when each change took effect, what kind it is and its title.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "string",
+                    "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["id", "at", "kind", "title"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["from", "to", "changes"],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "lf-checkout-chart": {
+    "description": "Failed checkouts and response time for each minute of an hour, with the stretch being read drawn over both. Dragging across it sets the stretch, as does dragging or arrowing either end. It opens on the stretch `opens` names, written `14:07/14:19`, and publishes it with the `metrics` of that stretch: `checkouts`, `failed` and its `length`.",
+    "attributes": {
+      "properties": {
+        "opens": {
+          "type": "string",
+          "pattern": "^[0-2][0-9]:[0-5][0-9]/[0-2][0-9]:[0-5][0-9]$"
+        }
+      },
+      "required": ["id", "source", "opens"]
+    },
+    "content": "empty",
+    "inputs": {
+      "data": {
+        "contract": "checkout-minutes",
+        "source": "source",
+        "property": "data"
+      }
+    },
+    "outputs": {
+      "stretch": {
+        "contract": "stretch"
+      },
+      "totals": {
+        "contract": "metrics"
+      }
+    }
+  },
+  "lf-went-out": {
+    "description": "The changes that went out in the hour, each at its minute on the same axis as the chart `for` names, marked where it falls in the stretch or just before it. A press looks at a change and asks the chart for the minutes around it. It opens on the change whose id `opens` gives, and publishes the one being looked at.",
+    "attributes": {
+      "properties": {
+        "opens": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id", "source", "for", "opens"]
+    },
+    "content": "empty",
+    "inputs": {
+      "data": {
+        "contract": "changes",
+        "source": "source",
+        "property": "data"
+      },
+      "stretch": {
+        "contract": "stretch",
+        "reference": "for",
+        "property": "stretch"
+      }
+    },
+    "outputs": {
+      "looking": {
+        "contract": "change-looked-at"
+      }
+    }
+  },
+  "lf-log-messages": {
+    "description": "What the services logged in the stretch of the chart `for` names, one row for each message, with its count and the minutes of the hour it was logged in.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "data": {
+        "contract": "log-messages",
+        "source": "source",
+        "property": "data"
+      },
+      "stretch": {
+        "contract": "stretch",
+        "reference": "for",
+        "property": "stretch"
+      }
+    }
+  },
+  "lf-who-failed": {
+    "description": "The share of checkouts that failed in the stretch of the chart `for` names, for each way the source splits them.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "data": {
+        "contract": "checkout-splits",
+        "source": "source",
+        "property": "data"
+      },
+      "stretch": {
+        "contract": "stretch",
+        "reference": "for",
+        "property": "stretch"
+      }
+    }
+  },
+  "lf-shown-change": {
+    "description": "What its author wrote about the change being looked at. Each child is a `<section data-change=\"ID\">` about one change, and the widget shows the one whose change the widget `for` names is at.",
+    "attributes": {
+      "required": ["id", "for"]
+    },
+    "content": "markup",
+    "views": {
+      "members": "section"
+    },
+    "inputs": {
+      "looking": {
+        "contract": "change-looked-at",
+        "reference": "for",
+        "property": "looking"
+      }
+    }
+  }
+}

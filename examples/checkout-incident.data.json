@@ -1,0 +1,627 @@
+{
+  "checkout-minutes": {
+    "day": "2026-12-15",
+    "from": "13:30",
+    "minutes": [
+      {
+        "checkouts": 693,
+        "failed": 2,
+        "p95": 400
+      },
+      {
+        "checkouts": 694,
+        "failed": 3,
+        "p95": 440
+      },
+      {
+        "checkouts": 709,
+        "failed": 1,
+        "p95": 420
+      },
+      {
+        "checkouts": 679,
+        "failed": 5,
+        "p95": 430
+      },
+      {
+        "checkouts": 708,
+        "failed": 3,
+        "p95": 420
+      },
+      {
+        "checkouts": 672,
+        "failed": 1,
+        "p95": 400
+      },
+      {
+        "checkouts": 685,
+        "failed": 5,
+        "p95": 400
+      },
+      {
+        "checkouts": 690,
+        "failed": 7,
+        "p95": 450
+      },
+      {
+        "checkouts": 691,
+        "failed": 4,
+        "p95": 400
+      },
+      {
+        "checkouts": 687,
+        "failed": 4,
+        "p95": 430
+      },
+      {
+        "checkouts": 718,
+        "failed": 2,
+        "p95": 400
+      },
+      {
+        "checkouts": 703,
+        "failed": 5,
+        "p95": 750
+      },
+      {
+        "checkouts": 684,
+        "failed": 4,
+        "p95": 800
+      },
+      {
+        "checkouts": 719,
+        "failed": 3,
+        "p95": 770
+      },
+      {
+        "checkouts": 722,
+        "failed": 5,
+        "p95": 800
+      },
+      {
+        "checkouts": 691,
+        "failed": 0,
+        "p95": 450
+      },
+      {
+        "checkouts": 695,
+        "failed": 2,
+        "p95": 410
+      },
+      {
+        "checkouts": 683,
+        "failed": 3,
+        "p95": 440
+      },
+      {
+        "checkouts": 700,
+        "failed": 6,
+        "p95": 430
+      },
+      {
+        "checkouts": 726,
+        "failed": 2,
+        "p95": 410
+      },
+      {
+        "checkouts": 719,
+        "failed": 4,
+        "p95": 410
+      },
+      {
+        "checkouts": 730,
+        "failed": 3,
+        "p95": 410
+      },
+      {
+        "checkouts": 693,
+        "failed": 2,
+        "p95": 430
+      },
+      {
+        "checkouts": 687,
+        "failed": 5,
+        "p95": 410
+      },
+      {
+        "checkouts": 677,
+        "failed": 5,
+        "p95": 440
+      },
+      {
+        "checkouts": 692,
+        "failed": 4,
+        "p95": 400
+      },
+      {
+        "checkouts": 672,
+        "failed": 6,
+        "p95": 410
+      },
+      {
+        "checkouts": 669,
+        "failed": 1,
+        "p95": 440
+      },
+      {
+        "checkouts": 686,
+        "failed": 3,
+        "p95": 410
+      },
+      {
+        "checkouts": 676,
+        "failed": 2,
+        "p95": 400
+      },
+      {
+        "checkouts": 712,
+        "failed": 6,
+        "p95": 430
+      },
+      {
+        "checkouts": 695,
+        "failed": 4,
+        "p95": 420
+      },
+      {
+        "checkouts": 664,
+        "failed": 2,
+        "p95": 420
+      },
+      {
+        "checkouts": 687,
+        "failed": 7,
+        "p95": 420
+      },
+      {
+        "checkouts": 684,
+        "failed": 3,
+        "p95": 410
+      },
+      {
+        "checkouts": 693,
+        "failed": 3,
+        "p95": 410
+      },
+      {
+        "checkouts": 657,
+        "failed": 6,
+        "p95": 440
+      },
+      {
+        "checkouts": 669,
+        "failed": 103,
+        "p95": 2230
+      },
+      {
+        "checkouts": 695,
+        "failed": 115,
+        "p95": 2170
+      },
+      {
+        "checkouts": 664,
+        "failed": 98,
+        "p95": 2060
+      },
+      {
+        "checkouts": 686,
+        "failed": 109,
+        "p95": 2160
+      },
+      {
+        "checkouts": 691,
+        "failed": 105,
+        "p95": 2070
+      },
+      {
+        "checkouts": 697,
+        "failed": 105,
+        "p95": 2040
+      },
+      {
+        "checkouts": 659,
+        "failed": 109,
+        "p95": 2110
+      },
+      {
+        "checkouts": 661,
+        "failed": 109,
+        "p95": 2140
+      },
+      {
+        "checkouts": 698,
+        "failed": 98,
+        "p95": 2200
+      },
+      {
+        "checkouts": 654,
+        "failed": 98,
+        "p95": 2120
+      },
+      {
+        "checkouts": 686,
+        "failed": 107,
+        "p95": 2170
+      },
+      {
+        "checkouts": 670,
+        "failed": 90,
+        "p95": 2170
+      },
+      {
+        "checkouts": 664,
+        "failed": 15,
+        "p95": 840
+      },
+      {
+        "checkouts": 698,
+        "failed": 4,
+        "p95": 450
+      },
+      {
+        "checkouts": 666,
+        "failed": 2,
+        "p95": 390
+      },
+      {
+        "checkouts": 669,
+        "failed": 5,
+        "p95": 440
+      },
+      {
+        "checkouts": 685,
+        "failed": 0,
+        "p95": 440
+      },
+      {
+        "checkouts": 714,
+        "failed": 5,
+        "p95": 410
+      },
+      {
+        "checkouts": 707,
+        "failed": 3,
+        "p95": 400
+      },
+      {
+        "checkouts": 698,
+        "failed": 1,
+        "p95": 440
+      },
+      {
+        "checkouts": 690,
+        "failed": 2,
+        "p95": 440
+      },
+      {
+        "checkouts": 696,
+        "failed": 6,
+        "p95": 430
+      },
+      {
+        "checkouts": 686,
+        "failed": 5,
+        "p95": 430
+      }
+    ]
+  },
+  "changes": {
+    "from": "13:30",
+    "to": "14:30",
+    "changes": [
+      {
+        "id": "index",
+        "at": "13:41",
+        "kind": "Migration",
+        "title": "Index orders by customer email"
+      },
+      {
+        "id": "token",
+        "at": "13:54",
+        "kind": "Config",
+        "title": "One wallet token for all pods"
+      },
+      {
+        "id": "web",
+        "at": "14:05",
+        "kind": "Deploy",
+        "title": "Pay by wallet from the cart"
+      }
+    ]
+  },
+  "log-messages": {
+    "from": "13:30",
+    "messages": [
+      {
+        "level": "error",
+        "service": "checkout",
+        "message": "payment failed: wallet_unavailable",
+        "counts": [
+          2, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0,
+          0, 0, 1, 0, 2, 0, 0, 3, 1, 0, 3, 100, 112, 95, 105, 101, 98, 104, 103, 93, 91,
+          103, 85, 13, 1, 1, 2, 0, 0, 0, 0, 0, 1, 1
+        ]
+      },
+      {
+        "level": "error",
+        "service": "checkout",
+        "message": "payment failed: card_timeout",
+        "counts": [
+          0, 2, 1, 2, 3, 0, 2, 6, 4, 3, 2, 5, 3, 2, 3, 0, 1, 3, 6, 2, 2, 2, 1, 1, 3, 3,
+          4, 1, 2, 2, 4, 3, 2, 4, 2, 1, 3, 3, 1, 3, 4, 3, 4, 3, 4, 4, 7, 4, 4, 1, 3, 1,
+          2, 0, 5, 2, 1, 2, 5, 3
+        ]
+      },
+      {
+        "level": "error",
+        "service": "checkout",
+        "message": "payment failed: pay_later_unavailable",
+        "counts": [
+          0, 1, 0, 2, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 2, 2, 0,
+          2, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 2, 0, 0, 1, 3, 2, 2, 1, 0, 0, 1, 0, 0, 0,
+          1, 0, 0, 0, 0, 0, 0, 1
+        ]
+      },
+      {
+        "level": "error",
+        "service": "checkout",
+        "message": "payment failed: gift_card_locked",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+          0, 0, 0, 1, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "warn",
+        "service": "payments",
+        "message": "wallet answered 401: token expired at 14:07:04",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300, 336, 285, 315, 303, 294, 312, 309, 279,
+          273, 309, 255, 39, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "warn",
+        "service": "payments",
+        "message": "wallet answered 503, retrying",
+        "counts": [
+          6, 1, 0, 3, 2, 0, 5, 2, 1, 1, 1, 0, 4, 2, 7, 1, 1, 1, 1, 1, 4, 0, 1, 8, 1, 0,
+          1, 1, 4, 0, 6, 1, 1, 11, 4, 1, 9, 0, 1, 0, 1, 2, 1, 2, 1, 1, 0, 2, 1, 0, 3, 4,
+          7, 1, 2, 1, 0, 0, 3, 3
+        ]
+      },
+      {
+        "level": "warn",
+        "service": "payments",
+        "message": "card processor took over 2 s",
+        "counts": [
+          6, 6, 5, 2, 4, 4, 4, 5, 7, 7, 7, 8, 5, 5, 3, 6, 8, 6, 5, 7, 9, 4, 7, 7, 6, 4,
+          4, 7, 9, 6, 7, 7, 5, 6, 7, 4, 8, 6, 7, 7, 5, 6, 6, 5, 7, 5, 8, 7, 5, 8, 6, 9,
+          1, 6, 7, 4, 7, 4, 8, 5
+        ]
+      },
+      {
+        "level": "info",
+        "service": "payments",
+        "message": "card processor token renewed: expires_in=3600",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "info",
+        "service": "payments",
+        "message": "config reloaded: wallet_token store=redis ttl=1500",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "info",
+        "service": "payments",
+        "message": "wallet token cached: ttl=1500 expires_in=774",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "info",
+        "service": "payments",
+        "message": "wallet token cached: ttl=1500 expires_in=3600",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "info",
+        "service": "web",
+        "message": "serving build 2.381",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "info",
+        "service": "orders-db",
+        "message": "create index orders_email_idx: started",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "info",
+        "service": "orders-db",
+        "message": "create index orders_email_idx: valid after 3m 48s",
+        "counts": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      {
+        "level": "warn",
+        "service": "orders-db",
+        "message": "insert into orders took over 500 ms",
+        "counts": [
+          1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 36, 41, 51, 45, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1,
+          1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1,
+          1, 0, 1, 0, 1, 0, 1, 1, 0
+        ]
+      },
+      {
+        "level": "warn",
+        "service": "checkout",
+        "message": "address lookup timed out, used the typed address",
+        "counts": [
+          1, 4, 5, 5, 4, 0, 4, 3, 1, 5, 3, 6, 5, 3, 4, 5, 4, 5, 2, 3, 5, 4, 4, 6, 1, 5,
+          5, 4, 4, 4, 5, 4, 2, 3, 2, 2, 6, 2, 4, 4, 4, 3, 1, 3, 4, 4, 5, 4, 5, 5, 2, 3,
+          4, 3, 2, 3, 3, 5, 4, 3
+        ]
+      }
+    ]
+  },
+  "checkout-splits": {
+    "from": "13:30",
+    "splits": [
+      {
+        "name": "Payment method",
+        "rows": [
+          {
+            "name": "Card",
+            "checkouts": [
+              467, 436, 476, 452, 479, 451, 473, 469, 451, 448, 488, 477, 474, 502, 489,
+              494, 482, 444, 479, 465, 469, 494, 475, 473, 440, 477, 451, 439, 458, 454,
+              466, 462, 439, 489, 443, 471, 444, 438, 470, 448, 454, 473, 490, 440, 443,
+              494, 443, 453, 467, 452, 481, 447, 471, 446, 498, 475, 461, 469, 493, 483
+            ],
+            "failed": [
+              0, 2, 1, 2, 3, 0, 2, 6, 4, 3, 2, 5, 3, 2, 3, 0, 1, 3, 6, 2, 2, 2, 1, 1, 3,
+              3, 4, 1, 2, 2, 4, 3, 2, 4, 2, 1, 3, 3, 1, 3, 4, 3, 4, 3, 4, 4, 7, 4, 4, 1,
+              3, 1, 2, 0, 5, 2, 1, 2, 5, 3
+            ]
+          },
+          {
+            "name": "Wallet",
+            "checkouts": [
+              92, 125, 97, 91, 105, 95, 82, 103, 111, 113, 98, 96, 83, 90, 111, 78, 91,
+              102, 97, 125, 100, 113, 87, 94, 114, 101, 98, 87, 102, 99, 96, 96, 99, 93,
+              111, 104, 100, 109, 112, 95, 105, 101, 98, 104, 103, 93, 91, 103, 85, 96,
+              85, 92, 82, 106, 97, 101, 92, 109, 77, 99
+            ],
+            "failed": [
+              2, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0,
+              0, 0, 0, 1, 0, 2, 0, 0, 3, 1, 0, 3, 100, 112, 95, 105, 101, 98, 104, 103,
+              93, 91, 103, 85, 13, 1, 1, 2, 0, 0, 0, 0, 0, 1, 1
+            ]
+          },
+          {
+            "name": "Pay later",
+            "checkouts": [
+              85, 82, 80, 80, 75, 78, 80, 76, 76, 83, 86, 85, 80, 86, 78, 73, 80, 90,
+              85, 82, 86, 81, 78, 72, 57, 63, 77, 92, 81, 73, 97, 93, 80, 63, 88, 84,
+              80, 76, 75, 78, 71, 81, 71, 72, 85, 71, 75, 86, 73, 71, 83, 95, 78, 84,
+              73, 77, 88, 67, 74, 64
+            ],
+            "failed": [
+              0, 1, 0, 2, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 2, 2,
+              0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 2, 0, 0, 1, 3, 2, 2, 1, 0, 0, 1, 0,
+              0, 0, 1, 0, 0, 0, 0, 0, 0, 1
+            ]
+          },
+          {
+            "name": "Gift card",
+            "checkouts": [
+              49, 51, 56, 56, 49, 48, 50, 42, 53, 43, 46, 45, 47, 41, 44, 46, 42, 47,
+              39, 54, 64, 42, 53, 48, 66, 51, 46, 51, 45, 50, 53, 44, 46, 42, 42, 34,
+              33, 46, 38, 43, 56, 36, 38, 43, 30, 40, 45, 44, 45, 45, 49, 32, 38, 49,
+              46, 54, 57, 45, 52, 40
+            ],
+            "failed": [
+              0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+              1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+              0, 0, 0, 0, 0, 1, 0, 0, 0, 0
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Shopping from",
+        "rows": [
+          {
+            "name": "Web, build 2.381",
+            "checkouts": [
+              0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+              0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 37, 64, 96, 101, 136, 158, 174, 189,
+              202, 220, 250, 284, 308, 290, 323, 307, 314, 323, 320, 318, 317, 306, 326,
+              312
+            ],
+            "failed": [
+              0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+              0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 15, 13, 33, 23, 31, 27, 30, 33, 34,
+              45, 44, 5, 1, 0, 3, 0, 2, 2, 0, 2, 3, 1
+            ]
+          },
+          {
+            "name": "Web, build 2.380",
+            "checkouts": [
+              366, 410, 383, 381, 395, 378, 376, 385, 375, 395, 379, 377, 375, 391, 387,
+              371, 379, 379, 412, 397, 394, 398, 392, 402, 358, 394, 369, 346, 375, 346,
+              388, 377, 344, 396, 383, 376, 313, 296, 282, 268, 227, 228, 221, 176, 178,
+              145, 115, 101, 79, 59, 71, 62, 69, 72, 81, 70, 65, 66, 66, 52
+            ],
+            "failed": [
+              2, 0, 1, 2, 3, 1, 3, 4, 3, 1, 1, 1, 2, 1, 3, 0, 1, 2, 2, 1, 3, 2, 2, 3, 4,
+              1, 6, 1, 1, 1, 2, 2, 1, 1, 2, 1, 5, 43, 55, 40, 30, 49, 24, 31, 27, 19,
+              19, 15, 14, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            ]
+          },
+          {
+            "name": "iPhone app",
+            "checkouts": [
+              197, 169, 189, 178, 178, 184, 175, 185, 207, 174, 198, 201, 187, 199, 201,
+              202, 189, 184, 179, 206, 201, 202, 175, 169, 203, 175, 184, 198, 182, 194,
+              188, 203, 201, 187, 171, 173, 196, 193, 197, 161, 187, 181, 171, 165, 169,
+              189, 157, 174, 172, 177, 192, 173, 186, 174, 173, 176, 181, 183, 182, 195
+            ],
+            "failed": [
+              0, 1, 0, 0, 0, 0, 1, 3, 1, 2, 1, 3, 2, 1, 1, 0, 0, 1, 3, 0, 1, 1, 0, 1, 1,
+              2, 0, 0, 2, 0, 3, 0, 0, 4, 0, 2, 0, 27, 33, 20, 30, 21, 32, 29, 31, 23,
+              16, 30, 17, 4, 0, 0, 1, 0, 2, 0, 0, 0, 2, 3
+            ]
+          },
+          {
+            "name": "Android app",
+            "checkouts": [
+              130, 115, 137, 120, 135, 110, 134, 120, 109, 118, 141, 125, 122, 129, 134,
+              118, 127, 120, 109, 123, 124, 130, 126, 116, 116, 123, 119, 125, 129, 136,
+              136, 115, 119, 104, 130, 112, 111, 116, 120, 134, 136, 124, 131, 129, 112,
+              144, 132, 127, 111, 138, 112, 124, 100, 116, 140, 143, 135, 135, 122, 127
+            ],
+            "failed": [
+              0, 2, 0, 3, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0,
+              1, 0, 0, 0, 1, 1, 2, 1, 2, 1, 0, 1, 25, 12, 25, 16, 12, 18, 22, 21, 23,
+              29, 17, 15, 3, 2, 2, 1, 0, 1, 1, 1, 0, 1, 1
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "patch-index": "diff --git a/db/migrations/20261215_orders_email_index.sql b/db/migrations/20261215_orders_email_index.sql\nnew file mode 100644\nindex 0000000..b41c9e7\n--- /dev/null\n+++ b/db/migrations/20261215_orders_email_index.sql\n@@ -0,0 +1,5 @@\n+-- Support looks orders up by email; today that scans the table.\n+SET lock_timeout = '2s';\n+\n+CREATE INDEX CONCURRENTLY IF NOT EXISTS orders_email_idx\n+  ON orders (lower(customer_email));\n",
+  "patch-token": "diff --git a/payments/config/production.yaml b/payments/config/production.yaml\nindex 5d02f1a..c7e83b4 100644\n--- a/payments/config/production.yaml\n+++ b/payments/config/production.yaml\n@@ -18,10 +18,11 @@ providers:\n   wallet:\n     base_url: https://api.wallet.example/v2\n     attempts: 3\n-    # Each pod keeps its own token until the provider's expires_in.\n+    # One token for all 12 pods, so we stop hitting the token endpoint's limit.\n     token:\n-      store: memory\n-      ttl: from_response\n+      store: redis\n+      key: wallet:token\n+      ttl: 1500 # seconds\n   card:\n     base_url: https://gateway.cards.example\n     attempts: 2\n",
+  "patch-web": "diff --git a/web/src/cart/CartSummary.tsx b/web/src/cart/CartSummary.tsx\nindex 91ab3c0..2f6d4e8 100644\n--- a/web/src/cart/CartSummary.tsx\n+++ b/web/src/cart/CartSummary.tsx\n@@ -1,5 +1,6 @@\n import { Button } from \"../ui/Button\";\n import { formatMoney } from \"../money\";\n+import { WalletButton } from \"../payment/WalletButton\";\n import type { Cart } from \"./types\";\n \n export function CartSummary({ cart }: { cart: Cart }) {\n@@ -7,6 +8,7 @@ export function CartSummary({ cart }: { cart: Cart }) {\n     <section className=\"cart-summary\">\n       <p>{formatMoney(cart.total)}</p>\n       <Button href=\"/checkout\">Go to checkout</Button>\n+      <WalletButton cart={cart} source=\"cart\" />\n     </section>\n   );\n }\n"
+}

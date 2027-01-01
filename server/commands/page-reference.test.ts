@@ -222,7 +222,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         // Newer protocol -> exit 1 on stdout with newer-protocol finding
         yield* fs.writeFileString(
           pathService.join(pageDir, LAYER_FILE),
-          JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL + 5}`, packages: [] }),
+          JSON.stringify({ format: "leaf-layer/999.0", packages: [] }),
         );
         const newer = yield* runMainCli(["page", "reference", pageDir]);
         assert.strictEqual(newer.exitCode, 1);

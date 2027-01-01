@@ -183,10 +183,17 @@ describe("server/pages/vendoring", () => {
           }).pipe(Effect.result);
           expect(insidePkg._tag).toBe("Failure");
 
-          // refuseUnreadable catches unknown event kinds with full pageUnreadable repair guidance
+          // An event kind this Leaf doesn't know refuses the page only outside its range.
           yield* fs.writeFileString(
             pathService.join(pageDir, EVENTS_FILE),
             `${JSON.stringify({ id: "u1", kind: "future_unknown_kind", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          yield* refuseUnreadable(pageDir);
+          const layerPath = pathService.join(pageDir, LAYER_FILE);
+          const inRange = yield* fs.readFileString(layerPath);
+          yield* fs.writeFileString(
+            layerPath,
+            JSON.stringify({ format: "leaf-layer/0.1", packages: [] }),
           );
           const unreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
           expect(unreadable._tag).toBe("Failure");
@@ -252,6 +259,7 @@ describe("server/pages/vendoring", () => {
               "with the old `drafts.json` copied in",
             );
           }
+          yield* fs.writeFileString(layerPath, inRange);
           yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
           const staticChecked = yield* checkPageStatic(pageDir);
           expect(staticChecked.status).toBe(1);
@@ -743,11 +751,11 @@ describe("server/pages/hosting", () => {
         const original = yield* readLayerRecord(page);
         expect(original).toEqual({ packages: ["reading", "diff"] });
 
-        // Older shape with extra fields -> writeRefusal says older-protocol(36), `page init` renews keeping packages.
+        // Older shape with extra fields -> writeRefusal says older-protocol(0.36), `page init` renews keeping packages.
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
-            format: "leaf-layer/36",
+            format: "leaf-layer/0.36",
             packages: original!.packages,
             theme: { name: "reading", source: "default" },
             generation: "old-token",
@@ -756,7 +764,7 @@ describe("server/pages/hosting", () => {
         );
         const foreign = yield* writeRefusal(page);
         expect(foreign?.code).toBe("older-protocol");
-        expect(foreign?.values["recorded"]).toBe(36);
+        expect(foreign?.values["recorded"]).toBe("0.36");
 
         yield* cmdInit(page);
         expect(yield* writeRefusal(page)).toBeNull();
@@ -766,7 +774,7 @@ describe("server/pages/hosting", () => {
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            format: "leaf-layer/999.0",
             selection: { packages: original!.packages },
           }),
         );

@@ -44,6 +44,7 @@ import {
   HTML_NAME_RE,
   isElementName,
   KERNEL_PROTOCOL,
+  protocolGap,
   MODULES,
   type PageRegistry,
   parseRegistryDeclarations,
@@ -126,7 +127,7 @@ const readUtf8File = (fullPath: string) =>
 
 // --- Layer record (`layer.json`) ---
 
-const parseLayerFormat = (formatValue: unknown): number | null => {
+const parseLayerFormat = (formatValue: unknown): string | null => {
   if (!Predicate.isString(formatValue)) {
     return null;
   }
@@ -136,7 +137,7 @@ const parseLayerFormat = (formatValue: unknown): number | null => {
   }
   const kind = formatValue.slice(0, slash);
   const protocol = formatValue.slice(slash + 1);
-  return kind === "leaf-layer" && /^[0-9]+$/.test(protocol) ? Number(protocol) : null;
+  return kind === "leaf-layer" && /^[0-9]+\.[0-9]+$/.test(protocol) ? protocol : null;
 };
 
 /**
@@ -179,10 +180,11 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
   if (recorded === null) {
     return null;
   }
-  if (recorded !== KERNEL_PROTOCOL) {
+  const gap = protocolGap(recorded);
+  if (gap !== 0) {
     const root = yield* pluginRoot();
     const finding =
-      recorded > KERNEL_PROTOCOL
+      gap > 0
         ? registryFinding("newer-protocol", {
             page: pageDir,
             leaf: root,

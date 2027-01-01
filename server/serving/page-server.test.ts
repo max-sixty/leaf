@@ -31,7 +31,6 @@ import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
-import { KERNEL_PROTOCOL } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -2321,7 +2320,7 @@ it.layer(PageServerTestLayer, {
         const failing = yield* words(yield* ask("/api/state"));
         expect(failing).toContain("layer.json is not a JSON record");
         expect(failing).not.toContain(tempRoot);
-        const older = `leaf-layer/${KERNEL_PROTOCOL - 1}`;
+        const older = "leaf-layer/0.1";
         yield* fs.writeFileString(layer, authored.replace(/leaf-layer\/\d+/, older));
         const refused = yield* words(
           yield* post("/api/event", { kind: "comment", revision: 1, text: "Hi" }),

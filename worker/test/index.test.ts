@@ -4309,10 +4309,10 @@ describe("a deploy's first five minutes", () => {
         executionContext(),
       );
     };
-    for (const written of ["", "any-name", `${SCOPE}.1`, "1".repeat(40)])
+    for (const written of ["", "any-name", `${SCOPE}.1.1`, "1".repeat(40)])
       expect((await read(written)).status).toBe(404);
     expect(getByName).not.toHaveBeenCalled();
-    const next = `${PROTOCOL + 1}.${STORE_FORMAT}`;
+    const next = `0.${PROTOCOL + 1}.${STORE_FORMAT}`;
     expect(await (await read(next)).text()).toBe("the object's file");
     expect(getByName).toHaveBeenCalledExactlyOnceWith(`${next}:${"1a".repeat(16)}`);
   });

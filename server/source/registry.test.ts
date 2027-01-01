@@ -145,7 +145,7 @@ function expectFindingCode<C extends RegistryFindingCode>(
 describe("source/registry (pure layer composition, stamping, and validation)", () => {
   describe("kernel facts, idioms, and merge-patch semantics", () => {
     it("exports valid kernel constants", () => {
-      assert.isAbove(KERNEL_PROTOCOL, 0);
+      assert.match(KERNEL_PROTOCOL, /^\d+\.\d+$/);
       assert.isTrue(isElementName("lf-options"));
       assert.isTrue(isElementName("lf-merge-film"));
       assert.isFalse(isElementName("LF-options"));
@@ -165,7 +165,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       mergeLayerDeclarations(merged, {
         $passages: { context: 999 },
         $events: {
-          protocol: 9999,
+          protocol: "9999.0",
           kinds: {},
           handling: {
             comment: [{ text: "Reply in French." }],

@@ -12,7 +12,7 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
-const SCOPE = /^\d{1,4}\.\d{1,4}$/;
+const SCOPE = /^\d{1,4}(?:\.\d{1,4}){1,2}$/;
 
 /** The public root of the page a release-addressed file belongs to, whether or not this
  * version holds the release, or null for any other address. */

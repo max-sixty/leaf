@@ -15,9 +15,8 @@
  * with `unevaluatedProperties` reads as closed, as one with `additionalProperties: false`
  * does.
  *
- * `protocolSchemas` reads those schemas, with `layer.json`'s, as one value: the
- * types are generated from it, and `protocol.ts` compares logged events and `layer.json`
- * with the baseline.
+ * `protocolSchemas` reads those schemas as one value: the types are generated from it, and
+ * `protocol.ts` compares what of it a page saves (`saved`) with the baseline.
  */
 import { readFile } from "node:fs/promises";
 import {
@@ -44,11 +43,21 @@ interface AuthoredSection {
   readonly allocations: Readonly<Record<string, readonly string[]>>;
 }
 
-export interface ProtocolSchemas {
-  readonly protocol: number;
-  readonly events: EventsSection;
+/** What a page saves, at one page protocol: each event's record, `layer.json` and
+ * `drafts.json`. */
+export interface SavedSchemas {
+  readonly protocol: string;
+  readonly events: {
+    readonly ownership: EventsSection["ownership"];
+    readonly kinds: Readonly<Record<string, JsonSchemaObject>>;
+  };
   readonly layer: JsonSchemaObject;
   readonly drafts: JsonSchemaObject;
+}
+
+export interface ProtocolSchemas {
+  readonly saved: SavedSchemas;
+  readonly events: EventsSection;
   readonly authored: AuthoredSection;
   readonly served: JsonSchemaObject;
   readonly api: ServerSchemas["api"];
@@ -56,7 +65,7 @@ export interface ProtocolSchemas {
 }
 
 interface KernelRegistryFile {
-  readonly $events: EventsSection & { readonly protocol: number };
+  readonly $events: EventsSection & { readonly protocol: string };
   readonly $authored: AuthoredSection;
 }
 
@@ -164,9 +173,9 @@ function apiTypes({ requests, endpoints }: ServerSchemas["api"]): string {
 
 const rootURL = new URL("../../", import.meta.url);
 
-/** Every schema the generated types and the page protocol read (`protocol.ts`): the
- * kernel event records and browser commands (`$events`), `$authored`, `layer.json`,
- * `drafts.json`, the served state, HTTP API contracts, and a widget declaration. */
+/** Every schema the generated types and the page protocol read (`protocol.ts`): what a page
+ * saves, the kernel event records and browser commands (`$events`), `$authored`, the
+ * served state, HTTP API contracts, and a widget declaration. */
 export async function protocolSchemas(): Promise<ProtocolSchemas> {
   const { $events, $authored } = JSON.parse(
     await readFile(new URL("browser/runtime/kernel-registry.json", rootURL), "utf8"),
@@ -175,10 +184,18 @@ export async function protocolSchemas(): Promise<ProtocolSchemas> {
   const drafts = records["drafts"];
   if (!drafts) throw new Error("server-schemas did not export a drafts record schema");
   return {
-    protocol: $events.protocol,
+    saved: {
+      protocol: $events.protocol,
+      events: {
+        ownership: $events.ownership,
+        kinds: Object.fromEntries(
+          Object.entries($events.kinds).map(([kind, { record }]) => [kind, record]),
+        ),
+      },
+      layer,
+      drafts,
+    },
     events: { ownership: $events.ownership, kinds: $events.kinds },
-    layer,
-    drafts,
     authored: $authored,
     served,
     api,

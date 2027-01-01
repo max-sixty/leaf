@@ -56,45 +56,51 @@ over.
 
 ## Page protocol
 
-Leaf stores two kinds of thing that another Leaf may read later: events in a page's log
-(with `layer.json` and `drafts.json` beside them), and operational JSON records outside
-the log.
+`$events.protocol` (`browser/runtime/kernel-registry.json`) is the semantic version,
+`major.minor`, of what a page saves. A Leaf opens every page of its own major version,
+whichever of the two has the higher minor. Before 1.0 it opens only its own number's.
 
-- **An event, `layer.json`, or `drafts.json`.** Raise `$events.protocol`
-  (`browser/runtime/kernel-registry.json`) when you change a logged event's,
-  `layer.json`'s, or `drafts.json`'s schema, add or drop an event kind, or read an
-  existing logged value another way, such as whether a reaction is owed an answer, even
-  though no schema moved. A new kind counts because a reader silently skips any kind it
-  doesn't know. So does a field that Leaf adds to the `detail` of a record kind
-  (`detailSchema`), which the build doesn't compare: a reader sets aside an action whose
-  detail its own schema refuses, and the user's edit with it.
-- **Records outside the log** — `defineRecord` records (`storage/records.ts`), page
-  listings (`readPageListing`), and the comment box's draft payload (`$events.draft`).
-  None carries a version number. A reader ignores fields it doesn't know, and a record
-  that doesn't fit its schema reads as absent. Drafts, the host key and connection
-  grants fail instead (`readStrict`), because writing over them would lose the user's
-  words, links or credentials.
-- **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
-  state, the verbs a package declares. No number moves, because no older reader meets
-  it. Public package APIs don't move one either while Leaf is in alpha, even where a
-  change breaks a package's modules (`page check --render` and `package check --render`
-  report that). Once Leaf is released, only a protocol bump may break an existing page.
+What a page saves is its log, `layer.json`, `drafts.json` with the comment box's payload
+(`$events.draft`), and what those and its source name of Leaf's own widgets: each tag's
+attributes, its verbs and what each records, the prefixes of its parts, and the schema
+and item key of each data contract. The build compares all of it with
+`build/browser/protocol-baseline.json` and refuses a lower move than the change needs
+(`build/browser/protocol.ts`):
 
-The build compares every event schema, `layer.json`, and `drafts.json` with
-`build/browser/protocol-baseline.json` and refuses a change that moved no protocol
-number, unless it touches only words such as a `description`
-(`build/browser/protocol.ts`). It can't see a change of meaning, so that one is yours
-to notice.
+- **Minor**: a name or a looser limit added beside what was there, such as an optional
+  field, an event kind, a verb or an optional attribute. A Leaf that doesn't know the
+  name leaves it in the log and the other files, and reads the rest.
+- **Major**: anything else, such as a name renamed, removed or newly required, or a
+  narrower type.
 
-### A page at another protocol
+The build can't see a change of meaning, which is major and yours to notice: an existing
+value read another way, or a new kind that changes what an earlier event says, as one
+that takes an answer back would. A Leaf that skips such a kind shows the user an answer
+they withdrew, where a major version has it ask for the newer Leaf instead. So withdraw
+through `undo`, which every Leaf reads.
 
-A page's protocol is the number in its layer record's `format`, `leaf-layer/<protocol>`,
-which `page init` writes. A Leaf serves and writes only pages at its own number, and
-checks it before reading anything else in the record (`readLayerRecord`).
+These move no number:
 
-- **Higher than this Leaf's**: servers, admission and every command that reads the layer
-  refuse the page and say to upgrade Leaf. No Leaf takes a page to a lower number.
-- **Lower**: the session holding the page renews it, or whichever acts first where no
+- **Records outside the page's files**: other `defineRecord` records
+  (`storage/records.ts`), and page listings (`readPageListing`). A reader ignores fields
+  it doesn't know, and a record that doesn't fit its schema reads as absent, except
+  where writing over it would lose the user's words, links or credentials: drafts, the
+  host key and connection grants fail instead (`readStrict`).
+- **What the serving Leaf supplies**: how messages draw, how quotes resolve and the
+  served state.
+- **Packages Leaf doesn't ship**: what they declare, and, while Leaf is in alpha, the
+  public package APIs they use. `page check --render` and `package check --render`
+  report a module that a change breaks.
+
+### A page outside a Leaf's range
+
+A page's protocol is the one in its layer record's `format`, `leaf-layer/<protocol>`,
+which `page init` writes. A Leaf checks it before reading anything else in the record
+(`readLayerRecord`).
+
+- **Later than this Leaf's range**: servers, admission and every command that reads the
+  layer refuse the page and say to upgrade Leaf.
+- **Earlier**: the session holding the page renews it, or whichever acts first where no
   live session holds it, at the first command that writes to the page or the first hook
   that reads the session's pages (`renewLayer` in `pages/renewal.ts`). A read-only
   command neither renews the page nor touches its server, and if it needs the layer it
@@ -106,9 +112,9 @@ a revision its log names, and an unreadable `drafts.json`. It decides all three 
 page still served, so the user's tab keeps the server it has, and what they send there
 lands in the log. The session's hooks and watch then skip the page, and the prompt hook
 names it to the agent, which moves the directory aside and makes the page again in its
-place, on its port, so the user's tab, unsent words and links carry over. Besides `format`, `packages` is the
-only field a Leaf reads from a layer record at another protocol, so both keep their
-names and meanings through any change to that record.
+place, on its port, so the user's tab, unsent words and links carry over. Besides
+`format`, `packages` is the only field a Leaf reads from a layer record outside its
+range, so both keep their names and meanings through any change to that record.
 
 [session-lifetime.md](../agents/session-lifetime.md), "Which Leaf runs a session", says
 what a Leaf may do to a page held by a session that runs a different one.

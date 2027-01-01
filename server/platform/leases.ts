@@ -15,6 +15,7 @@ import {
   Layer,
   Option,
   Path,
+  Predicate,
   Schema,
   type Scope,
 } from "effect";
@@ -29,10 +30,24 @@ export const VIEWER_LOCK = "viewer.lock";
 /** Default budget for cross-process lifecycle waits (detached startup answers, bridge address discovery). */
 export const LIFECYCLE_WAIT_TIMEOUT = Duration.seconds(30);
 
-export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
+/** This Leaf's page protocol, `major.minor` (`../source/layer-registry.md`, "Page protocol"). */
+export const KERNEL_PROTOCOL: string = kernelRegistry.$events.protocol;
+
+/** The protocols one Leaf opens: its major version's, or before 1.0 only its own. */
+export const protocolRange = (protocol: string): string =>
+  protocol.startsWith("0.") ? protocol : protocol.split(".", 1)[0]!;
+
+/**
+ * Where `protocol` stands from this Leaf's: 0 where this Leaf opens its pages, and
+ * otherwise below 0 for an earlier one and above 0 for a later one.
+ */
+export const protocolGap = (protocol: string, own = KERNEL_PROTOCOL): number =>
+  protocolRange(protocol) === protocolRange(own)
+    ? 0
+    : protocol.localeCompare(own, "en", { numeric: true });
 
 export type AdapterLeaseContent = {
-  readonly protocol: number;
+  readonly protocol: string;
   readonly [key: string]: unknown;
 };
 
@@ -75,7 +90,7 @@ export const readAdapterLeaf = Effect.fn("leases.readAdapterLeaf")(function* (
 });
 
 const encodeContent = (content: LeaseContent | undefined): string => {
-  if (content === undefined) return String(KERNEL_PROTOCOL);
+  if (content === undefined) return KERNEL_PROTOCOL;
   return typeof content === "string" ? content : JSON.stringify(content);
 };
 
@@ -152,9 +167,11 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
         if (leasePath === undefined || leasePath.length === 0) return false;
         const trimmed = yield* readHeldText(locks, fsService, leasePath);
         if (trimmed === undefined) return false;
-        if (trimmed === String(KERNEL_PROTOCOL)) return true;
-        const decoded = decodeJsonObject(trimmed);
-        return Option.isSome(decoded) && decoded.value["protocol"] === KERNEL_PROTOCOL;
+        const protocol = Option.match(decodeJsonObject(trimmed), {
+          onNone: () => trimmed,
+          onSome: (content) => content["protocol"],
+        });
+        return Predicate.isString(protocol) && protocolGap(protocol) === 0;
       });
 
       return Leases.of({

@@ -32,8 +32,13 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { RegistryObject } from "../../server/source/registry.ts";
 import { generatePackageTypes } from "../../server/source/registry-types.ts";
-import { contractTypes, kernelTypes, protocolSchemas } from "./contract-types.ts";
-import { baselineSchemas, protocolBreaks, type BaselineSchemas } from "./protocol.ts";
+import {
+  contractTypes,
+  kernelTypes,
+  protocolSchemas,
+  type SavedSchemas,
+} from "./contract-types.ts";
+import { protocolRefusal } from "./protocol.ts";
 import {
   COMPILER_PATHS,
   PUBLIC_TYPES_DIR,
@@ -112,13 +117,12 @@ export async function compilerPaths(directory = root): Promise<Buffer> {
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
 }
 
-// Every schema a page's log, `layer.json`, and `drafts.json` at the current protocol
-// rely on, as it last stood (`protocol.ts`). It is an output, so a build that passes
-// moves it forward. A build refuses a change to it at the same protocol.
+// What a page saves, as it last stood (`protocol.ts`). It is an output, so a build that
+// passes moves it forward. A build refuses a change to it that needs a higher protocol.
 const baselineName = "build/browser/protocol-baseline.json";
 
 // JSON with a key per line to `depth` levels and each value below on one line, so the
-// baseline's diff names the event kinds and records a change moved.
+// baseline's diff names the event kinds and widgets a change moved.
 function layout(value: unknown, depth: number, indent = ""): string {
   if (!depth || value === null || typeof value !== "object" || Array.isArray(value))
     return JSON.stringify(value);
@@ -138,17 +142,13 @@ async function protocolOutputs(): Promise<{
   const schemas = await protocolSchemas();
   const baseline = JSON.parse(
     await readFile(path.join(root, baselineName), "utf8"),
-  ) as BaselineSchemas;
-  const held = baselineSchemas(schemas);
-  const refused = protocolBreaks(baseline, held);
-  if (refused.length)
-    throw new Error(
-      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nBump $events.protocol in browser/runtime/kernel-registry.json (or undo an unintended schema change), then run pnpm run build:browser.`,
-    );
+  ) as SavedSchemas;
+  const refusal = protocolRefusal(baseline, schemas.saved);
+  if (refusal !== null) throw new Error(refusal);
   return {
     kernel: kernelTypes(schemas),
     contract: contractTypes(schemas),
-    baseline: `${layout(held, 3)}\n`,
+    baseline: `${layout(schemas.saved, 3)}\n`,
   };
 }
 

@@ -58,7 +58,7 @@ import { collectFindings } from "../platform/command-result";
 import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { KERNEL_PROTOCOL, Leases, SERVER_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
@@ -1628,7 +1628,7 @@ describe("integration/live-lifecycle", () => {
         yield* fs.writeFileString(
           layerFile,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            format: "leaf-layer/999.0",
             packages: [],
           }),
         );
@@ -1649,7 +1649,7 @@ describe("integration/live-lifecycle", () => {
         yield* fs.writeFileString(
           layerFile,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            format: "leaf-layer/999.0",
             packages: [],
             future: 1,
           }),
@@ -1671,7 +1671,7 @@ describe("integration/live-lifecycle", () => {
           layerFile,
           JSON.stringify({
             ...olderRecord,
-            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            format: "leaf-layer/0.1",
           }),
         );
         const reVendored = yield* Effect.acquireRelease(
@@ -1691,7 +1691,7 @@ describe("integration/live-lifecycle", () => {
         yield* fs.writeFileString(
           layerFile,
           JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            format: "leaf-layer/999.0",
             packages: [],
           }),
         );

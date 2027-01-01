@@ -472,7 +472,7 @@ const vendoredAtProtocol = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   const current = yield* readLayerRecord(pageDir);
   assert.isNotNull(current);
-  const foreign = KERNEL_PROTOCOL + (options?.newer ? 1 : -1);
+  const foreign = options?.newer ? "999.0" : "0.1";
   yield* fs.writeFileString(
     pathService.join(pageDir, LAYER_FILE),
     `${JSON.stringify({ format: `leaf-layer/${foreign}`, packages: current!.packages })}\n`,
@@ -489,7 +489,7 @@ const hooksRanAnotherLeaf = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   const regDir = pathService.join(root, "browser", "runtime");
   yield* fs.makeDirectory(regDir, { recursive: true });
-  const protocol = KERNEL_PROTOCOL - (options?.older === false ? 0 : 1);
+  const protocol = options?.older === false ? KERNEL_PROTOCOL : "0.1";
   yield* fs.writeFileString(
     pathService.join(regDir, "kernel-registry.json"),
     JSON.stringify({ $events: { protocol } }),
@@ -3853,7 +3853,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             racePage = page;
             const orig = (yield* readLayerRecord(page))!;
             newerStampJson = `${JSON.stringify({
-              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              format: "leaf-layer/999.0",
               packages: orig.packages,
             })}\n`;
             yield* vendoredAtProtocol(page);

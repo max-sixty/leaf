@@ -1,90 +1,126 @@
-/** Which schema changes move the page protocol (`layer-registry.md`, "Page protocol").
+/** How far a change to what a page saves moves the page protocol (`layer-registry.md`,
+ * "Page protocol").
  *
- * `protocol-baseline.json` holds each schema as it last stood (`baselineSchemas`), and
- * `build.ts` moves it forward after each build `protocolBreaks` finds nothing in. At
- * the same protocol, every event record, `$events.ownership`, `layer.json`, and
- * `drafts.json` stay as they were, apart from annotations, and the event kinds stay the
- * same, since a Leaf skips a kind it doesn't know. Operational and cache records
- * (`server/storage/records.ts`) are unversioned single files with tolerant decoding and
- * are not gated here.
+ * `protocol-baseline.json` holds what a page saves as it last stood (`SavedSchemas`), and
+ * `build.ts` moves it forward after each build that `protocolRefusal` finds nothing in.
+ * A page names what it saves: event kinds and their fields, its widgets' tags, attributes
+ * and verbs, the parts and items its comments are on. So one comparison (`changes`)
+ * settles every case: a name or a looser limit that `current` adds is minor, and any
+ * other difference is major, since a page already saved may hold what it took away.
  *
- * Equality, rather than a field-by-field comparison of what each side accepts, also moves
- * the protocol for an added optional field on a logged event. That keeps this check
- * simple, and Leaf spends no code on compatibility with earlier runtimes. The number stays a
- * hand-moved integer rather than a digest of these schemas, since Leaf orders protocols:
- * it refuses a newer Leaf's page and renews an older one.
- *
- * What a page sends, the `verbs` its layer declares and the served state are
- * not among them: the Leaf serving a page also supplies its runtime and composes its
- * layer (`server/serving/runtime.ts`), so no older reader or sender meets them.
+ * Operational and cache records (`server/storage/records.ts`) are unversioned single
+ * files with tolerant decoding and are not gated here. Nor are what a page sends and the
+ * served state: the Leaf serving a page also supplies its runtime.
  */
 import { isDeepStrictEqual } from "node:util";
+import { protocolRange } from "../../server/platform/leases.ts";
 import { ANNOTATIONS } from "../../server/source/registry-types.ts";
-import type { ProtocolSchemas } from "./contract-types.ts";
+import type { SavedSchemas } from "./contract-types.ts";
 
-export type BaselineSchemas = Pick<
-  ProtocolSchemas,
-  "protocol" | "events" | "layer" | "drafts"
->;
-
-// A schema without its annotations. A map keeps every name, since a field may be named
-// like an annotation, and a value under `const` or `enum` is data.
-const MAPS = new Set("properties dependentSchemas dependentRequired $defs".split(" "));
-function bare(schema: unknown): unknown {
-  if (typeof schema !== "object" || schema === null) return schema;
-  if (Array.isArray(schema)) return schema.map(bare);
-  return Object.fromEntries(
-    Object.entries(schema)
-      .filter(([key]) => !ANNOTATIONS.has(key))
-      .map(([key, value]) => [
-        key,
-        key === "const" || key === "enum"
-          ? value
-          : MAPS.has(key) && typeof value === "object" && value !== null
-            ? Object.fromEntries(
-                Object.entries(value).map(([name, field]) => [name, bare(field)]),
-              )
-            : bare(value),
-      ]),
-  );
+type Needs = "minor" | "major";
+interface Change {
+  readonly at: string;
+  readonly what: string;
+  readonly needs: Needs;
 }
-const same = (a: unknown, b: unknown): boolean => isDeepStrictEqual(bare(a), bare(b));
 
-export const baselineSchemas = ({
-  protocol,
-  events,
-  layer,
-  drafts,
-}: BaselineSchemas): BaselineSchemas => ({
-  protocol,
-  events,
-  layer,
-  drafts,
-});
+// The objects keyed by a name a page saves, rather than by a schema's keyword. An entry
+// of the last two binds the field it is named for.
+const BINDS = new Set(["dependentRequired", "dependentSchemas"]);
+const NAMED = new Set([
+  ...["kinds", "widgets", "verbs", "contracts", "properties", "$defs"],
+  ...BINDS,
+]);
+// The lists of names a page saves.
+const LISTS = new Set(["enum", "parts", "derived", "browser_discard"]);
 
-/** Each change from `baseline` to `current` that needs the page protocol to move, as
- * lines naming what changed; none where nothing does. `baseline` and `current` are
- * `baselineSchemas` readings. */
-export function protocolBreaks(
-  baseline: BaselineSchemas,
-  current: BaselineSchemas,
-): string[] {
-  if (baseline.protocol !== current.protocol) return [];
-  const refused: string[] = [];
-  const [kinds, now] = [baseline.events.kinds, current.events.kinds];
-  for (const kind of new Set([...Object.keys(kinds), ...Object.keys(now)])) {
-    const prev = kinds[kind];
-    const next = now[kind];
-    if (!next) refused.push(`event ${kind}: the kind is gone`);
-    else if (!prev) refused.push(`event ${kind}: the kind is new`);
-    else if (!same(prev.record, next.record))
-      refused.push(`event ${kind}: the record changed`);
-  }
-  if (!isDeepStrictEqual(baseline.events.ownership, current.events.ownership))
-    refused.push("$events.ownership: changed");
-  if (!same(baseline.layer, current.layer))
-    refused.push("layer.json: the schema changed");
-  if (!same(baseline.drafts, current.drafts))
-    refused.push("drafts.json: the schema changed");
-  return refused;
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const looser = (limit: string, prev: unknown, next: unknown): boolean =>
+  typeof prev === "number" &&
+  typeof next === "number" &&
+  (/^(?:max|exclusiveMax)/.test(limit)
+    ? next > prev
+    : /^(?:min|exclusiveMin)/.test(limit) && next < prev);
+
+/** Each difference from `prev` to `next`, the values under `key` of `within`. */
+function* changes(
+  prev: unknown,
+  next: unknown,
+  at: string,
+  key = "",
+  within: Readonly<Record<string, unknown>> = {},
+): Generator<Change> {
+  if (isDeepStrictEqual(prev, next)) return;
+  if (LISTS.has(key) && Array.isArray(prev) && Array.isArray(next)) {
+    for (const name of prev)
+      if (!next.includes(name))
+        yield { at, what: `${JSON.stringify(name)} is gone`, needs: "major" };
+    for (const name of next)
+      if (!prev.includes(name))
+        yield { at, what: `${JSON.stringify(name)} is new`, needs: "minor" };
+  } else if (isObject(prev) && isObject(next) && key !== "const") {
+    const named = NAMED.has(key);
+    const fields = isObject(within["properties"]) ? within["properties"] : {};
+    for (const name of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+      if (!named && ANNOTATIONS.has(name)) continue;
+      const here = key === "properties" ? `${at}.${name}` : `${at} ${name}`;
+      if (!Object.hasOwn(next, name))
+        yield { at: here, what: "is gone", needs: "major" };
+      else if (!Object.hasOwn(prev, name)) {
+        const added = named && !(BINDS.has(key) && Object.hasOwn(fields, name));
+        yield { at: here, what: "is new", needs: added ? "minor" : "major" };
+      } else if (named) yield* changes(prev[name], next[name], here);
+      else
+        yield* changes(
+          prev[name],
+          next[name],
+          name === "properties" ? at : here,
+          name,
+          prev,
+        );
+    }
+  } else if (
+    Array.isArray(prev) &&
+    Array.isArray(next) &&
+    prev.length === next.length
+  ) {
+    for (const [i, item] of prev.entries())
+      yield* changes(item, next[i], `${at}[${i}]`);
+  } else
+    yield { at, what: "changed", needs: looser(key, prev, next) ? "minor" : "major" };
+}
+
+const following = (protocol: string, needs: Needs): string => {
+  const [major = 0, minor = 0] = protocol.split(".").map(Number);
+  return needs === "major" && major > 0 ? `${major + 1}.0` : `${major}.${minor + 1}`;
+};
+
+/** Why the change from `baseline` to `current` can't keep the protocol `current` has, or
+ * null where it can. */
+export function protocolRefusal(
+  baseline: SavedSchemas,
+  current: SavedSchemas,
+): string | null {
+  const { protocol: was, ...before } = baseline;
+  const { protocol: now, ...after } = current;
+  const found = [...changes(before, after, "")];
+  const needs = found.some((change) => change.needs === "major") ? "major" : "minor";
+  const moved = protocolRange(was) !== protocolRange(now) ? "major" : "minor";
+  if (!found.length || (was !== now && (needs === "minor" || moved === "major")))
+    return null;
+  return [
+    `What a page saves changed, which page protocol ${now} doesn't say:`,
+    ...found.map((change) => `${change.at.trim()} ${change.what} (${change.needs})`),
+  ]
+    .concat(
+      `Raise $events.protocol in browser/runtime/kernel-registry.json from ${was} to ${following(was, needs)}, or undo an unintended change, then run pnpm run build:browser.`,
+      ...(needs === "major" && !was.startsWith("0.")
+        ? [
+            "A higher major version stops this Leaf from opening every page saved so far, so it needs the maintainer. Keep the saved names and add to them instead. Where the change is to something only this branch added, first take protocol-baseline.json back from main.",
+          ]
+        : []),
+    )
+    .join("\n");
 }

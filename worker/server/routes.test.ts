@@ -457,7 +457,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         // Bump protocol in badProtoDir's layer.json to simulate a newer-protocol page.
         yield* fs.writeFileString(
           pathService.join(badProtoDir, LAYER_FILE),
-          JSON.stringify({ format: "leaf-layer/9999", packages: ["default"] }),
+          JSON.stringify({ format: "leaf-layer/9999.0", packages: ["default"] }),
         );
 
         // Set data holding Leaf-looking paths to verify tail responses keep them verbatim.

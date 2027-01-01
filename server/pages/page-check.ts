@@ -18,6 +18,7 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
+  elementAt,
   errorMessage,
   findingToJson,
   toSourceFinding,
@@ -48,6 +49,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
+import { dataBindings, suppliedSources } from "../source/data";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import {
   orLayerUnavailable,
@@ -395,6 +397,24 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
+  // Each source is named once, by the first element that reads it.
+  const supplied = new Set(yield* suppliedSources(canonicalDir));
+  const unsupplied =
+    result.registry === null
+      ? []
+      : dataBindings(result.reading.document.lfElements, result.registry)
+          .filter(({ source }) => {
+            if (supplied.has(source)) return false;
+            supplied.add(source);
+            return true;
+          })
+          .map(({ record, source }) =>
+            makeCheckFinding("no-data", elementAt(record.tag, record.attrs.id ?? ""), {
+              line: record.line,
+              source,
+            }),
+          )
+          .toArray();
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -406,6 +426,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const staticFindings: Array<SourceFinding> = [
     ...result.errors.map(toSourceFinding),
     ...advice.map(toSourceFinding),
+    ...unsupplied.map(toSourceFinding),
     ...stoppedActions(
       pageReading(
         result.reading,

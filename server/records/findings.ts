@@ -855,6 +855,10 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly copies: ReadonlyArray<string>; readonly command: string }) =>
       `the page draws its own copies of ${v.copies.join(" and ")}, as they stood when it last took them, so what is said here of an edited package may be of the version before the edit; \`${v.command}\` takes them again`,
   ),
+  "no-data": defineTemplate(
+    (at, v: { readonly line: number; readonly source: string }) =>
+      `${lineAt(at, v.line)} reads ${formatQuoted(v.source)}, which holds nothing yet, so the page shows none of its data; \`leaf data set PAGE ${v.source}\` stores it`,
+  ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
       `data source ${formatQuoted(v.source)} is unreadable: ${v.error}`,

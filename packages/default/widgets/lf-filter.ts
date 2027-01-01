@@ -46,6 +46,7 @@ import {
   NumberRange,
   Range,
   roomOf,
+  showsDots,
   within,
 } from "./filter-numbers.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
@@ -161,6 +162,8 @@ const searchable = (text: string) =>
 interface Row {
   readonly group: SourceElement | undefined;
   readonly values: readonly string[];
+  /** Which values a `<data>` states, whose dot is always a decimal point. */
+  readonly stated?: readonly boolean[];
   readonly text: string;
 }
 
@@ -213,12 +216,13 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
       for (const line of elementChildren(body.children)) {
         if (bands.includes(line)) continue;
         const cells = elementChildren(line.children);
+        const own = columns.map((at) =>
+          cells.length === names.length ? cells[at] : undefined,
+        );
         rows.set(line, {
           group: body,
-          values: columns.map((at) => {
-            const cell = cells.length === names.length ? cells[at] : undefined;
-            return cell ? (stated(cell) ?? oneLine(cell)) : "";
-          }),
+          values: own.map((cell) => (cell ? (stated(cell) ?? oneLine(cell)) : "")),
+          stated: own.map((cell) => Boolean(cell && stated(cell) !== undefined)),
           text: [words, heading, ...cells.map(oneLine)].join(" "),
         });
       }
@@ -272,16 +276,13 @@ function snapshotHidden(
 
 // Decimals past the sixth are a computed number's noise.
 const PRECISE = 6;
-/** The number a value states in its field's unit, as `1,240`, `$3.10`, `~12 min` and
- *  `1 day` do, or null. */
-const numberIn = (value: string, unit: string) => {
-  const digits = bare(value, unit);
-  return digits && Number.isFinite(Number(digits))
+/** The number in a cell's `bare` digits, or null. */
+const numberIn = (digits: string) =>
+  digits && Number.isFinite(Number(digits))
     ? Number(Number(digits).toFixed(PRECISE))
     : null;
-};
-const decimalsIn = (value: string, unit: string) =>
-  Math.min(PRECISE, /\.(\d+)/u.exec(bare(value, unit))?.[1]?.length ?? 0);
+const decimalsIn = (digits: string) =>
+  Math.min(PRECISE, /\.(\d+)/u.exec(digits)?.[1]?.length ?? 0);
 
 interface FacetInfo {
   readonly field: string;
@@ -483,24 +484,33 @@ export const Filter = Html.component({
     interface Entry {
       readonly key: string;
       readonly values: readonly string[];
+      readonly digits: readonly string[];
       readonly numbers: readonly (number | null)[];
       readonly text: string;
       readonly group?: SourceElement | undefined;
       readonly selected?: boolean | undefined;
     }
-    const entries = (
+    const read: readonly (Omit<Entry, "digits" | "numbers"> & Pick<Row, "stated">)[] =
       directRows
         ? [...directRows].map(([{ key }, row]) => ({ key, ...row }))
         : sharedItems.map((item) => ({
             ...item,
             values: fields.map(({ name }) => item.attrs[slug(name)] ?? ""),
-          }))
-    ).map((entry): Entry => ({
-      ...entry,
-      numbers: fields.map(({ unit }, i) =>
-        unit === undefined ? null : numberIn(entry.values[i] ?? "", unit),
-      ),
-    }));
+          }));
+    // How each column of numbers writes them, in its cells and so in its range.
+    const dots = fields.map(
+      ({ unit }, i) =>
+        unit !== undefined &&
+        read.some(({ values }) => showsDots(values[i] ?? "", unit)),
+    );
+    const entries = read.map((entry): Entry => {
+      const digits = fields.map(({ unit }, i) =>
+        unit === undefined
+          ? ""
+          : bare(entry.values[i] ?? "", unit, dots[i]! && !entry.stated?.[i]),
+      );
+      return { ...entry, digits, numbers: digits.map(numberIn) };
+    });
 
     const totalByField = fields.map(() => new Map<string, number>());
     for (const entry of entries) {
@@ -603,13 +613,14 @@ export const Filter = Html.component({
       const values = numbersAt(entries, fi);
       if (unit === undefined || !values.length) return [];
       const decimals = Math.max(
-        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "", unit)),
+        ...entries.map(({ digits }) => decimalsIn(digits[fi]!)),
       );
       const left = numbersAt(without(fi), fi);
       return {
         label,
         unit,
         decimals,
+        dots: dots[fi]!,
         values,
         left,
         range: criteria.ranges[label] ?? ANY,

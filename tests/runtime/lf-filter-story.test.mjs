@@ -524,6 +524,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     label: "Cost",
     unit: "$",
     decimals: 2,
+    dots: false,
     values: costs,
     left,
     range,
@@ -532,6 +533,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     label: "Duration",
     unit: "min",
     decimals: 0,
+    dots: false,
     values: durations,
     left: durations,
     range,
@@ -634,33 +636,41 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
     s.click(clear).emitted({ _tag: "Changed", range: ANY });
   });
 
-  // 2c. A typed number reads as its writer's language writes it. `1.200` is 1,200 in a
-  // field of cents, and words that are no number change nothing.
-  sceneTest(NumberRange, costProps(), (s) => {
-    ackMounts(s);
-    const from = HtmlLocator.role("textbox", { name: "Cost from" });
-    for (const [typed, read] of [
-      ["1,200.50", 1200.5],
-      ["1.200,50", 1200.5],
-      ["1 200,50", 1200.5],
-      ["1’200.50", 1200.5],
-      ["۱٬۲۰۰٫۵", 1200.5],
-      ["１２００", 1200],
-      ["1,200", 1200],
-      ["1.200", 1200],
-      ["1,20,000", 120000],
-      ["12,5", 12.5],
-      ["0,125", 0.125],
-      ["1,2K", 1200],
-      ["28.12.2026", null],
-    ]) {
-      s.type(from, typed);
-      s.fire(from, "change", {}).emitted({
-        _tag: "Changed",
-        range: { from: read, to: null },
-      });
-    }
-  });
+  // 2c. A typed number reads as its writer's language writes it. One that could be
+  // either, as `1.200` could, reads as its column writes them, which the range does too.
+  // Words that are no number change nothing.
+  for (const [dots, shown, either] of [
+    [false, "1.50", { "1,200": 1200, "1.200": 1.2 }],
+    [true, "1,50", { "1,200": 1.2, "1.200": 1200 }],
+  ])
+    sceneTest(NumberRange, { ...costProps(), dots }, (s) => {
+      ackMounts(s);
+      const from = HtmlLocator.role("textbox", { name: "Cost from" });
+      s.expect(from).toHaveValue(shown);
+      for (const [typed, read] of Object.entries({
+        ...either,
+        "1,200.50": 1200.5,
+        "1.200,50": 1200.5,
+        "1 200,50": 1200.5,
+        "1’200.50": 1200.5,
+        "۱٬۲۰۰٫۵": 1200.5,
+        "１２００": 1200,
+        "1,20,000": 120000,
+        "1.200.000": 1200000,
+        "12,5": 12.5,
+        12.5: 12.5,
+        "0,125": 0.125,
+        0.125: 0.125,
+        "1,2K": 1200,
+        "28.12.2026": null,
+      })) {
+        s.type(from, typed);
+        s.fire(from, "change", {}).emitted({
+          _tag: "Changed",
+          range: { from: read, to: null },
+        });
+      }
+    });
 
   // 3. Filter status reports blank rows excluded by active numeric range and hides them.
   filterScene(
@@ -762,6 +772,7 @@ test("Story.explore: NumberRange never emits inverted ranges and always clears h
       label: "Duration",
       unit: "min",
       decimals: 0,
+      dots: false,
       values: durations,
       left: durations,
       range: { from: 4, to: 8 },

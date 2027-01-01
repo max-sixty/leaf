@@ -61,24 +61,44 @@ test(
   },
 );
 
-test("a table's cells read apart, in the numbers of the language they are in", async ({
+test("a table's cells read apart, and each column as it writes its numbers", async ({
   page,
   serve,
 }) => {
+  const rows = [
+    ["12,50 €", "1.200", "$1.50", "64", "2026-12-28"],
+    ["1.200 €", "1.200.000", "$1.250", "80", "2026-12-29"],
+    ['<data value="1.250">1,25 €</data>', "980", "$15.00", "91", "2026-12-30"],
+  ].map((cells) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`);
   const served = await serve(
     leafPage(
       "Invoices",
-      '<lf-filter id="runs" numbers="Preis:€"><table>' +
-        "<thead><tr><th>Preis</th><th>Nr.</th><th>Due</th></tr></thead><tbody>" +
-        "<tr><td>12,50 €</td><td>64</td><td>2026-12-28</td></tr>" +
-        "<tr><td>3.118,50 €</td><td>80</td><td>2026-12-29</td></tr>" +
-        "</tbody></table></lf-filter>",
+      '<lf-filter id="runs" numbers="Preis:€, Zahl, Price:$"><table><thead><tr>' +
+        "<th>Preis</th><th>Zahl</th><th>Price</th><th>Nr.</th><th>Due</th>" +
+        `</tr></thead><tbody>${rows.join("")}</tbody></table></lf-filter>`,
     ),
   );
   await openPage(page, served.url);
-  await new Bars(page, "Preis, €").reads("12.50", "3,118.50", "2 of 2");
+  const preis = new Bars(page, "Preis, €");
+  const price = new Bars(page, "Price, $");
+  await preis.reads("1,250", "1.200,000", "3 of 3");
+  await new Bars(page, "Zahl").reads("980", "1.200.000", "3 of 3");
+  await price.reads("1.250", "15.000", "3 of 3");
+
+  for (const [bars, typed, from, to, left] of [
+    [preis, "1.200", "1.200,000", "1.200,000", "1 of 3"],
+    [price, "1.500", "1.500", "15.000", "2 of 3"],
+  ] as const) {
+    const field = bars.field.getByRole("textbox", { name: "from" });
+    await field.fill(typed);
+    await page.keyboard.press("Enter");
+    await bars.reads(from, to, left);
+    await field.fill("");
+    await page.keyboard.press("Enter");
+  }
+
   await page.getByRole("searchbox", { name: "Find" }).fill("2026-12-28");
-  await expect(page.getByRole("status")).toHaveText("1 of 2");
+  await expect(page.getByRole("status")).toHaveText("1 of 3");
   await expect(page.getByText("2026-12-29")).toBeHidden();
 });
 

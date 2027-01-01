@@ -4,6 +4,7 @@
  * `leaf-dev site`, `leaf-dev journey`, and `leaf-dev eval`.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
@@ -85,8 +86,20 @@ export const serveSite = (install: string = REPO_ROOT): Array<string> => [
   ...ISOLATED_BUN_FLAGS,
   `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
   path.join(install, "worker", "server", "main.ts"),
-  "serve",
 ];
+
+/** The installation of the Codex that the container runs (`worker/Dockerfile`): the release
+ *  `package.json` pins, as this machine has it. Its program is `bin/codex`. */
+export const hostedCodex = (): string => {
+  const codex = createRequire(
+    createRequire(import.meta.url).resolve("@openai/codex/package.json"),
+  );
+  const native = codex.resolve(
+    `@openai/codex-${process.platform}-${process.arch}/package.json`,
+  );
+  const vendor = path.join(path.dirname(native), "vendor");
+  return path.join(vendor, fs.readdirSync(vendor)[0]!);
+};
 
 const announcedOrigin = (logPath: string, event: string): string | null => {
   if (!fs.existsSync(logPath)) return null;

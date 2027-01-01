@@ -88,7 +88,12 @@ In the page directory:
 - `observations/` — that trace's earlier days, compressed. Read both through
   `readObservations` (`records/observations.ts`). As any page's server starts, Leaf
   deletes from every page the state home knows each trace file last written over 14 days
-  ago, unless the user set `full_trace`.
+  ago, unless the user set `full_trace`. It first moves to an archive of its own
+  (`….kept.jsonl.gz`), which stays, each row that says what happened around the page and
+  that nothing else records (`KEPT_TYPES`): what was on the user's screen and for how
+  long (`on_screen`, `browser/runtime/host/on-screen.ts`), and each move of the agent's
+  activity and the code each revision was written against (`activity` and `code`,
+  `serving/surroundings.ts`).
 
 - `service.json` — whether the page should be served, at what address, for how long and
   by which Leaf, and the identity of the server now running (`SERVICE`;

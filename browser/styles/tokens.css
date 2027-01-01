@@ -904,11 +904,12 @@
   --lf-font-name: 600 var(--lf-text-label) / var(--lf-ui-lh) var(--lf-sans);
   /* A plan's goal, over its steps: a message's words, strong. */
   --lf-font-goal: 600 var(--lf-msg-size) / 1.5 var(--lf-sans);
-  /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
-     drawn around it (chrome.css dresses one; surfaces.css centers the key in that box).
-     `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
-     `1.478` formula so option digits stay centered over their marks if the ratio moves. */
-  --lf-key-badge-size: calc(round(var(--lf-text-xs) * 1.478 + 2px, 1px));
+  /* A key badge's box, its border included, at every size of the font: 16px at the
+     browser's own, the largest that stands inside a framed press (controls.css,
+     `data-lf-control`), so one size serves every surface. surfaces.css centers the key
+     in it. `packages/default/styles/options.css` (`--lf-option-key-size`) carries the
+     same `1.391` formula so option digits stay centered over their marks if it moves. */
+  --lf-key-badge-size: round(var(--lf-text-xs) * 1.391, 1px);
   /* The interface's fonts. Two are every sheet's, Leaf's and a package's: the
      interface's own (`--lf-font-ui`) and the small one (`--lf-font-small`), each a
      whole font (size, line height and family) at the regular weight. Every rule of

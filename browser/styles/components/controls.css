@@ -2491,15 +2491,6 @@ img[data-lf-media-zoom] {
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
 }
-/* A key in a text box is the size of a framed press's key, since the press and the word
-   and key that enter the box take turns at the box's end. */
-.lf-compose-field,
-.lf-inline-action[data-lf-control] {
-  --lf-key-badge-size: 16px;
-}
-:is(.lf-compose-field, .lf-inline-action[data-lf-control]) .lf-key-badge {
-  padding: 0 3px;
-}
 .lf-inline-action[data-lf-control][data-lf-tone="user"] {
   color: var(--lf-ok-ink);
   background-color: var(--lf-ok-tint);

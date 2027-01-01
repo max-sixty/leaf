@@ -43,7 +43,7 @@
 lf-options {
   --lf-option-line: 1lh;
   --lf-option-mark: round(1.25em, 1px);
-  --lf-option-key-size: round(var(--lf-text-xs) * 1.478 + 2px, 1px);
+  --lf-option-key-size: round(var(--lf-text-xs) * 1.391, 1px);
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;

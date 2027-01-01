@@ -6,9 +6,9 @@
    lasted (`ms`), how far into it the user last pressed, typed or scrolled
    (`last_input_ms`, null where they did none), whether the page had the focus
    (`focused`), its revision, and how long each passage was on screen (`passages`). A
-   stretch ends as the page is hidden or left, as its focus or revision changes, and at
-   the user's first input once it is a minute old, and as a view asks for it
-   (`onScreenAtom`). So a page left open while nobody
+   stretch ends as the page is hidden or left, as its focus or revision changes, as a
+   dialog comes over the page, which shows nothing of it to the user meanwhile, and at
+   the user's first input once it is a minute old. So a page left open while nobody
    touches it adds one row, however long it stands. It ends too once `MOST_PASSED`
    passages have come and gone in it, as in a long table.
 
@@ -19,19 +19,14 @@
 
    Only a person's browser records any (transport/user-attention.js), and never a
    visitor's to a page on leaf.page. */
-import {
-  Atom,
-  AtomRegistry,
-  Effect,
-  type HttpClientError,
-  Layer,
-} from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";
 import { inSample } from "../base/sample-port.js";
+import { nativeModalAdmits, watchLayerChanges } from "../dom/layer-stack.js";
 import { onUserInput, onWindowLeft } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
 import { registered } from "../lib/effect-helpers.js";
-import { pageQueryAll, pageWords, says } from "../readings/passages.js";
+import { PageWalk, pageQueryAll, pageWords, says } from "../readings/passages.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
@@ -39,12 +34,6 @@ import { pageSourceDrawn } from "../state/page-source.js";
 import { InteractionLog } from "../transport/interaction-log.js";
 import { ServerClient } from "../transport/server-client.js";
 import { isUserViewing } from "../transport/user-attention.js";
-
-/** Ends the stretch under way and sends it, so that the page's trace holds all this tab
- *  has shown, for a view that reads it there. */
-export const onScreenAtom = Atom.make<{
-  readonly send: Effect.Effect<void, HttpClientError.HttpClientError>;
-}>({ send: Effect.void }).pipe(Atom.keepAlive);
 
 const STRETCH_MS = 60_000;
 // Less than one look at a passage, as where the user scrolls past it.
@@ -67,12 +56,15 @@ const recording = Effect.gen(function* () {
   const registry = yield* AtomRegistry.AtomRegistry;
   const server = yield* ServerClient;
   const log = yield* InteractionLog;
+  const walk = yield* PageWalk;
   const inSight = new Set<Element>();
   // What each block that has been on screen says in this revision, read as it first comes,
   // since the next revision can rewrite it where it stands. The digest waits for the
   // stretch's end, as it costs several times the reading.
   const words = new Map<Element, string>();
   let stretch: Stretch | null = null;
+  const isCovered = () => !nativeModalAdmits(document.body);
+  let covered = isCovered();
 
   const come = ({ since }: Stretch, block: Element, now: number) => {
     since.set(block, now);
@@ -128,7 +120,7 @@ const recording = Effect.gen(function* () {
   }
 
   function begin() {
-    if (!isUserViewing(server)) return;
+    if (covered || !isUserViewing(server)) return;
     const now = performance.now();
     stretch = {
       began: now,
@@ -146,6 +138,13 @@ const recording = Effect.gen(function* () {
     begin();
   }
 
+  yield* registered(() =>
+    watchLayerChanges(() => {
+      if (covered === isCovered()) return;
+      covered = !covered;
+      turn();
+    }),
+  );
   const signal = yield* Effect.abortSignal;
   const returned = () => {
     if (stretch && !stretch.focused) turn();
@@ -170,12 +169,12 @@ const recording = Effect.gen(function* () {
       if (stretch) stretch.lastInput = performance.now();
     }),
   );
-  registry.set(onScreenAtom, {
-    send: Effect.suspend(() => {
-      turn();
-      return log.flush;
-    }),
-  });
+  // Words drawn since, as a widget draws its own, once they come to rest.
+  yield* walk.changes.pipe(
+    Stream.debounce("1 second"),
+    Stream.runForEach(() => Effect.sync(observe)),
+    Effect.forkScoped,
+  );
   begin();
   observe();
 });

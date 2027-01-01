@@ -18,7 +18,6 @@ import {
   Mount,
   Option,
   Schema,
-  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -26,13 +25,14 @@ import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, buttonAttributes } from "../../lib/controls.js";
-import { noop, observeSize } from "../../lib/effect-helpers.js";
+import { noop } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../shared/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { counted, excerptWords } from "../../shared/text-format.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { messageLink } from "../../records/thread/address.js";
 import { Destination, ViewEvents } from "./dialog.js";
+import { type Column, type Room, ReadRoom, layOut } from "./map.js";
 import {
   placeAtom,
   type Place,
@@ -54,46 +54,8 @@ const Message = UiSchema.TaggedEnum({
 type H = Html.H<typeof Message.Type>;
 
 const LANE = { least: 84, most: 260, inset: 24 };
-const GAP = 28;
-// Above the columns, the days' names.
-const HEAD = 16;
-/** The scales between which the page's words can be read and still look like a map. */
-const SCALE = { least: 0.34, most: 0.62 };
-type Column = { from: number; to: number; parts: number[] };
-
-/** The page cut into columns between its parts, at the largest scale at which they all
- *  stand in the room, or in one that scrolls where that leaves its words unreadable. */
-function layOut({ area, parts }: Place, width: number, height: number) {
-  const inOrder = [...parts.keys()].sort((a, b) => parts[a]!.box.y - parts[b]!.box.y);
-  const cut = (tallest: number) => {
-    const columns: Column[] = [];
-    let column: Column | null = null;
-    for (const [n, i] of inOrder.entries()) {
-      const { box, heading } = parts[i]!;
-      // A heading stays with what it heads.
-      const last = (heading && parts[inOrder[n + 1]!]?.box) || box;
-      if (!column || last.y + last.height - column.from > tallest) {
-        const from: number = column ? Math.max(column.to, box.y - 8) : area.y;
-        columns.push((column = { from, to: from, parts: [] }));
-      }
-      column.parts.push(i);
-      column.to = Math.max(column.to, box.y + box.height + 4);
-    }
-    return columns;
-  };
-  const fit = (count: number) =>
-    Math.min(SCALE.most, ((width + GAP) / count - GAP - LANE.least) / area.width);
-  for (let scale = SCALE.most; scale >= SCALE.least; scale *= 0.97) {
-    const columns = cut(height / scale);
-    if (scale <= fit(columns.length)) {
-      const spare = (width + GAP) / columns.length - GAP - area.width * scale;
-      return { scale, columns, lane: Math.min(LANE.most, spare) };
-    }
-  }
-  const scale = fit(1);
-  const lane = Math.min(LANE.most, width - area.width * scale);
-  return { scale, lane, columns: cut(Infinity) };
-}
+/** The least scale at which the page's words can be read. */
+const LEAST = 0.34;
 
 /** Where a moment stands along the lanes, from 0 to 1. Time runs while something is
  *  going on, and a night or an idle hour takes the room of `REST`. */
@@ -189,17 +151,17 @@ const ComeIntoView = Mount.make(
 const mapOf = (
   h: H,
   place: Place,
-  { width, height }: { width: number; height: number },
+  room: Room,
   shown: PlacePart | null,
   settled: boolean,
 ) => {
-  const { scale, lane, columns } = layOut(place, width, height);
   const { area, picture, parts } = place;
+  const { scale, lane, columns } = layOut(area, parts, room, LEAST, LANE);
   const px = (length: number) => `${length * scale}px`;
   return columns.map((column) =>
     h.div
       .key(String(column.from))
-      .class("lf-place-column")
+      .class("lf-page-view-column")
       .style({
         width: `${area.width * scale + lane}px`,
         height: px(column.to - column.from),
@@ -213,7 +175,7 @@ const mapOf = (
           const part = parts[i]!;
           const { box, key } = part;
           const press = h.button
-            .attrs(buttonAttributes("inline", "lf-place-part"))
+            .attrs(buttonAttributes("inline", "lf-page-view-part"))
             .key(key)
             .ref(PartRef.at(key))
             .attrs({
@@ -229,7 +191,7 @@ const mapOf = (
             })
             .on("click", Message.Picked({ key }))
             .children(
-              h.span.class("lf-place-wash").children(
+              h.span.class("lf-page-view-wash").children(
                 part.seen
                   ? null
                   : h.span
@@ -384,16 +346,6 @@ const shownPart = ({ parts, whole }: Place, picked: string | null) => {
   );
 };
 
-const ReadSize = Mount.makeStream("PagePlace.size", {}, (node: Element) =>
-  observeSize(node).pipe(
-    // Hidden behind another view, the map keeps what it drew, and so its scroll.
-    Stream.filter(() => node.clientWidth > 0),
-    Stream.map(() =>
-      Message.Sized({ width: node.clientWidth, height: node.clientHeight - HEAD }),
-    ),
-  ),
-);
-
 const KEYS: KeyScope = {
   scope: "page-place",
   title: "In the page’s map",
@@ -458,9 +410,9 @@ export const PagePlace = Html.component({
         ? null
         : h.div
             .key("map")
-            .class("lf-page-view-picture lf-place-map")
+            .class("lf-page-view-picture lf-page-view-map")
             .attr(KEY_SCOPE, KEYS.scope)
-            .onMount(ReadSize({}))
+            .onMount(ReadRoom({}).pipe(Mount.map((room) => Message.Sized(room))))
             .children(
               place && width
                 ? mapOf(h, place, { width, height }, shown, shown?.key === picked)

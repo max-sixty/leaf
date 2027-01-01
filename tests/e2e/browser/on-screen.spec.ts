@@ -6,7 +6,7 @@ import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
 import { readObservations } from "../harness/interaction-log.ts";
 import { leafPage } from "../harness/serve.ts";
-import { rendered } from "../harness/waits.ts";
+import { openPage, panelControl, rendered } from "../harness/waits.ts";
 
 const named = (words: string) =>
   createHash("md5").update(JSON.stringify(words)).digest("hex").slice(0, 16);
@@ -75,6 +75,61 @@ test("each stretch at the page records the passages shown in it, and for how lon
   expect(stretches()[2]).toMatchObject({ revision: 2 });
   expect(words(stretches()[2])).toContain(named(later));
   expect(words(stretches()[2])).not.toContain(named(TOP));
+});
+
+test("words that arrive under a dialog are not on screen until it closes", async ({
+  page,
+  serve,
+}) => {
+  const source = (words: string) => leafPage("Ferry", `<p id="top">${words}</p>`);
+  const served = await serve(source(TOP));
+  const shown = () =>
+    readObservations(served.pageDir)
+      .filter(({ type }) => type === "on_screen")
+      .flatMap((row) => row["passages"] as { words: string }[])
+      .map(({ words }) => words);
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  await page.clock.runFor(1000);
+  await (await panelControl(page, "about")).click();
+  await expect(page.getByRole("dialog", { name: "About this page" })).toBeVisible();
+  await served.publish(2, source(MIDDLE), "While the dialog stands");
+  await expect(page.locator("#top")).toHaveText(MIDDLE);
+  await page.clock.runFor(5000);
+  await served.publish(3, source(FOOT), "And again");
+  await expect(page.locator("#top")).toHaveText(FOOT);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "About this page" })).toHaveCount(0);
+  await page.clock.runFor(5000);
+  await page.goto("about:blank");
+  await expect.poll(shown).toContain(named(FOOT));
+  expect(shown()).toContain(named(TOP));
+  expect(shown()).not.toContain(named(MIDDLE));
+});
+
+test("words a script draws later are recorded once they show", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Ferry", '<div id="board"></div>'));
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  await page.evaluate((words) => {
+    const line = document.createElement("p");
+    line.textContent = words;
+    document.getElementById("board")!.append(line);
+  }, MIDDLE);
+  await rendered(page);
+  await page.clock.runFor(3000);
+  await rendered(page);
+  await page.clock.runFor(3000);
+  await page.goto("about:blank");
+  const shown = () =>
+    readObservations(served.pageDir)
+      .filter(({ type }) => type === "on_screen")
+      .flatMap((row) => row["passages"] as { words: string }[])
+      .map(({ words }) => words);
+  await expect.poll(shown).toContain(named(MIDDLE));
 });
 
 test("a long table read to its end is recorded whole", async ({ page, serve }) => {

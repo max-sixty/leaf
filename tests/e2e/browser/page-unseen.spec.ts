@@ -3,7 +3,13 @@
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, panelControl, rendered, told } from "../harness/waits.ts";
+import {
+  nextControl,
+  openPage,
+  panelControl,
+  rendered,
+  told,
+} from "../harness/waits.ts";
 
 const ENGINES = { tag: ["@firefox", "@webkit"] };
 const GAP = '<div style="height: 200vh"></div>';
@@ -70,6 +76,46 @@ test(
   },
 );
 
+test(
+  "the walk from Tab reads the passage it reaches, and its own controls keep the user",
+  ENGINES,
+  async ({ page, serve, browserName }) => {
+    const long = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
+    const served = await serve(ferry(SEVEN).replace("Dogs travel free.", long));
+    await openPage(page, served.baseUrl);
+    const window = await openUnseen(page);
+    const reading = window.getByRole("region", { name: "The passage" });
+    const first = window.getByRole("button", { name: "The crossing takes an hour." });
+    await expect(first).toBeAttached();
+    await page.getByRole("tab", { name: "Unseen", exact: true }).focus();
+    await page.keyboard.press(nextControl(browserName));
+    await expect(first).toBeFocused();
+    await expect(reading).toContainText("The crossing takes an hour.");
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(reading).toContainText(SEVEN);
+    await expect(reading).toContainText("On your screen for");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await expect(reading).toContainText("2/3");
+
+    const next = window.getByRole("button", { name: "Previous passage that is new" });
+    await next.press("Enter");
+    await next.press("Enter");
+    await expect(next).toBeFocused();
+    await expect(reading).toContainText("1/3");
+
+    await window.getByRole("button", { name: "word0" }).click();
+    const words = reading.locator(".lf-unseen-words");
+    await words.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(() => words.evaluate((el) => el.scrollTop), { message: "the words scroll" })
+      .toBeGreaterThan(0);
+    await expect(reading).toContainText("2/3");
+  },
+);
+
 test("a page nothing was recorded of says so", async ({ page, serve }) => {
   const served = await serve(ferry(SEVEN));
   await page.route("**/api/trace", (route) => route.fulfill({ json: [] }));
@@ -78,7 +124,7 @@ test("a page nothing was recorded of says so", async ({ page, serve }) => {
   await expect(window).toContainText(
     "Nothing was recorded of what was on your screen.",
   );
-  await expect(window.locator(".lf-unseen-mark")).toHaveCount(0);
+  await expect(window.locator(".lf-page-view-part")).toHaveCount(0);
 });
 
 test("the view fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
@@ -87,7 +133,9 @@ test("the view fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   await openPage(page, served.baseUrl);
   const window = await openUnseen(page);
   await window.getByRole("button", { name: "Next passage that is new" }).click();
-  await expect(window.locator('.lf-unseen-mark[aria-pressed="true"]')).toBeInViewport();
+  await expect(
+    window.locator('.lf-page-view-part[aria-pressed="true"]'),
+  ).toBeInViewport();
   await window.getByRole("button", { name: "Show on page", exact: true }).click();
   await expect(window).toHaveCount(0);
 });

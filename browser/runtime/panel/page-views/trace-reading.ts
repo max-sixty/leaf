@@ -69,25 +69,68 @@ function between(stretches: readonly Stretch[], ends: readonly Stretch[]): Stret
   return gaps.filter(({ from, to }) => to > from);
 }
 
+type OnScreen = Extract<ServedTraceResponse[number], { type: "on_screen" }>;
+/** A stretch the page was on a screen, and when it was last touched in it. */
+type Shown = Stretch & { readonly touched: number | null; readonly row: OnScreen };
+function shownIn(row: OnScreen): Shown {
+  // A browser that lost the server sends its rows late, by its own clock on time.
+  const to = Math.min(Date.parse(row.ts), Date.parse(row.observed_at));
+  const from = to - row.ms;
+  const touched = row.last_input_ms == null ? null : from + row.last_input_ms;
+  return { from, to, touched, row };
+}
+
 /** The stretches the page was on a screen, as visits. One ends where the page left the
- *  screen, and at the last thing anybody did in it once it is left alone for `PAUSE`. */
-function visitsOf(rows: readonly (Stretch & { readonly touched: number | null })[]) {
-  const visits: { from: number; to: number; touched: number }[] = [];
-  for (const { from, to, touched } of rows.toSorted((a, b) => a.from - b.from)) {
+ *  screen, and at the last thing anybody did in it once it is left alone for `PAUSE`.
+ *  A stretch with no touch in it that follows on from another starts none, since only
+ *  the page changed. */
+function visitsOf(rows: readonly Shown[]) {
+  const visits: { from: number; to: number; touched: number; rows: Shown[] }[] = [];
+  for (const row of rows.toSorted((a, b) => a.from - b.from)) {
+    const { from, to, touched } = row;
     const last = visits.at(-1);
-    if (last && from - last.to < ROUNDING && from - last.touched < PAUSE) {
+    if (
+      last &&
+      from - last.to < ROUNDING &&
+      (touched === null || from - last.touched < PAUSE)
+    ) {
       last.to = Math.max(last.to, to);
       last.touched = Math.max(last.touched, touched ?? 0);
-    } else visits.push({ from, to, touched: touched ?? from });
+      last.rows.push(row);
+    } else visits.push({ from, to, touched: touched ?? from, rows: [row] });
   }
-  return visits.map(({ from, to, touched }) => ({
+  return visits.map(({ from, to, touched, rows: held }) => ({
     from,
     to: to - touched < PAUSE ? to : touched,
+    rows: held,
   }));
 }
 
+/** How long each passage was on screen while somebody was at the page, by the digest of
+ *  its words. */
+export function readPassages(rows: ServedTraceResponse) {
+  const spent = new Map<string, number>();
+  const shown = rows.flatMap((row) => (row.type === "on_screen" ? shownIn(row) : []));
+  for (const visit of visitsOf(shown))
+    for (const { from, to, row } of visit.rows) {
+      // What came after they left, and after the visit's first look nothing else.
+      if (from >= visit.to && from > visit.from) continue;
+      const left = Math.max(0, to - visit.to);
+      // Words that stand in several places were there as long as the longest of them.
+      const here = new Map<string, number>();
+      for (const { words, ms } of row.passages ?? []) {
+        // What was still there at the end was there while they were gone.
+        const stayed = left > 0 && ms > left - MINUTE;
+        const seen = stayed ? Math.max(1000, ms - left) : ms;
+        here.set(words, Math.max(seen, here.get(words) ?? 0));
+      }
+      for (const [words, ms] of here) spent.set(words, ms + (spent.get(words) ?? 0));
+    }
+  return spent;
+}
+
 export function readTrace(rows: ServedTraceResponse): Trace {
-  const shown: (Stretch & { readonly touched: number | null })[] = [];
+  const shown: Shown[] = [];
   const halts: Halt[] = [];
   const unrecorded: Stretch[] = [];
   const close = <S extends Stretch>(open: S[], at: number) => {
@@ -103,11 +146,7 @@ export function readTrace(rows: ServedTraceResponse): Trace {
   for (const row of rows) {
     const at = Date.parse(row.ts);
     if (row.type === "on_screen") {
-      // A browser that lost the server sends its rows late, by its own clock on time.
-      const to = Math.min(at, Date.parse(row.observed_at));
-      const from = to - row.ms;
-      const touched = row.last_input_ms == null ? null : from + row.last_input_ms;
-      shown.push({ from, to, touched });
+      shown.push(shownIn(row));
     } else if (row.type === "activity") {
       close(unrecorded, at);
       halt(at, reasonOf(row));
@@ -121,7 +160,7 @@ export function readTrace(rows: ServedTraceResponse): Trace {
   }
   return {
     away: between([...shown, ...unrecorded], shown),
-    visits: visitsOf(shown),
+    visits: visitsOf(shown).map(({ from, to }) => ({ from, to })),
     halts,
   };
 }

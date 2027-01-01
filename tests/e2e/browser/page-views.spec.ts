@@ -188,7 +188,7 @@ test.describe("as the page is revised under an open window", () => {
       });
       await openPage(page, served.baseUrl);
       const window = await openView(page);
-      const parts = window.locator(".lf-place-part");
+      const parts = window.locator(".lf-page-view-part");
       const story = window.getByRole("region", { name: "Its story" });
       await expect(window).toContainText("None of 4 parts rewritten");
 
@@ -293,7 +293,7 @@ test(
     );
     await openPage(page, served.baseUrl);
     const window = await openView(page);
-    const parts = window.locator(".lf-place-part");
+    const parts = window.locator(".lf-page-view-part");
     await expect(parts).toHaveCount(15);
     await expect(parts.nth(0)).toHaveAccessibleName("Boat Runs from 6");
     await expect(window.getByText("Line 0.", { exact: true })).toHaveCount(0);
@@ -307,6 +307,28 @@ test(
   },
 );
 
+test("the picture is drawn without a sample that is still to start, and again at a new width", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Ferry",
+      `<h1 id="title">Ferry</h1><p id="boats">${SEVEN}</p><div style="height: 300vh"></div>` +
+        '<lf-sample id="try" label="a try"><template id="tried" data-sample><p>A sample of the page.</p></template></lf-sample>',
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  const window = await openView(page);
+  const column = window.locator(".lf-page-view-column").first();
+  await expect(column).toBeVisible();
+
+  const picture = () => column.evaluate((el) => getComputedStyle(el).backgroundImage);
+  const before = await picture();
+  await page.setViewportSize({ width: 700, height: 720 });
+  await expect.poll(picture).not.toBe(before);
+});
+
 test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const served = await serve(ferry(SEVEN));
@@ -318,7 +340,9 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
     await window.evaluate((el) =>
       [
         el,
-        ...el.querySelectorAll(".lf-page-views-stage, .lf-page-view, .lf-place-map"),
+        ...el.querySelectorAll(
+          ".lf-page-views-stage, .lf-page-view, .lf-page-view-map",
+        ),
       ].map((box) => box.scrollWidth - box.clientWidth),
     ),
   ).toEqual([0, 0, 0, 0]);

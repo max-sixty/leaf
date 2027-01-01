@@ -5,7 +5,8 @@ import test from "node:test";
 import "./boot.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { nextRevision } from "/runtime/panel/page-views/page-history.js";
-import { layOut } from "/runtime/panel/page-views/unseen.js";
+import { layOut } from "/runtime/panel/page-views/map.js";
+import { readPassages } from "/runtime/panel/page-views/trace-reading.js";
 import { readShown, standingsOf } from "/runtime/panel/page-views/unseen-history.js";
 
 const MINUTE = 60_000;
@@ -34,13 +35,15 @@ const historyOf = (...versions) => {
   }
   return { revisions, whole: true };
 };
-/** A row that ended at `minute` and had each of `words` on screen all its ten seconds.
+/** A row that ended at `minute` and had each of `words` on screen all its ten seconds,
+ *  touched as it ended.
  *  @param {number} minute @param {string[]} words */
 const row = (minute, ...words) => ({
   type: /** @type {const} */ ("on_screen"),
   ts: at(minute),
   observed_at: at(minute),
   ms: 10_000,
+  last_input_ms: 10_000,
   passages: words.map((each) => ({ words: valueDigest(each), ms: 10_000 })),
 });
 /** @param {string} says */
@@ -67,10 +70,7 @@ test("a passage is new, rewritten since the wording last on screen, or as it was
     ]),
   );
   assert.deepEqual(kinds(standings), ["changed", "seen", "new"]);
-  assert.deepEqual(
-    standings[0]?.runs.filter(({ kind }) => kind !== "same").map(({ text }) => text),
-    ["seven", "eight"],
-  );
+  assert.equal(standings[0]?.was, "Boats leave at seven.");
   assert.equal(standings[1]?.ms, 20_000);
 });
 
@@ -100,6 +100,11 @@ test("what may have been on screen before records began goes unmarked", () => {
     "new",
     null,
   ]);
+  // What was rewritten since is new, however old the passage is.
+  const rewrite = historyOf(["Boats."], ["Boats."], ["Ships."]);
+  assert.deepEqual(kinds(standingsOf([block("Ships.")], rewrite, [acted(1.5)], rows)), [
+    "new",
+  ]);
   // With nobody there before the first row, nothing was missed.
   assert.deepEqual(kinds(standingsOf(blocks, history, [acted(2.6)], rows)), [
     "new",
@@ -107,6 +112,59 @@ test("what may have been on screen before records began goes unmarked", () => {
     "new",
     null,
   ]);
+});
+
+test("a first look too short to record leaves a new page's passages new", () => {
+  const history = historyOf(["Boats."]);
+  // The page's server noted the agent's activity before the look.
+  const activity = {
+    type: /** @type {const} */ ("activity"),
+    ts: at(1.1),
+    presence: "here",
+    state: "idle",
+    step: null,
+    turn_opened: null,
+    turn_closed: null,
+  };
+  const rows = readShown([activity, row(5, "Elsewhere.")]);
+  assert.deepEqual(kinds(standingsOf([block("Boats.")], history, [acted(1.2)], rows)), [
+    "new",
+  ]);
+});
+
+test("a page left open counts as on screen only while somebody was at it", () => {
+  const HOUR = 60 * MINUTE;
+  /** @param {number} from @param {number} ms @param {number | null} touched
+   *  @param {Record<string, number>} passages */
+  const open = (from, ms, touched, passages) => ({
+    type: /** @type {const} */ ("on_screen"),
+    ts: new Date(from + ms).toISOString(),
+    observed_at: new Date(from + ms).toISOString(),
+    ms,
+    ...(touched === null ? {} : { last_input_ms: touched }),
+    passages: Object.entries(passages).map(([words, shown]) => ({
+      words: valueDigest(words),
+      ms: shown,
+    })),
+  });
+  const night = 8 * HOUR;
+  const shown = readPassages([
+    // Ten minutes at the page, the last of them at its foot, then nobody until morning.
+    open(0, night, 10 * MINUTE, { top: 9 * MINUTE, foot: night - 9 * MINUTE }),
+    // The agent rewrote it as they slept, twice.
+    open(night, 5 * MINUTE, null, { three: 5 * MINUTE }),
+    open(night + 5 * MINUTE, HOUR, null, { four: HOUR }),
+    open(night + HOUR + 5 * MINUTE, 2 * MINUTE, MINUTE, { morning: 2 * MINUTE }),
+  ]);
+  assert.deepEqual(
+    ["top", "foot", "three", "four", "morning"].map(
+      (words) => shown.get(valueDigest(words)) ?? 0,
+    ),
+    [9 * MINUTE, MINUTE, 0, 0, 2 * MINUTE],
+  );
+  // Opened and never touched, its first screen was still shown to somebody.
+  const once = readPassages([open(0, HOUR, null, { top: HOUR })]);
+  assert.ok((once.get(valueDigest("top")) ?? 0) > 0);
 });
 
 test("a block that holds others is not rewritten where only they are", () => {
@@ -134,23 +192,29 @@ test("a block that holds others is not rewritten where only they are", () => {
   assert.deepEqual(kinds(standings), ["seen"]);
 });
 
-test("the page stands whole in its columns, cut between passages and after no heading", () => {
-  const bands = Array.from({ length: 100 }, (_, i) => ({
-    from: i * 100,
-    to: i * 100 + 90,
+test("the page stands whole in its columns, cut between parts and after no heading", () => {
+  const parts = Array.from({ length: 100 }, (_, i) => ({
+    box: { x: 0, y: i * 100, width: 800, height: 90 },
     heading: i % 5 === 0,
   }));
-  const page = { area: { x: 0, y: 0, width: 800, height: 9990 }, bands };
-  const starts = (/** @type {ReturnType<typeof layOut>} */ { columns }) =>
-    columns.slice(1).map(({ from }) => bands.findIndex((band) => band.to > from));
-
-  const wide = layOut(page, 850, 900);
+  const area = { x: 0, y: 0, width: 800, height: 9990 };
+  const lane = { least: 14, most: 14 };
+  const wide = layOut(area, parts, { width: 850, height: 900 }, 0.24, lane);
   assert.ok(wide.columns.length > 1);
-  for (const { from, to } of wide.columns)
+  for (const { from, to, parts: held } of wide.columns) {
     assert.ok((to - from) * wide.scale <= 901, "a column runs past the room");
-  for (const first of starts(wide)) assert.ok(!bands[first - 1]?.heading);
+    assert.ok(!parts[held.at(-1) ?? 0]?.heading, "a column ends with a heading");
+  }
 
-  // A phone has room for one, which scrolls.
-  const phone = layOut({ ...page, area: { ...page.area, width: 360 } }, 344, 340);
+  // A phone has room for one, which fills it and scrolls.
+  const width = 344;
+  const phone = layOut(
+    { ...area, width: 360 },
+    parts,
+    { width, height: 340 },
+    0.5,
+    lane,
+  );
   assert.equal(phone.columns.length, 1);
+  assert.equal(Math.round(phone.scale * 360 + phone.lane), width);
 });

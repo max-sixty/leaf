@@ -3,12 +3,14 @@
    field values it reflects on itself, where a page's styles and scripts read them. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { markPagePresented } from "/runtime/readings/presentation.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import "../../packages/playground/widgets/lf-playground.js";
+
+const { mountTree } = useBoot();
 
 markPagePresented();
 

@@ -4276,6 +4276,7 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   const bars = {
     "a section of sliders": `<fieldset>${GAP}</fieldset>`,
     "a section of questions": `<fieldset>${TONE}</fieldset>`,
+    "two sections": `<fieldset>${TONE}</fieldset><fieldset>${GAP}</fieldset>`,
     "a section with markup of its own": `<fieldset><div>${GAP}</div></fieldset>`,
     "one question": TONE,
   };
@@ -4296,10 +4297,15 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   for (const [at, settings] of Object.keys(bars).entries())
     await test.step(settings, async () => {
       const form = page.locator(`#bar-${at} form`);
-      const field = await boxOf(form.locator("> fieldset"));
+      const field = await boxOf(form.locator("> fieldset").first());
       const send = await boxOf(form.getByRole("button", { name: "Use it" }));
       expect(send.x).toBeGreaterThan(field.x + 100);
       expect(send.y).toBeLessThan(field.y + field.height);
+      if (settings === "a section with markup of its own") return;
+      const control = await boxOf(
+        form.locator("input[type=range], label:has([type=radio])").first(),
+      );
+      expectNear(send.y + send.height / 2, control.y + control.height / 2, 1);
     });
   await test.step("buttons alone share one row", async () => {
     const boxes = await Promise.all(
@@ -4309,32 +4315,110 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   });
 });
 
-test("a button beside settings stands level with them, under their headings", async ({
-  page,
-  serve,
-}) => {
-  const button = `<button type="button">Start over</button>`;
-  await openDoc(
-    serve,
-    page,
-    "Scene",
-    `<h1>Scene</h1><lf-playground id="scene" settled controls="top"><form><fieldset>${TONE}${button}</fieldset><fieldset>${GAP}${button}</fieldset><fieldset>${button}${GAP.replace("gap", "first")}</fieldset></form><p>The preview.</p></lf-playground>`,
-  );
-  const level = async (row: Locator, setting: string) => {
-    const [beside, pressed] = await Promise.all([
-      boxOf(row.locator(setting)),
-      boxOf(row.locator("> button")),
-    ]);
-    expect(
-      pressed.x > beside.x + beside.width || beside.x > pressed.x + pressed.width,
-    ).toBe(true);
-    expectNear(pressed.y + pressed.height / 2, beside.y + beside.height / 2, 1);
-  };
-  const rows = page.locator("#scene > form > fieldset");
-  await level(rows.nth(0), "fieldset > label");
-  await level(rows.nth(1), "input");
-  await level(rows.nth(2), "input");
-});
+// Each kind of setting, by itself in a row with one whose options have words under them.
+const radios = (name: string, legend: string, one = "", two = "") =>
+  `<fieldset id="${name}">${legend}<label><input type="radio" name="${name}" value="1" checked> One${one}</label><label><input type="radio" name="${name}" value="2"> Two${two}</label></fieldset>`;
+const boxes = (name: string, legend: string) =>
+  `<fieldset id="${name}">${legend}<label><input type="checkbox" name="${name} head"> Head</label><label><input type="checkbox" name="${name} foot"> Foot</label></fieldset>`;
+const SWATCH = `<i style="display: block; inline-size: 40px; block-size: 40px"></i>`;
+const SETTINGS: Record<string, string> = {
+  plain: radios("plain", "<legend>Plain</legend>"),
+  worded: radios(
+    "worded",
+    "<legend>Worded</legend>",
+    "<small>One line</small>",
+    "<small>One line too</small>",
+  ),
+  drawn: radios("drawn", "<legend>Drawn</legend>", SWATCH, SWATCH),
+  unnamed: radios("unnamed", ""),
+  select: `<label id="select">Size <select name="select"><option>Small</option></select></label>`,
+  text: `<label id="text">Title <input name="text"></label>`,
+  area: `<label id="area">Notes <textarea name="area" rows="4"></textarea></label>`,
+  slider: `<label id="slider">Gap, <output for="gap">4</output> px <input type="range" name="gap" id="gap" value="4" max="9"></label>`,
+  color: `<label id="color">Ink <input type="color" name="color"></label>`,
+  box: `<label id="box"><input type="checkbox" name="box"> Show the grid</label>`,
+  boxes: boxes("boxes", "<legend>Parts</legend>"),
+  "unnamed boxes": boxes("unnamed boxes", ""),
+  button: `<button id="button" type="button">Play</button>`,
+  reset: `<button id="reset" type="reset">Start again</button>`,
+  buttons: `<fieldset id="buttons"><legend>Events</legend><button type="button">Play</button><button type="button">Stop</button></fieldset>`,
+};
+// The two with a control of more than one line.
+const TALL = ["drawn", "area"];
+test(
+  "in a bar, settings of every kind keep their names on one line and their controls on the next",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const beside = (kind: string) =>
+      radios(
+        `${kind} beside`,
+        "<legend>Beside</legend>",
+        "<small>Short</small>",
+        `<small>${"Words that run on under the options ".repeat(3)}</small>`,
+      );
+    await openDoc(
+      serve,
+      page,
+      "Settings",
+      `<h1>Settings</h1><lf-playground id="bar" settled controls="top" data-width="available"><form>${Object.entries(
+        SETTINGS,
+      )
+        .map(([kind, markup]) => `<fieldset>${markup}${beside(kind)}</fieldset>`)
+        .join("")}</form><p>The preview.</p></lf-playground>`,
+    );
+    /** Where a setting's name, its control, and the words under its options stand. The
+     *  control of a radio group is the track its options stand on. */
+    const read = (kind: string) =>
+      page.locator(`[id="${kind}"]`).evaluate((el) => {
+        const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
+        const whole = el.getBoundingClientRect();
+        const box = el.querySelector("[type=checkbox]")?.getBoundingClientRect();
+        const legend = el.querySelector("legend")?.getBoundingClientRect();
+        const field = el.querySelector(
+          ":scope > :is(select, textarea, input:not([type=checkbox]))",
+        );
+        const text = document.createRange();
+        if (field) text.selectNode(el.firstChild!);
+        const name = legend ?? (field ? text.getBoundingClientRect() : undefined);
+        const option = el
+          .querySelector(":scope > :is(label, button)")
+          ?.getBoundingClientRect();
+        const words = el.querySelector(".lf-playground-words")?.getBoundingClientRect();
+        const control = field?.getBoundingClientRect() ?? option ?? whole;
+        const { height, bottom } = getComputedStyle(el, "::before");
+        const end = whole.bottom - parseFloat(bottom);
+        const track = el.querySelector(":scope > label > [type=radio]") && {
+          top: end - parseFloat(height),
+          left: option!.left - 3,
+          above: option!.top - (end - parseFloat(height)),
+          below: end - option!.bottom,
+        };
+        return {
+          name: name && { middle: middle(name), left: name.left },
+          top: track?.top ?? control.top,
+          left: track?.left ?? (box ?? control).left,
+          middle: middle(control),
+          words: words && { top: words.top, left: words.left },
+          track,
+        };
+      });
+    for (const kind of Object.keys(SETTINGS))
+      await test.step(kind, async () => {
+        const [it, other] = await Promise.all([read(kind), read(`${kind} beside`)]);
+        expect(it.left, "they share a row").toBeLessThan(other.left);
+        const level = TALL.includes(kind) ? "top" : "middle";
+        expectNear(it[level], other[level], 1);
+        if (it.name) expectNear(it.name.middle, other.name!.middle, 1);
+        if (it.words) expectNear(it.words.top, other.words!.top, 1);
+        for (const { left, name, words, track } of [it, other]) {
+          if (name) expectNear(name.left, left, 1);
+          if (words) expectNear(words.left, left, 1);
+          if (track) expectNear(track.above, 3, 0.5);
+          if (track) expectNear(track.below, 3, 0.5);
+        }
+      });
+  },
+);
 
 test("a narrow pane of a workspace keeps the preview over its choices", async ({
   page,
@@ -5289,6 +5373,162 @@ test("an option's long words wrap under a setting in a bar, rather than widen it
     );
   const { x, width } = (await boxOf(setting))!;
   expect(x + width).toBeLessThan(options + 40);
+});
+
+test(
+  "focus Leaf places says no option's words, and leaving a setting by Tab ends its picture alone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      lookPage('<p id="said">Words</p>', "", GOLD).replace(
+        "<label>Size",
+        `<fieldset id="case"><legend>Case</legend>${["low", "high"]
+          .map(
+            (value) =>
+              `<label id="${value}"><input type="radio" name="case" value="${value}" required>${value} <small>${value} means that</small></label>`,
+          )
+          .join("")}</fieldset><label>Size`,
+      ),
+    );
+    await openPage(page, served.url);
+    const tone = wordsOf(page.locator("#look fieldset").first());
+    const words = wordsOf(page.locator("#case"));
+    await btn(page, "Use it").click();
+    await expect(page.locator("#low input")).toBeFocused();
+    await expect(page.locator(PREVIEW)).toContainText("Needs an answer");
+    await rendered(page);
+    await expect(words).toHaveCount(0);
+
+    await tabOnto(infoOf(page, "plain"));
+    await expect(page.locator(SHOWN)).toBeVisible();
+    await expect(tone).toHaveText("plain means this");
+    await page.locator("#high").hover();
+    await expect(words).toHaveText("high means that");
+    await page.keyboard.press("Tab");
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+    await expect(tone).toHaveText("calm means this");
+
+    // A press takes focus from one setting as the pointer is on another.
+    await infoOf(page, "plain").click();
+    await page.locator("#high").hover();
+    await page.mouse.down();
+    await rendered(page);
+    await expect(words).toHaveText("high means that");
+    await expect(tone).toHaveText("calm means this");
+    await page.mouse.up();
+    await expect(page.locator("#high input")).toBeChecked();
+  },
+);
+
+// The engine says when a press takes focus from the option that had it.
+test(
+  "the words of an option stay as the mouse presses it, and follow the keys",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
+    await openPage(page, served.url);
+    const words = wordsOf(page.locator("#look fieldset").first());
+    const holds = async (option: string) => {
+      await rendered(page);
+      await expect(words).toHaveText(`${option} means this`);
+    };
+    const press = async (option: string) => {
+      await page.mouse.down();
+      await holds(option);
+      await page.mouse.up();
+      await expect(page.locator(`#${option} input`)).toBeChecked();
+      await holds(option);
+    };
+    // The second press takes focus from the option the first one set.
+    for (const option of ["loud", "plain"]) {
+      await page.locator(`#${option}`).hover();
+      await expect(words).toHaveText(`${option} means this`);
+      await press(option);
+    }
+    // The keys take the line from the pointer, and a press where it still is takes it back.
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#loud input")).toBeChecked();
+    await expect(words).toHaveText("loud means this");
+    await press("plain");
+    await tabOnto(page.locator("#plain input"));
+    await page.keyboard.press("ArrowUp");
+    await expect(words).toHaveText("loud means this");
+    await press("plain");
+    // A press on an option closes the picture a press kept, and its words with it.
+    await infoOf(page, "calm").click();
+    await page.locator("#loud").hover();
+    await press("loud");
+    await page.locator("#plain").hover();
+    await press("plain");
+    // Let go elsewhere, a press sets nothing, and the line goes back.
+    await page.locator("#calm").hover();
+    await expect(words).toHaveText("calm means this");
+    await page.mouse.down();
+    await page.locator("h1").hover();
+    await expect(words).toHaveText("plain means this");
+    await page.mouse.up();
+  },
+);
+
+test(
+  "the words go from one option to the next with none between, and come as Tab lands on a setting with none picked",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(lookPage('<p id="said"></p>').replace("checked", ""));
+    await openPage(page, served.url);
+    const setting = page.locator("#look fieldset").first();
+    const words = wordsOf(setting);
+    await expect(words).toHaveCount(0);
+    await tabOnto(page.locator("#calm input"));
+    await expect(words).toHaveText("calm means this");
+    // Past the ⓘ of each option, whose words come with it.
+    await tabOnto(page.getByLabel("Size"));
+    await expect(words).toHaveCount(0);
+
+    await page.locator("#calm").click();
+    const from = await boxOf(page.locator("#loud"));
+    const to = await boxOf(page.locator("#plain"));
+    const y = from.y + from.height / 2;
+    await page.mouse.move(from.x + 4, y);
+    await expect(words).toHaveText("loud means this");
+    const said = await setting.evaluateHandle((el) => {
+      const seen = new Set<string | undefined>();
+      new MutationObserver(() =>
+        seen.add(el.querySelector("[data-lf-playground-shown]")?.textContent),
+      ).observe(el, { subtree: true, attributeFilter: ["data-lf-playground-shown"] });
+      return seen;
+    });
+    await page.mouse.move(to.x + to.width - 4, y, { steps: 40 });
+    await expect(words).toHaveText("plain means this");
+    expect(await said.evaluate((seen) => [...seen])).toEqual(["plain means this"]);
+    await page.locator("h1").hover();
+    await expect(words).toHaveText("calm means this");
+  },
+);
+
+test("an option pressed between two ⓘ is in the next one's picture", async ({
+  page,
+  serve,
+}) => {
+  // Loud sets the size, which the others leave as it is.
+  const served = await serve(
+    lookPage(
+      '<p id="said"></p>',
+      DRAWS.replace(
+        "{ calm: 10, loud: 30, plain: 40 }[tone.value]",
+        'tone.value === "loud" ? 33 : size.value',
+      ),
+    ),
+  );
+  await openPage(page, served.url);
+  const plain = page.locator(PICTURES).nth(2).frameLocator("iframe").locator("#said");
+  await infoOf(page, "plain").hover();
+  await expect(plain).toHaveText("plain at 20");
+  await page.locator("#loud").hover();
+  await page.locator("#loud").click();
+  await expect(page.locator("#said")).toHaveText("loud at 33");
+  await infoOf(page, "plain").hover();
+  await expect(plain).toHaveText("plain at 33");
 });
 
 test("a finger on an option sets it, under the words of the one that stands", async ({

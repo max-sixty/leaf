@@ -57,5 +57,8 @@
   "- [x] done with [sparkjoy](https://example.com),",
   "Rate $`\\alpha`$, next.",
   "https://example.com/way, tail",
-  "See [![alt](/p.png)](https://example.com), tail."
+  "See [![alt](/p.png)](https://example.com), tail.",
+  "| a | **b** |\n| - | :-: |\n| c d | `e` |\n|  | [f](https://example.com) |",
+  "> | a | b |\n> | -: | - |\n> | *c* | d |",
+  "```math\nx^2\n```"
 ]

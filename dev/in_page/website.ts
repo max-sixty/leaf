@@ -22,7 +22,6 @@
  * It imports only types, so it compiles to a script a page runs before any module.
  */
 import type * as Checks from "/runtime/check-api.js";
-import type * as ServerClient from "/runtime/transport/server-client.js";
 
 /** When each message came into view, each change of what a thread's notice in view
  *  says with when, and when the page's applied state first held each event. */
@@ -39,8 +38,6 @@ type Shown = {
   // page's own instance.
   const checkApi = (): Promise<typeof Checks> =>
     import(new URL("/runtime/check-api.js", document.baseURI).href);
-  const serverClientModule = (): Promise<typeof ServerClient> =>
-    import(new URL("/runtime/transport/server-client.js", document.baseURI).href);
   const startedKey = "leaf-visible-reply-started";
   const shownKey = "leaf-reply-shown";
   let activationCount = 0;
@@ -215,11 +212,8 @@ type Shown = {
   }
 
   async function serverClient() {
-    const [{ getService }, { ServerClient }] = await Promise.all([
-      checkApi(),
-      serverClientModule(),
-    ]);
-    return getService(ServerClient);
+    const { serverClient } = await checkApi();
+    return serverClient();
   }
 
   const revision = () =>

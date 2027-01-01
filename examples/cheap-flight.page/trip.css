@@ -1,0 +1,455 @@
+#trip {
+  --flight: color-mix(in srgb, var(--lf-series-1) 82%, black);
+  --bag: color-mix(in srgb, var(--lf-series-4) 82%, black);
+  --taxi: color-mix(in srgb, var(--lf-series-2) 82%, black);
+  --train: color-mix(in srgb, var(--lf-series-3) 82%, black);
+  --idle: light-dark(
+    color-mix(in srgb, var(--lf-ink) 16%, var(--lf-surface)),
+    color-mix(in srgb, var(--lf-ink) 32%, var(--lf-surface))
+  );
+  --slide: 0.35s cubic-bezier(0.3, 0, 0.1, 1);
+  box-sizing: border-box;
+  max-width: 94rem;
+  margin: 0 auto;
+  padding: 20px 28px 56px;
+  display: grid;
+  grid-template-columns: minmax(23rem, 2fr) minmax(0, 3.2fr);
+  grid-template-rows: auto auto 1fr auto;
+  gap: 22px 44px;
+}
+#trip > :is(header, footer) {
+  grid-column: 1 / -1;
+}
+#trip > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 18px;
+}
+#trip :is(h1, h2, header p) {
+  margin: 0;
+}
+#trip h1 {
+  font-size: 1.75rem;
+  letter-spacing: -0.015em;
+}
+#trip h2 {
+  font-size: 1.0625rem;
+}
+#trip footer p {
+  max-width: 80ch;
+  margin: 0;
+  color: var(--lf-muted);
+  font-size: var(--lf-text-xs);
+}
+#flight-q > p {
+  margin: 6px 0 10px;
+}
+
+/* A flight a line. The one the other parts show is tinted even before the user has
+   confirmed it, when Leaf draws its mark empty. */
+/* The list and the chart take the same height, so switching tabs moves nothing below. */
+#flight,
+lf-fare-chart {
+  min-block-size: 252px;
+}
+#flight {
+  gap: 6px;
+}
+#flight lf-option {
+  margin: 0;
+  padding-block: 11px;
+}
+#flight lf-option > strong {
+  display: inline;
+}
+#flight lf-option p {
+  display: inline;
+  white-space: nowrap;
+  margin-inline-start: 4px;
+  color: var(--lf-muted);
+}
+#flight lf-option > .lf-tag {
+  margin-inline: 4px 0;
+}
+#flight lf-option[selected] {
+  background: var(--lf-ok-tint);
+}
+
+/* The figures each part leads with. */
+#trip .stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0 0 14px;
+  padding-block-start: 8px;
+}
+#trip .stats .lf-stat {
+  margin: 0;
+}
+#trip .stats strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Taking the pick back empties a part without moving the ones below it. */
+#trip .unpicked {
+  margin: 0;
+  padding-block-start: 8px;
+  color: var(--lf-muted);
+}
+lf-door-to-door {
+  min-block-size: 348px;
+}
+lf-first-day {
+  min-block-size: 291px;
+}
+lf-true-cost .unpicked {
+  min-block-size: 78px;
+  box-sizing: border-box;
+  margin-block-end: 9px;
+}
+lf-door-to-door .stats strong {
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+
+/* The clock that the journey and the first day share. */
+#trip .day {
+  position: relative;
+}
+#trip .hour {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 1px solid var(--lf-rule);
+  padding-inline-start: 4px;
+  color: var(--lf-muted);
+  font-size: var(--lf-text-xs);
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+lf-door-to-door,
+lf-first-day,
+lf-true-cost,
+lf-fare-chart {
+  display: block;
+}
+lf-door-to-door .day {
+  block-size: 128px;
+}
+lf-door-to-door .band {
+  position: absolute;
+  inset-block: 20px 0;
+  box-shadow: inset -1px 0 var(--lf-surface);
+  background: var(--idle);
+  transition:
+    left var(--slide),
+    width var(--slide),
+    background-color var(--slide);
+}
+#trip [data-kind="flight"] {
+  --kind: var(--flight);
+}
+#trip [data-kind="bag"] {
+  --kind: var(--bag);
+}
+#trip [data-kind="taxi"] {
+  --kind: var(--taxi);
+}
+#trip [data-kind="train"] {
+  --kind: var(--train);
+}
+lf-door-to-door
+  .band:is([data-kind="flight"], [data-kind="taxi"], [data-kind="train"]) {
+  background: var(--kind);
+}
+/* Waiting is drawn hollow: nothing is under way. */
+lf-door-to-door .band[data-kind="wait"],
+lf-door-to-door li[data-kind="wait"]::before {
+  box-sizing: border-box;
+  border: 1px solid var(--lf-muted);
+  border-inline-start: 0;
+  background: none;
+  box-shadow: none;
+}
+lf-door-to-door .legs {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+lf-door-to-door li {
+  display: grid;
+  align-content: start;
+  margin: 0;
+}
+lf-door-to-door li::before {
+  content: "";
+  block-size: 5px;
+  margin-block-end: 6px;
+  background: var(--kind, var(--idle));
+}
+lf-door-to-door .when {
+  font-variant-numeric: tabular-nums;
+}
+lf-door-to-door .long,
+lf-door-to-door .why,
+lf-first-day .outing span {
+  color: var(--lf-muted);
+}
+lf-door-to-door .why {
+  margin: 10px 0 0;
+}
+
+lf-true-cost .bars {
+  display: grid;
+}
+#trip .bar-row {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 34px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--lf-r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#trip .bar-row:hover {
+  background: color-mix(in srgb, var(--lf-ink) 5%, transparent);
+}
+#trip .bar-row[aria-pressed="true"] {
+  background: var(--lf-ok-tint);
+  font-weight: 600;
+}
+#trip .bar-row .bar {
+  display: flex;
+  block-size: 24px;
+}
+#trip .bar-row .bar > span {
+  overflow: clip;
+  box-sizing: border-box;
+  background: var(--kind);
+  box-shadow: inset -1px 0 var(--lf-surface);
+  color: #fff;
+  font-size: var(--lf-text-xs);
+  line-height: 24px;
+  container-type: inline-size;
+}
+#trip .bar-row .bar > span > span {
+  padding-inline-start: 3px;
+}
+@container (width < 1.75rem) {
+  #trip .bar-row .bar > span > span {
+    display: none;
+  }
+}
+#trip .bar-row .total {
+  text-align: end;
+}
+lf-true-cost .key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 8px 0;
+  color: var(--lf-muted);
+}
+lf-true-cost .key span::before {
+  content: "";
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  margin-inline-end: 6px;
+  background: var(--kind);
+}
+
+lf-first-day .day {
+  padding-block-start: 20px;
+}
+lf-first-day ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+lf-first-day li {
+  position: relative;
+  block-size: 48px;
+  margin: 0;
+}
+lf-first-day .outing {
+  display: grid;
+  align-content: center;
+  block-size: 100%;
+  inline-size: 27%;
+  background: var(--lf-surface);
+  line-height: 1.35;
+}
+lf-first-day li:not([data-fits]) .outing {
+  color: var(--lf-muted);
+}
+lf-first-day li:not([data-fits]) strong {
+  text-decoration: line-through;
+}
+lf-first-day :is(.open, .rest) {
+  position: absolute;
+  inset-block: 9px;
+}
+lf-first-day .open {
+  background: color-mix(in srgb, var(--lf-ink) 8%, var(--lf-surface));
+}
+lf-first-day .rest {
+  background: var(--idle);
+  transition:
+    left var(--slide),
+    width var(--slide),
+    background-color var(--slide);
+}
+lf-first-day [data-fits] .rest {
+  background: var(--lf-accent);
+}
+lf-first-day .free {
+  position: absolute;
+  z-index: 1;
+  inset-block: 12px 0;
+  border-inline-start: 2px solid var(--lf-ink);
+  transition: left var(--slide);
+  pointer-events: none;
+}
+
+lf-fare-chart {
+  display: flow-root;
+}
+lf-fare-chart .plot {
+  position: relative;
+  block-size: 218px;
+  margin: 10px 12px 22px 36px;
+  border-block-end: 1px solid var(--lf-rule);
+  color: var(--lf-muted);
+  font-size: var(--lf-text-xs);
+  line-height: 1;
+}
+lf-fare-chart .fare {
+  position: absolute;
+  inset-inline: 0;
+  border-block-end: 1px solid var(--lf-rule);
+}
+lf-fare-chart .fare > span {
+  position: absolute;
+  inset: auto calc(100% + 8px) -0.5em auto;
+}
+lf-fare-chart .tick {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  translate: -50%;
+  white-space: nowrap;
+}
+lf-fare-chart .unserved {
+  position: absolute;
+  inset-block: 0;
+  box-sizing: border-box;
+  padding: 6px;
+  background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-surface));
+  line-height: 1.3;
+}
+#trip .dot {
+  position: absolute;
+  translate: -50% 50%;
+  display: grid;
+  justify-items: center;
+  inline-size: 52px;
+  block-size: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lf-ink);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+#trip .dot::before {
+  content: "";
+  grid-area: 2 / 1;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 2px solid var(--flight);
+  border-radius: 50%;
+  background: var(--lf-surface);
+}
+#trip .dot {
+  grid-template-rows: 1fr 16px 1fr;
+  align-items: center;
+}
+#trip .dot[aria-pressed="true"]::before {
+  background: var(--flight);
+  outline: 4px solid var(--lf-ok-tint);
+}
+#trip .dot strong {
+  grid-row: 1;
+}
+#trip .dot span {
+  grid-row: 3;
+  white-space: nowrap;
+}
+
+@media (width < 60rem) {
+  #trip {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    padding: 14px 16px 64px;
+    gap: 20px;
+  }
+}
+@media (width < 40rem) {
+  #trip h1 {
+    font-size: 1.375rem;
+  }
+  #flight lf-option p {
+    font-size: 0.8125rem;
+  }
+  #flight,
+  lf-fare-chart {
+    min-block-size: 276px;
+  }
+  lf-fare-chart .plot {
+    block-size: 240px;
+  }
+  lf-door-to-door {
+    min-block-size: 444px;
+  }
+  lf-first-day {
+    min-block-size: 276px;
+  }
+  lf-door-to-door .legs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* The names stand over their bars, which need the whole clock. */
+  lf-first-day li {
+    block-size: 44px;
+  }
+  lf-first-day .outing {
+    display: flex;
+    gap: 8px;
+    position: relative;
+    z-index: 2;
+    block-size: 20px;
+    inline-size: max-content;
+    padding-inline-end: 6px;
+  }
+  lf-first-day :is(.open, .rest) {
+    inset-block: 22px 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #trip {
+    --slide: 0s;
+  }
+}

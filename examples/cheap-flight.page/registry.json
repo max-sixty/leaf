@@ -1,0 +1,205 @@
+{
+  "$data": {
+    "contracts": {
+      "flight-plans": {
+        "description": "Each flight two people could take on one day, from getting up to the hotel. Times are `HH:MM` on a 24-hour clock in the one time zone the trip keeps, and money is whole dollars for both of them. A flight's `legs` follow each other without a gap, and each that costs something has its `cost`, so the ticket is the cost of its `flight` leg; `bag` is what one checked bag adds to it. `alarm` is false where they would be up already. `advised` is the flight the page recommends, `checkIn` when the hotel gives them a room, `firstTrain` the day's first to the airport, `airportBy` how many minutes before a flight they want to be there, and `outings` what they might do once they have left the bag at the hotel, with the minutes each `needs`.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "checkIn": {
+              "$ref": "#/$defs/time"
+            },
+            "sunset": {
+              "$ref": "#/$defs/time"
+            },
+            "advised": {
+              "type": "string"
+            },
+            "firstTrain": {
+              "type": "object",
+              "properties": {
+                "leaves": {
+                  "$ref": "#/$defs/time"
+                },
+                "reaches": {
+                  "$ref": "#/$defs/time"
+                }
+              },
+              "required": ["leaves", "reaches"],
+              "additionalProperties": false
+            },
+            "airportBy": {
+              "type": "integer"
+            },
+            "flights": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "alarm": {
+                    "type": "boolean"
+                  },
+                  "bag": {
+                    "type": "integer"
+                  },
+                  "legs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "enum": ["home", "taxi", "train", "airport", "flight"]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "$ref": "#/$defs/time"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/time"
+                        },
+                        "cost": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": ["kind", "name", "from", "to"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["id", "name", "alarm", "bag", "legs"],
+                "additionalProperties": false
+              }
+            },
+            "outings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "opens": {
+                    "$ref": "#/$defs/time"
+                  },
+                  "shuts": {
+                    "$ref": "#/$defs/time"
+                  },
+                  "needs": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["id", "name", "opens", "shuts", "needs"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "checkIn",
+            "sunset",
+            "advised",
+            "firstTrain",
+            "airportBy",
+            "flights",
+            "outings"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "time": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "lf-door-to-door": {
+    "description": "The day of the picked flight on a clock that stays put: getting up, each leg to the hotel, and the wait for the room. `for` names the `choice` of flights. A comment on a leg names it as its `item`, `<flight>/<leg number>`, or `<flight>/hotel` for the arrival.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "plans": {
+        "contract": "flight-plans",
+        "source": "source",
+        "property": "plans"
+      },
+      "choice": {
+        "contract": "choice",
+        "reference": "for",
+        "property": "choice"
+      }
+    }
+  },
+  "lf-true-cost": {
+    "description": "Every flight's ticket, bag and rides as one bar, and what the picked flight's ticket seems to save beside what is left of it at the hotel. Pressing a bar picks that flight in the `choice` that `for` names. A comment on a bar names the flight as its `item`.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "plans": {
+        "contract": "flight-plans",
+        "source": "source",
+        "property": "plans"
+      },
+      "choice": {
+        "contract": "choice",
+        "reference": "for",
+        "property": "choice"
+      }
+    }
+  },
+  "lf-first-day": {
+    "description": "What is still open in the city once the picked flight has them at the hotel, on the same clock as `lf-door-to-door`. `for` names the `choice` of flights. A comment on a row names the outing as its `item`.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "plans": {
+        "contract": "flight-plans",
+        "source": "source",
+        "property": "plans"
+      },
+      "choice": {
+        "contract": "choice",
+        "reference": "for",
+        "property": "choice"
+      }
+    }
+  },
+  "lf-fare-chart": {
+    "description": "Every flight's ticket against the hour it leaves, and the hours no train serves. Pressing a dot picks that flight in the `choice` that `for` names. A comment on a dot names the flight as its `item`.",
+    "attributes": {
+      "required": ["id", "source", "for"]
+    },
+    "content": "empty",
+    "inputs": {
+      "plans": {
+        "contract": "flight-plans",
+        "source": "source",
+        "property": "plans"
+      },
+      "choice": {
+        "contract": "choice",
+        "reference": "for",
+        "property": "choice"
+      }
+    }
+  }
+}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Is the cheap flight cheaper?</title>
+    <meta
+      name="description"
+      content="A 6:05 am flight is $100 less than the 10:50. Pick either and see the alarm, the taxi, the bag and the first day move with it."
+    />
+    <link rel="stylesheet" href="/page/trip.css" />
+  </head>
+  <body>
+    <main id="trip">
+      <header>
+        <h1>Is the cheap flight cheaper?</h1>
+        <p id="lede">
+          San Francisco to Seattle, Friday, January 15, with one checked bag. Prices are
+          for you both.
+        </p>
+      </header>
+      <lf-group id="flight-q">
+        <h2>Which flight shall I book?</h2>
+        <p>
+          I’d take the 10:50. All in it’s $21 more than the 6:05, for four and a half
+          hours’ more sleep. The 7:45 pm is $12 less again, but loses the day. Try them
+          all: at 6 pm today I’ll book the one you’ve ticked. No tick, no booking.
+        </p>
+        <lf-tabs id="flight-views">
+          <lf-tab id="flight-list" label="Flights">
+            <lf-options id="flight" no-other>
+              <lf-option id="f0605" label="6:05 am" selected>
+                <strong>6:05 am</strong> <small class="lf-tag">$138</small>
+                <p>lands 8:14, bag $50</p>
+              </lf-option>
+              <lf-option id="f0830" label="8:30 am">
+                <strong>8:30 am</strong> <small class="lf-tag">$296</small>
+                <p>lands 10:42, bag free</p>
+              </lf-option>
+              <lf-option id="f1050" label="10:50 am">
+                <strong class="lf-recommended">10:50 am</strong>
+                <small class="lf-tag">$238</small>
+                <p>lands 1:02, bag free</p>
+              </lf-option>
+              <lf-option id="f1420" label="2:20 pm">
+                <strong>2:20 pm</strong> <small class="lf-tag">$198</small>
+                <p>lands 4:31, bag $50</p>
+              </lf-option>
+              <lf-option id="f1945" label="7:45 pm">
+                <strong>7:45 pm</strong> <small class="lf-tag">$176</small>
+                <p>lands 9:54, bag $50</p>
+              </lf-option>
+            </lf-options>
+          </lf-tab>
+          <lf-tab id="flight-chart" label="Fares by hour">
+            <lf-fare-chart id="fares" source="flights" for="flight"></lf-fare-chart>
+          </lf-tab>
+        </lf-tabs>
+      </lf-group>
+      <section id="door">
+        <h2>Door to door</h2>
+        <lf-door-to-door id="journey" source="flights" for="flight"></lf-door-to-door>
+      </section>
+      <section id="cost">
+        <h2>What it really costs</h2>
+        <lf-true-cost id="costs" source="flights" for="flight"></lf-true-cost>
+      </section>
+      <section id="arrival">
+        <h2>The first day</h2>
+        <lf-first-day id="day" source="flights" for="flight"></lf-first-day>
+      </section>
+      <footer id="sources">
+        <p>
+          Real, read January 1, 2027: the 2026 timetables and fares of
+          <a href="https://www.bart.gov/schedules">BART</a> and
+          <a href="https://www.soundtransit.org/ride-with-us/routes-schedules/1-line"
+            >Link</a
+          >, San Francisco’s
+          <a href="https://www.sfmta.com/getting-around/taxi/taxi-rates">taxi rates</a>,
+          opening hours and sunset. The flights, fares, bag fees and hotel are invented.
+          The flight home costs the same whichever you pick.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

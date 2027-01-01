@@ -372,6 +372,7 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
         livePage({
           page_key,
           title: page_key.toUpperCase(),
+          opened: page_key !== "d",
           questions: asking.includes(page_key) ? [QUESTION] : [],
           activity:
             page_key === "c"
@@ -402,8 +403,8 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
       waiting: { questions: [], unread: [] },
     })),
   });
-  const grouped = (group, asking) =>
-    buildRailSections(railEntries(listing(asking)), {
+  const grouped = (group, asking, launches = {}) =>
+    buildRailSections(railEntries(listing(asking), launches), {
       ...OPTIONS,
       group,
       goals,
@@ -426,7 +427,8 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
     ["Count the birds", "Quiet"],
   );
 
-  const asked = (asking) => summaryGoals(grouped("attention", asking), goals, order);
+  const asked = (asking, launches) =>
+    summaryGoals(grouped("attention", asking, launches), goals, order);
   const drawn = (summary) =>
     summary.map(({ title, questions }) => [
       title,
@@ -437,6 +439,13 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
     ["Count the birds", ["A"]],
     ["Everything else", ["D"]],
   ]);
+  // A session under New leads the sidebar, and comes after the ranked ones here.
+  const launched = { [keyOf.D]: "2026-12-30T10:00:00Z" };
+  assert.equal(grouped("attention", ["d"], launched)[0].label, "New");
+  assert.deepEqual(
+    drawn(asked(["a", "b", "d"], launched)),
+    drawn(asked(["a", "b", "d"])),
+  );
   // Those with nothing to decide come under every question, as the agent gave them.
   assert.deepEqual(drawn(asked(["d"])), [
     ["Everything else", ["D"]],

@@ -653,6 +653,12 @@ const compareEntries = (a: RailEntry, b: RailEntry) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
+/** Compares entries by the agent's order, those it hasn't ranked last. */
+const byRank = (order: AgentOrder) => {
+  const rank = ({ key }: RailEntry) => order[key]?.rank ?? Number.MAX_SAFE_INTEGER;
+  return (a: RailEntry, b: RailEntry) => rank(a) - rank(b);
+};
+
 /** Whether a request stands in Needs attention: it needs the user, or did as the reader
  *  entered the sidebar (`held`). */
 const inAttention = (
@@ -793,10 +799,9 @@ export function buildRailSections(
       add(`repo:${repo}`, repo, { entries: list });
     }
   } else {
-    const rank = (entry: RailEntry) =>
-      options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
+    const ranked = byRank(options.agentOrder);
     const byPlace = (a: RailEntry, b: RailEntry) =>
-      rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
+      ranked(a, b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const [band, list] of Object.entries(buckets))
       if (band !== "new") list.sort(byPlace);
     const folding = (band: "stranded" | "quiet", open: boolean) => {
@@ -1084,8 +1089,9 @@ export type SummaryGoal = Readonly<{
 }>;
 
 /** What waits on the user under each of the agent's goals: the goals that ask something,
- *  by the first question in the rail's order, and then those with nothing to decide.
- *  `sections` is the rail in Attention grouping. */
+ *  by the agent's rank of the sessions asking, and then those with nothing to decide. So a
+ *  session under New, which the agent has yet to rank, doesn't lead here. `sections` is the
+ *  rail in Attention grouping. */
 export const summaryGoals = (
   sections: readonly RailSection[],
   goals: readonly Goal[],
@@ -1093,7 +1099,8 @@ export const summaryGoals = (
 ): readonly SummaryGoal[] => {
   const entries = sections
     .filter(({ id }) => id !== "parked")
-    .flatMap(({ drawn }) => drawn);
+    .flatMap(({ drawn }) => drawn)
+    .toSorted(byRank(order));
   const asking = entries.filter((entry) => sweepStops([entry], {}).length > 0);
   return inGoals(entries, asking, goals, order)
     .map(({ entries, ...goal }) => ({

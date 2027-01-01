@@ -12,6 +12,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import MarkdownIt from "markdown-it";
 import { FileLock } from "../platform/file-lock";
+import { runCommandCapture } from "../platform/detached";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import {
   ExitStatusError,
@@ -22,10 +23,11 @@ import {
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
-import { readEnv } from "../platform/util";
+import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
+  isShippedPackage,
   layerWidgets,
   namedPackage,
   packageLayer,
@@ -619,6 +621,25 @@ export const cmdPackageInit = Effect.fn("packages.cmdPackageInit")(function* (
   return yield* withPackageLock(root, init);
 });
 
+/** A package's `registry.d.ts` as it stands and as `registry.json` generates it. */
+const packageTypes = Effect.fnUntraced(function* (
+  root: string,
+  declarations: RegistryObject,
+  registry: RegistryObject,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const typesPath = pathService.join(root, "registry.d.ts");
+  const existing = yield* fs
+    .readFileString(typesPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  return {
+    typesPath,
+    existing,
+    generated: generatePackageTypes(declarations, registry),
+  };
+});
+
 /**
  * Generate `<package>/registry.d.ts` from the package's `registry.json` declarations
  * and its composed layer's data contracts.
@@ -630,7 +651,6 @@ export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const root = yield* canonicalPath(expandHome(rawPath, pathService));
   if ((yield* statIfExists(root))?.type !== "Directory") {
@@ -658,11 +678,11 @@ export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
           source: `${pkg.root}/registry.json`,
         }),
       ).pipe(Effect.mapError(findingsToRefusedError));
-      const generated = generatePackageTypes(declarations, composed.registry);
-      const typesPath = pathService.join(root, "registry.d.ts");
-      const existing = yield* fs
-        .readFileString(typesPath)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+      const { existing, generated, typesPath } = yield* packageTypes(
+        root,
+        declarations,
+        composed.registry,
+      );
       const changed = existing !== generated;
       if (changed) {
         yield* atomicReplaceFiles([
@@ -695,19 +715,101 @@ const withPackageLock = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+/** The errors of a package that a browser can still draw. */
+export const TYPE_FINDINGS: ReadonlySet<string> = new Set([
+  "type-error",
+  "stale-types",
+]);
+
+/** One error of `bun check --no-pretty`. The lines that explain it are indented. */
+const TYPE_ERROR_RE = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*(?:\n .*)*)/gm;
+
+/** TypeScript's "could not find a declaration file", for an import of plain JavaScript.
+ *  A `.ts` widget may use an untyped helper or library, which is then `any`. No compiler
+ *  option says so and nothing else: `allowJs` infers types that refuse ordinary
+ *  JavaScript, and `noImplicitAny: false` refuses a `push` to `const rows = []`. */
+const UNTYPED_IMPORT = "TS7016";
+
+/**
+ * Type-check a package's `.ts` widgets against the declarations Leaf ships, with the
+ * checker in the Bun that runs Leaf. An out-of-date `registry.d.ts` is the one finding,
+ * since checking against it can refuse a correct widget and pass a faulty one.
+ */
+const typeFindings = Effect.fnUntraced(function* (
+  pkg: PackageBytes,
+  declarations: RegistryObject,
+  registry: RegistryObject,
+) {
+  const pathService = yield* Path.Path;
+  // Leaf's own typecheck reads its packages with their libraries' types, which don't ship.
+  if (pkg.sources === undefined || (yield* isShippedPackage(pkg.root))) return [];
+  const { existing, generated, typesPath } = yield* packageTypes(
+    pkg.root,
+    declarations,
+    registry,
+  );
+  if (existing !== undefined && existing !== generated) {
+    return [
+      {
+        code: "stale-types",
+        severity: "error",
+        values: { file: typesPath },
+        text:
+          `${typesPath} isn't what registry.json generates, so the widgets can't be ` +
+          `checked against it; run \`leaf package types ${shellQuote(pkg.root)}\``,
+      },
+    ] satisfies ReadonlyArray<SourceFinding>;
+  }
+  const leafRoot = yield* pluginRoot();
+  const checked = yield* runCommandCapture(
+    process.execPath,
+    [
+      "check",
+      "--no-script",
+      "--no-pretty",
+      "--all",
+      `--project=${pathService.join(leafRoot, "browser/types/tsconfig.package.json")}`,
+      "widgets",
+    ],
+    // So that Leaf compiled into one executable runs as Bun here.
+    { cwd: pkg.root, env: { BUN_BE_BUN: "1" } },
+  );
+  const errors = [...checked.stdout.matchAll(TYPE_ERROR_RE)];
+  if (checked.exitCode !== 0 && errors.length === 0) {
+    return yield* new RefusedError({
+      reason: `\`bun check\` failed on ${pkg.root}: ${(checked.stderr || checked.stdout).trim()}`,
+    });
+  }
+  return errors.flatMap(
+    ([, rel, line, column, rule, message]): Array<SourceFinding> => {
+      if (rule === UNTYPED_IMPORT) return [];
+      const file = pathService.join(pkg.root, rel!);
+      return [
+        {
+          code: "type-error",
+          severity: "error",
+          values: { file, line: Number(line), column: Number(column), rule, message },
+          text: `${file}:${line}: ${rule}: ${message}`,
+        },
+      ];
+    },
+  );
+});
+
 /**
  * Validate a package statically on the layer a page selecting it alone composes.
  *
- * Refusals become `status: 1` with structured findings; valid packages return
- * `status: 0` with declaration advice, unset CSS custom property advice, CSS
- * drops, and canonical CSS/JS lint findings.
+ * Refusals become `status: 1` with structured findings, and so do the type errors of a
+ * package whose modules parse. Valid packages return `status: 0` with declaration
+ * advice, unset CSS custom property advice, CSS drops, and canonical CSS/JS lint
+ * findings.
  */
 export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
   rawPath: string,
 ): Effect.fn.Return<
   PackageCheckResult,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > {
   const pathService = yield* Path.Path;
   const root = yield* canonicalPath(expandHome(rawPath, pathService));
@@ -730,6 +832,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       ),
       ...unsetProperties(pkg, composition.files, browserFacts.runtimeProperties),
       ...lintPackage(pkg, browserFacts, declarations),
+      ...(yield* typeFindings(pkg, declarations, composition.registry)),
     ];
     const status = findings.some((f) => f.severity === "error") ? 1 : 0;
     return { status, findings, browser: null };

@@ -66,6 +66,7 @@ import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
+  TYPE_FINDINGS,
   type PackageCheckResult,
 } from "./packages";
 import { type CapturedPageSnapshot, capturePageSnapshot } from "./snapshot";
@@ -705,7 +706,10 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const staticReport = yield* cmdPackageCheck(rawPath);
-    if (staticReport.status !== 0) return staticReport;
+    const drawable = staticReport.findings.every(
+      (f) => f.severity !== "error" || TYPE_FINDINGS.has(f.code),
+    );
+    if (!drawable) return staticReport;
 
     const root = yield* canonicalPath(expandHome(rawPath, pathService));
     if ((yield* statIfExists(root))?.type !== "Directory") return staticReport;
@@ -830,7 +834,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             }),
           );
           return {
-            status: 0,
+            status: staticReport.status,
             findings: [...staticReport.findings, toSourceFinding(noBrowser)],
             browser: {
               asked: ["widget quality"],
@@ -869,7 +873,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
         }
 
         return {
-          status: formatted.some((f) => f.refuses) ? 1 : 0,
+          status: formatted.some((f) => f.refuses) ? 1 : staticReport.status,
           findings: [...staticReport.findings, ...formatted.map(toSourceFinding)],
           browser: browserJson,
         } satisfies PackageCheckResult;

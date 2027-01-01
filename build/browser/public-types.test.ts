@@ -27,12 +27,15 @@ const leafBin = path.join(root, "bin/leaf");
 function createIsolatedLeafCheckout(scratch: string): string {
   const leafDir = path.join(scratch, "installed-leaf");
   mkdirSync(path.join(leafDir, "browser/types"), { recursive: true });
-  // Copy only the shipped `browser/types/tsconfig.package.json` and `browser/types/public/`
-  // into an isolated Leaf checkout with no `node_modules` and no `build/`.
-  cpSync(
-    path.join(root, "browser/types/tsconfig.package.json"),
-    path.join(leafDir, "browser/types/tsconfig.package.json"),
-  );
+  // Copy only the shipped package config, the declarations it names and
+  // `browser/types/public/` into an isolated Leaf checkout with no `node_modules` and no
+  // `build/`.
+  for (const file of ["tsconfig.package.json", "package-imports.d.ts"]) {
+    cpSync(
+      path.join(root, "browser/types", file),
+      path.join(leafDir, "browser/types", file),
+    );
+  }
   cpSync(path.join(root, PUBLIC_TYPES_DIR), path.join(leafDir, PUBLIC_TYPES_DIR), {
     recursive: true,
   });
@@ -263,7 +266,6 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       compilerOptions: {
         skipLibCheck: false,
       },
-      include: ["widgets/**/*.ts"],
     };
     const configs: readonly [string, Record<string, unknown>][] = [
       ["default strict", baseConfig],
@@ -282,7 +284,14 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       );
       const run = spawnSync(
         process.execPath,
-        [tscBin, "--project", path.join(pkgDir, "tsconfig.json"), "--pretty", "false"],
+        [
+          tscBin,
+          "--project",
+          path.join(pkgDir, "tsconfig.json"),
+          "--pretty",
+          "false",
+          "--listFiles",
+        ],
         { cwd: pkgDir, encoding: "utf8" },
       );
       assert.equal(
@@ -290,6 +299,7 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
         0,
         `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
       );
+      assert.ok(run.stdout.includes(path.join(pkgDir, "widgets/lf-signoff.ts")), label);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

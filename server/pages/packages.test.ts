@@ -35,6 +35,107 @@ const withStateHome = (stateHomeDir: string) =>
     ),
   );
 
+describe("package check on TypeScript widgets", () => {
+  const checkWidget = Effect.fnUntraced(function* (
+    files: Readonly<Record<string, string>>,
+  ) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const tmp = yield* fs.realPath(
+      yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-types-" }),
+    );
+    const root = pathService.join(tmp, "kit");
+    yield* cmdPackageInit(root, ["lf-kit"]).pipe(
+      Effect.provide(withStateHome(pathService.join(tmp, "state"))),
+    );
+    yield* fs.makeDirectory(pathService.join(root, "vendor"));
+    yield* Effect.forEach(Object.entries(files), ([rel, text]) =>
+      fs.writeFileString(pathService.join(root, rel), text),
+    );
+    const { findings, status } = yield* cmdPackageCheck(root);
+    return {
+      status,
+      found: findings.map(({ code, values }) => [
+        code,
+        pathService.relative(root, String(values?.["file"])),
+        ...(values?.["rule"] ? [values["line"], values["rule"]] : []),
+      ]),
+    };
+  });
+
+  it.live("names the line of each type error, and passes an import with no types", () =>
+    Effect.gen(function* () {
+      const faulty = [
+        'import { Draft, readAtom, noSuchName } from "/runtime/leaf.js";',
+        'import { gone } from "/runtime/lib/gone.js";',
+        "export const words = (rejected: boolean) => {",
+        '  const draft = rejected && readAtom(Draft.family({ id: "a", verb: "choose" }));',
+        "  return draft?.text.trim();",
+        "};",
+        "export const rest = [noSuchName, gone];",
+      ].join("\n");
+      assert.deepStrictEqual(yield* checkWidget({ "widgets/words.ts": faulty }), {
+        status: 1,
+        found: [
+          ["type-error", "widgets/words.ts", 1, "TS2305"],
+          ["type-error", "widgets/words.ts", 2, "TS2307"],
+          ["type-error", "widgets/words.ts", 5, "TS2339"],
+        ],
+      });
+
+      const untyped = [
+        'import { rows } from "./helper.js";',
+        'import { draw } from "../vendor/lib.js";',
+        'import { draw as served } from "/vendor/lib.js";',
+        'import Other from "/widgets/lf-other.js";',
+        'import { select } from "https://esm.sh/d3-selection@3";',
+        "rows.push(draw(1), served(2), Other, select);",
+      ].join("\n");
+      assert.deepStrictEqual(
+        yield* checkWidget({
+          "widgets/imports.ts": untyped,
+          "widgets/helper.js": "export const rows = [];\n",
+          "vendor/lib.js": "export const draw = (x) => x;\n",
+        }),
+        { status: 0, found: [] },
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses widgets whose types are older than registry.json", () =>
+    Effect.gen(function* () {
+      const declaration = starterElementDeclaration("lf-kit");
+      assert.deepStrictEqual(
+        yield* checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": declaration,
+            "lf-note": starterElementDeclaration("lf-note"),
+          }),
+          "widgets/lf-note.js": "export default {};\n",
+        }),
+        { status: 1, found: [["stale-types", "registry.d.ts"]] },
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("leaves a package's JavaScript unchecked", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-js-" });
+      yield* fs.makeDirectory(`${root}/widgets`);
+      yield* fs.writeFileString(
+        `${root}/widgets/helper.js`,
+        "export const words = () => false.text.trim();\nexport const n = (x) => x.y;\n",
+      );
+      assert.deepStrictEqual(yield* cmdPackageCheck(root), {
+        status: 0,
+        findings: [],
+        browser: null,
+      });
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});
+
 describe("pages/packages (pure helpers)", () => {
   it("detects PEP 723 inline script metadata blocks accurately", () => {
     assert.isTrue(

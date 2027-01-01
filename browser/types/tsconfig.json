@@ -69,5 +69,5 @@
     "../../tests/fixtures/packages/*/widgets/*.js",
     "../../dev/in_page/*.ts"
   ],
-  "exclude": ["public", "../../packages/*/scripts"]
+  "exclude": ["public", "package-imports.d.ts", "../../packages/*/scripts"]
 }

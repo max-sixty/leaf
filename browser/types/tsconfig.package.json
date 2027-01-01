@@ -4,6 +4,7 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "moduleDetection": "force",
     "strict": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,
@@ -16,5 +17,7 @@
       "/runtime/leaf.js": ["./public/runtime/leaf.d.ts"],
       "/runtime/lib/*.js": ["./public/runtime/lib/*.d.ts"]
     }
-  }
+  },
+  "files": ["./package-imports.d.ts"],
+  "include": ["${configDir}/widgets/**/*.ts"]
 }

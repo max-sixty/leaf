@@ -986,6 +986,7 @@ test("data consumers fail and recover across contract-only rebindings", async ({
       "reply",
       served.pageDir,
       "question",
+      "--done",
       "--text",
       'Thread feed.\n\n<lf-object-feed id="thread-feed" source="shared"></lf-object-feed>',
     ],

@@ -314,7 +314,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "owed-response",
       "warning",
-      `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
+      `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it, with \`--no-reply\` if this message already said it`,
       { thread, answer },
     ),
   doneWhileOwed: (thread: string, answer: string): StructuredFinding =>

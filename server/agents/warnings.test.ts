@@ -336,7 +336,16 @@ describe("agents/warnings", () => {
           yield* save("Tasks *compact early*, and debugging costs.");
           assert.deepStrictEqual(yield* check, [["dropped-quote", pays]]);
           const reply = (...args: ReadonlyArray<string>) =>
-            run("thread", "reply", page, pays, "--text", "Reworded.", ...args);
+            run(
+              "thread",
+              "reply",
+              page,
+              pays,
+              "--done",
+              "--text",
+              "Reworded.",
+              ...args,
+            );
           assert.deepInclude(heard(yield* reply()), ["dropped-quote", pays]);
           assert.notDeepInclude(heard(yield* reply("--element", "essay")), [
             "dropped-quote",

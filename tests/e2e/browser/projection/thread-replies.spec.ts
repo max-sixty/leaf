@@ -94,6 +94,7 @@ async function replyAsAgent(
       "reply",
       served.pageDir,
       parentId,
+      "--done",
       "--text",
       text,
     ])

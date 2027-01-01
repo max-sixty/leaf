@@ -552,6 +552,7 @@ export async function reactionThread(
     String(cut["id"]),
     "--text",
     "Cut only the timing, or the whole resend paragraph?",
+    "--question",
   ]);
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await openThread(page, ctx, attempt);

@@ -28,7 +28,7 @@ import {
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import { type EventRecord, withdrawnIds } from "../records/events";
+import { type EventRecord, readEvents, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -171,6 +171,15 @@ export interface ThreadService {
     address: ReplyAddress,
     options?: ReplyOptions,
   ) => Effect.Effect<EventRecord, ThreadError>;
+  /**
+   * The reference that answers `message`, where that is the update its thread owes an
+   * answer and no other session holds the page. So naming the update answers it, as its
+   * reference does, and the user never reads one answer twice.
+   */
+  readonly answerTo: (
+    pageDir: string,
+    message: string,
+  ) => Effect.Effect<string | null, ThreadError>;
   readonly postAnswer: (
     reference: string,
     options?: ReplyOptions,
@@ -856,6 +865,25 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         provide,
       );
 
+      const answerTo: ThreadService["answerTo"] = Effect.fn("Thread.answerTo")(
+        function* (pageDir, message) {
+          const { work } = yield* presence.readWork(
+            pageDir,
+            yield* readEvents(pageDir),
+          );
+          const owes = work.answers.some(
+            ({ answer }) => answer.kind === "reply" && answer.responds === message,
+          );
+          if (!owes) return null;
+          const harness = yield* harnesses.fromEnv;
+          const holder = yield* claims.holder(pageDir);
+          if (holder !== null && holder.claim.id !== harness?.session) return null;
+          const recorded = yield* claims.read(pageDir);
+          return answerRef(pageDir, message, recorded?.claim.id ?? null);
+        },
+        provide,
+      );
+
       const postAnswer: ThreadService["postAnswer"] = Effect.fn("Thread.postAnswer")(
         function* (reference, options) {
           const parsed = parseAnswerRef(reference);
@@ -1093,6 +1121,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         cmdComment,
         askAgain,
         postReply,
+        answerTo,
         postAnswer,
         postLine,
         failAnswer,

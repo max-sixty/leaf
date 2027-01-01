@@ -1824,6 +1824,7 @@ test("an ambiguous revised passage keeps its section until the agent moves it", 
     "drift",
     "--quote",
     revisedPassage,
+    "--done",
     "--text",
     "I revised this passage and moved the thread onto it.",
   ]);
@@ -1897,6 +1898,7 @@ test("a removed subject keeps its thread open and detached", async ({
     served.pageDir,
     String(root!["id"]),
     "--detach",
+    "--done",
     "--text",
     "I removed the section; this thread no longer has a page target.",
   ]);

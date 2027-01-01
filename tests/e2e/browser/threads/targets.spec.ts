@@ -570,6 +570,7 @@ for (const { name, removed, touch } of [
         served.pageDir,
         String(root["id"]),
         "--detach",
+        "--done",
         "--text",
         "The earlier plan has been removed.",
       ]);

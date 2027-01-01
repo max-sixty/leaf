@@ -63,7 +63,15 @@ for (const { room, height, top } of [
 
       const comment = (await served.readEvents()).at(-1)!;
       await runLeaf(
-        ["thread", "reply", served.pageDir, String(comment["id"]), "--text", ANSWER],
+        [
+          "thread",
+          "reply",
+          served.pageDir,
+          String(comment["id"]),
+          "--done",
+          "--text",
+          ANSWER,
+        ],
         isolatedSession.env,
       );
       await told(page);

@@ -386,24 +386,29 @@ const threadReplyCommand = resultCommand(
       };
 
       const thread = yield* Thread;
+      let reference = args.destination;
       if (Option.isSome(args.message)) {
         const { value: message } = args.message;
-        for (const [reference, extra] of [
+        for (const [address, extra] of [
           [args.destination, message],
           [message, args.destination],
         ] as const) {
-          if (ANSWER_REF_RE.test(reference)) {
+          if (ANSWER_REF_RE.test(address)) {
             return yield* new RefusedError({
-              reason: `${reference} is the whole address of an answer, so leave out ${JSON.stringify(extra)}`,
+              reason: `${address} is the whole address of an answer, so leave out ${JSON.stringify(extra)}`,
               exitCode: 2,
             });
           }
         }
         const pageDir = yield* writablePageDir(args.destination);
-        yield* checkDraws(pageDir, "reply", said);
-        return yield* mapThreadErrors(
-          thread.postReply(pageDir, { parent: message }, replyOpts),
-        );
+        const owed = yield* mapThreadErrors(thread.answerTo(pageDir, message));
+        if (owed === null) {
+          yield* checkDraws(pageDir, "reply", said);
+          return yield* mapThreadErrors(
+            thread.postReply(pageDir, { parent: message }, replyOpts),
+          );
+        }
+        reference = owed;
       }
 
       const declaresNext =
@@ -415,20 +420,23 @@ const threadReplyCommand = resultCommand(
       if (!declaresNext) {
         return yield* new RefusedError({
           reason:
-            "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question",
+            "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question" +
+            (Option.isSome(args.message)
+              ? `, since ${args.message.value} is an update you owe an answer; --progress posts a line that answers nothing`
+              : ""),
           exitCode: 2,
         });
       }
-      const answered = parseAnswerRef(args.destination);
+      const answered = parseAnswerRef(reference);
       if (answered !== undefined) yield* checkDraws(answered.pageDir, "reply", said);
-      return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
+      return yield* mapThreadErrors(thread.postAnswer(reference, replyOpts));
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
     "Answer an update, or add a message to a thread.\n\n" +
       "leaf thread reply REF ...           answers the update whose `answer.ref` is REF, in its delivery and, once you have received that, in `activity.answers` in `leaf page state`\n" +
-      "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
-      "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
+      "leaf thread reply PAGE MESSAGE ...  answers MESSAGE where it is the update the thread owes an answer, and otherwise adds to its thread and answers nothing\n\n" +
+      "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. A message that answers nothing needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
       "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --progress activates the saved source, and is refused while that is invalid.\n\n" +
       "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --progress leave it closed. Only the reply's own record is printed.",
   ),

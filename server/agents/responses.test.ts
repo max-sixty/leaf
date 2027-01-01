@@ -239,12 +239,13 @@ const testQuestionAndOwedRef = Effect.fnUntraced(function* ({
   const earlier = yield* recordPageDelivery(owedPage);
   yield* delivery.receiveDelivery(earlier);
   const ref = yield* deliveredRef(owedPage, q.id);
+  const said = yield* say(owedPage, "agent", "Looking.", { parent: q.id });
 
   const postBeside = (runEnv: Record<string, string | undefined>, sid: string) =>
     Effect.gen(function* () {
       const before = (yield* queuedAgentLines(sid)).length;
       const rec = yield* cliOk(
-        ["thread", "reply", owedPage, q.id, "--text", "B"],
+        ["thread", "reply", owedPage, said.id, "--text", "B"],
         runEnv,
       );
       assert.notProperty(rec, "findings");
@@ -266,7 +267,7 @@ const testQuestionAndOwedRef = Effect.fnUntraced(function* ({
 
   assert.include(
     yield* postBeside(env, "s1"),
-    `\`leaf thread reply ${ref}\` answers it`,
+    `\`leaf thread reply ${ref}\` answers it, with \`--no-reply\` if this message already said it`,
   );
 
   yield* claimForSession(owedPage, "s2", dir);

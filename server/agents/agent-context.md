@@ -83,9 +83,8 @@ leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 (`delivery.ts`), and up to as many more that hold a widget. The turn-end check gets
 each page's visible text, up to `PAGE_TEXT_CHARS` characters, each closed `<details>`
 body that keeps collapsed text within `DETAILS_BUDGET_CHARS`, and each open thread's
-latest spoken message (`turn-end-check.ts`).
+latest message that has words (`turn-end-check.ts`).
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
 or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a
-thread or open-thread latest message in a fork's prompt, the user's `instructions` or a
-whole page's state.
+thread in a fork's prompt, the user's `instructions` or a whole page's state.

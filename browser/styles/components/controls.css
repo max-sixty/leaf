@@ -462,7 +462,7 @@ input[data-lf-voice="leaf"]::placeholder {
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--lf-r-xs);
   background: var(--lf-accent);
 }
 .lf-unread-dot[data-lf-turn="user"] {

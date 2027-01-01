@@ -332,7 +332,7 @@ lf-fleet {
     block-size: 7px;
     /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
     margin-inline: calc((var(--lf-fleet-lead) - 7px) / 2);
-    border-radius: 50%;
+    border-radius: var(--lf-r-xs);
     box-sizing: border-box;
     flex: none;
     background: var(--lf-muted);
@@ -417,7 +417,7 @@ lf-fleet {
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--lf-r-xs);
     background: var(--lf-accent);
   }
 

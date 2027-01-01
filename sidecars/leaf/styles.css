@@ -214,7 +214,7 @@ body {
 .dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 1px;
   background: var(--lf-inactive);
   flex: 0 0 auto;
 }

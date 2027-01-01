@@ -100,7 +100,7 @@ lf-toc .lf-toc-marker {
   width: var(--lf-toc-dot);
   height: var(--lf-toc-dot);
   border: 1px solid var(--lf-toc-mark, var(--lf-muted));
-  border-radius: 50%;
+  border-radius: var(--lf-r-xs);
   background: var(--lf-surface) padding-box;
   pointer-events: none;
 }

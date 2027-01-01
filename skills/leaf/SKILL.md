@@ -243,7 +243,8 @@ page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to
 its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
-current").
+current"). Keep open threads current too: when work promised in one finishes or changes, reply
+there with the outcome (`references/threads.md`, "Keeping a thread current").
 Work the user agreed to opens on that agreement: each decision in a line, theirs and any
 of yours they might have made differently, with their reason where they went against your
 advice. When something turns out different from it, say there what was agreed, what is

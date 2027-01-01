@@ -76,6 +76,11 @@ input only when accepting it would break a guarantee whatever the agent meant, a
 doesn't warn on legitimate choices. Where a change could harm the user in some cases,
 Leaf accepts it and tells the agent what the change did.
 
+**Trust the primitives.** Before adding a feature or special path, check whether an
+existing primitive already does the job once the agent has the right goal and context.
+Add a new one only for a guarantee, state Leaf acts on, or interaction that existing
+primitives can't give.
+
 **Keep Leaf's code plain.** Leaf's code is ordinary and idiomatic, and a reader new to a
 mechanism can follow it. Keep a mechanism only while what it gives the user is worth its
 upkeep. Complicated or unidiomatic code usually comes from a requirement stricter than

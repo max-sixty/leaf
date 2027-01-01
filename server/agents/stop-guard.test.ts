@@ -342,7 +342,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   yield* taskDone(pStart, pageTaskId);
   yield* cmdClose(pStart);
 
-  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over own start.
+  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over a task's start, not a message's.
   const pShare = yield* initPage(path.join(dir, "share"), BASE_PAGE);
   yield* claimSession(pShare, { id: "s1", harness: "pi" });
   const threadAsked = yield* appendEvent(pShare, {
@@ -392,7 +392,10 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
       });
       yield* startItem(pHost, t.id, "Landing it", sidH, "Claude");
     }
-    assert.strictEqual(yield* hook("codex", "Stop", sidH), "");
+    // Nothing outlasts a hosted turn, so its own start doesn't put the answer off.
+    const stopped = yield* hook("codex", "Stop", sidH);
+    if (started === "task") assert.strictEqual(stopped, "");
+    else assert.include(stopped, "1 acknowledged user update with no answer");
   }
 });
 

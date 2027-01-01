@@ -328,6 +328,12 @@ const bundles = {
   // TypeError there and the shadow tree is drawn without its content. The edit gives
   // that state the set the document's scan has. Remove it once a release fixes
   // `scanSheetProps`.
+  //
+  // Works around SnapDOM 3.12.0: a sticky box in a positioned grid, such as a
+  // playground's controls, is missing from a capture. SnapDOM pins it where it stands by
+  // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
+  // measures those offsets instead, so it is drawn off the picture. The edit drops the
+  // area as it pins the box. Remove it once a release does.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -338,6 +344,10 @@ const bundles = {
           [
             "importantProps:new Set,pseudoProps:new Set}",
             "importantProps:new Set,pseudoProps:new Set,holderSels:new Set}",
+          ],
+          [
+            'c.style.position="absolute",c.style.left=`${B}px`',
+            'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
           ],
         ],
       },

@@ -5,11 +5,9 @@
    The kit places the outer box and writes its position and the room it has, and the box
    clears what the browser gives a popover itself (shared/tooltip.js, `BOX`), so this sheet
    sizes it, clears the type it would inherit from what it is about, and dresses the box
-   inside it. Its rules are the page's, since a widget
-   draws its tooltip in its own view, and reach an age's by part, since `<lf-age>` draws
-   in a shadow root of its own (runtime/age.ts). */
-.lf-preview,
-::part(lf-preview) {
+   inside it. Its rules are the page's, since a widget draws its tooltip in its own
+   view. */
+.lf-preview {
   box-sizing: border-box;
   width: max-content;
   max-width: min(320px, var(--available-width));
@@ -21,15 +19,13 @@
   max-width: min(26rem, var(--available-width));
 }
 /* One its drawer placed takes no pointer, which goes on reading what is under it. */
-.lf-preview[data-lf-placed],
-::part(lf-preview) {
+.lf-preview[data-lf-placed] {
   pointer-events: none;
 }
 .lf-preview[data-anchor-hidden] {
   visibility: hidden;
 }
-.lf-preview-face,
-::part(lf-preview-face) {
+.lf-preview-face {
   box-sizing: border-box;
   max-block-size: var(--available-height);
   overflow: clip;
@@ -45,8 +41,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.lf-preview-name,
-::part(lf-preview-name) {
+.lf-preview-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -139,8 +134,7 @@
   border-block-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
 }
 @media (forced-colors: active) {
-  .lf-preview-face,
-  ::part(lf-preview-face) {
+  .lf-preview-face {
     border: 1px solid CanvasText;
   }
   .lf-preview-detail {
@@ -148,8 +142,7 @@
   }
 }
 @media print {
-  .lf-preview,
-  ::part(lf-preview) {
+  .lf-preview {
     display: none;
   }
 }

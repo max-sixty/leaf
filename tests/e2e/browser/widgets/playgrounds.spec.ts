@@ -5084,6 +5084,51 @@ test("an option's long words wrap under a setting in a bar, rather than widen it
   expect(x + width).toBeLessThan(options + 40);
 });
 
+test(
+  "focus Leaf places says no option's words, and leaving a setting by Tab ends its picture alone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      lookPage('<p id="said">Words</p>', "", GOLD).replace(
+        "<label>Size",
+        `<fieldset id="case"><legend>Case</legend>${["low", "high"]
+          .map(
+            (value) =>
+              `<label id="${value}"><input type="radio" name="case" value="${value}" required>${value} <small>${value} means that</small></label>`,
+          )
+          .join("")}</fieldset><label>Size`,
+      ),
+    );
+    await openPage(page, served.url);
+    const tone = wordsOf(page.locator("#look fieldset").first());
+    const words = wordsOf(page.locator("#case"));
+    await btn(page, "Use it").click();
+    await expect(page.locator("#low input")).toBeFocused();
+    await expect(page.locator(PREVIEW)).toContainText("Needs an answer");
+    await rendered(page);
+    await expect(words).toHaveCount(0);
+
+    await tabOnto(infoOf(page, "plain"));
+    await expect(page.locator(SHOWN)).toBeVisible();
+    await expect(tone).toHaveText("plain means this");
+    await page.locator("#high").hover();
+    await expect(words).toHaveText("high means that");
+    await page.keyboard.press("Tab");
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+    await expect(tone).toHaveText("calm means this");
+
+    // A press takes focus from one setting as the pointer is on another.
+    await infoOf(page, "plain").click();
+    await page.locator("#high").hover();
+    await page.mouse.down();
+    await rendered(page);
+    await expect(words).toHaveText("high means that");
+    await expect(tone).toHaveText("calm means this");
+    await page.mouse.up();
+    await expect(page.locator("#high input")).toBeChecked();
+  },
+);
+
 // The engine says when a press takes focus from the option that had it.
 test(
   "the words of an option stay as the mouse presses it, and follow the keys",
@@ -5109,14 +5154,21 @@ test(
       await expect(words).toHaveText(`${option} means this`);
       await press(option);
     }
-    // The keys take the line from the pointer, and a press where it still is ends that.
+    // The keys take the line from the pointer, and a press where it still is takes it back.
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#loud input")).toBeChecked();
+    await expect(words).toHaveText("loud means this");
+    await press("plain");
     await tabOnto(page.locator("#plain input"));
     await page.keyboard.press("ArrowUp");
     await expect(words).toHaveText("loud means this");
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(page.locator("#plain input")).toBeChecked();
-    await expect(words).toHaveText("plain means this");
+    await press("plain");
+    // A press on an option closes the picture a press kept, and its words with it.
+    await infoOf(page, "calm").click();
+    await page.locator("#loud").hover();
+    await press("loud");
+    await page.locator("#plain").hover();
+    await press("plain");
     // Let go elsewhere, a press sets nothing, and the line goes back.
     await page.locator("#calm").hover();
     await expect(words).toHaveText("calm means this");

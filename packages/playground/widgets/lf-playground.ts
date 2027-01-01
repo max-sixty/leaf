@@ -1500,6 +1500,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** The option or preset the pointer or the keys are on, by its node's key, or null as
    *  they leave its setting. */
   AimedOption: { option: Schema.NullOr(Schema.String) },
+  /** The keys left a setting, wherever the pointer is. */
+  LeftSetting: {},
   /** The pointer or the keys reached an option's ⓘ, or left it. */
   AimedInfo: { tip: Schema.NullOr(Tip) },
   /** A press on an ⓘ, which keeps its picture open, or closes the one it kept. */
@@ -1697,6 +1699,10 @@ const opening = (model: Model, tip: typeof Tip.Type, held: Model["held"]) => ({
       : null,
 });
 
+/** Closes the frames kept for the next ⓘ of a setting whose ⓘ was left. */
+const letGo = ({ held }: Model) =>
+  held === "left" ? { tip: null, pictured: null } : {};
+
 /** Whether the picture of the ⓘ stands. */
 const stands = (held: Model["held"]) => held === "aimed" || held === "pinned";
 
@@ -1860,9 +1866,8 @@ export const Playground = Html.component({
       if (by === "script") return { ...model, mine };
       if (same(mine, model.mine)) return model;
       const [next, commands] = set($.props, model, mine);
-      // Frames kept for the setting's next ⓘ hold the values the user has now changed.
-      const stale = model.held === "left" && { tip: null, pictured: null };
-      return $.set({ ...next, ...stale }).run(...commands);
+      // The kept frames hold the values the user has now changed.
+      return $.set({ ...next, ...letGo(model) }).run(...commands);
     },
     Paused: ($) => {
       const { props, model } = $;
@@ -1939,10 +1944,8 @@ export const Playground = Html.component({
       $.model.aimed === query ? $.evolve({ aimed: null }) : $,
     // Leaving the setting whose ⓘ was left closes its frames.
     AimedOption: ($, { option }) =>
-      $.evolve({
-        near: option,
-        ...(!option && $.model.held === "left" && { tip: null, pictured: null }),
-      }),
+      $.evolve({ near: option, ...(!option && letGo($.model)) }),
+    LeftSetting: ($) => $.evolve(letGo($.model)),
     // A picture that a press keeps stays until Escape or a press elsewhere, though the
     // pointer crosses another ⓘ on its way. One put away stays so while the user is still
     // on its ⓘ.
@@ -2289,11 +2292,14 @@ export const Playground = Html.component({
     // another, which ends no aim but its own.
     const drawOption = (node: SourceElement) => {
       const here = Message.AimedOption({ option: node.key });
+      const points = ({ pointerType }: { pointerType: string }) =>
+        pointerType === "touch" || model.near === node.key ? undefined : here;
       return asButton(draw(node))
-        .on("pointermove", ({ pointerType }) =>
-          pointerType === "touch" || model.near === node.key ? undefined : here,
+        .on("pointermove", points)
+        .on("pointerdown", points)
+        .on("focusin", () =>
+          document.activeElement?.matches(":focus-visible") ? here : undefined,
         )
-        .on("focusin", here)
         .on("focusout", () => (model.near === node.key ? AWAY : undefined));
     };
     // One line under a setting, with the words of the option the user aims at, or else of
@@ -2373,16 +2379,15 @@ export const Playground = Html.component({
             if (typeof each === "string") return [each];
             const option = own.find((one) => one.node === each);
             if (!option) return [draw(each)];
-            const shown = interactive ? drawOption(each) : draw(each);
-            return [shown, infos && drawInfo(option, node)];
+            return [drawOption(each), ...(infos ? [drawInfo(option, node)] : [])];
           }),
           own.length > 0 && drawWords(own),
         ],
       });
-      if (!interactive || !own.length) return box;
+      if (!own.length) return box;
       return asButton(box)
         .on("pointerleave", AWAY)
-        .on("focusout", ({ within }) => (within || model.near ? undefined : AWAY));
+        .on("focusout", ({ within }) => (within ? undefined : Message.LeftSetting()));
     };
 
     const { attributes, properties } = appearanceOf(model.fields);

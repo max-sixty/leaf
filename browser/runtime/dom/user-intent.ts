@@ -19,8 +19,7 @@ import { renderedUnder } from "../shared/shadow-tree.js";
 // list takes it from a card that folds, including where that container passed it on
 // before any newer input, as the Threads list passes its focus to the thread it shows
 // open. Focus that went anywhere else went somewhere in particular, as a widget handing
-// it on does. The body holds every source, one that has left the document included: focus
-// passed on from there was nowhere, as focus still on the body is.
+// it on does.
 const passed: WeakMap<Element, { container: Element; intent: number }> = new WeakMap();
 export const passOn = (container: Element, target: Element) =>
   passed.set(target, { container, intent: inputCount() });
@@ -32,8 +31,7 @@ const displaced = (source: Node | undefined, at: Element) => {
   const carry = carriedFrom(at);
   return (
     renderedUnder(source, at) ||
-    (via?.intent === inputCount() &&
-      (via.container === document.body || renderedUnder(source, via.container))) ||
+    (via?.intent === inputCount() && renderedUnder(source, via.container)) ||
     (carry?.inputs === inputCount() &&
       (carry.from === source || renderedUnder(carry.from, source)))
   );

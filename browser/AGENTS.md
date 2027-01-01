@@ -136,16 +136,16 @@ they are in and the secondary controls named below.
 ### Pointing reads; pressing acts
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
-`runtime/shared/tooltip.js` draws every tooltip, and its header says when one opens. None
-opens where focus reached the control by a walk (`q` and the other keys that step
-through the page), an arrow key or a closing dialog, since the user asked to be there
-rather than what the control does. Touch has no hover, so what a task needs is on the
-page and never in a tooltip alone.
+`runtime/shared/tooltip.js` draws every tooltip, a `title`'s included
+(`runtime/readings/title-tips.js`), and its header says when one opens. None opens where
+focus reached the control by a walk (`q` and the other keys that step through the page),
+an arrow key or a closing dialog, since the user asked to be there rather than what the
+control does. Touch has no hover, so what a task needs is on the page and never in a
+tooltip alone.
 
 - **What does need explaining is said where the user points or presses.**
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
-  drawing gets its name from `aria-label`, since the browser shows a `title` as a
-  tooltip.
+  drawing gets its name from `aria-label`, since a `title` is a tooltip.
 
 ### Visual treatment carries meaning
 

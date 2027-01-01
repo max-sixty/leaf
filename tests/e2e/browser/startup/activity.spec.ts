@@ -254,7 +254,7 @@ test("a message's status line follows its own work in place until the answer", a
   await starts(held, "reading the traces");
   await told(page);
   await expect(line).toHaveText("On it");
-  await expect(line).toHaveAttribute("title", "On it · reading the traces");
+  await expect(line).toHaveAttribute("title", "reading the traces");
 
   await test.step("beside the message's whole time in a narrow head", async () => {
     await resized(page, 340, 800);
@@ -296,7 +296,7 @@ test("a message's status line follows its own work in place until the answer", a
     await starts(own, "rerunning the failing shard");
     await told(page);
     await expect(line).toHaveText("Stopped");
-    await expect(line).toHaveAttribute("title", "Stopped · reading the traces");
+    await expect(line).toHaveAttribute("title", "reading the traces");
     await expect(marker).not.toHaveAttribute("data-lf-agent-workflow", /.+/);
     await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
     await starts(held, "reading the traces again");

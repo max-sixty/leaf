@@ -120,6 +120,7 @@ import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { DocumentLayout } from "./readings/content-layout.js";
+import { TitleTip } from "./readings/title-tips.js";
 import { PageWalk } from "./readings/passages.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
@@ -281,6 +282,7 @@ const ChromeRoot = Html.component({
         DesignLegend(h, {}),
         QuestionKeys(h, {}),
         HintKeys(h, {}),
+        TitleTip(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
         PickerKeys(h, {}),

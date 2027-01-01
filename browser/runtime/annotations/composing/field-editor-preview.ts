@@ -101,42 +101,49 @@ const markerRun = Decoration.mark({
   inclusiveEnd: true,
 });
 // The `|` opening a drawn cell, and the spaces after it: unseen and taking no room, they
-// keep an empty cell in the grid.
+// keep an empty cell in the table.
 const unseenPipe = Decoration.mark({
   class: "lf-md-pipe lf-md-unseen",
   attributes: { "aria-hidden": "true" },
 });
-// A table's cell, a grid item of its row (`decorate`), aligned as its column's
-// delimiter says. It holds every character of its stretch of the row, and the hidden
-// spaces at its ends, since anything outside every cell would stand in the grid as a
-// cell of its own.
+// A table's cell (`decorate`), aligned as its column's delimiter says. It holds every
+// character of its stretch of the row, and the hidden spaces at its ends, since anything
+// outside every cell would stand in the table as a cell of its own.
+const cellClass = (align: string) => `lf-md-cell lf-md-align-${align}`;
 const cellFace = (align: string) =>
-  Decoration.mark({ class: `lf-md-cell lf-md-align-${align}`, inclusive: true });
+  Decoration.mark({ class: cellClass(align), inclusive: true });
 const cellFaces = {
   start: cellFace("start"),
   center: cellFace("center"),
   right: cellFace("right"),
 } as const;
-// A row that shows its source is one line of it, over the cells the row is drawn as.
-const rowSource = Decoration.mark({ class: "lf-md-row-source", inclusive: true });
+// A row's source in one line across the table: a cell of no width, whose words run on over
+// the cells after it. The delimiter row's stands there always, unseen until the caret comes.
+const rowSource = [
+  Decoration.mark({ class: "lf-md-row-room", inclusive: true }),
+  Decoration.mark({ class: "lf-md-row-source", inclusive: true }),
+];
 // Those cells, unseen, each a line of `cells`. They keep the table's columns as wide as
 // they were drawn and the row at least as tall, so showing its source moves no other row.
-// A caret stop beside them (`cm-widgetBuffer`) would stand in the grid as one more cell.
+// A caret stop beside them (`cm-widgetBuffer`) would stand in the table as one more cell.
 class DrawnCells extends WidgetType {
   declare cells: string;
+  declare faces: string;
   noBuffer = true;
 
-  constructor(cells: string) {
+  constructor(cells: string, faces: string) {
     super();
     this.cells = cells;
+    this.faces = faces;
   }
   eq(other: DrawnCells) {
-    return other.cells === this.cells;
+    return other.cells === this.cells && other.faces === this.faces;
   }
   toDOM(view: EditorView) {
     const row = document.createElement("span");
     row.className = "lf-md-drawn-cells";
     row.setAttribute("aria-hidden", "true");
+    const faces = this.faces.split("\n");
     this.cells.split("\n").forEach((source, column) => {
       const drawn = document.createElement("template");
       drawn.innerHTML = renderInlineMarkdown(source);
@@ -147,8 +154,7 @@ class DrawnCells extends WidgetType {
           new Picture(image.getAttribute("src") ?? "", image.alt).toDOM(view),
         );
       const cell = document.createElement("span");
-      cell.className = "lf-md-cell";
-      cell.style.gridArea = `1 / ${column + 1}`;
+      cell.className = faces[column] ?? "";
       cell.append(drawn.content);
       row.append(cell);
     });
@@ -625,19 +631,17 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         add(a, b, reveals(state, fence.from, fence.to) ? dim : away);
       }
     } else if (token.type === "table_open") {
-      // A table is a grid around its rows (`box`), each row a line whose cells stand
-      // in the grid's columns, so a column is as wide as its widest cell, as the
-      // message's table draws it. The row the caret is in shows its source in one line.
+      // A table is a box around its rows (`box`), each row a line, laid out as the
+      // message's table is. The row the caret is in shows its source in one line, as wide
+      // as the box around the table.
       // The delimiter row is the rule under the head, its source unseen on it, and shown
       // in its place while the caret is there. A source too long for the field wraps, and
       // only then do the rows below move.
       const aligns = token.lfSource?.aligns ?? [];
       table = { from, to, level: token.level, aligns };
       boxes.push(
-        box(from, to, token.level, {
-          class: "lf-md-table",
-          style: `--lf-table-columns: ${aligns.length}`,
-        }),
+        box(from, to, token.level, { class: "lf-md-table-room" }),
+        box(from, to, token.level + 0.5, { class: "lf-md-table" }),
       );
       const rule = state.doc.line(state.doc.lineAt(from).number + 1);
       const shown = reveals(state, rule.from, rule.to);
@@ -647,6 +651,7 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         ).range(rule.from),
       );
       leads.push([rule.from, token.level]);
+      for (const mark of rowSource) runs.push(mark.range(rule.from, rule.to));
       add(after(rule.from, token.level), rule.to, shown ? dim : unseen);
     } else if (isBlockPlacement(placement, "tr_open") && table && from < table.to) {
       // A row's cells are the source between its `|`s the renderer's split found
@@ -674,11 +679,12 @@ function decorate(state: EditorState, { placed, items }: Reading) {
                 .map((_, column) => state.sliceDoc(...(cells[column] ?? [0, 0])).trim())
                 .map((words) => words.replaceAll("\\|", "|"))
                 .join("\n"),
+              aligns.map((align) => cellClass(alignment(align))).join("\n"),
             ),
-            side: -1,
-          }).range(row.from),
+            side: 1,
+          }).range(row.to),
         );
-        runs.push(rowSource.range(row.from, row.to));
+        for (const mark of rowSource) runs.push(mark.range(row.from, row.to));
         for (const [a, b] of spans) {
           if (pipe(a - 1)) add(a - 1, a, dim);
           if (b === spans.at(-1)?.[1] && pipe(b)) add(b, b + 1, dim);

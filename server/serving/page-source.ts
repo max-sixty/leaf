@@ -125,6 +125,8 @@ export interface StreamFrame {
 export interface PageSource {
   readonly pageDir: string;
   readonly writable: boolean;
+  /** Whether the page's requests may read the files bound to it. */
+  readonly readsFiles: boolean;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
   readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, PageSourceError>;
@@ -739,6 +741,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   return {
     pageDir: canonicalDir,
     writable: true,
+    readsFiles: true,
     dataResources: new Map(),
     activeRevision: loadEvents.pipe(Effect.map(latestRevision)),
     revisionNames: loadEvents.pipe(Effect.map(revisionNamesMap)),

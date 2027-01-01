@@ -48,6 +48,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
+import { grantedFiles } from "../source/file-bindings";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import {
   orLayerUnavailable,
@@ -481,6 +482,8 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
         url: "/",
         artifact: result.artifact,
         log,
+        files: yield* grantedFiles(canonicalDir),
+        readsFiles: true,
       },
     );
     return {

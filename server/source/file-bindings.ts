@@ -46,6 +46,7 @@ import { decodeUtf8Strict } from "./urls";
 export const FILE_CONTRACT = "text-document";
 /** The largest file the editor opens or saves. */
 export const MAX_EDITED_BYTES = 256 * 1024;
+const FILE_COPIES_DIR = "bound-files";
 const REVISION_HEX_RE = /^[0-9a-f]{64}$/;
 
 const FileBindingsSchema = Schema.Struct({
@@ -694,6 +695,39 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   );
 
   return { binding, bound: false };
+});
+
+/**
+ * Give `copy`, a copy of `pageDir`, a file of its own for each file bound to the page, so
+ * that it shows what the page shows and nothing saved on it reaches the user's file. The
+ * copies keep their folders under `FILE_COPIES_DIR`, and with them the names the page
+ * shows (`labels`).
+ */
+export const copyBoundFiles = Effect.fn("fileBindings.copyBoundFiles")(function* (
+  pageDir: string,
+  copy: string,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const bindings: Record<string, string> = {};
+  for (const [binding, filePath] of yield* boundPaths(pageDir)) {
+    const kept = `${FILE_COPIES_DIR}${filePath}`;
+    const target = pathService.join(copy, kept);
+    bindings[binding] = kept;
+    yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+    // One that is gone stays missing in the copy, which says so as the page does.
+    yield* fs
+      .copyFile(filePath, target)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
+  }
+  if (Object.keys(bindings).length === 0) return;
+  yield* FILE_BINDINGS_RECORD.write(pathService.join(copy, FILE_BINDINGS_FILE), {
+    bindings,
+  });
 });
 
 /** Remove every host file-binding grant for `pageDir`. */

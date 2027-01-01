@@ -48,6 +48,7 @@ import {
   StaleFileError,
   bindFile,
   boundPaths,
+  copyBoundFiles,
   grantedFiles,
   hostBindingsPath,
   labels,
@@ -892,6 +893,40 @@ it.layer(FileBindingsWorkspaceLayer, {
   );
 
   it.effect(
+    "gives a copy of the page files of its own, named as the page names them",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
+        const inside = pathService.join(pageDir, "draft.txt");
+        const files = {
+          notes: pathService.join(root, "work", "notes.txt"),
+          draft: inside,
+          gone: pathService.join(root, "work", "gone.txt"),
+        };
+        yield* fs.makeDirectory(pathService.join(root, "work"));
+        for (const [binding, file] of Object.entries(files)) {
+          yield* fs.writeFileString(file, `${binding}\n`);
+          yield* bindFile(pageDir, binding, file);
+        }
+        yield* fs.remove(files.gone);
+
+        const copy = pathService.join(root, "copy");
+        yield* fs.copy(pageDir, copy);
+        yield* copyBoundFiles(pageDir, copy);
+
+        for (const binding of ["notes", "draft"] as const) {
+          const shown = (yield* readFile(copy, binding))!;
+          const own = (yield* readFile(pageDir, binding))!;
+          assert.deepStrictEqual([shown.label, shown.text], [own.label, own.text]);
+          yield* saveFile(copy, binding, { revision: shown.revision, text: "tried\n" });
+          assert.strictEqual((yield* readFile(copy, binding))!.text, "tried\n");
+          assert.strictEqual(yield* fs.readFileString(files[binding]), `${binding}\n`);
+        }
+        yield* refused(readFile(copy, "gone"));
+      }),
+  );
+
+  it.effect(
     "requires the page key on /api/files, allows saves across newer revisions, hides host paths on error, and keeps preview read-only",
     () =>
       Effect.gen(function* () {
@@ -981,26 +1016,37 @@ it.layer(FileBindingsWorkspaceLayer, {
         const loaded = yield* loadRevision(pageDir, rev);
         assert.isFalse(loaded.artifact.resources.has("/files.json"));
 
-        const snapshot = yield* capturePageSnapshot(
-          pageDir,
-          parseSourceDocument(
-            yield* fs.readFileString(pathService.join(pageDir, "index.html")),
-          ),
-          rev,
-          { url: "/", process: false },
-        );
-        yield* withPageApp(openPageApp({ snapshot: snapshot.source }), ({ ask }) =>
-          Effect.gen(function* () {
-            assert.strictEqual((yield* ask("/files.json")).status, 404);
-            const prevGet = yield* ask("/api/files/notes");
-            assert.strictEqual(prevGet.status, 200);
-            assert.strictEqual(yield* readText(prevGet), "null");
-            assert.strictEqual(
-              (yield* ask("/api/files/notes", { body: posted })).status,
-              403,
-            );
-          }),
-        );
+        // A check draws the file as the page would, and an export holds none of it.
+        yield* fs.writeFileString(target, "back\n");
+        for (const [readsFiles, shown] of [
+          [true, "back\n"],
+          [false, undefined],
+        ] as const) {
+          const snapshot = yield* capturePageSnapshot(
+            pageDir,
+            parseSourceDocument(
+              yield* fs.readFileString(pathService.join(pageDir, "index.html")),
+            ),
+            rev,
+            { url: "/", process: false, readsFiles },
+          );
+          yield* withPageApp(openPageApp({ snapshot: snapshot.source }), ({ ask }) =>
+            Effect.gen(function* () {
+              assert.strictEqual((yield* ask("/files.json")).status, 404);
+              const prevGet = yield* ask("/api/files/notes");
+              assert.strictEqual(prevGet.status, 200);
+              assert.strictEqual(
+                (yield* readJson<{ text: string } | null>(prevGet))?.text,
+                shown,
+              );
+              assert.strictEqual(
+                (yield* ask("/api/files/notes", { body: posted })).status,
+                403,
+              );
+            }),
+          );
+        }
+        assert.strictEqual(yield* fs.readFileString(target), "back\n");
       }),
   );
 

@@ -32,6 +32,7 @@ import { formatRenderFinding } from "../render/format-finding";
 import { rendered } from "../render/probes";
 import { renderPage } from "../render/version";
 import { DRAFTS_RECORD } from "../records/drafts-record";
+import { copyBoundFiles } from "../source/file-bindings";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
 import { readBrowserEnvironment } from "./page-check";
@@ -86,6 +87,7 @@ export const cmdPageTry = Effect.fn("pageTry.cmdPageTry")(function* (
         pathService.basename(pageDir),
       );
       yield* fs.copy(pageDir, copy);
+      yield* copyBoundFiles(pageDir, copy);
       // The script would picture the user's unsent words, which no agent sees.
       yield* DRAFTS_RECORD.remove(pathService.join(copy, DRAFTS_FILE));
       const { error } = yield* activateSource(copy);

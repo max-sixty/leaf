@@ -61,7 +61,7 @@ test("a thread card keeps the user on its resolution control as the thread resol
   const [thread] = serveThreads("card-settle", [
     { messages: [opening("settle", "card-settle")] },
   ]);
-  const card = mountCard(thread.key, cardCommands);
+  const card = mountCard(thread.id, cardCommands);
   try {
     await turns();
     const button = card.host.querySelector(".lf-resolve");
@@ -98,7 +98,7 @@ test("a thread card names its thread by the opening of its name, not its whole f
     const [thread] = serveThreads("card-name", [
       { messages: [opening("named", "card-name", words)], ...fields },
     ]);
-    const card = mountCard(thread.key, cardCommands);
+    const card = mountCard(thread.id, cardCommands);
     try {
       await turns();
       const node = card.host.querySelector(".lf-page-thread");
@@ -123,7 +123,7 @@ test("a thread card's quote follows a renamed heading once placement places it a
   const [thread] = serveThreads("quoted-part", [
     { messages: [opening("renamed", "quoted-part")] },
   ]);
-  const card = mountCard(thread.key, cardCommands);
+  const card = mountCard(thread.id, cardCommands);
   const label = () => card.host.querySelector(".lf-quote-label")?.textContent ?? "";
   try {
     await turns();
@@ -149,7 +149,7 @@ test("a thread card's quote follows placement as the quoted words leave the page
       anchor: { element: "quoted-words", quote: "Alpha" },
     },
   ]);
-  const card = mountCard(thread.key, cardCommands);
+  const card = mountCard(thread.id, cardCommands);
   const status = () => card.host.querySelector(".lf-anchor-status")?.textContent ?? "";
   try {
     placeAgain();
@@ -200,7 +200,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
       ],
     },
   ]);
-  let card = mountCard(thread.key, cardCommands);
+  let card = mountCard(thread.id, cardCommands);
   const toggle = () => card.host.querySelector('[data-lf-summary-toggle="s1"]');
   const open = () => toggle().getAttribute("aria-expanded") === "true";
   const covered = () => card.host.querySelector('[data-lf-message="f2"]');
@@ -215,7 +215,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     assert.equal(document.activeElement, toggle(), "the press lands on the toggle");
     // The thread's next card shows the fold as the user left it.
     card.end();
-    card = mountCard(thread.key, cardCommands);
+    card = mountCard(thread.id, cardCommands);
     await turns();
     assert.equal(open(), true);
     toggle().click();
@@ -230,7 +230,7 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
     void openRewriteAt(
       card.host.querySelector('[data-lf-message="f3"]'),
       "f3",
-      thread.key,
+      thread.id,
     );
     await turns();
     assert.equal(open(), true, "a rewrite of a covered message opens its fold");
@@ -328,13 +328,13 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   const [thread] = serveThreads("card-rewrite", [
     { messages: [opening("rewritten", "card-rewrite", "Original words")] },
   ]);
-  const card = mountCard(thread.key, cardCommands);
+  const card = mountCard(thread.id, cardCommands);
   try {
     await turns();
     void openRewriteAt(
       card.host.querySelector('[data-lf-message="rewritten"]'),
       "rewritten",
-      thread.key,
+      thread.id,
     );
     await turns();
     const actions = card.host.querySelector(".lf-msg-edit-actions");
@@ -421,7 +421,7 @@ test("the card's selection tracks open, switch without transient null, canonical
   const unmount = await mountPreview(preview);
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => preview.selection(get)?.threadId ?? null),
+    Atom.make((get) => preview.selection(get)?.threadKey ?? null),
     (id) => seen.push(id),
   );
   t.after(() => {
@@ -445,16 +445,15 @@ test("the card's selection tracks open, switch without transient null, canonical
 
   const itemA = makeItem("k-a", "t-a");
   const itemB = makeItem("k-b", "t-b");
-  const itemBCanonical = makeItem("k-b", "t-b-server");
   const itemC = makeItem("k-c", "t-c");
   const entryA = makeEntry("e1", [itemA]);
   const entryB = makeEntry("e2", [itemB]);
-  const entryBCanonical = makeEntry("e2", [itemBCanonical, itemC]);
+  const entryBC = makeEntry("e2", [itemB, itemC]);
 
   inventoryAtom.set([entryA, entryB]);
   preview.show({ entry: entryA, choice: entryA.choices[0], reader: "card" });
   preview.show({ entry: entryB, choice: entryB.choices[0], reader: "card" });
-  inventoryAtom.set([entryA, entryBCanonical]);
+  inventoryAtom.set([entryA, entryBC]);
   // Resolve moves the card on in the batch that commits the inventory without the
   // thread it showed (margin-projection.js, `followCard`): the opening steps on to the
   // next thread at the place (destination.js, `leaveMargin`), and the card's place
@@ -462,12 +461,12 @@ test("the card's selection tracks open, switch without transient null, canonical
   const shown = preview.intent();
   Atom.batch(() => {
     inventoryAtom.set([entryA, makeEntry("e2", [itemC])]);
-    reading.opening.record("k-c");
-    preview.setIntent({ ...shown, threadKey: "k-c", index: 0 }, false);
+    reading.opening.record("t-c");
+    preview.setIntent({ ...shown, threadKey: "t-c", index: 0 }, false);
   });
   preview.close();
 
-  assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", "t-c", null]);
+  assert.deepEqual(seen, ["t-a", "t-b", "t-c", null]);
 });
 
 // A key asking whether the user is on the entry the card hangs from reads what the card
@@ -820,10 +819,9 @@ test("Story.explore: ThreadCard arrival, deduplicated Shown/OfferedUnread, surfa
               `${surface} card never emits ReplyChanged`,
             );
           }
-          // Every ResolutionPress command carries this card's exact key, id, and surface.
+          // Every ResolutionPress command carries this card's exact id and surface.
           for (const { command } of pending) {
             if (command.name !== ResolutionPress.key) continue;
-            assert.equal(command.args.key, "k1");
             assert.equal(command.args.id, "t1");
             assert.equal(command.args.surface, surface);
             assert.equal(typeof command.args.reopen, "boolean");

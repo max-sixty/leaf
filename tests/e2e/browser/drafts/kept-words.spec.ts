@@ -207,7 +207,7 @@ test.describe("kept unsent words and acts across outages", () => {
           const pendingUrl = await outage([page], async () => {
             await composeWith(page, "#p1", FIRST);
             await page.keyboard.press(SEND);
-            await page.waitForURL("**thread=pending*");
+            await page.waitForURL("**thread=*");
             await unanswered(page);
             return page.url();
           });
@@ -242,7 +242,7 @@ test.describe("kept unsent words and acts across outages", () => {
           await storedDrafts(page);
           const pendingUrl = await outage([page], async () => {
             await page.keyboard.press(SEND);
-            await page.waitForURL("**thread=pending*");
+            await page.waitForURL("**thread=*");
             await unanswered(page);
             return page.url();
           });

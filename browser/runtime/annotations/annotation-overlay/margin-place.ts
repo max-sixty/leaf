@@ -3,8 +3,8 @@
    (records/thread/destination.js, `drawnAtom`), and where focus lands after a reading.
 
    Only the card's place (`CardIntent`) is stored: the thread it was set for (`threadKey`,
-   constant across optimistic pending -> canonical server ID upgrades and across
-   revisions that move the thread to another margin row), plus the row/index it stood at
+   its constant event id across admission and across revisions that move the thread to
+   another margin row), plus the row/index it stood at
    so resolving or withdrawing it advances to the next thread at the same place. Which
    thread the card shows is the reading's. No inventory reading, thread record, or DOM
    node is stored in state; everything about where the thread stands now is derived from
@@ -74,7 +74,6 @@ export type ResolvedCard = {
   readonly choice: Choice;
   readonly item: Item;
   readonly index: number;
-  readonly threadId: string;
   readonly threadKey: string;
   readonly moved: boolean;
 };
@@ -153,8 +152,7 @@ export function resolveCard(
     choice: found.choice,
     item: found.item,
     index: found.index,
-    threadId: found.item.thread.id,
-    threadKey: found.item.thread.key,
+    threadKey: found.item.thread.id,
     moved: found.entry.key !== intent.entryKey,
   };
 }
@@ -174,7 +172,7 @@ export function advanceCardIntent(
     const nextIndex = clamp(prev.index, 0, sameChoice.items.length - 1);
     const nextItem = sameChoice.items[nextIndex] ?? sameChoice.items[0];
     return {
-      threadKey: nextItem.thread.key,
+      threadKey: nextItem.thread.id,
       entryKey: sameRow.key,
       index: nextIndex,
       accompanies: prev.accompanies,
@@ -191,7 +189,7 @@ export function advanceCardIntent(
   if (!nextEntry || !nextChoice) return null;
   const nextItem = nextChoice.items[0];
   return {
-    threadKey: nextItem.thread.key,
+    threadKey: nextItem.thread.id,
     entryKey: nextEntry.key,
     index: 0,
     accompanies: true,

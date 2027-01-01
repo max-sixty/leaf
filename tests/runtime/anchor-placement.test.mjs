@@ -35,7 +35,6 @@ import { mountShadowRoot } from "/runtime/shadow-root.js";
 import { random } from "./seeded.mjs";
 import { settled as told } from "./timing.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedMessage, servedState, servedThread } from "../served.mjs";
 
 const STAGED = '<p id="s4">Mu nu shared phrase xi.</p>';
 const PAGE =
@@ -1228,65 +1227,3 @@ for (const [what, change] of [
       document.body.replaceChildren();
     }
   });
-
-// The log's answer to a thread the user started gives it its logged id, and placement
-// learns that id only at its next read. (Last in the file: the answer it adopts leaves
-// the document admitted, which no test after it could capture again.) Until then the thread stands where its pending
-// name stood, found by the key the answer keeps, so a seat drawing it by its placement
-// (records/thread/outlets.js, `outletForThread`) holds it through the answer.
-test("a thread the log answers stands where it stood under its pending name until placement reads it again", () => {
-  document.body.innerHTML =
-    '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
-  pageScriptsRan.set(true);
-  const { placement, close } = placementOver();
-  const anchor = { element: "a", quote: "one file per tenant" };
-  try {
-    placement.read({
-      threads: [
-        {
-          id: "pending:a1",
-          key: "a1",
-          anchor,
-          msgs: [{ id: "pending:a1", attempt: "a1" }],
-          resolved: false,
-          root: {},
-        },
-      ],
-      pending: null,
-      saved: [],
-    });
-    const pending = placement.placedAt(readAtom, "pending:a1");
-    assert.equal(String(pending?.ranges[0]), "one file per tenant");
-    applicationState.identify(1);
-    applicationState.adopt(
-      servedState({
-        browser: {
-          views: {
-            1: {
-              thread: {
-                threads: [
-                  servedThread(
-                    [
-                      servedMessage("t1", {
-                        kind: "comment",
-                        author: "user",
-                        anchor,
-                        attempt: "a1",
-                      }),
-                    ],
-                    { anchor },
-                  ),
-                ],
-              },
-            },
-          },
-        },
-      }),
-    );
-    assert.equal(placement.placedAt(readAtom, "t1"), pending);
-  } finally {
-    close();
-    applicationState.adopt(servedState());
-    document.body.replaceChildren();
-  }
-});

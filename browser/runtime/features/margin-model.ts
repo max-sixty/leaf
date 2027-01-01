@@ -340,11 +340,9 @@ export const primaryReading = <O extends Offer>(entry: MarginRow<O>) =>
 export const threadReading = <O extends Offer>(entry: MarginRow<O>) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
 
-// Matches an inventory thread item by its logged id, stable root key, or item id.
-const matchesThread = (candidate: ThreadItem, idOrKey: string) =>
-  candidate.thread.id === idOrKey ||
-  candidate.thread.key === idOrKey ||
-  candidate.id === idOrKey;
+// Matches an inventory thread item by its thread id or item id.
+const matchesThread = (candidate: ThreadItem, id: string) =>
+  candidate.thread.id === id || candidate.id === id;
 
 /** Finds the margin row, thread choice, item, and index holding `idOrKey`. */
 export function findThreadEntry<R extends MarginRow>(

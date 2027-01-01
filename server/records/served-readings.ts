@@ -387,7 +387,7 @@ const WorkflowBase = {
   session: NullableString,
   failure: Schema.NullOr(
     doc(
-      Schema.Struct({ id: Schema.String, attempt: NullableString }),
+      Schema.Struct({ id: Schema.String }),
       "The failure record that answered the update, which the browser's news names it by.",
     ),
   ),

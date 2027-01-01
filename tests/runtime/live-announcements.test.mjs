@@ -244,17 +244,17 @@ test("an update handed back to the user is news once, as its failed response", (
   assert.deepEqual(kinds(handedBack), ["response_failure"]);
 });
 
-test("a response failure announces once per attempt and retrying is not recovery", () => {
+test("a response failure announces once per failure event and retrying is not recovery", () => {
   const baseline = observePageUpdates(null, reading());
   const quiet = observePageUpdates(
     baseline.observed,
     reading({
-      workflows: [responseFailure({ attempt: "attempt" }, "quiet")],
+      workflows: [responseFailure({ id: "failure-1" }, "quiet")],
     }),
   );
   assert.deepEqual(quiet.announcements, []);
   const failedReading = reading({
-    workflows: [responseFailure({ attempt: "attempt" })],
+    workflows: [responseFailure({ id: "failure-1" })],
   });
   const failed = observePageUpdates(quiet.observed, failedReading);
   assert.deepEqual(kinds(failed), ["response_failure"]);
@@ -265,7 +265,7 @@ test("a response failure announces once per attempt and retrying is not recovery
   const anotherAttempt = observePageUpdates(
     failed.observed,
     reading({
-      workflows: [responseFailure({ attempt: "another-attempt" })],
+      workflows: [responseFailure({ id: "failure-2" })],
     }),
   );
   assert.deepEqual(kinds(anotherAttempt), ["response_failure"]);

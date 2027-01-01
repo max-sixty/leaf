@@ -177,7 +177,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { focusThread } from "./focus.js";
-import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
+import { isReaction, turns } from "../../state/thread/model.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -258,7 +258,7 @@ export type ChangeReading = Pick<
 // panel's view shows such news at once (`decide`). A message the log took back is no
 // news: it goes. Null where nothing differs.
 export function threadChange(was: ChangeReading, now: ChangeReading) {
-  const drawn = new Map(was.messages.map((message) => [message.key, message]));
+  const drawn = new Map(was.messages.map((message) => [message.id, message]));
   const settled =
     Boolean(was.resolved) === Boolean(now.resolved)
       ? null
@@ -278,7 +278,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
   const changed = new Set<string>();
   const arrived = new Set<string>();
   for (const message of now.messages) {
-    const prior = drawn.get(message.key);
+    const prior = drawn.get(message.id);
     const change = messageChange(prior, message);
     if (!prior) arrived.add(message.id);
     // A step joins the thread as its working message, not as a reply, so it is the
@@ -291,14 +291,14 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
     } else {
       if (change === "grew" || change === "rewritten") {
         news[change === "grew" ? "replies" : "edits"] += 1;
-        changed.add(message.key);
-      } else if (settled) changed.add(message.key);
+        changed.add(message.id);
+      } else if (settled) changed.add(message.id);
       if (message.reactions && prior?.reactions) {
         const turned = inForceEmoji(prior.reactions).symmetricDifference(
           inForceEmoji(message.reactions),
         );
         news.reactions += turned.size;
-        if (turned.size) changed.add(message.key);
+        if (turned.size) changed.add(message.id);
       }
     }
   }
@@ -318,29 +318,21 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
           completed_by === null ||
           (typeof completed_by === "string" && visible.has(completed_by)),
       )
-      .map(({ key }) => key),
+      .map(({ id }) => id),
   );
-  const removed = was.messages.filter(({ key }) => retired.has(key));
-  const keys = new Map(
-    [...was.messages, ...now.messages].map(({ id, key }) => [id, key]),
-  );
+  const removed = was.messages.filter(({ id }) => retired.has(id));
   // Ending only the step at the foot changes the same foot as an arriving answer. A
   // step before a user's interjection also goes, so its old position participates in
   // the ordinary reading hold.
-  const arrivals = new Set(
-    now.messages.filter(({ id }) => arrived.has(id)).map(({ key }) => key),
-  );
-  const tail = was.messages.map(({ key }) => key).filter((key) => !arrivals.has(key));
+  const tail = was.messages.map(({ id }) => id).filter((id) => !arrived.has(id));
   const footFold =
     removed.length > 0 &&
     !news.summaries &&
-    tail.slice(-removed.length).every((key) => retired.has(key));
+    tail.slice(-removed.length).every((id) => retired.has(id));
   const folds = {
     messages: [
-      ...removed.map(({ key }) => key),
-      ...[...added, ...gone].flatMap(({ covers }) =>
-        covers.flatMap((id) => keys.get(id) ?? []),
-      ),
+      ...removed.map(({ id }) => id),
+      ...[...added, ...gone].flatMap(({ covers }) => covers),
     ],
     summaries: gone.map(({ id }) => id),
   };
@@ -356,10 +348,10 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
   const appendedAtEnd =
     news.appended &&
     was.messages
-      .filter(({ key }) => !retired.has(key))
-      .every((message, index) => now.messages[index]?.key === message.key);
+      .filter(({ id }) => !retired.has(id))
+      .every((message, index) => now.messages[index]?.id === message.id);
   const said = new Set(
-    was.messages.flatMap(({ key, progress }) => (progress ? [] : [key])),
+    was.messages.flatMap(({ id, progress }) => (progress ? [] : [id])),
   );
   const promised = (id: string) => was.source.msgs.some((message) => message.id === id);
   const ends = (id: string) =>
@@ -373,7 +365,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
           (source.kind === "update" ||
             (promised(id) && (news.replies > 0 || ends(id)))),
       )) &&
-    said.isSubsetOf(new Set(now.messages.map(({ key }) => key))) &&
+    said.isSubsetOf(new Set(now.messages.map(({ id }) => id))) &&
     !settled &&
     !news.messages &&
     !news.edits &&
@@ -398,11 +390,11 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
 // in a thread that holds nothing, so a resolution held from the card already takes its
 // turn off the title.
 export function withheld(was: ThreadRecord, now: ThreadRecord) {
-  const current = new Map(now.msgs.map((message) => [messageKey(message), message]));
+  const current = new Map(now.msgs.map((message) => [message.id, message]));
   // How the drawn reading ended each message held from it, by the held message.
   const drawnEnd = new Map<object, string | null | undefined>();
   const msgs = was.msgs.flatMap((prior) => {
-    const message = current.get(messageKey(prior));
+    const message = current.get(prior.id);
     if (!message) return isReaction(prior) ? [prior] : [];
     // A reaction taken back while something stands on it is still the mark drawn.
     if (isReaction(prior) && !isReaction(message)) return [prior];
@@ -427,8 +419,7 @@ export function withheld(was: ThreadRecord, now: ThreadRecord) {
         : message,
     );
   });
-  const root =
-    held.find((message) => messageKey(message) === messageKey(now.root)) ?? now.root;
+  const root = held.find((message) => message.id === now.root.id) ?? now.root;
   return Object.freeze({
     ...now,
     root,
@@ -666,7 +657,6 @@ export function transcriptChangeMoves(
  *  reading on screen inside `container`, querying only the covered message elements. */
 export function keptOpenSummaries(
   container: Element,
-  messages: readonly Pick<MessageReading, "id" | "key">[],
   addedSummaries: readonly ThreadReading["summaries"][number][],
 ): string[] {
   if (!addedSummaries.length) return [];
@@ -675,10 +665,8 @@ export function keptOpenSummaries(
     : (container.querySelector(".lf-thread-transcript") ?? container);
   const currentLocation = focused(readAtom);
   const clips: ClipCache = new Map();
-  const keys = new Map(messages.map(({ id, key }) => [id, key]));
   const heldOrRead = (id: string) => {
-    const key = keys.get(id);
-    const node = key === undefined ? null : transcriptMessage(transcript, key);
+    const node = transcriptMessage(transcript, id);
     return Boolean(
       node &&
       (renderedUnder(currentLocation, node) ||
@@ -986,7 +974,7 @@ export function showHeld(id: string, places?: readonly string[]) {
   const record = threadNamed(id, readAtom(threadStateAtom));
   if (record)
     documentRuntime.registry.set(
-      placesAtom(threadKey(record)),
+      placesAtom(record.id),
       places ? Object.freeze({ _tag: "Released", places }) : RELEASED,
     );
 }

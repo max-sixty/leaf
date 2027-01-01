@@ -256,7 +256,7 @@ test("a resolved thread in a widget's seat folds once its reply is put away", as
     serveThreads(owner.id, [{ messages: [said("t1", owner.id)], resolved: true }]);
     await turns();
     assert.equal(folded(), false, "the reply being written keeps it out");
-    dismissReply(open.key);
+    dismissReply(open.id);
     await turns();
     assert.equal(folded(), true);
   } finally {
@@ -316,7 +316,7 @@ test("a thread a reply is being written in stays open while the seat holds its r
     assert.ok(owner.querySelector(".lf-thread-news"), "the seat holds the reopening");
     assert.equal(folded(), false, "the thread it shows resolved stays out");
   } finally {
-    dismissReply(open.key);
+    dismissReply(open.id);
     seat.end();
   }
 });

@@ -130,7 +130,7 @@ import {
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { draftThread, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { surfaceFocusTarget } from "../records/thread/surfaces.js";
-import { deleted, editable, threadKey } from "../state/thread/model.js";
+import { deleted, editable } from "../state/thread/model.js";
 import type { Arrive, LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { FocusDestination } from "../dom/focus-targets.js";
@@ -333,7 +333,7 @@ export function createThreadRoutes(
       // gives it to no other view (the header).
       const movedToSeat = () => {
         handOn();
-        if (thread && drawnNow()?.at === "seat") release(thread.key);
+        if (thread && drawnNow()?.at === "seat") release(thread.id);
       };
       // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
       // page doesn't show it, as in a file the user closed or a line a diff's search
@@ -366,7 +366,7 @@ export function createThreadRoutes(
               return (
                 primaryNow() === selected &&
                 selected.owner.isConnected &&
-                now?.key === thread.key &&
+                now?.id === thread.id &&
                 now.at === "primary" &&
                 mayGoOn()
               );
@@ -383,9 +383,9 @@ export function createThreadRoutes(
               navigationStep &&
               packageReads() &&
               part !== "message" &&
-              drawnNow()?.key !== thread.key;
+              drawnNow()?.id !== thread.id;
             record(id, reader);
-            const result = selected.open(thread.key, request);
+            const result = selected.open(thread.id, request);
             // A route that travels brings the passage into view after the reader's view
             // (below); the widget starts drawing its part in the gesture's own task, as on
             // the page (`onPage`), so a search that hid it gives way to this gesture rather
@@ -603,8 +603,8 @@ export function createThreadRoutes(
         primary &&
         !page &&
         !card &&
-        (primaryTakes(readAtom, primary.thread.key) ||
-          (now?.key === primary.thread.key && now.at === "primary"))
+        (primaryTakes(readAtom, primary.thread.id) ||
+          (now?.id === primary.thread.id && now.at === "primary"))
           ? yield* inPrimary(primary)
           : DECLINED;
       if (first !== DECLINED) return first;
@@ -641,12 +641,12 @@ export function createThreadRoutes(
           return seated();
         }
         if (!control) {
-          if (thread) release(thread.key);
+          if (thread) release(thread.id);
           return opening.threadTarget(readAtom, id);
         }
         intent.handoff(() => {
           focusDestination(control, "move");
-          if (thread) release(thread.key);
+          if (thread) release(thread.id);
         });
         return control;
       }
@@ -682,13 +682,12 @@ export function createThreadRoutes(
     | { part: "thread"; node: Element; key: FocusKey | null }
     | { part: "writing" };
   type Standing = Exclude<UserOn, { part: "writing" }>;
-  // Whether `name`, any name of a thread, its id before or after the log's answer
-  // included, names the thread keyed `key`.
+  // Whether `name` names the thread with id `key`.
   const namesKey = (name: string | null | undefined, key: string) =>
-    name != null && threadNamed(name, readAtom(threadStateAtom))?.key === key;
+    name != null && threadNamed(name, readAtom(threadStateAtom))?.id === key;
   const drawsThread = (node: Element, key: string) =>
     namesKey(drawnThreadId(threadIn(node)), key);
-  const userOn = ({ key }: { key: string }): UserOn | null => {
+  const userOn = ({ id: key }: { id: string }): UserOn | null => {
     const node = holdCurrentLocation()?.node ?? null;
     if (node && replyThreadKey(node) === key)
       return { part: "reply", node, control: replyControlDestination(node) };
@@ -760,7 +759,7 @@ export function createThreadRoutes(
   const finishMove = (name: string, opened: ThreadCardOpen) =>
     Effect.gen(function* () {
       const drawn = drawnNow();
-      if (!drawn || !namesKey(name, drawn.key) || drawn.at === "primary") return;
+      if (!drawn || !namesKey(name, drawn.id) || drawn.at === "primary") return;
       if (drawn.at === "seat") yield* seatDraws(drawn.id, "thread");
       else if (!opened || !(yield* opened.presented)) return;
       if (drawnNow() !== drawn) return;
@@ -777,7 +776,7 @@ export function createThreadRoutes(
       }
       handOn();
       // The seat holds the thread from here, as a route into one leaves it (`movedToSeat`).
-      if (drawn.at === "seat") release(drawn.key);
+      if (drawn.at === "seat") release(drawn.id);
     });
   // Leaf moving the open thread into or out of the primary, or from the margin's card
   // into a seat, as a window crossing the card breakpoint, a thread reopened or a seat a
@@ -804,7 +803,7 @@ export function createThreadRoutes(
         const message =
           on?.part === "thread" && on.key?.on === "message"
             ? (threadNamed(drawn.id, readAtom(threadStateAtom))?.msgs.find(
-                (item) => item.key === on.key?.message,
+                (item) => item.id === on.key?.message,
               )?.id ?? null)
             : null;
         // The primary already draws the thread, so its route records nothing and is the
@@ -835,7 +834,7 @@ export function createThreadRoutes(
         const shows = drawn.at === "seat" && from === "card";
         yield* landIn(drawn.id, on, shows, intent);
       }
-      yield* finishMove(drawn.key, opened);
+      yield* finishMove(drawn.id, opened);
     });
   // A seat taking or letting go of a thread `carry` isn't moving, as one a route put in
   // a seat (`movedToSeat`), one standing for itself in the margin, or the open thread a
@@ -912,7 +911,7 @@ export function createThreadRoutes(
       const intent = restrictUserIntent(retained, () => {
         const thread = threadNamed(id, readAtom(threadStateAtom));
         return Boolean(
-          thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
+          thread && (!thread.resolved || replyIsEditing(readAtom, thread.id)),
         );
       });
       if (!intent()) return;
@@ -935,7 +934,7 @@ export function createThreadRoutes(
     const held = new Map<string, { thread: ThreadRecord; offer: CardsOffer }>();
     for (const [id, offer] of seats) {
       const thread = threadNamed(id, threads);
-      if (thread) held.set(thread.key, { thread, offer });
+      if (thread) held.set(thread.id, { thread, offer });
     }
     return held;
   };
@@ -971,7 +970,7 @@ export function createThreadRoutes(
     const was = before.drawn;
     if (drawn === null) return null;
     if (was === null) return { drawn, from: null };
-    if (was.key !== drawn.key) return null;
+    if (was.id !== drawn.id) return null;
     if (was.at === "primary" && drawn.at === "primary")
       return before.primary !== now.primary ? { drawn, from: was.at } : null;
     return was.at !== drawn.at &&
@@ -991,7 +990,7 @@ export function createThreadRoutes(
     const was = before.value;
     if (was.asked !== now.asked || was.chosen !== now.chosen) return Effect.void;
     const move = leafMove(was, now);
-    const seats = seatWork(was.seats, now.seats, move?.drawn.key ?? null);
+    const seats = seatWork(was.seats, now.seats, move?.drawn.id ?? null);
     if (!move && was.drawn === now.drawn && !seats) return null;
     return Effect.all(
       [move ? carry(move.drawn, move.from) : Effect.void, seats ?? Effect.void],
@@ -1087,7 +1086,7 @@ export function createThreadRoutes(
         travel,
         reader: "standing",
       });
-    const message = thread.msgs.find(({ key }) => key === name);
+    const message = thread.msgs.find(({ id }) => id === name);
     if (!message) return null;
     const landed = await openPageThread(message.id, {
       part: "message",
@@ -1095,7 +1094,7 @@ export function createThreadRoutes(
       travel,
       reader: "standing",
     });
-    return landed && openRewriteAt(landed, name, thread.key);
+    return landed && openRewriteAt(landed, name, thread.id);
   }
   // The thread a thread-held draft is written under: the thread a reply is keyed by, or
   // the one holding the message a rewrite is of; none once it has left the log's
@@ -1105,7 +1104,7 @@ export function createThreadRoutes(
     const route = threadDraft(context);
     const thread = route ? draftThread(route, readAtom(threadStateAtom)) : null;
     if (!thread || route?.part !== "rewrite") return thread;
-    const message = thread.msgs.find(({ key }) => key === route.name);
+    const message = thread.msgs.find(({ id }) => id === route.name);
     return message && editable(message) && !deleted(message) ? thread : null;
   }
 
@@ -1130,7 +1129,7 @@ export function createThreadRoutes(
   function moveThread(id: string, to: "panel" | "page") {
     const thread = threadNamed(id, readAtom(threadStateAtom));
     if (!thread) return;
-    const { key } = thread;
+    const { id: key } = thread;
     const part = openingPart({ moved: key });
     const intent = retainUserIntent();
     if (to === "panel") {

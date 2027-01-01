@@ -730,7 +730,7 @@ export const createField = Effect.fnUntraced(function* (
   // so one reading says what either does (panel-view.ts, `fieldBox`).
   const drawnAtom = Atom.make((get) => {
     const thread = panel.thread(get);
-    return thread && get(panelDrawnAtom(thread.key));
+    return thread && get(panelDrawnAtom(thread.id));
   });
   const reading = Atom.make((get) =>
     fieldReading(panel.top(get)?.thread ?? null, get(drawnAtom), get),
@@ -776,7 +776,7 @@ export const createField = Effect.fnUntraced(function* (
     };
   }
 
-  // A page comment starts a thread, keyed by the attempt that sent it, which the panel
+  // A page comment starts a thread under its attempt-derived id, which the panel
   // opens, its reply in the same field, and the send lands the user on its view, as
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends
@@ -800,14 +800,14 @@ export const createField = Effect.fnUntraced(function* (
       // in it (records/draft-delivery.js, `sendMessage`).
       () => {
         const top = panel.top();
-        if (top && top.thread !== handle?.attempt) return;
+        if (top && top.thread !== handle?.id) return;
         nav.clearPanelRow();
         focusPageField();
       },
     );
     if (!handle || !lands) return;
-    box.sendShows(handle.attempt, from);
-    showThread(handle.attempt);
+    box.sendShows(handle.id, from);
+    showThread(handle.id);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

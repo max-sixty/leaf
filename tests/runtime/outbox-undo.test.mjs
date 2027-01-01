@@ -85,17 +85,17 @@ const undoneIds = (server) =>
   server.events.filter((e) => e.kind === "undo").map((u) => u.undoes);
 
 const standingMsgs = (tab, threadId) => {
-  const thread = tab.threads().find((t) => t.id === threadId || t.key === threadId);
+  const thread = tab.threads().find((t) => t.id === threadId);
   return thread ? thread.msgs.filter((m) => !m.withdrawing) : [];
 };
 
 const allMsgs = (tab, threadId) => {
-  const thread = tab.threads().find((t) => t.id === threadId || t.key === threadId);
+  const thread = tab.threads().find((t) => t.id === threadId);
   return thread ? thread.msgs : [];
 };
 
-const sendReply = (tab, threadKey, text, threadId = threadKey) => {
-  const ctx = replyContext(threadKey);
+const sendReply = (tab, threadId, text) => {
+  const ctx = replyContext(threadId);
   saveDraft(ctx, text);
   return tab.sendReply(threadId, ctx);
 };
@@ -137,8 +137,8 @@ effectTest(
 
       const sentComment = sendComment(tab, PAGE_DRAFT, ASKED);
       const commentReq = yield* Effect.promise(() => held.next());
-      const rCtx = replyContext(sentComment.attempt);
-      sendReply(tab, sentComment.attempt, "Make it five.", sentComment.id);
+      const rCtx = replyContext(sentComment.id);
+      sendReply(tab, sentComment.id, "Make it five.");
       // Hold requestAnimationFrame and register a pending render callback (as the reply's
       // view does when drawing the optimistic reply) so `afterOwedFrame()` buffers the
       // comment's answer state behind the frame boundary while the reply POST starts and
@@ -157,6 +157,7 @@ effectTest(
         assert.equal(tab.draft(rCtx)?.text, "Make it five.");
         globalThis.requestAnimationFrame = realRaf;
         for (const cb of queuedFrames) realRaf(cb);
+        queuedFrames.length = 0;
         yield* Fiber.join(undoing);
 
         replyReq.continue();
@@ -166,6 +167,7 @@ effectTest(
         assert.equal(tab.draft(rCtx)?.text, "Make it five.");
       } finally {
         globalThis.requestAnimationFrame = realRaf;
+        for (const cb of queuedFrames) realRaf(cb);
       }
     }),
 );
@@ -818,9 +820,9 @@ effectTest(
       const held = tab.hold("/api/event");
 
       const sentComment = sendComment(tab, PAGE_DRAFT, "Why seven?");
-      sendReply(tab, sentComment.attempt, "Make it five.", sentComment.id);
+      sendReply(tab, sentComment.id, "Make it five.");
       yield* tab.undoLast();
-      assert.equal(tab.draft(replyContext(sentComment.attempt))?.text, "Make it five.");
+      assert.equal(tab.draft(replyContext(sentComment.id))?.text, "Make it five.");
       yield* tab.undoLast();
       const both = "Why seven?\n\nMake it five.";
       assert.equal(tab.draft(PAGE_DRAFT)?.text, both);

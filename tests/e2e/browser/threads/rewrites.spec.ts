@@ -2163,8 +2163,9 @@ test("ArrowUp edits a message while sending and keeps typing across admission", 
     await page.keyboard.press("Enter");
     const firstPost = await held.next();
 
-    const pending = thread.locator('.lf-msg[data-lf-event^="pending:"]');
+    const pending = thread.locator('.lf-msg[aria-busy="true"]');
     await expect(pending).toBeVisible();
+    const pendingEventId = await pending.getAttribute("data-lf-event");
     await expect(pending.locator(".lf-msg-link")).toBeDisabled();
     await page.keyboard.press("c");
     await page.keyboard.press("ArrowUp");
@@ -2179,6 +2180,7 @@ test("ArrowUp edits a message while sending and keeps typing across admission", 
       (event) => event.kind === "reply" && event["text"] === "First draft.",
     );
     expect(loggedReply).toBeTruthy();
+    expect(loggedReply!.id).toBe(pendingEventId);
     const admitted = byEvent(thread, loggedReply!.id);
     const admittedEditor = admitted.locator(".lf-msg-editor leaf-text");
     await expect(admittedEditor).toBeFocused();

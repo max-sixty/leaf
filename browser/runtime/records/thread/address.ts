@@ -72,7 +72,7 @@ import { registered } from "../../lib/effect-helpers.js";
 import { History, type RecordList, type ThreadClaim } from "../history.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
-import { PENDING } from "../../state/thread/identity.js";
+import { hasDraftForEvent } from "../drafts.js";
 import type { ThreadArrival } from "../document-arrival.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
@@ -153,9 +153,9 @@ export const createThreadAddress = Effect.fnUntraced(function* ({
   function threadOrError(id: string) {
     const state = registry.get(threadStateAtom);
     const thread = threadNamed(id, state);
-    // Only the page that sent a pending thread knew it by that id. Where its comment came
-    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
-    if (!thread && !id.startsWith(PENDING))
+    // Where an unsent comment's URL stayed across a reload and its draft came back
+    // unsent, `tellUnsent` (records/drafts.js) already reports it.
+    if (!thread && !hasDraftForEvent(id))
       errors.raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE

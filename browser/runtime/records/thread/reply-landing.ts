@@ -188,7 +188,7 @@ export function showReading(held: Element, reading: ThreadReading) {
 /** The turn a user opening the thread `held` draws comes back for (`returnTurn`). */
 export function returnTurnIn(held: Element, thread: ThreadRecord) {
   const transcript = held.querySelector(".lf-thread-transcript");
-  return transcript && returnTurn(transcript, firstUnreadIn(thread)?.key ?? null);
+  return transcript && returnTurn(transcript, firstUnreadIn(thread)?.id ?? null);
 }
 
 // A thread opened for reading shows the turn the user comes back for: the end of the
@@ -199,7 +199,7 @@ export function returnTurnIn(held: Element, thread: ThreadRecord) {
 export function showReturnTurn(transcript: Element, thread: ThreadRecord) {
   const scroller = scrollerFor(transcript);
   scrollToEnd(scroller);
-  const turn = returnTurn(transcript, firstUnreadIn(thread)?.key ?? null);
+  const turn = returnTurn(transcript, firstUnreadIn(thread)?.id ?? null);
   if (!turn) return;
   const over = headLine(scroller) - turn.getBoundingClientRect().top;
   // A turn only a little taller than its room still shows its head at the end.

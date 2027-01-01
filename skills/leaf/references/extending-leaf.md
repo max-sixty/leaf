@@ -325,7 +325,7 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`).
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a
-`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
+`ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its id,
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 a `Threads` event with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
@@ -335,7 +335,7 @@ that only hides its conversations, as behind a switch, passes `hidden: true` whi
 does. For a chat, pass `keeps: true`: a send then leaves the user in its box, the last text
 field it draws, and `c` puts them there from anywhere that isn't something to comment on.
 The widget needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
-key of the thread that stands open, and goes to null when Back closes it, so the list
+id of the thread that stands open, and goes to null when Back closes it, so the list
 returns then. `drafted` holds the reply the user hasn't sent in each thread, by its id. A
 whole thread draws its own Resolve on its first message, which `resolves: false` leaves to
 the view's own head. `hint` is what an empty `"reply"` part says.

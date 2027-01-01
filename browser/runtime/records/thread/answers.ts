@@ -55,19 +55,19 @@ import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcri
 
 type Extent = { extent: number; limit: number };
 
-/** The key of the first reply to the user's last message in `messages`, else null: what a
+/** The id of the first reply to the user's last message in `messages`, else null: what a
  *  send brings into view (reply-landing.js, `landAnswer`). */
 export function answerIn(
-  messages: readonly Readonly<{ key: string; author: string; progress: boolean }>[],
+  messages: readonly Readonly<{ id: string; author: string; progress: boolean }>[],
 ) {
   const said = messages.filter(({ progress }) => !progress);
   const last = said.findLastIndex(({ author }) => author === "user");
-  return said[last + 1]?.key ?? null;
+  return said[last + 1]?.id ?? null;
 }
 
-// The last message of a thread, by its key, work under way aside.
+// The last message of a thread, by its id, work under way aside.
 const lastMessage = (model: ChangeReading) =>
-  model.messages.findLast((message) => !message.progress)?.key;
+  model.messages.findLast((message) => !message.progress)?.id;
 // The messages whose start a box at its end keeps as the last thing drawn grows, by
 // their keys: the one above a reply, then the reply, or the one above work under way.
 // None where the last is the user's turn.
@@ -166,7 +166,7 @@ export function threadAnswers({
     const scroller = box();
     if (!scroller) return;
     const unread = new Set(
-      drawn?.messages.filter((message) => message.unread).map(({ key }) => key),
+      drawn?.messages.filter((message) => message.unread).map(({ id }) => id),
     );
     const left = unreached.filter((key) => unread.has(key) && !inSight(key, scroller));
     // Focusing New reply can scroll the box to reveal it. That scroll must not take the
@@ -293,7 +293,7 @@ export function threadAnswers({
         if (tail.kind === "message")
           pendingUnfold = {
             kind: "message",
-            key: tail.message.key,
+            key: tail.message.id,
             priorSize: facePriorSize,
           };
         else if (tail.kind === "face")
@@ -379,10 +379,10 @@ export function threadAnswers({
       drawn = model;
       const scroller = box();
       if (scroller && measured) restoreScrollTop(scroller, measured);
-      const drew = new Set(prior?.messages.map(({ key }) => key));
+      const drew = new Set(prior?.messages.map(({ id }) => id));
       const arrived =
         prior && scroller
-          ? model.messages.filter(({ key, unread }) => unread && !drew.has(key))
+          ? model.messages.filter(({ id, unread }) => unread && !drew.has(id))
           : [];
       const rows = transcriptRows(model.messages, model.summaries, model.working);
       const works = rows.at(-1)?.kind === "face" && priorRows.at(-1)?.kind !== "face";
@@ -394,7 +394,7 @@ export function threadAnswers({
         };
       // What arrives waits for the box to stand at its size (`settled`); a reading that
       // only marks a reply read ends New reply now.
-      if (arrived.length) unreached = [...unreached, ...arrived.map(({ key }) => key)];
+      if (arrived.length) unreached = [...unreached, ...arrived.map(({ id }) => id)];
       else look();
       trackUnfold(rows, unfolds && Boolean(scroller) && prior !== null);
       measured = null;
@@ -422,7 +422,7 @@ export function threadAnswers({
       if (!drawn || !scroller || scroller.scrollHeight <= before.extent + 0.5)
         return false;
       const from = startsKept(drawn)
-        .map(({ key }) => transcriptMessage(transcript(), key))
+        .map(({ id }) => transcriptMessage(transcript(), id))
         .find((message) => message && headInSight(message, scroller));
       return Boolean(from && !fitsFrom(from, scroller));
     },

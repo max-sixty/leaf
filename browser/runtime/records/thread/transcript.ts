@@ -312,7 +312,7 @@ export function transcriptRows(
     for (const [index, each] of here.entries()) {
       const hosted = each === host ? working : null;
       const id = index ? `${slot}:${each.step.id}` : slot;
-      face(id, each.step.key, hosted ?? stepOf(each.step), hosted?.feedback ?? null);
+      face(id, each.step.id, hosted ?? stepOf(each.step), hosted?.feedback ?? null);
     }
     if (working && at === workingAt && !host)
       face("working", null, working, working.feedback);
@@ -327,7 +327,7 @@ export function transcriptRows(
         summary: null,
         lastInSummary: false,
       });
-      facesAfter(at, `message:${range.message.key}`);
+      facesAfter(at, `message:${range.message.id}`);
       continue;
     }
     const { summary, messages: covered } = range;
@@ -336,7 +336,7 @@ export function transcriptRows(
       id: summary.id,
       summary,
       subject: counted(covered.length, "message"),
-      keys: covered.map(({ key }) => key),
+      keys: covered.map(({ id }) => id),
       items: covered.map(({ id, version }) => ({ message: id, version })),
     });
     const last = covered.at(-1);
@@ -355,7 +355,7 @@ export function transcriptRows(
 }
 
 export const transcriptRowKey = (row: TranscriptRow) =>
-  row.kind === "message" ? `message:${row.message.key}` : `${row.kind}:${row.id}`;
+  row.kind === "message" ? `message:${row.message.id}` : `${row.kind}:${row.id}`;
 
 // ---------------------------------------------------------------------------
 // Shared view helpers and Mounts
@@ -792,7 +792,7 @@ const rewritingLayer = Rewriting.toLayer(
           id,
           // Words the message says already are no rewrite, though the view may still
           // draw it as it was, another device's save held back as news.
-          said: now?.msgs.find((message) => message.key === id)?.text ?? said,
+          said: now?.msgs.find((message) => message.id === id)?.text ?? said,
           walked,
           land: () => node && landRewrite(node),
           saved: () => {
@@ -853,13 +853,7 @@ function rewriteControls(
   words: string,
   editScope: string,
 ) {
-  const field = rewriteField(
-    message.key,
-    message.body.text,
-    message.base,
-    words,
-    false,
-  );
+  const field = rewriteField(message.id, message.body.text, message.base, words, false);
   return [
     KeyScopeRows(h, {
       key: "keys:edit",
@@ -915,7 +909,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
-          .attr(SESSION, rewriteContext(message.key))
+          .attr(SESSION, rewriteContext(message.id))
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
           .children(rewriteControls(h, message, words, editScope)),
@@ -994,9 +988,8 @@ function controlsView(
 const editScope = (surface: string) => `${surface}.edit`;
 
 /** A message as its keys read it (thread-keys.ts). */
-const keyed = ({ id, key, markdown, linkable }: MessageReading): KeyedMessage => ({
+const keyed = ({ id, markdown, linkable }: MessageReading): KeyedMessage => ({
   id,
-  key,
   copies: Boolean(markdown),
   links: linkable,
 });
@@ -1140,7 +1133,7 @@ const drawingView = (h: MessageH, link: MessageReading["drawing"]) =>
 
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (_model: unknown, props: ThreadMessageProps) =>
-  props.message.editable ? props.message.key : "";
+  props.message.editable ? props.message.id : "";
 
 const ThreadMessageNoDeps = Html.component({
   name: "ThreadMessage",
@@ -1158,10 +1151,10 @@ const ThreadMessageNoDeps = Html.component({
     rewriteDraft: {
       provider: RewriteDrafts,
       select: (_model, { message }) =>
-        message.editable ? rewriteContext(message.key) : "",
+        message.editable ? rewriteContext(message.id) : "",
     },
     // Whether the user is in this message, where its copy keys act on it.
-    here: { provider: MessageIn, select: (_model, { message }) => message.key },
+    here: { provider: MessageIn, select: (_model, { message }) => message.id },
     // Which of its links name places the shown revision lacks (message-links.js).
     missing: {
       provider: MissingLinks,
@@ -1194,7 +1187,7 @@ const ThreadMessageNoDeps = Html.component({
       return copying && message.editable
         ? $.run(
             OpenRewrite.make({
-              id: message.key,
+              id: message.id,
               drawing: copying.scope,
               thread: message.thread,
             }),
@@ -1204,7 +1197,7 @@ const ThreadMessageNoDeps = Html.component({
     ClosedEdit: ($, { discard, fallbackLand }) =>
       $.run(
         CloseAndLandRewrite.make({
-          id: $.props.message.key,
+          id: $.props.message.id,
           discard,
           fallbackLand,
         }),
@@ -1215,7 +1208,7 @@ const ThreadMessageNoDeps = Html.component({
         Rewriting.make({
           act,
           value,
-          id: message.key,
+          id: message.id,
           thread: message.thread,
           said: message.body.text,
           base: message.base,
@@ -1285,7 +1278,7 @@ const ThreadMessageNoDeps = Html.component({
         : null;
     const palette = paletteOf(model.surface);
     const meta = h.span.class("lf-msg-meta").children(
-      saidTime(h, message.timestamp, message.key),
+      saidTime(h, message.timestamp, message.id),
       spaced([
         message.workflowWord
           ? h.span
@@ -1376,7 +1369,7 @@ const ThreadMessageNoDeps = Html.component({
                 .attr("data-lf-offer", "")
                 .onMount(
                   RewriteEditorMount({
-                    id: message.key,
+                    id: message.id,
                     said: message.body.text,
                     base: message.base,
                     entering,
@@ -1384,9 +1377,9 @@ const ThreadMessageNoDeps = Html.component({
                 )
                 .children(
                   CommentField(h, {
-                    key: rewriteContext(message.key),
+                    key: rewriteContext(message.id),
                     props: rewriteField(
-                      message.key,
+                      message.id,
                       message.body.text,
                       message.base,
                       rewriteWords,
@@ -1449,10 +1442,9 @@ const ThreadMessageNoDeps = Html.component({
         "data-lf-offer": "",
         "data-lf-author": message.author,
       })
-      .attr("data-lf-message", message.key)
+      .attr("data-lf-message", message.id)
       .attr("data-lf-focus-face", h.props.delegatedFocus ? "control" : undefined)
       .attr("data-lf-event", message.id)
-      .attr("data-lf-attempt", message.attempt || undefined)
       .attr("aria-busy", message.pending || message.withdrawing ? "true" : undefined)
       .attr("data-lf-withdrawing", message.withdrawing ? "" : undefined)
       .attr("data-lf-failure", message.failure || undefined)
@@ -1463,7 +1455,7 @@ const ThreadMessageNoDeps = Html.component({
       .attr("hidden", folded ? "until-found" : undefined)
       .onMount(
         MessageNode({
-          id: message.key,
+          id: message.id,
           scope: drawing,
           editable: message.editable && !h.props.leaving,
           released,
@@ -1727,18 +1719,18 @@ export const ThreadMessages = Html.component({
         const place: Place = row.summary
           ? {
               summary: row.summary,
-              id: coveredId(row.message.key),
+              id: coveredId(row.message.id),
               foot: row.lastInSummary ? `${foldAnchor(row.summary)}-foot` : null,
             }
           : ALONE;
         const folded = row.summary !== null && !expanded.has(row.summary);
         const previous =
           row.message.editable && lastUserWithWords?.editable
-            ? lastUserWithWords.key
+            ? lastUserWithWords.id
             : null;
         if (hasUserWords(row.message)) lastUserWithWords = row.message;
         return ThreadMessage(h, {
-          key: `message:${row.message.key}`,
+          key: `message:${row.message.id}`,
           props: {
             message: row.message,
             place,

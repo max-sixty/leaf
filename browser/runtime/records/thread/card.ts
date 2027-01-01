@@ -320,7 +320,7 @@ function floatingMoves(
   floating: Floating,
 ) {
   const { news, changed, folds, appendedAtEnd, footFold } = change;
-  const last = drawn.messages.at(-1)?.key;
+  const last = drawn.messages.at(-1)?.id;
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
     list && list.scrollHeight > list.clientHeight + 0.5 && floating.standsAtEnd(),
@@ -355,10 +355,7 @@ function keptOpen(
 ) {
   const known = new Set(drawn.summaries.map(({ id }) => id));
   const added = base.summaries.filter(({ id }) => !known.has(id));
-  const kept = new Set([
-    ...drawn.keptOpen,
-    ...keptOpenSummaries(node, base.messages, added),
-  ]);
+  const kept = new Set([...drawn.keptOpen, ...keptOpenSummaries(node, added)]);
   return base.summaries.map(({ id }) => id).filter((id) => kept.has(id));
 }
 
@@ -766,20 +763,15 @@ export class AlreadyResolved extends Command.Service<AlreadyResolved>()(
  *  `changeResolution`), else where the surface takes them (`landing`), as the floating
  *  panel's view does (thread.ts), else into the thread's card `node`. */
 function pressResolution(
-  {
-    key,
-    id,
-    reopen,
-    surface,
-  }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
+  { id, reopen, surface }: Readonly<{ id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
   commands: ThreadCommands["resolution"],
   notifications: Context.Service.Shape<typeof Notifications>,
   read: AtomRead,
 ) {
-  showHeld(key);
+  showHeld(id);
   const floats = surface === FLOATING;
-  if (!reopen) dismissReply(key);
+  if (!reopen) dismissReply(id);
   const ownLanding = () => {
     // A floating card's surface places it as it resolves; the landing stands only so a
     // refusal still takes the user back.
@@ -809,7 +801,7 @@ function pressResolution(
   };
   return changeResolution({
     parent: () => id,
-    key,
+    key: id,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
     notifications,
@@ -817,7 +809,7 @@ function pressResolution(
     ...commands,
   });
 }
-/** A press of the resolution drawn for the thread `id` (its key `key`) on the surface
+/** A press of the resolution drawn for the thread `id` on the surface
  *  `surface`, Reopen where `reopen`: a card's own, and the floating panel's head line's,
  *  which stands apart from its card. It means what it drew, even where a newer reading
  *  has yet to draw, and where the thread already stands as the press means it sends
@@ -831,7 +823,6 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
   "ThreadCard.resolution",
   {
     args: {
-      key: Schema.String,
       id: Schema.String,
       reopen: Schema.Boolean,
       surface: Schema.String,
@@ -976,7 +967,7 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedJump":
           return ask(event.to);
         case "RequestedFirstUnread":
-          return $.run(OpenFirstUnread.make({ thread: thread.key }));
+          return $.run(OpenFirstUnread.make({ thread: thread.id }));
         case "RequestedStep":
           return $.emit(ThreadCardEvents.Stepped({ delta: event.delta }));
         case "RequestedOpenInPanel":
@@ -986,13 +977,12 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedReply":
           return $.run(LandInReply.make({}));
         case "RequestedNews":
-          return $.run(ShowHeld.make({ thread: thread.key }));
+          return $.run(ShowHeld.make({ thread: thread.id }));
         case "RequestedAlreadyResolved":
           return $.run(AlreadyResolved.make({ id: thread.id }));
         case "RequestedResolution":
           return $.run(
             ResolutionPress.make({
-              key: thread.key,
               id: thread.id,
               reopen: event.reopen,
               surface: $.props.surface,
@@ -1004,7 +994,7 @@ const ThreadCardNoDeps = Html.component({
             ? $.emit(ThreadCardEvents.ReplyChanged())
             : $.model;
         case "RequestedEditLast":
-          return $.run(EditMessage.make({ id: event.id, thread: thread.key }));
+          return $.run(EditMessage.make({ id: event.id, thread: thread.id }));
         case "ReplySent":
           return $.evolve({
             sent: (was) => ({ foot: event.foot, n: (was?.n ?? 0) + 1 }),
@@ -1037,7 +1027,7 @@ const ThreadCardNoDeps = Html.component({
     const scrolls = boxed({ region, surface });
     return (
       h.div
-        .key(drawn.key)
+        .key(drawn.id)
         .ref(CardRef)
         .attr("class", "lf-page-thread lf-ui")
         .attr("data-lf-focus-face", surface === "margin" ? "control" : "over")
@@ -1047,7 +1037,6 @@ const ThreadCardNoDeps = Html.component({
         .attr("data-lf-offer", "")
         .attr("data-lf-thread", drawn.id)
         .attr("data-lf-resolved", drawn.resolved ? "" : undefined)
-        .attr("data-lf-attempt", drawn.attempt || undefined)
         // A card is itself where a send or a walk stands the user, so it carries the
         // thread's name, cut short: an untitled thread's name is its first message,
         // which the card reads next, and said whole in the name it was heard twice.
@@ -1067,7 +1056,7 @@ const ThreadCardNoDeps = Html.component({
         )
         .onMount(
           CardWork({
-            key: drawn.key,
+            key: drawn.id,
             scope,
             reading: live,
             shown,
@@ -1106,7 +1095,7 @@ const ThreadCardNoDeps = Html.component({
               keys: { scope, of: drawn.id, replies: !apart },
               transcript: {
                 leaving: h.props.leaving,
-                thread: drawn.key,
+                thread: drawn.id,
                 messages: drawn.messages,
                 summaries: drawn.summaries,
                 keptOpen: drawn.keptOpen,

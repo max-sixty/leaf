@@ -616,7 +616,6 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         ]);
         expect(workflow!.failure).toEqual({
           id: failure!.id,
-          attempt: "response-attempt",
         });
       }),
   );

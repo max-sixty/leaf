@@ -51,7 +51,6 @@ import {
 import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
 import { eachPlace } from "../readings/quote-search.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
-import { threadKey } from "../state/thread/model.js";
 import {
   readingOrder,
   readingPlace,
@@ -503,8 +502,7 @@ export function createAnnotationInventory({
     };
   }
 
-  const marginThreadItem = (thread: ThreadRecord): string =>
-    `comment:${threadKey(thread)}`;
+  const marginThreadItem = (thread: ThreadRecord): string => `comment:${thread.id}`;
 
   // An entry is a function of its group (`marginRow`). Array fields hold items
   // retained by identity (items via `captureItem`, offers that carry controls), while
@@ -742,10 +740,8 @@ export function createAnnotationInventory({
           target,
           {
             kind: "comment",
-            // One row for one thread, across the log answering for it. A thread the
-            // user just opened is known by its attempt until the log names it, and a
-            // row whose identity changed there would be rebuilt — taking with it the
-            // reply box the send had just put them in.
+            // One row per thread; its attempt-derived id stays constant across admission,
+            // so the row and its reply box stay mounted when the log answers.
             id: marginThreadItem(thread),
             text: inlineText(threadName(thread)),
             thread,

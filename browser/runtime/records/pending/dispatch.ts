@@ -90,11 +90,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
         .flatMap(({ undo }) => undo)
-        .find(
-          (event) =>
-            ("attempt" in event && event.attempt === command.target) ||
-            event.id === command.target,
-        );
+        .find((event) => event.id === command.target);
       return candidate ? withdraw(candidate) : null;
     }
     const { authoritative, document } = readApplication();

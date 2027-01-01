@@ -11,6 +11,7 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
+import { deriveEventId } from "../../browser/runtime/shared/event-id";
 import { describe, expect, test } from "vitest";
 import playgroundRegistry from "../../packages/playground/registry.json";
 import tableRegistry from "../../packages/table/registry.json";
@@ -1896,5 +1897,103 @@ describe("an undo of an action the agent wasn't told of", () => {
     }
     expect(titled({ thread: "missing-thread" })).toBe(false);
     expect(titled({ author: "user" })).toBe(false);
+  });
+
+  test("user events with an attempt take their id from it; agent and attempt-free events get a random one", () => {
+    const view = makeView();
+    const log: Array<EventRecord> = [];
+    const append = (input: Record<string, unknown>) => {
+      const r = admit(view, log, input);
+      expect(Result.isSuccess(r)).toBe(true);
+      if (Result.isFailure(r)) throw new Error("unexpected refusal");
+      log.push(r.success);
+      return r.success;
+    };
+
+    const commentAttempt = "browser-attempt-comment-1";
+    const comment = append({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Check the boundary.",
+      attempt: commentAttempt,
+    });
+    expect(comment.id).toBe(deriveEventId(commentAttempt));
+
+    // Chained reply, edit, resolve, and undo targeting the attempt-derived id work directly.
+    const replyAttempt = "browser-attempt-reply-1";
+    const reply = append({
+      kind: "reply",
+      author: "user",
+      revision: 1,
+      parent: deriveEventId(commentAttempt),
+      text: "And the edge case.",
+      attempt: replyAttempt,
+    });
+    expect(reply.id).toBe(deriveEventId(replyAttempt));
+
+    const editAttempt = "browser-attempt-edit-1";
+    const edit = append({
+      kind: "edit",
+      author: "user",
+      message: deriveEventId(replyAttempt),
+      base: deriveEventId(replyAttempt),
+      text: "And the UTF-8 edge case.",
+      attempt: editAttempt,
+    });
+    expect(edit.id).toBe(deriveEventId(editAttempt));
+
+    const undoAttempt = "browser-attempt-undo-1";
+    const undo = append({
+      kind: "undo",
+      author: "user",
+      undoes: deriveEventId(editAttempt),
+      attempt: undoAttempt,
+    });
+    expect(undo.id).toBe(deriveEventId(undoAttempt));
+
+    // Duplicate attempt matches idempotently; conflicting payload refuses attempt-conflict.
+    const retry = matchingAttempt(log, {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Check the boundary.",
+      attempt: commentAttempt,
+    });
+    expect(Result.isSuccess(retry) && retry.success?.id).toBe(comment.id);
+    const conflict = matchingAttempt(log, {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Different words.",
+      attempt: commentAttempt,
+    });
+    expect(Result.isFailure(conflict)).toBe(true);
+    if (Result.isFailure(conflict)) {
+      expect(conflict.failure.findings![0]!.code).toBe("attempt-conflict");
+    }
+
+    // Agent events (even carrying an attempt, like website failure replies) and user events
+    // without an attempt keep random 8-hex IDs.
+    const agentWithAttempt = append({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: comment.id,
+      responds: comment.id,
+      text: "Could not answer.",
+      failure: "unavailable",
+      attempt: `website-agent-${comment.id}`,
+    });
+    expect(agentWithAttempt.id).toMatch(/^[0-9a-f]{8}$/);
+    expect(agentWithAttempt.id).not.toBe(deriveEventId(`website-agent-${comment.id}`));
+
+    const userNoAttempt = append({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "CLI comment without attempt.",
+    });
+    expect(userNoAttempt.id).toMatch(/^[0-9a-f]{8}$/);
   });
 });

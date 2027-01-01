@@ -115,7 +115,7 @@ export const threadsHoldingMarkup = (): string[] =>
     .threads.filter((thread) =>
       thread.msgs.some((message) => message.body.kind === "authored"),
     )
-    .map((thread) => thread.key);
+    .map((thread) => thread.id);
 
 // Open one thread where a reader would find it, without moving focus or the page.
 // A probe is synchronous, so the opening's answer is kept for `threadOpening` to read:

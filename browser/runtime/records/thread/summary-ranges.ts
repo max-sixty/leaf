@@ -70,8 +70,7 @@ export const foldsAtom = Atom.family((key: string) =>
 /** Open the fold over message `message` of the thread `key`, where a summary covers it. */
 export function openFoldOver(key: string, message: string) {
   const thread = threadNamed(key, readAtom(threadStateAtom));
-  const id = thread?.msgs.find((item) => item.key === message)?.id;
-  const over = id && thread?.summaries.findLast(({ covers }) => covers.includes(id));
+  const over = thread?.summaries.findLast(({ covers }) => covers.includes(message));
   if (over)
     documentRuntime.registry.update(foldsAtom(key), (folds) => ({
       ...folds,

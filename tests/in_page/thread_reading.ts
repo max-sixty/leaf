@@ -16,20 +16,17 @@ export function holdsOpenThreads(count: number): boolean {
   return openThreadCount() === count;
 }
 
-/** The thread whose id or key is `id` as Threads lists it: the key its row goes by,
- *  which for a thread this tab started is the attempt that sent it
- *  (state/thread/model.ts, `threadKey`), whether it is resolved, and whether it is
- *  about a passage rather than the whole page. Null while the reading holds no such
- *  thread, as before the server's reading of a send has arrived. */
+/** The thread whose id is `id` as Threads lists it: its id (the key its row goes by),
+ *  whether it is resolved, and whether it is about a passage rather than the whole page.
+ *  Null while the reading holds no such thread, as before the server's reading of a send
+ *  has arrived. */
 export function threadRow(
   id: string,
 ): { key: string; resolved: boolean; anchored: boolean } | null {
-  const thread = readThreads(readAtom).threads.find(
-    (one) => one.id === id || one.key === id,
-  );
+  const thread = readThreads(readAtom).threads.find((one) => one.id === id);
   return thread
     ? {
-        key: thread.key,
+        key: thread.id,
         resolved: Boolean(thread.resolved),
         anchored: Boolean(thread.anchor),
       }

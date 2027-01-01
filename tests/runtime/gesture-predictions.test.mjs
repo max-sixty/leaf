@@ -8,7 +8,7 @@
    each thread's messages and whether it is resolved, each question and task, which
    hold a widget's answered state and the answer a send is owed, and the rows in Questions,
    Tasks and Done. It reads the same from the second reading as the server serves
-   it. With the gesture's pending id replaced by the id the log gave it, the two agree
+   it. Both sides derive the same id from the gesture's attempt, so the two agree
    except at the exact paths the case lists: under `differs` where the browser leaves a
    field to the server's reading by design, under `fails` where its prediction disagrees
    with the reading today. At a listed path the browser must still draw what the server

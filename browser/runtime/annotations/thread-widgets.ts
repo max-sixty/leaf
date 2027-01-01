@@ -353,7 +353,7 @@ export const ThreadMark = Component.provide(
 /** A part of a thread in a primary thread view, which Leaf draws there:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
  *  message?, hint?, resolves?, class? } })`, in an element of its own wearing `class`.
- *  `thread` names the thread by its key, and `message` the turn's `key` where `kind` is
+ *  `thread` names the thread by its id, and `message` the turn's `id` where `kind` is
  *  `"message"`. `hint` is what an empty `"reply"` box says. A whole
  *  thread draws as the thread's card (records/thread/card.js), without its Resolve where
  *  `resolves` is false because the view offers it (`ThreadAction`), and a message or the

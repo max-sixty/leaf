@@ -388,8 +388,8 @@ export function composed(acted: PanelUiState, reading: PanelReading): PanelUiSta
     primary &&
     drawn &&
     drawn !== base.left &&
-    (drawn.at === "primary" || drawn.key === base.under?.thread)
-      ? drawn.key
+    (drawn.at === "primary" || drawn.id === base.under?.thread)
+      ? drawn.id
       : null;
   const opening = `${base.openingId}:${thread ?? ""}`;
   const unreadSeat = base.unreadSeatAt === opening;

@@ -101,6 +101,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
     region: "lf-fleet",
   }),
+  makeState("fleet-summary-clear", "fleet", fleet.fleetSummaryClear, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-threads", "fleet", fleet.fleetThreads, {
     region: "lf-fleet",
   }),
@@ -151,6 +154,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-about-dialog",
   }),
   makeState("page-place", "feature-gallery", panel.pagePlace, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-life", "feature-gallery", panel.pageLife, {
     region: ".lf-page-views",
   }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {

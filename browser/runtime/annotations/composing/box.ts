@@ -16,6 +16,7 @@
    hands the user into its field, and any input of theirs meanwhile ends it. On a box
    already standing it lands in the press's own task, where a phone raises its keyboard
    most reliably. */
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import {
   Atom,
   AtomRegistry,
@@ -886,6 +887,7 @@ const make = Effect.gen(function* () {
         part: "thread",
         focus: true,
         travel: false,
+        scroll: windowHoldsCard(),
         intent: restrictUserIntent(intent, available),
         origin,
       });

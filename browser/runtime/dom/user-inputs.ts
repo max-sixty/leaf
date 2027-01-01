@@ -29,11 +29,11 @@
    `canPlaceFocus`). Aim cancels native mousedown focus and places its editor after
    layout, so a trusted input enters the browsing context before those handlers run.
 
-   `UserInputs` holds the controls the user changed and the fields that held a
-   secret, which the carry of typed words, the arrival, revision admission and the
-   interaction log read. The document's core provides it (document-root.js,
-   `coreFoundationLayer`), since the interaction log, which records from boot, reads
-   it, so its listeners start before the root draws, when no control shows to change. */
+   `UserInputs` holds the controls the user changed, which the carry of typed words, the
+   arrival and revision admission read, and while it stands Leaf sees a field stop holding
+   a secret (`heldSecret`), which the interaction log asks too. The document's core
+   provides it (document-root.js, `coreFoundationLayer`), since that log records from boot,
+   so it starts before the root draws, when no control shows to change. */
 import {
   Atom,
   AtomRegistry,
@@ -45,6 +45,7 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
+import { isElement } from "../shared/shadow-tree.js";
 import { TEXT_FIELD } from "./control-selectors.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
@@ -230,14 +231,15 @@ const groupOf = (node: Element): [Node, string] | null => {
   return name ? [node.getRootNode(), `details ${name}`] : null;
 };
 
-const SECRET = /^(cc-number|cc-csc|one-time-code)$/i;
+const SECRET = /^(current-password|new-password|cc-number|cc-csc|one-time-code)$/i;
 // Whether a field of this `type` and `autocomplete` holds a secret.
 const isSecret = (type = "", autocomplete = "") =>
   type.toLowerCase() === "password" ||
   autocomplete.split(/\s+/).some((token) => SECRET.test(token));
 
-// The fields seen holding a secret, as a reader asked or as they stopped being such a
-// field, whoever made them and whether or not the user has been in them.
+// The fields seen holding a secret: as a reader asked of one, or as one in the document's
+// own tree stopped being such a field, whoever made it. A field that stops being one in a
+// shadow root or off the page, before any reader asked of it, isn't seen.
 const secrets: WeakSet<Node> = new WeakSet();
 const noteSecrets = (changes: readonly MutationRecord[]) => {
   for (const { target, attributeName, oldValue } of changes) {
@@ -248,12 +250,13 @@ const noteSecrets = (changes: readonly MutationRecord[]) => {
 };
 const secretsEnding = new MutationObserver(noteSecrets);
 
-/** Whether `node` is a field that holds a secret, such as a password or a card number, or
- *  has held one. The words typed in it stay out of everything Leaf carries or records
- *  (records/form-preservation.js; transport/interaction-log.js), though a show-password
- *  control has made it a text field since. */
+/** Whether `node`, made in any window, is a field that holds a secret, such as a password
+ *  or a card number, by its type or `autocomplete`, now or as its author wrote it, or was
+ *  seen holding one (`secrets`), as before a show-password control made it a text field.
+ *  Its words stay out of what Leaf carries and records (records/form-preservation.js;
+ *  transport/interaction-log.js). */
 export const heldSecret = (node: EventTarget | null | undefined) => {
-  if (!(node instanceof Element)) return false;
+  if (!isElement(node)) return false;
   noteSecrets(secretsEnding.takeRecords());
   if (node.matches("input, select, textarea")) {
     const authored = drawnFrom(node)?.attrs;
@@ -275,8 +278,6 @@ export type UserInputsService = Readonly<{
   /** Whether the user has changed `node`, or a control in the exclusive group it
    *  stands in. */
   edited(node: Element): boolean;
-  /** Whether `node` is a field that has held a secret (`heldSecret`). */
-  secret(node: EventTarget | null | undefined): boolean;
 }>;
 
 /** What the user changed in this document, heard until the document's scope closes.
@@ -328,7 +329,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
           if (target instanceof Element) noteChange(target);
           return;
         }
-        if (event.type !== "click") return;
         const summary = event
           .composedPath()
           .find((node) => node instanceof HTMLElement && node.localName === "summary");
@@ -339,7 +339,6 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
         window.addEventListener(type, hear, { capture: true, passive: true, signal });
       return UserInputs.of({
         changed,
-        secret: heldSecret,
         edited(node) {
           if (changed.has(node)) return true;
           const group = groupOf(node);

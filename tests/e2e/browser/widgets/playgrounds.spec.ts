@@ -776,12 +776,16 @@ test("a secret typed in a playground stays in its field", async ({
       ["key", "card", "csc", "otp"].map(secret).join("") +
       `<label>codes ${codes}</label>`,
   );
-  // A script's own field, which its button shows.
+  // A script's own fields: one its button shows, and one a frame made.
   const made = '<span id="slot"></span><button id="show" type="button">Show</button>';
   const makes = `<script>
     const made = Object.assign(document.createElement("input"), { type: "password", name: "made" });
     document.querySelector("#slot").append(made);
     document.querySelector("#show").onclick = () => { made.type = "text"; };
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const framed = frame.contentDocument.createElement("input");
+    document.querySelector("#slot").append(Object.assign(framed, { type: "password", name: "framed" }));
+    frame.remove();
   </script>`;
   const served = await openLiveDoc(
     serve,
@@ -790,7 +794,10 @@ test("a secret typed in a playground stays in its field", async ({
     `<h1>Sign in</h1>${account}${ask("token", "", secret("pin") + made)}${makes}`,
   );
   const typed: Record<string, string> = Object.fromEntries(
-    [...Object.keys(kinds), "codes", "made"].map((name) => [name, `hunter-${name}`]),
+    [...Object.keys(kinds), "codes", "made", "framed"].map((name) => [
+      name,
+      `hunter-${name}`,
+    ]),
   );
 
   const shown = () =>

@@ -2619,7 +2619,8 @@ flowchart TD
                       which kind of control the user acts on and when, without the words
                       they type, how long each passage was on their screen, each change
                       in what the agent was doing, and the Git commit and branch each
-                      revision was written against
+                      revision was written against. The page’s Time view reads when it
+                      was on screen and what the agent was doing
                     </td>
                   </tr>
                   <tr id="data-row-machine">
@@ -3718,8 +3719,8 @@ flowchart TD
                     watcher, the agent still counts as available where Leaf can open a
                     turn itself: by messaging an Antigravity conversation, resuming a
                     retired Claude Code background job or closed terminal session, or
-                    messaging a Claude Code session with
-                    <code>crossSessionInbound</code> set to <code>accept</code>.
+                    messaging a Claude Code session, unless its
+                    <code>crossSessionInbound</code> setting holds or refuses messages.
                   </li>
                   <li id="updates-fact-status">
                     <strong>The start.</strong> The agent’s word that it has an item in

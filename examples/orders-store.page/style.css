@@ -1,6 +1,6 @@
 /* The orders-store board: its own palette in both schemes, on Leaf's faces. The page
-   selects no theme, so it sets Leaf's root tokens from its palette and Leaf's chrome
-   (the panel, thread cards, the comment box) follows it. */
+   selects no theme, so it sets Leaf's root tokens from its palette and Leaf's widgets and
+   controls follow it. */
 
 /* ---- Tokens ------------------------------------------------------------------------ */
 :root {

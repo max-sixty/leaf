@@ -1,10 +1,5 @@
 /* What tests/e2e/browser/application-boundary/ does inside the page. */
-import {
-  getService,
-  readAtom,
-  readingRegionFor,
-  ThreadActions,
-} from "/runtime/check-api.js";
+import { readAtom, readingRegionFor, threadActions } from "/runtime/check-api.js";
 import { readWork, scrollerFor } from "/runtime/leaf.js";
 import { beforeLandingFrame } from "./landing.js";
 import { threadRow } from "./thread_reading.js";
@@ -43,7 +38,7 @@ export function openReply(id: string, travel: boolean): void {
   const row = threadRow(id);
   if (!row) throw new Error(`the page holds no thread ${id}`);
   destination = null;
-  opening = getService(ThreadActions).threadActions.open(row.key, {
+  opening = threadActions().threadActions.open(row.key, {
     part: "reply",
     travel,
   });

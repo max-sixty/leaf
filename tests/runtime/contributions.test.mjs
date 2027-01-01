@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Fiber, Stream } from "/vendor/effect-ui.js";
-import "./page-inputs.mjs";
+import { usePageInputs } from "./page-inputs.mjs";
+
+usePageInputs();
 
 // Stands `control` for `offered`'s entry `key` on `surface` as a view's Mount does,
 // until the returned function lets it go.

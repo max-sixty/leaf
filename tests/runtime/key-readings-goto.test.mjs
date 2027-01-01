@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
   PageFinder,
@@ -20,12 +20,13 @@ import { adoptRegistry } from "/runtime/state/registry.js";
 import { hostKeyboard } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 import { Layer } from "/vendor/effect-ui.js";
-import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { PageWalk } from "/runtime/readings/passages.js";
 import { AnchorTravel } from "/runtime/records/app-services.js";
 import "./first-answer.mjs";
+
+const boot = useBoot();
 
 document.elementsFromPoint = () => [];
 
@@ -40,7 +41,7 @@ adoptRegistry(
 );
 
 test("Select mode's way out says where it goes as search opens over the hints", async (t) => {
-  const modes = getService(PageModes);
+  const modes = boot.get(PageModes);
   // The keyboard as the document's root hosts it, with the picker's keys as the chrome
   // draws them.
   const keys = await hostKeyboard(
@@ -52,12 +53,14 @@ test("Select mode's way out says where it goes as search opens over the hints", 
         Layer.mergeAll(
           Notifications.layer(() => false),
           Layer.succeed(PageModes, modes),
-          Layer.succeed(PageWalk, getService(PageWalk)),
+          Layer.succeed(PageWalk, boot.get(PageWalk)),
           Layer.succeed(AnchorTravel, /** @type {any} */ ({})),
         ),
       ),
       Layer.provide(documentRuntime.layer),
     ),
+    undefined,
+    boot.context,
   );
   pageScriptsRan.set(true);
   t.after(async () => {

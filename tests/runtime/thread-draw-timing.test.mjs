@@ -7,13 +7,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { servedMessage as said, servedThread } from "../served.mjs";
-import { mountCard, serveThreads } from "./seated-threads.mjs";
+import { useBoot } from "./boot.mjs";
+import { seatedThreads } from "./seated-threads.mjs";
 import { settled as drawn, turns } from "./timing.mjs";
+
+const boot = useBoot();
+const { mountChrome } = boot;
+const { mountCard, serveThreads } = seatedThreads(boot);
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { mountChrome } = await import("./chrome-root.mjs");
 const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
 const { openRewriteAt } = await import("/runtime/records/thread/message-edit.js");
 const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");

@@ -22,29 +22,36 @@ import { standingReactions } from "../margin-reactions.js";
 // keeps or moves their words by (records/form-preservation.js, `keepTyped`). Each fact that can end a
 // hold is read through `get`, so a reading of this one reads again as any of them moves.
 export function midComposition(
-  get: AtomRead,
-  intact: (node: Element | null | undefined) => boolean = () => false,
+  fieldOf: (context: string, get: AtomRead) => Element | null,
 ) {
-  const active = focused(get);
-  get(selectionAtom);
-  const selection = pageSelection();
-  const { on } = get(box.atom);
-  const anchors = [
-    boxAnchor(get),
-    get(standingReactions)?.anchor,
-    selection && selectionAnchor(selection),
-  ].filter((anchor) => anchor != null);
-  const keptPassages =
-    anchors.length > 0 &&
-    anchors.every((anchor) => intact(elementById(anchor.element)));
-  return Boolean(
-    ((on || anchors.length > 0) && !keptPassages) ||
-    isPageModeActive(get, "select-mode") ||
-    isPageModeActive(get, "page-search") ||
-    isPageModeActive(get, "capture-area") ||
-    capturing(get) ||
-    dragHeld(get) ||
-    replyDraftsHold(get, intact) ||
-    (active !== null && !intact(active) && typesText(active) && writingAt(get, active)),
-  );
+  return (
+    get: AtomRead,
+    intact: (node: Element | null | undefined) => boolean = () => false,
+  ) => {
+    const active = focused(get);
+    get(selectionAtom);
+    const selection = pageSelection();
+    const { on } = get(box.atom);
+    const anchors = [
+      boxAnchor(get),
+      get(standingReactions)?.anchor,
+      selection && selectionAnchor(selection),
+    ].filter((anchor) => anchor != null);
+    const keptPassages =
+      anchors.length > 0 &&
+      anchors.every((anchor) => intact(elementById(anchor.element)));
+    return Boolean(
+      ((on || anchors.length > 0) && !keptPassages) ||
+      isPageModeActive(get, "select-mode") ||
+      isPageModeActive(get, "page-search") ||
+      isPageModeActive(get, "capture-area") ||
+      capturing(get) ||
+      dragHeld(get) ||
+      replyDraftsHold(get, intact, fieldOf) ||
+      (active !== null &&
+        !intact(active) &&
+        typesText(active) &&
+        writingAt(get, active)),
+    );
+  };
 }

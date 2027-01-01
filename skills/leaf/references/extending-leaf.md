@@ -30,6 +30,10 @@ check tells you. The rest is in the code under `leaf --root`:
   `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
   Run `leaf package types <package>` after editing `registry.json` to update
   `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
+  It also types each data contract your widgets use, as in
+  `import type { DataFileList } from "../registry.js"`. Where another package declares
+  the contract, add `--with OTHER`, that package's name or a path such as `./other`. That
+  copies the type, so run it again when the other package changes.
   An import with no types, such as one by URL, is `any`: for a library in your package's
   `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For
   editor diagnostics and completions, point an uncommitted `.leaf` symlink at
@@ -168,7 +172,7 @@ rest in the tab.
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
-| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                        |
+| Data that changes while the page is open | an `inputs` entry, bound to a `data/` source or another widget's output             |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
@@ -193,7 +197,10 @@ For other words that time changes, read `Clock` under `reads`.
 Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
 outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
 with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. An output whose
-name isn't declared is published to nobody, without a finding.
+name isn't declared is published to nobody, without a finding. Give an input both
+`"source": "source"` and `"reference": "for"`, as `lf-metric` does, unless only one could
+supply it. The page's author then binds it to data the agent sends or to any widget that
+publishes its contract.
 
 A button works another widget with `commandfor` and `command="--name"`, and nothing
 checks that the widget handles that name. Leaf catches the invoker command on the widget's

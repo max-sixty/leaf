@@ -1,7 +1,8 @@
-/* lf-metric: one live reading from a `metrics` source (registry.json), drawn as its
- * figure, a bar, a sparkline, or the age of the source's readings.
+/* lf-metric: one live reading of a `metrics` value (registry.json), drawn as its
+ * figure, a bar, a sparkline, or the age of its readings.
  *
- * A poller outside the conversation replaces the source's value. Each element selects
+ * A poller outside the conversation replaces the value of the source that `source` names,
+ * or the widget that `for` names publishes each value as it comes. Each element selects
  * the one place in it that it shows (`select`, below): a figure, bar or sparkline the
  * reading under `metrics` at its `key`, and an age the poll's `at`. Leaf passes that as
  * the `reading` prop, and a poll that leaves it as it was redraws none of the elements

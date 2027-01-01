@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Library Advanced Search</title>
+    <meta
+      name="description"
+      content="Choose which of the library catalogue's 14 advanced search fields stay visible, fold away, or drop, set their defaults, and test on three example searches."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/app.js"></script>
+  </head>
+  <body>
+    <main id="workbench">
+      <header id="page-header" class="page-header">
+        <div>
+          <h1>Trim the library catalogue's 14-field advanced search</h1>
+          <p class="page-lede">
+            Choose which fields stay upfront, fold under <em>More search options</em>, or drop, and
+            set what each starts at—then test the resulting form on three patron searches. Click
+            <strong>Send this version to build</strong> and I'll build that form.
+          </p>
+        </div>
+      </header>
+
+      <lf-group
+        id="search-config-question"
+        label="Which fields and defaults should the library advanced search use?"
+      >
+        <lf-playground id="catalogue-playground">
+          <div class="workbench-grid">
+            <form id="config-form" class="config-panel">
+              <div class="panel-head">
+                <div class="panel-head-top">
+                  <h2 class="panel-title">All 14 catalogue fields</h2>
+                  <div class="tally-pills" aria-live="polite">
+                    <span id="tally-stay" class="tally-pill is-stay">5 stay</span>
+                    <span id="tally-fold" class="tally-pill is-fold">5 folded</span>
+                    <span id="tally-drop" class="tally-pill is-drop">4 dropped</span>
+                  </div>
+                </div>
+                <fieldset id="presets" class="presets-bar">
+                  <legend class="presets-legend">Presets</legend>
+                  <span class="presets-label">Presets:</span>
+                  <button
+                    type="button"
+                    id="preset-focused"
+                    class="preset-btn"
+                    commandfor="catalogue-playground"
+                    command="--set"
+                    value="place_keywords=stay&amp;place_title=fold&amp;place_author=fold&amp;place_subject=fold&amp;place_format=stay&amp;place_availability=stay&amp;place_branch=stay&amp;place_language=fold&amp;place_year_from=fold&amp;place_year_to=drop&amp;place_audience=drop&amp;place_isbn=drop&amp;place_call_number=drop&amp;place_sort=stay&amp;default_keywords=&amp;default_title=&amp;default_author=&amp;default_subject=&amp;default_format=any&amp;default_availability=any&amp;default_branch=all&amp;default_language=any&amp;default_year_from=&amp;default_year_to=&amp;default_audience=any&amp;default_isbn=&amp;default_call_number=&amp;default_sort=relevance"
+                  >
+                    Focused (5 + 5)
+                  </button>
+                  <button
+                    type="button"
+                    id="preset-minimal"
+                    class="preset-btn"
+                    commandfor="catalogue-playground"
+                    command="--set"
+                    value="place_keywords=stay&amp;place_title=fold&amp;place_author=fold&amp;place_subject=fold&amp;place_format=stay&amp;place_availability=stay&amp;place_branch=fold&amp;place_language=fold&amp;place_year_from=drop&amp;place_year_to=drop&amp;place_audience=drop&amp;place_isbn=drop&amp;place_call_number=drop&amp;place_sort=fold&amp;default_keywords=&amp;default_title=&amp;default_author=&amp;default_subject=&amp;default_format=any&amp;default_availability=on-shelf&amp;default_branch=all&amp;default_language=any&amp;default_year_from=&amp;default_year_to=&amp;default_audience=any&amp;default_isbn=&amp;default_call_number=&amp;default_sort=relevance"
+                  >
+                    Minimal (3 + 6)
+                  </button>
+                  <button
+                    type="button"
+                    id="preset-existing"
+                    class="preset-btn"
+                    commandfor="catalogue-playground"
+                    command="--set"
+                    value="place_keywords=stay&amp;place_title=stay&amp;place_author=stay&amp;place_subject=stay&amp;place_format=stay&amp;place_availability=stay&amp;place_branch=stay&amp;place_language=stay&amp;place_year_from=stay&amp;place_year_to=stay&amp;place_audience=stay&amp;place_isbn=stay&amp;place_call_number=stay&amp;place_sort=stay&amp;default_keywords=&amp;default_title=&amp;default_author=&amp;default_subject=&amp;default_format=any&amp;default_availability=any&amp;default_branch=all&amp;default_language=any&amp;default_year_from=&amp;default_year_to=&amp;default_audience=any&amp;default_isbn=&amp;default_call_number=&amp;default_sort=relevance"
+                  >
+                    Existing (all 14)
+                  </button>
+                </fieldset>
+              </div>
+
+              <fieldset id="fields-config" class="fields-config">
+                <legend>Field placement and starting values</legend>
+                <div class="config-table-head" aria-hidden="true">
+                  <span>Field</span>
+                  <span>Placement</span>
+                  <span>Starts at</span>
+                </div>
+
+                <!-- 1. Keywords -->
+                <div id="row-keywords" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Keywords</span>
+                    <span class="field-hint">Matches all text fields</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Keywords placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_keywords" value="stay" checked /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_keywords" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_keywords" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="text"
+                    name="default_keywords"
+                    aria-label="Keywords starting value"
+                    placeholder="Empty"
+                  />
+                </div>
+
+                <!-- 2. Title -->
+                <div id="row-title" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Title</span>
+                    <span class="field-hint">Exact or partial title</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Title placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_title" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_title" value="fold" checked /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_title" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="text"
+                    name="default_title"
+                    aria-label="Title starting value"
+                    placeholder="Empty"
+                  />
+                </div>
+
+                <!-- 3. Author -->
+                <div id="row-author" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Author / Creator</span>
+                    <span class="field-hint">Writer, director, editor</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Author placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_author" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_author" value="fold" checked /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_author" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="text"
+                    name="default_author"
+                    aria-label="Author starting value"
+                    placeholder="Empty"
+                  />
+                </div>
+
+                <!-- 4. Subject -->
+                <div id="row-subject" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Subject / Topic</span>
+                    <span class="field-hint">Catalogue subject headings</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Subject placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_subject" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_subject" value="fold" checked /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_subject" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="text"
+                    name="default_subject"
+                    aria-label="Subject starting value"
+                    placeholder="Empty"
+                  />
+                </div>
+
+                <!-- 5. Format -->
+                <div id="row-format" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Format</span>
+                    <span class="field-hint">Book, e-book, audio, film</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Format placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_format" value="stay" checked /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_format" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_format" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <select class="default-control" name="default_format" aria-label="Format starting value">
+                    <option value="any" selected>Any format</option>
+                    <option value="book">Book</option>
+                    <option value="ebook">E-book</option>
+                    <option value="audiobook">Audiobook</option>
+                    <option value="journal">Journal / Article</option>
+                    <option value="film">Film / DVD</option>
+                  </select>
+                </div>
+
+                <!-- 6. Availability -->
+                <div id="row-availability" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Availability</span>
+                    <span class="field-hint">Shelf vs instant online</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Availability placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_availability" value="stay" checked /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_availability" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_availability" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <select
+                    class="default-control"
+                    name="default_availability"
+                    aria-label="Availability starting value"
+                  >
+                    <option value="any" selected>Any status</option>
+                    <option value="on-shelf">On shelf now</option>
+                    <option value="online">Online / instant</option>
+                    <option value="borrowable">Borrowable</option>
+                  </select>
+                </div>
+
+                <!-- 7. Branch -->
+                <div id="row-branch" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Branch / Location</span>
+                    <span class="field-hint">Physical branch or digital</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Branch placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_branch" value="stay" checked /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_branch" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_branch" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <select class="default-control" name="default_branch" aria-label="Branch starting value">
+                    <option value="all" selected>All branches</option>
+                    <option value="central">Central Library</option>
+                    <option value="northside">Northside</option>
+                    <option value="eastwood">Eastwood</option>
+                    <option value="westgate">Westgate</option>
+                    <option value="digital">Digital Collection</option>
+                  </select>
+                </div>
+
+                <!-- 8. Language -->
+                <div id="row-language" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Language</span>
+                    <span class="field-hint">Primary work language</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Language placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_language" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_language" value="fold" checked /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_language" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <select class="default-control" name="default_language" aria-label="Language starting value">
+                    <option value="any" selected>Any language</option>
+                    <option value="english">English</option>
+                    <option value="spanish">Spanish</option>
+                    <option value="french">French</option>
+                    <option value="german">German</option>
+                    <option value="japanese">Japanese</option>
+                  </select>
+                </div>
+
+                <!-- 9. Year from -->
+                <div id="row-year_from" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Year from</span>
+                    <span class="field-hint">Earliest publication year</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Year from placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_year_from" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_year_from" value="fold" checked /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_year_from" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="number"
+                    name="default_year_from"
+                    min="1800"
+                    max="2027"
+                    aria-label="Year from starting value"
+                    placeholder="Any"
+                  />
+                </div>
+
+                <!-- 10. Year to -->
+                <div id="row-year_to" class="field-row is-dropped">
+                  <div class="field-meta">
+                    <span class="field-name">Year to</span>
+                    <span class="field-hint">Latest publication year</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Year to placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_year_to" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_year_to" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_year_to" value="drop" checked /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="number"
+                    name="default_year_to"
+                    min="1800"
+                    max="2027"
+                    aria-label="Year to starting value"
+                    placeholder="Any"
+                  />
+                </div>
+
+                <!-- 11. Audience -->
+                <div id="row-audience" class="field-row is-dropped">
+                  <div class="field-meta">
+                    <span class="field-name">Audience</span>
+                    <span class="field-hint">Adult, YA, children, academic</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Audience placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_audience" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_audience" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_audience" value="drop" checked /> Drop
+                    </label>
+                  </div>
+                  <select class="default-control" name="default_audience" aria-label="Audience starting value">
+                    <option value="any" selected>Any audience</option>
+                    <option value="adult">Adult</option>
+                    <option value="ya">Young Adult</option>
+                    <option value="children">Children</option>
+                    <option value="academic">Academic / Research</option>
+                  </select>
+                </div>
+
+                <!-- 12. ISBN / ISSN -->
+                <div id="row-isbn" class="field-row is-dropped">
+                  <div class="field-meta">
+                    <span class="field-name">ISBN / ISSN</span>
+                    <span class="field-hint">Exact edition identifier</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="ISBN placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_isbn" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_isbn" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_isbn" value="drop" checked /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="text"
+                    name="default_isbn"
+                    aria-label="ISBN starting value"
+                    placeholder="Empty"
+                  />
+                </div>
+
+                <!-- 13. Call number -->
+                <div id="row-call_number" class="field-row is-dropped">
+                  <div class="field-meta">
+                    <span class="field-name">Call number</span>
+                    <span class="field-hint">Dewey or LC shelfmark</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Call number placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_call_number" value="stay" /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_call_number" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_call_number" value="drop" checked /> Drop
+                    </label>
+                  </div>
+                  <input
+                    class="default-control"
+                    type="text"
+                    name="default_call_number"
+                    aria-label="Call number starting value"
+                    placeholder="Empty"
+                  />
+                </div>
+
+                <!-- 14. Sort order -->
+                <div id="row-sort" class="field-row">
+                  <div class="field-meta">
+                    <span class="field-name">Sort order</span>
+                    <span class="field-hint">Default result ordering</span>
+                  </div>
+                  <div class="place-group" role="radiogroup" aria-label="Sort order placement">
+                    <label class="place-option opt-stay">
+                      <input type="radio" name="place_sort" value="stay" checked /> Stay
+                    </label>
+                    <label class="place-option opt-fold">
+                      <input type="radio" name="place_sort" value="fold" /> Fold
+                    </label>
+                    <label class="place-option opt-drop">
+                      <input type="radio" name="place_sort" value="drop" /> Drop
+                    </label>
+                  </div>
+                  <select class="default-control" name="default_sort" aria-label="Sort order starting value">
+                    <option value="relevance" selected>Relevance</option>
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="title">Title A–Z</option>
+                    <option value="author">Author A–Z</option>
+                  </select>
+                </div>
+              </fieldset>
+
+              <footer id="config-footer" class="config-footer">
+                <div class="footer-actions">
+                  <button type="submit" id="submit-version" class="btn-primary">
+                    Send this version to build
+                  </button>
+                  <button type="reset" id="reset-config" class="btn-secondary">Reset</button>
+                </div>
+                <span class="footer-note">Sends placements &amp; starting values</span>
+                <output name="summary" id="config-summary" hidden></output>
+              </footer>
+            </form>
+
+            <div id="preview-column" class="preview-column">
+              <form id="scene-form" class="scene-bar">
+                <fieldset id="example-searches" class="scene-fieldset">
+                  <legend>Try the resulting form on three example searches</legend>
+                  <div class="scene-pills">
+                    <label id="ex-northside" class="scene-pill">
+                      <input type="radio" name="example" value="northside-audiobook" checked />
+                      <span class="scene-pill-title">1. Northside audiobook</span>
+                      <span class="scene-pill-sub">Mystery, on shelf, newest</span>
+                    </label>
+                    <label id="ex-spanish" class="scene-pill">
+                      <input type="radio" name="example" value="spanish-urban" />
+                      <span class="scene-pill-title">2. Spanish urban planning</span>
+                      <span class="scene-pill-sub">Academic, 2020+, online</span>
+                    </label>
+                    <label id="ex-beloved" class="scene-pill">
+                      <input type="radio" name="example" value="beloved-isbn" />
+                      <span class="scene-pill-title">3. Beloved by ISBN</span>
+                      <span class="scene-pill-sub">Exact edition at Central</span>
+                    </label>
+                    <label id="ex-blank" class="scene-pill">
+                      <input type="radio" name="example" value="blank-defaults" />
+                      <span class="scene-pill-title">Blank (defaults only)</span>
+                      <span class="scene-pill-sub">Fresh patron opening state</span>
+                    </label>
+                  </div>
+                </fieldset>
+              </form>
+
+              <div id="preview-mount"></div>
+            </div>
+          </div>
+        </lf-playground>
+      </lf-group>
+    </main>
+  </body>
+</html>

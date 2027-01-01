@@ -1013,8 +1013,9 @@ export const undoneDraft = (ctx: string, act: { attempt?: string; id: string }) 
 /** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
 export const undoneFrom = (ctx: string) =>
   UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
+const draftsKept = () => readAtom(contexts);
 export const undoneDrafts = (ctx: string) =>
-  readAtom(contexts).filter((each) => undoneFrom(each) === ctx);
+  draftsKept().filter((each) => undoneFrom(each) === ctx);
 const widgetIn = (name: string) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0]!;
 
 type CommentAnchor = NonNullable<EventMap["comment"]["anchor"]>;
@@ -1275,6 +1276,18 @@ export const draftsOfWidget = (get: AtomRead, id: string) =>
   get(listed)
     .filter(({ part, name }) => part === "widget" && widgetIn(name) === id)
     .map(({ context }) => context);
+/** The draft of widget `id`, whichever verb and unit it is under, that holds the unsent
+ *  generation `attempt`. */
+export const widgetDraftHolding = (id: string, attempt: string) =>
+  draftsKept().find((ctx) => {
+    const { part, name } = draftSubject(ctx) ?? {};
+    return (
+      part === "widget" &&
+      name &&
+      widgetIn(name) === id &&
+      activeDraftRecord(ctx)?.attempt === attempt
+    );
+  });
 /** Whether a draft is only the passage's own words, as Suggest starts it, with nothing
  *  of the user's in it. */
 export const isQuoteAlone = (

@@ -27,7 +27,7 @@ import type { AtomRead } from "./base/state-atom.js";
 import { deriveEventId } from "./shared/event-id.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
-import { draftAtom, draftsAtom, draftsOfWidget, loadDraft } from "./records/drafts.js";
+import { draftAtom, draftsAtom, widgetDraftHolding } from "./records/drafts.js";
 import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
@@ -400,11 +400,7 @@ export function applicationLayer({
         startThread: (caller, command) => {
           const intent = retainUserIntent();
           const { attempt = randomId() } = command;
-          const from =
-            command.attempt &&
-            draftsOfWidget(get, caller.id).find(
-              (ctx) => loadDraft(ctx)?.attempt === attempt,
-            );
+          const from = command.attempt && widgetDraftHolding(caller.id, attempt);
           if (command.attempt && !from) return null;
           const create = () =>
             acts.create({

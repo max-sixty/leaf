@@ -37,21 +37,21 @@ To react when Leaf refuses an action, issue it with `.withAdmission(…)` in pla
 (`Command.map`). `UndoAction` and `ThreadAction` have it too.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
-their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
-Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
+verb's `Draft`, so half-typed words save automatically and survive a reload, while its
+keys, errors, Send, border and ring are Leaf's. `framed: false` leaves the last two to a
+box round it. The widget needs an `id`:
 
 ```js
 import { Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction, WidgetField } from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
-  Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
+  Sent: { text: Schema.String },
 });
 
 const update = {
-  Sent: ($, { text, attempt }) =>
-    $.run(RecordAction.make({ verb: "answer", detail: { value: text }, attempt })),
+  Sent: ($, { text }) =>
+    $.run(RecordAction.make({ verb: "answer", detail: { value: text } })),
 };
 
 const view = (h) =>
@@ -66,7 +66,7 @@ const view = (h) =>
       sends: "send answer",
     },
     onEmit: {
-      RequestedSend: ({ text, attempt }) => Message.Sent({ text, attempt }),
+      RequestedSend: ({ text }) => Message.Sent({ text }),
     },
   });
 ```
@@ -85,10 +85,12 @@ own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s prop
 each `Draft` key, or every row shows the same words. Omit it only where a field's words
 start a new unit.
 
-With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
-for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
-didn't send them only if it declares `words: true` for words beside what it records.
+Leaf empties the field as it sends, and puts the words back if the answer is refused.
+Where `detail` holds other words than the user typed, such as a date read from them, pass
+the action the `attempt` that `RequestedSend` also carries, or the field keeps its words.
+After an undo, a verb with `record: { kind: "body" }` keeps the words for Resume writing
+(`g i`). Any other verb puts them back in the field, but in a tab that didn't send them
+only if it declares `words: true` for words beside what it records.
 
 In a field of your own inside a `Mount`, yield `AtomRegistry.AtomRegistry` to read and
 write `Draft.family(key)` (and `registry.subscribe` for changes from other tabs or

@@ -460,6 +460,19 @@ const letGo = (root: SemanticRoot, record: TypedWords) => {
   );
 };
 
+/** Whether `value`, such as an action's `detail`, holds `words` whole, as text or as the
+ *  number they are. */
+export const recordsWords = (value: unknown, words: string): boolean => {
+  const said = words.trim();
+  if (typeof value === "string") return value.trim() === said;
+  if (typeof value === "number") return said !== "" && value === Number(said);
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).some((each) => recordsWords(each, words))
+  );
+};
+
 const labelOf = (node: Element) =>
   accessibleName(node) || node.getAttribute("name") || undefined;
 const editorSaying = ({ words, label }: TypedWords): Element[] => {

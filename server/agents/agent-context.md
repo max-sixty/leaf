@@ -18,7 +18,8 @@ keeps a turn going.
   same way.
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
-  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
+  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`) and that a page the
+  session held was moved or deleted (`claims.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).

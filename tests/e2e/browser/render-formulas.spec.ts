@@ -32,6 +32,19 @@ const FORMULAS = leafPage(
 );
 
 test(
+  "a long formula wraps among words",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(FORMULAS);
+    await openPage(page, served.url);
+    const beyond = await page
+      .locator("#series")
+      .evaluate((p) => p.scrollWidth - p.clientWidth);
+    expect(beyond).toBe(0);
+  },
+);
+
+test(
   "a formula is drawn as MathML and quoted by its LaTeX",
   { tag: "@firefox" },
   async ({ page, serve }) => {

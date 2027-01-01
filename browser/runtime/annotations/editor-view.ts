@@ -25,6 +25,7 @@ import {
 } from "../dom/native-selection.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { clamp, union } from "../lib/rect.js";
+import { WEBKIT } from "../shared/webkit.js";
 import type {
   Compartment,
   EditorState,
@@ -33,9 +34,6 @@ import type {
 } from "@codemirror/state";
 import type { Box } from "../base/box.js";
 import type { Direction, EditorView, EditorViewConfig } from "@codemirror/view";
-
-// As CodeMirror tells WebKit.
-const WEBKIT = /Apple Computer/.test(navigator.vendor);
 
 type ScrollOptions = Parameters<Parameters<typeof EditorView.scrollHandler.of>[0]>[2];
 

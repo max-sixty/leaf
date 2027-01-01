@@ -20,11 +20,9 @@ describe("leaf anatomical symbol", () => {
       "line-1",
       "line-2",
       "line-3",
-      "line-4",
       "glint-line-1",
       "glint-line-2",
       "glint-line-3",
-      "glint-line-4",
     ]) {
       assert.ok(svg.querySelector(`[data-lf-part="${part}"]`), `missing part ${part}`);
     }

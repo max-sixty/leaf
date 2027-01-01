@@ -17,28 +17,33 @@
 <defs>
   <mask id="lf-icon-lines" maskUnits="userSpaceOnUse" x="-10" y="-10" width="52" height="52">
     <rect x="-10" y="-10" width="52" height="52" fill="#fff"/>
-    <rect data-lf-part="line-1" x="20.54" y="8.58" width="5.02" height="2.04" rx="1.02" fill="#000"/>
-    <rect data-lf-part="line-2" x="16.74" y="12.73" width="7.83" height="2.04" rx="1.02" fill="#000"/>
-    <rect data-lf-part="line-3" x="13.55" y="16.88" width="9.10" height="2.04" rx="1.02" fill="#000"/>
-    <rect data-lf-part="line-4" x="10.75" y="21.03" width="5.45" height="2.04" rx="1.02" fill="#000"/>
+    <g transform="translate(17.56 10.36)">
+      <rect data-lf-part="line-1" x="0" y="-1.26" width="8.59" height="2.52" rx="1.26" fill="#000"/>
+    </g>
+    <g transform="translate(12.14 16.3)">
+      <rect data-lf-part="line-2" x="0" y="-1.26" width="11.58" height="2.52" rx="1.26" fill="#000"/>
+    </g>
+    <g transform="translate(8.09 22.24)">
+      <rect data-lf-part="line-3" x="0" y="-1.26" width="6.3" height="2.52" rx="1.26" fill="#000"/>
+    </g>
   </mask>
 </defs>
 <g transform="scale(0.5)">
-  <g transform="translate(4.55 29.05)">
+  <g transform="translate(4.24 29.24)">
     <g data-lf-part="leaf">
-      <g transform="translate(-4.55 -29.05)">
-        <path class="lf-tone" data-lf-part="stem" d="M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z"/>
-        <g transform="translate(6.6 26.6)">
+      <g transform="translate(-4.24 -29.24)">
+        <path class="lf-tone" data-lf-part="stem" d="M5.99 25.01 Q4.74 27.05, 3.64 28.84 A0.72 0.72 0 0 0 4.84 29.63 Q6.04 27.9, 7.59 26.06 Q6.31 26.06, 5.99 25.01 Z"/>
+        <g transform="translate(6.45 25.85)">
           <g data-lf-part="blade">
-            <g transform="rotate(41.7)">
+            <g transform="rotate(44)">
               <g data-lf-part="lobe-left">
-                <g transform="rotate(-41.7) translate(-6.6 -26.6)">
-                  <path class="lf-tone" d="M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z"/>
+                <g transform="rotate(-44) translate(-6.45 -25.85)">
+                  <path class="lf-tone" d="M5.61 25.42 C9.4 18.83, 16.27 8.86, 29.4 2.2 C16.5 2.4, 3.4 10.6, 5.8 25.3 Z"/>
                 </g>
               </g>
               <g data-lf-part="lobe-right">
-                <g transform="rotate(-41.7) translate(-6.6 -26.6)">
-                  <path class="lf-tone" mask="url(#lf-icon-lines)" d="M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z"/>
+                <g transform="rotate(-44) translate(-6.45 -25.85)">
+                  <path class="lf-tone" mask="url(#lf-icon-lines)" d="M7.29 26.28 C10.3 19.57, 16.43 9.24, 29.4 2.2 C29.35 16.4, 19.9 30.2, 7.4 26.35 Z"/>
                 </g>
               </g>
             </g>

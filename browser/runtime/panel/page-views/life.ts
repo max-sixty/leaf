@@ -100,7 +100,7 @@ const columnWidth = ({ due }: PageLife, { width }: Size) =>
 function stripeOf(
   { columns, room }: PageLife,
   height: number,
-  { column, passage }: Spot,
+  { column, passage }: Pick<Spot, "column" | "passage">,
 ) {
   const { passages, tops } = columns[column]!;
   const i = passage === null ? -1 : passages.indexOf(passage);
@@ -122,7 +122,7 @@ const MARK = 4;
 const APART = 10;
 const markPlace = (life: PageLife, size: Size, mark: Mark) => {
   const { column, passage, depth, beside } = mark;
-  const stripe = stripeOf(life, size.height, { column, passage, mark: null });
+  const stripe = stripeOf(life, size.height, { column, passage });
   const middle = (column + 0.5) * columnWidth(life, size);
   const along = middle + beside * (middle < size.width / 2 ? APART : -APART);
   return {
@@ -372,7 +372,7 @@ const bandOf = (life: PageLife, size: Size, one: PassageLife) => {
   let band = "";
   let news = "";
   for (let column = born; column < (cut ?? life.columns.length); column++) {
-    const stripe = stripeOf(life, size.height, { column, passage, mark: null });
+    const stripe = stripeOf(life, size.height, { column, passage });
     if (!stripe) continue;
     const { top, height } = stripe;
     band += box(column * wide, top, wide, height);
@@ -764,7 +764,11 @@ export const PageLifeView = Html.component({
             .class("lf-page-view-story")
             .attr("aria-label", "What stands there")
             .children(
-              drawn && shown ? storyView(h, drawn, shown, held) : keyOf(h, life),
+              drawn && shown
+                ? storyView(h, drawn, shown, held)
+                : life.whole
+                  ? keyOf(h, life)
+                  : null,
             )
         : null,
     );

@@ -609,6 +609,15 @@ lf-playground[controls="rail"] {
     );
     margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
     padding: 0;
+
+    /* A finger's reach ends with its own option, short of the next. */
+    &::after {
+      translate: min(
+        0px,
+        var(--lf-playground-info-pad) / 2 -
+          (var(--lf-target-min) - var(--lf-playground-info)) / 2
+      );
+    }
   }
   /* The buttons. */
   :where(footer) {

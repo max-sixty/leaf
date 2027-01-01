@@ -66,7 +66,7 @@ const moments = (f, rec, frames) => {
   const upTo = (t) => frames.findLast((one) => one.at <= t) ?? null;
   // What lasts is drawn as it stands just before the pointer goes.
   const left = rec.marks.find(([, m]) => m === "leave")?.[0];
-  const stands = f.kind === "stays" || left === undefined ? frames.at(-1) : upTo(rec.epoch + left);
+  const stands = upTo(rec.epoch + (f.kind === "stays" || left === undefined ? rec.ended : left));
   const during = until === null ? null : (frames.findLast((one) => one.at >= from - 4 && one.at < until - 4) ?? null);
   const out = [
     { says: "before", ms: f.from - 20, frame: upTo(from - 10) ?? frames[0] },
@@ -158,11 +158,16 @@ export async function run(page) {
       f.says = says(f.kind);
       const shots = moments(f, rec, frames);
       // What no picture caught may not have reached the screen.
-      if (f.until !== null && !shots[1].frame) Object.assign(f, { unseen: true, sure: false });
+      if (f.until !== null && f.until > f.from && !shots[1].frame) Object.assign(f, { unseen: true, sure: false });
       if (RETURNS.has(f.kind) && shots.every((s) => s.frame) && f.box) {
         const [l, t] = [Math.max(0, f.box[0] - 4), Math.max(0, f.box[1] - 4)].map(Math.round);
         const box = [l, t, Math.round(Math.min(f.box[2] + 8, rec.size[0] - l)), Math.round(Math.min(f.box[3] + 8, rec.size[1] - t))];
         if (box[2] > 2 && box[3] > 2) checks.push({ f, box, size: rec.size, shots: shots.map((s) => s.frame.data) });
+      }
+      // A move the film doesn't show is a place the browser reported and never drew.
+      if (/^aim-(moves|lost)$/.test(f.kind) && f.until === null && ctl.box && shots.every((s) => s.frame)) {
+        const box = [Math.max(0, Math.round(ctl.box[0])), Math.max(0, Math.round(ctl.box[1])), Math.round(ctl.box[2]), Math.round(ctl.box[3])];
+        checks.push({ f, box, size: rec.size, shots: [shots[0].frame.data, shots[1].frame.data, shots[1].frame.data] });
       }
       const where = (f.where?.[0] ?? f.by ?? "").toString().replace(/:\d+|#[\w-]+/g, "");
       const sig = [f.kind, f.phase, where, ctl.kind || ctl.type || ctl.tag].join("|");

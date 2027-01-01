@@ -152,6 +152,8 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
     const most = others.reduce((n, o) => Math.max(n, far(o.by)), 0);
     if (now === "gone" || now === "hidden") {
       add("aim-gone", false, first, end, { name: ctl.name, why: why(a, b) });
+    } else if (ctl.moves && !rec.shown.includes(ctl.key)) {
+      // An arrow brought an option into view that wasn't.
     } else if (far(by) >= NEAR) {
       const hit = at(rec.facts.hit, b);
       const lost = route === "mouse" && b > down && hit !== "target";

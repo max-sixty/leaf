@@ -33,7 +33,7 @@ const SIZES = { desktop: "1440x900", phone: "390x844" };
 // The likeliest to differ first, so that a sweep stopped early has covered the most.
 const ORDER = [
   "firefox mouse desktop", "firefox touch phone", "chromium mouse desktop", "chromium touch phone", "firefox keys desktop",
-  "webkit mouse desktop", "webkit touch phone", "chromium keys desktop", "webkit keys desktop",
+  "chromium keys desktop", "webkit touch phone", "webkit mouse desktop", "webkit keys desktop",
   "chromium mouse phone", "chromium keys phone", "firefox mouse phone", "firefox keys phone", "webkit mouse phone", "webkit keys phone",
   "chromium touch desktop", "firefox touch desktop", "webkit touch desktop",
 ].map((one) => one.split(" "));

@@ -329,6 +329,7 @@ export const install = () => {
       if (scroller) facet("inner", round(scroller.scrollTop), t);
     }
     act.start ??= places();
+    act.shown ??= new Set([...reads.values()].filter((rec) => rec.ctl && rec.region === "form" && inSight(rec.e)).map((rec) => rec.key));
     act.frames++;
     act.cost += clock() - began;
     act.worst = Math.max(act.worst, clock() - began);
@@ -429,6 +430,7 @@ export const install = () => {
       return {
         epoch: performance.timeOrigin + a.t0,
         marks: a.marks,
+        ended: Math.round(clock() - a.t0),
         frames: a.frames,
         ms: Math.round(a.cost * 10) / 10,
         worst: Math.round(a.worst * 10) / 10,
@@ -437,6 +439,7 @@ export const install = () => {
         floats: [...a.floats.values()].map(({ box, ...f }) => f),
         changed,
         start: a.start ?? {},
+        shown: [...(a.shown ?? [])],
         mates: target?.isConnected ? [...settingOf(target).querySelectorAll(CONTROL)].map((c) => keys.get(c)).filter(Boolean) : [],
         point: a.point ?? null,
         size: [innerWidth, innerHeight],

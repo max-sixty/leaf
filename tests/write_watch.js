@@ -275,7 +275,7 @@
     })(),
     // On a plain host page (without Leaf's `#lf-source` body mount), each portable
     // `lf-*` custom element performs the same one-time Effect UI mount directly into
-    // `<tag>`, replacing parsed children with Effect UI's own nodes (effect-widget.js).
+    // `<tag>`, replacing parsed children with Effect UI's own nodes (leaf.ts).
     (() => {
       const upgraded = new WeakSet();
       return (what, node) => {

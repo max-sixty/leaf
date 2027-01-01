@@ -41,7 +41,7 @@
      questions onto their unanswered page widget via `also` while keeping independent
      thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-deck`, `lf-toc`,
      and `Navigate`) agree with the panel badge and Questions. `user` and `places` are
-     among the names threads.ts's header keeps public for a package that draws its own
+     among the names annotations/thread-widgets.ts's header keeps public for a package that draws its own
      markers.
    A region's reading also says whether its markup asks the user something (`asks`): its
    Source holds a widget declaring `question`, which a widget can read before the first

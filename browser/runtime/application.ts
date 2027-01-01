@@ -207,7 +207,7 @@ const readActiveComposition = (
     exact: pending?.status === "exact",
   });
 };
-// A widget's reading of the threads (threads.js, `readThreads`), made anew at each
+// A widget's reading of the threads (annotations/thread-widgets.ts, `readThreads`), made anew at each
 // read. Its lazy getters read through the `get` it was made with, so a widget's
 // `inputs` follows only what it reads of them.
 function readThreadsWithComposing(get: AtomRead): PageThreadsReading;

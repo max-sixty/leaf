@@ -8,7 +8,7 @@
  * `label` attribute), keeping the accessible hierarchy in sync across revisions.
  *
  * Every thread the row is offered is about the row itself, so its threads stand in one
- * `ThreadCards` component (`runtime/threads.js`), whose second send, Send & pause, holds
+ * `ThreadCards` component (`/runtime/leaf.js`), whose second send, Send & pause, holds
  * the task while its thread is open. The Comment control gives way to the box while Leaf
  * seats the comment box in this row (`readThreads(get, id).composing?.seated`). */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";

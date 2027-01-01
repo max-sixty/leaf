@@ -1,4 +1,4 @@
-/* The page's own reading of its threads (threads.ts, `readThreads`). */
+/* The page's own reading of its threads (annotations/thread-widgets.ts, `readThreads`). */
 import { readAtom, threadCounts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/leaf.js";
 import { reading, type AnchorReading } from "./anchors.js";

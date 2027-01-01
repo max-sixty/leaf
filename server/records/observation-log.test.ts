@@ -377,7 +377,10 @@ describe("records/observation-log", () => {
         assert.isFalse(yield* fs.exists(live));
         assert.deepStrictEqual(yield* readObservations(pageDir), [rows[0]!, rows[2]!]);
       }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+    ),
   );
 
   it.live(
@@ -531,6 +534,9 @@ describe("records/observation-log", () => {
             );
           }
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+      ),
   );
 });

@@ -5,7 +5,7 @@
         "../../build/entries/snapdom/entry.mjs"
       ],
       "/vendor/effect-ui.js": [
-        "../../build/entries/effect-ui/entry.mjs"
+        "../../build/entries/effect-ui/entry.ts"
       ],
       "/vendor/markdown-it.esm.js": [
         "../../build/entries/markdown/entry.mjs"

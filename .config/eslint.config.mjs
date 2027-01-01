@@ -1949,9 +1949,24 @@ export default [
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
     // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
+    //
+    // Bundled packages also keep the external package typing boundary: no bare `effect`
+    // imports (which packages without `node_modules` cannot resolve) and no relative
+    // imports reaching `browser/` (use `/runtime/leaf.js`, `/runtime/lib/*.js`,
+    // `/vendor/effect-ui.js`, or generated `../registry.js`).
     files: ["packages/*/**/*.ts"],
     ignores: ["packages/*/scripts/**/*.ts"],
     rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...publicRuntimeSyntax,
+        {
+          selector:
+            ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression, TSImportType)[source.value=/^effect(?:$|\\x2F)|^\\.{1,2}\\x2F(?:.*\\x2F)?browser\\x2F/]",
+          message:
+            "Packages use only the public interface (/runtime/leaf.js, /runtime/lib/*.js, /vendor/effect-ui.js) or generated ../registry.js.",
+        },
+      ],
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",
       "architecture/native-layers": "off",

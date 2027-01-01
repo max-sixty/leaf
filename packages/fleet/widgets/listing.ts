@@ -5,7 +5,20 @@
  *
  * It imports no module of Leaf's runtime, since the scripts run outside a page, where
  * `/runtime/` names nothing. */
-import type { ServedLivePage } from "../../../browser/types/contract.js";
+
+interface LivePageListing {
+  readonly page_key: string;
+  readonly claim_session: string | null;
+  readonly activity: {
+    readonly presence: "here" | "away" | "gone";
+    readonly step: {
+      readonly kind: "working" | "background" | "awaiting_user";
+      readonly since: string | null;
+    } | null;
+  };
+  readonly questions: readonly { readonly id: string }[];
+  readonly unread_threads: readonly { readonly last_unread: string }[];
+}
 
 /** What waits on the user in a row, sorted: the ids of its questions, and of the
  *  newest unread message of each thread holding messages they haven't read. */
@@ -14,7 +27,7 @@ export type Waiting = Readonly<{
   unread: readonly string[];
 }>;
 
-export function waitingOn(page: ServedLivePage): Waiting {
+export function waitingOn(page: LivePageListing): Waiting {
   return {
     questions: page.questions.map((item) => item.id).sort(),
     unread: page.unread_threads.map((thread) => thread.last_unread).sort(),
@@ -41,7 +54,7 @@ export function waitingChanged(
 
 /** What waits on the user across a session's pages, as one reading: each id named with
  *  its page's key, since two pages may hold items of the same id. */
-export function sessionWaiting(pages: readonly ServedLivePage[]): Waiting {
+export function sessionWaiting(pages: readonly LivePageListing[]): Waiting {
   const readings = pages.map((page) => [page.page_key, waitingOn(page)] as const);
   const named = (pick: (waiting: Waiting) => readonly string[]) =>
     readings
@@ -57,18 +70,18 @@ export function sessionWaiting(pages: readonly ServedLivePage[]): Waiting {
  *  harness shows nothing. Each page's server publishes it for itself, so for a moment the
  *  copies can differ, and a question in the agent's window, which waits on the user, is
  *  taken from any. */
-export function sessionStep(pages: readonly ServedLivePage[]) {
+export function sessionStep(pages: readonly LivePageListing[]) {
   const steps = pages.flatMap((page) => page.activity.step ?? []);
   return steps.find(({ kind }) => kind === "awaiting_user") ?? steps[0] ?? null;
 }
 
 /** The session holding a page, or null where none does. */
-export const holder = (page: ServedLivePage): string | null =>
+export const holder = (page: LivePageListing): string | null =>
   page.activity.presence === "gone" ? null : page.claim_session;
 
 /** `pages` with those one session holds together, where the first of them stood, and
  *  each page no session holds alone. */
-export function bySession<Page extends ServedLivePage>(
+export function bySession<Page extends LivePageListing>(
   pages: readonly Page[],
 ): readonly (readonly [Page, ...Page[]])[] {
   const groups: [Page, ...Page[]][] = [];

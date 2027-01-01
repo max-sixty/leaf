@@ -45,6 +45,7 @@ export {
   Subscription,
   UiAtom,
   UiSchema,
+  type View,
 } from "../deps/effect/dist/ui/index.js";
 export {
   BrowserHost,

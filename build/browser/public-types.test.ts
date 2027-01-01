@@ -75,13 +75,17 @@ function createExternalPackageFixture() {
     "export declare function localFormat(value: string): string;\n",
   );
 
-  // A bundled package's real widget (`lf-metric.ts`), verbatim beside its `registry.d.ts`.
-  cpSync(
-    path.join(root, "packages/monitoring"),
-    path.join(pkgDir, "widgets/monitoring"),
-    {
+  // Bundled packages' real widgets verbatim beside their `registry.d.ts`, exercising
+  // `/vendor/effect-ui.js` (`View`), `LivePages`, `PageHistory`, and `widgetContract`.
+  for (const name of ["monitoring", "fleet", "inbox", "work"]) {
+    cpSync(path.join(root, "packages", name), path.join(pkgDir, "widgets", name), {
       recursive: true,
-    },
+      filter: (src) => path.basename(src) !== "scripts",
+    });
+  }
+  cpSync(
+    path.join(root, "packages/default/widgets/lf-activity.ts"),
+    path.join(pkgDir, "widgets/lf-activity.ts"),
   );
 
   // Import every public runtime and vendor module declared in `$public-modules`,

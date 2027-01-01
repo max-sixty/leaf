@@ -394,7 +394,7 @@ const bundles = {
   //   edits read a pointer past an edge as on it. Removed by Effect doing so (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
-    entryPoints: [input("entries/effect-ui/entry.mjs")],
+    entryPoints: [input("entries/effect-ui/entry.ts")],
     conditions: ["production"],
     adapt: [
       {

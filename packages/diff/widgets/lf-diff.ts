@@ -116,6 +116,7 @@ import {
   Subscription,
   UiAtom,
   UiSchema,
+  type View,
 } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
@@ -196,7 +197,6 @@ import type {
   ParseDiffOptions,
   RowSpec,
 } from "@pierre/diffs";
-import type { View } from "effect/ui";
 import type { CreatePatchOptionsNonabortable } from "diff";
 import type { DataFileList, DataTextDocument, DataUnifiedDiff } from "../registry.js";
 

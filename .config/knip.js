@@ -64,7 +64,7 @@ export default {
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "build/**/*.test.ts",
-    "build/entries/**/*.mjs",
+    "build/entries/**/*.{mjs,ts}",
     ".github/scripts/*.mjs",
     "dev/**/*.{js,mjs,cjs}",
     "evals/**/*.{js,cjs}",

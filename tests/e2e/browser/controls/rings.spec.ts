@@ -890,8 +890,7 @@ test(
     const head = `<style>
   #packed, #clipped { margin: 0; background: black; color: black; }
 </style>`;
-    const served = await serve(leafPage("Inside", body, { head }), { reading: false });
-    await openPage(page, served.url);
+    await openPage(page, (await serve(leafPage("Inside", body, { head }))).url);
     const ground = parseRgb(await tokenColor(page, "--lf-surface"));
     for (const ident of ["packed", "clipped"]) {
       await test.step(`#${ident}`, async () => {

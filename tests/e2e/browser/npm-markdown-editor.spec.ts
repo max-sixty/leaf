@@ -71,7 +71,7 @@ test("the Markdown editor's npm package draws and continues a list in an app's o
     const below = editor.locator(".lf-md-cell", { hasText: "three" });
     const before = await below.boundingBox();
     await editor.locator(".lf-md-cell", { hasText: "one" }).click();
-    await expect(editor.locator(".lf-md-row-source")).toHaveText("| one | two |");
+    await expect(editor.locator(".lf-md-shows-source .lf-md-row-source")).toHaveText("| one | two |");
     expect(await below.boundingBox()).toEqual(before);
 
     expect(

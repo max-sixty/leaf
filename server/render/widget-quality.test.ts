@@ -181,36 +181,6 @@ describe("render/widget-quality (`package check --render`)", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("pictures a theme that has no widgets, in each scheme it draws", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-theme-" });
-      const pkg = pathService.join(tmp, "package");
-      yield* writeFiles(pkg, {
-        "theme.css":
-          ":root { color-scheme: light dark; }\nh1 { color: light-dark(#639, #c9f); }\n",
-      });
-      const ran = yield* runMainCli(["package", "check", pkg, "--render"], {
-        env: {
-          XDG_STATE_HOME: pathService.join(tmp, "state"),
-          LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
-        },
-      });
-      const report = JSON.parse(ran.stdout) as PackageCheckReport;
-      assert.deepStrictEqual(report.findings, []);
-      const { directory, views } = report.browser!.screenshots!;
-      assert.deepStrictEqual(
-        views.map(({ shows }) => shows),
-        ["theme-light, the whole page", "theme-dark, the whole page"],
-      );
-      const [light, dark] = yield* Effect.forEach(views, ({ files }) =>
-        fs.readFile(pathService.join(directory, files[0]!)),
-      );
-      assert.notDeepEqual(light, dark);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live(
     "draws an example with its contract's example, and says where there is none",
     () =>

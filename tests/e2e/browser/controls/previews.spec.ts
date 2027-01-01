@@ -273,6 +273,8 @@ test(
           '<p id="quiet" title="">Quiet.</p>' +
           '<p><button id="before">Before</button> ' +
           '<button id="only" title="Settings">⚙</button> ' +
+          '<button id="pencil" title="Edit"><span aria-hidden="true">✎</span></button> ' +
+          '<a id="link" href="#lede" title="Where it opens">The lede</a> ' +
           '<button id="icon" title="Close\nKeeps your draft"><svg width="16" height="16"></svg></button> ' +
           '<button id="off" title="Needs a name" disabled>Save</button></p></section>' +
           '<p id="away">Away.</p><div id="host"></div>',
@@ -297,6 +299,9 @@ test(
       await rests(at("only"), "Settings");
       await rests(at("quiet"), null);
       await rests(at("off"), "Needs a name");
+      // A link's card says where it goes, and its title stays quiet beside it.
+      await rests(at("link"), "The lede.");
+      await expect(at("link")).toHaveAttribute("title", "");
       await at("host").evaluate((host) => {
         host.attachShadow({ mode: "open" }).innerHTML =
           '<span title="In the shadow">Shadow</span>';
@@ -304,19 +309,26 @@ test(
       await rests(at("host").locator("span"), "In the shadow");
     });
 
-    await test.step("moving on from one title shows the next at once, beside it", async () => {
-      await rests(at("only"), "Settings");
-      await at("icon").hover();
-      await expect(tip).toHaveText("CloseKeeps your draft");
-      const [icon, box] = [await at("icon").boundingBox(), await tip.boundingBox()];
-      expect(box!.x + box!.width / 2).toBeCloseTo(icon!.x + icon!.width / 2, 0);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(icon!.y);
+    await test.step("it stands by the pointer on a wide row, and goes as the pointer leaves", async () => {
+      const row = (await at("inside").boundingBox())!;
+      await page.mouse.move(row.x + 20, row.y + 4);
+      await page.mouse.move(row.x + 22, row.y + 4);
+      await dwelt(page);
+      const box = (await tip.boundingBox())!;
+      expect(box.x).toBeLessThan(row.x + 22);
+      expect(box.y + box.height).toBeLessThanOrEqual(row.y);
+      await at("only").hover();
+      await expect(tip).toHaveCount(0);
+      await dwelt(page);
+      await expect(tip).toHaveText("Settings");
     });
 
     await test.step("the browser has no title to draw, and a listener keeps the words", async () => {
       await rests(at("icon"), "CloseKeeps your draft");
       await expect(at("icon")).toHaveAttribute("title", "");
       await expect(at("icon")).toHaveAccessibleName("Close Keeps your draft");
+      await rests(at("pencil"), "Edit");
+      await expect(at("pencil")).toHaveAccessibleName("Edit");
       await rests(at("only"), "Settings");
       await expect(at("only")).toHaveAccessibleName("⚙");
       await expect(at("only")).toHaveAccessibleDescription("Settings");
@@ -326,11 +338,14 @@ test(
       await expect(at("icon")).not.toHaveAttribute("aria-label");
     });
 
-    await test.step("what the page writes meanwhile stands, and its click reads the title", async () => {
+    await test.step("what the page writes meanwhile shows and stands, and its click reads the title", async () => {
       await rests(at("only"), "Settings");
       await at("only").evaluate((node) => node.setAttribute("title", "Preferences"));
+      await expect(tip).toHaveCount(0);
       await rests(at("only"), "Preferences");
+      await expect(at("only")).toHaveAccessibleDescription("Preferences");
       await at("only").evaluate((node) => node.removeAttribute("title"));
+      await expect(tip).toHaveCount(0);
       await at("away").hover();
       await expect(at("only")).not.toHaveAttribute("title");
       await at("icon").evaluate((node) =>

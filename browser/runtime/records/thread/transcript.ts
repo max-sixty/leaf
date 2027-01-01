@@ -1284,7 +1284,7 @@ const ThreadMessageNoDeps = Html.component({
           ? h.span
               .key("receipt")
               .class("lf-msg-sending")
-              .attr("title", message.workflowDetail || undefined)
+              .attr("title", message.workflow?.detail || undefined)
               .children(voicedNodes(h, message.workflowWord))
           : null,
         leavesView(h, message),

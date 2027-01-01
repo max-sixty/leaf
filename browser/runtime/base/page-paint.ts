@@ -48,7 +48,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   aimed: "data-lf-aimed",
   traced: "data-lf-traced",
   proxied: "data-lf-proxied",
-  // On what the standing tooltip of a `title` is about, which it stands by
+  // On what a Tab put the tooltip of a `title` on, which the tooltip follows
   // (readings/title-tips.js).
   titled: "data-lf-titled",
   // The box that carries a control's focus ring (`""` outline, `"over"` inset overlay,

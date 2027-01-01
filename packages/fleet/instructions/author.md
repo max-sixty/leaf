@@ -84,11 +84,11 @@ The script prints its result as JSON. Answer with how it sent the message (`sent
 
 ## The summary
 
-Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you, which shows one of this page's threads at a time.
+Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you, which lists this page's threads and opens one in the list's place.
 
 ## The chat
 
-The user starts a thread for whatever they want to ask or hand over: a quick question about one session, a question across all of them, or work for you. The thread's title opens a menu of the others, where the threads that wait on them come first and then those with a message they haven't read, so they can leave a thread as soon as they have written in it. A thread on a goal or a question of the summary carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between.
+The user starts a thread for whatever they want to ask or hand over: a quick question about one session, a question across all of them, or work for you. The list puts the threads that wait on them first and then those with a message they haven't read, so they can leave a thread as soon as they have written in it. A thread on a goal or a question of the summary carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between.
 
 Answer a message in the thread it was written in, and open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
 
@@ -104,11 +104,11 @@ EOF
 
 Then link it from your answer, by the id `create` prints: `The count has its own thread: [Slow photo count](#thread=<id>).`
 
-Under a thread's title, the menu shows the line you gave with `--running` while you work on it. Where you asked the user something with `--question`, it shows the start of that message, or the heading of a choice in it, so put the question first.
+Under a thread's title, the list shows two lines: the one you gave with `--running` while you work on it, and otherwise the start of its latest message. Where you asked the user something with `--question`, it shows the start of that message, or the heading of a choice in it, so put the question first.
 
 Leaf titles a thread the user starts from its first message. Give it a better title once you know what it is about (`leaf thread edit`), and do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
 
-Resolve a thread with your answer where it leaves nothing open. The menu keeps it among the unread ones until the user has read the answer, and a reply opens it again.
+Resolve a thread with your answer where it leaves nothing open. The list keeps it among the unread ones until the user has read the answer, and a reply opens it again.
 
 ## Ordering the sidebar
 

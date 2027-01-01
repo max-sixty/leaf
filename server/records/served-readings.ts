@@ -546,6 +546,57 @@ export const ServedHistoryRow = named(
 );
 export type ServedHistoryRow = typeof ServedHistoryRow.Type;
 
+export const ServedHistoryPassage = named(
+  "HistoryPassage",
+  Schema.Struct({
+    passage: doc(
+      Schema.Int,
+      "The passage's number, which it keeps as it is rewritten or moved.",
+    ),
+    tag: doc(Schema.String, "Its element's tag."),
+    id: doc(NullableString, "The nearest authored id, its own where it has one."),
+    words: doc(
+      Schema.String,
+      "Its words, apart from those of the passages inside it, which follow it in the list. Empty where they say everything.",
+    ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "All it says, on one that holds other passages. On any other, `words` is that.",
+      ),
+    ),
+  }),
+  "One passage of a revision (`source/page-history.ts`).",
+);
+export type ServedHistoryPassage = typeof ServedHistoryPassage.Type;
+
+export const ServedHistoryRevision = named(
+  "HistoryRevision",
+  Schema.Struct({
+    revision: doc(Schema.Int, "The revision's number."),
+    activation: doc(Schema.String, "Its activation, `rN-<digest>`."),
+    ts: doc(Schema.String, "When it went live."),
+    splices: doc(
+      Schema.Array(
+        Schema.Struct({
+          at: doc(
+            Schema.Int,
+            "The first place taken out or put in, in this revision's list.",
+          ),
+          drop: doc(Schema.Int, "How many passages it takes out there."),
+          add: doc(
+            Schema.Array(ServedHistoryPassage),
+            "The passages it puts in their place.",
+          ),
+        }),
+      ),
+      "What turns the passages of the revision before into this one's, made in order. A passage both taken out and put in was rewritten, where its words differ, or else moved.",
+    ),
+  }),
+  "One revision of the page, as a line of `GET /api/history`.",
+);
+export type ServedHistoryRevision = typeof ServedHistoryRevision.Type;
+
 export const ServedMessageEdited = named(
   "MessageEdited",
   Schema.Struct({

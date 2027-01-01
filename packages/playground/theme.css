@@ -1,6 +1,8 @@
-/* The fields of a form in Leaf's layout, which a page without a theme would show in the
- * browser's own black, square outline: Leaf's field face (controls.css, "Face: Field"),
- * drawn by `build/styles.ts`. It stands in the lowest layer a theme has and weighs
- * nothing, so a theme's rules for fields, and the page's own, win. */
+/* The controls of a form in Leaf's layout, which a page without a theme would show in
+ * the browser's own chrome: Leaf's control faces (`page-control-face.css` and the
+ * `Face:` regions of `controls.css`), drawn by `build/styles.ts`. Every rule weighs
+ * nothing (`:where()`) and stands at the same unlayered tier as Leaf's own faces so a
+ * choice's focus ring moves cleanly to its label rather than doubling, while any rule of
+ * the page's own wins. */
 
-@import "./vendor/field-face.css";
+@import "./vendor/control-faces.css";

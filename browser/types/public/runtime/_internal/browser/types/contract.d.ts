@@ -864,5 +864,4 @@ export type ServedState = ServedReading & {
         "producer"?: ServedProvenance;
     };
     "reading": string;
-    "release"?: string;
 };

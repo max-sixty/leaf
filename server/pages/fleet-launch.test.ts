@@ -173,8 +173,11 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       // It goes on with the page and the task of the start that failed.
       const calls = yield* fleet.calls;
       assert.deepStrictEqual(
-        calls.filter(([group]) => group === "task").map(([, verb]) => verb),
-        ["create", "status"],
+        calls.filter(([group]) => group === "task").map(([, verb, , on]) => [verb, on]),
+        [
+          ["create", "page"],
+          ["status", "task1"],
+        ],
       );
       const held = yield* fleet.callsAs(SESSION);
       assert.deepStrictEqual(

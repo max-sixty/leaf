@@ -81,9 +81,11 @@ export function firstPage(fleet: string, asked: Asked): FirstPage {
   const page = join(stateHome(), "pages", `${slug(title)}-${asked.id}`);
   const earlier = isFile(join(page, "index.html"));
   if (!earlier) writePage(page, fleet, asked);
-  const task = earlier
-    ? JSON.parse(leaf(["page", "state", page])).work_lists.tasks[0]
-    : undefined;
+  const tasks: readonly { id: string; subject: { kind: string } }[] = earlier
+    ? JSON.parse(leaf(["page", "state", page])).work_lists.tasks
+    : [];
+  // What the user has said there is listed among them, as a thread's.
+  const task = tasks.find(({ subject }) => subject.kind === "page");
   leaf(
     task
       ? ["task", "status", page, task.id, "waiting"]

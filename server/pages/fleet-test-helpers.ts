@@ -296,7 +296,9 @@ if (args[0] === "page" && args[1] === "init") {
   const { pages } = JSON.parse(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
   const { url, harness = null, session_alive = false } = pages[0];
   const made = calls().some(([group, verb]) => group === "task" && verb === "create");
-  const work_lists = { tasks: made ? [{ id: "task1" }] : [] };
+  const said = { id: "c1", subject: { kind: "thread", id: "c1" } };
+  const task = { id: "task1", subject: { kind: "page" } };
+  const work_lists = { tasks: made ? [said, task] : [] };
   console.log(JSON.stringify({ server: { url }, harness, session_alive, work_lists }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));

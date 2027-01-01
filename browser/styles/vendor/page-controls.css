@@ -1,7 +1,7 @@
 /* Generated from browser/styles/components/controls.css by build/styles.ts. */
 
 /* Region "Face: Popover" */
-:where(dialog:not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-offer], .lf-chrome *))) {
+:where(dialog:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *))) {
   --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);

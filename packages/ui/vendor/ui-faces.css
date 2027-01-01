@@ -43,17 +43,17 @@
 }
 /* A page's dialog or popover wears the popover face (controls.css, `.lf-popover`), which
    leaves the room inside to the popover. A dialog keeps the browser's. */
-:where(:root body :is(dialog, [popover]):not(.lf-chrome *)) {
+:where(:root body :is(dialog, [popover]):not(.lf-chrome *, [data-lf-runtime])) {
   --lf-block-frame: 1;
 }
-:where(:root body [popover]:not(.lf-chrome *)) {
+:where(:root body [popover]:not(.lf-chrome *, [data-lf-runtime])) {
   padding: var(--lf-sp-3);
 }
 
 /* Generated from browser/styles/components/controls.css by build/styles.ts. */
 
 /* Region "Face: Popover" */
-:where(dialog:not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-offer], .lf-chrome *))) {
+:where(dialog:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where([popover]:not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *):is(:popover-open, [open])), :where(:where(:popover-open :is(dialog, [popover]):not([data-lf-runtime]):not([data-lf-offer], .lf-chrome *))) {
   --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
@@ -456,6 +456,16 @@ pre:has( > code) > :is(code, samp, kbd) {
 }
 
 mark {
+  background: light-dark(var(--lf-warn-tint), var(--lf-warn));
+}
+
+mark :is(a, code, samp, kbd) {
+  color: inherit;
+  background: none;
+  text-decoration-color: currentColor;
+}
+
+pre:has( > code) mark {
   background: var(--lf-warn-tint);
   color: inherit;
 }
@@ -985,7 +995,21 @@ pre > :is(code, samp, kbd) {
   font-size: 100%;
 }
 
+/* A highlight keeps the browser's black ink, on a ground light enough for it in either
+ * scheme, since an author who sets only its `background` gets that ink too. What it
+ * holds takes its ink and ground. Syntax colors are drawn for the page's scheme, so one
+ * in a code block takes the page's ink. */
 mark {
+  background: light-dark(var(--lf-warn-tint), var(--lf-warn));
+}
+
+mark :is(a, code, samp, kbd) {
+  background: none;
+  color: inherit;
+  text-decoration-color: currentColor;
+}
+
+pre mark {
   background: var(--lf-warn-tint);
   color: inherit;
 }

@@ -42,9 +42,9 @@
 }
 /* A page's dialog or popover wears the popover face (controls.css, `.lf-popover`), which
    leaves the room inside to the popover. A dialog keeps the browser's. */
-:where(:root body :is(dialog, [popover]):not(.lf-chrome *)) {
+:where(:root body :is(dialog, [popover]):not(.lf-chrome *, [data-lf-runtime])) {
   --lf-block-frame: 1;
 }
-:where(:root body [popover]:not(.lf-chrome *)) {
+:where(:root body [popover]:not(.lf-chrome *, [data-lf-runtime])) {
   padding: var(--lf-sp-3);
 }

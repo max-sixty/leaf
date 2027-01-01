@@ -13,7 +13,6 @@ import {
   BROWSER_COMMANDS,
   BROWSER_EXECUTABLE_VAR,
   BROWSER_EXECUTABLE_VARS,
-  FIREFOX_INSTALL,
   type PlaywrightModule,
   browserHint,
   launchBrowser,
@@ -199,7 +198,7 @@ describe("platform/playwright", () => {
         assert.include(emptyHint, "chromium");
         assert.include(emptyHint, "LEAF_BROWSER_EXECUTABLE");
 
-        // 2. Firefox engine names no installed browser, and its fallback says how to get Firefox.
+        // 2. Firefox engine names no installed browser, and its fallback says why it ran Chrome.
         const engineCalls: Array<readonly [string, Record<string, unknown>]> = [];
         const makeDualStub = (firefoxAnswers: boolean) =>
           ({
@@ -236,8 +235,7 @@ describe("platform/playwright", () => {
             launchBrowser({ engine: "firefox", playwright: makeDualStub(false) }),
           ),
         );
-        assert.match(ffFallback.name, /^Chrome, .*BrowserType\.launch: no firefox\./);
-        assert.include(ffFallback.name, FIREFOX_INSTALL);
+        assert.match(ffFallback.name, /^Chrome, .*BrowserType\.launch: no firefox$/);
         assert.deepStrictEqual(engineCalls, [
           ["firefox", {}],
           ["chromium", { channel: "chrome" }],

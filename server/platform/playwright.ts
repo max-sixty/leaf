@@ -17,7 +17,6 @@ import {
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as Playwright from "playwright-core";
-import leafPackage from "../../package.json";
 import { BROWSER_EXECUTABLE_VAR } from "./env";
 import { sandboxRemedy } from "./sandbox";
 import { readEnv } from "./util";
@@ -259,9 +258,6 @@ const launchChromium = Effect.fn("playwright.launchChromium")(function* (
   return yield* failWithHint(chromeAttempt.failure);
 });
 
-/** Installs the one Firefox build this Playwright drives. Bun is on every Leaf host. */
-export const FIREFOX_INSTALL = `bunx --bun playwright-core@${leafPackage.devDependencies["playwright-core"]} install --no-remove firefox`;
-
 /**
  * Launch a host browser inside the active Effect `Scope`, guaranteeing fast
  * teardown (`endBrowser`) on normal completion, failure, or fiber interruption.
@@ -295,8 +291,7 @@ export const launchBrowser = Effect.fn("playwright.launchBrowser")(function* (
           ...fallback,
           name:
             `${fallback.name}, not the reader's Firefox engine, since Playwright's Firefox ` +
-            `didn't launch: ${firstErrorLine(firefoxAttempt.failure.cause)}. If the user ` +
-            `agrees to a download of about 115 MB, \`${FIREFOX_INSTALL}\` installs it`,
+            `didn't launch: ${firstErrorLine(firefoxAttempt.failure.cause)}`,
         };
       }
       return yield* launchChromium(playwright);

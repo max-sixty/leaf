@@ -919,8 +919,17 @@ for (const [where, source, scrolls] of [
         let reads = 0;
         window.getComputedStyle = function (el: Element, pseudo?: string | null) {
           const style = gcs.call(window, el, pseudo);
-          if (el.getAttribute?.("data-lf-scroll") === "body" && el.closest("[data-lf-reading-role], lf-pane") && reads++ < 12) {
+          if (el.getAttribute?.("data-lf-scroll") === "body" && el.closest("[data-lf-reading-role], lf-pane") && reads++ < 3) {
             const pane = el.parentElement;
+            const main = document.querySelector("main");
+            const ms = main ? gcs.call(window, main) : null;
+            const chain: string[] = [];
+            for (let a: Element | null = el; a; a = a.parentElement) {
+              const cs = gcs.call(window, a);
+              chain.push(`${a.tagName}${a.className ? "." + String(a.className).split(" ")[0] : ""}{ct=${cs.containerType},w=${(a as HTMLElement).clientWidth},fh=${cs.getPropertyValue("--lf-full-height")}}`);
+            }
+            const theme = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((n) => { try { return `${n.tagName}:${(n as HTMLLinkElement).sheet ? (n as HTMLLinkElement).sheet!.cssRules.length : "nosheet"}`; } catch { return `${n.tagName}:x`; } }).join(",");
+            log.push(`${at()} CHAIN main{display=${ms?.display},fh=${ms?.getPropertyValue("--lf-full-height")},bs=${ms?.blockSize}} ih=${innerHeight} iw=${innerWidth} sheets=${theme} :: ${chain.join(" < ")}`);
             log.push(`${at()} GCS body overflowY=${style.overflowY} full=${style.getPropertyValue("--lf-full-height")} role=${pane?.getAttribute("data-lf-reading-role")} connected=${el.isConnected} h=${(el as HTMLElement).clientHeight}/${el.scrollHeight} html=${[...document.documentElement.attributes].map((a) => a.name + "=" + a.value.slice(0, 20)).join(",")}`);
           }
           return style;

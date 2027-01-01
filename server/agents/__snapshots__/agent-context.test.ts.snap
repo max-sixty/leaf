@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 15969,
+    "delivery_clauses_distinct_total_chars": 16017,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1184,
+      "turn_end_check_found_overtaken": 1321,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3682,
+        "handling_bytes": 3730,
         "threads_bytes": 454,
-        "total_bytes": 5074,
+        "total_bytes": 5122,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3819,
+        "handling_bytes": 3867,
         "threads_bytes": 1033,
-        "total_bytes": 5840,
+        "total_bytes": 5888,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3788,
+      "action_in_thread": 3836,
       "action_page_question": 1772,
-      "comment_untitled": 3629,
-      "edit_rewrite": 4034,
-      "reaction_on_reply": 4358,
-      "reply_titled": 3755,
+      "comment_untitled": 3677,
+      "edit_rewrite": 4082,
+      "reaction_on_reply": 4406,
+      "reply_titled": 3803,
       "resolve": 317,
     },
     "wakes_chars": {
@@ -626,7 +626,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 3100,
+      "chars": 3148,
       "opening": "If the event asks for work, first post one line in its",
       "when": [
         "always",
@@ -860,10 +860,11 @@ ending there, with no answer standing that you have since found wrong. Edit a me
 that was wrong when you wrote it, such as a miscount or a misquoted result, so the thread
 reads right from the top. Write it as you would now; Leaf labels it \`edited\`, marks it
 unread and keeps the old wording in the log. A correction posted as a reply leaves the
-wrong words above it for the user to reconcile. Reply instead with news: work that moved
-on after the message, which stays true of its time, or a correction that changes something
-the user has already answered. Fold settled exchanges under a summary ("Summarize a long
-discussion").
+wrong words above it for the user to reconcile. Where a message still asks the user to
+pick, edit it whenever its facts or your advice change, so they choose from what holds
+now. Reply instead with other news: work that moved on after the message, which stays true
+of its time, or a correction that changes something the user has already answered. Fold
+settled exchanges under a summary ("Summarize a long discussion").
 
 \`\`\`bash
 leaf thread edit <page> <message> --text "The rollout reached 11 hosts."

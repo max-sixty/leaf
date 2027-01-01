@@ -486,6 +486,10 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly path: string }) => `no ${v.path}; write index.html first`,
     GUARANTEES.serves,
   ),
+  "skipped-log-lines": defineTemplate(
+    (_at, v: { readonly path: string; readonly lines: ReadonlyArray<number> }) =>
+      `${v.path} holds no event Leaf can read at line ${v.lines.join(", ")}; \`sed -n <line>p\` shows it`,
+  ),
   "not-utf8": defineTemplate(
     (_at, v: { readonly path: string; readonly error: string }) =>
       `${v.path} is not UTF-8: ${v.error}`,

@@ -162,6 +162,19 @@ export async function pageLife(
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }
 
+export async function pageUnseen(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await pageAbout(page);
+  await page
+    .locator(".lf-about-dialog")
+    .getByRole("button", { name: "Unseen", exact: true })
+    .click();
+  await ctx.expect(page.locator(".lf-unseen-mark").first()).toBeVisible();
+  await page.locator(".lf-page-views .lf-dialog-title").hover();
+}
+
 export async function panelIcon(page: Playwright.Page): Promise<void> {
   await keyboardModality(page);
   await page.locator(".lf-fp-icon").focus();

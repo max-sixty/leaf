@@ -8,7 +8,8 @@
  * left to it, and the summary fork's summaries. Each line gives the record's id or the
  * words that changed, so the agent can keep, withdraw or replace the record as it would
  * its own. The progress message a line fork writes (`forks.ts`) reaches it in the
- * thread's next delivery instead.
+ * thread's next delivery instead. A session that loses a page because its folder was
+ * moved or deleted hears of it here too (`Claims.list`).
  *
  * Those lines never wake the agent, even where they leave it work. The maintainer
  * decided that upkeep of the page should wait for the agent's next step rather than

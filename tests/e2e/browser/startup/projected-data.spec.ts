@@ -1166,7 +1166,10 @@ const REVEALING_HTML = leafPage(
 async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   const served = await serve(REVEALING_HTML, { files: REVEALING_FILES });
   await openPage(page, served.url);
-  await consumeBrowserErrors(page, '<lf-revealing id="revealing"> failed: ');
+  await consumeBrowserErrors(
+    page,
+    "<lf-revealing id=revealing> received duplicate key dup",
+  );
 
   expect(await startupProjectedData.call("travelToDatum", page, "a")).toBe(true);
   await expect(page.locator('lf-revealing [data-lf-item="a"]')).toBeFocused();

@@ -493,18 +493,9 @@ export function withKeys<
   { title, rows, at }: RenderedKeys<Msg>,
   view: (keys: WidgetKeys) => V,
 ) {
-  // A view that draws two scopes gives each its own title, which tells them apart.
-  const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = {
     Pressed: ({ command }: { command: string }) =>
       rows.find(({ id }) => id === command)?.message as Msg,
-  };
-  // An answer with no keys of its own stands in the question's scope alone.
-  const scope: KeyScope = {
-    scope: name,
-    title,
-    stands: "around",
-    rows: rows.filter(({ answer, keys }) => !answer || keys?.length).map(keyRow),
   };
   // An answer with no message is one the browser gives itself.
   const answers = rows.filter(({ answer, message }) => answer && message !== undefined);
@@ -520,9 +511,16 @@ export function withKeys<
     // widget's.
     fallback: failWidget,
     // The keys of the question's answers too, for a badge or a tooltip to show.
-    props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
-    view: (keys) =>
-      contents(h, [
+    props: { ...(question && { question }) },
+    view: ({ name, ...keys }) => {
+      // An answer with no keys of its own stands in the question's scope alone.
+      const scope: KeyScope = {
+        scope: name,
+        title,
+        stands: "around",
+        rows: rows.filter(({ answer, keys }) => !answer || keys?.length).map(keyRow),
+      };
+      return contents(h, [
         KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
@@ -542,7 +540,8 @@ export function withKeys<
             ),
           }),
         ].flat(Infinity) as View.Children<Msg, View.Requirements<V>>),
-      ]),
+      ]);
+    },
   });
 }
 

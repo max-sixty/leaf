@@ -380,6 +380,31 @@ test("an unavailable command keeps its key beside an enabled sibling", async ({
   ).toHaveCount(0);
 });
 
+test("a key pressed on one of several boxes drawn alike acts on that box alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage("row keys", '<lf-keyboard-probe id="probe" settled></lf-keyboard-probe>'),
+    probe("row-keys-probe"),
+  );
+  await openPage(page, served.url);
+  const boxes = page.locator("#probe button");
+
+  await boxes.nth(1).focus();
+  await rendered(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(boxes).toHaveText(["a at 0", "b at 1", "c at 0"]);
+  await boxes.nth(0).focus();
+  await rendered(page);
+  await page.keyboard.press("Delete");
+  await expect(boxes).toHaveText(["b at 1", "c at 0"]);
+  await boxes.nth(1).focus();
+  await rendered(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(boxes).toHaveText(["b at 1", "c at 1"]);
+});
+
 test("a question's answers take digits in order, beside the keys their widget gives", async ({
   page,
   serve,

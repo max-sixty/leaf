@@ -93,6 +93,13 @@
  * to any other file, Leaf's server included, leaves the instance and its follower
  * running the code they started with, through `/reload-plugins` and
  * `/reload-plugins --force` too (measured at 2.1.332).
+ * The skill's `allowed-tools` last for the turn that loads it, so once a comment has
+ * woken the session Claude Code asks before each call they name (measured at 2.1.358).
+ * `hooks.json` goes on allowing its two reads, the page check's pictures and the
+ * skill's own references. Each `if` is narrowed to the files it is for, since a hook's
+ * answer also covers the target of a link there, which Claude Code would ask about.
+ * It allows no `leaf` command: an `if` matches when any part of a joined command does,
+ * so its answer would cover the rest of that command too.
  * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
  * registrations keep the watch between turns, the one launch Claude Code makes itself.
  * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a

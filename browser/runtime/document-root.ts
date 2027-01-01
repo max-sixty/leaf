@@ -154,6 +154,7 @@ import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { inspectorLayer } from "./host/inspector.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutDialog } from "./panel/page-about.js";
+import { PageViewsDialog, pageViewsLayer } from "./panel/page-views/dialog.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReferenceDialog,
@@ -269,6 +270,7 @@ const ChromeRoot = Html.component({
           fallback: () => contents(h, []),
         }),
         AboutDialog(h, { key: "about" }),
+        PageViewsDialog(h, { key: "page-views" }),
         CommandReferenceDialog(h, { key: "reference" }),
         PageMapDialog(h, { key: "map" }),
         MediaViewerDialog(h, { key: "viewer" }),
@@ -589,6 +591,7 @@ const chromeCommands = Layer.mergeAll(
   tellStatusLayer,
   commandReferenceLayer,
   captureAreaCommands,
+  pageViewsLayer,
   annotationLayerCommands,
 );
 

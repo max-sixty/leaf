@@ -464,9 +464,6 @@ export const ServedState = Schema.Struct({
     Schema.String,
     "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a freshness event names is compared with. No other page moves it.",
   ),
-  release: Schema.optionalKey(
-    doc(Schema.String, "The leaf.page release that served the page."),
-  ),
 }).annotate({
   identifier: "State",
   title: "Served state",

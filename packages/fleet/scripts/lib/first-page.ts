@@ -9,7 +9,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Asked, PASTED_IMAGE, requestTitle } from "./answers.ts";
+import { type Asked, PASTED_IMAGE, requestTitle, startingLine } from "./answers.ts";
 import { isFile, stateHome } from "./command.ts";
 import { claudeHome, launchEnvironment, leaf } from "./harnesses.ts";
 
@@ -31,9 +31,8 @@ const slug = (title: string) =>
     ?.slice(0, 6)
     .join("-") ?? "session";
 
-/** The page a session starts with, and whether an earlier session for the same words
- *  started with it. */
-export type FirstPage = Readonly<{ page: string; earlier: boolean }>;
+/** The page a session starts with, and its task there for the whole request. */
+type FirstPage = Readonly<{ page: string; task: string }>;
 
 /** Write the page that holds the words of the launch `asked` of the Fleet page at `fleet`. */
 function writePage(page: string, fleet: string, asked: Asked): void {
@@ -72,26 +71,22 @@ ${Bun.markdown.html(prompt, { noHtmlBlocks: true, noHtmlSpans: true })}
   );
 }
 
-/** The page for a session that answers the launch `asked` of the Fleet page at
- *  `fleet`, with a task there for the whole request, both there before the session takes
- *  its first step. The task waits until the session says what it is doing: one that ran
- *  before the session held the page would read as stopped. */
+/** The page for a session that answers the launch `asked` of the Fleet page at `fleet`, and
+ *  its task, which waits there before the session takes its first step. An earlier session
+ *  for the same words leaves it theirs. */
 export function firstPage(fleet: string, asked: Asked): FirstPage {
   const title = requestTitle(asked);
   const page = join(stateHome(), "pages", `${slug(title)}-${asked.id}`);
-  const earlier = isFile(join(page, "index.html"));
-  if (!earlier) writePage(page, fleet, asked);
-  const tasks: readonly { id: string; subject: { kind: string } }[] = earlier
-    ? JSON.parse(leaf(["page", "state", page])).work_lists.tasks
-    : [];
-  // What the user has said there is listed among them, as a thread's.
-  const task = tasks.find(({ subject }) => subject.kind === "page");
-  leaf(
-    task
-      ? ["task", "status", page, task.id, "waiting"]
-      : ["task", "create", page, "page", "--title", title],
-  );
-  return { page, earlier };
+  let tasks: readonly { id: string; subject: { kind: string } }[] = [];
+  if (isFile(join(page, "index.html")))
+    ({ tasks } = JSON.parse(leaf(["page", "state", page])).work_lists);
+  else writePage(page, fleet, asked);
+  // What the user has said there is listed among the tasks, as a thread's.
+  const open = tasks.find(({ subject }) => subject.kind === "page");
+  if (open) leaf(["task", "status", page, open.id, "waiting"]);
+  const { id } =
+    open ?? JSON.parse(leaf(["task", "create", page, "page", "--title", title]));
+  return { page, task: id };
 }
 
 /** What a session of `harness` started on `page` is told of it. */
@@ -111,9 +106,11 @@ page's \`index.html\`, in place of their words, rather than making another page.
 only in this conversation doesn't show in Fleet, and neither does a developer preview.`;
 
 /** Have the session of Claude Code's background job `job`, which works in `cwd`, hold its
- *  first page and serve it. */
+ *  first page and serve it. Its task runs from then, since one that ran before the session
+ *  held the page would read as stopped, and the page is listed last, so that its row opens
+ *  on those words. */
 export function holdFirstPage(
-  { page, earlier }: FirstPage,
+  { page, task }: FirstPage,
   { job, session, cwd }: Readonly<{ job: string; session: string; cwd: string }>,
 ): void {
   const env = {
@@ -121,7 +118,8 @@ export function holdFirstPage(
     CLAUDE_CODE_SESSION_ID: session,
     CLAUDE_JOB_DIR: jobFolder(job),
   };
-  // Starting its server claims the page too, except from a session that still runs.
-  if (earlier) leaf(["page", "claim", page], { env, cwd });
+  const says = ["--text", startingLine("claude-code")];
+  leaf(["page", "claim", page], { env, cwd });
+  leaf(["task", "status", page, task, "running", ...says], { env, cwd });
   leaf(["server", "start", page, "--lifetime", "session"], { env, cwd });
 }

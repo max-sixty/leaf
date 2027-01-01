@@ -290,6 +290,8 @@ if (session)
   appendFileSync(${JSON.stringify(givenPath)}, JSON.stringify({ session, job, cwd: process.cwd(), args }) + "\\n");
 if (args[0] === "page" && args[1] === "init") {
   mkdirSync(args.at(-1), { recursive: true });
+} else if (args[0] === "task" && args[1] === "create") {
+  console.log(JSON.stringify({ id: "task1" }));
 } else if (args[0] === "page" && args[1] === "list") {
   process.stdout.write(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
 } else if (args[0] === "page" && args[1] === "state") {

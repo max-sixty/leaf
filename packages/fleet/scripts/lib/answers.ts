@@ -16,6 +16,10 @@ const LOCK_EX = 2;
  *  media, which Leaf names by the digest of its bytes. */
 export const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
 
+/** What the row of a session of `harness` says until the session says more. */
+export const startingLine = (harness: string): string =>
+  `${HARNESS_NAMES[harness] ?? harness} is starting on this`;
+
 /** An action by which the user asked for something, whose detail names the request. */
 export type Asked = Readonly<{
   id: string;
@@ -107,7 +111,7 @@ export async function answerStarted(
   harness: string,
   session: string,
 ): Promise<void> {
-  const line = `${HARNESS_NAMES[harness] ?? harness} is starting on this`;
+  const line = startingLine(harness);
   const { before } = await putAnswer(fleet, asked, () => ({
     line,
     failed: false,

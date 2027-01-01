@@ -879,7 +879,7 @@ export const sessionKey = ({
  *  the session's name, where it runs or its directory. Each harness lists its sessions
  *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
  *  beside one that never opened a page. */
-export function sessionsWithoutPage(
+function sessionsWithoutPage(
   sessions: readonly FleetSession[],
   holding: readonly (string | null)[],
   search = "",

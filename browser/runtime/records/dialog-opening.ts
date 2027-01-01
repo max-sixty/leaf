@@ -1,6 +1,7 @@
 /* What the modal dialogs the document's root draws for an opening share: About this page
-   (panel/page-about.ts), the command reference (panel/page-keys/command-reference.ts),
-   the Page Map (panel/page-map-dialog.ts) and the image viewer (records/media.ts).
+   (panel/page-about.ts), the page's views (panel/page-views/dialog.ts), the command
+   reference (panel/page-keys/command-reference.ts), the Page Map
+   (panel/page-map-dialog.ts) and the image viewer (records/media.ts).
 
    Each is a native modal `<dialog>`, which the browser holds modal while the view says
    so (Effect UI's `.modal`), and not the kit's `Dialog`, which stands as a manual

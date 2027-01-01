@@ -49,7 +49,6 @@ import {
 import { safeUnquote } from "../source/urls";
 import { VIEWER_LOCK, canonicalPath } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
-import { resourceResponse } from "./assets";
 import type { ConnectionHttpClient } from "./connections";
 import {
   PageRequest,
@@ -67,7 +66,7 @@ import {
   makeLivePageSource,
 } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime, type ServingResource } from "./runtime";
+import { ServingRuntime } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_HTML,
@@ -82,7 +81,6 @@ import {
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
 } from "./security";
-import type { ServedReading } from "./served-state";
 import {
   PageServices,
   type PreviewRecord,
@@ -230,7 +228,6 @@ export const pageResponseMiddleware = (envelope: {
   readonly staticHeaders?: Readonly<Record<string, string>> | undefined;
   readonly path: string;
   readonly isSample: boolean;
-  readonly released?: boolean | undefined;
   readonly digestBody?: boolean | undefined;
   readonly transformResponse?:
     | ((
@@ -247,11 +244,7 @@ export const pageResponseMiddleware = (envelope: {
       const startedMs = yield* Clock.currentTimeMillis;
       let out = stampStandardHeaders(yield* app, envelope.staticHeaders);
 
-      if (
-        envelope.released ||
-        shouldCarryDeliveryHeaders(envelope.path) ||
-        out.status >= 500
-      ) {
+      if (shouldCarryDeliveryHeaders(envelope.path) || out.status >= 500) {
         out = HttpServerResponse.setHeaders(out, {
           "Leaf-Server": envelope.serverId,
           ...(envelope.runtimeIdentity !== undefined
@@ -294,9 +287,7 @@ export const pageResponseMiddleware = (envelope: {
       }
 
       const pageDir = envelope.observePageDir();
-      const housekeeping =
-        Boolean(envelope.released) ||
-        isHousekeepingRoute(request.method, envelope.path);
+      const housekeeping = isHousekeepingRoute(request.method, envelope.path);
       if (pageDir !== undefined && !(housekeeping && out.status < 400)) {
         const findingCodes = envelope.findingCodes();
         yield* appendObservations(pageDir, [
@@ -464,7 +455,6 @@ interface StartPageServerCommonOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
-  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
   readonly runScript?: PageRequestContext["runScript"] | undefined;
 }
 
@@ -474,7 +464,6 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
         readonly pageDir: string;
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
-        readonly publication?: ServedReading["publication"] | undefined;
       }
     | { readonly snapshot: PageSource }
   );
@@ -532,7 +521,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
-      publication: options.publication,
     });
   }
 
@@ -656,11 +644,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       }
       if (!isSupportedPageMethod(method)) {
         return yield* jsonError(`unsupported method ${method}`, 501, true);
-      }
-
-      const extra = options.extraResources?.get(decodedPagePath);
-      if ((method === "GET" || method === "HEAD") && extra !== undefined) {
-        return yield* resourceResponse(extra);
       }
 
       const ctx: PageRequestContext = {

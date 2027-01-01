@@ -2,7 +2,7 @@
    acts from the page; typing and Escape keep the control (panel/page-keys/controller.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { capturedKeys } from "../../browser/runtime/panel/page-keys/controller.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { startScroll } from "../../browser/runtime/dom/scrolling.js";
@@ -10,6 +10,8 @@ import { readAtom } from "../../browser/runtime/base/state-atom.js";
 import { hostKeyboard, scopeOn } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+
+const boot = useBoot();
 
 // jsdom lays nothing out, so no point of the window shows a block to read.
 document.elementsFromPoint = () => [];
@@ -39,7 +41,7 @@ const standAt = (element, top) => {
 const away = innerHeight + 500;
 
 test("a key at a control the user scrolled away from lets go of it first", async (t) => {
-  await hostKeyboard(t);
+  await hostKeyboard(t, undefined, undefined, undefined, boot.context);
   const widget = document.createElement("section");
   widget.tabIndex = 0;
   const radio = Object.assign(document.createElement("input"), { type: "radio" });

@@ -66,9 +66,12 @@ import { PORT, SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "../server/const
 import {
   blobDigest,
   HEALTH_PATH,
+  pageRoute,
+  releaseAssetRoute,
   SiteManifestSchema,
   STORE_PATHS,
   type DraftsAnswer,
+  type PageRoute,
   type SiteManifest,
   type SitePage,
 } from "../server/protocol";
@@ -100,17 +103,14 @@ import {
   jsonValue,
   needsPageSlash,
   hex,
-  pageRoute,
   readBoundedText,
   RECORD_SCOPE,
-  releaseAssetRoute,
   releasedPageRoot,
   sampleHeaders,
   sampleObjectId,
   sessionCookie,
   sessionFromCookie,
   sessionReference,
-  type PageRoute,
 } from "./routing";
 import { runWorker, WorkerEnv, type Env } from "./services";
 

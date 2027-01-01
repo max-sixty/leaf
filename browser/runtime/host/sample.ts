@@ -106,8 +106,6 @@ import {
   Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import type { DocumentEntry } from "../base/document-context.js";
-import type { Traffic } from "../transport/traffic.js";
 import { runtimeAtoms } from "../state/context.js";
 import { ServerClient, RequestError } from "../transport/server-client.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";
@@ -1005,29 +1003,4 @@ export class SampleRuntime extends Context.Service<
       return { mountSample };
     }),
   );
-}
-
-/** Cached `SampleRuntime` Effect owned directly by `entry`, sharing one build and
- *  finalizer across repeated lookups under `entry.scope`. */
-export function ensureSampleRuntime(
-  entry: DocumentEntry,
-): Effect.Effect<SampleRuntimeService> {
-  return Effect.suspend(() => {
-    if (entry.sampleRuntime) return entry.sampleRuntime;
-    return Effect.cached(
-      Layer.buildWithScope(SampleRuntime.layer, entry.scope).pipe(
-        Effect.provide(
-          entry.context as Context.Context<
-            AtomRegistry.AtomRegistry | InteractionLog | ServerClient | Traffic
-          >,
-        ),
-        Effect.map((ctx) => Context.get(ctx, SampleRuntime)),
-      ),
-    ).pipe(
-      Effect.flatMap((cached) => {
-        entry.sampleRuntime = cached;
-        return cached;
-      }),
-    );
-  });
 }

@@ -2,7 +2,7 @@
   "$data": {
     "contracts": {
       "fleet-answers": {
-        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows on the row of the page or session it is about, or on the request's own, whether it `failed`, and, for a launch, the id in its harness of the `session` it started. Fleet shows a request until its thread is resolved, and as asked until it is answered. A launch that started a session stands past that, until the session holds a page Fleet lists or `fleet-sessions` no longer lists it.",
+        "description": "How each thing the user asked of a Fleet page was answered, by the `request` id its action carries: the thread holding the answer, where it has one, a few words on how the request stands (`line`), which Fleet shows on the row of the page or session it is about, or on the request's own, whether it `failed`, and, for a launch, the id in its harness of the `session` it started. The page's server answers a launch, and the agent holding the page anything else. Fleet shows a request until its thread is resolved, and as asked until it is answered. A launch that started a session has no thread, and stands until the session holds a page Fleet lists or its answer has no `line`.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet answer.ts`, as the fleet package's instructions say, rather than by hand: the script keeps the answers already recorded."
         },
@@ -30,7 +30,7 @@
                     "minLength": 1
                   }
                 },
-                "required": ["thread", "line", "failed"],
+                "required": ["failed"],
                 "additionalProperties": false
               }
             }
@@ -40,7 +40,7 @@
         }
       },
       "fleet-order": {
-        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards, most worth their attention first: each a short `id` that stays the same from order to order, a `title`, and what stands there now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
+        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards, most worth their attention first: each a short `id` that stays the same from order to order, a `title`, and what stands there now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), whether it has done all the user asked of it (`finished`, with the `turn` its pages' listings named then), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes. A finished session with nothing in hand or waiting stands under Finished, with its reason and an × that asks to end it, until it takes another turn.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.ts set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.ts rows` listed them and records what the agent read."
         },
@@ -88,6 +88,16 @@
                   "goal": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "finished": {
+                    "type": "object",
+                    "properties": {
+                      "turn": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["turn"],
+                    "additionalProperties": false
                   },
                   "waiting": {
                     "type": "object",

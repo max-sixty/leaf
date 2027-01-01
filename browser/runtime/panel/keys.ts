@@ -19,7 +19,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";
 import { blurToReading } from "../readings/focus-return.js";
-import { typesText } from "../dom/focus-targets.js";
+import { focusElement, typesText } from "../dom/focus-targets.js";
 import {
   clippedPlace,
   covered,
@@ -293,7 +293,8 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     landed: DOMRect | null,
   ) {
     const where = landingNode(target);
-    if (!focus && ownPassage(where)) return;
+    const focusNode = focus ? focusElement(focus) : null;
+    if ((!focusNode || underPanel(focusNode)) && ownPassage(where)) return;
     if (standsOver(where, landed)) nav.closePanel();
   }
 

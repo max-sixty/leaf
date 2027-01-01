@@ -10,6 +10,9 @@
       "/vendor/markdown-it.esm.js": [
         "../../build/entries/markdown/entry.mjs"
       ],
+      "/vendor/effect-ui-devtools.js": [
+        "../../build/entries/effect-ui-devtools/entry.mjs"
+      ],
       "/vendor/photoswipe.esm.js": [
         "../../build/entries/photoswipe/entry.mjs"
       ],

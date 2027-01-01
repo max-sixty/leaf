@@ -13,6 +13,7 @@ import {
   Scope,
   UiAtom,
 } from "/vendor/effect-ui.js";
+import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes } from "/runtime/readings/authored-tree.js";
@@ -33,12 +34,17 @@ export const drawSettled = async () => {
 
 /** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children,
  *  beside the keyboard where the tree's widgets are to run their keys (`keys`), with an
- *  optional Effect `layer` merged over `documentContextFor(doc)` for the tree's scope.
+ *  optional Effect `layer` merged over explicit `context` (defaulting to the document's
+ *  base runtime) for the tree's scope.
  *  @param {Element} container
  *  @param {readonly any[]} nodes
- *  @param {{ keys?: boolean, layer?: any }} [options]
+ *  @param {{ keys?: boolean, layer?: any, context?: any }} [options]
  */
-export function mountTree(container, nodes, { keys = false, layer } = {}) {
+export function mountTree(
+  container,
+  nodes,
+  { keys = false, layer, context: base } = {},
+) {
   const sourceAtom = Atom.make(nodes);
   const TreeSource = UiAtom.share(sourceAtom, { name: "TreeSource" });
   const AuthoredTree = Html.component({
@@ -53,7 +59,11 @@ export function mountTree(container, nodes, { keys = false, layer } = {}) {
   });
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
-  const context = contextWithLayer(container.ownerDocument, layer, scope);
+  const context = contextWithLayer(
+    base ?? documentRuntimeFor(container.ownerDocument).context,
+    layer,
+    scope,
+  );
   const registry = Context.get(context, AtomRegistry.AtomRegistry);
   Effect.runSync(
     // The tree hosts the keys the document's root hosts, so a widget reports its keys as

@@ -35,6 +35,8 @@ import {
 import type { LfInbox } from "../registry.js";
 import {
   buttonAttributes,
+  buttonFace,
+  offerAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
@@ -571,7 +573,7 @@ export const Inbox = Html.component({
                               .attrs(buttonAttributes("word", "lf-inbox-back-btn"))
                               .on("click", InboxMessage.BackToQueue())
                               .children(
-                                h.span.attr("aria-hidden", "true").children("← "),
+                                symbolSvg(h, "previous", "lf-action-symbol"),
                                 "Queue",
                               ),
                             h.div
@@ -587,11 +589,13 @@ export const Inbox = Html.component({
                             h.div.class("lf-inbox-prov-actions").children(
                               activeOffQueue && openCount > 0
                                 ? h.button
-                                    .attrs(buttonAttributes("commit"))
+                                    .attrs(
+                                      buttonAttributes("commit", "lf-inbox-next-btn"),
+                                    )
                                     .on("click", InboxMessage.OpenNext())
                                     .children(
                                       "Next",
-                                      h.span.attr("aria-hidden", "true").children(" →"),
+                                      symbolSvg(h, "next", "lf-action-symbol"),
                                     )
                                 : null,
                               h.button
@@ -602,7 +606,7 @@ export const Inbox = Html.component({
                                 ),
                               openPageUrl
                                 ? h.a
-                                    .class("lf-inbox-open-link")
+                                    .attrs(offerAttributes("a", buttonFace("word")))
                                     .attr("href", openPageUrl)
                                     .attr("target", "_blank")
                                     .attr("rel", "noopener noreferrer")

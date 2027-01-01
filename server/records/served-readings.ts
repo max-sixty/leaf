@@ -493,6 +493,40 @@ export const ServedActionWords = named(
 );
 export type ServedActionWords = typeof ServedActionWords.Type;
 
+export const ServedAsk = Schema.Struct({
+  events: doc(
+    Strings,
+    "The user's events that waited together, in the order they came.",
+  ),
+  settled: doc(
+    NullableString,
+    "The event that settled them: an answer, a `done`, what closed their thread for the agent, or the harness giving up.",
+  ),
+  stopped: doc(
+    NullableString,
+    "The user's resolve that took their thread off the list while the agent still owes them.",
+  ),
+});
+export type ServedAsk = typeof ServedAsk.Type;
+
+export const ServedTurnsResponse = named(
+  "TurnsResponse",
+  Schema.Struct({
+    events: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        thread: Schema.optionalKey(Schema.String),
+        withdrawn: Schema.optionalKey(Schema.Literal(true)),
+        action: Schema.optionalKey(ServedActionWords),
+        version: Schema.optionalKey(Schema.String),
+      }),
+    ),
+    asks: Schema.Array(ServedAsk),
+  }),
+  "The response `GET /api/turns` gives: what the server's folds make of the log that `GET /api/events` gives raw (`turns.ts`). Each event that is in a thread, was taken back, is an action or is a message since edited is in `events` by its id, with its thread, what the action did and the edit whose words the message now has (`contentVersion`). `asks` is each thing the agent was asked.",
+);
+export type ServedTurnsResponse = typeof ServedTurnsResponse.Type;
+
 const ThreadRef = Schema.NullOr(Schema.Struct({ id: Schema.String }));
 const CommentAbout = Schema.NullOr(logged("comment", "about"));
 const CommentHolds = Schema.NullOr(logged("comment", "holds"));
@@ -545,6 +579,57 @@ export const ServedHistoryRow = named(
   "One logged event as a history feed reads it (`facts.history`). Which of the optional fields a row carries follows its kind.",
 );
 export type ServedHistoryRow = typeof ServedHistoryRow.Type;
+
+export const ServedHistoryPassage = named(
+  "HistoryPassage",
+  Schema.Struct({
+    passage: doc(
+      Schema.Int,
+      "The passage's number, which it keeps as it is rewritten or moved.",
+    ),
+    tag: doc(Schema.String, "Its element's tag."),
+    id: doc(NullableString, "The nearest authored id, its own where it has one."),
+    words: doc(
+      Schema.String,
+      "Its words, apart from those of the passages inside it, which follow it in the list. Empty where they say everything.",
+    ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "All it says, on one that holds other passages. On any other, `words` is that.",
+      ),
+    ),
+  }),
+  "One passage of a revision (`source/page-history.ts`).",
+);
+export type ServedHistoryPassage = typeof ServedHistoryPassage.Type;
+
+export const ServedHistoryRevision = named(
+  "HistoryRevision",
+  Schema.Struct({
+    revision: doc(Schema.Int, "The revision's number."),
+    activation: doc(Schema.String, "Its activation, `rN-<digest>`."),
+    ts: doc(Schema.String, "When it went live."),
+    splices: doc(
+      Schema.Array(
+        Schema.Struct({
+          at: doc(
+            Schema.Int,
+            "The first place taken out or put in, in this revision's list.",
+          ),
+          drop: doc(Schema.Int, "How many passages it takes out there."),
+          add: doc(
+            Schema.Array(ServedHistoryPassage),
+            "The passages it puts in their place.",
+          ),
+        }),
+      ),
+      "What turns the passages of the revision before into this one's, made in order. A passage both taken out and put in was rewritten, where its words differ, or else moved.",
+    ),
+  }),
+  "One revision of the page, as a line of `GET /api/history`.",
+);
+export type ServedHistoryRevision = typeof ServedHistoryRevision.Type;
 
 export const ServedMessageEdited = named(
   "MessageEdited",

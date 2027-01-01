@@ -413,6 +413,9 @@ input waiting up to that one (`settle`). It is admitted only while the input it 
 the newest in force in the thread, so an answer never settles words the agent hasn't
 read. A reply without `responds` settles nothing.
 
+The page's views read what these rules made of the log from `GET /api/turns`
+(`turns.ts`), rather than folding the log again.
+
 `no_reply: true` settles without saying anything: it adds no message, marks nothing
 unread and reopens nothing. The browser can post neither it nor the reply's other agent
 fields, such as `responds`, `task` and `question` (`$events.kinds.reply.browser`).

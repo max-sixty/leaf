@@ -450,6 +450,7 @@ describe("commands/page-list", () => {
               session_name: present.session_name,
               session_cwd: present.session_cwd,
               agent: present.agent,
+              opened: true,
               activity: compactActivity({
                 ...activityBase,
                 answers: reading.work.answers.map((item) => item.task),

@@ -36,10 +36,13 @@ import { readingRegionFor } from "../../readings/reading-regions.js";
 import { under, upFrom } from "../../lib/composed-tree.js";
 import { builtIn, composedParentNode } from "../../shared/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
+import { layoutWindow, placeBox } from "../../dom/geometry.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import {
   alreadyShown,
   fitsRun,
   fitsWhole,
+  landsStill,
   runsPast,
 } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
@@ -133,6 +136,11 @@ function threadSubject(id: string) {
   };
 }
 
+/** The thread's unclipped page subject for panel placement (panel/thread-place.ts),
+ *  independent of the panel's own cover. */
+export const threadAnchorTarget = (id: string) =>
+  threadSubject(id).passage ?? threadDestination(id);
+
 // Travel reads the passage or semantic element from canonical placement, independently of
 // whether the selected presentation paints a mark. A thread pointed into its target is
 // traveled to at the row its own margin row stands by (readings/anchor-line.js), which a
@@ -145,6 +153,45 @@ export function threadDestination(id: string) {
   const where =
     passage && fitsWhole(passage) ? passage : start.length ? rangeOf(start) : holder;
   return livePoint(holder, placement?.point) ?? where;
+}
+
+/** Fraction of a phone window's height that a thread's subject must leave clear at one
+ *  end before the thread opens without shifting the subject to the window's top. */
+const PHONE_ROOM_SHARE = 0.56;
+
+/** Whether a box spanning `top..bottom` sits in a phone window's mid-window band,
+ *  leaving neither end `share` of `height` clear from `start`. */
+export const phoneCramped = (
+  top: number,
+  bottom: number,
+  start: number,
+  height: number,
+  share = PHONE_ROOM_SHARE,
+) => Math.max(top - start, start + height - bottom) < height * share;
+
+/** Whether `where` sits in a phone window's mid-window band and scrolling it to `start`
+ *  would move it there. */
+function phoneNeedsStart(where: Element | Range | null) {
+  if (!where || windowHoldsCard()) return false;
+  const box = placeBox(where);
+  return (
+    phoneCramped(box.top, box.bottom, 0, layoutWindow().bottom) &&
+    !landsStill(where, "start")
+  );
+}
+
+/** Whether a thread's place `where` already stands where a `block` landing would keep
+ *  it: shown in view, and on a phone not trapped in the mid-window band that a `start`
+ *  landing shifts up. */
+export function threadPlaceShown(
+  where: Element | Range | null,
+  block: "center" | "nearest" | "start" = "nearest",
+) {
+  return (
+    where !== null &&
+    alreadyShown(where, { block }) &&
+    !(block === "start" && phoneNeedsStart(where))
+  );
 }
 
 /** Whether what a thread is about is taller than a landing can show at once. */
@@ -195,7 +242,7 @@ export function threadLanding(
     at: where,
     block: beside,
     when: () =>
-      !alreadyShown(where, { block: beside }) &&
+      !threadPlaceShown(where, beside) &&
       !(inside && !fitsWhole(where)) &&
       !(late && !fitsRun(where, at)),
   });
@@ -214,7 +261,7 @@ export function resolveThreadPlace(
   const placed = placedThread(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (placesThread(thread.id)) return pagePlace(get, elementOf(thread.anchor));
+  if (placesThread(get, thread.id)) return pagePlace(get, elementOf(thread.anchor));
   return pagePlace(
     get,
     resolveAnchor(thread.anchor)?.place ?? elementOf(thread.anchor),

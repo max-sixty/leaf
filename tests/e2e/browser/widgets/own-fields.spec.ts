@@ -73,6 +73,33 @@ const acts = async (served: Awaited<ReturnType<typeof own>>) =>
     .filter(({ kind }) => kind === "action")
     .map((event) => event["detail"]);
 
+test("words a reload brings back to a field the page has hidden are kept in its comment", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Trees",
+      `<h1 id="t">Trees</h1><button id="edit" type="button">Edit</button>
+      <label id="form" hidden>Why <input id="why" /></label>
+      <script type="module">
+        document.querySelector("#edit").addEventListener("click", () => {
+          document.querySelector("#form").hidden = false;
+          document.querySelector("#why").value = "";
+        });
+      </script>`,
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  await page.locator("#edit").click();
+  await page.locator("#why").click();
+  await page.keyboard.type("Too tall");
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(page.locator("#why")).toBeHidden();
+  await expect(comment(page)).toHaveJSProperty("value", "Why: Too tall");
+});
+
 for (const attempt of ["attempt", ""])
   test(`words sent from a field ${attempt ? "drawn for another verb" : "whose draft the action leaves out"} are recorded and leave it`, async ({
     isolatedSession,

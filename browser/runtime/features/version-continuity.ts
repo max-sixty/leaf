@@ -1289,7 +1289,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
           unchanged().filter(
             (record): record is TypedWords =>
               "words" in record &&
-              !keepTyped(record.words, fieldFor(root, record), inputs),
+              !keepTyped(record, fieldFor(root, record), inputs),
           ),
           notifications,
         );

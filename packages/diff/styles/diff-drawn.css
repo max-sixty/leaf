@@ -468,6 +468,10 @@
      such as a conversation's card (surfaces.css), framed by `--lf-rule`; a field on it
      stands on that canvas rather than the muted surface. */
   :scope > .lf-diff-body .lf-diff-fold > pre {
+    /* A long patch draws only the rows near the window, since each line of the others
+       would be styled, laid out and hit-tested at every press and letter typed. The view
+       states the height a file's rows take until they are first drawn. */
+    content-visibility: auto;
     position: relative;
     margin: 0;
     padding: 0;

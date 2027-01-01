@@ -44,6 +44,7 @@ import {
   consumeBrowserErrors,
   drainBrowserErrors,
   httpErrorConsole,
+  ignoringResizeNotices,
 } from "../../harness/watches.ts";
 import {
   chooseCommentTarget,
@@ -904,7 +905,13 @@ test("diff line beside a seated thread settles with r and keeps focus on the lin
   const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
   await expect(thread).toBeVisible();
   await focusInPage.call("releaseFocus", page);
-  await page.keyboard.press("Tab");
+  // The Tab draws rows that were out of view. Firefox posts a notice as Leaf marks the
+  // scrollers in them (dom/reach.js) between two of its rounds of sizes, which it then
+  // delivers on the next frame.
+  await ignoringResizeNotices(page, async () => {
+    await page.keyboard.press("Tab");
+    await rendered(page);
+  });
   await page.keyboard.press("Tab");
   await expect(page.locator("lf-diff summary")).toBeFocused();
   await page.keyboard.press("]");

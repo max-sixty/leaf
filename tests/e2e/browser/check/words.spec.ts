@@ -152,8 +152,11 @@ async function unreadSyntax(page: Page): Promise<string[]> {
 }
 
 /** How many syntax tokens each place draws. */
-const tokensIn = (page: Page, block: string, diff: string) =>
-  page.evaluate(
+const tokensIn = async (page: Page, block: string, diff: string) => {
+  // A diff colors a file as the reader nears it.
+  await page.locator(diff).scrollIntoViewIfNeeded();
+  await expect(page.locator(`${diff} [data-lf-syn]`).first()).toBeVisible();
+  return page.evaluate(
     ([block, diff]) => {
       const root = document.querySelector(block!)!;
       const inks: string[] = [];
@@ -171,6 +174,7 @@ const tokensIn = (page: Page, block: string, diff: string) =>
     },
     [block, diff],
   );
+};
 
 // A theme may use the surrounding ink for a comment. A faint keyword, a string on a
 // tinted line, and a number in a dark diff still need a finding, and so does a faint

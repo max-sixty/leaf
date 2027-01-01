@@ -37,8 +37,8 @@
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
  * come back as data, each line's attributes and markup, which the Model keeps by path
  * (`rendered`) and the view draws. A file's first lines come in plain ink, so the page
- * shows them before any highlighting, and their syntax colors follow in batches of files
- * (`landing`), without moving a line. Each file's `DiffHunksRenderer` stays cached
+ * shows them before any highlighting, and their syntax colors follow once the reader
+ * nears the file (`Highlight`), without moving a line. Each file's `DiffHunksRenderer` stays cached
  * beside its parse (`prepared`), so the Subscription that draws a file again with more
  * of its hidden lines re-slices the already highlighted rows rather than
  * highlighting them anew. Every line draws whole, so the reader, find in page and a
@@ -1327,7 +1327,7 @@ const Press = Schema.Struct({
 // opened in this tab (retained across remote resolution so a line and its seat stay put
 // while the user reads or replies); `active` the file `view="file"` shows; `rendered`
 // and `refused` what Pierre made of each file's parse; `highlighted` the parses, by
-// `fileKey`, whose colors came ready after their plain rows, in the order they did;
+// `fileKey`, whose colors came ready after their plain rows;
 // `pending` a step awaiting its destination or a separator press awaiting the rows it
 // showed, whichever the user made last, since either ends the other's gesture, and `walk`
 // the stop the last step reached, numbered from one count (`steps`); `trip` the last trip
@@ -1419,8 +1419,6 @@ type Entry = {
   readonly current: boolean;
   /** Whether the rows last drawn for the file have the colors they will ever have. */
   readonly colored: boolean;
-  /** Whether the colors of the file's parse are ready to draw. */
-  readonly highlighted: boolean;
   readonly wanted: boolean;
 };
 
@@ -1434,9 +1432,6 @@ type Derived = {
   readonly tools: boolean;
   /** Whether every file the user wants drawn is drawn from its current parse. */
   readonly settled: boolean;
-  /** The parses, by `fileKey`, whose colors are drawn now. Each landing lays the page
-   *  out again, so they land once 1, 2, 4, 8 and so on are ready, and once all are. */
-  readonly landing: ReadonlySet<string>;
 };
 
 const needleOf = (query: string) => query.trim().toLocaleLowerCase();
@@ -1494,7 +1489,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     authoredNotes(props).map(noteCoordinate),
     files,
   );
-  const highlighted = new Set(model.highlighted);
   const entries = files.map((source): Entry => {
     const { path } = source;
     const parsed = "file" in source ? source : null;
@@ -1547,18 +1541,10 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       rendering: current || (open && !filtered) ? drawn : null,
       current,
       colored: drawn?.colored ?? false,
-      highlighted: parsed !== null && highlighted.has(parsed.fileKey),
       wanted,
     };
   });
   const wanted = entries.filter((entry) => entry.wanted);
-  const parses = new Set(
-    wanted.flatMap(({ source }) => ("file" in source ? [source.fileKey] : [])),
-  );
-  const ready = model.highlighted.filter((fileKey) => parses.has(fileKey));
-  const batch = wanted.every((entry) => entry.colored || entry.highlighted)
-    ? ready.length
-    : 2 ** Math.floor(Math.log2(ready.length));
   const derived = {
     records,
     origins: originsOf(props),
@@ -1567,7 +1553,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     active,
     tools: !props.singleFile && entries.length > 1,
     settled: wanted.every((entry) => entry.current),
-    landing: new Set(ready.slice(0, batch)),
   };
   derivations.set(model, { props, derived });
   return derived;
@@ -2018,6 +2003,42 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
   }),
 );
 
+// Gets ready the colors of a file whose rows stand in plain ink, once the file is within
+// a screen of the window. A reader of a long patch never reaches most of its files, and
+// highlighting one holds the main thread.
+const Highlight = Mount.makeStream(
+  "HighlightDiffFile",
+  { args: { source: objectRef<ParsedSource>() } },
+  (rows: HTMLElement, _initial, changes) =>
+    changes.pipe(
+      Stream.switchMap(({ source: { file, fileKey } }) =>
+        listenEvents<DiffMessage>((say, signal) => {
+          // The page has arrived once each file has been found near or far, and the near
+          // ones have their colors.
+          const { promise: read, resolve: found } = Promise.withResolvers<void>();
+          void afterPresentation(() => read);
+          const observer = new IntersectionObserver(
+            (entries) => {
+              if (entries.some(({ isIntersecting }) => isIntersecting)) {
+                observer.disconnect();
+                void afterPresentation(() => highlight(file, signal))
+                  .catch(noop)
+                  .then(() => say(DiffMessage.Highlighted({ fileKey })));
+              }
+              found();
+            },
+            { rootMargin: "100%", scrollMargin: "600px" },
+          );
+          observer.observe(rows);
+          return () => {
+            observer.disconnect();
+            found();
+          };
+        }),
+      ),
+    ),
+);
+
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 // The files as threads stand in them: those the filter shows, each with whether its rows
@@ -2319,14 +2340,15 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
 function fileRows(
   h: H,
   rendering: Rendering,
-  path: string,
+  source: ParsedSource,
   opener: boolean,
   origins: Origins,
   seats: readonly string[],
   notes: FileProps["lineNotes"],
   walk: FileWalk | null,
 ) {
-  const { digits, columns } = rendering;
+  const { digits, columns, colored } = rendering;
+  const { path } = source;
   // While a hunk of this file holds the walk stop, the heads that bound its hunks bear
   // the ids its place names them by.
   const headId = (key: string) =>
@@ -2371,12 +2393,18 @@ function fileRows(
       seat ? threadOutlet(h, row.key, coordinateOf(path, row)) : null,
     ];
   });
+  // What the rows come to where none wraps, with the room under them for a sideways
+  // scrollbar, so the page's scrollbar and a jump past rows not yet drawn hold still.
+  const bars = rendering.rows.filter(({ kind }) => kind === "separator").length;
+  const undrawn = `calc(${rendering.rows.length} * var(--lf-code-line) + ${bars} * 2 * var(--lf-sp-1) + 15px)`;
   // The block is its source's overlay focus face (surfaces.css, `data-lf-focus-face="over"`):
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
     .class("lf-diff-code")
     .attr("data-lf-focus-face", "over")
+    .style({ containIntrinsicBlockSize: `auto ${undrawn}` })
+    .pipe((pre) => (colored ? pre : pre.onMount(Highlight({ source }))))
     .children(
       h.code
         .attr("data-code", "")
@@ -2493,11 +2521,11 @@ function fileEntry(h: H, props: FileProps) {
                 .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
                 .children(`Couldn’t be shown: ${error}`)
-            : rendering
+            : rendering && "file" in source
               ? fileRows(
                   h,
                   rendering,
-                  path,
+                  source,
                   opener,
                   { before, after },
                   seats,
@@ -3133,12 +3161,11 @@ const renderOne = (
   return Subscription.make(
     `${current ? "color" : "render"}:${fileKey}:${expandedKey}`,
     Stream.suspend(() => {
-      const first = current ? userLeaves(path) : Effect.void;
+      // The user may press a line while its colors are drawn, so they are asked last.
+      const landing = current ? userLeaves(path) : Effect.void;
       return Stream.fromEffect(
-        first.pipe(
-          Effect.andThen(
-            attempt(() => renderFile(source, expanded, current || colored)),
-          ),
+        attempt(() => renderFile(source, expanded, current || colored)).pipe(
+          Effect.tap(landing),
           Effect.match({
             onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
             onFailure: (message) =>
@@ -3153,20 +3180,6 @@ const renderOne = (
     }),
   );
 };
-
-// Gets ready the colors of a file whose rows stand in plain ink.
-const highlightOne = ({ file, fileKey }: ParsedSource) =>
-  Subscription.make(
-    `highlight:${fileKey}`,
-    Stream.suspend(() =>
-      Stream.fromEffect(
-        attempt((signal) => afterPresentation(() => highlight(file, signal))).pipe(
-          Effect.ignore,
-          Effect.as(DiffMessage.Highlighted({ fileKey })),
-        ),
-      ),
-    ),
-  );
 
 /** `model.rendered` once `paths` come into view: a file that was closed or filtered
  *  out across a revision drops the rows its earlier parse drew, so it shows its
@@ -3405,15 +3418,10 @@ export const Diff = Html.component({
     const derived = derive($.props, $.model);
     return [
       ...derived.entries.flatMap((entry) => {
-        const { source, wanted, current, colored, highlighted, rendering } = entry;
+        const { source, wanted, current, colored } = entry;
         if (!("file" in source) || !wanted) return [];
-        const { fileKey } = source;
-        const lands = !colored && derived.landing.has(fileKey);
-        const plain = !colored && !highlighted && rendering?.fileKey === fileKey;
-        return [
-          ...(!current || lands ? [renderOne(entry, source)] : []),
-          ...(plain ? [highlightOne(source)] : []),
-        ];
+        const colors = !colored && $.model.highlighted.includes(source.fileKey);
+        return !current || colors ? [renderOne(entry, source)] : [];
       }),
       ...stepSubscriptions($.model, derived),
     ];

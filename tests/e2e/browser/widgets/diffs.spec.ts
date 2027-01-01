@@ -1342,6 +1342,7 @@ test("a diff refresh keeps a selection in unchanged lines", async ({
         `${diff} [data-lf-item-label='app/handlers.py · new line 41']`,
       );
       await row.scrollIntoViewIfNeeded();
+      await rendered(page);
       const [start, end] = await row.evaluate(
         (el): readonly [readonly [number, number], readonly [number, number]] => {
           const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -1638,6 +1639,40 @@ test(
     ).toBe(false);
   },
 );
+
+test("a file far down a patch is drawn and colored as the reader nears it", async ({
+  page,
+  serve,
+}) => {
+  const body = Array.from({ length: 40 }, (_, i) => `+value_${i} = ${i}\n`).join("");
+  const patch = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `diff --git a/m${i}.py b/m${i}.py\nnew file mode 100644\n--- /dev/null\n+++ b/m${i}.py\n@@ -0,0 +1,40 @@\n${body}`,
+  ).join("");
+  const served = await serve(
+    leafPage("Long", '<lf-diff id="patch" source="review-patch"></lf-diff>'),
+  );
+  await served.setData("review-patch", patch);
+  await openPage(page, served.url);
+
+  const files = page.locator("lf-diff .lf-diff-rows");
+  const draws = (n: number) =>
+    files
+      .nth(n)
+      .evaluate((rows) => rows.checkVisibility({ contentVisibilityAuto: true }));
+  await expect(files.nth(0).locator("[data-lf-syn]").first()).toBeVisible();
+  await expect(files.nth(11)).toContainText("value_39 = 39");
+  expect(await draws(0)).toBe(true);
+  expect(await draws(11)).toBe(false);
+  await expect(files.nth(11).locator("[data-lf-syn]")).toHaveCount(0);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+
+  await files.nth(11).scrollIntoViewIfNeeded();
+  await expect(files.nth(11).locator("[data-lf-syn]").first()).toBeVisible();
+  expect(await draws(11)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+});
 
 test("the author's patch stands until its lines are drawn", async ({ page, serve }) => {
   const served = await serve(
@@ -2009,6 +2044,7 @@ test(
     await openPage(page, served.url);
 
     const outlet = page.locator("lf-diff .lf-diff-thread-outlet");
+    await outlet.scrollIntoViewIfNeeded();
     await expect(outlet.locator("[data-lf-load-state=ready]")).toBeVisible();
     const sample = outlet.locator("iframe").contentFrame().locator("html");
     await sample.evaluate(() => ((window as DiffWindow).lfKept = true));

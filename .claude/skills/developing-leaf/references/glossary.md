@@ -141,6 +141,7 @@ documents each thread command.
 | **Message** | One comment or reply in a thread | `msgs` |
 | **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
 | **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
+| **Options** | What a box offers beside its words, behind a ⋯ before Send; the comment box's are its *other responses* | `records/field-options.ts`; “Options”, “Other responses” |
 | **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
 | **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
 | **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
@@ -280,6 +281,8 @@ page's own boxes.
 | **Halt** | A time the agent could not be at work on a strand, and why | “Waited for you in Claude”, “Out of quota”, “Turn failed”, “Stopped”, “No agent”; `Halt` in `trace-reading.ts` |
 | **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with what the user said or chose in one place, its **remarks**, as one **mark** | `panel/page-views/life.ts`; “Life” |
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
+| **Unseen** | The page view of what has never been on the user's screen, and what was rewritten after it had been. It says “on your screen”, never “read” | “Unseen”; `PageUnseen`, `panel/page-views/unseen.ts` |
+| **Mark** (in Unseen) | A passage, a table's row, or all that one closed box hides, as `new`, `changed` or `seen` | “Never on your screen”, “Rewritten since”, “On your screen for 4 min”; `Mark` in `unseen-history.ts` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |

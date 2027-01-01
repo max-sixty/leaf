@@ -18,7 +18,8 @@ keeps a turn going.
   same way.
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
-  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
+  (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`) and that a page the
+  session held was moved or deleted (`claims.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
   (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).
@@ -65,7 +66,8 @@ and adds nothing to the conversation.
 - **A delivery**: `leaf wait` and `leaf delivery read`.
 - **Any other command's result**, the largest being `leaf page state`, `leaf page check`
   with its screens, `leaf page events` and `leaf page observations`.
-- **The packages' vocabulary and instructions**: `leaf page reference`.
+- **The page's vocabulary, instructions and unselected packages**:
+  `leaf page reference`.
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start`.
 - **Refusals and advice**, from any command: `findings.ts` and `page-ops.ts`.

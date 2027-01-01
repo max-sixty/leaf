@@ -50,8 +50,9 @@
  * opening each page at its question, with a bar saying which stop of how many, and
  * whether that stop has left the queue since.
  *
- * New session is one box for the user's words, with no field for a repository, harness,
- * branch or model: the session it starts reads those from the words. A launch the user is
+ * New session is one box for the user's words (`launch-box.ts`): the session it starts
+ * reads a repository and a branch from them, and a harness or a model where the user
+ * picked none from the box's ⋯. A launch the user is
  * writing there is Leaf's draft for the `launch` verb, so Escape, a press outside the box,
  * a reload and a revision all keep it. Sending records the `launch` action as that
  * draft's generation, which empties the box once the log takes it and gives the words back
@@ -139,7 +140,6 @@ import {
   OpenThread,
   readThreads,
   backgroundFlash,
-  WidgetField,
 } from "/runtime/leaf.js";
 import type {
   DataFleetAnswers,
@@ -219,6 +219,8 @@ import {
   withGone,
 } from "./model.js";
 import { GlideRows } from "./glide.js";
+import { Harness, LaunchBox, LaunchChoice } from "./launch-box.js";
+import { usualHarness } from "./listing.js";
 import { ChatNews } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
@@ -285,7 +287,6 @@ const GoalSchema = Schema.Struct({
   says: Schema.NullOr(Schema.String),
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
-const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
 // A request of Fleet's agent about one page or session, made from a press.
 const RequestSpec = Schema.Union([
   Schema.Struct({
@@ -295,7 +296,7 @@ const RequestSpec = Schema.Union([
   Schema.Struct({
     verb: Schema.Literal("ask"),
     detail: Schema.Struct({
-      harness: HarnessSchema,
+      harness: Harness,
       session: Schema.String,
       name: Schema.String,
     }),
@@ -444,7 +445,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   TogglePark: { key: Schema.String },
   EndSession: { key: Schema.String },
   ClosePage: { pageKey: Schema.String },
-  AskForPage: { harness: HarnessSchema, session: Schema.String, name: Schema.String },
+  AskForPage: { harness: Harness, session: Schema.String, name: Schema.String },
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
   ToggleSweep: {},
   StepSweep: { delta: Schema.Number },
@@ -460,11 +461,16 @@ const FleetMessage = UiSchema.TaggedEnum({
   DismissOverlayOrSearch: {},
   OpenComposer: {},
   CloseComposer: {},
-  SendLaunch: { prompt: Schema.String, attempt: Schema.String },
+  SendLaunch: {
+    prompt: Schema.String,
+    attempt: Schema.String,
+    choice: LaunchChoice,
+  },
   LaunchReady: {
     attempt: Schema.String,
     asked: Schema.String,
     prompt: Schema.String,
+    choice: LaunchChoice,
   },
   LaunchRefused: {},
   RequestShown: {},
@@ -600,10 +606,12 @@ const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
 
 const DateLaunch = Command.make(
   "Fleet.dateLaunch",
-  { args: { attempt: Schema.String, prompt: Schema.String } },
-  ({ attempt, prompt }) =>
+  { args: { attempt: Schema.String, prompt: Schema.String, choice: LaunchChoice } },
+  ({ attempt, prompt, choice }) =>
     isoNow.pipe(
-      Effect.map((asked) => FleetMessage.LaunchReady({ attempt, asked, prompt })),
+      Effect.map((asked) =>
+        FleetMessage.LaunchReady({ attempt, asked, prompt, choice }),
+      ),
     ),
 );
 
@@ -1810,9 +1818,13 @@ function renderSweep(
     );
 }
 
-/* The New session dialog: Leaf's comment field on the `launch` draft, whose Send records
- * the launch. */
-function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: string) {
+/* The New session dialog, which holds the launch's box (launch-box.ts). */
+function renderComposer(
+  h: Html.H<FleetMessage>,
+  model: FleetModel,
+  widget: string,
+  props: FleetProps,
+) {
   return withKeys(
     h,
     {
@@ -1840,21 +1852,16 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
         // waiting for a picture.
         .children(
           model.composerOpen &&
-            WidgetField(h, {
-              key: "prompt",
+            LaunchBox(h, {
+              key: "launch",
               props: {
                 widget,
-                verb: "launch",
-                name: "prompt",
-                label: "Prompt",
-                hint: "New session…",
-                sends: "start session",
+                usual: usualHarness(props.sessions?.value),
+                models: props.sessions?.value?.models ?? {},
               },
               onEmit: {
-                RequestedSend: ({ text, attempt }) =>
-                  attempt
-                    ? FleetMessage.SendLaunch({ prompt: text, attempt })
-                    : undefined,
+                Sent: ({ prompt, attempt, choice }) =>
+                  FleetMessage.SendLaunch({ prompt, attempt, choice }),
               },
             }),
         ),
@@ -2163,15 +2170,15 @@ export const Fleet = Html.component({
     OpenComposer: ($) => $.evolve({ composerOpen: true, popover: null }),
     // Closing keeps what the dialog holds, which is the draft's.
     CloseComposer: ($) => $.evolve({ composerOpen: false }),
-    SendLaunch: ($, { prompt, attempt }) =>
+    SendLaunch: ($, { prompt, attempt, choice }) =>
       $.props.id && $.props.state?.launch?.available
-        ? $.run(DateLaunch.make({ attempt, prompt }))
+        ? $.run(DateLaunch.make({ attempt, prompt, choice }))
         : $.model,
-    LaunchReady: ($, { attempt, asked, prompt }) =>
+    LaunchReady: ($, { attempt, asked, prompt, choice }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
         RecordAction.withAdmission({
           verb: "launch",
-          detail: { request: attempt, asked, prompt },
+          detail: { request: attempt, asked, prompt, ...choice },
           summary: "Asked for a new session",
           attempt,
         }).pipe(
@@ -2679,7 +2686,9 @@ export const Fleet = Html.component({
                   .attr("aria-hidden", "true")
                   .on("click", FleetMessage.ToggleRailOverlay({ open: false })),
                 drawRail(keys),
-                readonly || !h.props.id ? null : renderComposer(h, model, h.props.id),
+                readonly || !h.props.id
+                  ? null
+                  : renderComposer(h, model, h.props.id, h.props),
                 h.div.class("lf-fleet-stage-col").children(
                   h.div.class("lf-fleet-ribbon").children(
                     symbolPress(

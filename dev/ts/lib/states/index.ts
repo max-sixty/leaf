@@ -132,6 +132,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: "lf-fleet",
   }),
+  makeState("fleet-composer-options", "fleet", fleet.fleetComposerOptions, {
+    region: "lf-fleet",
+  }),
   makeState(
     "dynamic-request-preview",
     "dynamic-widgets",
@@ -157,6 +160,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-page-views",
   }),
   makeState("page-life", "feature-gallery", panel.pageLife, {
+    region: ".lf-page-views",
+  }),
+  makeState("page-unseen", "feature-gallery", panel.pageUnseen, {
     region: ".lf-page-views",
   }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {

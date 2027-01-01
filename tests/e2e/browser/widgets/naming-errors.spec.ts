@@ -22,7 +22,7 @@ const Rows = Html.component({
   view: (h) =>
     renderHost(h, (root) =>
       root.children(
-        h.div.attrs({ ...itemMarks("maths", null), tabindex: "0" }).children("Maths"),
+        itemMarks(h.div, "maths", null).attr("tabindex", "0").children("Maths"),
       ),
     ),
 });

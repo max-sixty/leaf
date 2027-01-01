@@ -73,6 +73,34 @@ const acts = async (served: Awaited<ReturnType<typeof own>>) =>
     .filter(({ kind }) => kind === "action")
     .map((event) => event["detail"]);
 
+test("a reload keeps the words and ticks in a widget's own controls", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await own(page, serve, isolatedSession.dir, "form");
+  await page.getByLabel("Name").click();
+  await page.keyboard.type("Ada");
+  await page.getByLabel("More").click();
+  await page.getByLabel("Note").click();
+  await page.keyboard.type("Prune it");
+  // The second reload carries what the first put back.
+  for (let times = 0; times < 2; times += 1) {
+    await page.reload();
+    await waitUntilReady(page);
+    await expect(page.getByLabel("Name")).toHaveValue("Ada");
+    await expect(page.getByLabel("More")).toBeChecked();
+    await expect(page.getByLabel("Note")).toHaveValue("Prune it");
+  }
+  expect(await acts(served)).toEqual([]);
+
+  // A version without the widget leaves the words where the user can find them.
+  await served.publish(2, PAGE(""), "drop");
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(comment(page)).toHaveJSProperty("value", "Name: Ada\n\nNote: Prune it");
+});
+
 test("words a reload brings back to a field the page has hidden are kept in its comment", async ({
   page,
   serve,

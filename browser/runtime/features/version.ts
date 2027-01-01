@@ -1249,7 +1249,14 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           installArrival: continuity.installArrival,
           captureView: continuity.captureView,
           captureControls: () =>
-            continuity.departing(pageState(pageDocument(), shown().source, inputs)),
+            continuity.departing(
+              pageState(
+                (atom) => registry.get(atom),
+                pageDocument(),
+                shown().source,
+                inputs,
+              ),
+            ),
           showComparison,
           endComparison,
           pressComparison,

@@ -23,7 +23,7 @@ export function focusedId(): string | null {
 export function carriedValues(): Record<string, string | null> {
   return Object.fromEntries(
     (checkpoint().controls ?? []).flatMap((record) =>
-      "words" in record
+      "words" in record || "drawn" in record
         ? []
         : [
             [

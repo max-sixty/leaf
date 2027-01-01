@@ -216,7 +216,7 @@ import { aborted } from "../base/abort.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
 import type { OpenThread } from "./thread/address.js";
-import type { CarryRecord, FocusKey, TypedWords } from "./form-preservation.js";
+import type { CarriedControl, FocusKey } from "./form-preservation.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
@@ -252,7 +252,7 @@ export type EntryRecord = CapturedView & {
   list: RecordList | null;
   // Whether the `<details>` the entry's fragment names stood closed.
   folded: boolean;
-  controls?: readonly (CarryRecord | TypedWords)[] | null;
+  controls?: readonly CarriedControl[] | null;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
 export type ThreadClaim = (
@@ -399,7 +399,7 @@ type HistoryHost = Readonly<{
     intent: ReturnType<typeof retainUserIntent>,
   ) => unknown;
   place: () => CapturedView;
-  controls: () => readonly (CarryRecord | TypedWords)[];
+  controls: () => readonly CarriedControl[];
 }>;
 
 export type HistoryService = Readonly<{

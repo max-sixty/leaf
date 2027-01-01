@@ -68,7 +68,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { focusDestination } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
-import { TEXT_BOX } from "../dom/control-selectors.js";
+import { TEXT_BOX, TEXT_FIELD } from "../dom/control-selectors.js";
 import type { UserInputsService } from "../dom/user-inputs.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
@@ -87,10 +87,14 @@ import { elementById, inPage, pageDocument, says } from "../readings/passages.js
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { controlName, namedUnder, sameControl } from "../readings/control-name.js";
 import type { ControlName } from "../readings/control-name.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { fieldValues, givesAnswer } from "../shared/question.js";
-import { tellSet } from "../lib/widget-events.js";
+import { SetByLeaf, tellSet } from "../shared/widget-events.js";
+import { nextRender } from "../lib/frame-pass.js";
+import { alike } from "../base/snapshot.js";
+import { widgetAt } from "../base/widget-roots.js";
+import { draftsOfWidget, loadDraft } from "./drafts.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -326,6 +330,25 @@ export type TypedWords = FieldIdentity & {
   label?: string;
   shown?: boolean;
 };
+/** A control a widget's own view drew, and how the user left it: the widget's id, the key
+ *  of the row it stands in, and its place among the widget's controls of its tag, type,
+ *  `name` and label there, of how many, in which revision; and whether the user types
+ *  words in it. */
+export type DrawnControl = {
+  drawn: {
+    widget: string;
+    item: string | null;
+    tag: string;
+    type: string | null;
+    field: string | null;
+    label: string | null;
+    nth: number;
+    of: number;
+    revision: number | null;
+  };
+  state: ControlState;
+  typed?: boolean;
+};
 export type CarryRecord = {
   id: string;
   name: string;
@@ -337,6 +360,8 @@ export type CarryRecord = {
   scrollTop?: number;
   scrollLeft?: number;
 };
+/** What a reload carries of one control (`pageState`). */
+export type CarriedControl = CarryRecord | TypedWords | DrawnControl;
 
 type Verb = NonNullable<WidgetDeclaration["verbs"]>[string];
 const verbsOf = (tag = ""): Record<string, Verb> => registry[tag]?.verbs ?? {};
@@ -465,6 +490,98 @@ const letGo = (root: SemanticRoot, record: TypedWords) => {
   );
 };
 
+// ---------- the controls widgets draw ----------
+// A widget keeps what the user does in its own controls in its Model, which a reload ends,
+// so Leaf carries each across one and tells the widget of it there as the user's act would.
+// A box of Leaf's holds a draft, which crosses by itself. Between reloads the widget
+// draws on from its Model, so nothing is put back.
+const keysOf = (node: Element) => {
+  const widget = widgetAt(node);
+  const item = closestAcross(node, "[data-lf-item]");
+  return {
+    widget: widget?.id ?? "",
+    item: item && widgetAt(item) === widget ? item.getAttribute("data-lf-item") : null,
+    tag: node.localName,
+    type: node.getAttribute("type"),
+    field: node.getAttribute("name"),
+    label: labelOf(node) ?? null,
+  };
+};
+const alikeIn = (
+  widget: Element | null,
+  { nth: _n, of: _o, revision: _r, ...keys }: DrawnControl["drawn"],
+) =>
+  [...(widget?.querySelectorAll(keys.tag) ?? [])].filter((node) =>
+    alike(keysOf(node), keys),
+  );
+/** The control a widget draws now where it drew `record`'s, or null. Among several that
+ *  nothing else tells apart, a place names one only while there are as many, in the
+ *  revision they were read in, so words never go to another row's field. */
+export const drawnControl = (
+  get: AtomRead,
+  { drawn }: DrawnControl,
+): Element | null => {
+  const found = alikeIn(elementById(drawn.widget, pageDocument()), drawn);
+  const same = drawn.of === 1 || drawn.revision === get(runtimeAtoms.revision);
+  return same && found.length === drawn.of ? (found[drawn.nth] ?? null) : null;
+};
+const captureDrawn = (get: AtomRead, inputs: UserInputsService): DrawnControl[] =>
+  [...inputs.changed].flatMap((node) => {
+    if (!inPage(node) || isAuthoredNode(node) || closestAcross(node, TEXT_FIELD))
+      return [];
+    const state = controlState(node, inputs);
+    const keys = keysOf(node);
+    if (!state || "open" in state || !keys.widget) return [];
+    const revision = get(runtimeAtoms.revision);
+    const among = alikeIn(widgetAt(node), { ...keys, nth: 0, of: 0, revision });
+    const drawn = { ...keys, nth: among.indexOf(node), of: among.length, revision };
+    return [{ drawn, state, ...(typesText(node) && { typed: true }) }];
+  });
+/** Puts back the controls of `records` that widgets draw, in the order the user changed
+ *  them, each pass once the one before has drawn, since a tick can draw the field the
+ *  words were in. Words typed but not yet entered stay so: a field hears `input` alone.
+ *  Answers the words no control took, for the page's draft, less those the user has sent
+ *  or a draft of the widget's holds. */
+export async function restoreDrawn(
+  get: AtomRead,
+  root: SemanticRoot,
+  records: readonly DrawnControl[],
+  inputs: UserInputsService,
+): Promise<TypedWords[]> {
+  let waiting = records;
+  for (;;) {
+    const left = waiting.filter((record) => {
+      const node = drawnControl(get, record);
+      if (!node) return true;
+      if (inputs.edited(node) || alike(controlState(node, inputs), record.state))
+        return false;
+      putControlState(node, record.state);
+      inputs.changed.add(node);
+      if (record.typed) node.dispatchEvent(new SetByLeaf("input", { bubbles: true }));
+      else tellSet(node);
+      return false;
+    });
+    if (!left.length || left.length === waiting.length) {
+      waiting = left;
+      break;
+    }
+    waiting = left;
+    await new Promise<void>((drawn) => nextRender(() => drawn()));
+  }
+  return waiting.flatMap(({ drawn, state, typed }) => {
+    const words = typed && "value" in state ? state.value : "";
+    const has =
+      !words.trim() ||
+      draftsOfWidget(get, drawn.widget).some((ctx) => loadDraft(ctx)?.text === words) ||
+      (root.authoritative?.events ?? []).some(
+        (event) =>
+          event.kind === "action" &&
+          event.widget === drawn.widget &&
+          recordsWords(event.detail, words),
+      );
+    return has ? [] : [{ words, ...(drawn.label && { label: drawn.label }) }];
+  });
+}
 /** Whether `value`, such as an action's `detail`, holds `words` whole, as text or as the
  *  number they are. */
 export const recordsWords = (value: unknown, words: string): boolean => {
@@ -546,10 +663,11 @@ export const captureTyped = (inputs: UserInputsService): [Element, TypedWords][]
 // user's words. Focus and its caret are the record's, which puts them back once the page
 // has presented; a layer the page opened and how far a box was scrolled a reload loses.
 export const pageState = (
+  get: AtomRead,
   root: Element,
   authored: ParentNode,
   inputs: UserInputsService,
-): (CarryRecord | TypedWords)[] => [
+): CarriedControl[] => [
   ...captureCarry(root, authored, inputs).records.flatMap(
     ({ id, name, state, changed, widget, field }) =>
       state
@@ -565,6 +683,7 @@ export const pageState = (
         : [],
   ),
   ...captureTyped(inputs).map(([, words]) => words),
+  ...captureDrawn(get, inputs),
 ];
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it
@@ -605,7 +724,7 @@ const tellPage = (node: Element, inputs: UserInputsService) => {
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(
-  records: readonly (CarryRecord | TypedWords)[] | null | undefined,
+  records: readonly CarriedControl[] | null | undefined,
   inputs: UserInputsService,
   held: ReadonlyMap<string, Element> = new Map(),
   tell = false,
@@ -617,7 +736,7 @@ export function restoreCarry(
   const positions: CarryRecord[] = [];
   const told: [Element, ControlState][] = [];
   for (const record of records ?? []) {
-    if ("words" in record) continue;
+    if ("words" in record || "drawn" in record) continue;
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);

@@ -129,8 +129,18 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
-import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
+import {
+  drawnControl,
+  fieldFor,
+  keepTyped,
+  restoreCarry,
+  restoreDrawn,
+} from "../records/form-preservation.js";
+import type {
+  CarriedControl,
+  DrawnControl,
+  TypedWords,
+} from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
@@ -162,7 +172,7 @@ import {
 
 // Semantic reading position preserved across authored-document replacement.
 
-type Controls = readonly (CarryRecord | TypedWords)[];
+type Controls = readonly CarriedControl[];
 
 export const createVersionContinuity = Effect.fnUntraced(function* ({
   serverClient,
@@ -195,13 +205,15 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   // scripts, where it has any, have drawn the controls they name (`reapplyCarry`), and
   // the words until they have joined a field or the page's draft (`landArrival`).
   let owed: readonly {
-    record: CarryRecord | TypedWords;
+    record: CarriedControl;
     first: Element | null | undefined;
   }[] = [];
-  const control = (record: CarryRecord | TypedWords) =>
+  const control = (record: CarriedControl) =>
     "words" in record
       ? fieldFor(get(applicationState.atom), record)
-      : elementById(record.id, pageDocument());
+      : "drawn" in record
+        ? drawnControl(get, record)
+        : elementById(record.id, pageDocument());
   // A record is older than what the user has typed since the document arrived into the
   // control it names, or into the one that stood for it then, as before a page's own
   // script drew the control anew, so it goes back into neither.
@@ -215,12 +227,16 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   // What a departure carries of the page's controls: what the page holds, and beside it
   // what the arrival still owes it.
   const departing = (held: Controls): Controls => {
-    const ids = new Set(
-      held.flatMap((record) => ("words" in record ? [] : [record.id])),
-    );
+    const named = (record: CarriedControl) =>
+      "words" in record
+        ? null
+        : "drawn" in record
+          ? JSON.stringify(record.drawn)
+          : record.id;
+    const names = new Set(held.map(named));
     return [
       ...held,
-      ...unchanged().filter((record) => "words" in record || !ids.has(record.id)),
+      ...unchanged().filter((record) => "words" in record || !names.has(named(record))),
     ];
   };
 
@@ -1284,13 +1300,21 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         // there since (records/form-preservation.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
         const root = get(applicationState.atom);
+        const untaken = await restoreDrawn(
+          get,
+          root,
+          unchanged().filter((record): record is DrawnControl => "drawn" in record),
+          inputs,
+        );
         keepOnPage(
           root,
-          unchanged().filter(
-            (record): record is TypedWords =>
-              "words" in record &&
-              !keepTyped(record, fieldFor(root, record), inputs),
-          ),
+          [
+            ...unchanged().filter(
+              (record): record is TypedWords =>
+                "words" in record && !keepTyped(record, fieldFor(root, record), inputs),
+            ),
+            ...untaken,
+          ],
           notifications,
         );
         owed = [];
@@ -1312,7 +1336,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       landArrival,
       reapplyCarry: () => {
         restoreArrived(true);
-        owed = owed.filter(({ record }) => "words" in record);
+        owed = owed.filter(({ record }) => "words" in record || "drawn" in record);
         standWhereLeft();
       },
     };

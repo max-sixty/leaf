@@ -49,7 +49,7 @@ let dataSeq = 0;
 const adoptCallDiff = () =>
   adoptRegistry({
     "lf-call-diff": diffRegistry["lf-call-diff"],
-    $modules: { "lf-call-diff": true },
+    $modules: { "lf-call-diff": "widgets/lf-call-diff.js" },
     $data: { contracts: { calldiff: {} } },
   });
 

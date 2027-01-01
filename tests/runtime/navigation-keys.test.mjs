@@ -201,7 +201,7 @@ test("lf-tabs inside a thread scope take precedence over thread and page, and lf
         document: { contract: "file-list", source: "source", property: "value" },
       },
     },
-    $modules: { "lf-file-tree": true },
+    $modules: { "lf-file-tree": "widgets/lf-file-tree.js" },
     $data: { contracts: { "file-list": {} } },
   });
   const { default: FileTree } =

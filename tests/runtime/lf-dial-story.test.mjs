@@ -235,7 +235,7 @@ test("a dial restored at Skim draws folded the question its first reading answer
     "lf-dial": {},
     "lf-group": { reading_role: "group" },
     "lf-options": { question: "choose" },
-    $modules: { "lf-dial": true },
+    $modules: { "lf-dial": "widgets/lf-dial.js" },
   });
   documentRuntime.registry.set(DialKept.family({ id: "restored-dial" }), {
     depth: "skim",

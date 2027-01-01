@@ -3,7 +3,7 @@
    Every declared tag with a widget module renders through one shared `WidgetHost`, which draws
    no element of its own, and, after a widget in a thread message, the controls its
    contributions put beside it (features/inline-contributions.js, `InlineContributions`):
-   - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
+   - Places the widget's component, the `export default` of `/${registry.$modules[tag]}`, as an
      Effect UI `Component.lazy` child (`WidgetHostInner`), which draws the widget's own `<tag>`
      from what the seat computes for it once (`WidgetRoot`, readings/widget-primitives.js,
      `renderHost`): the authored attributes and any a view around the widget draws over

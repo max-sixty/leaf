@@ -9,7 +9,7 @@ import test from "node:test";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Navigate, OpenThread } from "/runtime/leaf.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -22,8 +22,11 @@ import { AgentWork } from "../../packages/work/widgets/lf-agent-work.js";
 import { MyWork } from "../../packages/work/widgets/lf-my-work.js";
 import { answering } from "./acts.mjs";
 import { storyTest } from "./effect-test.mjs";
-import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { servedState, servedWorkflow, servedWorkListRow } from "../served.mjs";
+
+const boot = useBoot();
+const { panelStore, standingPanel } = panelFixtures(boot);
 
 const { registry } = documentRuntime;
 const at = (hour) => `2026-12-02T${String(hour).padStart(2, "0")}:00:00+00:00`;
@@ -373,7 +376,7 @@ test("WorkPlan keeps goal steps in order, mirrors panel status marks, and unlock
   await standingPanel();
   panel.pushRoute({ view: "work-list" });
   panel.selectWorkListTab("agent");
-  const workLists = answering(createWorkLists);
+  const workLists = answering(createWorkLists, {}, boot.context);
   const stopBind = workLists.bind();
   const stopList = registry.mount(workLists.list);
   t.after(() => {

@@ -2,7 +2,7 @@
    last step waits for every listener of the page's (dom/keyboard/keyboard.js). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import {
   BrowserHost,
   Effect,
@@ -26,10 +26,11 @@ import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { withTestGlobalKeys } from "./keyboard-host.mjs";
-import { mountTree } from "./mount-tree.mjs";
 import { createProjectedPage, settleProjection } from "./served-projection.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { settled } from "./timing.mjs";
+
+const { mountTree } = useBoot();
 
 const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
 /** A page whose own commands are the rows `rowsOf` gives for the presses so far, beside

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 
 import {
   byRenderedOrder,
@@ -17,6 +17,8 @@ import {
 import { stepFrom } from "/runtime/records/walks.js";
 import { draftPlace, resolveThreadPlace } from "/runtime/records/thread/placement.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+
+useBoot();
 
 // <main><p first/><section><p held/></section><x-widget>#shadow<p inner-a/><p inner-b/></x-widget><p last/></main>
 function page() {

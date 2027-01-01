@@ -1004,6 +1004,29 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("riding", "rolled")).toEqual([]);
 });
 
+// A page with a margin row, as a question has, is laid out again after each change a
+// script makes, so its rendering never settles while the script runs.
+test("a script that animates inside a question leaves the page checkable", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A playable option",
+      `<h1 id="t">A playable option</h1>
+<lf-group id="ask"><h2 id="ask-h">Which ride?</h2><lf-options id="ride">
+<lf-option id="slow" label="Slow"><p>A slow one <b id="car" style="display: inline-block">moves</b></p></lf-option>
+<lf-option id="fast" label="Fast"><p>A fast one.</p></lf-option></lf-options></lf-group>
+<script>let n = 0; const car = document.getElementById("car");
+const drive = () => { car.style.transform = \`translateX(\${n++ % 40}px)\`; requestAnimationFrame(drive); };
+drive();</script>`,
+    ),
+  );
+  const reading = await renderRevision(watchedBrowser.unwatched, served.url);
+  expect(reading.complete).toBe(true);
+  expect(reading.findings.map((f) => f.code)).toEqual(["still-drawing"]);
+});
+
 test("the render check reports a compact spill", async ({ serve, watchedBrowser }) => {
   const source = leafPage(
     "Compact spill",

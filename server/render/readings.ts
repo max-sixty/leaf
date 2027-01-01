@@ -361,6 +361,8 @@ const widgetFindingsOnPage = (context: PageReadingContext) =>
     >(page, "unreachableWords");
     let relative: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
     if (context.replayed) {
+      yield* evaluateProbe(page, "replayControl");
+      yield* oneFrame(page);
       yield* evaluateProbe(page, "replayStates");
       yield* waitForProbe(page, "replayDrawn");
       relative = yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(

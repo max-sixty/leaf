@@ -115,7 +115,14 @@ const waitForDriver = driven(readiness.waitForDriver, ProbeTimeoutError);
 export const installDriver = driven(readiness.installDriver);
 export const oneFrame = driven(readiness.oneFrame, ProbeTimeoutError);
 export const rendered = driven(readiness.rendered, ProbeTimeoutError);
-export const waitUntilReady = driven(readiness.waitUntilReady, PageNotReadyError);
+export const waitUntilReady = driven(
+  (
+    target: ProbeTarget,
+    state?: HeldServerState | null,
+    options: Omit<ReadinessOptions, "admitsMotion"> = {},
+  ) => readiness.waitUntilReady(target, state, { ...options, admitsMotion: true }),
+  PageNotReadyError,
+);
 export const waitForProbe = driven<
   Parameters<typeof readiness.waitForProbe>,
   void,

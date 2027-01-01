@@ -4,7 +4,7 @@ import type * as PageViews from "../../in_page/page_views.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
-import { openPage, panelControl, refuse } from "../harness/waits.ts";
+import { holdRoutes, openPage, panelControl, refuse } from "../harness/waits.ts";
 
 const ENGINES = { tag: ["@firefox", "@webkit"] };
 const pageViews = inPage<typeof PageViews>("tests/in_page/page_views.js");
@@ -318,19 +318,24 @@ test.describe("as the window is resized", () => {
     const served = await serve(
       leafPage(
         "Ferry",
-        `<h1 id="title">Ferry</h1><p id="boats">${SEVEN}</p><div style="height: 300vh"></div>` +
-          '<lf-sample id="try" label="a try"><template id="tried" data-sample><p>A sample of the page.</p></template></lf-sample>',
+        `<h1 id="title">Ferry</h1><p id="boats">${SEVEN}</p><div style="height: 100vh"></div>` +
+          '<lf-sample id="try" label="a try" window><template id="tried" data-sample><p>A sample of the page.</p></template></lf-sample><p>The last boat.</p>',
       ),
     );
-    await openPage(page, served.baseUrl);
-    const window = await openView(page);
-    const column = window.locator(".lf-page-view-column").first();
-    await expect(column).toBeVisible();
+    await holdRoutes(page, "**/api/samples/*/", async (asked) => {
+      // The page is ready only once its sample is.
+      await page.goto(served.baseUrl);
+      await asked;
+      const window = await openView(page);
+      const column = window.locator(".lf-page-view-column").first();
+      await expect(column).toBeVisible();
 
-    const picture = () => column.evaluate((el) => getComputedStyle(el).backgroundImage);
-    const before = await picture();
-    await page.setViewportSize({ width: 700, height: 720 });
-    await expect.poll(picture).not.toBe(before);
+      const picture = () =>
+        column.evaluate((el) => getComputedStyle(el).backgroundImage);
+      const before = await picture();
+      await page.setViewportSize({ width: 700, height: 720 });
+      await expect.poll(picture).not.toBe(before);
+    });
   });
 });
 

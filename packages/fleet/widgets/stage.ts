@@ -140,16 +140,17 @@ export function makeStageMount<Msg>(callbacks: {
           };
 
           // A user who lets go of what they were on stands at nothing, where Fleet's keys
-          // don't answer, so they return to Fleet as from a page.
+          // don't answer, so they return to Fleet as from a page. One whose place a change
+          // took is still there, until whatever made the change puts them back.
           const stopLocation = onLocationChange((node, cause) => {
+            if (cause === "drop") return;
             // The user has moved since the step, or Leaf's return put them on the page.
-            if (cause !== "drop" && (cause !== "return" || container.contains(node)))
-              steppedFromPage = false;
-            if (node === null && cause !== "drop") send(callbacks.onReturn());
+            if (cause !== "return" || container.contains(node)) steppedFromPage = false;
+            if (node === null) send(callbacks.onReturn());
             else
               send(
                 callbacks.onFocus(
-                  container.contains(node) || node?.closest(".lf-fleet-summary")
+                  container.contains(node) || node.closest(".lf-fleet-summary")
                     ? "page"
                     : "hub",
                 ),

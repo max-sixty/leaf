@@ -44,6 +44,7 @@ import {
 } from "../records/activation";
 import { sourceHandedOff, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
+import { viewedAt } from "../records/reader";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
@@ -172,6 +173,7 @@ export interface PageSource {
   readonly pageListing: Effect.Effect<
     {
       readonly listing: PageListingPayload;
+      readonly active: LoadedRevision | null;
       readonly reading?: string | undefined;
       readonly claim?: ResolvedClaim | null | undefined;
       readonly live?: LiveFacts | undefined;
@@ -300,7 +302,6 @@ type LivePageSourceDeps =
 export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly release?: string | undefined;
 }
 
 /** Construct a scoped live `PageSource` for `pageDir`. */
@@ -647,7 +648,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           layer: { ...layerInfo, producer },
           ...reading,
           reading: stateReading,
-          ...(options.release !== undefined ? { release: options.release } : {}),
         };
       }),
     );
@@ -704,6 +704,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         session_name: base.present.session_name,
         session_cwd: base.present.session_cwd,
         agent: base.present.agent,
+        opened: (yield* viewedAt(canonicalDir)) !== null,
         activity: compactActivity(served.activity),
         questions:
           preview === undefined && view !== undefined
@@ -712,7 +713,13 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      return { listing, reading: moment.files, claim: base.claim, live: base.live };
+      return {
+        listing,
+        active: base.activeLoaded,
+        reading: moment.files,
+        claim: base.claim,
+        live: base.live,
+      };
     }),
   );
 

@@ -1,6 +1,7 @@
 /* `lf-age`: how long ago a moment was, in the wording every age on the page has
    (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
-   every age has, the clock time behind it (state/clock-tooltip.js).
+   every time has, the clock time behind it, which its own `title` says
+   (readings/title-tips.js).
 
      <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>
 
@@ -34,9 +35,8 @@
      reads them (state/clock.js, `AgeWords`), so a tick that leaves the words as they
      were draws nothing, and a page nothing ticks, such as an interactive export, keeps
      the age its last tick gave.
-   - Its words stand in a `<time>`, which its tooltip stands by. The tooltip draws in the
-     age's own shadow root, whose boxes the page's sheet dresses by part, and the aim is
-     heard on the element itself, which a pointer rests on and Go-to lands on.
+   - Its `title` stands on the element itself, which a pointer rests on and Go-to lands
+     on.
    - It stays inline, and never breaks across two lines. The kernel's rule on its host
      keeps its words together (`lf-age` in styles/components/surfaces.css), since its own
      tree holds no sheet, for the reason given there. A zero-width no-break
@@ -54,9 +54,24 @@
      an inline block takes no underline or strike from a link or an `<s>` round it,
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
-import { BrowserHost, Html, Schema } from "/vendor/effect-ui.js";
-import { clockTooltip } from "./state/clock-tooltip.js";
+import { BrowserHost, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { clockTime } from "./lib/clock-time.js";
+import { setAttrIfChanged } from "./lib/dom-diff.js";
 import { AgeWords } from "./state/clock.js";
+
+/** Says `title` on the age that draws the element this mounts on. */
+const HostTitle = Mount.makeStream(
+  "Age.hostTitle",
+  { args: { title: Schema.NullOr(Schema.String) } },
+  (node: Element, _args, changes) =>
+    Stream.drain(
+      Stream.mapEffect(changes, ({ title }) =>
+        Effect.sync(() =>
+          setAttrIfChanged((node.getRootNode() as ShadowRoot).host, "title", title),
+        ),
+      ),
+    ),
+);
 
 const Age = Html.component({
   name: "leaf/Age",
@@ -72,8 +87,14 @@ const Age = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    clockTooltip(h, { datetime: h.props.datetime, words: `\ufeff${h.reads.words}` }),
+  view: (h) => {
+    const { datetime } = h.props;
+    return h.time
+      .attr("datetime", datetime ?? undefined)
+      .attr("dir", "auto")
+      .onMount(HostTitle({ title: clockTime(datetime) || null }))
+      .children(`\ufeff${h.reads.words}`);
+  },
 });
 
 /** Defines `<lf-age>` as its Layer is built; the entry module provides it with the

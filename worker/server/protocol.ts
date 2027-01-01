@@ -154,8 +154,8 @@ const SitePageSchema = Schema.Struct({
 export type SitePage = typeof SitePageSchema.Type;
 
 // A page's URL namespace beneath its root, by kind: its browser layer's directories,
-// the directories its session writes, and the layer's top files (`BROWSER_DIRS`,
-// `SESSION_ROUTE_DIRS`, `LAYER_TOP_FILES`).
+// the directories its session writes, and the layer's top files (`PAGE_ROUTES` in
+// `manifest.ts`).
 const PageRoutesSchema = Schema.Struct({
   layer: Schema.Array(Schema.String),
   session: Schema.Array(Schema.String),
@@ -180,25 +180,70 @@ export const SiteManifestSchema = Schema.Struct({
 });
 export type SiteManifest = typeof SiteManifestSchema.Type;
 
-/**
- * Map a release-addressed static URL (`<assets>/<inside>`) back to its owning
- * manifest page, its `inside` path (without leading slash), and its public
- * pathname (`<publicRoot>/<inside>`), or `null` when no manifest page owns the
- * prefix.
- */
-export const releasedPath = (
-  pages: Readonly<Record<string, SitePage>>,
+// --- What an address names: the edge, the container and `leaf-dev site build` ask here ---
+
+// The API directory is the page server's protocol prefix, fixed with the endpoints under
+// it that the Worker handles by name.
+const API_DIR = "api";
+const VERSIONS_DIR = "versions";
+
+/** What of the manifest says which addresses are a page's. */
+type SiteNames = Pick<SiteManifest, "pages" | "routes">;
+
+export type PageRoute = SitePage & {
+  root: string;
+  inside: string;
+  /** A document (the live page or a stamped version) can differ between sessions
+   * at the same address. A session file may exist in the container after a
+   * static miss. */
+  resource: "document" | "api" | "session" | "asset";
+};
+
+const within = (dirs: readonly string[], inside: string): boolean =>
+  dirs.some((dir) => inside === dir || inside.startsWith(`${dir}/`));
+
+function pageResource(
+  routes: PageRoutes,
+  inside: string,
+): PageRoute["resource"] | null {
+  if (within([API_DIR], inside)) return "api";
+  const session = within(routes.session, inside);
+  if (!session && !routes.files.includes(inside) && !within(routes.layer, inside))
+    return null;
+  if (inside.startsWith(`${VERSIONS_DIR}/`)) return "document";
+  return session ? "session" : "asset";
+}
+
+/** The page and public pathname of a file at a release's own address
+ * (`<assets>/<inside>`), or null where no page of the manifest publishes one there. */
+export function releaseAssetRoute(
   pathname: string,
-): {
-  readonly page: SitePage;
-  readonly inside: string;
-  readonly pathname: string;
-} | null => {
+  { pages, routes }: SiteNames,
+): { page: SitePage; pathname: string } | null {
   for (const [root, page] of Object.entries(pages)) {
     if (!pathname.startsWith(`${page.assets}/`)) continue;
     const inside = pathname.slice(page.assets.length + 1);
-    const publicRoot = root === "/" ? "" : root;
-    return { page, inside, pathname: `${publicRoot}/${inside}` };
+    const resource = pageResource(routes, inside);
+    if (resource === null || resource === "api") return null;
+    return { page, pathname: `${root === "/" ? "" : root}/${inside}` };
   }
   return null;
-};
+}
+
+/** The page an address is within and what it names there, or null where it names
+ * nothing of a page's. */
+export function pageRoute(
+  pathname: string,
+  { pages, routes }: SiteNames,
+): PageRoute | null {
+  let match: PageRoute | null = null;
+  for (const [root, page] of Object.entries(pages)) {
+    if (match && root.length <= match.root.length) continue;
+    const prefix = root === "/" ? "" : root;
+    if (pathname !== root && !pathname.startsWith(`${prefix}/`)) continue;
+    const inside = pathname.slice(prefix.length + 1);
+    const resource = inside ? pageResource(routes, inside) : "document";
+    if (resource) match = { ...page, root, inside, resource };
+  }
+  return match;
+}

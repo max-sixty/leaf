@@ -313,12 +313,11 @@ const diagnosticEntries = ["leaf.js", "check-api.js"];
 const runtimeImportsBesides = (entries) =>
   `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
 // What a test's page code imports of the runtime, statically or by a literal
-// `import()`: the public entries, the library, the overlay's diagnostic adapter and the
-// client that speaks to the page's server; every other owner stays private.
+// `import()`: the public entries, the library, and the overlay's diagnostic adapter;
+// every other owner stays private.
 const inPageEntries = [
   ...diagnosticEntries,
   "annotations/annotation-overlay/check-api.js",
-  "transport/server-client.js",
 ];
 const inPageRuntime = runtimeImportsBesides(inPageEntries);
 const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";
@@ -1823,9 +1822,13 @@ export default [
     },
   },
   {
-    // This is the boundary that loads authored/package modules, whose paths are
-    // data rather than runtime dependencies. Literal imports still enter the graph.
-    files: ["browser/runtime/records/widget-loader.ts"],
+    // The boundary that loads authored/package modules, whose paths are data rather
+    // than runtime dependencies, and the inspector, whose bundle no export or
+    // published page carries. Literal imports still enter the graph.
+    files: [
+      "browser/runtime/records/widget-loader.ts",
+      "browser/runtime/host/inspector.ts",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",

@@ -28,6 +28,7 @@ import type {
 } from "../records/served-readings";
 import { isNews } from "../../browser/runtime/shared/thread-readings";
 import { askedAs, offerOf } from "../records/choices";
+import { viewedAt } from "../records/reader";
 import type { WorkReading } from "../records/workflows";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
@@ -76,6 +77,7 @@ export interface PageListingPayload {
   readonly session_name: string | null;
   readonly session_cwd: string | null;
   readonly agent: string;
+  readonly opened: boolean;
   readonly activity: CompactActivity;
   readonly questions: ReadonlyArray<PageListingQuestionRow>;
   readonly threads: { readonly open: number; readonly unread: number };
@@ -229,9 +231,14 @@ export const startListingPublisher = Effect.fn(
           ? (yield* unleasedPageFingerprintMeta(canonicalDir, { canonical: true }))
               .reading
           : lastReading;
+      // The record of the browser showing the page moves no reading of it, so that a
+      // look at the page doesn't have every tab read it again.
+      const justOpened =
+        lastListing?.opened === false && (yield* viewedAt(canonicalDir)) !== null;
       const foldNow =
         lastReading === null ||
         lastClaim === undefined ||
+        justOpened ||
         (needScan && quickReading !== lastReading);
 
       let folded: ReadListingResult | undefined;

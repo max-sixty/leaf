@@ -3,7 +3,7 @@
    redrew it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
@@ -15,7 +15,10 @@ import { answering } from "./acts.mjs";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
-import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
+
+const boot = useBoot();
+const { panelStore, standingPanel } = panelFixtures(boot);
 
 const ThreadsList = Html.component({
   name: "ThreadsListingViewHost",
@@ -44,7 +47,7 @@ const comment = (/** @type {string} */ id) => ({
 /** Threads' list, as the panel reads it. */
 async function threadsView() {
   await standingPanel();
-  const threads = answering(createThreads);
+  const threads = answering(createThreads, {}, boot.context);
   const view = Atom.make((get) => threads.list(get));
   let latest;
   let heard = () => {};

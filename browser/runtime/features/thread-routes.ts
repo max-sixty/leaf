@@ -17,9 +17,11 @@
 
    A route to the page alone (`reader: "page"`), Show on page's, skips the primary
    first and records the page's drawing it opens as a card asked for, so a window
-   narrowing past cards later gives the thread to the primary; where the page shows the
-   thread's place but no view of it, a route that travels lands on the place and the
-   thread closes. A route to the primary alone (`reader: "primary"`) returns the user to
+   narrowing past cards later gives the thread to the primary; on a phone-width window
+   where no card stands, a route that travels keeps the thread open in the panel, reveals
+   its passage clear of the panel and flashes it (moving to a widget seat if bringing
+   the place into view draws one). On a wide window without cards, it lands on the place
+   and the thread closes. A route to the primary alone (`reader: "primary"`) returns the user to
    a thread they had there, as a move Leaf makes into the primary carries them
    (`carry`), and keeps the thread there once the page could draw it. A route to a card (`reader: "card"`) returns the user to
    a thread they had read beside its passage, as Back to such an entry does
@@ -56,7 +58,9 @@
    opening a thread does (records/thread/focus.js, `openingPart`), on a seat, a card or
    the primary alike: a Page Map row and Show on page, by a press in the reply and by a
    key on the thread.
-   `travel: false` keeps the page under the gesture while revealing its destination;
+   `travel: false` keeps the page under the gesture while revealing its destination
+   (except on a phone when tapping a passage in the cramped mid-window band, which shifts
+   it to the top so the foot panel has room; phone sends pass `scroll: false`);
    `history: false` arrives at an address the browser already navigated to, revealing
    its passage without adding another return stop.
    `scroll: false` also leaves every scroller where it stands, for a continuation into
@@ -100,7 +104,8 @@ import { focusDestination, focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey, type FocusKey } from "../records/form-preservation.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
-import { presented } from "../dom/geometry.js";
+import { placeHolder, presented } from "../dom/geometry.js";
+import { backgroundFlash } from "../dom/motion.js";
 import {
   endedAs,
   endUnless,
@@ -108,9 +113,14 @@ import {
   retainUserIntent,
 } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
+import { leadingTitle } from "../readings/addressable-names.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { partLanding, threadRunsPast } from "../records/thread/placement.js";
+import {
+  partLanding,
+  threadDestination,
+  threadRunsPast,
+} from "../records/thread/placement.js";
 import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
@@ -459,7 +469,7 @@ export function createThreadRoutes(
                   focus: false,
                   intent: arriving,
                   departure,
-                  block: navigationStep && !windowHoldsCard() ? "start" : "nearest",
+                  block: windowHoldsCard() ? "nearest" : "start",
                   drawn: !navigationStep,
                 }),
               );
@@ -609,29 +619,20 @@ export function createThreadRoutes(
           : DECLINED;
       if (first !== DECLINED) return first;
       const shown = yield* onPage;
-      // A route to the page alone (`reader: "page"`), as Show on page is, draws the
-      // thread on the page; once the user has landed there, the primary's view of it goes
-      // (`handOn`), handing on the reply being written there.
-      // Where the page shows the thread's place but draws no view of it, as a phone-width
-      // window does (margin-projection.js), a route that travels brings that
-      // place into view and lands on the margin control standing for the thread, whose
-      // focus traces the place (`trace`) after a pointer's press as after a
-      // key's, and from which a tap or Enter opens the thread again; with no margin, on
-      // the place itself, its current target. The thread then closes, keeping a reply's
-      // words as a close does (`release`), so a window widening later opens no card for
-      // it. Bringing the place into view can draw a view of the thread there after all,
-      // as a widget's seat does once the file holding its line loads, replacing the
-      // control that stood for it: the route lands in that seat, as on a wide window, at
-      // every width.
+      // A route to the page alone (`reader: "page"`, see header) draws the thread on the
+      // page; where no card stands, a narrow window keeps the thread open and flashes its
+      // passage while a wide window lands on the margin control or place and closes it.
       if (page) {
         if (shown && shown !== DECLINED) return shown;
         if (!shown || !navigationStep || !opening.placeDrawn(readAtom, id)) return null;
+        const stays = !windowHoldsCard();
         const control = focus ? (marginCardNow()?.control(id) ?? null) : null;
         const arrived = yield* scrollToThread(id, {
           part: null,
-          focus: focus && !control,
+          focus: !stays && focus && !control,
           intent,
           departure,
+          block: stays ? "start" : "center",
         });
         if (!arrived) return null;
         if (focus && seated()) {
@@ -639,6 +640,12 @@ export function createThreadRoutes(
           if (!(yield* landOn(seated, { shows: true, intent }))) return null;
           movedToSeat();
           return seated();
+        }
+        if (stays) {
+          const destination = threadDestination(id);
+          const place = destination ? placeHolder(destination) : null;
+          if (place) backgroundFlash(leadingTitle(place) ?? place);
+          return opening.threadFocusTarget(id, { part: "thread" });
         }
         if (!control) {
           if (thread) release(thread.id);
@@ -1122,10 +1129,7 @@ export function createThreadRoutes(
   // diff's file filter does, gives them up to this press rather than after the route's
   // awaits (dom/widget-elements.js, `reveal`). Each offers the other back in the
   // choice's notice, and lands the user by the route every opening takes, in the reply
-  // where they were writing it (records/thread/focus.js, `openingPart`). Where the page
-  // draws no view of the thread, as a phone-width window does, Show on page lands on
-  // the thread's place (`reader: "page"`) and the thread closes, keeping its reply's
-  // words as a close does; a route that lands nowhere leaves the user where they were.
+  // where they were writing it (records/thread/focus.js, `openingPart`).
   function moveThread(id: string, to: "panel" | "page") {
     const thread = threadNamed(id, readAtom(threadStateAtom));
     if (!thread) return;

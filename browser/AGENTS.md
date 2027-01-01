@@ -72,7 +72,8 @@ they are in and the secondary controls named below.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target. On a phone, a thread opens at the end of the window
   its subject isn't in, and reaches no further than the subject
-  (`runtime/panel/thread-place.ts`).
+  (`runtime/panel/thread-place.ts`); tapping a passage in the middle band shifts it to the
+  top so the thread opens with comfortable room.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
   move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
@@ -81,13 +82,9 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. One typing key does more, as it does in other editors: Return in a list or
-  quote keeps the new line in it, with its marker or indent, and on a line that holds only
-  its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
-  this over more keys that act on a marker as the field draws it, such as a Backspace that
-  takes a bullet whole or a Tab that nests an item. Cmd+] and Cmd+[ indent a line and take
-  the indent off, as in a code editor, so Tab leaves the field from a list too. Check: the
-  "Record" rule in `tests/runtime/field-editor.test.mjs`.
+  end included. `../npm/markdown-editor/PRINCIPLES.md` holds the editor's principles, this
+  one's exceptions among them. Read it before you change what the field draws or what a
+  key or a press does in it.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
@@ -123,8 +120,8 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
-  in words.
+- Only what concerns the whole page goes in the Leaf menu, whose rows name each action in
+  words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
@@ -136,16 +133,16 @@ they are in and the secondary controls named below.
 ### Pointing reads; pressing acts
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
-`runtime/shared/tooltip.js` draws every tooltip, and its header says when one opens. None
-opens where focus reached the control by a walk (`q` and the other keys that step
-through the page), an arrow key or a closing dialog, since the user asked to be there
-rather than what the control does. Touch has no hover, so what a task needs is on the
-page and never in a tooltip alone.
+`runtime/shared/tooltip.js` draws every tooltip, a `title`'s included
+(`runtime/readings/title-tips.js`), and its header says when one opens. None opens where
+focus reached the control by a walk (`q` and the other keys that step through the page),
+an arrow key or a closing dialog, since the user asked to be there rather than what the
+control does. Touch has no hover, so what a task needs is on the page and never in a
+tooltip alone.
 
 - **What does need explaining is said where the user points or presses.**
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
-  drawing gets its name from `aria-label`, since the browser shows a `title` as a
-  tooltip.
+  drawing gets its name from `aria-label`, since a `title` is a tooltip.
 
 ### Visual treatment carries meaning
 

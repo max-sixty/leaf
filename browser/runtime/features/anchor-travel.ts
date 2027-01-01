@@ -95,7 +95,7 @@ import { enclosingScroller } from "../readings/scroll-containers.js";
 import { browserRevealed, openedThisInput, reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { placeAgain } from "../records/thread/anchor-placement.js";
+import { AnchorPlacement } from "../records/thread/anchor-placement.js";
 import {
   endedAs,
   endUnless,
@@ -129,6 +129,7 @@ import {
   placedThread,
   threadDestination,
   threadLanding,
+  threadPlaceShown,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
 import { PageModes } from "../dom/page-modes.js";
@@ -461,7 +462,7 @@ export const navigations = Effect.gen(function* () {
       intent,
       run: (route, superseded) =>
         new Promise((resolve, reject) => {
-          reportTravel(intent);
+          reportTravel(intent, thread);
           fork(route).addObserver((exit) => {
             if (latest === own) reportTravel(returning);
             if (Exit.isSuccess(exit)) resolve(exit.value);
@@ -502,12 +503,14 @@ function createAnchorTravel({
   travelingTo,
   notifications,
   history,
+  placeAgain,
   scope,
 }: {
   // The thread opening, whose routes travel takes (thread-routes.js).
   opening: ThreadDestinations["Service"];
   notifications: NotificationsService;
   history: HistoryService;
+  placeAgain: () => void;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
   // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
@@ -516,8 +519,9 @@ function createAnchorTravel({
     retained: UserIntent,
     work: (mayArrive: UserIntent) => Effect.Effect<A>,
     superseded: A,
+    thread: string | null = null,
   ) => {
-    const { intent, run } = navigate(retained, null);
+    const { intent, run } = navigate(retained, thread);
     return run(
       work(intent).pipe(
         endedAs(superseded),
@@ -840,7 +844,7 @@ function createAnchorTravel({
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
-    const stays = asked === "start" && destination && alreadyShown(destination);
+    const stays = asked === "start" && threadPlaceShown(destination, "start");
     const block = stays ? "nearest" : asked;
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
@@ -860,7 +864,7 @@ function createAnchorTravel({
     // judges the placement the scroll makes (`threadLanding`).
     if (destination || anchor?.part || anchor?.item)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
-        there: () => destination !== null && alreadyShown(destination, { block }),
+        there: () => threadPlaceShown(destination, block),
       });
     if (!(yield* drawThread(id, mayArrive))) return false;
 
@@ -913,6 +917,7 @@ function createAnchorTravel({
         options.intent,
         (intent) => arrive(resolve, { ...options, intent }),
         false,
+        options.thread ?? null,
       ),
     arriveEditor,
     showMatch,
@@ -931,10 +936,12 @@ function createAnchorTravel({
 export const anchorTravelLayer = Layer.effect(
   AnchorTravel,
   Effect.gen(function* () {
+    const placement = yield* AnchorPlacement;
     const { lifetime, ...travel } = createAnchorTravel({
       opening: yield* ThreadDestinations,
       notifications: yield* Notifications,
       history: yield* History,
+      placeAgain: placement.placeAgain,
       scope: yield* Effect.scope,
       ...(yield* navigations),
     });

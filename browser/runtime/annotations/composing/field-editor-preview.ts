@@ -4,7 +4,7 @@
  * The draft is read by the renderer that will send it (`field-editor-reading.js`), so
  * the preview styles the exact constructs, links, formulas, tables, quotes, list items,
  * and code blocks the message or body draws, revealing each construct's syntax by
- * `reveals` (holding current decorations while a mouse drag is in progress).
+ * `reveals` (holding current decorations while the mouse button is down, `press`).
  *
  * Rejected: a class on each line for quotes and list items, which CodeMirror merges so
  * every level of a nested quote drew one rule at one inset and a code block's frame
@@ -31,25 +31,23 @@ import {
   loadFormulas,
 } from "../../shared/formulas.js";
 import { opensElsewhere } from "../../base/links.js";
-import { isBlockPlacement } from "../../shared/markdown.js";
+import { isBlockPlacement, renderInlineMarkdown } from "../../shared/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 import {
   codeRows,
   container,
   eachLine,
   indentation,
-  itemEnd,
-  lastLine,
-  listItems,
-  type PlacedTokens,
   type Placement,
+  type Reading,
   reading,
   reveals,
   shownSpan,
   showsSpaces,
+  tableRow,
   trailingIndentation,
 } from "./field-editor-reading.js";
-import type { Range } from "@codemirror/state";
+import type { Range, TransactionSpec } from "@codemirror/state";
 
 /** The renderer's token types the preview draws (`decorate`), each as close to the
  * message as the editor's lines allow; it reads no other, so the source of any other
@@ -102,16 +100,12 @@ const markerRun = Decoration.mark({
   class: "lf-md-markers",
   inclusiveEnd: true,
 });
-// A cell's `|`, unseen or shown, taking no room: the one opening a cell stands in the
-// padding before its words, and the one closing a row after them.
-const pipeFace = (side: "open" | "close") => ({
-  hidden: Decoration.mark({
-    class: `lf-md-pipe lf-md-pipe-${side} lf-md-unseen`,
-    attributes: { "aria-hidden": "true" },
-  }),
-  shown: Decoration.mark({ class: `lf-md-pipe lf-md-pipe-${side} lf-md-mark` }),
+// The `|` opening a drawn cell, and the spaces after it: unseen and taking no room, they
+// keep an empty cell in the grid.
+const unseenPipe = Decoration.mark({
+  class: "lf-md-pipe lf-md-unseen",
+  attributes: { "aria-hidden": "true" },
 });
-const pipeFaces = { open: pipeFace("open"), close: pipeFace("close") };
 // A table's cell, a grid item of its row (`decorate`), aligned as its column's
 // delimiter says. It holds every character of its stretch of the row, and the hidden
 // spaces at its ends, since anything outside every cell would stand in the grid as a
@@ -123,6 +117,44 @@ const cellFaces = {
   center: cellFace("center"),
   right: cellFace("right"),
 } as const;
+// A row that shows its source is one line of it, over the cells the row is drawn as.
+const rowSource = Decoration.mark({ class: "lf-md-row-source", inclusive: true });
+// Those cells, unseen, each a line of `cells`. They keep the table's columns as wide as
+// they were drawn and the row at least as tall, so showing its source moves no other row.
+// A caret stop beside them (`cm-widgetBuffer`) would stand in the grid as one more cell.
+class DrawnCells extends WidgetType {
+  declare cells: string;
+  noBuffer = true;
+
+  constructor(cells: string) {
+    super();
+    this.cells = cells;
+  }
+  eq(other: DrawnCells) {
+    return other.cells === this.cells;
+  }
+  toDOM(view: EditorView) {
+    const row = document.createElement("span");
+    row.className = "lf-md-drawn-cells";
+    row.setAttribute("aria-hidden", "true");
+    this.cells.split("\n").forEach((source, column) => {
+      const drawn = document.createElement("template");
+      drawn.innerHTML = renderInlineMarkdown(source);
+      for (const link of drawn.content.querySelectorAll("a"))
+        if (opensElsewhere(link.href)) link.part.add("lf-external-mark");
+      for (const image of drawn.content.querySelectorAll("img"))
+        image.replaceWith(
+          new Picture(image.getAttribute("src") ?? "", image.alt).toDOM(view),
+        );
+      const cell = document.createElement("span");
+      cell.className = "lf-md-cell";
+      cell.style.gridArea = `1 / ${column + 1}`;
+      cell.append(drawn.content);
+      row.append(cell);
+    });
+    return row;
+  }
+}
 // A column's alignment, as the renderer reads its delimiter: a left one is the
 // start's.
 const alignment = (align: string | undefined) =>
@@ -323,7 +355,7 @@ const isDisplayFormula = (token: Placement["token"]) =>
   token.type === "fence" && token.info.trim().split(/\s+/)[0] === "math";
 
 // The draft's decorations, and the boxes its quotes and list items stand in.
-function decorate(state: EditorState, placed: PlacedTokens) {
+function decorate(state: EditorState, { placed, items }: Reading) {
   const out: Range<Decoration>[] = [];
   const blocks: Range<Decoration>[] = [];
   const runs: Range<Decoration>[] = [];
@@ -345,24 +377,29 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   // spaces the message drops, by the level of the block they lead, the blocks whose
   // lines draw their own leading spaces (code, by its reading, and a rule), the
   // containers' markers, and the containers.
-  const items = listItems(placed);
   const leads: [number, number][] = [];
-  const whole: [number, number][] = [];
+  const whole = new Set<number>();
   // The table whose rows the placements after it read.
   let table: {
     from: number;
     to: number;
     level: number;
     aligns: string[];
-    shown: boolean;
   } | null = null;
-  const opening: {
+  type Marker = {
     from: number;
     to: number;
     kind: "quote" | "item";
     level: number;
     line: number;
-  }[] = [];
+  };
+  // The containers' markers, by the start of the line each opens.
+  const opening = new Map<number, Marker[]>();
+  const open = (marker: Marker) => {
+    const line = opening.get(marker.line);
+    if (line) line.push(marker);
+    else opening.set(marker.line, [marker]);
+  };
   // The containers, and what an item's box wears.
   const held: {
     from: number;
@@ -384,7 +421,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   const after = (line: number, level: number) =>
     Math.max(
       line,
-      ...opening.filter((m) => m.line === line && m.level < level).map((m) => m.to),
+      ...(opening.get(line) ?? []).filter((m) => m.level < level).map((m) => m.to),
     );
   const add = (from: number, to: number, deco: Decoration) => {
     if (from >= to) return;
@@ -513,19 +550,23 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       // body in place draws it at (text-field.js).
       out.push(line(`lf-md-heading lf-md-${token.tag}`).range(from));
       leads.push([from, token.level]);
-      for (const [a, b] of placement.markers) add(a, b, syntax);
+      // The `#`s that open it show only while the caret is in them, as an item's bullet
+      // does, so reaching its words moves none of them.
+      placement.markers.forEach(([a, b], at) =>
+        add(a, b, reveals(state, a, b, at > 0) ? dim : hide),
+      );
     } else if (token.type === "hr") {
       // A rule is the line the message draws, its source on it, unseen while the
       // caret is away from it, and the spaces leading it hidden, as below.
       const rule = state.doc.lineAt(from);
-      whole.push([rule.from, rule.to + 1]);
+      whole.add(rule.from);
       out.push(line("lf-md-rule").range(rule.from));
       const start = after(rule.from, token.level);
       const marks = start + indentation(state.doc.sliceString(start, rule.to));
       add(start, marks, hide);
       add(marks, rule.to, reveals(state, rule.from, rule.to) ? dim : unseen);
     } else if (isBlockPlacement(placement, "fence")) {
-      whole.push([from, to]);
+      eachLine(state.doc, from, to, (each) => whole.add(each.from));
       if (
         isDisplayFormula(token) &&
         !reveals(state, from, end) &&
@@ -586,16 +627,12 @@ function decorate(state: EditorState, placed: PlacedTokens) {
     } else if (token.type === "table_open") {
       // A table is a grid around its rows (`box`), each row a line whose cells stand
       // in the grid's columns, so a column is as wide as its widest cell, as the
-      // message's table draws it. Each `|`, with the spaces after it, takes no room and
-      // is unseen while the caret is away from the table, so reaching the table moves no
-      // word. The message drops the spaces after a cell's words too, and they stay hidden
-      // until the caret touches them: a space typed there would be hidden as it landed,
-      // and browsers would then put the letters after it out of order. The
-      // delimiter row is the rule under the head, its source unseen while the caret
-      // is away and standing for the rule once shown.
+      // message's table draws it. The row the caret is in shows its source in one line.
+      // The delimiter row is the rule under the head, its source unseen on it, and shown
+      // in its place while the caret is there. A source too long for the field wraps, and
+      // only then do the rows below move.
       const aligns = token.lfSource?.aligns ?? [];
-      const shown = reveals(state, from, state.doc.line(lastLine(state, placement)).to);
-      table = { from, to, level: token.level, aligns, shown };
+      table = { from, to, level: token.level, aligns };
       boxes.push(
         box(from, to, token.level, {
           class: "lf-md-table",
@@ -603,13 +640,10 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         }),
       );
       const rule = state.doc.line(state.doc.lineAt(from).number + 1);
-      // With the caret on it, the delimiter row takes a line's height and wraps, so
-      // the caret stays in sight where its source runs past the field: the rows below
-      // move then, on a row the caret seldom visits.
-      const editing = reveals(state, rule.from, rule.to);
+      const shown = reveals(state, rule.from, rule.to);
       out.push(
         line(
-          `lf-md-table-row lf-md-table-rule${shown ? " lf-md-shown" : ""}${editing ? " lf-md-editing" : ""}`,
+          `lf-md-table-row lf-md-table-rule${shown ? " lf-md-shows-source" : ""}`,
         ).range(rule.from),
       );
       leads.push([rule.from, token.level]);
@@ -618,73 +652,75 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       // A row's cells are the source between its `|`s the renderer's split found
       // (shared/markdown.js), each drawn from the `|` before it to the next cell's, the
       // first from the line's start and the last to its end, so the cells cover the
-      // line. The cells past the head's count, which the message drops, stand in the
-      // last column, hidden while the caret is away from the table, and a row the
-      // split found no cell in, as one holding only a `|`, is one cell of its source.
+      // line. The cells past the head's count, which the message drops, are hidden in
+      // the last column, and a row the split found no cell in, as one holding only a
+      // `|`, is one cell of its source.
       const row = state.doc.lineAt(from);
-      const head = row.from === table.from;
-      // A row short of cells is ruled across its whole width, as the message's
-      // empty cells are, its cells keeping their own columns.
-      const short = placement.markers.length < table.aligns.length;
-      out.push(
-        line(
-          `lf-md-table-row${head ? " lf-md-table-head" : ""}${short ? " lf-md-table-short" : ""}`,
-        ).range(row.from),
-      );
-      leads.push([row.from, table.level]);
+      const { aligns, level } = table;
+      const head = row.from === table.from ? " lf-md-table-head" : "";
+      leads.push([row.from, level]);
       // A row the field reads a bare last line as holding (`read`) stands past the
       // draft's end.
       const at = (n: number) => Math.min(n, row.to);
       const spans = placement.markers.map(([a, b]) => [at(a), at(b)] as const);
-      const { aligns, shown, level } = table;
       const cells = spans.slice(0, aligns.length);
-      const surplus = spans[aligns.length];
-      const face = shown ? "shown" : "hidden";
+      const pipe = (at: number) => state.sliceDoc(at, at + 1) === "|";
+      if (row.from < row.to && reveals(state, row.from, row.to)) {
+        out.push(line(`lf-md-table-row lf-md-shows-source${head}`).range(row.from));
+        out.push(
+          Decoration.widget({
+            widget: new DrawnCells(
+              aligns
+                .map((_, column) => state.sliceDoc(...(cells[column] ?? [0, 0])).trim())
+                .map((words) => words.replaceAll("\\|", "|"))
+                .join("\n"),
+            ),
+            side: -1,
+          }).range(row.from),
+        );
+        runs.push(rowSource.range(row.from, row.to));
+        for (const [a, b] of spans) {
+          if (pipe(a - 1)) add(a - 1, a, dim);
+          if (b === spans.at(-1)?.[1] && pipe(b)) add(b, b + 1, dim);
+          for (const { index } of state.sliceDoc(a, b).matchAll(/\\\|/g))
+            add(a + index, a + index + 1, dim);
+        }
+        continue;
+      }
+      // A row short of cells has none in the last column, whose cells end at the
+      // table's edge.
+      const short = spans.length < aligns.length ? " lf-md-table-short" : "";
+      const start = after(row.from, level);
+      out.push(line(`lf-md-table-row${head}${short}`).range(row.from));
       if (!cells.length && row.from < row.to) {
         runs.push(cellFaces.start.range(row.from, row.to));
-        add(after(row.from, level), row.to, shown ? dim : unseen);
+        add(start, row.to, unseen);
       }
       cells.forEach(([a, b], column) => {
-        const pipe = state.sliceDoc(a - 1, a) === "|" ? a - 1 : null;
+        const opens = pipe(a - 1) ? a - 1 : a;
         const last = column === cells.length - 1;
-        const close = last && !surplus && state.sliceDoc(b, b + 1) === "|" ? b : null;
-        const cellFrom = column === 0 ? row.from : (pipe ?? a);
+        const cellFrom = column === 0 ? row.from : opens;
         const cellTo = last ? row.to : (cells[column + 1]?.[0] ?? b + 1) - 1;
         if (cellFrom < cellTo)
           runs.push(cellFaces[alignment(aligns[column])].range(cellFrom, cellTo));
         // White space the parser trims from the row's ends that the spaces the field
         // hides (`leads`) leave, such as a non-breaking space.
-        if (column === 0) {
-          const start = after(row.from, level);
-          add(start + indentation(state.sliceDoc(start, pipe ?? a)), pipe ?? a, hide);
-        }
-        if (last && close === null && !surplus) add(b, row.to, hide);
+        if (column === 0)
+          add(start + indentation(state.sliceDoc(start, opens)), opens, hide);
         const text = state.sliceDoc(a, b);
-        const words = [
-          a + text.length - text.trimStart().length,
-          a + text.trimEnd().length,
-        ] as const;
-        if (pipe === null) add(a, words[0], hide);
-        else add(pipe, words[0], pipeFaces.open[face]);
-        if (!reveals(state, words[1], b)) add(words[1], b, hide);
-        // A `\` before a `|` in the words keeps the `|` from parting cells, and
-        // shows as an escape does, hidden until the caret reaches it.
-        for (const { index } of text.matchAll(/\\\|/g)) {
-          const at = a + index;
-          add(at, at + 1, reveals(state, at, at + 2) ? dim : hide);
-        }
-        if (close !== null) {
-          add(close, close + 1, pipeFaces.close[face]);
-          add(close + 1, row.to, hide);
-        }
+        const from = a + text.length - text.trimStart().length;
+        add(opens, from, opens < a ? unseenPipe : hide);
+        add(a + text.trimEnd().length, last ? row.to : b, hide);
+        // A `\` before a `|` in the words keeps the `|` from parting cells.
+        for (const { index } of text.matchAll(/\\\|/g))
+          add(a + index, a + index + 1, hide);
       });
-      if (surplus) add(surplus[0] - 1, row.to, shown ? dim : hide);
     } else if (isBlockPlacement(placement, "blockquote_open")) {
       boxes.push(box(from, to, token.level, { class: "lf-md-quote" }));
       held.push({ from, to, level: token.level, kind: "quote" });
       for (const [a, b] of placement.markers) {
         const line = state.doc.lineAt(a).from;
-        opening.push({
+        open({
           from: a,
           to: b,
           kind: "quote",
@@ -694,7 +730,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         leads.push([line, token.level]);
       }
     } else if (item && isBlockPlacement(placement, "list_item_open")) {
-      const { depth, number } = item;
+      const { depth, number, end: stop } = item;
       // An item's later lines stand under its words, their indent hidden as the
       // message drops it, and never revealed, so the words don't jump as the caret
       // arrives: a paragraph's whole indent, and in code what the code's reading drops
@@ -707,7 +743,6 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         at - trailingIndentation(head.text.slice(0, at - head.from)),
         after(head.from, token.level),
       );
-      const stop = itemEnd(placed, placement, state.doc);
       eachLine(state.doc, head.to + 1, stop, (each) =>
         leads.push([each.from, token.level]),
       );
@@ -725,7 +760,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
           ...(number !== null && { style: `counter-set: list-item ${number}` }),
         },
       });
-      opening.push({
+      open({
         from: start,
         to: end,
         kind: "item",
@@ -734,13 +769,12 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       });
     }
   }
-  const drawnWhole = (line: number) => whole.some(([a, b]) => line >= a && line < b);
   const caret = state.doc.lineAt(state.selection.main.head);
   const quote = quoteAt(caret.from);
   const begun = after(caret.from, quote + 1);
   if (
     !plain.has(caret.from) &&
-    !drawnWhole(caret.from) &&
+    !whole.has(caret.from) &&
     STARTED.test(state.sliceDoc(begun, caret.to)) &&
     reveals(state, begun, caret.to)
   )
@@ -770,11 +804,10 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   const indents = new Set();
   for (const [from, level] of leads) {
     if (typed(from, level)) continue;
-    if (drawnWhole(from)) continue;
+    if (whole.has(from)) continue;
     const start = after(from, level);
     if (indents.has(start)) continue;
-    if (opening.some((m) => m.kind === "item" && m.line === from && m.from === start))
-      continue;
+    if (opening.get(from)?.some((m) => m.kind === "item" && m.from === start)) continue;
     indents.add(start);
     const { to } = state.doc.lineAt(from);
     add(start, start + indentation(state.doc.sliceString(start, to)), hide);
@@ -784,38 +817,41 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   // revealing a quote's moves no word. A container the line stands in without a marker, as
   // a quote's lazy line and an item's later line do, keeps its inset after the markers
   // of the containers outside it.
-  opening.sort((a, b) => a.from - b.from);
-  type Marker = (typeof opening)[number];
-  const groups: { first: Marker; last: Marker; markers: Marker[] }[] = [];
-  for (const marker of opening) {
-    if (marker.kind === "item" && typed(marker.line, marker.level)) {
-      add(marker.from, marker.to, dim);
-      continue;
+  // `held` is in source order, so those holding a line are the ones still open there.
+  let reached = 0;
+  const around: typeof held = [];
+  for (const [line, markers] of [...opening].sort(([a], [b]) => a - b)) {
+    for (; reached < held.length && held[reached]!.from <= line; reached++)
+      around.push(held[reached]!);
+    for (let at = around.length; at--;)
+      if (around[at]!.to <= line) around.splice(at, 1);
+    const groups: Marker[][] = [];
+    for (const marker of markers.sort((a, b) => a.from - b.from)) {
+      if (marker.kind === "item" && typed(line, marker.level)) {
+        add(marker.from, marker.to, dim);
+        continue;
+      }
+      const run = groups.at(-1);
+      if (run && marker.from === run.at(-1)!.to) run.push(marker);
+      else groups.push([marker]);
     }
-    const prior = groups.at(-1);
-    if (prior && marker.from === prior.last.to) {
-      prior.last = marker;
-      prior.markers.push(marker);
-    } else groups.push({ first: marker, last: marker, markers: [marker] });
-  }
-  for (const { first, last, markers: run } of groups) {
-    runs.push(markerRun.range(first.from, last.to));
-    for (const { from, to, kind } of run) {
-      const shown = kind === "quote" && reveals(state, from, to);
-      out.push((shown ? shownQuoteMarker : unseenMarkers[kind]).range(from, to));
-    }
-    const { line } = first;
-    for (const container of held
+    const unmarked = around
       .filter(
         (c) =>
-          c.from <= line &&
-          line < c.to &&
           !(c.kind === "item" && typed(line, c.level)) &&
-          !opening.some((m) => m.line === line && m.level === c.level),
+          !markers.some((m) => m.level === c.level),
       )
-      .sort((a, b) => a.level - b.level)) {
-      const outside = run.findLast((m) => m.level < container.level);
-      if (outside) out.push(insets[container.kind].range(outside.to));
+      .sort((a, b) => a.level - b.level);
+    for (const run of groups) {
+      runs.push(markerRun.range(run[0]!.from, run.at(-1)!.to));
+      for (const { from, to, kind } of run) {
+        const shown = kind === "quote" && reveals(state, from, to);
+        out.push((shown ? shownQuoteMarker : unseenMarkers[kind]).range(from, to));
+      }
+      for (const container of unmarked) {
+        const outside = run.findLast((m) => m.level < container.level);
+        if (outside) out.push(insets[container.kind].range(outside.to));
+      }
     }
   }
   // A link's definition is a line of space in the body (shared/markdown.js,
@@ -838,15 +874,44 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   };
 }
 
-// The draft is read by the renderer that will send it (lib/markdown.js), so the
-// preview styles exactly what the message will: the same
-// constructs, the same links. The styling is taken again when the reading or selection
-// changes, except that non-empty `select.pointer` transactions hold the current
-// decorations during mouse drags so lines do not reflow under the pointer; `mouseup`
-// settles them via `settlePointer`. A run of markers holds its markers, even one with
-// the same range, and a tab is as wide as the message draws it (eight columns).
-const settlePointer = StateEffect.define<null>();
+// The styling is taken again when the reading or the selection changes, except while the
+// mouse button is down (`press`): a press or a drag reads where the pointer is in the
+// words as they stand, so drawing the source under it would send the selection on from
+// the character pressed to whatever came to stand there. A drag by touch, which sends no
+// button, holds the drawing by its own selection. A run of markers holds its markers,
+// even one with the same range, and a tab is as wide as the message draws it (eight
+// columns).
+const press = StateEffect.define<boolean>();
 const formulasLoaded = StateEffect.define<null>();
+// What letting go of the button does: the drawing catches up with the selection, and a
+// press or a drag past a line's last words takes in the hidden syntax that closes them,
+// such as a link's address, so what is typed next follows the link.
+function released(view: EditorView, { clientX }: MouseEvent): TransactionSpec {
+  const effects = press.of(false);
+  const { doc, selection } = view.state;
+  const { anchor, head, empty } = selection.main;
+  const line = doc.lineAt(head);
+  const { to } = line;
+  const words = view.coordsAtPos(head, -1);
+  const beyond =
+    words &&
+    (view.textDirectionAt(head) === Direction.LTR
+      ? clientX > words.right
+      : clientX < words.left);
+  // In a table's row the last cell's words are the place, as they are for End.
+  if (
+    !beyond ||
+    head === to ||
+    closingAfter(view.state, head) !== to ||
+    tableRow(view.state, line)
+  )
+    return { effects };
+  return {
+    effects,
+    selection: { anchor: empty ? to : anchor, head: to },
+    userEvent: "select.pointer",
+  };
+}
 const previewPlugin = ViewPlugin.define(
   (view) => {
     let release: AbortController | null = null;
@@ -859,17 +924,17 @@ const previewPlugin = ViewPlugin.define(
     };
     ensureFormulas(view);
     return {
-      listen() {
+      // The press that makes a double one selects a word, which holds the drawing by
+      // itself. Firefox has selected its own word by then, and any transaction here would
+      // have CodeMirror read that in place of the word the first press chose.
+      pressed(count: number) {
         release?.abort();
         release = new AbortController();
-        addEventListener(
-          "mouseup",
-          () => {
-            if (!view.state.selection.main.empty)
-              view.dispatch({ effects: settlePointer.of(null) });
-          },
-          { once: true, signal: release.signal },
-        );
+        if (count === 1) view.dispatch({ effects: press.of(true) });
+        addEventListener("mouseup", (event) => view.dispatch(released(view, event)), {
+          once: true,
+          signal: release.signal,
+        });
       },
       update(update) {
         ensureFormulas(update.view);
@@ -882,22 +947,40 @@ const previewPlugin = ViewPlugin.define(
   {
     eventObservers: {
       mousedown(event) {
-        if (event.button === 0) this.listen();
+        if (event.button === 0) this.pressed(event.detail);
+      },
+      // A press can end with no release here: words dragged to another place and a
+      // context menu take it, and so does another field taking up this one's state.
+      keydown(_event, view) {
+        if (view.state.field(livePreview).pressed)
+          view.dispatch({ effects: press.of(false) });
       },
     },
   },
 );
-export const livePreview = StateField.define({
-  create: (state) => decorate(state, state.field(reading).placed),
-  update: (drawn, tr) =>
-    tr.state.field(reading) === tr.startState.field(reading) &&
-    !tr.effects.some(
-      (effect) => effect.is(settlePointer) || effect.is(formulasLoaded),
-    ) &&
-    (tr.state.selection.eq(tr.startState.selection) ||
-      (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
-      ? drawn
-      : decorate(tr.state, tr.state.field(reading).placed),
+type Drawn = ReturnType<typeof decorate> & { pressed: boolean };
+export const livePreview = StateField.define<Drawn>({
+  create: (state) => ({
+    ...decorate(state, state.field(reading)),
+    pressed: false,
+  }),
+  update(drawn, tr) {
+    const button = tr.effects.find((effect) => effect.is(press))?.value;
+    const pressed = button ?? drawn.pressed;
+    const { selection } = tr.state;
+    const held =
+      pressed ||
+      selection.eq(tr.startState.selection) ||
+      (tr.isUserEvent("select.pointer") && !selection.main.empty);
+    if (
+      !held ||
+      button === false ||
+      tr.effects.some((effect) => effect.is(formulasLoaded)) ||
+      tr.state.field(reading) !== tr.startState.field(reading)
+    )
+      return { ...decorate(tr.state, tr.state.field(reading)), pressed };
+    return pressed === drawn.pressed ? drawn : { ...drawn, pressed };
+  },
   // Inline decorations are provided as view functions, as a ViewPlugin's are, so they
   // never shape CodeMirror's height map (a direct set would leave a replaced picture's
   // line one text line tall). A display formula, and an inline one that crosses a line
@@ -914,18 +997,30 @@ export const livePreview = StateField.define({
   ],
 });
 
-// Where hidden syntax starts that opens what follows `pos` and ends there (`hideOpening`),
-// or `pos` where none does.
-export function openingBefore(state: EditorState, pos: number) {
+// The far end of the hidden syntax that stands at `pos` on one side: after it, what
+// closes the words before it (`hide`), and before it, what opens the words that follow
+// (`hideOpening`). `pos` where there is none.
+const past = (
+  state: EditorState,
+  pos: number,
+  syntax: Decoration,
+  forward: boolean,
+) => {
+  const { decorations } = state.field(livePreview);
   let at = pos;
   for (let found = true; found;) {
     found = false;
-    state.field(livePreview).decorations.between(at, at, (from, to, deco) => {
-      if (deco !== hideOpening || to !== at || from >= at) return;
-      at = from;
+    decorations.between(at, at, (from, to, deco) => {
+      const [near, far] = forward ? [from, to] : [to, from];
+      if (deco !== syntax || near !== at || far === at) return;
+      at = far;
       found = true;
       return false;
     });
   }
   return at;
-}
+};
+export const closingAfter = (state: EditorState, pos: number) =>
+  past(state, pos, hide, true);
+export const openingBefore = (state: EditorState, pos: number) =>
+  past(state, pos, hideOpening, false);

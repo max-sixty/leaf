@@ -39,7 +39,7 @@ import { pageTimings } from "../../lib/page-timings.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { prepareReviewPage } from "../../lib/visits.ts";
-import { serveSite } from "../../lib/website.ts";
+import { hostedCodex, serveSite } from "../../lib/website.ts";
 import {
   boundSources,
   captureEvidence,
@@ -70,7 +70,7 @@ import {
   withoutImages,
 } from "./session.ts";
 import { buildFixture } from "./usability-fixtures.ts";
-import { executeScenario, expectedChecks, grade, turnTimings } from "./website.ts";
+import { executeScenario, expectedChecks, grade } from "./website.ts";
 
 vi.mock("../../lib/harnesses/sessions.ts", { spy: true });
 vi.mock("../../lib/website.ts", { spy: true });
@@ -583,8 +583,9 @@ const server = Bun.serve({
     append("events.jsonl", {
       ...reply, id: "answered", text: "19 November.", responds: body.event,
     });
-    log("turn_stream_completed", { turnId: "t1", durationMs: 1200 });
-    observe("turn_stream_completed", { eventId: body.event, status: "completed" });
+    observe("turn_stream_completed", {
+      eventId: body.event, status: "completed", durationMs: 1200,
+    });
     observe("turn_following_ended", { eventId: body.event, completed: true });
     return Response.json({ status: "started" });
   },
@@ -594,53 +595,68 @@ log("container_http_ready", { port: server.port });
 `;
 
 describe("website", () => {
-  it("reads each completed turn's time from the server's log", () => {
-    const log = path.join(fresh("log"), "adapter.log");
-    expect(turnTimings(log)).toEqual([]);
-    const line = (
-      turnId: string,
-      durationMs: number,
-      event = "turn_stream_completed",
-    ) => JSON.stringify({ component: "leaf-agent", event, turnId, durationMs });
-    fs.writeFileSync(
-      log,
-      [
-        "Listening",
-        line("t1", 5, "turn_started"),
-        line("t1", 1200),
-        line("t2", 900),
-        JSON.stringify({ component: "other", event: "turn_stream_completed" }),
-        line("t1", 1300),
-        '{"component":"leaf-agent","ev',
-      ].join("\n"),
-    );
-    expect(turnTimings(log)).toEqual([
-      { turn: "t1", completed_ms: 1300 },
-      { turn: "t2", completed_ms: 900 },
+  it("holds each move to the one answer its kind is due", () => {
+    expect(expectedChecks("follow-up")).toEqual([
+      ...["completed", "answered", "install-line", "page-changed"],
     ]);
+    expect(expectedChecks("thanks")).toContain("page-kept");
+    expect(expectedChecks("press-option")).toEqual(["completed", "answered"]);
+
+    const ask = { comment: "Why?" };
+    const install =
+      "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).";
+    const first = { move: ask, answers: [`Because.\n\n${install}\n`] };
+    const later = { move: ask, answers: ["As before."] };
+    const graded = (
+      changed: Partial<Parameters<typeof grade>[1]> = {},
+      inputs: Partial<Parameters<typeof grade>[0]> = {},
+    ) =>
+      grade(
+        { page: "index", moves: [ask, ask], page_changes: true, ...inputs },
+        {
+          ...{ answered: [first, later], statuses: ["completed", "completed"] },
+          ...{ siteWrote: 0, changes: "@@", ...changed },
+        },
+      );
+    const sound = {
+      ...{ completed: true, answered: true, "install-line": true },
+      "page-changed": true,
+    };
+    expect(graded()).toEqual(sound);
+    expect(graded({ answered: [first], statuses: ["completed"] })).toMatchObject({
+      ...{ completed: false, answered: false },
+    });
+    expect(graded({ answered: [first, { move: ask, answers: [] }] })).toMatchObject({
+      ...{ completed: true, answered: false },
+    });
+    expect(graded({ statuses: ["completed", "failed"] }).completed).toBe(false);
+    expect(graded({ answered: [first, first] })["install-line"]).toBe(false);
+    expect(graded({ answered: [later, later] })["install-line"]).toBe(false);
+    expect(graded({ changes: "" })["page-changed"]).toBe(false);
+    expect(graded({}, { page_changes: false })["page-kept"]).toBe(false);
+
+    const press = (verb: string) => ({ widget: "w", verb, detail: {} });
+    const pressed = (verb: string, answers: ReadonlyArray<string>, siteWrote = 0) =>
+      graded(
+        {
+          answered: [{ move: press(verb), answers }],
+          statuses: ["completed"],
+          siteWrote,
+        },
+        { moves: [press(verb)] },
+      ).answered;
+    expect(pressed("choose", ["<p>You chose …</p>"])).toBe(true);
+    expect(pressed("choose", [])).toBe(false);
+    expect(pressed("choose", ["<p>Your choice is saved …</p>"], 1)).toBe(false);
+    expect(pressed("decide", [])).toBe(true);
+    expect(pressed("decide", ["<p>You chose …</p>"])).toBe(false);
   });
 
-  it("passes only a scenario whose every turn completed with one answer", () => {
-    expect(expectedChecks("follow-up")).toEqual(["completed", "replied"]);
-    const turn = { question: "?", replies: [{}] };
-    const silent = { ...turn, replies: [] };
-    const both = { completed: true, replied: true };
-    expect(grade("follow-up", [turn, turn], ["completed", "completed"])).toEqual(both);
-    expect(grade("follow-up", [turn], ["completed"])).toEqual({
-      ...{ completed: false, replied: false },
-    });
-    expect(grade("follow-up", [turn, silent], ["completed", "completed"])).toEqual({
-      ...{ completed: true, replied: false },
-    });
-    expect(grade("follow-up", [turn, turn], ["completed", "failed"])).toEqual({
-      ...{ completed: false, replied: true },
-    });
-  });
-
-  it("asks a scenario's questions of the hosted server, with no provider's key", async () => {
+  it("sends a scenario's moves to the hosted server, with no provider's key", async () => {
     const root = fresh("website");
     const work = path.join(root, "work");
     const bin = path.join(root, "bin");
+    const shots = path.join(root, "shots");
     const stub = path.join(root, "hosted.mjs");
     fs.mkdirSync(work);
     fs.mkdirSync(bin);
@@ -648,6 +664,7 @@ describe("website", () => {
     const codex = `#!/bin/sh\necho '{"installedPath":"${REPO_ROOT}"}'\n`;
     fs.writeFileSync(path.join(bin, "codex"), codex, { mode: 0o755 });
     vi.mocked(serveSite).mockReturnValueOnce([process.execPath, stub]);
+    vi.mocked(hostedCodex).mockReturnValueOnce(root);
     const withheld = ["GEMINI_API_KEY", "OPENAI_API_KEY"];
     for (const name of withheld) vi.stubEnv(name, "ambient");
     const host = ConfigProvider.fromEnvRecord({
@@ -655,36 +672,36 @@ describe("website", () => {
       CODEX_HOME: root,
     });
     const response = await run(
-      executeScenario("question", REPO_ROOT, work).pipe(
+      executeScenario("question", REPO_ROOT, work, { shots }).pipe(
         Effect.provide(ConfigProvider.layer(host)),
       ),
     );
 
-    const { model, checks, timings } = response.metadata;
-    expect(checks).toEqual({ completed: true, replied: true });
+    const { checks, timings } = response.metadata;
+    expect(checks).toEqual({
+      ...{ completed: true, answered: true },
+      ...{ "install-line": false, "page-changed": false },
+    });
     expect(timings).toEqual([{ turn: "t1", completed_ms: 1200 }]);
-    const output = JSON.parse(response.output) as {
-      readonly turns: ReadonlyArray<unknown>;
-      readonly page: { readonly before: string; readonly after: string };
-    };
-    expect(output).toMatchObject({
-      model,
-      turns: [
+    expect(JSON.parse(response.output)).toMatchObject({
+      moves: [
         {
-          question: "When does the rollout begin, and why is it phased?",
-          replies: [{ id: "answered", text: "19 November." }],
+          move: { on: { element: "plan-backups" } },
+          answers: ["19 November."],
+          page_diff: "",
         },
       ],
-      progress: [{ text: "Reading." }],
+      shown_while_waiting: ["Reading."],
     });
-    expect(output.page.before).toContain("<h1");
-    expect(output.page.after).toBe(output.page.before);
     const said = fs.readFileSync(path.join(work, "adapter.log"), "utf8");
     const names = /^env (.*)$/m.exec(said)![1]!.split(" ");
     expect(names).toContain("CODEX_HOME");
     expect(names.filter((name) => withheld.includes(name))).toEqual([]);
     const kept = (name: string) => fs.readFileSync(path.join(work, name), "utf8");
-    expect(kept("events.jsonl")).toContain('"answered"');
+    const asked = kept("events.jsonl")
+      .split("\n")
+      .find((line) => line.includes('"id":"asked"'));
+    expect(asked).toContain("Each backup keeps a copy for 35 days.");
     expect(kept("observations.jsonl")).toContain("turn_following_ended");
     expect(JSON.parse(kept("runtime.json"))).toMatchObject({ leaf_root: REPO_ROOT });
     expect(JSON.parse(kept("result.json"))).toEqual(

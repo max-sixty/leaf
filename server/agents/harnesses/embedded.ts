@@ -17,6 +17,7 @@ export const EMBEDDED_SPEC: HarnessSpec = {
   updatesInPlace: true,
   adapter: false,
   stopContinues: true,
+  endsWithTurn: true,
   hookContextBytes: null,
   inference: null,
   sandboxBridge: false,

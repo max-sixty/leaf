@@ -31,14 +31,16 @@ const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
 
 /** Leaf's control faces, as a page's own controls wear them: a word is a button, the
  * commit a submit button (explicit or HTML's implicit default in a form), a choice a
- * label holding a radio or checkbox, and a field a text field, text box or select. A
- * symbol has no page twin. */
+ * label holding a radio or checkbox, a field a text field, text box or select, and a
+ * popover a dialog or a `[popover]` the runtime didn't draw (`data-lf-runtime`), as it
+ * does a tooltip's. A symbol has no page twin. */
 const SUBMIT_BUTTON =
   ':is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))';
 const LEAF_ONTO_PAGE: Readonly<Record<string, string | null>> = {
   ".lf-btn": `button${PAGE_CONTROL}`,
   ".lf-symbol-action": null,
   ".lf-commit": SUBMIT_BUTTON,
+  ".lf-popover": `:is(dialog, [popover]):not([data-lf-runtime])${PAGE_CONTROL}`,
   ".lf-choice": `label${PAGE_CONTROL}:has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))`,
   ".lf-ui": PAGE_CONTROL,
   input: "input",
@@ -133,7 +135,7 @@ function partitionRegions(
  * via `DRAWN_TEXT`), so only narrower scopes belong here. */
 const PROSE_SCOPE =
   ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";
-/** A playground's form, whose fields wear the face on a page with no theme too. */
+/** A playground's form, whose controls wear Leaf's faces on a page with no theme too. */
 const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
 
 const CONTROLS = "browser/styles/components/controls.css";
@@ -142,9 +144,10 @@ const CONTROLS = "browser/styles/components/controls.css";
  * page's controls stand under markup's reading face, the theme's input (code-face.css,
  * prose-face.css), at no weight, so any rule of the page's own outranks them. They
  * stand in the tier Leaf's own faces do rather than a layer below it, where the
- * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
+ * layer's band (element-marks.css) would outrank the rule that moves a choice's ring from
  * its mark to its label. */
 const PAGE_CONTROL_REGIONS = [
+  "Face: Popover",
   "Face: Word",
   "Face: Choice",
   "Face: Toggle",
@@ -199,10 +202,8 @@ export async function styleOutputs(): Promise<Map<string, Buffer>> {
     ),
   );
   outputs.set(
-    "packages/playground/vendor/field-face.css",
-    Buffer.from(
-      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(CONTROLS, ["Face: Field"])}\n}\n}\n`,
-    ),
+    "packages/playground/vendor/control-faces.css",
+    Buffer.from(`@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${controls}}\n`),
   );
   return outputs;
 }

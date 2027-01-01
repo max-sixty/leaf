@@ -553,7 +553,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const acceptsPeers = (cwd: string | null | undefined): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const cfgDir = yield* configDir;
-        const own = yield* readInboundSetting(pathService.join(cfgDir, "settings.json"));
+        const own = yield* readInboundSetting(
+          pathService.join(cfgDir, "settings.json"),
+        );
         if (own !== undefined && own !== "accept") return false;
         const userHome = homeDir();
         let dir: string | undefined = cwd ?? undefined;

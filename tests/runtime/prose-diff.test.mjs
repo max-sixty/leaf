@@ -70,6 +70,7 @@ async function drawDiff(before, after, attrs = {}) {
     /** @param {string | null} nextBefore @param {string | null} nextAfter */
     revise: async (nextBefore, nextAfter) => {
       root.setProps({
+        attrs,
         beforeText: reading(nextBefore),
         afterText: reading(nextAfter),
       });

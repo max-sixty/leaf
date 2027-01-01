@@ -88,6 +88,7 @@ import {
   Context,
   Effect,
   Layer,
+  Reactivity,
   Scheduler,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -100,7 +101,6 @@ import {
 } from "../../readings/passages.js";
 import { rangeOf, segmentBounds } from "../../readings/passage-geometry.js";
 import { afterScript } from "../../base/rendering.js";
-import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/anchor-line.js";
 import { threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
@@ -195,6 +195,45 @@ const DRAFT = "\u0000draft";
 // The key a saved comment draft's placement is kept under beside the threads', its
 // context after this prefix, which no thread's id starts with.
 const SAVED = "\u0000saved:";
+// A reading that follows one thread, saved draft or the comment box's anchor (`DRAFT`)
+// through `get` reads it again as placement tells it placed again (`tell`), and a
+// reading of another doesn't, by its key (base/state-atom.js, `followKeys`).
+const placedKey = (key: string) => `placed:${key}`;
+
+/** Per-registry placement index published while an `AnchorPlacement` Layer is open.
+ *  Mutations update `placed` and `names` in place and notify only touched keys via
+ *  `reactivity`, keeping selective invalidation while isolating separate registries. */
+type PlacementIndex = {
+  readonly placed: Map<string, Placement>;
+  names: Map<string, Thread>;
+  readonly reactivity: Reactivity.Reactivity;
+  closed: boolean;
+};
+
+const placementIndexAtom = Atom.keepAlive(Atom.make<PlacementIndex | null>(null));
+
+const readPlacedAt = (
+  index: PlacementIndex,
+  get: AtomRead,
+  id: string | null | undefined,
+) => {
+  if (id == null) return undefined;
+  const key = index.names.get(id)?.id ?? id;
+  followKeys(get, [placedKey(key)], index.reactivity);
+  return index.placed.get(key);
+};
+
+const readSavedAt = (index: PlacementIndex, get: AtomRead, context: string) => {
+  const key = SAVED + context;
+  followKeys(get, [placedKey(key)], index.reactivity);
+  return index.placed.get(key);
+};
+
+const readPendingAt = (index: PlacementIndex, get: AtomRead) => {
+  followKeys(get, [placedKey(DRAFT)], index.reactivity);
+  return index.placed.get(DRAFT);
+};
+
 // What placement follows (the header), each part one value while it stands as it was, so
 // a reading that moves none of them places nothing: the threads; the anchor the comment
 // box is open on (`pending`); and the saved comment drafts, each by its context and the
@@ -218,16 +257,12 @@ function followed(pending: (get: AtomRead) => Anchor | null) {
 type PlacementInput = NonNullable<Atom.Type<ReturnType<typeof followed>>>;
 
 function createAnchorPlacement(
+  index: PlacementIndex,
   walk: PageWalkService,
   following: () => PlacementInput | null,
   moves: () => void,
 ) {
-  const placed = new Map<string, Placement>();
-  // A reading that follows one thread, saved draft or the comment box's anchor
-  // (`DRAFT`) through `get` reads it again as placement tells it placed again (`tell`),
-  // and a reading of another doesn't, by its key (base/state-atom.js, `followKeys`).
-  const placedKey = (key: string) => `placed:${key}`;
-  let names = new Map<string, Thread>();
+  const { placed, reactivity } = index;
   // What the last reading placed: the threads, by id, and the drafts' anchors, the saved
   // ones' and the comment box's (`DRAFT`), each filed by the quote it names and by its
   // section; and what is placed again that placement has yet to tell.
@@ -282,7 +317,7 @@ function createAnchorPlacement(
     placed.clear();
     // Names for the threads this read placed, so `placedAt` answers from the same
     // reading as `placed` until the next read, not from a later publication.
-    names = threadNames(all);
+    index.names = threadNames(all);
     threads = all;
     drafts = new Map(saved.map(({ context, anchor }) => [SAVED + context, anchor]));
     if (pending) drafts.set(DRAFT, pending);
@@ -358,7 +393,7 @@ function createAnchorPlacement(
     if (!touched.size) return;
     const pass = readingPass();
     for (const id of touched) {
-      const anchor = names.get(id)?.anchor ?? drafts.get(id);
+      const anchor = index.names.get(id)?.anchor ?? drafts.get(id);
       if (!anchor) continue;
       const was = placed.get(id);
       const placement = place(anchor, was, !anchor.quote, pass);
@@ -382,32 +417,27 @@ function createAnchorPlacement(
   // which those reading each through `get` read again, and say whether any was.
   function told(again: ReadonlySet<string>) {
     if (!again.size) return false;
-    invalidateKeys([...again].map(placedKey));
+    invalidateKeys([...again].map(placedKey), reactivity);
     return true;
   }
+  const tracks = (id: string) => index.names.has(id);
+  const placeUnread = (id: string) => {
+    if (!tracks(id)) placeAgain();
+  };
   return Object.freeze({
     read,
     placeAgain,
+    placeUnread,
     hear,
     // Where a thread stands, read through `get`, or once with `readAtom`: by a thread
     // placement has yet to read too, which it then hears placed.
-    placedAt(get: AtomRead, id: string | null | undefined) {
-      if (id == null) return undefined;
-      const key = names.get(id)?.id ?? id;
-      followKeys(get, [placedKey(key)]);
-      return placed.get(key);
-    },
+    placedAt: (get: AtomRead, id: string | null | undefined) =>
+      readPlacedAt(index, get, id),
     // Where the saved comment draft with this context stands, placed as a thread is.
-    savedAt(get: AtomRead, context: string) {
-      followKeys(get, [placedKey(SAVED + context)]);
-      return placed.get(SAVED + context);
-    },
+    savedAt: (get: AtomRead, context: string) => readSavedAt(index, get, context),
     // Where the comment box's anchor stands.
-    pendingAt(get: AtomRead) {
-      followKeys(get, [placedKey(DRAFT)]);
-      return placed.get(DRAFT);
-    },
-    tracks: (id: string) => names.has(id),
+    pendingAt: (get: AtomRead) => readPendingAt(index, get),
+    tracks,
   });
 }
 
@@ -420,8 +450,9 @@ export type AnchorPlacementService = Omit<
  *  a scoped Layer of the document's services, built over its walk (`PageWalk`), which it
  *  hears for as long as the document stands, placing the anchor `pending` reads the
  *  comment box open on and telling `placed` of each move it finds itself. A failure to
- *  place one change is reported and the next is heard. Code outside Effect reaches it
- *  through the functions below, which look it up in the document's context. */
+ *  place one change is reported and the next is heard. Reactive readers (`placedThread`,
+ *  `savedDraftPlace`, `pendingPlacement`, `placesThread`) read the registry-owned index
+ *  directly through `get`; imperative callers yield `AnchorPlacement`. */
 export class AnchorPlacement extends Context.Service<
   AnchorPlacement,
   AnchorPlacementService
@@ -438,8 +469,29 @@ export class AnchorPlacement extends Context.Service<
       Effect.gen(function* () {
         const walk = yield* PageWalk;
         const registry = yield* AtomRegistry.AtomRegistry;
+        const index: PlacementIndex = {
+          placed: new Map(),
+          names: new Map(),
+          reactivity: yield* Reactivity.make,
+          closed: false,
+        };
+        const previous = registry.get(placementIndexAtom);
+        Atom.batch(() => registry.set(placementIndexAtom, index));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            index.closed = true;
+            if (registry.get(placementIndexAtom) === index)
+              Atom.batch(() =>
+                registry.set(
+                  placementIndexAtom,
+                  previous && !previous.closed ? previous : null,
+                ),
+              );
+          }),
+        );
         const follows = followed(pending);
         const { hear, ...placement } = createAnchorPlacement(
+          index,
           walk,
           () => registry.get(follows),
           placed,
@@ -485,25 +537,21 @@ const asksToPlaceAgain = (event: Event) => {
   );
 };
 
-// The document's placement, for code outside Effect: the one lookup of it in the
-// document's context. A Layer or Mount takes it with `yield* AnchorPlacement`.
-const placement = () => getService(AnchorPlacement);
-
-/** Every anchor placed again as the page stands now (`AnchorPlacementService["placeAgain"]`). */
-export const placeAgain = () => placement().placeAgain();
 /** Where a thread stands, by its id or a name it goes by, read through `get`. */
-export const placedThread = (get: AtomRead, id: string | null | undefined) =>
-  placement().placedAt(get, id);
-/** Where the saved comment draft with this context stands, read through `get`. */
-export const savedDraftPlace = (get: AtomRead, context: string) =>
-  placement().savedAt(get, context);
-/** Where the comment box's anchor stands, read through `get`. */
-export const pendingPlacement = (get: AtomRead) => placement().pendingAt(get);
-/** Whether the last placement placed the thread with this id or name. */
-export const placesThread = (id: string) => placement().tracks(id);
-/** Every anchor placed again where the last placement didn't place the thread with
- *  this id or name, as a route to a thread started in its task asks
- *  (records/thread/destination.js). */
-export const placeUnread = (id: string) => {
-  if (!placesThread(id)) placeAgain();
+export const placedThread = (get: AtomRead, id: string | null | undefined) => {
+  const index = get(placementIndexAtom);
+  return index ? readPlacedAt(index, get, id) : undefined;
 };
+/** Where the saved comment draft with this context stands, read through `get`. */
+export const savedDraftPlace = (get: AtomRead, context: string) => {
+  const index = get(placementIndexAtom);
+  return index ? readSavedAt(index, get, context) : undefined;
+};
+/** Where the comment box's anchor stands, read through `get`. */
+export const pendingPlacement = (get: AtomRead) => {
+  const index = get(placementIndexAtom);
+  return index ? readPendingAt(index, get) : undefined;
+};
+/** Whether the last placement placed the thread with this id or name, read through `get`. */
+export const placesThread = (get: AtomRead, id: string) =>
+  get(placementIndexAtom)?.names.has(id) ?? false;

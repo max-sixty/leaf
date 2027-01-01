@@ -17,9 +17,9 @@
 import assert from "node:assert/strict";
 import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
+import { openLayer } from "./open-layer.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 
 import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { Atom } from "/vendor/effect-ui.js";
@@ -78,17 +78,19 @@ const loadPage = (page = PAGE) => {
 };
 /** @param {Element} host */
 const stage = (host) => mountShadowRoot(host, [...host.childNodes]);
+const boot = useBoot();
+
 /** A placement of the test's own over the page's walk, as the page's is built
  *  (`AnchorPlacement`), and how to let it go. */
 const placementOver = (placed = () => {}) => {
-  const close = provideDocumentLayer(
-    document,
+  const scope = openLayer(
     AnchorPlacement.layer({
       pending: () => null,
       placed,
     }),
+    boot.context,
   );
-  return { placement: getService(AnchorPlacement), close };
+  return { placement: scope.get(AnchorPlacement), close: scope.close };
 };
 /** The ids of the threads `ids` names that a reading of each through `get` reads again
  *  as `placement` places it again (`placedAt`), in the order it hears them, and how to
@@ -527,7 +529,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { placedThread } = await import("/runtime/records/thread/anchor-placement.js");
-  const { placeThreads } = await import("./boot.mjs");
   const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
@@ -571,7 +572,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     resolved: false,
     root: {},
   };
-  placeThreads({
+  boot.placeThreads({
     threads: [thread],
     pending: null,
     saved: [],
@@ -598,7 +599,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     assert.equal(latest?.id, "said");
   } finally {
     stop();
-    placeThreads({
+    boot.placeThreads({
       threads: [],
       pending: null,
       saved: [],
@@ -1227,3 +1228,124 @@ for (const [what, change] of [
       document.body.replaceChildren();
     }
   });
+
+test("placedThread, savedDraftPlace, pendingPlacement, and placesThread isolate separate AtomRegistry instances without stale reads", async () => {
+  const { AtomRegistry, Context } = await import("/vendor/effect-ui.js");
+  const { pendingPlacement, placedThread, placesThread, savedDraftPlace } =
+    await import("/runtime/records/thread/anchor-placement.js");
+  const { PageWalk } = await import("/runtime/readings/passages.js");
+  loadPage();
+  const regA = AtomRegistry.make();
+  const regB = AtomRegistry.make();
+  const walk = boot.get(PageWalk);
+  const baseFor = (reg) =>
+    Context.make(AtomRegistry.AtomRegistry, reg).pipe(Context.add(PageWalk, walk));
+
+  const pendingA = Atom.make({ element: "s1", quote: "First alpha" });
+  const pendingB = Atom.make({ element: "s2", quote: "Delta" });
+  const scopeA = openLayer(
+    AnchorPlacement.layer({ pending: (get) => get(pendingA), placed: () => {} }),
+    baseFor(regA),
+  );
+  const scopeB = openLayer(
+    AnchorPlacement.layer({ pending: (get) => get(pendingB), placed: () => {} }),
+    baseFor(regB),
+  );
+
+  const threadA = {
+    id: "t-a",
+    key: "t-a",
+    anchor: { element: "s1", quote: "alpha beta" },
+    msgs: [],
+    resolved: false,
+    root: {},
+  };
+  const threadB = {
+    id: "t-b",
+    key: "t-b",
+    anchor: { element: "s2", quote: "epsilon zeta" },
+    msgs: [],
+    resolved: false,
+    root: {},
+  };
+
+  let aReads = 0;
+  let bReads = 0;
+  const viewA = Atom.make((get) => {
+    aReads += 1;
+    return {
+      a: placedThread(get, "t-a")?.kind ?? null,
+      b: placedThread(get, "t-b")?.kind ?? null,
+      hasA: placesThread(get, "t-a"),
+      saved: savedDraftPlace(get, "draft-a")?.kind ?? null,
+      pending: pendingPlacement(get)?.kind ?? null,
+    };
+  });
+  const viewB = Atom.make((get) => {
+    bReads += 1;
+    return {
+      a: placedThread(get, "t-a")?.kind ?? null,
+      b: placedThread(get, "t-b")?.kind ?? null,
+      hasB: placesThread(get, "t-b"),
+      saved: savedDraftPlace(get, "draft-a")?.kind ?? null,
+      pending: pendingPlacement(get)?.kind ?? null,
+    };
+  });
+  const stopA = regA.mount(viewA);
+  const stopB = regB.mount(viewB);
+
+  try {
+    scopeA.get(AnchorPlacement).read({
+      threads: [threadA],
+      pending: { element: "s1", quote: "First alpha" },
+      saved: [{ context: "draft-a", anchor: { element: "s1" } }],
+    });
+    scopeB.get(AnchorPlacement).read({
+      threads: [threadB],
+      pending: { element: "s2", quote: "Delta" },
+      saved: [],
+    });
+
+    assert.deepEqual(regA.get(viewA), {
+      a: "passage",
+      b: null,
+      hasA: true,
+      saved: "element",
+      pending: "passage",
+    });
+    assert.deepEqual(regB.get(viewB), {
+      a: null,
+      b: "passage",
+      hasB: true,
+      saved: null,
+      pending: "passage",
+    });
+
+    // Updating A's placement does not invalidate B.
+    const bBefore = bReads;
+    scopeA.get(AnchorPlacement).read({
+      threads: [],
+      pending: null,
+      saved: [],
+    });
+    assert.equal(regA.get(viewA).a, null);
+    assert.equal(regA.get(viewA).hasA, false);
+    assert.equal(bReads, bBefore);
+    assert.equal(regB.get(viewB).b, "passage");
+
+    // Closing A clears regA's placement reactively without touching regB.
+    await scopeA.close();
+    assert.equal(regA.get(viewA).pending, null);
+    assert.equal(regB.get(viewB).b, "passage");
+    assert.equal(regB.get(viewB).pending, "passage");
+    assert.ok(aReads >= 2);
+  } finally {
+    stopA();
+    stopB();
+    await scopeA.close();
+    await scopeB.close();
+    regA.reset();
+    regB.reset();
+    document.body.replaceChildren();
+  }
+});

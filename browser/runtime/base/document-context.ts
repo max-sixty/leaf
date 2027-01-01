@@ -1,35 +1,49 @@
-/* Per-document Effect Context storage and the narrow imperative bridge (`getService`)
-   for sync JS-boundary entry points (`check-api.js`, `/runtime/leaf.js`) and low-level sync
-   DOM/Atom helpers. */
-import {
-  AtomRegistry,
-  Context,
-  Effect,
-  Exit,
-  Layer,
-  Scope,
-} from "/vendor/effect-ui.js";
+/* Per-document write-once synchronous boundary for genuine sync DOM and JS-boundary
+   capabilities (`PageWalk`, `Views`, sync `EditorSessions` ops, `/runtime/leaf.js`
+   public helpers, root-owned lazy `SampleRuntime` acquisition, and
+   `/runtime/check-api.js` diagnostics).
+
+   `openDocumentLayer` binds this boundary once when the document's composition-root
+   Scope opens, refuses to overwrite an already-open root, and clears it with an
+   identity check when that Scope closes. */
+import { AtomRegistry, type Context, Effect, Layer, Scope } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "./effect-runtime.js";
 import type { SampleRuntimeService } from "./sample-protocol.js";
+import type { Views } from "./views.js";
 
-type DocumentContext = Context.Context<AtomRegistry.AtomRegistry>;
-export type DocumentEntry = {
+/** Synchronous `EditorSessions` mutations reached from imperative reply controls. */
+type SyncEditorSessions = Readonly<{
+  engage: (key: string) => void;
+  end: (key: string) => void;
+  cancelDictation: (key: string) => void;
+}>;
+
+/** Closed per-document synchronous capability surface bound once when the root opens.
+ *  Higher-layer owners (`readings/passages.ts`, `document-root.ts`) augment their typed
+ *  fields here so `base/` remains at the bottom of `runtimeLayers`. */
+export interface DocumentBoundary {
   readonly scope: Scope.Scope;
-  context: DocumentContext;
-  sampleRuntime?: Effect.Effect<SampleRuntimeService>;
-};
+  readonly views?: Context.Service.Shape<typeof Views>;
+  readonly editorSessions?: SyncEditorSessions;
+  readonly replaceEntry?: (
+    url?: string | URL | null | undefined,
+    state?: unknown,
+  ) => void;
+  readonly flushLayout?: () => void;
+  readonly reportPageError?: (error: unknown, context?: string) => void;
+  readonly sampleRuntime?: Effect.Effect<SampleRuntimeService>;
+}
 
-// One shared async Scheduler + AtomRegistry (plus root-provided or test-supplied
-// Layers) context per document for background runtime services and sync boundary
-// lookups (`getService`); Effect UI mounts override `Scheduler` back to `syncScheduler`.
-const documentEntries = new WeakMap<Document, DocumentEntry>();
+const documentBoundaries = new WeakMap<Document, DocumentBoundary>();
 
-const isEntryOpen = (entry: DocumentEntry | null | undefined): entry is DocumentEntry =>
-  Boolean(entry && entry.scope.state._tag !== "Closed");
+const isBoundaryOpen = (
+  boundary: DocumentBoundary | null | undefined,
+): boundary is DocumentBoundary =>
+  Boolean(boundary && boundary.scope.state._tag !== "Closed");
 
 /** Build `layer` against `doc`'s shared scheduler and registry inside the active Scope
- *  without publishing into `documentEntries` (used to acquire an optional mounting
- *  environment before committing the root entry once). */
+ *  without publishing into `documentBoundaries` (used to acquire an optional mounting
+ *  environment before committing the root boundary once). */
 export const buildDocumentBaseLayer = <A, E = never, R = never>(
   doc: Document,
   layer: Layer.Layer<A, E, AtomRegistry.AtomRegistry | R>,
@@ -42,74 +56,49 @@ export const buildDocumentBaseLayer = <A, E = never, R = never>(
     ),
   ) as Effect.Effect<Context.Context<AtomRegistry.AtomRegistry | A>, E, Scope.Scope>;
 
-export function documentContextFor<S = never>(
-  doc: Document,
-): Context.Context<AtomRegistry.AtomRegistry | S> {
-  const existing = documentEntries.get(doc);
-  return (
-    isEntryOpen(existing) ? existing.context : documentRuntimeFor(doc).context
-  ) as Context.Context<AtomRegistry.AtomRegistry | S>;
-}
-
-/** Snapshot `doc`'s currently open root entry before crossing an async boundary. */
-export const captureDocumentEntry = (doc: Document): DocumentEntry | null => {
-  const entry = documentEntries.get(doc);
-  return isEntryOpen(entry) ? entry : null;
+/** Snapshot `doc`'s currently open root boundary before crossing an async boundary. */
+export const captureDocumentBoundary = (doc: Document): DocumentBoundary | null => {
+  const boundary = documentBoundaries.get(doc);
+  return isBoundaryOpen(boundary) ? boundary : null;
 };
 
-/** Open `doc`'s single composition-root Scope with `layer` before mounting. `layer` may
- *  need only the document's registry and `R`, which its caller names as what the tree
- *  the root draws provides and no Layer builds, so whatever else it needs is a type
- *  error here. */
+/** Read one bound synchronous capability from `doc`'s active root boundary. */
+export function documentCapability<K extends keyof DocumentBoundary>(
+  key: K,
+  doc: Document = document,
+): NonNullable<DocumentBoundary[K]> {
+  const boundary = captureDocumentBoundary(doc);
+  const capability = boundary?.[key];
+  if (capability === undefined)
+    throw new Error(`Document boundary is missing ${String(key)}`);
+  return capability as NonNullable<DocumentBoundary[K]>;
+}
+
+/** Open `doc`'s single composition-root Scope with `layer`, binding its synchronous
+ *  document boundary once before mounting. `layer` may need only the document's registry
+ *  and `R`, which its caller names as what the tree the root draws provides and no Layer
+ *  builds, so whatever else it needs is a type error here. */
 export const openDocumentLayer = <A, R = never>(
   doc: Document,
   layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
+  bind: (
+    context: Context.Context<AtomRegistry.AtomRegistry | A>,
+    scope: Scope.Scope,
+    doc: Document,
+  ) => Effect.Effect<DocumentBoundary>,
 ): Effect.Effect<Context.Context<AtomRegistry.AtomRegistry | A>, never, Scope.Scope> =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const context = yield* buildDocumentBaseLayer(doc, layer);
-    const entry: DocumentEntry = { scope, context };
-    documentEntries.set(doc, entry);
+    if (isBoundaryOpen(documentBoundaries.get(doc)))
+      throw new Error("Document boundary is already open");
+    const boundary = yield* bind(context, scope, doc);
+    documentBoundaries.set(doc, boundary);
     yield* Scope.addFinalizer(
       scope,
       Effect.sync(() => {
-        if (documentEntries.get(doc) === entry) documentEntries.delete(doc);
+        if (documentBoundaries.get(doc) === boundary) documentBoundaries.delete(doc);
       }),
     );
     return context;
   });
-
-/** Merge a Layer into `doc`'s shared context for tests and inspection harnesses. */
-export function provideDocumentLayer<A, R = never>(
-  doc: Document,
-  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry | R>,
-): () => void {
-  const existing = documentEntries.get(doc);
-  const scope = Scope.makeUnsafe();
-  const next = Effect.runSync(
-    Layer.buildWithScope(
-      layer.pipe(
-        Layer.provideMerge(
-          Layer.succeedContext(documentContextFor(doc)) as Layer.Layer<
-            AtomRegistry.AtomRegistry | R
-          >,
-        ),
-      ),
-      scope,
-    ),
-  ) as DocumentContext;
-  const entry: DocumentEntry = { scope, context: next };
-  documentEntries.set(doc, entry);
-  return () => {
-    Effect.runFork(Scope.close(scope, Exit.void));
-    if (documentEntries.get(doc) === entry) {
-      if (isEntryOpen(existing)) documentEntries.set(doc, existing);
-      else documentEntries.delete(doc);
-    }
-  };
-}
-
-export const getService = <I, S>(
-  service: Context.Key<I, S>,
-  doc: Document = document,
-): S => Context.getUnsafe(documentContextFor(doc), service);

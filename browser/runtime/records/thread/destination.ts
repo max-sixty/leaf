@@ -85,7 +85,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Layer, Option, Schema, type Effect } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer, Option, Schema } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -104,7 +104,7 @@ import { followDrawn } from "../../readings/passages.js";
 import { renderedUnder, treesUnder } from "../../shared/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
-import { placeUnread } from "./anchor-placement.js";
+import { AnchorPlacement } from "./anchor-placement.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -571,11 +571,11 @@ export const returnThreadNow = () =>
  *  the inventory's). */
 export function createThreadDestinations({
   placedAt = placedThread,
-  placeFirst = placeUnread,
+  placeFirst,
   threadIdsAt,
 }: {
   placedAt?: typeof placedThread;
-  placeFirst?: (id: string) => void;
+  placeFirst: (id: string) => void;
   threadIdsAt: (get: AtomRead, node: Element) => readonly string[];
 }) {
   // Where placement puts a thread, and whether the page draws it there, read through
@@ -667,8 +667,16 @@ export function createThreadDestinations({
 }
 
 export const threadDestinationsLayer = (
-  options: Parameters<typeof createThreadDestinations>[0],
-) => {
-  const { layer, ...destinations } = createThreadDestinations(options);
-  return Layer.merge(Layer.succeed(ThreadDestinations, destinations), layer);
-};
+  options: Omit<Parameters<typeof createThreadDestinations>[0], "placeFirst"> & {
+    placeFirst?: (id: string) => void;
+  },
+) =>
+  Layer.unwrap(
+    Effect.map(AnchorPlacement, (placement) => {
+      const { layer, ...destinations } = createThreadDestinations({
+        placeFirst: placement.placeUnread,
+        ...options,
+      });
+      return Layer.merge(Layer.succeed(ThreadDestinations, destinations), layer);
+    }),
+  );

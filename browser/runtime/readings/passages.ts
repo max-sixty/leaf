@@ -178,7 +178,7 @@ import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageUpgraded } from "../base/page-readiness.js";
 import { ServerClient } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
+import { documentCapability } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK } from "../state/kernel-facts.js";
 import {
@@ -2216,10 +2216,16 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
     }),
   );
 }
+declare module "../base/document-context.js" {
+  interface DocumentBoundary {
+    readonly pageWalk?: PageWalkService;
+  }
+}
+
 // The document's walk, for code outside Effect: the one lookup of it in the document's
-// context. Readers still outside Effect UI reach the walk only through the functions
-// below; a Command, Layer or Mount takes it with `yield* PageWalk`.
-const pageWalk = () => getService(PageWalk);
+// sync boundary. Readers still outside Effect UI reach the walk only through the
+// functions below; a Command, Layer or Mount takes it with `yield* PageWalk`.
+const pageWalk = () => documentCapability("pageWalk");
 
 /** Takes the changes the browser holds unreported, for a reader in the task that made
  * them (`PageWalk`, `drain`). */

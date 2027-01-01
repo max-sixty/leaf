@@ -29,7 +29,8 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
+import { openLayer } from "./open-layer.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -50,19 +51,17 @@ import {
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
-import { leafServices } from "/runtime/host/leaf-services.js";
+import { leafServicesLayer } from "/runtime/host/leaf-services.js";
 import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { DocumentConfig } from "/runtime/state/context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { keepRefusedWords, settleSent } from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   applicationPresented,
@@ -94,16 +93,22 @@ import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { servedGestureCases, servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { dispatchWidget, readWidget } from "/runtime/check-api.js";
+import { readWidget } from "/runtime/check-api.js";
 import { commandDispatchLayer } from "/runtime/records/pending/dispatch.js";
 import { makeUndo } from "/runtime/records/undo.js";
 import { Sending, Undo } from "/runtime/records/app-services.js";
 import { readWork } from "/runtime/records/work/place.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
-import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import {
+  stageWidgetDescriptors,
+  widgetDescriptorFor,
+} from "/runtime/records/widget-descriptors.js";
 import { answering } from "./acts.mjs";
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import "./first-answer.mjs";
+
+const boot = useBoot();
+const { mountTree } = boot;
 
 let tags = 0;
 
@@ -4382,28 +4387,34 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   const savePlan = (/** @type {string | null} */ text) =>
     documentRuntime.registry.set(plan, text);
 
-  const runRecord = (args) =>
-    Effect.runPromise(
-      Effect.flatMap(RecordAction, (record) => record(args)).pipe(leafServices(el)),
-    );
-
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      CommandDispatch,
-      /** @type {any} */ ({
-        recordWidgetAction: (_target, detail) => {
-          actions.push(detail);
-          // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
-          return Promise.resolve().then(() => {
-            if (nextOutcome) settleSent(detail.attempt);
-            else keepRefusedWords([detail.attempt]);
-            return nextOutcome ? { id: "e1" } : null;
-          });
-        },
-      }),
+  const recordLayer = leafServicesLayer({
+    id: el.id,
+    tag: el.localName,
+    scope: PAGE_OUTPUT_SCOPE,
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(
+        CommandDispatch,
+        /** @type {any} */ ({
+          recordWidgetAction: (_target, detail) => {
+            actions.push(detail);
+            // As Delivery does before the sender hears (host/delivery.js, `drainEffect`).
+            return Promise.resolve().then(() => {
+              if (nextOutcome) settleSent(detail.attempt);
+              else keepRefusedWords([detail.attempt]);
+              return nextOutcome ? { id: "e1" } : null;
+            });
+          },
+        }),
+      ).pipe(Layer.provideMerge(Layer.succeedContext(boot.context))),
     ),
   );
+  const runRecord = (args) =>
+    Effect.runPromise(
+      Effect.flatMap(RecordAction, (record) => record(args)).pipe(
+        Effect.provide(recordLayer),
+      ),
+    );
   try {
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
@@ -4461,7 +4472,6 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   } finally {
     savePlan(null);
     el.remove();
-    restore();
   }
 });
 
@@ -5619,7 +5629,7 @@ test("a press answers a single-choice question before the log admits it, while m
     return record;
   };
   const post = (event) => send(event).answer;
-  const undoService = answering(makeUndo, { send, post });
+  const undoService = answering(makeUndo, { send, post }, boot.context);
   const dispatchLayer = commandDispatchLayer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -5813,7 +5823,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     return record;
   };
   const post = (event) => send(event).answer;
-  const undoService = answering(makeUndo, { send, post });
+  const undoService = answering(makeUndo, { send, post }, boot.context);
   const dispatchLayer = commandDispatchLayer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -5822,7 +5832,18 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
       ),
     ),
   );
-  const restore = provideDocumentLayer(document, dispatchLayer);
+  const dispatchScope = openLayer(dispatchLayer, boot.context);
+  const dispatchWidget = (owner, command) => {
+    const descriptor = widgetDescriptorFor({ id: owner.id, tag: owner.localName });
+    if (!descriptor)
+      throw new Error(
+        `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
+      );
+    const delivery = dispatchScope
+      .get(CommandDispatch)
+      .dispatchWidget(descriptor, command);
+    return delivery ? { reading: readWidget(owner), delivery } : null;
+  };
 
   const localId = `page-local-${tags}`;
   const otherId = `other-${tags}`;
@@ -5854,7 +5875,9 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
       doc,
     ),
   );
-  const mounted = mountMarkup(markup);
+  const mounted = mountMarkup(markup, {
+    layer: Layer.succeedContext(dispatchScope.context),
+  });
 
   const admit = (record) => {
     seq += 1;
@@ -5972,7 +5995,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
     mounted.close();
-    restore();
+    await dispatchScope.close();
     applicationState.adopt(
       servedState({
         taken: ++stateTaken,

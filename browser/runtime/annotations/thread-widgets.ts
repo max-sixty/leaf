@@ -30,13 +30,9 @@ import { countedKind, KINDS } from "../base/contribution-model.js";
 import { widgetAt } from "../base/widget-roots.js";
 import { whileConnected } from "../dom/arrivals.js";
 import { PressMark } from "../host/leaf-services.js";
+import { ThreadActions } from "../records/thread/actions.js";
 import {
-  ThreadActions,
-  type PageThreadsReading,
-  type RegionThreadsReading,
-} from "../records/thread/actions.js";
-import { getService } from "../base/document-context.js";
-import {
+  datumOf,
   markedDraftsAtom,
   OutletReport,
   registerMarkControl,
@@ -44,11 +40,24 @@ import {
   ThreadOutlets,
 } from "../records/thread/outlets.js";
 import { ThreadOutlet, OutletThreads } from "../records/thread/inline.js";
+import { draftAtom, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { standsFor } from "../dom/press.js";
-import { openMarkOutlet } from "../records/thread/destination.js";
+import { drawn, openMarkOutlet } from "../records/thread/destination.js";
 import { AnchoredCommentBox } from "./composing/box-view.js";
-import { boxElement, boxOnWidget, CommentOutlet } from "./composing/box.js";
+import {
+  boxDraftOnPage,
+  boxElement,
+  boxOnWidget,
+  commentOfferAtom,
+  CommentOutlet,
+} from "./composing/box.js";
+import { elementById } from "../readings/passages.js";
+import { runtimeAtoms } from "../state/context.js";
+import { sourceHolds } from "../state/page-source.js";
+import { readPageSourceIndex } from "../state/widget-output.js";
+import { immutable } from "../base/snapshot.js";
+import type { Anchor } from "../../types/domain.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import {
   awaitingUser,
@@ -74,11 +83,75 @@ import {
   standLaidOut,
   type PrimaryCollection,
 } from "../records/thread/primary-reader.js";
-import type { ThreadRegion } from "../records/thread/placement.js";
+import {
+  nodeInRegion,
+  pendingPlacement,
+  placedThread,
+  readThreads as readPlacementThreads,
+  threadsInSection,
+  type ThreadRegion,
+} from "../records/thread/placement.js";
 import {
   threadCollectionAtom,
+  threadNamed,
+  threadStateAtom,
   type ThreadCollection,
 } from "../records/thread/state.js";
+
+type ActiveComposition = Readonly<{
+  anchor: Anchor;
+  seated: boolean;
+  exact: boolean;
+}>;
+
+export type PageThreadsReading = ThreadCollection & {
+  /** The reply the user hasn't sent in each thread that holds one, by its id. */
+  readonly drafted: ReadonlyMap<string, string>;
+  /** The key of the thread that stands open, wherever Leaf draws it, or null. */
+  readonly open: string | null;
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type RegionThreadsReading = ThreadCollection & {
+  readonly places: ReadonlyMap<string, Element>;
+  readonly datums: ReadonlyMap<string, string>;
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+// Whether the section an anchor names, drawn or not, is `region` or stands in it.
+const sectionIn = (get: AtomRead, section: string, region: ThreadRegion) => {
+  if (typeof region !== "string" && !("tag" in region))
+    return region instanceof Element && region.id === section;
+  const id = typeof region === "string" ? region : region.attrs.id;
+  return section === id || sourceHolds(readPageSourceIndex(get), region, section);
+};
+
+// The comment the user is writing, about the page or a place in `region`: what it is
+// about, whether a widget seats its box there, and whether placement finds that exactly.
+const readActiveComposition = (
+  get: AtomRead,
+  region?: ThreadRegion,
+): ActiveComposition | null => {
+  const anchor = boxDraftOnPage(get)?.anchor;
+  if (!anchor) return null;
+  const seat = get(commentOfferAtom);
+  const pending = pendingPlacement(get);
+  if (
+    region !== undefined &&
+    !(anchor.element && sectionIn(get, anchor.element, region)) &&
+    !nodeInRegion(pending?.place ?? null, region)
+  )
+    return null;
+  return Object.freeze({
+    anchor: immutable(structuredClone(anchor)) as Anchor,
+    seated:
+      seat !== null &&
+      (region === undefined || nodeInRegion(elementById(seat.outlet), region)),
+    exact: pending?.status === "exact",
+  });
+};
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
@@ -94,10 +167,64 @@ export function readThreads(
   get: AtomRead,
   region?: ThreadRegion,
 ): PageThreadsReading | RegionThreadsReading {
-  const threads = getService(ThreadActions);
-  return region === undefined
-    ? threads.readThreads(get)
-    : threads.readThreads(get, region);
+  if (region === undefined) {
+    const page = readPlacementThreads(get);
+    return Object.freeze({
+      phase: page.phase,
+      threads: page.threads,
+      get drafted() {
+        const state = get(threadStateAtom);
+        const words = new Map<string, string>();
+        for (const draft of get(draftsAtom)) {
+          const thread = draft.part === "reply" && threadNamed(draft.name, state);
+          if (thread) words.set(thread.id, get(draftAtom(draft.context))?.text ?? "");
+        }
+        return Object.freeze(words);
+      },
+      get open() {
+        return drawn(get)?.id ?? null;
+      },
+      get composing() {
+        return readActiveComposition(get);
+      },
+      get commentable() {
+        return get(runtimeAtoms.hostAvailable);
+      },
+    }) satisfies PageThreadsReading;
+  }
+  const scoped = readPlacementThreads(get, region);
+  const regionId =
+    typeof region === "string"
+      ? region
+      : "tag" in region
+        ? (region.attrs.id ?? "")
+        : region instanceof Element
+          ? region.id
+          : "";
+  return Object.freeze({
+    phase: scoped.phase,
+    threads: scoped.threads,
+    get places() {
+      return scoped.places;
+    },
+    get datums() {
+      const datums = new Map<string, string>();
+      for (const { id, anchor } of regionId ? threadsInSection(get, regionId) : []) {
+        const placement = placedThread(get, id);
+        const datum = anchor && datumOf(anchor, placement);
+        if (datum && placement?.status !== "outdated") datums.set(id, datum);
+      }
+      return Object.freeze(datums);
+    },
+    get composing() {
+      return readActiveComposition(get, region);
+    },
+    get commentable() {
+      return (
+        get(runtimeAtoms.hostAvailable) && readPageSourceIndex(get).byId.has(regionId)
+      );
+    },
+  }) satisfies RegionThreadsReading;
 }
 
 /** Shared `UiAtom` of the page's threads (`{ phase, threads }`). Use

@@ -30,7 +30,7 @@ import {
 } from "/runtime/leaf.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
+import { useBoot } from "./boot.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { makeThreadActs, ThreadActions } from "/runtime/records/thread/actions.js";
 import {
@@ -41,8 +41,9 @@ import {
 import { readerAt } from "/runtime/records/thread/primary-reader.js";
 import { markControl, markOf, outletsOf } from "/runtime/records/thread/outlets.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
-import { leafServices } from "/runtime/host/leaf-services.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
+import { leafServicesLayer } from "/runtime/host/leaf-services.js";
 import { deriveEventId } from "/runtime/shared/event-id.js";
 import {
   applicationPresented,
@@ -52,14 +53,23 @@ import {
 import { prepareAuthoredMessage } from "/runtime/records/thread/messages.js";
 import { answering } from "./acts.mjs";
 import { settled } from "./timing.mjs";
-import { said, serveThreads } from "./seated-threads.mjs";
+import { said, seatedThreads } from "./seated-threads.mjs";
 import { servedGestureCases, servedState, servedThread } from "../served.mjs";
+
+const boot = useBoot();
+const { serveThreads } = seatedThreads(boot);
 
 let tagCount = 0;
 const nextTag = () => `lf-threads-test-${++tagCount}`;
 const testModules = {};
 
-const mountWidget = (tag, id, Comp) => {
+const threadActionsLayer = (application = {}) =>
+  Layer.succeed(
+    ThreadActions,
+    /** @type {any} */ ({ ...boot.get(ThreadActions), ...application }),
+  );
+
+const mountWidget = (tag, id, Comp, application = {}) => {
   testModules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
     $layer: { identity: `threads-${tag}` },
@@ -71,7 +81,9 @@ const mountWidget = (tag, id, Comp) => {
   document.body.append(holder);
   const tpl = document.createElement("template");
   tpl.innerHTML = `<${tag} id="${id}"></${tag}>`;
-  const tree = mountTree(holder, walkSource(tpl.content));
+  const tree = boot.mountTree(holder, walkSource(tpl.content), {
+    layer: threadActionsLayer(application),
+  });
   return {
     // The widget draws its element anew once its code arrives.
     el: () => /** @type {HTMLElement} */ (holder.querySelector(tag)),
@@ -82,20 +94,24 @@ const mountWidget = (tag, id, Comp) => {
   };
 };
 
-const withMounted = async (application, run) => {
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      ThreadActions,
-      /** @type {any} */ ({ ...getService(ThreadActions), ...application }),
+const runInWidget = (host, application, effect) =>
+  Effect.runPromise(
+    effect.pipe(
+      Effect.provide(
+        leafServicesLayer({
+          id: host.id,
+          tag: host.localName,
+          scope: PAGE_OUTPUT_SCOPE,
+        }).pipe(
+          Layer.provide(
+            threadActionsLayer(application).pipe(
+              Layer.provideMerge(Layer.succeedContext(boot.context)),
+            ),
+          ),
+        ),
+      ),
     ),
   );
-  try {
-    return await run();
-  } finally {
-    restore();
-  }
-};
 
 test("ThreadAction routes each mutation with its exact arguments and delivery", async () => {
   const calls = [];
@@ -136,73 +152,71 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   };
 
   const runAction = (action) =>
-    Effect.runPromise(
-      Effect.flatMap(ThreadAction, (invoke) => invoke({ action })).pipe(
-        leafServices(host),
-      ),
+    runInWidget(
+      host,
+      application,
+      Effect.flatMap(ThreadAction, (invoke) => invoke({ action })),
     );
 
-  await withMounted(application, async () => {
-    assert.equal(
-      await runAction({
-        kind: "start",
-        text: "On datum",
-        item: "row:1",
-        attempt: "a0",
-      }),
-      "admitted",
-    );
-    assert.equal(
-      await runAction({
-        kind: "reply",
-        thread: "t1",
-        text: "Reply",
-        attempt: "a1",
-      }),
-      "admitted",
-    );
-    assert.equal(
-      await runAction({
-        kind: "edit",
-        thread: "t1",
-        message: "m1",
-        text: "Fixed",
-        base: "v2",
-      }),
-      "admitted",
-    );
-    assert.equal(
-      await runAction({ kind: "resolve", thread: "t1", resolved: true }),
-      "admitted",
-    );
-    assert.equal(
-      await runAction({
-        kind: "react",
-        thread: "t1",
-        message: "m1",
-        emoji: "👍",
-        on: true,
-      }),
-      "refused",
-    );
-    assert.deepEqual(calls, [
+  assert.equal(
+    await runAction({
+      kind: "start",
+      text: "On datum",
+      item: "row:1",
+      attempt: "a0",
+    }),
+    "admitted",
+  );
+  assert.equal(
+    await runAction({
+      kind: "reply",
+      thread: "t1",
+      text: "Reply",
+      attempt: "a1",
+    }),
+    "admitted",
+  );
+  assert.equal(
+    await runAction({
+      kind: "edit",
+      thread: "t1",
+      message: "m1",
+      text: "Fixed",
+      base: "v2",
+    }),
+    "admitted",
+  );
+  assert.equal(
+    await runAction({ kind: "resolve", thread: "t1", resolved: true }),
+    "admitted",
+  );
+  assert.equal(
+    await runAction({
+      kind: "react",
+      thread: "t1",
+      message: "m1",
+      emoji: "👍",
+      on: true,
+    }),
+    "refused",
+  );
+  assert.deepEqual(calls, [
+    [
+      "start",
       [
-        "start",
-        [
-          "box",
-          {
-            text: "On datum",
-            anchor: { element: "box", item: "row:1" },
-            attempt: "a0",
-          },
-        ],
+        "box",
+        {
+          text: "On datum",
+          anchor: { element: "box", item: "row:1" },
+          attempt: "a0",
+        },
       ],
-      ["reply", ["t1", "Reply", { attempt: "a1" }]],
-      ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
-      ["resolve", ["t1", true]],
-      ["react", ["t1", "m1", "👍", true]],
-    ]);
-  });
+    ],
+    ["reply", ["t1", "Reply", { attempt: "a1" }]],
+    ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
+    ["resolve", ["t1", true]],
+    ["react", ["t1", "m1", "👍", true]],
+  ]);
   host.remove();
 });
 
@@ -211,40 +225,38 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
   const composed = [];
   const host = document.createElement("div");
   host.id = "panel-widget";
+  const application = {
+    threadActions: {
+      open: (thread, opts) => {
+        opened.push([thread, opts]);
+        return Promise.resolve(null);
+      },
+    },
+    composeThread: (caller, datum) => {
+      composed.push([caller.id, datum]);
+      return true;
+    },
+  };
 
-  await withMounted(
-    {
-      threadActions: {
-        open: (thread, opts) => {
-          opened.push([thread, opts]);
-          return Promise.resolve(null);
-        },
-      },
-      composeThread: (caller, datum) => {
-        composed.push([caller.id, datum]);
-        return true;
-      },
-    },
-    async () => {
-      await Effect.runPromise(
-        Effect.flatMap(OpenThread, (invoke) =>
-          invoke({ thread: "t1", part: "reply" }),
-        ).pipe(leafServices(host)),
-      );
-      await Effect.runPromise(
-        Effect.flatMap(OpenThread, (invoke) =>
-          invoke({ thread: "t1", message: "m2" }),
-        ).pipe(leafServices(host)),
-      );
-      await Effect.runPromise(
-        Effect.flatMap(ComposeThread, (invoke) => invoke({})).pipe(leafServices(host)),
-      );
-      await Effect.runPromise(
-        Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:3" })).pipe(
-          leafServices(host),
-        ),
-      );
-    },
+  await runInWidget(
+    host,
+    application,
+    Effect.flatMap(OpenThread, (invoke) => invoke({ thread: "t1", part: "reply" })),
+  );
+  await runInWidget(
+    host,
+    application,
+    Effect.flatMap(OpenThread, (invoke) => invoke({ thread: "t1", message: "m2" })),
+  );
+  await runInWidget(
+    host,
+    application,
+    Effect.flatMap(ComposeThread, (invoke) => invoke({})),
+  );
+  await runInWidget(
+    host,
+    application,
+    Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:3" })),
   );
 
   assert.deepEqual(opened, [
@@ -307,26 +319,24 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
       hold,
     ]);
 
-  await withMounted({}, async () => {
-    const { el, close } = mountWidget(tag, "seat-widget", Comp);
-    try {
-      await settled();
-      assert.deepEqual(offered(), [["drawn", "line:1", "Send & pause"]]);
-      /** @type {HTMLElement} */ (el().querySelector("[data-swap]")).click();
-      await settled();
-      assert.deepEqual(offered(), [["drawn", "line:2", null]]);
-      /** @type {HTMLElement} */ (el().querySelector("[data-hide]")).click();
-      await settled();
-      assert.deepEqual(
-        offered(),
-        [],
-        "an outlet the widget stops drawing is offered no more",
-      );
-    } finally {
-      close();
-    }
-    assert.equal(outletsOf(readAtom, "seat-widget").size, 0);
-  });
+  const { el, close } = mountWidget(tag, "seat-widget", Comp);
+  try {
+    await settled();
+    assert.deepEqual(offered(), [["drawn", "line:1", "Send & pause"]]);
+    /** @type {HTMLElement} */ (el().querySelector("[data-swap]")).click();
+    await settled();
+    assert.deepEqual(offered(), [["drawn", "line:2", null]]);
+    /** @type {HTMLElement} */ (el().querySelector("[data-hide]")).click();
+    await settled();
+    assert.deepEqual(
+      offered(),
+      [],
+      "an outlet the widget stops drawing is offered no more",
+    );
+  } finally {
+    close();
+  }
+  assert.equal(outletsOf(readAtom, "seat-widget").size, 0);
 });
 
 test("ThreadCards, PrimaryThreadView, and ThreadPart require no services and work in Scene tests", () =>
@@ -405,49 +415,53 @@ test("ThreadMark draws a Comment button when commentable, routes mark presses th
         ),
       ),
   });
-  await withMounted(
-    {
-      readThreads: (_get, id) => ({ commentable: Boolean(id) }),
-      pressMark: (widget) => {
-        markPresses.push(widget);
-        return handled;
-      },
-      composeThread: (caller, datum) => {
-        calls.push([caller.id, datum ?? null]);
-      },
+  const priorSource = readAtom(pageSourceAtom);
+  const sourceTemplate = document.createElement("template");
+  sourceTemplate.innerHTML = `<${tag} id="mark-widget"></${tag}>`;
+  applicationState.identify(1, null, true);
+  documentRuntime.registry.set(pageSourceAtom, walkSource(sourceTemplate.content));
+  const markApplication = {
+    pressMark: (widget) => {
+      markPresses.push(widget);
+      return handled;
     },
-    async () => {
-      const named = mountWidget(tag, "mark-widget", Comp);
-      try {
-        await settled();
-        const offer = markOf(readAtom, "mark-widget");
-        assert.ok(offer);
-        const button = named.el().querySelector(".host-comment");
-        assert.ok(button instanceof HTMLButtonElement);
-        assert.equal(markControl(null, offer.outlet), button);
-        button.click();
-        await settled();
-        assert.deepEqual(markPresses, ["mark-widget"]);
-        assert.deepEqual(calls, [["mark-widget", null]]);
-        handled = true;
-        button.click();
-        await settled();
-        assert.deepEqual(markPresses, ["mark-widget", "mark-widget"]);
-        assert.deepEqual(calls, [["mark-widget", null]]);
-      } finally {
-        named.close();
-      }
-      assert.equal(markOf(readAtom, "mark-widget"), null);
+    composeThread: (caller, datum) => {
+      calls.push([caller.id, datum ?? null]);
+    },
+  };
+  try {
+    const named = mountWidget(tag, "mark-widget", Comp, markApplication);
+    try {
+      await settled();
+      const offer = markOf(readAtom, "mark-widget");
+      assert.ok(offer);
+      const button = named.el().querySelector(".host-comment");
+      assert.ok(button instanceof HTMLButtonElement);
+      assert.equal(markControl(null, offer.outlet), button);
+      button.click();
+      await settled();
+      assert.deepEqual(markPresses, ["mark-widget"]);
+      assert.deepEqual(calls, [["mark-widget", null]]);
+      handled = true;
+      button.click();
+      await settled();
+      assert.deepEqual(markPresses, ["mark-widget", "mark-widget"]);
+      assert.deepEqual(calls, [["mark-widget", null]]);
+    } finally {
+      named.close();
+    }
+    assert.equal(markOf(readAtom, "mark-widget"), null);
 
-      const unnamed = mountWidget(tag, "", Comp);
-      try {
-        await settled();
-        assert.equal(unnamed.el().querySelector(".host-comment"), null);
-      } finally {
-        unnamed.close();
-      }
-    },
-  );
+    const unnamed = mountWidget(tag, "", Comp, markApplication);
+    try {
+      await settled();
+      assert.equal(unnamed.el().querySelector(".host-comment"), null);
+    } finally {
+      unnamed.close();
+    }
+  } finally {
+    documentRuntime.registry.set(pageSourceAtom, priorSource);
+  }
 });
 
 // A package's reader view: its `PrimaryThreadView`, which hands it the threads and the
@@ -539,28 +553,30 @@ test("PrimaryThreadView tells its view each thread, and an open lands once the v
   ]);
   const seen = [];
   const registered = [];
-  await withMounted(readerApplication(registered), async () => {
-    const { el, close } = mountWidget(nextTag(), "parts-reader", readerView(seen));
-    try {
-      await settled();
-      assert.equal(registered.length, 1);
-      const told = seen.findLast(({ _tag }) => _tag === "Threads");
-      assert.deepEqual(
-        told.threads.map(({ id }) => id),
-        ["rp1", "rp2"],
-      );
-      const card = (id) =>
-        el().querySelector(`.lf-page-thread[data-lf-thread="${id}"]`);
-      assert.ok(card("rp1"), "the view's ThreadPart draws the thread's card");
-      // The open resolves once the view has laid out the thread it asked for, in the
-      // flush that drew its card.
-      await reveal(registered[0], told.threads[1].id);
-      assert.ok(card("rp2"));
-      assert.equal(card("rp1"), null);
-    } finally {
-      close();
-    }
-  });
+  const { el, close } = mountWidget(
+    nextTag(),
+    "parts-reader",
+    readerView(seen),
+    readerApplication(registered),
+  );
+  try {
+    await settled();
+    assert.equal(registered.length, 1);
+    const told = seen.findLast(({ _tag }) => _tag === "Threads");
+    assert.deepEqual(
+      told.threads.map(({ id }) => id),
+      ["rp1", "rp2"],
+    );
+    const card = (id) => el().querySelector(`.lf-page-thread[data-lf-thread="${id}"]`);
+    assert.ok(card("rp1"), "the view's ThreadPart draws the thread's card");
+    // The open resolves once the view has laid out the thread it asked for, in the
+    // flush that drew its card.
+    await reveal(registered[0], told.threads[1].id);
+    assert.ok(card("rp2"));
+    assert.equal(card("rp1"), null);
+  } finally {
+    close();
+  }
 });
 
 test("PrimaryThreadView holds an open until the view echoes its token, and tells it of edited words", async () => {
@@ -569,34 +585,37 @@ test("PrimaryThreadView holds an open until the view echoes its token, and tells
   ]);
   const seen = [];
   const registered = [];
-  await withMounted(readerApplication(registered), async () => {
-    const view = readerView(seen, { holds: true });
-    const { el, close } = mountWidget(nextTag(), "ready-reader", view);
-    try {
-      await settled();
-      let opened = false;
-      const open = reveal(registered[0], thread.id).then(() => {
-        opened = true;
-      });
-      await settled();
-      assert.equal(opened, false, "the open waits for the view's layout");
-      assert.equal(seen.at(-1)._tag, "Open");
-      // Echoing the token resolves the open even where no ThreadPart changed.
-      /** @type {HTMLElement} */ (el().querySelector("[data-ack]")).click();
-      await open;
-      // Words edited under the same message key come to the view as threads anew.
-      const before = seen.filter(({ _tag }) => _tag === "Threads").length;
-      serveThreads("held-notes", [
-        { messages: [said("rh1", "held-notes", { text: "edited words" })] },
-      ]);
-      await settled();
-      const told = seen.filter(({ _tag }) => _tag === "Threads");
-      assert.equal(told.length, before + 1);
-      assert.equal(told.at(-1).threads[0].turns[0].text, "edited words");
-    } finally {
-      close();
-    }
-  });
+  const view = readerView(seen, { holds: true });
+  const { el, close } = mountWidget(
+    nextTag(),
+    "ready-reader",
+    view,
+    readerApplication(registered),
+  );
+  try {
+    await settled();
+    let opened = false;
+    const open = reveal(registered[0], thread.id).then(() => {
+      opened = true;
+    });
+    await settled();
+    assert.equal(opened, false, "the open waits for the view's layout");
+    assert.equal(seen.at(-1)._tag, "Open");
+    // Echoing the token resolves the open even where no ThreadPart changed.
+    /** @type {HTMLElement} */ (el().querySelector("[data-ack]")).click();
+    await open;
+    // Words edited under the same message key come to the view as threads anew.
+    const before = seen.filter(({ _tag }) => _tag === "Threads").length;
+    serveThreads("held-notes", [
+      { messages: [said("rh1", "held-notes", { text: "edited words" })] },
+    ]);
+    await settled();
+    const told = seen.filter(({ _tag }) => _tag === "Threads");
+    assert.equal(told.length, before + 1);
+    assert.equal(told.at(-1).threads[0].turns[0].text, "edited words");
+  } finally {
+    close();
+  }
 });
 
 test("readThreads exposes deeply frozen threads, message bodies, and keys that outlive pending admission", () => {
@@ -761,48 +780,52 @@ test("makeThreadActs guards no-op actions, propagates attempts, withdraws reacti
   applicationState.identify(1);
   publish();
 
-  const acts = answering(makeThreadActs, {
-    post: (event) => {
-      posted.push(event);
-      if (event.kind === "resolve") {
-        resolved = { id: `res-${++seq}`, kind: "resolve", author: "user" };
+  const acts = answering(
+    makeThreadActs,
+    {
+      post: (event) => {
+        posted.push(event);
+        if (event.kind === "resolve") {
+          resolved = { id: `res-${++seq}`, kind: "resolve", author: "user" };
+          publish();
+          return Promise.resolve(resolved);
+        }
+        if (event.kind === "reopen") {
+          resolved = null;
+          publish();
+          return Promise.resolve({ id: `reopen-${++seq}`, kind: "reopen" });
+        }
+        if (event.kind === "reply" && event.emoji) {
+          reacted = {
+            id: `react-${++seq}`,
+            kind: "reply",
+            author: "user",
+            parent: agentId,
+            emoji: event.emoji,
+            seq,
+            ts: "2026-03-01T12:03:00Z",
+          };
+          publish();
+          return Promise.resolve(reacted);
+        }
+        if (event.kind === "reply") {
+          resolved = null;
+          publish();
+          return Promise.resolve({ id: `rep-${++seq}`, kind: "reply" });
+        }
+        return Promise.resolve({ id: `ev-${++seq}` });
+      },
+      withdraw: (candidate) => {
+        withdrawn.push(candidate);
+        reacted = null;
         publish();
-        return Promise.resolve(resolved);
-      }
-      if (event.kind === "reopen") {
-        resolved = null;
-        publish();
-        return Promise.resolve({ id: `reopen-${++seq}`, kind: "reopen" });
-      }
-      if (event.kind === "reply" && event.emoji) {
-        reacted = {
-          id: `react-${++seq}`,
-          kind: "reply",
-          author: "user",
-          parent: agentId,
-          emoji: event.emoji,
-          seq,
-          ts: "2026-03-01T12:03:00Z",
-        };
-        publish();
-        return Promise.resolve(reacted);
-      }
-      if (event.kind === "reply") {
-        resolved = null;
-        publish();
-        return Promise.resolve({ id: `rep-${++seq}`, kind: "reply" });
-      }
-      return Promise.resolve({ id: `ev-${++seq}` });
+        return Promise.resolve({ id: `undo-${++seq}`, kind: "undo" });
+      },
+      openPageThread: () => Promise.resolve(null),
+      announce: () => {},
     },
-    withdraw: (candidate) => {
-      withdrawn.push(candidate);
-      reacted = null;
-      publish();
-      return Promise.resolve({ id: `undo-${++seq}`, kind: "undo" });
-    },
-    openPageThread: () => Promise.resolve(null),
-    announce: () => {},
-  });
+    boot.context,
+  );
 
   // 1. Guards on empty reply & reopening an already-open thread; attempt propagation.
   assert.equal(acts.reply(rootId, ""), null);
@@ -889,34 +912,27 @@ test("a primary reader that fails releases primary ownership back to the panel",
     { messages: [said("fr1", "fail-reader-notes", { text: "First" })] },
   ]);
   try {
-    await withMounted(
-      {
-        commands: cardCommands,
-        registerThreadPresentation: (owner, open, keeps) =>
-          attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
-        closeIn: () => {},
-      },
-      async () => {
-        const mounted = mountWidget(nextTag(), "failing-reader", FailReader);
-        try {
-          await settled();
-          assert.equal(primaryOwner(readAtom), mounted.el());
-          shouldFail = true;
-          serveThreads("fail-reader-notes", [
-            { messages: [said("fr1", "fail-reader-notes", { text: "First" })] },
-            { messages: [said("fr2", "fail-reader-notes", { text: "Second" })] },
-          ]);
-          await settled();
-          assert.equal(mounted.el().hasAttribute("data-lf-failed"), true);
-          assert.equal(primaryOwner(readAtom), panelHost);
-          assert.ok(
-            errors.some((e) => String(e).includes("Deliberate primary failure")),
-          );
-        } finally {
-          mounted.close();
-        }
-      },
-    );
+    const mounted = mountWidget(nextTag(), "failing-reader", FailReader, {
+      commands: cardCommands,
+      registerThreadPresentation: (owner, open, keeps) =>
+        attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
+      closeIn: () => {},
+    });
+    try {
+      await settled();
+      assert.equal(primaryOwner(readAtom), mounted.el());
+      shouldFail = true;
+      serveThreads("fail-reader-notes", [
+        { messages: [said("fr1", "fail-reader-notes", { text: "First" })] },
+        { messages: [said("fr2", "fail-reader-notes", { text: "Second" })] },
+      ]);
+      await settled();
+      assert.equal(mounted.el().hasAttribute("data-lf-failed"), true);
+      assert.equal(primaryOwner(readAtom), panelHost);
+      assert.ok(errors.some((e) => String(e).includes("Deliberate primary failure")));
+    } finally {
+      mounted.close();
+    }
   } finally {
     window.removeEventListener("error", onError, true);
     detachChrome();
@@ -991,115 +1007,118 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
   };
   serveThreads("feed-notes", [{ messages: [opening, step] }]);
 
-  await withMounted(readerApplication(registered), async () => {
-    const mounted = mountWidget(nextTag(), "feed-reader", FeedReader);
-    try {
-      await whenApplicationPresented();
-      await settled();
-      const working = mounted.el().querySelector(".lf-thread-working-words");
-      assert.equal(working?.textContent?.trim(), "Counting the words");
-      assert.equal(
-        [...mounted.el().querySelectorAll(".lf-msg")].some((node) =>
-          node.textContent?.includes("Counting"),
-        ),
-        false,
-      );
+  const mounted = mountWidget(
+    nextTag(),
+    "feed-reader",
+    FeedReader,
+    readerApplication(registered),
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const working = mounted.el().querySelector(".lf-thread-working-words");
+    assert.equal(working?.textContent?.trim(), "Counting the words");
+    assert.equal(
+      [...mounted.el().querySelectorAll(".lf-msg")].some((node) =>
+        node.textContent?.includes("Counting"),
+      ),
+      false,
+    );
 
-      // 2. Pending message keeps the exact same .lf-msg DOM node and id once admitted.
-      const expectedTurnId = deriveEventId("retain-node-attempt");
-      applicationState.enqueue(
-        {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          attempt: "retain-node-attempt",
-          text: "Retain this turn",
-        },
-        "now",
-      );
-      await whenApplicationPresented();
-      await settled();
-      const pendingNode = mounted
-        .el()
-        .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
-      assert.ok(pendingNode);
-      assert.equal(pendingNode.getAttribute("data-lf-event"), expectedTurnId);
-      assert.equal(pendingNode.getAttribute("aria-busy"), "true");
-
-      const admitted = {
-        id: expectedTurnId,
-        attempt: "retain-node-attempt",
+    // 2. Pending message keeps the exact same .lf-msg DOM node and id once admitted.
+    const expectedTurnId = deriveEventId("retain-node-attempt");
+    applicationState.enqueue(
+      {
         kind: "comment",
         author: "user",
         revision: 1,
-        seq: 3,
-        ts: "2026-03-01T12:02:00Z",
+        attempt: "retain-node-attempt",
         text: "Retain this turn",
-      };
-      assert.ok(
-        applicationState.adopt(
-          servedState({
-            events: [admitted],
-            browser: {
-              basis: { through_seq: 3 },
-              views: {
-                1: {
-                  basis: { through_seq: 3 },
-                  thread: {
-                    threads: [servedThread([opening, step]), servedThread([admitted])],
-                  },
-                },
-              },
-            },
-          }),
-        ),
-      );
-      await whenApplicationPresented();
-      await settled();
-      const afterNode = mounted
-        .el()
-        .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
-      assert.equal(afterNode, pendingNode);
-      assert.equal(afterNode?.isConnected, true);
-      assert.equal(afterNode?.getAttribute("data-lf-event"), expectedTurnId);
-      assert.equal(afterNode?.getAttribute("aria-busy"), null);
+      },
+      "now",
+    );
+    await whenApplicationPresented();
+    await settled();
+    const pendingNode = mounted
+      .el()
+      .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
+    assert.ok(pendingNode);
+    assert.equal(pendingNode.getAttribute("data-lf-event"), expectedTurnId);
+    assert.equal(pendingNode.getAttribute("aria-busy"), "true");
 
-      // 3. A newly arriving thread holds applicationPresented() until the reader lays out its parts.
-      const fresh = said("fresh-part-id", "feed-notes", {
-        author: "agent",
-        seq: 4,
-        text: "Which size?",
-      });
-      assert.ok(
-        applicationState.adopt(
-          servedState({
-            browser: {
-              basis: { through_seq: 4 },
-              views: {
-                1: {
-                  basis: { through_seq: 4 },
-                  thread: {
-                    threads: [
-                      servedThread([opening, step]),
-                      servedThread([admitted]),
-                      servedThread([fresh]),
-                    ],
-                  },
+    const admitted = {
+      id: expectedTurnId,
+      attempt: "retain-node-attempt",
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      seq: 3,
+      ts: "2026-03-01T12:02:00Z",
+      text: "Retain this turn",
+    };
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          events: [admitted],
+          browser: {
+            basis: { through_seq: 3 },
+            views: {
+              1: {
+                basis: { through_seq: 3 },
+                thread: {
+                  threads: [servedThread([opening, step]), servedThread([admitted])],
                 },
               },
             },
-          }),
-        ),
-      );
-      assert.equal(applicationPresented(), false);
-      await whenApplicationPresented();
-      assert.ok(mounted.el().querySelector('.lf-msg[data-lf-event="fresh-part-id"]'));
-    } finally {
-      for (const entry of applicationState.peek().unresolved)
-        applicationState.refuse(entry.event.attempt);
-      mounted.close();
-    }
-  });
+          },
+        }),
+      ),
+    );
+    await whenApplicationPresented();
+    await settled();
+    const afterNode = mounted
+      .el()
+      .querySelector(`.lf-msg[data-lf-event="${expectedTurnId}"]`);
+    assert.equal(afterNode, pendingNode);
+    assert.equal(afterNode?.isConnected, true);
+    assert.equal(afterNode?.getAttribute("data-lf-event"), expectedTurnId);
+    assert.equal(afterNode?.getAttribute("aria-busy"), null);
+
+    // 3. A newly arriving thread holds applicationPresented() until the reader lays out its parts.
+    const fresh = said("fresh-part-id", "feed-notes", {
+      author: "agent",
+      seq: 4,
+      text: "Which size?",
+    });
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          browser: {
+            basis: { through_seq: 4 },
+            views: {
+              1: {
+                basis: { through_seq: 4 },
+                thread: {
+                  threads: [
+                    servedThread([opening, step]),
+                    servedThread([admitted]),
+                    servedThread([fresh]),
+                  ],
+                },
+              },
+            },
+          },
+        }),
+      ),
+    );
+    assert.equal(applicationPresented(), false);
+    await whenApplicationPresented();
+    assert.ok(mounted.el().querySelector('.lf-msg[data-lf-event="fresh-part-id"]'));
+  } finally {
+    for (const entry of applicationState.peek().unresolved)
+      applicationState.refuse(entry.event.attempt);
+    mounted.close();
+  }
 });
 
 test("Threads UiAtom updates on thread changes and stays quiet during reply draft edits", async () => {

@@ -214,7 +214,7 @@ export function resolveThreadPlace(
   const placed = placedThread(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (placesThread(thread.id)) return pagePlace(get, elementOf(thread.anchor));
+  if (placesThread(get, thread.id)) return pagePlace(get, elementOf(thread.anchor));
   return pagePlace(
     get,
     resolveAnchor(thread.anchor)?.place ?? elementOf(thread.anchor),
@@ -394,7 +394,7 @@ export function readThreads(
         const at = pagePlaces.get(thread.id);
         if (at) scoped.set(thread.id, at);
       }
-      return (places = scoped);
+      return (places = Object.freeze(scoped));
     },
   };
 }

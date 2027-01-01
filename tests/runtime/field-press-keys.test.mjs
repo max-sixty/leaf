@@ -3,32 +3,38 @@
    owner says it can run. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { createField } from "/runtime/panel/field.js";
-import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedWorkListRow } from "../served.mjs";
 import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
-import { panelStore, standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { answering } from "./acts.mjs";
 import { byUser } from "./user-event.mjs";
 import "./first-answer.mjs";
+
+const boot = useBoot();
+const { panelStore, standingBox, standingPanel } = panelFixtures(boot);
 
 /** The page's field, unfolded, with nothing open above it. */
 async function pageField() {
   await standingPanel();
   panelStore().setRestingState("row");
-  return answering(createField(() => {}));
+  return answering(
+    createField(() => {}),
+    {},
+    boot.context,
+  );
 }
 
 test("the field offers a notice's press once its owner says the command runs", async (t) => {
-  await hostKeyboard(t);
+  await hostKeyboard(t, undefined, undefined, undefined, boot.context);
   // A page command that can't run until `open` says it can.
   const open = createStateAtom(false);
   const withdraw = offerKeys(
@@ -52,7 +58,7 @@ test("the field offers a notice's press once its owner says the command runs", a
   const field = await pageField();
   // About the version the page shows, which the field says itself unless the notice
   // offers a press it can make.
-  getService(Notifications).notice("Version 2 is the latest", {
+  boot.get(Notifications).notice("Version 2 is the latest", {
     about: "version",
     press: { action: "react", command: "reaction.open", stands: () => true },
   });
@@ -108,7 +114,7 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
 });
 
 test("window blur keeps a press between actions and keeps it cleared while the caret stays in a text box", async (t) => {
-  await hostKeyboard(t);
+  await hostKeyboard(t, undefined, undefined, undefined, boot.context);
   const originalHasFocus = document.hasFocus;
   let windowFocused = true;
   document.hasFocus = () => windowFocused;

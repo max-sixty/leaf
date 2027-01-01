@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Views } from "../../browser/runtime/base/views.js";
-import { getService } from "../../browser/runtime/base/document-context.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { settled } from "./timing.mjs";
+
+const boot = useBoot();
 
 test("viewsOf leaves generated holders untouched on reads, commits on show, keeps the member last shown, and emits accepted reveals", async () => {
   const { Effect, Exit, Scope, Stream } = await import("/vendor/effect-ui.js");
@@ -79,7 +80,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
 
       // A reveal of C shows C and emits it on `reveals`.
       await settled();
-      getService(Views).reveal(keeping, cardC);
+      boot.get(Views).reveal(keeping, cardC);
       await settled();
       assert.equal(cardC.hasAttribute("hidden"), false);
       assert.equal(cardA.getAttribute("hidden"), "");
@@ -94,8 +95,8 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       // Two reveals in the same task each reach the widget, the last one last, and the
       // holder shows the last.
       revealed.length = 0;
-      getService(Views).reveal(keeping, cardA);
-      getService(Views).reveal(keeping, cardC);
+      boot.get(Views).reveal(keeping, cardA);
+      boot.get(Views).reveal(keeping, cardC);
       await settled();
       assert.deepEqual(revealed, [cardA, cardC]);
       assert.equal(cardC.hasAttribute("hidden"), false);
@@ -123,7 +124,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, keep
       );
       try {
         Effect.runSync(plainViews.show(plainA));
-        getService(Views).reveal(plain, plainB);
+        boot.get(Views).reveal(plain, plainB);
         await settled();
         assert.equal(plainB.hasAttribute("hidden"), false);
         assert.equal(plainA.getAttribute("hidden"), "");

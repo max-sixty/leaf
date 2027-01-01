@@ -14,12 +14,23 @@ export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 
-/** The public root of the page a release-addressed file belongs to, whether or not this
- * version holds the release, or null for any other address. */
-export function releasedPageRoot(pathname: string): string | null {
-  const key = /^\/_leaf-release\/[^/]+\/([^/]+)\//.exec(pathname)?.[1];
-  if (key === undefined) return null;
-  return key === "root" ? "/" : `/${key.replaceAll("--", "/")}`;
+/** Where a release keeps its files once another is deployed: its version of the Worker in
+ * `releases.toml`, which Cloudflare serves at an address of its own for 30 days
+ * (`wrangler-deploy.sh` names it). Null for what isn't a release's name, since a request
+ * says it and leaf.page serves what the address answers. */
+export function releaseOrigin(release: string): string | null {
+  if (!/^[0-9a-f]{40,64}$/.test(release)) return null;
+  return `https://r${release.slice(0, 32)}-leaf-website-releases.maxsixty.workers.dev`;
+}
+
+/** The release whose published document the browser was last given, if it says. */
+export function givenRelease(cookie: string | null): string | null {
+  return /(?:^|;\s*)leaf-release=([^;]+)/.exec(cookie ?? "")?.[1] ?? null;
+}
+
+export function releaseCookie(release: string, secure: boolean): string {
+  const security = secure ? "; Secure" : "";
+  return `leaf-release=${release}; Path=/${security}; HttpOnly; SameSite=Lax`;
 }
 
 export function needsPageSlash(pathname: string, route: PageRoute): boolean {

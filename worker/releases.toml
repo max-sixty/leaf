@@ -1,0 +1,12 @@
+# Where each release keeps its files. Every deploy uploads them here as a version, which
+# Cloudflare serves at an address of its own for 30 days, and leaf.page's Worker reads
+# them there once it runs another release (`releaseOrigin` in `src/routing.ts`). Production
+# and the dev environment share it. It holds no code, and nothing visits its own address.
+name = "leaf-website-releases"
+account_id = "ece2539b9b32ab59dd74aa6b6285e5db"
+compatibility_date = "2026-09-01"
+workers_dev = false
+preview_urls = true
+
+[assets]
+directory = "../.tmp/site-assets"

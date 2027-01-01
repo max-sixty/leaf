@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Deploy the Worker: `wrangler deploy` with the given arguments, from this directory.
+# First give the release's files an address of their own (`releases.toml`), since the
+# edges take the Worker up at different moments, and one that has yet to, asked for the
+# new release's files, finds them there.
 #
 # Cloudflare's Worker Versions API sometimes can't find a version just uploaded
 # (`100146`, "The requested Worker version could not be found"), for seconds or, in
@@ -18,12 +21,23 @@ worker_root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 wrangler="$worker_root/../node_modules/.bin/wrangler"
 output=$(mktemp "${TMPDIR:-/tmp}/leaf-deploy.XXXXXX")
 trap 'rm -f -- "$output"' EXIT
+release=$(jq --raw-output .release "$worker_root/../.tmp/site-assets/_leaf/site.json")
+# The name `releaseOrigin` (`src/routing.ts`) looks the release up by.
+alias=r${release:0:32}
+
+deploy() {
+  cd "$worker_root" &&
+    "$wrangler" versions upload --config releases.toml --preview-alias "$alias" &&
+    curl --fail --silent --show-error --output /dev/null --retry 8 --retry-all-errors \
+      "https://$alias-leaf-website-releases.maxsixty.workers.dev/_leaf/site.json" &&
+    "$wrangler" deploy "$@"
+}
 
 first_failure=
 pause=30
 attempt=1
 while true; do
-  if (cd "$worker_root" && "$wrangler" deploy "$@") 2>&1 | tee "$output"; then
+  if (deploy "$@") 2>&1 | tee "$output"; then
     exit 0
   fi
   grep --quiet --fixed-strings \

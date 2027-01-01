@@ -6,8 +6,9 @@
  * The two ends of a call run one release: the session object stops a container on the
  * previous image, and the page store refuses one (`worker/src/index.ts`). So a shape
  * here can change without regard to the one before it. The exception is the manifest,
- * since the Worker also reads that of the release it replaces; `leaf-dev site carry`
- * refuses to carry a release whose manifest doesn't fit.
+ * since the Worker also reads those of other releases, older and newer. One it can't
+ * decode is a release it doesn't know, whose open tabs then reload, and a page of that
+ * release that is still opening can fail to start. Adding a field is safe.
  *
  * The Worker bundles this module, so it imports `effect/Schema` by its own address, of
  * which a bundle keeps only what is used, and nothing that needs Bun.
@@ -174,9 +175,6 @@ export const SiteManifestSchema = Schema.Struct({
   routes: PageRoutesSchema,
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
   pages: Schema.Record(Schema.String, SitePageSchema),
-  /** The directory of the assets that holds the release this one replaces, laid out as
-   * this one is (`leaf-dev site carry`). */
-  carried: Schema.optionalKey(Schema.String),
 });
 export type SiteManifest = typeof SiteManifestSchema.Type;
 

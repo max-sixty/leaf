@@ -14,8 +14,10 @@ import {
   Html,
   HtmlCommand,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { inspectorAtom } from "../host/inspector.js";
 import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { registerPageControl } from "../base/page-controls.js";
@@ -230,6 +232,8 @@ const AboutOpeningSchema = Schema.Struct({
   /** Whether the page has raised an error, which the diagnostics then open to show. */
   failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
+  /** Whether the page's inspector is on, or null where it has none. */
+  inspector: Schema.NullOr(Schema.Boolean),
   place: EntryPlaceSchema,
 });
 type AboutOpening = typeof AboutOpeningSchema.Type;
@@ -248,6 +252,7 @@ const openingAbout = Atom.writable(
       diagnostics: pageDiagnostics(get, errors),
       failed: errors.length > 0,
       rows: aboutRows(get),
+      inspector: get(inspectorAtom),
       place: placeHere(),
     });
   },
@@ -278,6 +283,7 @@ const AboutMessage = UiSchema.TaggedEnum({
   /** `view` is the page view to open in this dialog's place, or null for none. */
   Dismissed: { view: Schema.NullOr(Schema.String) },
   Closed: {},
+  PressedInspector: {},
 });
 const Dismissed = AboutMessage.Dismissed({ view: null });
 type H = Html.H<(typeof AboutMessage)["Type"]>;
@@ -287,6 +293,7 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
+const Inspector = UiAtom.share(inspectorAtom, { name: "About.inspector" });
 /** Hands the user back to where they were, and on to `view`, one of the page's. */
 const DismissAbout = Command.make(
   "About.dismiss",
@@ -364,9 +371,14 @@ export const AboutPage = Html.component({
         ? $.model
         : $.set({ closing: true }).run(DismissAbout.make({ view })),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
+    // A modal dialog would keep the inspector's frame inert.
+    PressedInspector: ($) =>
+      $.set({ closing: true })
+        .run(Inspector.set(!$.props.opening.inspector))
+        .run(DismissAbout.make({ view: null })),
   },
   view: (h, { closing }) => {
-    const { key, diagnostics, failed, rows } = h.props.opening;
+    const { key, diagnostics, failed, rows, inspector } = h.props.opening;
     const copied = diagnosticsText(diagnostics);
     return modalDialog(h, {
       ref: DialogRef,
@@ -400,6 +412,22 @@ export const AboutPage = Html.component({
           ),
         ),
       h.div.class("lf-dialog-foot").children(
+        inspector === null
+          ? null
+          : actionPress(
+              h,
+              "word",
+              "",
+              undefined,
+              {
+                key: "inspector",
+                detail: [inspector ? null : "Lists what the page does from now on"],
+              },
+              (press) =>
+                press
+                  .on("click", AboutMessage.PressedInspector())
+                  .children(inspector ? "Turn off inspector" : "Turn on inspector"),
+            ),
         h.button
           .attrs(buttonAttributes("word"))
           .onMount(PresentCopy({ value: copied, noun: "diagnostics" }))

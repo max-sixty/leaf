@@ -124,8 +124,9 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
-  in words.
+- What a surface doesn't need at rest waits out of sight, behind one quiet ⋯ that opens
+  it in place, or until the user points at what it acts on. What concerns the whole page
+  goes in the Leaf menu, whose rows name each action in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix

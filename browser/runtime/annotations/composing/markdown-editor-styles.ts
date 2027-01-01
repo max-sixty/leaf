@@ -1,6 +1,7 @@
 /* The styles the Markdown editor's drawing takes (markdown-editor.js), as the text of a
  * sheet, since the text field loads its own styles before the editor. They read the `--lf-`
- * tokens, which a Leaf page sets, and the npm package its own (npm/markdown-editor/style.css).
+ * tokens, which a Leaf page sets, and the npm package its own
+ * (libraries/markdown-editor/style.css).
  */
 
 export const markdownStyles = `

@@ -18,7 +18,7 @@ const out = await mkdtemp(path.join(scratch, "npm-"));
 after(() => rm(out, { recursive: true, force: true }));
 
 for (const directory of ["markdown-editor"])
-  test(`npm/${directory} holds what it names, and loads with what it declares`, async () => {
+  test(`libraries/${directory} holds what it names, and loads with what it declares`, async () => {
     const { to, needs } = await buildPackage(directory, out);
     const files = await readdir(to);
     const manifest = JSON.parse(

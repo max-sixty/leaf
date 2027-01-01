@@ -12,8 +12,9 @@
  * one (base/links.js). A link's reference definition stays as typed (`DRAWN` in
  * field-editor-preview.js lists what is drawn).
  *
- * `npm/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
- * construct's source, what stays still as the caret moves, and where the keys take it.
+ * `libraries/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows
+ * a construct's source, what stays still as the caret moves, and where the keys take
+ * it.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
  * marked `body`. It draws each heading at its level's size and a table in the table's

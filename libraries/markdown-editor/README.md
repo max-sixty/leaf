@@ -76,7 +76,7 @@ above it.
 
 Colors come from the color of the text around the editor, so it fits light and dark
 pages. Set `color-scheme: dark` on a dark page, so that the browser draws task boxes to
-match. [`style.css`](https://github.com/max-sixty/leaf/blob/main/npm/markdown-editor/style.css)
+match. [`style.css`](https://github.com/max-sixty/leaf/blob/main/libraries/markdown-editor/style.css)
 lists the custom properties for colors, type and spacing. Set them on `.cm-editor`:
 
 ```css
@@ -96,7 +96,7 @@ lists the custom properties for colors, type and spacing. Set them on `.cm-edito
 
 ## What it holds to
 
-[The editor's principles](https://github.com/max-sixty/leaf/blob/main/npm/markdown-editor/PRINCIPLES.md)
+[The editor's principles](https://github.com/max-sixty/leaf/blob/main/libraries/markdown-editor/PRINCIPLES.md)
 say what a person writing in it can count on, such as which lines stay still as the caret
 moves, with every exception.
 

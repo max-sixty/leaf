@@ -1,6 +1,6 @@
 /* The Markdown editor's GitHub reading (annotations/composing/markdown-editor.js), which
-   Leaf's own fields don't use and its npm package does (npm/markdown-editor/). What the
-   reading shares with a message's, field-editor.test.mjs holds. */
+   Leaf's own fields don't use and its npm package does (libraries/markdown-editor/).
+   What the reading shares with a message's, field-editor.test.mjs holds. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

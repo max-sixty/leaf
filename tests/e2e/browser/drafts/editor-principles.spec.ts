@@ -1,6 +1,6 @@
-/** The editor's principles (`npm/markdown-editor/PRINCIPLES.md`) that only a browser can
- *  show, held over one draft of every construct the field draws: what
- *  stays still as the caret moves, and where the arrow keys take it. The fuzzers hold the
+/** The editor's principles (`libraries/markdown-editor/PRINCIPLES.md`) that only a
+ *  browser can show, held over one draft of every construct the field draws: what stays
+ *  still as the caret moves, and where the arrow keys take it. The fuzzers hold the
  *  rest over drafts they make up (`tests/runtime/field-editor.test.mjs`,
  *  `tests/e2e/journeys/drafts/draft-fuzz.spec.ts`). */
 import type { Locator, Page } from "playwright/test";

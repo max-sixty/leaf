@@ -72,7 +72,7 @@ export default {
     "hooks/scripts/*.ts",
     "packages/*/scripts/*.ts",
     // What each npm package exports to the apps that install it.
-    "npm/*/index.ts",
+    "libraries/*/index.ts",
     ".claude/skills/developing-leaf/scripts/*.ts",
     // Ambient declarations, which nothing imports.
     "browser/types/{markdown-it-task-lists,markdown-source,native-modules,public-globals,runtime-globals,vendor-assets,widgets}.ts",

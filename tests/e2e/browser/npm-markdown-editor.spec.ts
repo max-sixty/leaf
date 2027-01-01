@@ -1,5 +1,5 @@
-/** The npm package `npm/markdown-editor/` builds runs in an app with no Leaf in it, on
- *  CodeMirror as published. Leaf's own fields run a CodeMirror that Leaf adapts
+/** The npm package `libraries/markdown-editor/` builds runs in an app with no Leaf in
+ *  it, on CodeMirror as published. Leaf's own fields run a CodeMirror that Leaf adapts
  *  (`build/vendor.ts`), so their specs don't show this. */
 import fs from "node:fs";
 import path from "node:path";
@@ -63,6 +63,15 @@ test("the Markdown editor's npm package draws and continues a list in an app's o
     // The caret brings back the syntax it reaches.
     await page.keyboard.press("ArrowUp");
     await expect(editor.locator(".cm-line").first()).toHaveText("- **one**");
+
+    // A row of a table shows its source as it is pressed, and the row below stays put.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("| a | b |\n| - | - |\n| one | two |\n| three | four |\n");
+    const below = editor.locator(".lf-md-cell", { hasText: "three" });
+    const before = await below.boundingBox();
+    await editor.locator(".lf-md-cell", { hasText: "one" }).click();
+    await expect(editor.locator(".lf-md-row-source")).toHaveText("| one | two |");
+    expect(await below.boundingBox()).toEqual(before);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

@@ -3,8 +3,8 @@
  * keep a line in its list or quote.
  *
  * The runtime's text field (field-editor.js) and the package Leaf publishes for other
- * editors (`npm/markdown-editor/`) both run this module. So it knows nothing of a Leaf
- * page: it and the modules under it import only one another, `shared/`, `lib/` and
+ * editors (`libraries/markdown-editor/`) both run this module. So it knows nothing of a
+ * Leaf page: it and the modules under it import only one another, `shared/`, `lib/` and
  * `/vendor/`, and what a page knows of a link or a picture arrives as an option
  * (`MarkdownEditorOptions`). The package's build refuses any other import
  * (`build/npm.ts`).

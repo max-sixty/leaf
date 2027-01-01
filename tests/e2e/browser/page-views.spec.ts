@@ -1,5 +1,5 @@
-/** The window of the page's views, and Place in it, read from the page's real revisions. */
-import type { Page } from "playwright/test";
+/** The window of the page's views, and Place and Life in it, read from the page's real revisions. */
+import type { Locator, Page } from "playwright/test";
 import type * as PageViews from "../../in_page/page_views.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -21,15 +21,34 @@ const EIGHT = "The first boat leaves at eight every morning.";
 const viewsOf = (page: Page) =>
   page.getByRole("dialog", { name: "This page", exact: true });
 
-async function openPlace(page: Page, how: "click" | "Enter" = "click") {
+async function openView(
+  page: Page,
+  how: "click" | "Enter" = "click",
+  view: "Place" | "Life" = "Place",
+) {
   await (await panelControl(page, "about")).click();
   const way = page
     .getByRole("dialog", { name: "About this page", exact: true })
-    .getByRole("button", { name: "Place", exact: true });
+    .getByRole("button", { name: view, exact: true });
   if (how === "click") await way.click();
   else await way.press(how);
   await expect(viewsOf(page)).toBeVisible();
   return viewsOf(page);
+}
+
+const CUT = "Dogs travel free on the open deck.";
+/** Where the middle of the stripe that `words` begin stands in the window, by its share of
+ *  the page's words in the last of `columns` revisions. */
+async function stripePoint(
+  window: Locator,
+  { column, columns, depth }: { column: number; columns: number; depth: number },
+) {
+  const stripes = await window.locator(".lf-life-stripes").boundingBox();
+  const wide = Math.min(120, stripes!.width / columns);
+  return {
+    x: stripes!.x + (column + 0.5) * wide,
+    y: stripes!.y + depth * stripes!.height,
+  };
 }
 
 /** A page rewritten once, in answer to a comment. */
@@ -58,7 +77,7 @@ test(
     await openPage(page, served.baseUrl);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 
-    const window = await openPlace(page, "Enter");
+    const window = await openView(page, "Enter");
     await expect(window).toContainText("1 of 3 parts rewritten, in 2 revisions");
     const story = window.getByRole("region", { name: "Its story" });
     const part = (name: string) => window.getByRole("button", { name, exact: true });
@@ -86,14 +105,14 @@ test(
     });
 
     await test.step("the comment it answered opens its thread", async () => {
-      await openPlace(page);
+      await openView(page);
       await story.getByRole("link", { name: "Nobody is up at seven" }).click();
       await expect(window).toHaveCount(0);
       await expect(page).toHaveURL(/[?&]thread=/);
     });
 
     await test.step("Show on page lands on the part", async () => {
-      await openPlace(page);
+      await openView(page);
       await story.getByRole("button", { name: "Show on page", exact: true }).click();
       await expect(window).toHaveCount(0);
       await expect(page.locator("#boats")).toBeInViewport();
@@ -137,7 +156,7 @@ test("a history that can't be read says so, and a new revision joins an open win
   const served = await serve(ferry(SEVEN));
   await openPage(page, served.baseUrl);
   await page.route("**/api/history", refuse);
-  const window = await openPlace(page);
+  const window = await openView(page);
   await expect(window).toContainText("The page’s history could not be read.");
   await page.unroute("**/api/history", refuse);
 
@@ -150,7 +169,7 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   const served = await serve(ferry(SEVEN));
   await rewritten(served);
   await openPage(page, served.baseUrl);
-  const window = await openPlace(page);
+  const window = await openView(page);
   await expect(window.locator("del")).toBeInViewport();
   expect(
     await window.evaluate((el) =>
@@ -160,4 +179,91 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
       ].map((box) => box.scrollWidth - box.clientWidth),
     ),
   ).toEqual([0, 0, 0, 0]);
+
+  await window.getByRole("radio", { name: "Life", exact: true }).click();
+  await expect(window).toContainText("2 revisions. The agent wrote");
+  await window.locator(".lf-life-cursor").press("ArrowDown");
+  await expect(window.getByRole("button", { name: "Show on page" })).toBeInViewport();
+  expect(
+    await window.evaluate((el) =>
+      [el, ...el.querySelectorAll(".lf-page-views-stage, .lf-life, .lf-place-story")].map(
+        (box) => box.scrollWidth - box.clientWidth,
+      ),
+    ),
+  ).toEqual([0, 0, 0, 0]);
 });
+
+test(
+  "Life follows a passage through its rewrites, and leads to the page, the thread and the revision",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(ferry(SEVEN, `<p id="dogs">${CUT}</p>`));
+    await rewritten(served);
+    await openPage(page, served.baseUrl);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    const window = await openView(page, "click", "Life");
+    const story = window.getByRole("region", { name: "What stands there" });
+    const cursor = window.locator(".lf-life-cursor");
+    // Of 22 words in the first revision, the title is 1 and the boats' next 8.
+    const boats = { columns: 2, depth: 5 / 22 };
+    await expect(window).toContainText("2 revisions. The agent wrote 30 words");
+
+    await test.step("pointing says what a passage said there and how it fared", async () => {
+      const at = await stripePoint(window, { ...boats, column: 0 });
+      await page.mouse.move(at.x, at.y);
+      await expect(story).toContainText(SEVEN);
+      await expect(story).toContainText(
+        "There from the start, still on the page. Lasted 2 of 2 revisions, rewritten once.",
+      );
+      const later = await stripePoint(window, { ...boats, column: 1 });
+      await page.mouse.move(later.x, later.y);
+      await expect(story).toContainText(EIGHT);
+    });
+
+    await test.step("a press holds it, with each wording and the revision", async () => {
+      const at = await stripePoint(window, { ...boats, column: 1 });
+      await page.mouse.click(at.x, at.y);
+      await window.getByText("This page", { exact: true }).hover();
+      await expect(story.locator("del")).toHaveText("seven");
+      await expect(story.locator("ins")).toHaveText("eight");
+      await expect(
+        story.getByRole("link", { name: "Open revision 2", exact: true }),
+      ).toHaveAttribute("href", /revisions\/r2-[0-9a-f]{16}\.html\?pin$/);
+    });
+
+    await test.step("the arrows go on from there, and each step is named", async () => {
+      await expect(cursor).toBeFocused();
+      await page.keyboard.press("ArrowLeft");
+      await expect(cursor).toBeFocused();
+      await expect(cursor).toHaveAccessibleName(
+        /^Revision 1: The first boat leaves at seven .*rewritten once\. You said “Nobody is up at seven”$/,
+      );
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(cursor).toBeFocused();
+      await expect(cursor).toHaveAccessibleName(
+        /^Revision 1: Dogs travel free .* cut .* Lasted 1 of 2 revisions\.$/,
+      );
+      await expect(story.getByRole("button", { name: "Show on page" })).toHaveCount(0);
+      await page.keyboard.press("End");
+      await expect(cursor).toHaveAccessibleName(/^Revision 2: A return ticket/);
+    });
+
+    await test.step("the user's comment stands where they made it, and opens its thread", async () => {
+      const mark = await window.locator(".lf-life-marks .lf-life-said").boundingBox();
+      await page.mouse.click(mark!.x + mark!.width / 2, mark!.y + mark!.height / 2);
+      await expect(story).toContainText("Nobody is up at seven");
+      await story.getByRole("button", { name: "Show thread", exact: true }).click();
+      await expect(window).toHaveCount(0);
+      await expect(page).toHaveURL(/[?&]thread=/);
+    });
+
+    await test.step("Show on page lands on the passage", async () => {
+      await openView(page, "click", "Life");
+      await cursor.press("ArrowDown");
+      await story.getByRole("button", { name: "Show on page", exact: true }).click();
+      await expect(window).toHaveCount(0);
+      await expect(page.locator("#boats")).toBeInViewport();
+    });
+  },
+);

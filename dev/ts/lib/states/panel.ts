@@ -147,6 +147,21 @@ export async function pagePlace(
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }
 
+/** Life with the page's first passage held, as the keyboard reaches it. */
+export async function pageLife(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await pageAbout(page);
+  await page
+    .locator(".lf-about-dialog")
+    .getByRole("button", { name: "Life", exact: true })
+    .click();
+  await ctx.expect(page.locator(".lf-life")).toContainText("to end with");
+  await page.locator(".lf-life-cursor").press("ArrowDown");
+  await page.locator(".lf-page-views .lf-dialog-title").hover();
+}
+
 export async function panelIcon(page: Playwright.Page): Promise<void> {
   await keyboardModality(page);
   await page.locator(".lf-fp-icon").focus();

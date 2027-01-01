@@ -125,8 +125,11 @@ enlarges it, enlarge that same preview in place, which keeps what was typed in i
 
 With `controls`, put each example in a `<figure>`: a `<figcaption>` with its name in
 `<strong>`, any `.lf-tag` chips and a short `<p>`, then the example, then any note in a
-`<small>`. Side by side, the figures go in `.lf-compare`. Give an example with no edges
-of its own a card, as `.talk` has in the example of `lf-playground`.
+`<small>`. Side by side, the figures go in `.lf-compare`. The reader should see at a
+glance where each example starts and ends, and never take its words for the page's. Leaf
+draws an edge round a picture placed straight in the figure. Give any other example with
+no edges of its own, such as bare words, a table or a chart, a card, as `.talk` has in
+the example of `lf-playground`.
 
 `controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the

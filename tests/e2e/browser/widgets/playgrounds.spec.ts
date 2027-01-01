@@ -6197,10 +6197,13 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await expect(page.getByRole("radio", { name: "Thin", exact: true })).toBeFocused();
 });
 
-test("annotated playground figures keep captions inline above examples and leave nested mockups alone", async ({
+test("annotated playground figures set each example apart from its caption and the page, and leave nested mockups alone", async ({
   page,
   serve,
 }) => {
+  // The page has no theme, and the picture is the page's own white.
+  const SHOT =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='100'%3E%3Crect width='400' height='100' fill='white'/%3E%3C/svg%3E";
   await page.setViewportSize({ width: 1280, height: 900 });
   await openDoc(
     serve,
@@ -6229,7 +6232,7 @@ test("annotated playground figures keep captions inline above examples and leave
     <div class="demo-box" id="box-wide">
       <figure id="nested-fig">
         <figcaption><strong>Inner mockup</strong><p id="nested-desc">Stays block inside the mocked preview.</p></figcaption>
-        <div>Mocked content</div>
+        <img id="nested-shot" alt="" width="40" height="40" src="${SHOT}">
       </figure>
     </div>
     <small id="trailing-note">Trailing note stays muted outside the card.</small>
@@ -6239,7 +6242,12 @@ test("annotated playground figures keep captions inline above examples and leave
     <h3>Heading in example</h3>
     <p id="example-para">A paragraph inside a prose comparison keeps body size.</p>
   </figure>
+  <figure id="fig-shot">
+    <figcaption id="cap-shot"><strong>Screenshot</strong></figcaption>
+    <img id="shot" alt="A panel" width="400" height="100" src="${SHOT}">
+  </figure>
 </lf-playground>`,
+    { reading: false, packages: ["default", "playground"] },
   );
 
   const readings = await page.evaluate(() => {
@@ -6251,6 +6259,8 @@ test("annotated playground figures keep captions inline above examples and leave
     const nestedDesc = document.getElementById("nested-desc")!;
     const trailing = document.getElementById("trailing-note")!;
     const examplePara = document.getElementById("example-para")!;
+    const shot = document.getElementById("shot")!;
+    const capShot = document.getElementById("cap-shot")!;
     return {
       capWidth: Math.round(cap.getBoundingClientRect().width),
       gapBelowForm: Math.round(
@@ -6267,12 +6277,20 @@ test("annotated playground figures keep captions inline above examples and leave
       trailingDisplay: getComputedStyle(trailing).display,
       trailingFontSize: parseFloat(getComputedStyle(trailing).fontSize),
       exampleParaFontSize: parseFloat(getComputedStyle(examplePara).fontSize),
+      gapAboveShot:
+        shot.getBoundingClientRect().top - capShot.getBoundingClientRect().bottom,
+      shotEdge: getComputedStyle(shot).boxShadow,
+      nestedShotEdge: getComputedStyle(document.getElementById("nested-shot")!)
+        .boxShadow,
     };
   });
 
   expect(readings.capWidth).toBeGreaterThan(800);
   expect(readings.gapBelowForm).toBeGreaterThan(0);
   expect(readings.gapAboveBox).toBeGreaterThan(0);
+  expect(readings.gapAboveShot).toBeGreaterThan(0);
+  expect(readings.shotEdge).not.toBe("none");
+  expect(readings.nestedShotEdge).toBe("none");
   expect(readings.sameFirstLine).toBe(true);
   expect(readings.nestedDescDisplay).toBe("block");
   expect(readings.trailingDisplay).toBe("block");

@@ -691,10 +691,21 @@ lf-playground[controls="rail"] {
   form,
   [data-lf-gen],
   [data-lf-rendered],
-  figure > :not(figcaption) *
+  figure > :not(figcaption, picture) *
 ) {
   :where(figure > figcaption) {
     max-inline-size: none;
+  }
+  :where(figure > figcaption:first-child) {
+    margin-block-end: var(--lf-sp-2);
+  }
+  /* A screenshot is often the page's own color, so without an edge its words read on
+   * from the page's. */
+  :where(figure > img, figure > picture > img) {
+    border-radius: var(--lf-r);
+    box-shadow:
+      0 0 0 1px var(--lf-rule),
+      var(--lf-raise-1);
   }
   :where(figure > figcaption > strong) {
     color: var(--lf-ink);

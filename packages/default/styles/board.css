@@ -179,9 +179,8 @@ lf-card {
    runs below takes the card's whole width. Rejected: a column down the card's full
    height, which narrows a card's prose all the way down for a glyph at its top. The
    float starts
-   where the grip does, at its inset from the card's edge rather than the card's
-   padding, and its width, the grip's own, stops the words short of the grip by the
-   card's inset less the grip's.
+   where the grip does, and its width, the grip's own, stops the words short of the grip
+   by the card's inset less the grip's.
 
    The board states the grip's box once, for its column floor and the float.
    The grip is a symbol (controls.css), its hit box wide and its face tall.
@@ -204,6 +203,10 @@ lf-card {
   html[data-lf-interactive] lf-board:not(:where([data-lf-readonly]) *) {
     --lf-grip-room: max(var(--lf-symbol-action-face), var(--lf-target-min));
     --lf-grip-block: var(--lf-symbol-action-face);
+    /* Centers the grip on the title's first line. */
+    --lf-grip-rise: calc(
+      (var(--lf-text-sm) * var(--lf-ui-lh) - var(--lf-grip-block)) / 2
+    );
   }
   /* An empty column still has a place to drop a card. */
   html[data-lf-interactive]
@@ -219,7 +222,7 @@ lf-card {
     float: right;
     inline-size: var(--lf-grip-room);
     block-size: var(--lf-grip-block);
-    margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
+    margin-block-start: var(--lf-grip-rise);
   }
   lf-card > :nth-child(n + 2 of :not([data-lf-gen], .lf-ui)) {
     clear: right;

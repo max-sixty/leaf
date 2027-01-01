@@ -897,7 +897,7 @@ summary {
   align-items: baseline;
   gap: var(--lf-sp-2);
   min-block-size: var(--lf-msg-head-height);
-  padding-block: calc(
+  padding-block-start: calc(
     (var(--lf-msg-head-height) - var(--lf-text-label) * var(--lf-ui-lh)) / 2
   );
   box-sizing: border-box;

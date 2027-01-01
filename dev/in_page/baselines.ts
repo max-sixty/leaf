@@ -15,13 +15,17 @@ import { inChrome, renderedParent, uiInside } from "/runtime/check-api.js";
 type Run = { node: Text; box: DOMRect; baseline: number };
 type Split = { row: string; words: [string, string]; off: number };
 
-// The least step a screen of two device pixels to the CSS pixel can draw.
-const STEP = 0.5;
+// Words read together, as a name and its time are, show a step of half a pixel, one
+// device pixel on most screens. Words further apart, as at a row's two ends, show a
+// whole one.
+const TOGETHER = 8; // ems
+const step = (apart: number, size: number) => (apart < TOGETHER * size ? 0.5 : 1);
 
 const ascents = new Map<string, number>();
 
 /** How far below its box's top a run's baseline stands, as a share of the box, which a
- *  sample in the same face outside the page's own styles says. */
+ *  sample in the same face outside the page's own styles says. Characters past ASCII can
+ *  come from another font, whose box differs, so those words are their own sample. */
 function ascent(style: CSSStyleDeclaration, words: string): number {
   const face = [
     style.fontStyle,
@@ -30,7 +34,8 @@ function ascent(style: CSSStyleDeclaration, words: string): number {
     style.fontSize,
     style.fontFamily,
   ];
-  const key = [...face, words].join("|");
+  const sampled = /^[ -~]*$/.test(words) ? "x" : words;
+  const key = [...face, sampled].join("|");
   const known = ascents.get(key);
   if (known !== undefined) return known;
   const host = document.createElement("div");
@@ -46,7 +51,7 @@ function ascent(style: CSSStyleDeclaration, words: string): number {
   ] = face as [string, string, string, string, string];
   const foot = document.createElement("span");
   foot.style.cssText = "display: inline-block; width: 0; height: 0";
-  const text = document.createTextNode(words);
+  const text = document.createTextNode(sampled);
   sample.append(foot, text);
   host.attachShadow({ mode: "open" }).append(sample);
   document.documentElement.append(host);
@@ -128,7 +133,11 @@ export function splits(): Split[] {
       const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
       const box = lines[0];
       if (!box || !inSight(node, box)) continue;
-      for (const el of over(node)) held.set(el, [...(held.get(el) ?? []), ...lines]);
+      for (const el of over(node)) {
+        const within = held.get(el);
+        if (within) within.push(...lines);
+        else held.set(el, [...lines]);
+      }
       const baseline = box.top + box.height * ascent(styleOf(parent), node.data.trim());
       runs.push({ node, box, baseline });
     }
@@ -151,7 +160,8 @@ export function splits(): Split[] {
       for (const el of over(node, row))
         if (edged(el) || !held.get(el)!.every((line) => level(line, box))) return [];
     const off = next.baseline - run.baseline;
-    if (Math.abs(off) < STEP) return [];
+    const size = parseFloat(styleOf(renderedParent(run.node)!).fontSize);
+    if (Math.abs(off) < step(next.box.left - run.box.right, size)) return [];
     const words = [run, next].map(({ node }) => node.data.trim().slice(0, 24));
     return [
       {

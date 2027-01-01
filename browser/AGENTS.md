@@ -229,9 +229,10 @@ Each message says what to write. The rest is yours to weigh:
 - **Words on one line share a baseline.** A row of words aligns its items by baseline,
   and centers only what has no words of its own on the line, such as a dot, a symbol or a
   count on its badge (`align-self: center`). Centering words of two sizes leaves the
-  larger lower, by about a pixel. Where a row can't align by baseline, change the row
-  rather than add a strut or an offset, which stays right only for the sizes it was
-  measured at. Check: `dev/in_page/baselines.ts`, which every browser test runs on the
+  larger lower, by about a pixel. That shows between words read together, such as a name
+  and its time, and hardly at all between a row's two ends, so leave it there where
+  closing it would grow the row. Add no strut or offset to close it: each stays right only
+  for the sizes it was measured at. Check: `dev/in_page/baselines.ts`, which every browser test runs on the
   page it leaves open and `leaf-dev stills` on both arms.
 - An explicit `inherit` of a property registered with `inherits: false` makes any style
   change on the parent restyle all its children. Register the property to inherit, and

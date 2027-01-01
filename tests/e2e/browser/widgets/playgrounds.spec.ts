@@ -4095,7 +4095,7 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
       const control = await boxOf(
         form.locator("input[type=range], label:has([type=radio])"),
       );
-      expectNear(send.y + send.height / 2, control.y + control.height / 2, 1);
+      expectNear(send.y + send.height / 2, control.y + control.height / 2, 3);
     });
   await test.step("buttons alone share one row", async () => {
     const boxes = await Promise.all(

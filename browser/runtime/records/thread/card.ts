@@ -501,12 +501,13 @@ const CardWork = Mount.makeStream(
                 () => inUse(scroller),
               );
             };
-            // How the box stood as each draw began, which `drawing` reads after it.
+            // How the box stood as each draw began, which `drawing` or `drawn` reads after it.
             if (boxed(args))
               yield* Renderer.onFlush({
                 before: () => {
                   if (box()) answers.measure();
                 },
+                after: () => answers.drawn(),
               });
             let drawnFrom: object | null = null;
             let drawnHeld = false;

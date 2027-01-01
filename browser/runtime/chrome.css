@@ -1451,6 +1451,142 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       border-top: 1px solid var(--lf-rule);
     }
   }
+  /* Unseen (panel/page-views/unseen.ts). */
+  .lf-unseen {
+    --lf-unseen-new: var(--lf-accent);
+    --lf-unseen-changed: var(--lf-warn);
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 300px;
+    gap: var(--lf-sp-2) var(--lf-sp-4);
+    height: 100%;
+    font: var(--lf-font-compact);
+    & p {
+      margin: 0;
+    }
+  }
+  .lf-unseen-quiet {
+    color: var(--lf-muted);
+  }
+  .lf-unseen-map {
+    grid-area: 2 / 1;
+    display: flex;
+    gap: 24px;
+    overflow: hidden auto;
+  }
+  .lf-unseen-column {
+    position: relative;
+    flex: none;
+    background-repeat: no-repeat;
+  }
+  .lf-unseen-strip {
+    position: absolute;
+    width: 4px;
+  }
+  .lf-unseen-strip,
+  .lf-unseen-key [data-kind="seen"] {
+    background: color-mix(
+      in srgb,
+      var(--lf-ink) var(--lf-unseen-wear),
+      var(--lf-surface)
+    );
+    forced-color-adjust: none;
+  }
+  .lf-unseen-mark {
+    position: absolute;
+    border-radius: var(--lf-r-s);
+    /* Passages stand as close as the page's lines do, so a finger's reach past one's own
+       box would take its neighbor's press. */
+    &::after {
+      inset: 0;
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--lf-offer-hover);
+      }
+    }
+    &[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
+    }
+  }
+  :is(.lf-unseen-mark, .lf-unseen-key span) {
+    &[data-kind="new"] {
+      --lf-unseen-ring: var(--lf-unseen-new);
+    }
+    &[data-kind="changed"] {
+      --lf-unseen-ring: var(--lf-unseen-changed);
+    }
+    &:not([data-kind="seen"]) {
+      box-shadow: 0 0 0 1.5px var(--lf-unseen-ring);
+    }
+  }
+  /* The name of a part the picture doesn't show, where the picture would show it. */
+  .lf-unseen-below {
+    position: absolute;
+    overflow: hidden;
+    font: var(--lf-font-fine);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lf-unseen-reading {
+    grid-area: 1 / 2 / 3;
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+    min-height: 0;
+  }
+  .lf-unseen-head {
+    flex: none;
+    display: flex;
+    min-height: var(--lf-control-height);
+    align-items: center;
+    color: var(--lf-muted);
+  }
+  .lf-unseen-words {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    & p + p {
+      margin-top: var(--lf-sp-2);
+    }
+  }
+  .lf-unseen-show {
+    margin-inline-start: auto;
+  }
+  .lf-unseen-key {
+    display: grid;
+    gap: var(--lf-sp-2);
+    margin: 0;
+    padding: 2px;
+    color: var(--lf-muted);
+    list-style: none;
+    & li {
+      display: flex;
+      align-items: center;
+      gap: var(--lf-sp-2);
+    }
+    & span {
+      width: 20px;
+      height: 10px;
+      border-radius: var(--lf-r-s);
+    }
+    & [data-kind="seen"] {
+      --lf-unseen-wear: 60%;
+      width: 4px;
+      height: 14px;
+      margin-inline: 8px;
+      border-radius: 0;
+    }
+  }
+  @media (width <= 52.5rem) {
+    .lf-unseen {
+      grid-template: auto minmax(0, 1fr) minmax(0, 40%) / minmax(0, 1fr);
+    }
+    .lf-unseen-reading {
+      grid-area: 3 / 1;
+      padding-top: var(--lf-sp-2);
+      border-top: 1px solid var(--lf-rule);
+    }
+  }
   .lf-page-map-search {
     width: 100%;
     margin-top: 10px;

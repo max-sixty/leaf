@@ -9,10 +9,12 @@ import {
   FetchHttpClient,
   FiberHandle,
   HttpClient,
+  type HttpClientError,
   HttpClientRequest,
   HttpClientResponse,
   Layer,
   Schedule,
+  Semaphore,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
@@ -27,13 +29,20 @@ import { objectIds, tabId } from "../base/ids.js";
 import { leafHttp } from "./leaf-http.js";
 
 type Interaction = { type: string; [field: string]: unknown };
-type QueuedInteraction = { body: string; bytes: number; repetitive: boolean };
+type QueuedInteraction = {
+  body: string;
+  bytes: number;
+  repetitive: boolean;
+  sequence: number;
+};
 export type InteractionLogService = Readonly<{
   record: (type: string, detail?: Record<string, unknown>) => void;
   /** Runs `record` of what a reader holds as the page is left, in time for the last
    *  batch the log sends. A reader's own `pagehide` listener runs after the log's, since
    *  Chromium calls a window's in the order they were added, capturing or not. */
   onLeave: (record: () => void) => () => unknown;
+  /** Sends what has been recorded so far, for a reader of the trace that needs it there. */
+  flush: Effect.Effect<void, HttpClientError.HttpClientError>;
 }>;
 
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
@@ -211,7 +220,11 @@ function describe(
   return entry;
 }
 
-const nowhere: InteractionLogService = { record: () => {}, onLeave: () => () => {} };
+const nowhere: InteractionLogService = {
+  record: () => {},
+  onLeave: () => () => {},
+  flush: Effect.void,
+};
 
 export class InteractionLog extends Context.Service<
   InteractionLog,
@@ -294,6 +307,8 @@ export class InteractionLog extends Context.Service<
             ),
         );
 
+      // One batch at a time, since the queue drops the rows a batch held by their count.
+      const turnToSend = Semaphore.makeUnsafe(1);
       const flushOnce = () =>
         Effect.suspend(() => {
           const { count, body } = batch(0, 100_000);
@@ -328,7 +343,7 @@ export class InteractionLog extends Context.Service<
               }),
             ),
           );
-        });
+        }).pipe(turnToSend.withPermits(1));
 
       function schedule() {
         if (!queue.length) return;
@@ -368,7 +383,12 @@ export class InteractionLog extends Context.Service<
           });
           bytes = encoder.encode(body).length;
         }
-        append({ body, bytes, repetitive: repetitive.has(entry.type) });
+        append({
+          body,
+          bytes,
+          repetitive: repetitive.has(entry.type),
+          sequence: common.sequence,
+        });
         schedule();
       }
 
@@ -502,6 +522,14 @@ export class InteractionLog extends Context.Service<
           leaving.add(held);
           return () => leaving.delete(held);
         },
+        flush: Effect.suspend(() => {
+          const last = nextSequence;
+          return Effect.whileLoop({
+            while: () => queue.some(({ sequence }) => sequence <= last),
+            body: flushOnce,
+            step: () => {},
+          });
+        }),
       };
     }),
   );

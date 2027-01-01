@@ -75,6 +75,13 @@ export const VIEWS = [
       import("./time.js").then(({ PageTime }) => PageTime),
     ),
   },
+  {
+    key: "unseen",
+    label: "Unseen",
+    View: Component.lazy("PageUnseen", () =>
+      import("./unseen.js").then(({ PageUnseen }) => PageUnseen),
+    ),
+  },
 ] as const;
 
 const { delivery } = readDocumentConfig();

@@ -14,7 +14,10 @@ export const statusMark = <M>(
   {
     step = null,
     dot = null,
-  }: { step?: string | null; dot?: ReturnType<typeof unreadDot<M>> | null } = {},
+  }: {
+    step?: string | number | null;
+    dot?: ReturnType<typeof unreadDot<M>> | null;
+  } = {},
 ) =>
   h.span
     .class("lf-fleet-mark")
@@ -25,7 +28,7 @@ export const statusMark = <M>(
       mark === "running"
         ? symbolSvg(h, "activity", "lf-fleet-halo")
             .key(`step:${step}`)
-            .attr("data-lf-step", step ?? undefined)
+            .attr("data-lf-step", step?.toString())
         : null,
       dot,
     );

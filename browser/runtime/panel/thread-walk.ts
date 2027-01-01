@@ -24,7 +24,7 @@ import {
   threadStateAtom,
   type ThreadState,
 } from "../records/thread/state.js";
-import { threadTurn } from "../records/thread/workflow.js";
+import { threadStep, threadTurn } from "../records/thread/workflow.js";
 import type { StopMark } from "../records/walk-pips.js";
 import type { Stop, Walk } from "../records/walks.js";
 import { isNews } from "../shared/thread-readings.js";
@@ -90,7 +90,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
                     ? "user"
                     : "thread",
                 unread: isNews(thread),
-                step: turn?.step ?? null,
+                step: threadStep(thread),
               },
               name: () => threadName(thread),
             };

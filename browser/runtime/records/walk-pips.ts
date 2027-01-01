@@ -12,7 +12,7 @@ import { tooltip } from "../lib/tooltip.js";
  *  the agent's or no one's, a draft the user hasn't sent, a resolved thread that still
  *  stands on the page, as while it holds a draft (`settled`), or a stop with no standing,
  *  as a search's match has (`plain`); whether it holds news the user hasn't read; and,
- *  while the agent works on it, the work's newest step (thread/workflow.ts, `threadTurn`),
+ *  while the agent works on it, the work's newest step (thread/workflow.ts, `threadStep`),
  *  else null. */
 const StopMarkSchema = Schema.Struct({
   mark: Schema.Literals(["user", "thread", "draft", "settled", "plain"]),

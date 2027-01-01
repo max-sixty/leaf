@@ -10,13 +10,15 @@ import { registered } from "../lib/effect-helpers.js";
 import { afterPresentation } from "../readings/presentation.js";
 
 const BREATHS = 3;
+// Its keyframes in controls.css.
+const HALO = "lf-runtime-4f3c2a8d-halo";
 
 const breathe = () => {
   for (const played of document.getAnimations()) {
-    if (!(played instanceof CSSAnimation) || played.animationName !== "lf-halo")
-      continue;
+    if (!(played instanceof CSSAnimation) || played.animationName !== HALO) continue;
     played.effect?.updateTiming({ iterations: BREATHS });
-    played.play();
+    // From the start, whether it rests or is partway through a breath.
+    played.currentTime = 0;
   }
 };
 

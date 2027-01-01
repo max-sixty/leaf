@@ -91,16 +91,22 @@ const chatThreadsAtom = Atom.make((get) => {
           resolved && !(unread && answers && resolved.author !== "user")
             ? resolved.ts
             : null;
-        const doing =
-          !resolved &&
-          [
-            ...thread.tasks.map(
-              ({ state, start }) => state === "running" && start?.text,
-            ),
-            ...thread.workflows.map(
-              ({ state, detail }) => state === "running" && detail,
-            ),
-          ].find(Boolean);
+        // The work the agent is at, each with its newest step's words and place in the log.
+        const work = resolved
+          ? []
+          : [
+              ...thread.tasks.map(({ state, start }) => ({
+                state,
+                text: start?.text,
+                seq: start?.seq,
+              })),
+              ...thread.workflows.map(({ state, detail, detail_seq }) => ({
+                state,
+                text: detail,
+                seq: detail_seq,
+              })),
+            ].filter(({ state }) => state === "running");
+        const doing = work.find(({ text }) => text)?.text;
         return {
           key: thread.id,
           name: inlineText(nameOf(get, thread)),
@@ -111,11 +117,12 @@ const chatThreadsAtom = Atom.make((get) => {
           unread,
           drafted: drafted.includes(thread.id),
           /** Whether the next move is the agent's, and whether it says it is at work. */
-          agent: doing
+          agent: work.length
             ? ("running" as const)
             : !resolved && leading?.next_actor === "agent"
               ? ("asked" as const)
               : null,
+          step: Math.max(0, ...work.map(({ seq }) => seq ?? 0)),
           /** What it asks the user, what the agent is doing in it, or its latest message,
            *  but for a thread named by its one message, which has no more to say. */
           line: asks
@@ -427,7 +434,7 @@ export const Messages = Html.component({
     });
 
     const row = ({ thread, settled }: (typeof drawn)[number], at: number) => {
-      const { key, name, waits, agent, drafted, line } = thread;
+      const { key, name, waits, agent, step, drafted, line } = thread;
       const news = forUser(thread);
       const dot = news ? unreadDot(h, waits, waits ? "Your turn" : "Unread") : null;
       const press = h.div
@@ -450,7 +457,7 @@ export const Messages = Html.component({
             .children(
               h.span.class("lf-row-lead").children(
                 agent === "running"
-                  ? statusMark(h, agent, { step: line, dot })
+                  ? statusMark(h, agent, { step, dot })
                   : dot
                     ? dot
                     : thread.settled && !settled

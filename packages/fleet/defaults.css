@@ -351,8 +351,6 @@ lf-fleet {
     > .lf-fleet-halo {
       position: absolute;
       inset: calc(50% - 8px);
-      inline-size: 16px;
-      block-size: 16px;
     }
 
     > .lf-fleet-unread {

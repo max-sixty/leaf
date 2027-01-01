@@ -57,6 +57,7 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadLeading,
+  threadStep,
   threadTurn,
   threadWord,
   workflowWord,
@@ -466,7 +467,7 @@ export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => {
     key: thread.id,
     heading: threadHeadingWords(get, thread),
     unread: isNews(thread),
-    step: turn?.step ?? null,
+    step: threadStep(thread),
     userTurn: turn?.turn === "user",
   };
 };

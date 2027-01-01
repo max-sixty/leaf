@@ -217,21 +217,28 @@ const wordOf = ({ outcome, lead }: PlanStep, standing: StatusMark, agent: string
 
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
-// says it, since when, and the step's place in the log.
+// says it, and since when.
 const workOn = (item: CurrentWorkListItem, agent: string) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
         line: item.record.start?.text ? agentText(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
-        step: item.record.start?.seq ?? null,
       }
     : {
         line: workflowStep(item.workflow),
         since: item.workflow?.ts ?? null,
-        step: item.workflow?.detail_seq ?? null,
       }),
 });
+
+// The newest step of the work a line's mark stands for, `lead`, where `item` is what the
+// line tells of. Only an update's task keeps its steps on a workflow.
+const stepSeq = (lead: PlanStep["lead"], item: CurrentWorkListItem) =>
+  ("start" in lead
+    ? lead.start?.seq
+    : item.kind === "task"
+      ? item.workflow?.detail_seq
+      : null) ?? null;
 
 // What a line offers for an answer: once answered, the answer, whom it went to, Undo while
 // it can be taken back, and the thread that waits on the user since; a reply to the thread
@@ -520,10 +527,7 @@ export const createWorkLists = Effect.gen(function* () {
       walked,
       name: nameOf(get, item),
       standing,
-      step:
-        standing === "running" && tells.kind === "task"
-          ? workOn(tells, agent).step
-          : null,
+      step: standing === "running" ? stepSeq(speaks.lead, tells) : null,
       word: inTasks ? wordOf(speaks, standing, agent) : null,
       count: goal
         ? `${steps.filter(({ outcome }) => outcome === "done").length} of ${steps.length}`

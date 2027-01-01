@@ -1028,7 +1028,7 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-status")
             .children(
-              statusMark(h, standing.mark),
+              statusMark(h, standing.mark, { step: standing.ts }),
               h.span
                 .attr("data-lf-voice", standing.voice)
                 .children(

@@ -140,6 +140,8 @@ export const datedWords = (word: Said, since: string | null): Words =>
 // held by a dialog in its own window, which the user's answer there frees).
 export const inHand = ({ state }: { readonly state: ServedRecordState }) =>
   state === "running";
+const atWork = (work: Parameters<typeof inHand>[0] & { readonly reason: unknown }) =>
+  inHand(work) && work.reason === null;
 
 // The face a control paints for the agent's progress on a workflow: taken in by a
 // turn, or at work. A workflow with a reason (terminal wait, handed back) paints no
@@ -214,30 +216,40 @@ export const ownTaskWord = (
 
 // Whose turn a thread is while it isn't resolved: the user's where the record that
 // speaks for it (`leading`) waits on them, else the agent's, with the record, whose
-// `state` says how the work stands; the workflow an update's record stands by; and, while
-// the agent is at work on it with no dialog of its own waiting on the user, its newest
-// `step`, by the log's `seq`, else null. `threadLeading` gives it its words.
+// `state` says how the work stands. `threadLeading` gives it its words.
 export function threadTurn(thread: ThreadRecord) {
   const record = thread.resolved ? null : thread.leading;
   if (!record) return null;
   const turn = record.next_actor === "user" ? ("user" as const) : ("agent" as const);
+  return { turn, record };
+}
+
+// The newest step of the work the agent is at in the thread, by the log's `seq`, or null
+// while it is at none or a dialog in its window holds it. It reads the thread's workflows
+// and the agent's own tasks rather than whose turn the thread is, since the agent can
+// work on one message while a question beside it waits on the user.
+export function threadStep(thread: ThreadRecord) {
+  if (thread.resolved) return null;
+  const steps = [
+    ...thread.workflows.filter(atWork).map(({ detail_seq }) => detail_seq ?? 0),
+    ...thread.tasks
+      .filter(atWork)
+      .flatMap((task) => ("start" in task ? [task.start?.seq ?? 0] : [])),
+  ];
+  return steps.length ? Math.max(...steps) : null;
+}
+
+// Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
+// its `word`. `workflow` is the one an update's record stands by.
+export function threadLeading(thread: ThreadRecord, agent: string) {
+  const reading = threadTurn(thread);
+  if (!reading) return null;
+  const { turn, record } = reading;
   // Only a task stands by a workflow, which an update's task names.
   const workflow =
     "workflow" in record
       ? (thread.workflows.find((candidate) => candidate.id === record.workflow) ?? null)
       : null;
-  const atWork =
-    turn === "agent" && record.state === "running" && record.reason === null;
-  const line = "start" in record ? record.start?.seq : workflow?.detail_seq;
-  return { turn, record, workflow, step: atWork ? (line ?? 0) : null };
-}
-
-// Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
-// its `word`.
-export function threadLeading(thread: ThreadRecord, agent: string) {
-  const reading = threadTurn(thread);
-  if (!reading) return null;
-  const { turn, record, workflow } = reading;
   // The agent hands the turn over with a question, its own act; an update that never
   // reached it is Leaf's to hand back, asking the user to send it again.
   if (turn === "user")

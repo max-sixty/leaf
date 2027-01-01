@@ -487,8 +487,6 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-halo-symbol {
   position: absolute;
   inset: calc(50% - 8px);
-  width: 16px;
-  height: 16px;
 }
 /* It breathes once as it is drawn, as it is at each step of the work, and again as the
    user comes back to the page (host/halo-returns.js). Between, it rests in a face that
@@ -497,9 +495,9 @@ input[data-lf-voice="leaf"]::placeholder {
 svg[data-lf-symbol="activity"],
 .lf-stop-halo {
   opacity: 0.7;
-  animation: lf-halo var(--lf-motion-halo) ease-in-out both;
+  animation: lf-runtime-4f3c2a8d-halo var(--lf-motion-halo) ease-in-out both;
 }
-@keyframes lf-halo {
+@keyframes lf-runtime-4f3c2a8d-halo {
   50% {
     opacity: 1;
     scale: var(--lf-halo-swell, 1.2);

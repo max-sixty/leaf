@@ -31,7 +31,7 @@ import {
   contributionState,
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
-import { threadLeading, threadTurn, threadWords } from "../records/thread/workflow.js";
+import { threadLeading, threadStep, threadWords } from "../records/thread/workflow.js";
 import { leafText, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
@@ -462,7 +462,7 @@ export const dotOf = (items: readonly AnnotationItem[]) => ({
   ),
   // The newest step of the work in its threads, which the halo breathes at.
   step: items.reduce<number | null>((newest, { thread }) => {
-    const step = thread ? (threadTurn(thread)?.step ?? null) : null;
+    const step = thread ? threadStep(thread) : null;
     return step === null ? newest : Math.max(step, newest ?? 0);
   }, null),
   draft: hasDrafts(items),

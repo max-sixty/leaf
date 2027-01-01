@@ -221,6 +221,20 @@ export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) 
   return layer;
 });
 
+/** The fields of `<pageDir>/layer.json` at any protocol, or `null` where it holds none. */
+const readLayerFields = Effect.fnUntraced(function* (pageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const text = yield* fs
+    .readFileString(pathService.join(pageDir, LAYER_FILE))
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (text === undefined) return null;
+  const parsed = yield* Effect.try(() => JSON.parse(text) as unknown).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  return Predicate.isObject(parsed) ? parsed : null;
+});
+
 /**
  * Read `<pageDir>/layer.json`'s `packages` field even when the page is at an
  * older protocol, or `null` when absent.
@@ -232,24 +246,15 @@ export const readLayerPackagesRaw = Effect.fn("layer.readLayerPackagesRaw")(func
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const text = yield* fs
-    .readFileString(pathService.join(pageDir, LAYER_FILE))
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (text === undefined) return null;
-  const parsed = yield* Effect.try(() => JSON.parse(text) as unknown).pipe(
-    Effect.orElseSucceed(() => null),
-  );
-  if (!Predicate.isObject(parsed)) return null;
-  const pkgs = parsed["packages"];
+  const pkgs = (yield* readLayerFields(pageDir))?.["packages"];
   if (Array.isArray(pkgs) && pkgs.every(Predicate.isString)) {
     return [...pkgs];
   }
   return null;
 });
 
-/** Atomically write `<pageDir>/layer.json` at the current `KERNEL_PROTOCOL`. */
+/** Atomically write `<pageDir>/layer.json` at the current `KERNEL_PROTOCOL`, keeping any
+ *  field a later minor version added to it. */
 export const writeLayerRecord = Effect.fn("layer.writeLayerRecord")(function* (
   pageDir: string,
   record: LayerRecord,
@@ -261,7 +266,7 @@ export const writeLayerRecord = Effect.fn("layer.writeLayerRecord")(function* (
   const pathService = yield* Path.Path;
   const target = pathService.join(pageDir, LAYER_FILE);
   const encoded = new TextEncoder().encode(
-    `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
+    `${JSON.stringify({ ...(yield* readLayerFields(pageDir)), format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
   );
   yield* atomicReplaceFiles([{ path: target, data: encoded }]);
 });

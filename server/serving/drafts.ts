@@ -92,8 +92,7 @@ interface MutableDraftsStore {
 }
 
 const cloneStore = (store: DraftsStore): MutableDraftsStore => ({
-  store: store.store,
-  version: store.version,
+  ...store,
   drafts: { ...store.drafts },
   cancelled: { ...store.cancelled },
 });

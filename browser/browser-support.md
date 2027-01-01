@@ -732,6 +732,16 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
+### Tab after a press inside a control in WebKit
+
+After a press on an element inside a focused `<summary>`, option or other control, WebKit
+steps from that element, not from the control. Tab from a `<summary>`, and Shift+Tab from
+any of them, then lands back on the control, however often it is pressed. Leaf gives the
+control its focus anew before the step (`browser/runtime/dom/focus.ts`,
+`currentLocationLayer`). Recheck: click the bold words in
+`<details><summary><strong>Words</strong></summary></details><button>Next</button>`, press
+Tab, and read `document.activeElement`.
+
 ### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have

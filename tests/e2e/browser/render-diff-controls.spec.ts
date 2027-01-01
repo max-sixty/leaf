@@ -1514,7 +1514,7 @@ test("a diff's line numbers stay readable under a pointer, in a long line and be
   }
 });
 
-test("worktrees keep what the reader opened through revisions, a rebuild and a reload", async ({
+test("worktrees keep what the reader opened through revisions, a rebuild and a reload @webkit", async ({
   page,
   serve,
 }) => {

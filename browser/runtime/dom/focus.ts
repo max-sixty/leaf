@@ -75,6 +75,7 @@ import {
   renderedUnder,
 } from "../shared/shadow-tree.js";
 import { userScrolls } from "../shared/scroll-range.js";
+import { WEBKIT } from "../shared/webkit.js";
 import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
@@ -558,9 +559,10 @@ function placeOn(node: Element, showFocus: boolean): Element | null {
   const asks = shows || readAtom(focusOverride.atom) !== "hidden";
   const options = { preventScroll: true, ...(asks && { focusVisible: shows }) };
   const target = nativeFocusTarget(node);
-  // Focusing an element that already has focus is a no-op, so when a closing dialog
-  // already returned unringed focus to `node`, blur first so Firefox applies `focusVisible`.
-  if (showFocus && landedOn(node) && !node.matches(SHOWS_FOCUS)) target.blur();
+  // Focusing an element that already has focus is a no-op, so blur it first: Firefox then
+  // applies `focusVisible` to what a closing dialog returned focus to, and WebKit's next
+  // Tab steps from `node`. A field shows its focus already, and would lose its caret.
+  if (showFocus && landedOn(node) && !typesText(node)) target.blur();
   target.focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
   // doesn't change.
@@ -726,7 +728,14 @@ export const currentLocationLayer = Layer.effectDiscard(
             watchAround(standsPressed(pressed.on));
           } else if (event instanceof KeyboardEvent) {
             const { key, ctrlKey: ctrl, metaKey: meta } = event;
-            latestInput.set(tabStep({ key, ctrl, meta }) ? "tab" : "key");
+            const steps = tabStep({ key, ctrl, meta });
+            latestInput.set(steps ? "tab" : "key");
+            // WebKit steps from what the press landed on inside the control, which can
+            // lead back to the control for good (browser-support.md, "Tab after a press
+            // inside a control in WebKit"), so the control takes its focus anew.
+            const { node, cause } = read(here.atom);
+            if (WEBKIT && steps && cause === "press" && node && node === browserAt())
+              focusDestination(node, "return", { visible: true });
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.

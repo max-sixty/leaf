@@ -336,6 +336,53 @@ describe("records/observation-log", () => {
       ),
   );
 
+  it.live("keeps what happened around the page past the trace that held it, once", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-keep-" });
+      const spy = vi.spyOn(fsOps, "accountHomeDir").mockImplementation(() => root);
+      yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+      const pageDir = yield* makeMinimalPage(pathService.join(root, "page"));
+      const row = (sequence: number, type: string) => ({
+        ts: `2026-01-0${sequence}T00:00:00Z`,
+        source: "server",
+        sequence,
+        type,
+      });
+      const jsonl = (...rows: ReadonlyArray<object>) =>
+        rows.map((each) => `${JSON.stringify(each)}\n`).join("");
+      const archive = pathService.join(
+        pageDir,
+        OBSERVATIONS_ARCHIVE_DIR,
+        "20260101T000000Z-aaaaaaaa.jsonl.gz",
+      );
+      const live = pathService.join(pageDir, OBSERVATIONS_FILE);
+      const rows = [row(1, "activity"), row(2, "request"), row(3, "on_screen")];
+      yield* fs.makeDirectory(pathService.dirname(archive), { recursive: true });
+      yield* fs.writeFile(archive, Bun.gzipSync(jsonl(rows[0]!, rows[1]!)));
+      yield* fs.writeFileString(live, jsonl(rows[2]!));
+      const old = DateTime.toDate(DateTime.subtract(yield* DateTime.now, { days: 15 }));
+      for (const file of [archive, live]) yield* fs.utimes(file, old, old);
+
+      const expire = expireObservations([pageDir]).pipe(
+        Effect.provide(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord({ XDG_CONFIG_HOME: root })),
+        ),
+      );
+      // Each server's start expires every page's, and two can start together.
+      for (const _ of [1, 2]) {
+        yield* Effect.all([expire, expire], { concurrency: 2 });
+        assert.isFalse(yield* fs.exists(archive));
+        assert.isFalse(yield* fs.exists(live));
+        assert.deepStrictEqual(yield* readObservations(pageDir), [rows[0]!, rows[2]!]);
+      }
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+    ),
+  );
+
   it.live(
     "expires old traces only when neither environment nor account settings keep them, leaving non-trace and symlinked files alone",
     () =>
@@ -487,6 +534,9 @@ describe("records/observation-log", () => {
             );
           }
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+      ),
   );
 });

@@ -664,15 +664,6 @@ const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>
 
 const isPicture = (file: Blob) => file.type.startsWith("image/");
 
-// Files the user reads in an app of their own rather than as text, by the type the browser
-// gives them: documents, archives, sound and video. A PDF or RTF file's own text would
-// otherwise go into the comment as its source. Any other file is the editor's to read,
-// since a source file often has no type or a surprising one, such as a video's for `.ts`
-// (`mp2t`, `vnd.dlna.mpeg-tts`).
-const NOT_WORDS =
-  /^(audio|font|video(?!\/(mp2t|vnd\.dlna\.mpeg-tts)$))\/|^(application|text)\/(pdf|rtf|postscript|msword|vnd\.(ms-|openxmlformats-|oasis\.|apple\.))|zip|compressed|x-tar|rar$/;
-const isText = (file: File) => !isPicture(file) && !NOT_WORDS.test(file.type);
-
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
  *  where they differ from the editor's own, and says what the user does in it. It
@@ -778,9 +769,9 @@ const AttachEditor = Mount.makeStream(
               },
               options,
             );
-            // Files dropped anywhere on the box go the way pasted ones do, ahead of the
-            // editor, but for text files dropped on the words, which the editor puts in.
-            // Off the words, a browser drops a file only where `dragover` is cancelled, and
+            // Pictures dropped anywhere on the box go the way pasted ones do. The field puts
+            // in the words of the other files, and the box refuses those that hold none. Off
+            // the words, a browser drops a file only where `dragover` is cancelled, and
             // otherwise opens it itself.
             const box = editor.closest<HTMLElement>(".lf-compose-seat")!;
             const allowFiles = (event: DragEvent) => {
@@ -789,10 +780,18 @@ const AttachEditor = Mount.makeStream(
             const takeFiles = (event: DragEvent) => {
               const files = [...(event.dataTransfer?.files ?? [])];
               if (!files.length) return;
-              if (event.target === editor && files.every(isText)) return;
               event.preventDefault();
-              focusDestination(editor, "return");
-              send(FieldMessage.Pasted({ files }));
+              const take = (taken: readonly File[]) => {
+                focusDestination(editor, "return");
+                if (taken.length) send(FieldMessage.Pasted({ files: taken }));
+              };
+              const pictures = files.filter(isPicture);
+              const others = files.filter((file) => !isPicture(file));
+              if (pictures.length) take(pictures);
+              if (others.length)
+                void editor.putIn(others, event).then((left) => {
+                  if (!signal.aborted) take(left);
+                });
             };
             box.addEventListener("dragover", allowFiles, options);
             box.addEventListener("drop", takeFiles, { capture: true, signal });

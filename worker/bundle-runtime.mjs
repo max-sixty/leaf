@@ -30,6 +30,7 @@ import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 const compress = promisify(brotliCompress);
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const INSPECTOR = join("vendor", "effect-ui-devtools.js");
 
 /** Published documents select a captured entry; never write through shared links. */
 async function preloadDocuments(pageRoot, layers) {
@@ -171,6 +172,9 @@ async function namesEffectUi(layerRoot) {
 }
 
 export async function bundleLayer(layerRoot, assetRoot, outputRoot = layerRoot) {
+  // leaf.page offers no inspector (browser/runtime/host/inspector.ts), and every page
+  // that holds its bundle would load the whole of Effect UI.
+  await rm(join(layerRoot, INSPECTOR), { force: true });
   const entries = [...runtimeEntries];
   const whole = await namesEffectUi(layerRoot);
   if (whole) entries.push(EFFECT_UI);

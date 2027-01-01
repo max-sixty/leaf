@@ -15,6 +15,7 @@ import { OutsideAnswer } from "../records/choices";
 import { AttemptSchema, DraftPartsSchema } from "../records/drafts-store";
 import { interactionBatch } from "../records/interaction-batch";
 import { ReaderPayloadSchema } from "../records/reader";
+import { ServedHistoryRevision } from "../records/served-readings";
 import { SaveFilePayloadSchema } from "../source/file-bindings";
 import type { JsonSchemaObject } from "../source/schema";
 import { ConnectionRequestSchema } from "./connections";
@@ -99,6 +100,8 @@ export const API_ENDPOINTS = {
   "GET /api/state": { response: ServedStateOrDelta },
   "GET /api/events": { response: ServedEventsResponse },
   "GET /api/drafts": { response: ServedDraftsResponse },
+  /** One line of JSON for each revision. */
+  "GET /api/history": { response: ServedHistoryRevision },
   "GET /api/view": { response: ServedViewResponse },
   "GET /api/files/:name": { response: ServedFileResponse },
   "POST /api/event": { response: ServedEventResponse },

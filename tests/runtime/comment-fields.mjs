@@ -84,7 +84,7 @@ export const fieldRoot = (given, hear) => {
  *  the box, the field's editor and Send as they stand, what the field told its owner
  *  (`heard`), and a way to give it new props (`setProps`), each over those it was drawn
  *  with. */
-export function mountField(t, props, keys = false) {
+export function mountField(t, props, keys = false, fixture = null) {
   const box = document.createElement("div");
   document.body.append(box);
   const given = createStateAtom(props);
@@ -94,7 +94,11 @@ export function mountField(t, props, keys = false) {
     heard.push(event);
     if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
   });
-  const view = mountChrome(keys ? withKeyboard(root) : root, box, Atom.make({}));
+  const view = (fixture?.mountChrome ?? mountChrome)(
+    keys ? withKeyboard(root) : root,
+    box,
+    Atom.make({}),
+  );
   let standing = true;
   const remove = () => {
     if (!standing) return;

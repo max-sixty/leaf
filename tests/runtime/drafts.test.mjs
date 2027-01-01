@@ -87,7 +87,8 @@ const {
 } = await import("/runtime/records/drafts.js");
 let services = openLayer(coreServicesLayer);
 after(() => services.close());
-await import("./page-inputs.mjs");
+const { usePageInputs } = await import("./page-inputs.mjs");
+usePageInputs();
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { PAGE_SCOPE } = await import("/runtime/state/storage.js");

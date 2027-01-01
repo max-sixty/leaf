@@ -416,13 +416,10 @@ lf-trace-bookmark {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  border: 1px solid var(--lf-accent);
-  border-radius: var(--lf-r);
-  padding: var(--lf-sp-1) var(--lf-sp-2);
-  background: var(--lf-surface);
-  color: var(--lf-accent);
-  font: var(--lf-font-small);
   font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--lf-rule),
+    var(--lf-raise-1);
   pointer-events: none;
 }
 .lf-trace-input-point {
@@ -494,7 +491,7 @@ lf-trace-bookmark {
   block-size: 22px;
   box-sizing: border-box;
   border: 1px solid var(--lf-rule);
-  border-radius: 999px;
+  border-radius: calc(var(--lf-r) / 2);
   background: var(--lf-surface);
   font-weight: 600;
 }

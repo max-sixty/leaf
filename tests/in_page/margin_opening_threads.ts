@@ -2,7 +2,7 @@
    opening a thread by its route, and the contributions its rows hold beside the
    thread's marker. */
 import { details, type Entry, stand } from "../../dev/in_page/contributions.js";
-import { getService, readAtom, ThreadActions } from "/runtime/check-api.js";
+import { readAtom, threadActions } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/leaf.js";
 
 /** How a thread is opened: "travel" takes the page to its passage, as a walk to the
@@ -19,7 +19,7 @@ export async function openThread(id: string, route: Route): Promise<boolean> {
     threads.find((one) => one.id === id) ??
     threads.find((one) => one.anchor?.element === id);
   if (!thread) throw new Error(`the page holds no thread ${id}, nor one about #${id}`);
-  const { open } = getService(ThreadActions).threadActions;
+  const { open } = threadActions().threadActions;
   const shown = await (route === "travel"
     ? open(thread.id, { part: "thread" })
     : open(thread.id, {

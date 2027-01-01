@@ -33,7 +33,7 @@
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
         background: var(--lf-card);
-        box-shadow: 0 14px 34px color-mix(in srgb, var(--lf-ink) 10%, transparent);
+        box-shadow: var(--lf-raise-1);
         transition:
           transform 160ms ease,
           border-color 160ms ease,
@@ -92,7 +92,7 @@
       }
       .example-link:is(:hover, :focus) .example-preview {
         border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
-        box-shadow: 0 18px 42px color-mix(in srgb, var(--lf-ink) 15%, transparent);
+        box-shadow: var(--lf-raise-2);
         transform: translateY(-3px);
       }
       .example-link:is(:hover, :focus) .example-open span {

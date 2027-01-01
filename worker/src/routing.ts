@@ -3,12 +3,7 @@
 import * as Hex from "effect/encoding/Hex";
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
 import { SAMPLE_OBJECT_ROUTE_RE } from "../../server/source/page-paths";
-import {
-  releasedPath,
-  type PageRoutes,
-  type SiteManifest,
-  type SitePage,
-} from "../server/protocol";
+import type { PageRoute } from "../server/protocol";
 import type { Env } from "./services";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
@@ -19,68 +14,12 @@ export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 
-// The API directory is the page server's protocol prefix, fixed with the endpoints under
-// it that this Worker handles by name.
-const API_DIR = "api";
-const VERSIONS_DIR = "versions";
-
-export type PageRoute = SitePage & {
-  root: string;
-  inside: string;
-  /** A document (the live page or a stamped version) can differ between sessions
-   * at the same address. A session file may exist in the container after a
-   * static miss. */
-  resource: "document" | "api" | "session" | "asset";
-};
-
-const within = (dirs: readonly string[], inside: string): boolean =>
-  dirs.some((dir) => inside === dir || inside.startsWith(`${dir}/`));
-
-function pageResource(
-  routes: PageRoutes,
-  inside: string,
-): PageRoute["resource"] | null {
-  if (within([API_DIR], inside)) return "api";
-  const session = within(routes.session, inside);
-  if (!session && !routes.files.includes(inside) && !within(routes.layer, inside))
-    return null;
-  if (inside.startsWith(`${VERSIONS_DIR}/`)) return "document";
-  return session ? "session" : "asset";
-}
-
-export function releaseAssetRoute(
-  pathname: string,
-  { pages, routes }: SiteManifest,
-): { page: SitePage; pathname: string } | null {
-  const match = releasedPath(pages, pathname);
-  if (match === null) return null;
-  const resource = pageResource(routes, match.inside);
-  if (resource === null || resource === "api") return null;
-  return { page: match.page, pathname: match.pathname };
-}
-
 /** The public root of the page a release-addressed file belongs to, whether or not this
  * version holds the release, or null for any other address. */
 export function releasedPageRoot(pathname: string): string | null {
   const key = /^\/_leaf-release\/[^/]+\/([^/]+)\//.exec(pathname)?.[1];
   if (key === undefined) return null;
   return key === "root" ? "/" : `/${key.replaceAll("--", "/")}`;
-}
-
-export function pageRoute(
-  pathname: string,
-  { pages, routes }: SiteManifest,
-): PageRoute | null {
-  let match: PageRoute | null = null;
-  for (const [root, page] of Object.entries(pages)) {
-    if (match && root.length <= match.root.length) continue;
-    const prefix = root === "/" ? "" : root;
-    if (pathname !== root && !pathname.startsWith(`${prefix}/`)) continue;
-    const inside = pathname.slice(prefix.length + 1);
-    const resource = inside ? pageResource(routes, inside) : "document";
-    if (resource) match = { ...page, root, inside, resource };
-  }
-  return match;
 }
 
 export function needsPageSlash(pathname: string, route: PageRoute): boolean {

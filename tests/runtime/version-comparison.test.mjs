@@ -18,10 +18,11 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 const { Effect, Layer } = await import("/vendor/effect-ui.js");
-const { openLayer } = await import("./open-layer.mjs");
+const { openDocumentFixture } = await import("./document-fixture.mjs");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { PageModes } = await import("/runtime/dom/page-modes.js");
+const { AnchorPlacement } = await import("/runtime/records/thread/anchor-placement.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -34,11 +35,20 @@ const { Versions, captureInitialDocument, changesSince, selectedBaseAtom } =
 // A page delivered and drawn with no content, under a chrome that holds no revision out.
 document.body.innerHTML = '<template id="lf-source"></template>';
 pageSourceDrawn.set([]);
-const versionsScope = openLayer(
+const versionsScope = openDocumentFixture(
   Versions.layer(captureInitialDocument(), {
     midComposition: () => false,
     refreshLayout: () => {},
-  }).pipe(Layer.provideMerge(PageModes.layer), Layer.provideMerge(coreServicesLayer)),
+  }).pipe(
+    Layer.provideMerge(
+      AnchorPlacement.layer({
+        pending: () => null,
+        placed: () => {},
+      }),
+    ),
+    Layer.provideMerge(PageModes.layer),
+    Layer.provideMerge(coreServicesLayer),
+  ),
 );
 const { showComparison, endComparison } = versionsScope.get(Versions);
 const serverClient = versionsScope.get(ServerClient);

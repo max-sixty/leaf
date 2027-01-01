@@ -135,7 +135,7 @@ function partitionRegions(
  * via `DRAWN_TEXT`), so only narrower scopes belong here. */
 const PROSE_SCOPE =
   ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";
-/** A playground's form, whose fields wear the face on a page with no theme too. */
+/** A playground's form, whose controls wear Leaf's faces on a page with no theme too. */
 const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
 
 const CONTROLS = "browser/styles/components/controls.css";
@@ -144,7 +144,7 @@ const CONTROLS = "browser/styles/components/controls.css";
  * page's controls stand under markup's reading face, the theme's input (code-face.css,
  * prose-face.css), at no weight, so any rule of the page's own outranks them. They
  * stand in the tier Leaf's own faces do rather than a layer below it, where the
- * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
+ * layer's band (element-marks.css) would outrank the rule that moves a choice's ring from
  * its mark to its label. */
 const PAGE_CONTROL_REGIONS = [
   "Face: Popover",
@@ -202,10 +202,8 @@ export async function styleOutputs(): Promise<Map<string, Buffer>> {
     ),
   );
   outputs.set(
-    "packages/playground/vendor/field-face.css",
-    Buffer.from(
-      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(CONTROLS, ["Face: Field"])}\n}\n}\n`,
-    ),
+    "packages/playground/vendor/control-faces.css",
+    Buffer.from(`@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${controls}}\n`),
   );
   return outputs;
 }

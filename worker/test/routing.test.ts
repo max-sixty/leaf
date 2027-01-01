@@ -11,10 +11,10 @@ import {
   isPrivatePageRequest,
   needsPageSlash,
   hex,
-  pageRoute,
   sessionCookie,
   sessionFromCookie,
 } from "../src/routing";
+import { pageRoute } from "../server/protocol";
 
 const page = (kind: "product" | "example") => ({
   assets: `/_leaf-release/${"a".repeat(64)}/page`,

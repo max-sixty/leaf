@@ -547,9 +547,9 @@ export const websiteSession = Effect.fn("journey.websiteSession")(function* (
     yield* Effect.sleep("10 seconds");
     opened = yield* open;
   }
-  const { context, page, failures, state } = opened;
+  const { context, page, failures } = opened;
   const served = yield* requireValue(
-    release ?? state.release,
+    release ?? opened.release,
     `${stateUrl} returned no release`,
   );
   const session: BrowserSession = {

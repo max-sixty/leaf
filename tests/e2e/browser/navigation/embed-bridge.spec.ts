@@ -115,132 +115,158 @@ test("the panel's rest carries between pages in another site's frame", async ({
   }
 });
 
-test("cross-port embed hash routing and escape ladder", async ({ browser, serve }) => {
-  const [t1, t2, r2] = ["e0000001", "e0000002", "e0000003"];
-  const served = await serve(
-    leafPage(
-      "Embedded threads",
-      '<h1>Embedded threads</h1><p id="p1">First paragraph with a thread to inspect.</p>' +
-        '<p id="p2">Second paragraph with a reply to open.</p>',
-    ),
-    {
-      events: [
-        userComment(
-          "First thread.",
-          { element: "p1", quote: "First paragraph" },
-          { id: t1 },
-        ),
-        userComment(
-          "Second thread.",
-          { element: "p2", quote: "Second paragraph" },
-          { id: t2 },
-        ),
-        {
-          id: r2,
-          kind: "reply",
-          author: "agent",
-          agent: "Codex",
-          parent: t2,
-          revision: 1,
-          text: "Follow-up reply for hash routing.",
-        },
-      ],
-    },
-  );
-  const leafOrigin = new URL(served.url).origin;
-
-  await withParentHostServer(served.url, async (port) => {
-    const parentUrl = `http://127.0.0.1:${port}/`;
-    expect(new URL(parentUrl).origin).not.toBe(leafOrigin);
-
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.goto(parentUrl);
-    await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
-    const frameLocator = page.frameLocator("#leaf");
-    const child = await contentFrameOf(page.locator("#leaf"));
-    await waitUntilReady(child);
-    // A reload would lose it.
-    await child.evaluate(() => {
-      (window as ChildWindow).sameDocument = true;
-    });
-
-    const parentBtn = page.locator("#parent-btn");
-    await parentBtn.click();
-    await expect(parentBtn).toBeFocused();
-    await child.waitForFunction(() => !document.hasFocus());
-
-    // Hash routing opens `t1` without reloading the iframe or stealing parent focus.
-    await page.evaluate((id: string) => (window as ParentWindow).openThread!(id), t1);
-    await expect(
-      frameLocator.locator(`.lf-margin-preview [data-lf-thread="${t1}"]`),
-    ).toBeVisible();
-    expect(await child.evaluate(() => (window as ChildWindow).sameDocument)).toBe(true);
-    expect(
-      await child.evaluate(() => [location.search, location.hash, document.hasFocus()]),
-    ).toEqual(["", `#thread=${t1}`, false]);
-    await expect(parentBtn).toBeFocused();
-
-    // Switching to reply `r2` on `t2` reuses the live document and keeps parent focus.
-    await page.evaluate((id: string) => (window as ParentWindow).openThread!(id), r2);
-    const t2Card = frameLocator.locator(`.lf-margin-preview [data-lf-thread="${t2}"]`);
-    await expect(t2Card).toBeVisible();
-    await expect(t2Card.locator(`[data-lf-message="${r2}"]`)).toBeVisible();
-    expect(await child.evaluate(() => (window as ChildWindow).sameDocument)).toBe(true);
-    expect(
-      await child.evaluate(() => [location.search, location.hash, document.hasFocus()]),
-    ).toEqual(["", `#thread=${r2}`, false]);
-    await expect(parentBtn).toBeFocused();
-
-    // Escape closes the card first, strips `#thread=`, and posts nothing before `hello`.
-    await t2Card.click();
-    await child.waitForFunction(() => document.hasFocus());
-    await page.keyboard.press("Escape");
-    await expect(t2Card).toHaveCount(0);
-    await child.waitForFunction(() => document.activeElement === document.body);
-    expect(await child.evaluate(() => [location.search, location.hash])).toEqual([
-      "",
-      "",
-    ]);
-    expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual([]);
-
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("?");
-    const ref = frameLocator.locator(".lf-command-reference");
-    await expect(ref).toBeVisible();
-    await expect(ref).not.toContainText("Return to containing page");
-    await page.keyboard.press("Escape");
-    await expect(ref).toBeHidden();
-    await child.waitForFunction(() => document.activeElement === document.body);
-    expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual([]);
-
-    // Once the parent opts in with `hello`, `?` lists return and floor Escape posts `return`.
-    await child.evaluate(() => {
-      window.addEventListener("message", (event) => {
-        if ((event.data as { kind?: unknown } | null)?.kind === "hello") {
-          (window as ChildWindow).__helloSeen = true;
-        }
-      });
-    });
-    await page.evaluate(() => (window as ParentWindow).sayHello!());
-    await child.waitForFunction(() => (window as ChildWindow).__helloSeen === true);
-    await page.keyboard.press("?");
-    await expect(ref).toBeVisible();
-    await expect(ref).toContainText("Return to containing page");
-    await page.keyboard.press("Escape");
-    await expect(ref).toBeHidden();
-    await child.waitForFunction(() => document.activeElement === document.body);
-    expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual([]);
-
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(
-      () => ((window as ParentWindow).__messages?.length ?? 0) === 1,
+test(
+  "cross-port embed hash routing and escape ladder",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const [t1, t2, r2] = ["e0000001", "e0000002", "e0000003"];
+    const served = await serve(
+      leafPage(
+        "Embedded threads",
+        '<h1>Embedded threads</h1><p id="p1">First paragraph with a thread to inspect.</p>' +
+          '<p id="p2">Second paragraph with a reply to open.</p>',
+      ),
+      {
+        events: [
+          userComment(
+            "First thread.",
+            { element: "p1", quote: "First paragraph" },
+            { id: t1 },
+          ),
+          userComment(
+            "Second thread.",
+            { element: "p2", quote: "Second paragraph" },
+            { id: t2 },
+          ),
+          {
+            id: r2,
+            kind: "reply",
+            author: "agent",
+            agent: "Codex",
+            parent: t2,
+            revision: 1,
+            text: "Follow-up reply for hash routing.",
+          },
+        ],
+      },
     );
-    expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual([
-      { origin: leafOrigin, data: { type: "leaf-embed", kind: "return" } },
-    ]);
-    expect(await child.evaluate(() => (window as ChildWindow).sameDocument)).toBe(true);
-  });
-});
+    const leafOrigin = new URL(served.url).origin;
+
+    await withParentHostServer(served.url, async (port) => {
+      const parentUrl = `http://127.0.0.1:${port}/`;
+      expect(new URL(parentUrl).origin).not.toBe(leafOrigin);
+
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.goto(parentUrl);
+      await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
+      const frameLocator = page.frameLocator("#leaf");
+      const child = await contentFrameOf(page.locator("#leaf"));
+      await waitUntilReady(child);
+      // A reload would lose it.
+      await child.evaluate(() => {
+        (window as ChildWindow).sameDocument = true;
+      });
+
+      const parentBtn = page.locator("#parent-btn");
+      await parentBtn.click();
+      await expect(parentBtn).toBeFocused();
+      await child.waitForFunction(() => !document.hasFocus());
+
+      // Hash routing opens `t1` without reloading the iframe or stealing parent focus.
+      await page.evaluate((id: string) => (window as ParentWindow).openThread!(id), t1);
+      await expect(
+        frameLocator.locator(`.lf-margin-preview [data-lf-thread="${t1}"]`),
+      ).toBeVisible();
+      expect(await child.evaluate(() => (window as ChildWindow).sameDocument)).toBe(
+        true,
+      );
+      expect(
+        await child.evaluate(() => [
+          location.search,
+          location.hash,
+          document.hasFocus(),
+        ]),
+      ).toEqual(["", `#thread=${t1}`, false]);
+      await expect(parentBtn).toBeFocused();
+
+      // Switching to reply `r2` on `t2` reuses the live document and keeps parent focus.
+      await page.evaluate((id: string) => (window as ParentWindow).openThread!(id), r2);
+      const t2Card = frameLocator.locator(
+        `.lf-margin-preview [data-lf-thread="${t2}"]`,
+      );
+      await expect(t2Card).toBeVisible();
+      await expect(t2Card.locator(`[data-lf-message="${r2}"]`)).toBeVisible();
+      expect(await child.evaluate(() => (window as ChildWindow).sameDocument)).toBe(
+        true,
+      );
+      expect(
+        await child.evaluate(() => [
+          location.search,
+          location.hash,
+          document.hasFocus(),
+        ]),
+      ).toEqual(["", `#thread=${r2}`, false]);
+      await expect(parentBtn).toBeFocused();
+
+      // Escape closes the card first, strips `#thread=`, and posts nothing before `hello`.
+      await t2Card.click();
+      await child.waitForFunction(() => document.hasFocus());
+      await page.keyboard.press("Escape");
+      await expect(t2Card).toHaveCount(0);
+      await child.waitForFunction(() => document.activeElement === document.body);
+      expect(await child.evaluate(() => [location.search, location.hash])).toEqual([
+        "",
+        "",
+      ]);
+      expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual(
+        [],
+      );
+
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("?");
+      const ref = frameLocator.locator(".lf-command-reference");
+      await expect(ref).toBeVisible();
+      await expect(ref).not.toContainText("Return to containing page");
+      await page.keyboard.press("Escape");
+      await expect(ref).toBeHidden();
+      await child.waitForFunction(() => document.activeElement === document.body);
+      expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual(
+        [],
+      );
+
+      // Once the parent opts in with `hello`, `?` lists return and floor Escape posts `return`.
+      await child.evaluate(() => {
+        window.addEventListener("message", (event) => {
+          if ((event.data as { kind?: unknown } | null)?.kind === "hello") {
+            (window as ChildWindow).__helloSeen = true;
+          }
+        });
+      });
+      await page.evaluate(() => (window as ParentWindow).sayHello!());
+      await child.waitForFunction(() => (window as ChildWindow).__helloSeen === true);
+      await page.keyboard.press("?");
+      await expect(ref).toBeVisible();
+      await expect(ref).toContainText("Return to containing page");
+      await page.keyboard.press("Escape");
+      await expect(ref).toBeHidden();
+      await child.waitForFunction(() => document.activeElement === document.body);
+      expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual(
+        [],
+      );
+
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(
+        () => ((window as ParentWindow).__messages?.length ?? 0) === 1,
+      );
+      expect(await page.evaluate(() => (window as ParentWindow).__messages)).toEqual([
+        { origin: leafOrigin, data: { type: "leaf-embed", kind: "return" } },
+      ]);
+      expect(await child.evaluate(() => (window as ChildWindow).sameDocument)).toBe(
+        true,
+      );
+    });
+  },
+);
 
 test("a page's host puts the user on a question as the page loads, then opens a thread", async ({
   page,

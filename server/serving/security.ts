@@ -80,6 +80,7 @@ export const readUploadedImage = (
 
 export const keyCookieName = (token: string): string =>
   `lf_key_${sha256Hex(token).slice(0, 32)}`;
+const framedCookieName = (token: string): string => `${keyCookieName(token)}_framed`;
 
 export interface KeyCookieSpec {
   readonly name: string;
@@ -102,34 +103,38 @@ const namesOwnMachine = (host: string): boolean => {
 };
 
 /**
- * Compute the `Set-Cookie` policy that holds the handover key in a browser.
+ * The cookies that hold the handover key in a browser. A frame another site opened needs
+ * a partitioned one. So may a frame on the user's own machine, whose page can itself
+ * stand in another site's, as Antigravity's sidecar does. Safari refuses that one, being
+ * `Secure` over plain HTTP, so a frame in another local page, as Fleet's are, gets the
+ * plain one too.
  */
-export const keyCookieSpec = (
+export const keyCookies = (
   token: string,
   headers: Headers.Headers,
   scheme: string,
-): KeyCookieSpec => {
+): ReadonlyArray<KeyCookieSpec> => {
   const name = keyCookieName(token);
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
   const loopback = namesOwnMachine(headers["host"] ?? "");
-  if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
-    return {
-      name,
-      value: token,
-      sameSite: "none",
-      secure: true,
-      partitioned: true,
-    };
-  }
   const isHttps = scheme === "https";
-  return {
+  const plain = {
     name: `${isHttps ? "__Secure-" : ""}${name}`,
     value: token,
     sameSite: "lax",
     secure: isHttps,
     partitioned: false,
-  };
+  } as const;
+  const partitioned = {
+    name: framedCookieName(token),
+    value: token,
+    sameSite: "none",
+    secure: true,
+    partitioned: true,
+  } as const;
+  if (framed && headers["sec-fetch-site"] === "cross-site") return [partitioned];
+  return framed && loopback ? [plain, partitioned] : [plain];
 };
 
 /** How a request presents the key: in its link, in the browser's cookie, or not at all. */
@@ -140,7 +145,7 @@ export const presentedKey = (
 ): "link" | "cookie" | null => {
   if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) return "link";
   const name = keyCookieName(token);
-  const held = [name, `__Secure-${name}`].some((candidate) => {
+  const held = [name, `__Secure-${name}`, framedCookieName(token)].some((candidate) => {
     const value = cookies[candidate];
     return value !== undefined && timingSafeEqualString(value, token);
   });

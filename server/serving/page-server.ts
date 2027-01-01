@@ -75,7 +75,7 @@ import {
   MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
   keyCookieName,
-  keyCookieSpec,
+  keyCookies,
   presentedKey,
   noKeyHtml,
   resolveEffectiveOrigin,
@@ -690,15 +690,18 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       isSample,
       transformResponse: (res) => {
         if (!setCookie) return res;
-        const spec = keyCookieSpec(token, request.headers, effective.scheme);
-        return HttpServerResponse.setCookieUnsafe(res, spec.name, spec.value, {
-          path: "/",
-          maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-          httpOnly: true,
-          sameSite: spec.sameSite,
-          secure: spec.secure,
-          partitioned: spec.partitioned,
-        });
+        return keyCookies(token, request.headers, effective.scheme).reduce(
+          (sent, spec) =>
+            HttpServerResponse.setCookieUnsafe(sent, spec.name, spec.value, {
+              path: "/",
+              maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+              httpOnly: true,
+              sameSite: spec.sameSite,
+              secure: spec.secure,
+              partitioned: spec.partitioned,
+            }),
+          res,
+        );
       },
       observePageDir: () => (source.writable ? source.pageDir : undefined),
       findingCodes: () => eventFindingCodes,

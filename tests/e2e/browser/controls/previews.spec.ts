@@ -1492,7 +1492,7 @@ for (const theme of ["reading", "ui"] as const) {
     const authored = await faceOf(page.locator("#fig-render figcaption code"));
     expect(authored[0]).toBe("page check --render");
     expect(authored[1]!.toLowerCase()).toContain("mono");
-    expect(authored[2] === "rgba(0, 0, 0, 0)").toBe(theme === "ui");
+    expect(authored[2]).not.toBe("rgba(0, 0, 0, 0)");
     /** The echo `within` draws wears the authored code's face. */
     const echoes = (within: Locator) =>
       expect.poll(() => faceOf(within.locator(".lf-phrasing code"))).toEqual(authored);

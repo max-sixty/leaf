@@ -1,7 +1,8 @@
-/* What Fleet's sidebar and the scripts of the agent that orders it both read from the
- * list of live pages: which session holds a page, and what waits on the user there. The
- * sidebar hides an agent's reason, and `scripts/order.ts` tells the agent what changed,
- * by the one rule here (`waitingChanged`).
+/* What Fleet's sidebar and its scripts both read: from the list of live pages, which
+ * session holds a page and what waits on the user there, and what a launch is called
+ * on its row and on the thread that answers it (`promptTitle`). The sidebar hides an
+ * agent's reason, and `scripts/order.ts` tells the agent what changed, by the one rule
+ * here (`waitingChanged`).
  *
  * It imports no module of Leaf's runtime, since the scripts run outside a page, where
  * `/runtime/` names nothing. */
@@ -19,6 +20,17 @@ interface LivePageListing {
   readonly questions: readonly { readonly id: string }[];
   readonly unread_threads: readonly { readonly last_unread: string }[];
 }
+
+const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
+
+/** A launch's name: its prompt's first line of words, passing over a line that is only
+ *  a picture or holds no letter or digit, such as a rule. */
+export const promptTitle = (prompt: string): string =>
+  prompt
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => /[\p{L}\p{N}]/u.test(line) && !IMAGE_LINE.test(line)) ??
+  "New session";
 
 /** What waits on the user in a row, sorted: the ids of its questions, and of the
  *  newest unread message of each thread holding messages they haven't read. */

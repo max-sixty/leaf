@@ -589,12 +589,17 @@ svg[data-lf-symbol="activity"],
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
 }
-/* The halo covers what it stands over with paper, as a dot does, and reaches past the
-   dot's box, so its paper ring does too. */
+/* The halo is a size up here, as the dot is, and covers what it stands over with paper as
+   a dot does, which it reaches past. */
 .lf-badges > .lf-halo {
   border-radius: 50%;
   background: var(--lf-paper);
-  box-shadow: 0 0 0 3px var(--lf-paper);
+  box-shadow: 0 0 0 4px var(--lf-paper);
+}
+.lf-badges > .lf-halo > .lf-halo-symbol {
+  inset: calc(50% - 10px);
+  inline-size: 20px;
+  block-size: 20px;
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'

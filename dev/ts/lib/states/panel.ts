@@ -143,7 +143,7 @@ export async function pagePlace(
     .locator(".lf-about-dialog")
     .getByRole("button", { name: "Place", exact: true })
     .click();
-  await ctx.expect(page.locator(".lf-page-view-story")).toBeVisible();
+  await ctx.expect(page.getByRole("region", { name: "Its story" })).toBeVisible();
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }
 

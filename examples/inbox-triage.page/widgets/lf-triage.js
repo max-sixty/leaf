@@ -34,6 +34,7 @@ import {
   renderSource,
   scrollIntoView,
   ThreadAction,
+  UndoAction,
   viewsOf,
   WidgetField,
   widgetProps,
@@ -58,7 +59,7 @@ const Msg = UiSchema.TaggedEnum({
   Stepped: { by: Schema.Number },
   WentBack: {},
   PickedRule: { rule: Schema.String },
-  Said: { text: Schema.String },
+  Said: { text: Schema.String, attempt: Schema.optional(Schema.String) },
   Moved: { mail: Schema.NullOr(Schema.String), to: Schema.String },
   Answered: { mail: Schema.String, to: Schema.String },
   Agreed: { mail: Schema.NullOr(Schema.String), next: Schema.Boolean },
@@ -93,7 +94,6 @@ const Show = Command.make(
       const panel = views.members.find(({ id }) => id === mail);
       if (panel && how !== "reveal") {
         yield* views.show(panel);
-        panel.scrollTop = 0;
       }
       const row = rowOf(root, mail);
       if (!row) return;
@@ -180,13 +180,19 @@ const Triage = Html.component({
       return [RecordAction.make({ verb: "set", detail, summary })];
     };
     const field = ($, of) => ({ id: $.props.id, verb: "words", unit: of });
-    const say = (text, element) =>
+    // Each stands on an element, which tells the agent what the words are about.
+    const say = (text, element, attempt) =>
       ThreadAction.make({
-        action: { kind: "start", text, ...(element && { anchor: { element } }) },
+        action: { kind: "start", text, anchor: { element }, ...(attempt && { attempt }) },
       });
     const go = ($, mail, how) =>
       $.evolve({ open: mail, editing: null, reading: how !== "step" || $.model.reading })
         .run(Show.make({ mail, how }).pipe(Command.asNoop));
+    // A closed field leaves the person on the mail, where the list's keys work.
+    const back = ($) =>
+      FocusIn.make({ selector: `.row[data-mail="${$.model.open}"]` }).pipe(
+        Command.asNoop,
+      );
     const agree = ($, mail) =>
       record(
         $,
@@ -208,14 +214,15 @@ const Triage = Html.component({
         return next ? go($, next.id, "step") : $.model;
       },
       WentBack: ($) =>
-        $.evolve({ reading: false }).run(
-          FocusIn.make({ selector: `.row[data-mail="${$.model.open}"]` }).pipe(
-            Command.asNoop,
-          ),
-        ),
+        $.evolve({ reading: false }).run(back($)),
       PickedRule: ($, { rule }) =>
         $.evolve({ rule: $.model.rule === rule ? null : rule, reading: false }),
-      Said: ($, { text }) => $.evolve({ said: [...$.model.said, text] }).run(say(text)),
+      Said: ($, { text, attempt }) =>
+        text.trim()
+          ? $.evolve({ said: [...$.model.said, text] }).run(
+              say(text, "morning", attempt),
+            )
+          : $.model,
       Moved: ($, { mail: id, to }) => {
         const page = now($);
         const mail = page.mails.find((each) => each.id === (id ?? openIn($, page)?.id));
@@ -263,7 +270,10 @@ const Triage = Html.component({
         );
       },
       StoppedEditing: ($) =>
-        $.evolve({ editing: null }).run(Draft.discard(field($, $.model.editing))),
+        $.evolve({ editing: null }).run(
+          Draft.discard(field($, $.model.editing)),
+          back($),
+        ),
       Saved: ($, { text, attempt }) => {
         const page = now($);
         const of = $.model.editing;
@@ -272,7 +282,7 @@ const Triage = Html.component({
         const over = rule ? rule.authored : (mail.authored.text ?? "");
         const was = rule ? rule.now : mail.text.now;
         const words = text.trim();
-        const closed = $.evolve({ editing: null });
+        const closed = $.evolve({ editing: null }).run(back($));
         if (!words || words === was) return closed.run(Draft.set(field($, of), null));
         return closed.run(
           RecordAction.make({
@@ -382,13 +392,7 @@ const Triage = Html.component({
         );
       },
       TookBack: ($) =>
-        $.run(
-          RecordAction.make({
-            verb: "handover",
-            detail: { value: null },
-            summary: "Took back the handover",
-          }),
-        ),
+        $.run(UndoAction.make({ verb: "handover" })),
     };
   })(),
   view: (h, model) => {
@@ -404,11 +408,12 @@ const Triage = Html.component({
         .on("click", message)
         .children(name);
     const marks = (runs) =>
-      runs.map(({ kind, text }, at) =>
+      runs.flatMap(({ kind, text }, at) => [
+        kind === "insert" && runs[at - 1]?.kind === "delete" && " ",
         (kind === "delete" ? h.del : kind === "insert" ? h.ins : h.span)
           .key(`${at}`)
           .children(text),
-      );
+      ]);
 
     const field = (of, label) =>
       h.div
@@ -518,7 +523,7 @@ const Triage = Html.component({
             button("commit", "Looks right", Msg.LookedRight()),
           ),
           h.ul.key("list").children(
-            ...changedRules.map((each) =>
+            changedRules.map((each) =>
               changeRow(
                 each.id,
                 h.a.key("name").attr("href", `#${each.id}`).children("How you like it"),
@@ -531,7 +536,7 @@ const Triage = Html.component({
                 ],
               ),
             ),
-            ...changedMails.map((mail) =>
+            changedMails.map((mail) =>
               changeRow(
                 mail.id,
                 h.button
@@ -579,6 +584,7 @@ const Triage = Html.component({
         .on("click", Msg.Opened({ mail: mail.id, how: "press" }))
         .children(
           h.span.class("from").children(mail.from),
+          h.span.class("at").children(mail.date),
           h.span
             .class("state")
             .children(
@@ -590,7 +596,6 @@ const Triage = Html.component({
                     ? DOES[mail.invite.now]
                     : null,
             ),
-          h.span.class("at").children(mail.at),
           h.span.class("line").children(mail.gist),
         );
     };
@@ -851,24 +856,43 @@ const Triage = Html.component({
     const say = (node) => {
       if (typeof node === "string" || node.attrs.id !== "morning")
         return renderSource(h, node);
+      const offer = (item) => {
+        const text = item.children.join("").trim();
+        return renderSource(h, item, {
+          children: [
+            button("word", text, Msg.Said({ text })).attr(
+              "disabled",
+              can && !model.said.includes(text) ? undefined : "",
+            ),
+          ],
+        });
+      };
       return renderSource(h, node, {
-        children: node.children.map((child) => {
-          if (typeof child === "string" || child.attrs.id !== "say")
-            return renderSource(h, child);
+        children: node.children.flatMap((child) => {
+          if (typeof child === "string" || child.attrs.id !== "suggestions")
+            return [renderSource(h, child)];
           const offers = child.children.filter(({ tag }) => tag === "li");
-          return renderSource(h, child, {
-            children: offers.map((item) => {
-              const text = item.children.join("").trim();
-              return renderSource(h, item, {
-                children: [
-                  button("word", text, Msg.Said({ text })).attr(
-                    "disabled",
-                    can && !model.said.includes(text) ? undefined : "",
-                  ),
-                ],
-              });
+          return [
+            h.div.key("tell").class("tell").children(
+            WidgetField(h, {
+              key: "tell",
+              props: {
+                widget: h.props.id,
+                verb: "words",
+                unit: node.attrs.id,
+                name: "tell",
+                label: "Tell Claude",
+                hint: "Tell Claude…",
+                sends: "send",
+                cornerAtRest: false,
+              },
+              onEmit: {
+                RequestedSend: ({ text, attempt }) => Msg.Said({ text, attempt }),
+              },
             }),
-          });
+            ),
+            renderSource(h, child, { children: offers.map(offer) }),
+          ];
         }),
       });
     };
@@ -884,19 +908,19 @@ const Triage = Html.component({
               .key("side")
               .class("side")
               .pipe(asReadingRegion({ name: "how" }))
-              .children(...head.map(say), rulesBox),
+              .children(head.map(say), rulesBox),
+            changesBox,
             h.div
               .key("list")
               .class("list")
               .children(
-                changesBox,
                 h.div
                   .key("rows")
                   .class("rows")
                   .pipe(asReadingRegion({ name: "mail" }))
                   .attr("data-lf-gen", "1")
                   .children(
-                    ...groups.map(group(keys)),
+                    groups.map(group(keys)),
                     page.gone.length > 0 &&
                       h.section
                         .key("gone")

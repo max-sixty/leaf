@@ -5,7 +5,6 @@
     "content": "markup",
     "verbatim": true,
     "views": { "members": "article" },
-    "question": "handover",
     "verbs": {
       "set": {
         "detail": {
@@ -76,6 +75,7 @@
         }
       },
       "handover": {
+        "task": true,
         "detail": {
           "properties": {
             "send": {

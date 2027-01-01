@@ -2,7 +2,7 @@
  * and joining the agent's edit with the person's own. */
 import { sourceText } from "/runtime/leaf.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
-import { alignText } from "/runtime/lib/text-alignment.js";
+import { alignInlineText, alignText } from "/runtime/lib/text-alignment.js";
 
 /** What `node` says on one line. A proposed change reads as its new words. */
 const said = (node) => {
@@ -38,21 +38,21 @@ export const draftText = (node) => {
   return parts.filter(Boolean).join("\n\n") || null;
 };
 
-export const runsOf = (before, after) => alignText(before ?? "", after ?? "");
-/** Whether `after` keeps most of `before` or `before` most of it, so the two read as an
- *  edit rather than as new words. */
+/** What was cut, added and kept, a changed sentence whole where little of it is left. */
+export const runsOf = (before, after) => alignInlineText(before ?? "", after ?? "");
+/** Whether enough of the shorter stands in both for the two to read as an edit. */
 export const isEdit = (before, after) => {
   const kept = runsOf(before, after)
     .filter(({ kind }) => kind === "same")
     .reduce((sum, { text }) => sum + text.length, 0);
-  return kept >= Math.min(before.length, after.length) * 0.6;
+  return kept >= Math.min(before.length, after.length) * 0.4;
 };
 
 /** The edits that turn `base` into `next`, each a stretch of `base` and its new words. */
 const edits = (base, next) => {
   const found = [];
   let at = 0;
-  for (const { kind, text } of runsOf(base, next)) {
+  for (const { kind, text } of alignText(base, next)) {
     if (kind === "same") {
       at += text.length;
       continue;

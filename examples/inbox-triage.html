@@ -10,16 +10,6 @@
   </head>
   <body>
     <main id="mail">
-      <!--
-        Each <article> is one mail, and its opening tag is where it stands:
-          data-place   today | week | unsure | archive
-          data-rule    the id of the sentence in #rules that decided it
-          data-invite  accept | decline, on an invitation
-        .gist is the line in the list, .draft the reply (a mail without one gets no
-        reply), .mail the mail as it came. Edit any of them where it stands. The page
-        works out what changed, shows Tess the old and the new, and lets her refuse it.
-      -->
-      <lf-group id="hand-over" label="What can go out this morning?">
       <lf-triage id="inbox">
         <header id="morning">
           <h1>Tess’s morning mail</h1>
@@ -27,13 +17,27 @@
             I’ve read everything since yesterday afternoon, sorted it the way you like and
             drafted the replies. Nothing is sent or archived until you hand it over.
           </p>
-          <ul id="say">
+          <ul id="suggestions">
             <li>I’m away Thursday and Friday now</li>
             <li>Always show me anything from school</li>
             <li>What did I promise Dana?</li>
           </ul>
         </header>
 
+        <!--
+          A sentence in #rules decides every mail that names it in data-rule. When a
+          sentence changes, set data-place on each of its mails to match.
+
+          Each <article> is one mail:
+            data-place   today | week | unsure | archive, where it stands in the list
+            data-date    when the mail wants Tess somewhere, as it came
+            data-invite  accept | decline, on an invitation
+            .gist        its line in the list
+            .draft       the reply. A mail without one gets no reply.
+            .mail        the mail as it came
+          Edit any of them in place, and nothing else: the page shows Tess the old words
+          beside the new, and she can put them back.
+        -->
         <ol id="rules">
           <li id="rule-team">My team, and any customer waiting on me, come first.</li>
           <li id="rule-clash">
@@ -60,6 +64,7 @@
         <article
           id="marcus-review"
           data-place="today"
+          data-date="Thu 14, 15:00"
           data-rule="rule-clash"
           data-from="Marcus Bell"
           data-address="marcus.bell@northgate-couriers.example"
@@ -107,6 +112,7 @@
         <article
           id="priya-slot"
           data-place="today"
+          data-date="Thu 14, 15:00"
           data-rule="rule-clash"
           data-from="Priya Raman"
           data-address="priya.raman@ferrier.example"
@@ -145,6 +151,7 @@
         <article
           id="lena-offer"
           data-place="today"
+          data-date="Today, 12:00"
           data-rule="rule-team"
           data-from="Lena Fischer"
           data-address="lena.fischer@ferrier.example"
@@ -174,6 +181,7 @@
         <article
           id="dana-abstract"
           data-place="today"
+          data-date="Wed 13"
           data-rule="rule-promise"
           data-from="Dana Whitlock"
           data-address="dana@nightshift-meetup.example"
@@ -217,6 +225,7 @@
         <article
           id="trip-slip"
           data-place="today"
+          data-date="Wed 13"
           data-rule="rule-school"
           data-from="Mrs Adeyemi"
           data-address="k.adeyemi@coldharbour-primary.example"
@@ -336,6 +345,7 @@
         <article
           id="sam-review"
           data-place="today"
+          data-date="Today, 09:00"
           data-rule="rule-team"
           data-from="Sam Okoro"
           data-address="sam.okoro@ferrier.example"
@@ -383,6 +393,7 @@
         <article
           id="theo-talk"
           data-place="week"
+          data-date="Before Fri 15"
           data-rule="rule-team"
           data-from="Theo Marsh"
           data-address="theo.marsh@ferrier.example"
@@ -411,6 +422,7 @@
         <article
           id="kettleby-boiler"
           data-place="week"
+          data-date="Thu 14, 08:00"
           data-rule="rule-home"
           data-from="Kettleby Heating"
           data-address="bookings@kettleby-heating.example"
@@ -452,6 +464,7 @@
         <article
           id="gus-planning"
           data-place="week"
+          data-date="Fri 15, 14:00"
           data-rule="rule-team"
           data-invite="accept"
           data-from="Gus Holloway"
@@ -481,6 +494,7 @@
         <article
           id="yusuf-venue"
           data-place="week"
+          data-date="Thu 4 Feb"
           data-rule="rule-promise"
           data-from="Yusuf Demir"
           data-address="yusuf@tannery-hall.example"
@@ -519,6 +533,7 @@
         <article
           id="ola-agreement"
           data-place="week"
+          data-date="Fri 22"
           data-rule="rule-team"
           data-from="Ola Brandt"
           data-address="ola.brandt@northgate-couriers.example"
@@ -560,6 +575,7 @@
         <article
           id="mum-sunday"
           data-place="week"
+          data-date="Sun 17, 13:00"
           data-rule="rule-home"
           data-from="Mum"
           data-address="jean.arkwright@postbox.example"
@@ -689,6 +705,7 @@
         <article
           id="domain-renewal"
           data-place="unsure"
+          data-date="Wed 20"
           data-rule="rule-noise"
           data-from="Pennywise Domains"
           data-address="billing@pennywise-domains.example"
@@ -775,13 +792,14 @@
         <article
           id="oncall-rota"
           data-place="archive"
+          data-date="Thu 14, 18:00"
           data-rule="rule-noise"
           data-from="Rota"
           data-address="rota@ferrier.example"
           data-at="Mon 17:00"
         >
           <h3>On-call this week</h3>
-          <p class="gist">You’re on call from Thursday at 18:00 to Monday, as planned.</p>
+          <p class="gist">You’re on call from Thursday at 18:00 until Monday. Swap if you can’t be there.</p>
           <div class="mail">
             <p>On-call, platform team:</p>
             <ul>
@@ -914,6 +932,7 @@
         <article
           id="school-herald"
           data-place="archive"
+          data-date="Fri 29"
           data-rule="rule-school"
           data-from="Coldharbour Primary"
           data-address="office@coldharbour-primary.example"
@@ -945,6 +964,7 @@
         <article
           id="school-parents-evening"
           data-place="archive"
+          data-date="Fri 15, 08:00"
           data-rule="rule-school"
           data-from="Coldharbour Primary"
           data-address="office@coldharbour-primary.example"
@@ -972,6 +992,7 @@
         <article
           id="school-uniform"
           data-place="archive"
+          data-date="Sat 16, 10:00"
           data-rule="rule-school"
           data-from="Coldharbour PTA"
           data-address="pta@coldharbour-primary.example"
@@ -1012,6 +1033,7 @@
         <article
           id="larder-order"
           data-place="archive"
+          data-date="Wed 13, 19:00"
           data-rule="rule-noise"
           data-from="Larder &amp; Lane"
           data-address="orders@larder-and-lane.example"
@@ -1203,6 +1225,7 @@
         <article
           id="aaron-accepted"
           data-place="archive"
+          data-date="Wed 13, 11:00"
           data-rule="rule-noise"
           data-from="Aaron Lind"
           data-address="aaron.lind@ferrier.example"
@@ -1253,7 +1276,7 @@
           </div>
         </article>
       </lf-triage>
-      </lf-group>
+      <lf-icon id="leaf-seat"></lf-icon>
       <footer id="invented">Everyone here is invented, and so is every mail.</footer>
     </main>
   </body>

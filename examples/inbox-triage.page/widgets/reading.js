@@ -44,6 +44,7 @@ const written = (children) => {
         from: attrs["data-from"] ?? "",
         address: attrs["data-address"] ?? "",
         at: attrs["data-at"] ?? "",
+        date: attrs["data-date"] ?? "",
         rule: attrs["data-rule"],
         subject: title ? line(title) : "",
         gist: gist ? line(gist) : "",

@@ -55,9 +55,21 @@ body {
   background: var(--side);
   font-size: 11.5px;
 }
+#leaf-seat {
+  position: fixed;
+  inset: auto 18px 14px auto;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  background: var(--lf-paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
 lf-triage {
   display: grid;
-  grid-template: minmax(0, 1fr) / 17rem minmax(21rem, 27rem) minmax(0, 1fr);
+  grid-template:
+    fit-content(55%) minmax(0, 1fr)
+    / 17rem minmax(21rem, 27rem) minmax(0, 1fr);
   height: 100dvh;
   --lf-holds-height: 1;
   outline: none;
@@ -76,6 +88,9 @@ lf-triage button:not(.name, .why) {
 
 /* ---- How she likes it --------------------------------------------------------------- */
 
+lf-triage > :is(.side, .list) {
+  grid-row: 1 / 3;
+}
 lf-triage .side {
   box-sizing: border-box;
   overflow: auto;
@@ -87,17 +102,20 @@ lf-triage .side {
   font-weight: 650;
   line-height: 1.2;
 }
-#lede {
+#mail #lede {
   margin-top: 8px;
   color: var(--soft);
 }
-#say {
+#morning .tell {
+  margin-top: 12px;
+}
+#mail #suggestions {
   display: grid;
   justify-items: start;
   gap: 5px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
-#say button {
+#suggestions button {
   padding: 5px 11px;
   color: var(--lf-accent);
   background: var(--lf-paper);
@@ -107,7 +125,7 @@ lf-triage .side {
   text-align: start;
   white-space: normal;
 }
-#say button:disabled {
+#suggestions button:disabled {
   color: var(--soft);
   background: none;
 }
@@ -119,7 +137,7 @@ lf-triage .how {
   font-weight: 650;
   line-height: 1.4;
 }
-#rules {
+#mail #rules {
   margin: 4px -8px 0;
 }
 #rules .rule {
@@ -228,7 +246,9 @@ lf-triage :is(.at, .state) {
   line-height: 20px;
 }
 lf-triage .state {
+  min-width: 2.4rem;
   color: var(--lf-accent);
+  text-align: end;
 }
 lf-triage .tick {
   width: 14px;
@@ -249,7 +269,7 @@ lf-triage .row.done :is(.from, .line) {
   font-weight: 400;
 }
 lf-triage :is(.archive, .gone) .row {
-  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto auto;
   padding-block: 4px;
 }
 lf-triage :is(.archive, .gone) .from {
@@ -260,9 +280,6 @@ lf-triage :is(.archive, .gone) .line {
   grid-area: 1 / 2;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-lf-triage :is(.archive, .gone) .at {
-  display: none;
 }
 lf-triage .tray {
   display: flex;
@@ -280,35 +297,44 @@ lf-triage .tray p {
 /* ---- What changed -------------------------------------------------------------------- */
 
 lf-triage .changes {
+  grid-area: 1 / 3;
   display: flex;
   flex-direction: column;
-  max-height: 58%;
-  background: var(--lf-paper);
-  border-bottom: 1px solid var(--line);
-  box-shadow: inset 3px 0 var(--new-edge);
+  min-height: 0;
+  padding: 18px clamp(20px, 4vw, 56px) 0;
+  background: color-mix(in srgb, var(--new) 30%, var(--lf-paper));
+  border-bottom: 1px solid var(--new-edge);
+}
+lf-triage .changes > * {
+  max-width: 46rem;
 }
 lf-triage .changes > header {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 9px 12px 7px 16px;
+  padding-bottom: 6px;
 }
-lf-triage .changes h2 {
+#mail .changes h2 {
   flex: 1;
+  font-size: 17px;
 }
-lf-triage .changes ul {
+#mail .changes ul {
   overflow: auto;
-  padding-bottom: 8px;
+  padding-bottom: 14px;
 }
 lf-triage .changes li {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr) auto;
-  gap: 2px 10px;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  gap: 2px 14px;
   align-items: start;
-  padding: 5px 12px 5px 16px;
+  padding: 5px 0;
+}
+lf-triage .changes li + li {
+  border-top: 1px solid color-mix(in srgb, var(--new-edge) 25%, transparent);
 }
 lf-triage .changes :is(.name, li > a) {
   overflow: hidden;
+  min-height: 0;
   padding: 0;
   color: inherit;
   background: none;
@@ -320,13 +346,16 @@ lf-triage .changes :is(.name, li > a) {
   white-space: nowrap;
   cursor: pointer;
 }
+lf-triage .changes .name:hover {
+  color: var(--lf-accent);
+}
 lf-triage .changes .back {
   min-height: 0;
   padding: 0;
   color: var(--soft);
   background: none;
   border: 0;
-  font: 400 12px/20px var(--says);
+  font: 400 12.5px/20px var(--says);
 }
 lf-triage .changes .back:hover {
   color: var(--lf-accent);
@@ -336,7 +365,7 @@ lf-triage .changes .back:hover {
 /* ---- The open mail ------------------------------------------------------------------- */
 
 lf-triage > .open-mail {
-  grid-area: 1 / 3;
+  grid-area: 2 / 3;
   box-sizing: border-box;
   overflow: auto;
   min-width: 0;
@@ -528,7 +557,14 @@ lf-triage .open-mail > .mail {
     border: 0;
   }
   lf-triage .changes {
-    max-height: none;
+    padding: 14px 16px 0;
+  }
+  lf-triage .changes li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  lf-triage .changes .what {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   lf-triage .tray {
     position: sticky;

@@ -238,10 +238,7 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// Maximum preview height in the all-options strip, and padding left around the cropped
-// difference. A single picture lets CSS `position-area` and `max-block-size` supply the
-// space free on the taller side of the form or setting.
-const TALL = 220;
+// Padding left around the cropped difference.
 const CROP_PADDING = 14;
 
 /** Whether any of `copies` visibly differs from the others. */
@@ -288,39 +285,31 @@ export function framePreviews(
     bottom: all.bottom + CROP_PADDING,
   };
 
-  const one = frames.length === 1;
-  const pop = frames[0]!.closest<HTMLElement>(".lf-playground-pictures");
-  const popStyle = pop ? getComputedStyle(pop) : null;
-  if (pop && popStyle) {
-    if (one) {
-      const edges =
-        parseFloat(popStyle.paddingInlineStart) +
-        parseFloat(popStyle.paddingInlineEnd) +
-        (frames[0]!.offsetWidth - frames[0]!.clientWidth);
-      const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
-      if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
-        pop.style.setProperty("--lf-playground-fit", fit);
-    } else if (pop.style.getPropertyValue("--lf-playground-fit"))
-      pop.style.removeProperty("--lf-playground-fit");
+  // The popover's CSS sets how wide and tall the picture may be: as wide as the preview
+  // at most, and as tall as `max-block-size` and the free space allow.
+  const frame = frames[0]!;
+  const pop = frame.closest<HTMLElement>(".lf-playground-pictures")!;
+  const popStyle = getComputedStyle(pop);
+  const edges =
+    parseFloat(popStyle.paddingInlineStart) +
+    parseFloat(popStyle.paddingInlineEnd) +
+    (frame.offsetWidth - frame.clientWidth);
+  const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
+  if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
+    pop.style.setProperty("--lf-playground-fit", fit);
+  let inner = room?.inner ?? null;
+  if (inner === null) {
+    const stretch = pop.hasAttribute("data-lf-playground-drawn");
+    if (stretch) pop.style.blockSize = "100dvh";
+    const pad =
+      parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
+    inner = Math.max(0, pop.clientHeight - pad);
+    if (stretch) pop.style.blockSize = "";
+    if (room) room.inner = inner;
   }
-  let capTall = TALL;
-  if (one && pop && popStyle) {
-    let inner = room?.inner ?? null;
-    if (inner === null) {
-      const stretch = pop.hasAttribute("data-lf-playground-drawn");
-      if (stretch) pop.style.blockSize = "100dvh";
-      const pad =
-        parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
-      inner = Math.max(0, pop.clientHeight - pad);
-      if (stretch) pop.style.blockSize = "";
-      if (room) room.inner = inner;
-    }
-    const outcome = frames[0]!.closest<HTMLElement>(".lf-playground-outcome");
-    const chrome = outcome
-      ? Math.max(0, outcome.offsetHeight - frames[0]!.clientHeight)
-      : 0;
-    capTall = Math.max(0, inner - chrome) || TALL;
-  }
+  const outcome = frame.closest<HTMLElement>(".lf-playground-outcome");
+  const chrome = outcome ? Math.max(0, outcome.offsetHeight - frame.clientHeight) : 0;
+  const capTall = Math.max(0, inner - chrome);
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
     const across = wide / (wideOf(part) + 2 * CROP_PADDING);
@@ -336,7 +325,7 @@ export function framePreviews(
       capTall,
       tallOf(whole) * scale,
       innerHeight * scale,
-      Math.max((tallOf(part) + 2 * CROP_PADDING) * scale, wide * 0.6),
+      (tallOf(part) + 2 * CROP_PADDING) * scale,
     );
     // The window on each copy: about the middle of what changes, and within the preview.
     const [across, down] = [wide / scale, tall / scale];

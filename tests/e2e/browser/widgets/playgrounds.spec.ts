@@ -4342,7 +4342,7 @@ test("the picture hangs under the settings with a thread open on one of them", a
   expectNear(pictures.x, setting.x, 1);
 });
 
-test("the picture beside a rail stands level with its setting, inside the window", async ({
+test("the picture beside a rail stands level with its ⓘ, inside the window", async ({
   page,
   serve,
 }) => {
@@ -4355,7 +4355,7 @@ test("the picture beside a rail stands level with its setting, inside the window
   );
   await openPage(page, served.url);
   const shown = page.locator(SHOWN);
-  // Where it doesn't fit below the setting's top, it stands on its foot.
+  // Where it doesn't fit below the ⓘ's top, it stands on the ⓘ's foot.
   for (const [edge, height, top] of [
     ["top", 900, 0],
     ["top", 900, 150],
@@ -4368,7 +4368,7 @@ test("the picture beside a rail stands level with its setting, inside the window
     await expect(shown).toBeVisible();
     const edgeOf = (at: Locator) =>
       at.evaluate((node, edge) => node.getBoundingClientRect()[edge], edge);
-    expectNear(await edgeOf(shown), await edgeOf(page.locator("#look fieldset")), 1);
+    expectNear(await edgeOf(shown), await edgeOf(infoOf(page, "loud")), 1);
     const { bottom, right } = await shown.evaluate((node) =>
       node.getBoundingClientRect(),
     );
@@ -4895,11 +4895,32 @@ for (const [name, source] of Object.entries(UNSEEN_CASES))
   }) => {
     const served = await serve(source);
     await openPage(page, served.url);
+    // The pictures open while the copies run, and go once they show nothing.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (globalThis as unknown as { seen: string[] }).seen = seen;
+      new MutationObserver((records) => {
+        for (const { addedNodes, removedNodes } of records) {
+          for (const node of addedNodes)
+            if ((node as Element).matches?.(".lf-playground-pictures"))
+              seen.push("open");
+          for (const node of removedNodes)
+            if ((node as Element).matches?.(".lf-playground-pictures"))
+              seen.push("gone");
+        }
+      }).observe(document.querySelector("#look")!, { childList: true, subtree: true });
+    });
     await infoOf(page, "loud").hover();
     await expect(wordsOf(page.locator("#look fieldset").first())).toHaveText(
       "loud means this",
     );
-    await page.waitForTimeout(500);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (globalThis as unknown as { seen: string[] }).seen.join(" "),
+        ),
+      )
+      .toMatch(/^open.* gone$/);
     await expect(page.locator(SHOWN)).toHaveCount(0);
   });
 
@@ -4931,6 +4952,56 @@ for (const [name, source] of Object.entries(UNPICTURED_CASES))
     await expect(words).toHaveText("loud means this");
     await expect(page.locator(SHOWN)).toHaveCount(0);
   });
+
+test("a picture a press keeps stays as the pointer crosses another ⓘ, at most 15rem tall", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    lookPage(
+      '<p id="said" style="block-size: 150vh"></p>',
+      DRAWS,
+      `${GOLD} #said { background: #eee }`,
+    ),
+  );
+  await openPage(page, served.url);
+  const shown = page.locator(SHOWN);
+  await infoOf(page, "loud").click();
+  await expect(shown).toBeVisible();
+  // Which option's picture shows, by its place among the setting's.
+  const pointed = () =>
+    page
+      .locator(".lf-playground-outcome[data-lf-pointed]")
+      .evaluate((node) => [...node.parentElement!.children].indexOf(node));
+  const kept = await pointed();
+  expect((await boxOf(shown))!.height).toBeLessThanOrEqual(15 * 16 + 1);
+  await infoOf(page, "plain").hover();
+  await page.locator("#said").hover();
+  await expect(shown).toBeVisible();
+  expect(await pointed()).toBe(kept);
+  await page.keyboard.press("Escape");
+  await expect(shown).toHaveCount(0);
+});
+
+test("an option's long words wrap under a setting in a bar, rather than widen it", async ({
+  page,
+  serve,
+}) => {
+  const long = "words that run on ".repeat(12);
+  const served = await serve(
+    lookPage("<p>Preview</p>").replace("calm means this", long),
+  );
+  await openPage(page, served.url);
+  const setting = page.locator("#look fieldset").first();
+  await expect(wordsOf(setting)).toHaveText(long.trim());
+  const options = await setting
+    .locator("label")
+    .evaluateAll((labels) =>
+      Math.max(...labels.map((label) => label.getBoundingClientRect().right)),
+    );
+  const { x, width } = (await boxOf(setting))!;
+  expect(x + width).toBeLessThan(options + 40);
+});
 
 test("a finger on an option sets it, under the words of the one that stands", async ({
   browser,

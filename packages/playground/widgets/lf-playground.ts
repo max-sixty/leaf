@@ -1868,13 +1868,14 @@ export const Playground = Html.component({
         ...($.model.held === "left" &&
           setting !== $.model.tip?.setting && { tip: null, pictured: null }),
       }),
-    // A picture that a press keeps, or that was put away, stays as it is while the user
-    // is still on its ⓘ.
+    // A picture that a press keeps stays until Escape or a press elsewhere, though the
+    // pointer crosses another ⓘ on its way. One put away stays so while the user is still
+    // on its ⓘ.
     AimedInfo: ($, { tip }) => {
       const { held } = $.model;
-      if (!tip) return held === "pinned" ? $ : $.evolve({ held: "left" });
-      if (tip.option === $.model.tip?.option && (held === "pinned" || held === "away"))
-        return $;
+      if (held === "pinned") return $;
+      if (!tip) return $.evolve({ held: "left" });
+      if (tip.option === $.model.tip?.option && held === "away") return $;
       return $.evolve(opening($.model, tip, "aimed"));
     },
     PressedInfo: ($, { tip }) => $.evolve(opening($.model, tip, "pinned")),
@@ -2179,7 +2180,12 @@ export const Playground = Html.component({
       return h.button
         .key(`${INFO}:${option.node.key}`)
         .class(buttonFace("symbol", INFO))
-        .attrs({ type: "button", "aria-label": `Preview ${nameOf(option)}` })
+        .attrs({
+          type: "button",
+          "aria-label": `Preview ${nameOf(option)}`,
+          // The picture stands beside the ⓘ it is of.
+          "data-lf-pointed": option.node.key === tip?.option ? "" : undefined,
+        })
         .children(symbolSvg(h, actionSymbol("preview"), "lf-action-symbol"))
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : Message.AimedInfo({ tip: aim() }),
@@ -2258,7 +2264,11 @@ export const Playground = Html.component({
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
       return renderSource(h, node, {
-        attrs,
+        attrs: {
+          ...attrs,
+          // Its options' words stand in the line under it (`drawWords`).
+          "data-lf-playground-worded": own.some(({ small }) => small) ? "" : undefined,
+        },
         children: [
           ...node.children.flatMap((each) => {
             if (typeof each === "string") return [each];

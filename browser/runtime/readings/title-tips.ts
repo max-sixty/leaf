@@ -30,13 +30,11 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pointerAt } from "../base/pointer.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
 import { opensAt, placedTip, REST } from "../shared/tooltip.js";
 import { accessibleName } from "./addressable-names.js";
 
-const TITLED = RUNTIME_PAINT_ATTRIBUTE.titled;
 // What says more of its own as the user points at it: a control whose view draws its
 // tooltip, a link that opens a card (lib/tooltip.js, `placeLink`), and a drawing with a
 // `<title>`, which the browser shows.
@@ -80,12 +78,7 @@ const near = (node: Element) => {
     height: Math.min(box.bottom, y + NEAR) - top,
   };
 };
-// What a tooltip for `node` can follow: the node, or the host whose shadow tree holds it.
-const placeOf = (node: Element): Element => {
-  const root = node.getRootNode();
-  return root instanceof ShadowRoot ? placeOf(root.host) : node;
-};
-
+// What a tooltip stands by: the part `near` the pointer, or what holds the keyboard.
 const At = Schema.Union([Schema.String, Positioning.Rect]);
 const TitleMessage = UiSchema.TaggedEnum({
   Opened: { words: Schema.String, at: At },
@@ -99,7 +92,6 @@ const HearTitles = Subscription.make("titles", null, () =>
     let at: HTMLElement | null = null;
     let held: { node: HTMLElement; words: string; aria: string | null } | null = null;
     let shown: HTMLElement | null = null;
-    let steps = 0;
     let wait: ReturnType<typeof setTimeout> | undefined;
     const release = (title = true) => {
       if (!held) return;
@@ -122,7 +114,6 @@ const HearTitles = Subscription.make("titles", null, () =>
     const close = () => {
       clearTimeout(wait);
       if (!shown) return;
-      placeOf(shown).removeAttribute(TITLED);
       shown = null;
       send(null);
     };
@@ -168,6 +159,8 @@ const HearTitles = Subscription.make("titles", null, () =>
       close();
       release();
     });
+    // A press by key, which pointerdown doesn't tell.
+    hear("click", close);
     hear("pointerup", ({ pointerType }) => {
       if (pointerType !== "touch") hearMove();
     });
@@ -175,9 +168,7 @@ const HearTitles = Subscription.make("titles", null, () =>
       const { node, answers } = titledOn(event.composedPath().slice(0, 1));
       const words = node?.title || (node && held?.node === node ? held.words : "");
       if (!node || !answers || !words || !node.matches(":focus-visible")) return;
-      steps += 1;
-      open(node, words, `[${TITLED}="${steps}"]`);
-      placeOf(node).setAttribute(TITLED, String(steps));
+      open(node, words, ":focus");
     });
     hear("focusout", (event) => {
       if (event.composedPath()[0] === shown) close();

@@ -857,6 +857,8 @@ test("the field's title gives a status whole only where the field cuts it short"
   const title = async () => {
     await page.mouse.move(5, 5);
     await field(page).hover();
+    // Leaf holds the title while the pointer is on it.
+    await page.mouse.move(5, 5);
     return field(page).getAttribute("title");
   };
   await expectPlaceholder(page, /^No agent\b/);

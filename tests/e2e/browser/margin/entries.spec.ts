@@ -22,6 +22,7 @@ import {
   openNewPage,
   openPage,
   pressDraftControl,
+  putPreviewAway,
   rendered,
   resized,
   sending,
@@ -716,6 +717,7 @@ test.describe("margin entry faces, labeling, retention, and tracing", () => {
         ...shells[0],
         ink: await tokenColor(page, "--lf-danger-ink"),
       });
+      await putPreviewAway(page);
       await page.keyboard.press("Escape");
     }
 

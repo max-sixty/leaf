@@ -19,6 +19,7 @@ import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   backGesture,
   dwelt,
+  nextControl,
   openPage,
   PREVIEW,
   previewParts,
@@ -264,7 +265,7 @@ test("Escape while typing dismisses a hovered tooltip without losing focus or wo
 test(
   "a title shows its words in Leaf's tooltip, and the page still reads the title it wrote",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
     const served = await serve(
       leafPage(
         "Titles",
@@ -338,6 +339,20 @@ test(
       await expect(at("icon")).not.toHaveAttribute("aria-label");
     });
 
+    await test.step("a Tab shows it too, beside what it lands on, and Escape puts it away", async () => {
+      await at("away").hover();
+      await tabOnto(at("only"));
+      await expect(tip).toHaveText("Settings");
+      await expect(at("only")).toHaveAttribute("title", "Settings");
+      await page.keyboard.press(nextControl(browserName));
+      await expect(tip).toHaveText("Edit");
+      const [pencil, box] = [await at("pencil").boundingBox(), await tip.boundingBox()];
+      expect(box!.x + box!.width / 2).toBeCloseTo(pencil!.x + pencil!.width / 2, 0);
+      await page.keyboard.press("Escape");
+      await expect(tip).toHaveCount(0);
+      await expect(at("pencil")).toBeFocused();
+    });
+
     await test.step("what the page writes meanwhile shows and stands, and its click reads the title", async () => {
       await rests(at("only"), "Settings");
       await at("only").evaluate((node) => node.setAttribute("title", "Preferences"));
@@ -355,15 +370,6 @@ test(
       );
       await at("icon").click();
       await expect(page).toHaveTitle(/Close Keeps your draft/);
-    });
-
-    await test.step("a Tab shows it too, and Escape puts it away", async () => {
-      await at("away").hover();
-      await tabOnto(at("icon"));
-      await expect(tip).toHaveText("CloseKeeps your draft");
-      await expect(at("icon")).toHaveAttribute("title", "Close\nKeeps your draft");
-      await page.keyboard.press("Escape");
-      await expect(tip).toHaveCount(0);
     });
   },
 );

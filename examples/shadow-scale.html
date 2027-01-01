@@ -16,7 +16,6 @@
         --ws-ink-2: light-dark(#45433e, #c9c7c0);
         --ws-quiet: light-dark(#66645d, #9a978f);
         --ws-faint: light-dark(#a9a69e, #6b6962);
-        --ws-focus: light-dark(#3b74e0, #7aa5f0);
         --ws-save: light-dark(#14655f, #2b8079);
         --ws-card: light-dark(#ffffff, #f7f6f2);
         --ws-card-ink: #1d1c19;
@@ -45,12 +44,6 @@
         color: inherit;
         text-align: left;
         cursor: pointer;
-      }
-      .ws-levels button:focus-visible,
-      .ws-inspector button:focus-visible {
-        outline: 2px solid var(--ws-focus);
-        outline-offset: 3px;
-        border-radius: 6px;
       }
       .ws-stage {
         display: grid;
@@ -93,6 +86,7 @@
         border-radius: 6px;
       }
       .ws-levels .ws-level:focus-visible {
+        outline: var(--lf-focus-ring);
         outline-offset: 6px;
         border-radius: 8px;
       }
@@ -254,7 +248,7 @@
         cursor: ew-resize;
       }
       .ws-slider:has(input:focus-visible) {
-        outline: 2px solid var(--ws-focus);
+        outline: var(--lf-focus-ring);
         outline-offset: 2px;
       }
       .ws-color {
@@ -294,7 +288,7 @@
         border-radius: 4px;
       }
       .ws-color:has(input:focus-visible) {
-        outline: 2px solid var(--ws-focus);
+        outline: var(--lf-focus-ring);
         outline-offset: 2px;
       }
       .ws-more {

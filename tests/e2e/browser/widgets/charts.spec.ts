@@ -852,13 +852,19 @@ test("a time written with no zone reads the same to every reader", async ({
         "bins",
         `{ariaLabel: "rows by hour", marks: [Plot.rectY(${rows}, Plot.binX({y: "count"}, {x: "at", interval: "hour"}))]}`,
       )}\n${[
-        'interval: Plot.timeInterval("hour")',
-        "thresholds: [9, 10, 15, 16].map((h) => new Date(2026, 11, 28, h))",
+        ["auto", "utc", ""],
+        ["counted", "utc", "thresholds: 3"],
+        ["own", "time", 'interval: Plot.timeInterval("hour")'],
+        [
+          "dates",
+          "time",
+          "thresholds: [9, 10, 15, 16].map((h) => new Date(2026, 11, 28, h))",
+        ],
       ]
-        .map((cut, i) =>
+        .map(([id, type, cut]) =>
           chartMarkup(
-            `own-${i}`,
-            `{ariaLabel: "rows by hour", x: {type: "time"}, marks: [Plot.rectY(${rows}, Plot.binX({y: "count"}, {x: "at", ${cut}}))]}`,
+            id!,
+            `{ariaLabel: "rows by hour", x: {type: "${type}"}, marks: [Plot.rectY(${rows}, Plot.binX({y: "count"}, {x: "at", ${cut}}))]}`,
           ),
         )
         .join("\n")}`,
@@ -869,9 +875,15 @@ test("a time written with no zone reads the same to every reader", async ({
     const hours = (chart: string) =>
       page.locator(`#${chart} [data-lf-plot="x-axis tick label"] text`).first();
     await expect(hours("c"), timezoneId).toHaveText("8 AMDec 28");
-    // A bin by the reader's own hours, drawn on their own clock, reads in it throughout.
-    for (const chart of ["bins", "own-0", "own-1"]) {
-      await expect(hours(chart), `${chart} ${timezoneId}`).toHaveText("9 AMDec 28");
+    // A chart that asks for the reader's own clock reads in it throughout.
+    for (const [chart, start] of [
+      ["bins", "9 AMDec 28"],
+      ["auto", "6 AMDec 28"],
+      ["counted", "9 AMDec 28"],
+      ["own", "9 AMDec 28"],
+      ["dates", "9 AMDec 28"],
+    ] as const) {
+      await expect(hours(chart), `${chart} ${timezoneId}`).toHaveText(start);
       await expect(page.locator(`#${chart} [data-lf-plot=rect] rect`)).toHaveCount(2);
     }
     await page.locator("#c").focus();

@@ -13,6 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { samplePng } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   heldFrames,
@@ -1421,6 +1422,47 @@ test("a forced palette frames only the chosen words", async ({ page, serve }) =>
   await page.getByRole("button", { name: "Filter by Kind" }).click();
   await page.getByRole("checkbox", { name: /cli/ }).click();
   expect(await framed()).toEqual(["Kind (1)", "Unselected", "Done", "Warm"]);
+});
+
+test("a forced palette shows a question is done and which native radio is on", async ({
+  page,
+  serve,
+}) => {
+  const options = (id: string) =>
+    `<lf-group id="${id}" label="Remove ${id}?"><lf-options id="${id}-o" multiple><lf-option id="${id}-a" selected>Bear</lf-option></lf-options></lf-group>`;
+  const served = await serve(
+    leafPage(
+      "Choices",
+      `<h1>Choices</h1>${options("one")}${options("two")}` +
+        '<label><input type="radio" name="tone" checked> Warm</label>' +
+        '<label><input type="radio" name="tone"> Cool</label>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.locator("#one").getByRole("button", { name: "Done" }).click();
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await rendered(page);
+  const pixel = async (drawn: Locator, x: number, y: number) => {
+    const shot = await drawn.screenshot({ scale: "css" });
+    const { width, height } = await samplePng(page, shot, []);
+    const at = [Math.round(width * x), Math.round(height * y)] as const;
+    return (await samplePng(page, shot, [at])).pixels[0];
+  };
+  for (const [on, off, x, y] of [
+    [
+      page.locator("#one").getByRole("button", { name: "Done" }),
+      page.locator("#two").getByRole("button", { name: "Done" }),
+      0.1,
+      0.5,
+    ],
+    [
+      page.getByRole("radio", { name: "Warm" }),
+      page.getByRole("radio", { name: "Cool" }),
+      0.5,
+      0.5,
+    ],
+  ] as const)
+    expect(await pixel(on, x, y)).not.toEqual(await pixel(off, x, y));
 });
 
 test("a drawing's status boxes hold text contrast while bare status marks stay solid", async ({

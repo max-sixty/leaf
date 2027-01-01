@@ -810,7 +810,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       };
       const saves = Effect.gen(function* () {
         // The rest of the gesture's changes come first.
-        yield* Effect.yieldNow;
+        yield* Effect.promise(() => Promise.resolve());
         while (due.size) {
           const drafts = [...due];
           due.clear();

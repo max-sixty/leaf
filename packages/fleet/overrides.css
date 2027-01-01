@@ -1,0 +1,7 @@
+/* Fleet's box fixed to the window (defaults.css) clips what overfills it rather than
+ * scrolling, as the workspace Layout would have its body do. Chrome on Android scrolls
+ * every box that can scroll around a field focused as the keyboard rises, and `hidden`
+ * can, so only `clip` keeps Fleet's bar in place. */
+:root.fleet-page lf-fleet {
+  overflow: clip;
+}

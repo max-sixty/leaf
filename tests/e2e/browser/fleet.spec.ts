@@ -619,6 +619,38 @@ test(
   },
 );
 
+// A browser scrolls every box around a focused field that can scroll, one whose overflow
+// is hidden included, until the field shows; Chrome on Android does so as the keyboard
+// rises, and never scrolls it back. There Fleet's content stood taller than its box once
+// the keyboard was up; a taller shell stands in for whatever overfills it.
+test("focusing the chat's box leaves Fleet's bar in place when Fleet's box is overfull", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 402, height: 714 });
+  const { url } = await serve(FILLING, {
+    ...ON_FLEET,
+    events: [{ kind: "comment", author: "user", revision: 1, text: "Which cut?" }],
+  });
+  await listPages(page, sessionPages({ "Cut the film": {} }));
+  await openPage(page, url);
+  await page.locator(".lf-fleet-ribbon-trigger").click();
+  await page.locator(".lf-fleet-summary-row").click();
+  await page.locator(".lf-fleet-shows > :last-child").click();
+  const bar = page.locator(".lf-fleet-ribbon-trigger");
+  const top = () => bar.evaluate((node) => node.getBoundingClientRect().top);
+  await page.addStyleTag({
+    content: "lf-fleet .lf-fleet-shell { min-block-size: 900px }",
+  });
+  const before = await top();
+  const fleet = page.locator("lf-fleet");
+  expect(
+    await fleet.evaluate((node) => node.scrollHeight - node.clientHeight),
+  ).toBeGreaterThan(0);
+  await page.locator(".lf-fleet-chat leaf-text").focus();
+  expect(await top()).toBe(before);
+});
+
 for (const named of [true, false])
   test(
     `the page in the frame ends above a phone's keyboard, where the browser ${named ? "names the frame" : "doesn't name the frame"}`,

@@ -1,0 +1,5 @@
+/* The inbox's box fixed to the window (defaults.css) clips what overfills it, for the
+ * reason Fleet's does (`../fleet/overrides.css`). */
+:root.inbox-page lf-inbox:only-child {
+  overflow: clip;
+}

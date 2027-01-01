@@ -459,7 +459,7 @@ const Triage = Html.component({
               send: [
                 ...(handed?.send ?? []),
                 ...ready
-                  .filter(({ act }) => act === "send")
+                  .filter(({ text }) => text.now)
                   .map((mail) => ({
                     mail: mail.id,
                     to: mail.address,
@@ -685,10 +685,10 @@ const Triage = Html.component({
             .children(
               mail.ready || mail.gone
                 ? symbolSvg(h, "check", "tick")
-                : mail.text.now
-                  ? "Reply"
-                  : mail.invite.now
-                    ? DOES[mail.invite.now]
+                : mail.invite.now
+                  ? DOES[mail.invite.now]
+                  : mail.text.now
+                    ? "Reply"
                     : null,
             ),
           h.span.class("line").children(mail.gist),
@@ -774,7 +774,7 @@ const Triage = Html.component({
             .attr("data-lf-gen", "1")
             .children(
               h.h4.children(
-                mail.gone === "send"
+                mail.gone && now
                   ? "Your reply, handed over"
                   : now
                     ? own

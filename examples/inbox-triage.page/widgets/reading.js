@@ -116,9 +116,10 @@ export function read({ children, state }, seen) {
     const place = choice(mail.place, set.places[mail.id], last.place);
     const invite = choice(mail.invite, set.invites[mail.id], last.invite);
     const text = words(mail.id, mail.text, last.text);
-    const act = text.now ? "send" : mail.invite ? invite.now : "archive";
-    // A yes is to exactly these words or this answer, so an edit since asks again.
-    const yes = `${act}: ${act === "send" ? text.now : ""}`;
+    // An invitation's answer goes with its reply, where it has one.
+    const act = (mail.invite && invite.now) || (text.now ? "send" : "archive");
+    // A yes is to exactly these words and this answer, so an edit since asks again.
+    const yes = `${act}: ${text.now ?? ""}`;
     const own = set.places[mail.id];
     return {
       ...mail,

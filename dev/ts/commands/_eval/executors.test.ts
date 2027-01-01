@@ -663,7 +663,11 @@ describe("website", () => {
     const press = (verb: string) => ({ widget: "w", verb, detail: {} });
     const pressed = (verb: string, answers: ReadonlyArray<string>, siteWrote = 0) =>
       graded(
-        { answered: [{ move: press(verb), answers }], statuses: ["completed"], siteWrote },
+        {
+          answered: [{ move: press(verb), answers }],
+          statuses: ["completed"],
+          siteWrote,
+        },
         { moves: [press(verb)] },
       ).answered;
     expect(pressed("choose", ["<p>You chose …</p>"])).toBe(true);

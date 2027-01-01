@@ -18,8 +18,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Duration, Effect } from "effect";
+import { SecureRandom } from "effect/crypto";
 import type * as CodexModelMod from "../../../../server/agents/inference/codex-model.ts";
-import { type EventRecord, parseJsonlObjects } from "../../../../server/records/events.ts";
+import {
+  type EventRecord,
+  parseJsonlObjects,
+} from "../../../../server/records/events.ts";
 import type { ObservationRecord } from "../../../../server/records/observations.ts";
 import {
   elementAttrs,
@@ -113,7 +117,8 @@ export interface AnsweredMove {
 
 /** The site's line about installing Leaf, which a session's first reply ends with. The
  *  judge reads the replies without it, since `install-line` has checked it. */
-const INSTALL_LINE = /\s*This is a demo\. \[Get Leaf[^\]]*\]\(\S*leaf\.page\/#install\)\.?\s*$/;
+const INSTALL_LINE =
+  /\s*This is a demo\. \[Get Leaf[^\]]*\]\(\S*leaf\.page\/#install\)\.?\s*$/;
 
 const pageCheck = ({ page_changes }: Inputs): ReadonlyArray<string> =>
   page_changes === undefined ? [] : [page_changes ? "page-changed" : "page-kept"];
@@ -318,7 +323,7 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
 
   /** `move` as the page posts it, under an id of the shape the browser gives one. */
   const gesture = Effect.fnUntraced(function* (move: Move, before?: string) {
-    const attempt = crypto.randomUUID().replaceAll("-", "");
+    const attempt = SecureRandom.uuidV4Unsafe().replaceAll("-", "");
     if (isPress(move)) return { kind: "action", attempt, ...move };
     if ("reply" in move) {
       return { kind: "reply", attempt, parent: before, text: move.reply };
@@ -402,7 +407,9 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
   const progress = events
     .filter(
       (event) =>
-        event.kind === "reply" && event.progress && ids.includes(event.start?.item ?? ""),
+        event.kind === "reply" &&
+        event.progress &&
+        ids.includes(event.start?.item ?? ""),
     )
     .map(({ text }) => text);
 

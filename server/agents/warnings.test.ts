@@ -185,9 +185,7 @@ describe("agents/warnings", () => {
             ),
           );
           const check = run("page", "check", page).pipe(Effect.map(heard));
-          const publish = run("page", "publish", page, "--text", "Next").pipe(
-            Effect.map(heard),
-          );
+          const publish = run("page", "publish", page, "--text", "Next");
           yield* move("a", "three");
           yield* move("a", "two");
           yield* move("b", "three");
@@ -202,17 +200,26 @@ describe("agents/warnings", () => {
           yield* write(document(board(["one", "ab"], ["three", ""])));
           const lost = [["unplaced-moves", "seats"]];
           assert.deepStrictEqual(yield* check, lost);
-          assert.deepStrictEqual(yield* publish, lost);
+          yield* publish;
           assert.deepStrictEqual(yield* standing, [["b", "three"]]);
           assert.deepStrictEqual(yield* reply, lost);
           assert.deepStrictEqual(yield* reply, []);
 
+          // A later revision that leaves the board alone did nothing to the move.
+          const after = (words: string) =>
+            write(document(`${board(["one", "ab"], ["three", ""])}<p>${words}</p>`));
+          yield* after("Doors open at six.");
+          assert.deepStrictEqual(yield* check, []);
+          yield* publish;
+          yield* after("Doors open at seven.");
+          assert.deepStrictEqual(yield* check, []);
+
           yield* write(document(board(["one", "b"], ["three", "a"])));
           assert.deepStrictEqual(yield* check, []);
-          assert.deepStrictEqual(yield* publish, []);
+          yield* publish;
 
           yield* write(document(board(["one", "ab"], ["two", ""], ["three", ""])));
-          assert.deepStrictEqual(yield* publish, []);
+          yield* publish;
           assert.deepStrictEqual(yield* standing, [
             ["a", "two"],
             ["b", "three"],

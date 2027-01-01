@@ -60,7 +60,7 @@ import {
   checkPackageLayer,
   readPackageBytes,
 } from "../source/layer-sheets";
-import { captureCandidateArtifact, latestRevision } from "../source/revisions";
+import { captureCandidateArtifact } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
@@ -394,7 +394,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const advice = yield* revisionWarnings(canonicalDir, result, {
     events,
     activation,
-    after: (latestRevision(events) ?? 0) - 1,
+    after: result.revision.candidate - 1,
   });
   const staticFindings: Array<SourceFinding> = [
     ...result.errors.map(toSourceFinding),

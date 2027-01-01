@@ -4,19 +4,16 @@
 import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
-import { unplacedMoves } from "../agents/warnings";
 import { LiveLayer } from "../live-layer";
 import { LiveServingLayer } from "../serving-layer";
 import { cmdRead } from "../pages/page-check";
 import { cmdPicture } from "../pages/picture";
 import { multiValueFlags } from "../platform/cli-presenter";
-import { noteFindings, resultCommand } from "../platform/command-result";
+import { resultCommand } from "../platform/command-result";
 import { lowerProcessPriority } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
-import { EventRecord, readEvents } from "../records/events";
-import { pageReading } from "../records/projection";
+import { EventRecord } from "../records/events";
 import { cmdStamp } from "../records/stamping";
-import { loadRevision } from "../source/revisions";
 import { resolvePageDir, statIfExists } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
 import { readBodyInput } from "./body-input";
@@ -86,17 +83,7 @@ export const pagePublishCommand = resultCommand(
       const body = yield* readBodyInput(text, file);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      const version = yield* cmdStamp(pageDir, body, { replace: replacement, voice });
-      const events = yield* readEvents(pageDir);
-      const before = events.findLast(
-        ({ kind, seq }) => kind === "version" && seq < version.seq,
-      );
-      const revision = version.revision!;
-      const { reading } = yield* loadRevision(pageDir, revision, events);
-      const live = pageReading(reading, events, revision);
-      const after = before?.revision ?? 0;
-      yield* noteFindings(...(yield* unplacedMoves(pageDir, events, after, live)));
-      return version;
+      return yield* cmdStamp(pageDir, body, { replace: replacement, voice });
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   multiValueFlags({ "--replace": 2 }),

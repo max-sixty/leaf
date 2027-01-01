@@ -27,7 +27,6 @@ import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { testWorkspaceLayer, Workspace } from "../agents/test-helpers";
 import { FileLock } from "../platform/file-lock";
-import { cmdInit } from "../pages/vendoring";
 import { appendFdAtomic, fileCtimeMs } from "../platform/fs-ops";
 import { readEvents } from "../records/events";
 import { appendObservations, clientInteractionRecords } from "../records/observations";
@@ -44,7 +43,6 @@ import {
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
-  IDLE_LOOK_INTERVAL,
   WATCH_FALLBACK_INTERVAL,
   isPageInput,
   openWatchFeed,
@@ -172,42 +170,6 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-watch-" }), {
         yield* realFs.writeFileString(pathService.join(dir, "c1.json"), "{}");
         const wokeByFallback = yield* feed.awaitChange(Duration.seconds(4));
         expect(wokeByFallback).toBe(true);
-      }),
-  );
-
-  it.effect(
-    "finds a change its watch missed every 2 s while a tab has the page open",
-    () =>
-      Effect.gen(function* () {
-        const { at, fs: realFs, path: pathService } = yield* Workspace;
-        const pageDir = at("page");
-        yield* cmdInit(pageDir, { selected: [] });
-        const source = yield* makeLivePageSource(pageDir).pipe(
-          Effect.provideService(
-            FileSystem.FileSystem,
-            FileSystem.FileSystem.of({
-              ...realFs,
-              watch: (_path, options) =>
-                Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
-                  Stream.flatMap(() => Stream.never),
-                ),
-            }),
-          ),
-        );
-        const frames = yield* Queue.unbounded<string>();
-        yield* source.subscribeStream({ includePages: false, isSample: false }).pipe(
-          Stream.runForEach((frame) => Queue.offer(frames, frame.data)),
-          Effect.forkScoped,
-        );
-        const before = yield* Queue.take(frames);
-        yield* realFs.writeFileString(
-          pathService.join(pageDir, "index.html"),
-          "<p>new",
-        );
-        const startedMs = yield* Clock.currentTimeMillis;
-        expect(yield* Queue.take(frames)).not.toBe(before);
-        const tookMs = (yield* Clock.currentTimeMillis) - startedMs;
-        expect(tookMs).toBeLessThan(Duration.toMillis(IDLE_LOOK_INTERVAL) / 2);
       }),
   );
 

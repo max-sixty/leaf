@@ -24,7 +24,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { type PagePresence, Presence } from "../agents/presence";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, STATE_SUFFIX } from "../agents/schemas";
+import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { DEAD_PID, withEnv, Workspace } from "../agents/test-helpers";
 import { Wake } from "../agents/wake";
@@ -58,7 +58,7 @@ import {
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
-import { IDLE_LOOK_INTERVAL, unleasedPageFingerprintMeta } from "./page-inputs";
+import { IDLE_LOOK_INTERVAL } from "./page-inputs";
 import { type StreamFrame, makeLivePageSource } from "./page-source";
 import { makeSampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
@@ -1193,14 +1193,9 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         expect(initial.activity.next_transition_at).toBe(deadlineIso);
         expect(folds).toBe(1);
 
-        // Before the canonical deadline, quiet ticks do not refold the page.
-        yield* TestClock.adjust(Duration.seconds(2));
-        yield* Queue.take(parked);
-        expect(folds).toBe(1);
-
         // Crossing the canonical deadline ages the listing immediately without any file
         // edit, though with no turn open the next look is otherwise further off.
-        yield* TestClock.adjust(Duration.seconds(3));
+        yield* TestClock.adjust(Duration.seconds(5));
         yield* Queue.take(parked);
         const aged = JSON.parse(
           yield* fs.readFileString(listingPath),
@@ -1214,7 +1209,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         expect(folds).toBe(2);
 
         // Quiet tick after aging performs no refold.
-        yield* TestClock.adjust(Duration.seconds(3));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Queue.take(parked);
         expect(folds).toBe(2);
 
@@ -1265,7 +1260,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
           onFileChange: Effect.succeed(Stream.never),
         }).pipe(Effect.provide(wakeLayer));
         yield* Queue.take(parked);
-        yield* TestClock.adjust(Duration.seconds(2));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Queue.take(parked);
         yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Deferred.await(named);
@@ -1305,7 +1300,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
           onFileChange: Effect.succeed(Stream.never),
         }).pipe(Effect.provide(wakeLayer));
         yield* Queue.take(parked);
-        yield* TestClock.adjust(Duration.seconds(2));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Deferred.await(sentAgain);
       }),
   );
@@ -1369,59 +1364,88 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
   );
 
   it.effect(
-    "looks less often once the session's turn closes, and hears it start work",
+    "looks less often once its session rests with nothing waiting, and hears it start work",
     () =>
       Effect.gen(function* () {
-        const { dir } = yield* Workspace;
+        const { at, dir } = yield* Workspace;
         const home = yield* StateHome;
         const sessions = yield* Sessions;
-        const pageDir = yield* commentedPage(0);
-        const session = yield* sessions.ensure("s1", { kind: "pid", pid: process.pid });
-        yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
-          page: pageDir,
-          ts: yield* DateTime.now,
-          id: "s1",
-          generation: session.generation,
-          acquisition: "a1",
-          harness: "claude-code",
-          agent: "Claude",
-          cwd: dir,
-        });
-        yield* sessions.promptTurn("s1");
-        const source = yield* makeLivePageSource(pageDir);
-        const moved = yield* Queue.unbounded<void>();
-        const parked = yield* startSteppedListingPublisher({
-          pageDir,
-          serverId: "srv",
-          url: "http://127.0.0.1:12345/abcd/",
-          readListing: source.pageListing,
-          onFileChange: Effect.succeed(Stream.fromQueue(moved)),
-        }).pipe(Effect.provide(quietWake));
-        const nextLook = Effect.map(Queue.take(parked), Duration.toMillis);
         const idle = Duration.toMillis(IDLE_LOOK_INTERVAL);
+        const listed = Effect.fnUntraced(function* (pageDir: string) {
+          const session = yield* sessions.ensure("s1", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "s1",
+            generation: session.generation,
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: dir,
+          });
+          // Its watch runs on the real clock and the publisher's looks on the stepped one,
+          // so a look that comes unstepped was heard.
+          const source = yield* makeLivePageSource(pageDir).pipe(TestClock.withLive);
+          const parked = yield* startSteppedListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: source.watchChanges,
+          }).pipe(Effect.provide(quietWake));
+          return Effect.map(Queue.take(parked), Duration.toMillis);
+        });
 
-        // While the turn is open, its end or interruption may come with no file to say so.
-        for (let look = 0; look < 3; look++) {
-          expect(yield* nextLook).toBeLessThan(idle);
-          yield* TestClock.adjust(Duration.seconds(2));
-        }
-        yield* nextLook;
+        yield* sessions.promptTurn("s1");
+        yield* cmdInit(at("quiet"), { selected: [] });
+        const quiet = yield* listed(yield* canonicalPath(at("quiet")));
+        // An interruption of an open turn comes with no file to say so.
+        expect(yield* quiet).toBeLessThan(idle);
         yield* sessions.closeTurn("s1");
-        yield* Queue.offer(moved, undefined);
-        expect(yield* nextLook).toBeLessThan(idle);
-        yield* TestClock.adjust(Duration.seconds(2));
-        expect(yield* nextLook).toBe(idle);
+        while ((yield* quiet) < idle);
+        yield* sessions.promptTurn("s1");
+        while ((yield* quiet) >= idle);
 
-        // So what a session at rest writes first has to be watched.
-        const { files } = yield* unleasedPageFingerprintMeta(pageDir);
-        expect(files).toEqual(
-          expect.arrayContaining([
-            home.sessionFile("s1", LIFECYCLE_SUFFIX),
-            home.sessionFile("s1", STATE_SUFFIX),
-            home.sessionLeasePath("s1", "wait"),
-            home.sessionLeasePath("s1", "fork-lane"),
-          ]),
+        // The app that would take a waiting comment may open with no file to say so.
+        yield* sessions.closeTurn("s1");
+        const waiting = yield* listed(yield* commentedPage(0));
+        expect(yield* waiting).toBeLessThan(idle);
+        yield* TestClock.adjust(Duration.seconds(2));
+        expect(yield* waiting).toBeLessThan(idle);
+      }),
+  );
+
+  it.effect(
+    "tells an open tab of a change its watch missed before an idle page would look",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const pageDir = at("page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const source = yield* makeLivePageSource(pageDir).pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fs,
+              watch: (_path, options) =>
+                Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
+                  Stream.flatMap(() => Stream.never),
+                ),
+            }),
+          ),
         );
+        const frames = yield* Queue.unbounded<string>();
+        yield* source.subscribeStream({ includePages: false, isSample: false }).pipe(
+          Stream.runForEach((frame) => Queue.offer(frames, frame.data)),
+          Effect.forkScoped,
+        );
+        const before = yield* Queue.take(frames);
+        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), "<p>new");
+        yield* TestClock.adjust(Duration.seconds(4));
+        expect(yield* Queue.take(frames)).not.toBe(before);
       }),
   );
 

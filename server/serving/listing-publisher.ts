@@ -221,15 +221,12 @@ export const startListingPublisher = Effect.fn(
   let lastClaim: ResolvedClaim | null | undefined = undefined;
   let lastLive: LiveFacts | null = null;
   let liveUntilMs = 0;
-  /** Whether the last look read the session afresh and found it at rest. */
-  let resting = false;
   let transitionMs: number | null = null;
   let lastListing: PageListingPayload | null = null;
   let titledFor: readonly [string, string] | null = null;
 
   const runRefresh = (fileChanged: boolean): Effect.Effect<void, PageSourceError> =>
     Effect.gen(function* () {
-      resting = false;
       const nowMs = yield* Clock.currentTimeMillis;
       const needScan =
         fileChanged ||
@@ -293,15 +290,6 @@ export const startListingPublisher = Effect.fn(
         const due = [transitionMs, retryMs].some((at) => at !== null && nowMs >= at);
         exists = (yield* statIfExists(outPath))?.type === "File";
         if (lastLive !== null && Equal.equals(live, lastLive) && !due && exists) {
-          // No file says when an open turn is interrupted, a wake goes unanswered or the
-          // harness's own status moves. A session at rest writes a watched one when its
-          // next turn, wake or wait begins.
-          resting =
-            live !== lastLive &&
-            retryMs === null &&
-            !isTurnOpen(claim?.session) &&
-            live.unanswered_wake === null &&
-            (live.live_turn === null || live.live_turn.state === "idle");
           return;
         }
         folded = yield* options.readListing;
@@ -383,6 +371,14 @@ export const startListingPublisher = Effect.fn(
       failures = 0;
       lastError = null;
       const nowMs = yield* Clock.currentTimeMillis;
+      // No file says when an open turn is interrupted, a wake goes unanswered, or an app
+      // that was closed can take the input waiting for it. A session at rest with nothing
+      // waiting writes a watched file when its next turn, wake or wait begins.
+      const resting =
+        !isTurnOpen(lastClaim?.session) &&
+        (lastLive?.live_turn?.state ?? "idle") === "idle" &&
+        lastLive?.unanswered_wake === null &&
+        lastListing?.activity.counts.undelivered === 0;
       let delayMs = resting ? IDLE_LOOK_MS : PRESENCE_CACHE_MS;
       if (transitionMs !== null) {
         delayMs = Math.min(delayMs, Math.max(0, transitionMs - nowMs));

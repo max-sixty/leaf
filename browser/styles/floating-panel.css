@@ -1737,6 +1737,11 @@
   .lf-fp-failed {
     padding: 6px 8px 8px;
     color: var(--lf-danger-ink);
+    > :is(p, details) {
+      margin: 4px 0 0;
+      color: var(--lf-ink);
+      font: var(--lf-font-small);
+    }
   }
   .lf-fp-failed-error {
     margin: 4px 0 0;

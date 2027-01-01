@@ -24,6 +24,7 @@ import { registerPageControl } from "../base/page-controls.js";
 import { registered } from "../lib/effect-helpers.js";
 import { capitalized } from "../lib/text-format.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
+import { agentAtom } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import {
   Versions,
@@ -168,6 +169,7 @@ function menuRows(
     revisionLabels,
     seen,
     drafts,
+    failed,
   }: {
     currentRevision: number | null;
     currentStamp: number | null;
@@ -175,6 +177,7 @@ function menuRows(
     revisionLabels: Readonly<Record<number, string>> | undefined;
     seen: BaseRevision | null;
     drafts: ReadonlySet<number>;
+    failed: boolean;
   },
 ) {
   const latest = state.versions.at(-1)?.version;
@@ -204,13 +207,17 @@ function menuRows(
       active: false,
       comparable: true,
     });
+  // While the latest save can't be shown, Versions says so over the rows, and the live
+  // page is the one before that edit rather than the current one.
   for (const revision of drafts) {
     const isActive = revision === active.revision;
     entries.push({
       revision,
       version: null,
       name: isActive
-        ? `Current${latest === undefined ? "" : ` · edited since v${latest}`}`
+        ? failed
+          ? "Before that edit"
+          : `Current${latest === undefined ? "" : ` · edited since v${latest}`}`
         : `This view · ${currentLabel ?? revisionLabels?.[revision]}`,
       note: null,
       ts: isActive ? active.activated_at : null,
@@ -304,6 +311,7 @@ function pickerModel(inputs: PickerInputs) {
             revisionLabels,
             seen,
             drafts,
+            failed: sourceFailed,
           }),
     selection: Object.freeze({
       // The base's revision, which each row of the menu names it by.
@@ -323,24 +331,19 @@ export const offeredVersion = (get: AtomRead) => get(versionsAtom).selection.off
 // read the immutable document revision and the accepted root.
 // The agent's latest save failing its check is an error the user should see wherever
 // they are (transport/errors.js), held while the page shows the last one that passed and
-// for as long as a live page's root stands; Versions says what the check found.
+// for as long as a live page's root stands. Only the agent can mend it, so the error says
+// to ask; Versions holds what the check found, which is worded for the agent.
 export const holdFailedSave = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const hold = (yield* Errors).holdingError();
+    const failure = Atom.make((get) =>
+      get(versionsAtom).latest.failed
+        ? `Latest edit not shown — ask ${get(agentAtom)} to fix it`
+        : null,
+    );
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        registry.subscribe(
-          versionsAtom,
-          (model) =>
-            hold(
-              model.latest.failed
-                ? "Latest edit not shown: it failed its check (see Versions)"
-                : null,
-            ),
-          { immediate: true },
-        ),
-      ),
+      Effect.sync(() => registry.subscribe(failure, hold, { immediate: true })),
       (stop) =>
         Effect.sync(() => {
           stop();

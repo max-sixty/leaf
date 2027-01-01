@@ -162,10 +162,10 @@ const PointAt = Mount.makeStream(
 
 // What a revision's document holds that the frame runs or loads for nothing.
 const DROPPED = 'script, link[rel="modulepreload"], body style';
-/** Draws a revision in the frame as its author wrote it, with no script, at the
- *  element named. It says whether the
- *  words fill too little of it to show, as where widgets draw the page. A pointer crossing the lines asks for
- *  many revisions, so it waits until one stands. */
+/** Draws a revision in the frame as its author wrote it, with no script, at the element
+ *  named. It says whether the words fill too little of it to show, as where widgets draw
+ *  the page. A pointer crossing the lines asks for many revisions, so it waits until one
+ *  stands, and another place in the one drawn moves the frame there alone. */
 const ShowRevision = Mount.makeStream(
   "PageTime.revision",
   {
@@ -173,27 +173,39 @@ const ShowRevision = Mount.makeStream(
   },
   (frame: HTMLIFrameElement, _args, changes) => {
     let head = "";
-    const show = async (page: Document, element: string | null) => {
+    let standing = "";
+    let marked: HTMLElement | null = null;
+    let loaded: Promise<unknown> = Promise.resolve();
+    const draw = (name: string, page: Document) => {
+      standing = name;
       for (const script of page.querySelectorAll(DROPPED)) script.remove();
-      const about = page.getElementById(element ?? "");
-      if (about) about.style.outline = "4px solid var(--lf-mark-ink)";
       // Where the styles are the same the frame stays, and only what it holds changes.
       const sheets = [...page.head.querySelectorAll("link, style")]
         .map((sheet) => sheet.outerHTML)
         .join("");
       if (sheets === head) {
         frame.contentDocument!.body.replaceWith(page.body);
-      } else {
-        head = sheets;
-        const loaded = new Promise((done) =>
-          frame.addEventListener("load", done, { once: true }),
-        );
-        frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML}`;
-        await loaded;
+        return;
+      }
+      head = sheets;
+      loaded = new Promise((done) =>
+        frame.addEventListener("load", done, { once: true }),
+      );
+      frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML}`;
+    };
+    const show = async (name: string, page: Document | null, element: string | null) => {
+      await loaded;
+      if (page) draw(name, page);
+      await loaded;
+      const about = frame.contentDocument!.getElementById(element ?? "");
+      if (about !== marked) {
+        marked?.style.removeProperty("outline");
+        marked = about;
+        if (marked) marked.style.outline = "4px solid var(--lf-mark-ink)";
       }
       const drawn = frame.contentDocument!;
       const view = frame.contentWindow!;
-      const at = drawn.getElementById(element ?? "")?.getBoundingClientRect();
+      const at = marked?.getBoundingClientRect();
       const most = drawn.documentElement.scrollHeight - view.innerHeight;
       const centred = at
         ? view.scrollY + at.top + (at.height - view.innerHeight) / 2
@@ -213,9 +225,14 @@ const ShowRevision = Mount.makeStream(
       Stream.debounce("90 millis"),
       Stream.switchMap(({ name, element }) =>
         Stream.fromEffect(
-          authoredDocument(`/revisions/${name}.html`).pipe(
-            Effect.orDie,
-            Effect.flatMap((page) => Effect.promise(() => show(page, element))),
+          (name === standing
+            ? Effect.succeed<Document | null>(null)
+            : authoredDocument(`/revisions/${name}.html`).pipe(
+                Effect.orDie,
+                Effect.map((page): Document | null => page),
+              )
+          ).pipe(
+            Effect.flatMap((page) => Effect.promise(() => show(name, page, element))),
           ),
         ),
       ),

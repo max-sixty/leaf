@@ -650,6 +650,9 @@ export function createWatchedBrowser(
       }
 
       page.on("console", (message: ConsoleMessage) => {
+        // A frame that runs no script refuses the harness's own, which nobody else adds.
+        if (/^Blocked script execution in 'about:(blank|srcdoc)'/.test(message.text()))
+          return;
         const problem = consoleFinding(message);
         const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
         if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);

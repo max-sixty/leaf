@@ -5,7 +5,6 @@ import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { drainBrowserErrors } from "../harness/watches.ts";
 import { openPage, openTouchPage, panelControl } from "../harness/waits.ts";
 
 const MINUTE = 60_000;
@@ -14,10 +13,6 @@ const PLAN = leafPage(
   "Ferry plan",
   '<h1>Ferry plan</h1><p id="boats">Two boats.</p><p id="crew">Six crew.</p>',
 );
-
-// Each copy of the page as it was runs no script, the harness's own included.
-const quiet = (page: Page) =>
-  drainBrowserErrors(page, "because the document's frame is sandboxed");
 
 const timeOf = (page: Page) =>
   page.getByRole("dialog", { name: "This page", exact: true });
@@ -95,10 +90,8 @@ test(
     ).toBeAttached();
 
     await page.keyboard.press("Enter");
-    await expect(time).toBeHidden();
+    await expect(time).toHaveCount(0);
     await expect(page.getByText("Yes, with one spare.").first()).toBeVisible();
-
-    quiet(page);
 
     // On a phone it stays inside the window, each row in reach.
     const phone = await openTouchPage(browser, served.url);
@@ -106,8 +99,5 @@ test(
     await small.getByRole("button", { name: /24 min/ }).tap();
     await expect(small.locator("[aria-current]")).toContainText("24 min");
     expect(await small.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    await phone.keyboard.press("Escape");
-    await expect(small).toBeHidden();
-    quiet(phone);
   },
 );

@@ -1213,7 +1213,20 @@ async function highlight(file: ParsedFile, signal: AbortSignal) {
 
 // A language whose colors failed to load fails the same way on every later draw, since
 // its load stays rejected, so it is reported once and its files draw plain from then on.
+// A failed draw concerns only its own file, so it is reported and never joins the set.
 const failedLanguages = new Set<string>();
+
+async function languageLoads(ready: PreparedFile, lang: string) {
+  if (failedLanguages.has(lang)) return false;
+  try {
+    await loadLanguage(ready, lang);
+    return true;
+  } catch (error) {
+    if (!failedLanguages.has(lang)) reportError(error);
+    failedLanguages.add(lang);
+    return false;
+  }
+}
 
 // A file whose colors fail stays readable in plain ink.
 async function renderFile(
@@ -1223,13 +1236,11 @@ async function renderFile(
 ) {
   const lang = langForPath(source.file.name);
   const ready = await prepare(source.file);
-  if (colored && lang && !failedLanguages.has(lang))
+  if (colored && lang && (await languageLoads(ready, lang)))
     try {
-      await loadLanguage(ready, lang);
       return drawRows(source, ready, lang, expanded, true);
     } catch (error) {
-      if (!failedLanguages.has(lang)) reportError(error);
-      failedLanguages.add(lang);
+      reportError(error);
     }
   return drawRows(source, ready, "text", expanded, colored || !lang);
 }

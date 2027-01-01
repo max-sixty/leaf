@@ -236,8 +236,8 @@ describe("pages/press-script", () => {
         const page = yield* makePage(dir, "page");
         yield* fs.makeDirectory(`${page}/page/widgets`, { recursive: true });
         yield* fs.copyFile(
-          `${root}/widgets/lf-runner.js`,
-          `${page}/page/widgets/lf-runner.js`,
+          `${root}/widgets/lf-runner.ts`,
+          `${page}/page/widgets/lf-runner.ts`,
         );
         yield* fs.writeFileString(
           `${page}/page/registry.json`,

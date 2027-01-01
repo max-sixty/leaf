@@ -3,7 +3,7 @@
    each. An answer is how many of the section's letters stand before the passage. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { readFileSync } from "node:fs";
 
 import {
@@ -14,6 +14,8 @@ import {
 } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
+
+useBoot();
 
 const { cases } = JSON.parse(
   readFileSync(new URL("../quote_cases.json", import.meta.url), "utf8"),

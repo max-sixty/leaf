@@ -14,13 +14,14 @@ import {
   readThreads,
 } from "/runtime/leaf.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 import { settled } from "./timing.mjs";
+
+const { mountTree } = useBoot();
 
 // The page's answer, with `changes` on its own record and `view` on its first view's.
 const answer = (changes = {}, view = {}) => {

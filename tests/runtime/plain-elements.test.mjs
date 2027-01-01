@@ -7,12 +7,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { mountTree } from "./mount-tree.mjs";
 import { createProjectedPage, settleProjection } from "./served-projection.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
+
+const { mountTree } = useBoot();
 
 const readJson = (relative) =>
   JSON.parse(readFileSync(new URL(relative, import.meta.url), "utf8"));

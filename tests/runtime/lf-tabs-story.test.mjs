@@ -9,7 +9,7 @@ import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
@@ -37,10 +37,12 @@ import {
 } from "../../packages/default/widgets/lf-tabs.js";
 import { EMPTY_SEARCH_COUNTS } from "../../packages/default/widgets/search-counts.js";
 import { sceneTest } from "./effect-test.mjs";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { settled } from "./timing.mjs";
 import { servedState, servedWorkListRow } from "../served.mjs";
+
+const { mountTree } = useBoot();
 
 defineTestWidget("lf-tabs", TabsWidget);
 

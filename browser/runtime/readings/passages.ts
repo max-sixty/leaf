@@ -178,7 +178,7 @@ import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageUpgraded } from "../base/page-readiness.js";
 import { ServerClient } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
+import { documentCapability } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK } from "../state/kernel-facts.js";
 import {
@@ -2125,8 +2125,8 @@ export type PageWalkService = {
  * tells what changed on `changes`. A reading of one element walks that element whenever
  * it is asked (`textNodesUnder`, `collect`). What it keeps goes when the walk hears a
  * change to the page's words or what they are read through. Code outside Effect reaches
- * it through passages' functions, which look it up in the document's context
- * (`pageWalk`).
+ * it through passages' functions, which look it up in the document's
+ * boundary (`pageWalk`).
  *
  * The browser tells the walk of a change a microtask late, so a reading in the task that
  * made one takes the records first (`drain`), in the one place every reading of the page
@@ -2215,10 +2215,16 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
     }),
   );
 }
+declare module "../base/document-context.js" {
+  interface DocumentBoundary {
+    readonly pageWalk: PageWalkService;
+  }
+}
+
 // The document's walk, for code outside Effect: the one lookup of it in the document's
-// context. Readers still outside Effect UI reach the walk only through the functions
-// below; a Command, Layer or Mount takes it with `yield* PageWalk`.
-const pageWalk = () => getService(PageWalk);
+// sync boundary. Readers still outside Effect UI reach the walk only through the
+// functions below; a Command, Layer or Mount takes it with `yield* PageWalk`.
+const pageWalk = () => documentCapability("pageWalk");
 
 /** Takes the changes the browser holds unreported, for a reader in the task that made
  * them (`PageWalk`, `drain`). */

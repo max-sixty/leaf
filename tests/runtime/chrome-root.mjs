@@ -2,7 +2,8 @@
    of its own, mounted with `mountRoot` (readings/effect-root.js) under a scope of its
    own, driven by a props atom. The root hosts what the document's root hosts for the views
    it draws (dom/tooltip-keys.js, `TooltipDismissal`), and a view drawn `withKeyboard` hears
-   the keys, as the document's root draws the keyboard's listener. A root that fails, or an owner's handling of its events that throws, is reported. */
+   the keys, as the document's root draws the keyboard's listener. A root that fails, or an
+   owner's handling of its events that throws, is reported. */
 import {
   AtomRegistry,
   Cause,
@@ -15,7 +16,7 @@ import {
   Schema,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
+import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
@@ -41,11 +42,10 @@ export const withKeyboard = (view) =>
     view: (h) => contents(h, [Keys(h, { key: "keys" }), view(h, { key: "view" })]),
   });
 
-/** Merge an optional Effect `layer` over `doc`'s document context in `scope`.
- * @param {Document} doc @param {any} layer @param {Scope.Scope} scope */
-export const contextWithLayer = (doc, layer, scope) => {
-  const base = documentContextFor(doc);
-  return layer
+/** Merge an optional Effect `layer` over explicit `base` context in `scope`.
+ * @param {any} base @param {any} layer @param {Scope.Scope} scope */
+export const contextWithLayer = (base, layer, scope) =>
+  layer
     ? Effect.runSync(
         Layer.buildWithScope(
           layer.pipe(Layer.provideMerge(Layer.succeedContext(base))),
@@ -53,23 +53,22 @@ export const contextWithLayer = (doc, layer, scope) => {
         ),
       )
     : base;
-};
 
 let chromeMounts = 0;
 
 /** Mounts `component` into `container`, an empty node the test owns, driven by `props`
  *  (an `Atom.Atom`): it draws at once from the atom's current value and exposes `send`,
  *  `committed`, the promise of its latest draw, which a draw started before the last one
- *  committed chains onto, and `close`. Its root takes the services its view needs from
- *  the document's context (`documentContextFor`), merged with optional `layer` for the
+ *  committed chains onto, and `close`. Its root takes services from explicit `context`
+ *  (defaulting to the document's base runtime), merged with optional `layer` for the
  *  mount's scope.
  * @param {any} component @param {Element} container @param {any} props
- * @param {{ onFailure?: () => void, onEmit?: (event: any) => void, layer?: any }} [options] */
+ * @param {{ onFailure?: () => void, onEmit?: (event: any) => void, layer?: any, context?: any }} [options] */
 export function mountChrome(
   component,
   container,
   props,
-  { onFailure, onEmit, layer } = {},
+  { onFailure, onEmit, layer, context: base } = {},
 ) {
   const scope = Scope.makeUnsafe();
   /** @type {Promise<void> | undefined} */
@@ -83,7 +82,11 @@ export function mountChrome(
     pending = draw;
     return draw;
   };
-  const context = contextWithLayer(container.ownerDocument, layer, scope);
+  const context = contextWithLayer(
+    base ?? documentRuntimeFor(container.ownerDocument).context,
+    layer,
+    scope,
+  );
   const registry = Context.get(context, AtomRegistry.AtomRegistry);
   const initial = registry.get(props);
   const hosted = Component.provide(component, [TooltipDismissal]);

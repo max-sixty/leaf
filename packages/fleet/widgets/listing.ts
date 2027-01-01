@@ -10,6 +10,7 @@
 interface LivePageListing {
   readonly page_key: string;
   readonly claim_session: string | null;
+  readonly turn: string | null;
   readonly activity: {
     readonly presence: "here" | "away" | "gone";
     readonly step: {
@@ -77,6 +78,17 @@ export function sessionWaiting(pages: readonly LivePageListing[]): Waiting {
     unread: named((waiting) => waiting.unread),
   };
 }
+
+/** What the agent says of a session that has done all the user asked: the turn the session
+ *  had last taken when the agent read it. */
+export type Finished = Readonly<{ turn: string | null }>;
+
+/** Whether `finished`, the agent's word on the session holding `pages`, still stands. A
+ *  turn taken since may have left something open that the agent hasn't seen. */
+export const stillFinished = (
+  finished: Finished | null | undefined,
+  pages: readonly LivePageListing[],
+): boolean => finished != null && pages.every(({ turn }) => turn === finished.turn);
 
 /** What the session holding `pages` is doing now, on whichever of them, or null where its
  *  harness shows nothing. Each page's server publishes it for itself, so for a moment the

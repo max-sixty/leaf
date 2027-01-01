@@ -717,6 +717,13 @@ test("a marker typed under a line of words restyles that line only once it's fin
     assert.equal(boxes(), 0, line);
     assert.equal(heading(field), underlines, line);
   }
+  // A field opened on the words the user left reads them so, with the caret at their end.
+  const opened = await draftField("");
+  opened.view.dispatch({
+    changes: { from: 0, insert: "Notes\n-" },
+    selection: { anchor: 7 },
+  });
+  assert.ok(heading(opened));
 });
 
 test("a last line with no words adds nothing that only a word would make", async () => {

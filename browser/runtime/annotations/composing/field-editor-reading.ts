@@ -5,10 +5,10 @@
  * it will once it holds a word (`read`). Both the live preview and the editing commands
  * share this reading through CodeMirror's `reading` StateField.
  */
-import { StateField } from "/vendor/codemirror.esm.js";
+import { StateField, Transaction } from "/vendor/codemirror.esm.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
-import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
+import type { EditorState, Line, Text } from "@codemirror/state";
 import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../shared/markdown.js";
 
@@ -254,15 +254,17 @@ const typingAt = ({ doc, selection: { main } }: EditorState) => {
     : null;
 };
 // Taken again when the words change, and when the caret leaves a line the user was
-// typing, which then reads as it will be sent.
+// typing, which then reads as it will be sent, as words the field is given do.
 export const reading = StateField.define({
   create: (state) => readField(state, null),
-  update: (value, { docChanged, state }) =>
-    docChanged
-      ? readField(state, typingAt(state))
-      : value.typing === null || value.typing === typingAt(state)
-        ? value
-        : readField(state, null),
+  update: (value, tr) => {
+    const typing = typingAt(tr.state);
+    if (tr.docChanged)
+      return readField(tr.state, tr.annotation(Transaction.userEvent) ? typing : null);
+    return value.typing === null || value.typing === typing
+      ? value
+      : readField(tr.state, null);
+  },
 });
 
 // Whether a paragraph shows each space its source holds between its words: a message's or

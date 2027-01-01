@@ -144,10 +144,18 @@ const packageTypesCommand = resultCommand(
     packagePath: Argument.String("package").pipe(
       Argument.withDescription("Package directory to generate registry.d.ts for."),
     ),
+    supplied: Flag.String("with").pipe(
+      Flag.withMetavar("PACKAGE"),
+      Flag.atLeast(0),
+      Flag.withDescription(
+        "also type the contracts this package's widgets use and PACKAGE declares, a name " +
+          "from `leaf package list` or a path such as ./dir; repeat to name them all",
+      ),
+    ),
   },
   PackageTypesResultSchema,
-  ({ packagePath }) =>
-    cmdPackageTypes(packagePath).pipe(Effect.provide(FileLock.layer)),
+  ({ packagePath, supplied }) =>
+    cmdPackageTypes(packagePath, supplied).pipe(Effect.provide(FileLock.layer)),
 ).pipe(
   Command.withDescription(
     "Generate registry.d.ts from a package's registry.json declarations so its TypeScript " +

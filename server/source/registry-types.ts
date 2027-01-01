@@ -247,25 +247,59 @@ const dataContractsOf = (
   return result;
 };
 
+/** The names of the contracts that `registry`'s widgets read or publish. */
+const usedContracts = (registry: RegistryObject): ReadonlySet<string> =>
+  new Set(
+    Object.keys(registry).flatMap((tag) => {
+      const declaration = elementDeclaration(registry, tag);
+      return [
+        ...Object.values(declaration?.inputs ?? {}),
+        ...Object.values(declaration?.outputs ?? {}),
+      ].flatMap(({ contract }) => contract ?? []);
+    }),
+  );
+
+// Opens the part of a `registry.d.ts` that only `leaf package types --with` writes.
+const SUPPLIED =
+  "/* Copied from the packages `leaf package types --with` named; run it again when one of them changes. */\n";
+
+/** The part of a `registry.d.ts` that `suppliedTypes` wrote, or nothing. */
+export const suppliedPart = (types: string): string => {
+  const at = types.indexOf(SUPPLIED);
+  return at < 0 ? "" : types.slice(at);
+};
+
+/** A type for each data contract that `registry`'s widgets read or publish and that
+ *  `suppliers` declare, where neither `registry` nor `layer` does. */
+export function suppliedTypes(
+  registry: RegistryObject,
+  layer: RegistryObject,
+  suppliers: ReadonlyArray<RegistryObject>,
+): string {
+  const held = { ...dataContractsOf(layer), ...dataContractsOf(registry) };
+  const supplied: Record<string, DataContractEntry> = Object.assign(
+    {},
+    ...suppliers.map(dataContractsOf),
+  );
+  const contracts: Record<string, DataContractEntry> = {};
+  for (const contract of usedContracts(registry))
+    if (supplied[contract] && !held[contract]) contracts[contract] = supplied[contract];
+  const types = dataContractDeclarations(contracts);
+  return types.length > 0 ? `${SUPPLIED}${types.join("\n")}\n` : "";
+}
+
 /** A package's `registry.d.ts`: a type for each data contract it declares or its widgets
- *  read or publish, and each widget's verbs under its tag's name. */
+ *  read or publish, and each widget's verbs under its tag's name. `layer` declares the
+ *  contracts every package can use. Those of any other package are `suppliedTypes`, which
+ *  follow. */
 export function generatePackageTypes(
   registry: RegistryObject,
   layer?: RegistryObject,
 ): string {
   const contracts = dataContractsOf(registry);
   const shared = dataContractsOf(layer);
-  for (const tag of Object.keys(registry)) {
-    const declaration = elementDeclaration(registry, tag);
-    for (const { contract } of [
-      ...Object.values(declaration?.inputs ?? {}),
-      ...Object.values(declaration?.outputs ?? {}),
-    ]) {
-      if (contract !== undefined && shared[contract]) {
-        contracts[contract] ??= shared[contract];
-      }
-    }
-  }
+  for (const contract of usedContracts(registry))
+    if (shared[contract]) contracts[contract] ??= shared[contract];
   return `${[
     "/* Generated from registry.json by `leaf package types` — do not edit by hand. */",
     ...dataContractDeclarations(contracts),

@@ -118,6 +118,77 @@ describe("package check on TypeScript widgets", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("holds a widget to the types copied from the package it reads", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-with-" }),
+      );
+      const [ci, gate] = [pathService.join(tmp, "ci"), pathService.join(tmp, "gate")];
+      const publish = (field: string) =>
+        fs.writeFileString(
+          pathService.join(ci, "registry.json"),
+          JSON.stringify({
+            $data: {
+              contracts: {
+                builds: {
+                  description: "Builds, newest first.",
+                  schema: {
+                    type: "array",
+                    items: { type: "object", properties: { [field]: {} } },
+                  },
+                },
+              },
+            },
+          }),
+        );
+      yield* fs.makeDirectory(ci);
+      yield* publish("state");
+      yield* cmdPackageInit(gate, ["lf-gate"]);
+      yield* fs.writeFileString(
+        pathService.join(gate, "registry.json"),
+        JSON.stringify({
+          "lf-gate": {
+            ...starterElementDeclaration("lf-gate"),
+            inputs: {
+              builds: { contract: "builds", reference: "for", property: "builds" },
+              rates: { contract: "metrics", reference: "rates", property: "rates" },
+            },
+          },
+        }),
+      );
+      yield* fs.writeFileString(
+        pathService.join(gate, "widgets/newest.ts"),
+        [
+          'import type { DataBuilds, DataMetrics } from "../registry.js";',
+          "export const newest = (builds: DataBuilds) => builds[0]?.state;",
+          "export const at = (rates: DataMetrics) => rates.at;",
+        ].join("\n"),
+      );
+      const found = Effect.map(cmdPackageCheck(gate), ({ findings }) =>
+        findings
+          .filter(({ severity }) => severity === "error")
+          .map(({ values }) => [values?.["line"], values?.["rule"]]),
+      );
+
+      // A package is named as a page names it, and by any path.
+      yield* cmdPackageTypes(gate, [ci, "monitoring"]);
+      assert.deepStrictEqual(yield* found, []);
+      // The copies outlast a run that names no package, and a widget added since.
+      assert.isFalse((yield* cmdPackageTypes(gate)).changed);
+      yield* cmdPackageInit(gate, ["lf-more"]);
+      assert.deepStrictEqual(yield* found, []);
+
+      yield* publish("status");
+      yield* cmdPackageTypes(gate, [ci, "monitoring"]);
+      assert.deepStrictEqual(yield* found, [[2, "TS2339"]]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
+    ),
+  );
+
   it.live("leaves a package's JavaScript unchecked", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

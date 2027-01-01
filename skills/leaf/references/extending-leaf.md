@@ -30,6 +30,9 @@ check tells you. The rest is in the code under `leaf --root`:
   `bun check --no-script -p "$(leaf --root)/browser/types/tsconfig.package.json" page/widgets`.
   Run `leaf package types <package>` after editing `registry.json` to update
   `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
+  Where your widgets use a data contract that another package declares, add
+  `--with OTHER`, its name or a path such as `./other`, once for each such package. That
+  copies the contract's type, so run it again when the other package changes.
   An import with no types, such as one by URL, is `any`: for a library in your package's
   `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For
   editor diagnostics and completions, point an uncommitted `.leaf` symlink at

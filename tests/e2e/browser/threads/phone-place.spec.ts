@@ -572,6 +572,45 @@ test(
   },
 );
 
+test(
+  "a phone's far thread stands as a pin though Leaf's theme applied after the first layout",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    // WebKit runs Leaf's module while the theme's stylesheet is still loading; Chromium
+    // waits for it, so the order under test never happens there.
+    test.skip(
+      browserName !== "webkit",
+      "only WebKit lays out before the theme applies",
+    );
+    const { served } = await serveThreads(serve, ["p20"]);
+    const page = await browser.newPage({
+      viewport: { width: 390, height: HEIGHT },
+      hasTouch: true,
+      isMobile: true,
+    });
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/theme.css*", async (route) => {
+      await released;
+      await route.continue();
+    });
+    const opened = openPage(page, served.url);
+    // The first pass reads the page without the theme, where no rail width is declared.
+    const row = page.locator('[data-lf-margin-for="p20"]');
+    await expect(row).toHaveAttribute("data-lf-place");
+    release();
+    await opened;
+    await rendered(page);
+    // The row stays far below the window, so the pass the theme starts carries it
+    // rather than reading it near; it must not carry the posture read without a rail.
+    const top = await page
+      .locator("#p20")
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(top).toBeGreaterThan(2 * HEIGHT);
+    expect(await row.getAttribute("data-lf-place")).toBe("pin");
+  },
+);
+
 test("a message corrected on a phone stays in sight as it is saved", async ({
   browser,
   serve,

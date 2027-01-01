@@ -102,7 +102,7 @@ const deliverState = (
 
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
-export const SERVED_PATH_RE = new RegExp(
+const SERVED_PATH_RE = new RegExp(
   `^/(?:${[
     ...LAYER_TOP_FILES.map(RegExp.escape),
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
@@ -113,7 +113,7 @@ export const SERVED_PATH_RE = new RegExp(
     `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
   ].join("|")})$`,
 );
-export const PAGE_RESOURCE_RE = new RegExp(
+const PAGE_RESOURCE_RE = new RegExp(
   `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 

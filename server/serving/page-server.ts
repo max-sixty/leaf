@@ -81,7 +81,6 @@ import {
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
 } from "./security";
-import type { ServedReading } from "./served-state";
 import {
   PageServices,
   type PreviewRecord,
@@ -229,7 +228,6 @@ export const pageResponseMiddleware = (envelope: {
   readonly staticHeaders?: Readonly<Record<string, string>> | undefined;
   readonly path: string;
   readonly isSample: boolean;
-  readonly released?: boolean | undefined;
   readonly digestBody?: boolean | undefined;
   readonly transformResponse?:
     | ((
@@ -246,11 +244,7 @@ export const pageResponseMiddleware = (envelope: {
       const startedMs = yield* Clock.currentTimeMillis;
       let out = stampStandardHeaders(yield* app, envelope.staticHeaders);
 
-      if (
-        envelope.released ||
-        shouldCarryDeliveryHeaders(envelope.path) ||
-        out.status >= 500
-      ) {
+      if (shouldCarryDeliveryHeaders(envelope.path) || out.status >= 500) {
         out = HttpServerResponse.setHeaders(out, {
           "Leaf-Server": envelope.serverId,
           ...(envelope.runtimeIdentity !== undefined
@@ -293,9 +287,7 @@ export const pageResponseMiddleware = (envelope: {
       }
 
       const pageDir = envelope.observePageDir();
-      const housekeeping =
-        Boolean(envelope.released) ||
-        isHousekeepingRoute(request.method, envelope.path);
+      const housekeeping = isHousekeepingRoute(request.method, envelope.path);
       if (pageDir !== undefined && !(housekeeping && out.status < 400)) {
         const findingCodes = envelope.findingCodes();
         yield* appendObservations(pageDir, [
@@ -472,7 +464,6 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
         readonly pageDir: string;
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
-        readonly publication?: ServedReading["publication"] | undefined;
       }
     | { readonly snapshot: PageSource }
   );
@@ -530,7 +521,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     yield* judgePage(canonicalDir);
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
-      publication: options.publication,
     });
   }
 

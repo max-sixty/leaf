@@ -301,7 +301,6 @@ type LivePageSourceDeps =
 export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
-  readonly release?: string | undefined;
 }
 
 /** Construct a scoped live `PageSource` for `pageDir`. */
@@ -648,7 +647,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           layer: { ...layerInfo, producer },
           ...reading,
           reading: stateReading,
-          ...(options.release !== undefined ? { release: options.release } : {}),
         };
       }),
     );

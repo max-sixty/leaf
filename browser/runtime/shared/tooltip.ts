@@ -12,8 +12,8 @@
      takes no pointer, which goes on reading what is under it, unless the view lets the
      pointer onto it. It asks to close with the message its drawer gives it on Escape,
      on a press, and as another tooltip opens under its root. `aims` hears the user aim
-     at such places, as the kit hears a control: resting the pointer, and a step of the
-     keyboard onto one.
+     at such a place, as the kit hears a control: resting the pointer, and a step of the
+     keyboard onto it.
    - Anything with a `title` shows its words in this face too, with no code of its own
      (readings/title-tips.js), and `titleWhereCut` gives a line that is no button a title
      while its box cuts it.
@@ -143,140 +143,82 @@ export const nextTurn = () => (turns += 1);
 export const REST = 600;
 export const LEAVE = 300;
 
-/** What the pointer or the keyboard aims at, where the kit's trigger can't hear it: things
- *  that are no button or link. They are those under `node` that `things` selects, or
- *  `node` itself. `shown` says whether a non-`.lf-preview` tip of theirs stands
- *  (`hearRest` checks `.lf-preview` itself), and `rest` is how long the pointer rests
- *  before one opens, the kit's own wait unless given. */
-type Aimed = {
-  things?: string | undefined;
-  shown?: (() => boolean) | undefined;
-  rest?: number | undefined;
-};
-// The thing under `node` that `target` stands in, if any.
-const thingAt = (
-  node: Element,
-  things: string | undefined,
-  target: EventTarget | null,
-) => {
-  if (!(target instanceof Element) || !node.contains(target)) return null;
-  const thing = things ? target.closest(things) : node;
-  return thing && node.contains(thing) ? thing : null;
-};
-
-/** Tells `rests` the thing the pointer rests on, once it has for the kit's wait, or at
- *  once while a tip of the things stands, as the pointer moves from one to the next. Tells
- *  `left` as it presses one, or leaves them and any tip under `node` for the kit's wait,
- *  so it can cross onto that tip. Focus landing on a thing ends the wait, since the
- *  keyboard aims there now. A finger rests on nothing. */
+/** Tells `rests` once the pointer has rested on `node` for the kit's wait, or at once while
+ *  a tip under it stands, and `left` as it presses `node`, or leaves it for the kit's wait,
+ *  so it can cross onto that tip. Focus landing there ends the wait, since the keyboard
+ *  aims there now. A finger rests on nothing. */
 function hearRest(
   node: Element,
-  {
-    things,
-    shown = () => false,
-    rest = REST,
-    rests,
-    left,
-  }: Aimed & { rests: (thing: Element) => void; left: () => void },
+  { rests, left }: { rests: () => void; left: () => void },
   signal: AbortSignal,
 ) {
   let wait: ReturnType<typeof setTimeout> | undefined;
-  const at = (target: EventTarget | null) => thingAt(node, things, target);
-  const area = (target: EventTarget | null) =>
-    at(target) ??
-    (target instanceof Element && node.contains(target)
-      ? target.closest(".lf-preview")
-      : null);
   const options = { signal, passive: true };
   node.addEventListener(
     "pointerover",
     (event) => {
-      const { pointerType, target, relatedTarget } = event as PointerEvent;
-      const thing = at(target);
-      if (pointerType === "touch" || !thing || thing === at(relatedTarget)) return;
+      const { pointerType, relatedTarget } = event as PointerEvent;
+      if (pointerType === "touch" || node.contains(relatedTarget as Node | null))
+        return;
       clearTimeout(wait);
-      if (node.querySelector(".lf-preview") !== null || shown()) rests(thing);
-      else wait = setTimeout(() => rests(thing), rest);
+      if (node.querySelector(".lf-preview") !== null) rests();
+      else wait = setTimeout(rests, REST);
     },
     options,
   );
   node.addEventListener(
     "pointerout",
     (event) => {
-      const { target, relatedTarget } = event as PointerEvent;
-      if (!area(target) || area(relatedTarget)) return;
+      if (node.contains((event as PointerEvent).relatedTarget as Node | null)) return;
       clearTimeout(wait);
-      wait = setTimeout(() => {
-        const hovered = things
-          ? node.querySelector(`:is(${things}, .lf-preview):hover`)
-          : node.matches(":hover");
-        if (!hovered) left();
-      }, LEAVE);
+      wait = setTimeout(() => node.matches(":hover") || left(), LEAVE);
     },
     options,
   );
   node.addEventListener(
     "pointerdown",
-    (event) => {
-      if (!at(event.target)) return;
+    () => {
       clearTimeout(wait);
       left();
     },
     options,
   );
-  node.addEventListener("focusin", (event) => at(event.target) && clearTimeout(wait), {
-    signal,
-  });
+  node.addEventListener("focusin", () => clearTimeout(wait), { signal });
   signal.addEventListener("abort", () => clearTimeout(wait));
 }
 
-/** The things under `node` the user aims at, each as they aim at it, and null as the aim
- *  leaves them: the pointer as `hearRest` hears it, and focus that shows its ring landing
- *  on one, as the kit's tooltip opens on its control. Each arrival is asked of the page
- *  as a control's is (`TooltipReading`): a Tab lands there, and so does a pointer the
+/** Whether the user aims at `node`, where the kit's trigger can't hear it, since it is no
+ *  button or link: the pointer as `hearRest` hears it, and focus that shows its ring
+ *  landing in it, as the kit's tooltip opens on its control. Each arrival is asked of the
+ *  page as a control's is (`TooltipReading`): a Tab lands there, and so does a pointer the
  *  user moved there, but focus a command placed doesn't, nor a pointer the user left
- *  still while a scroll or a change brought the thing under it. Focus that moved there
- *  from elsewhere under `node`, as an arrow along radios moves it, needs no asking.
- *  Focus leaving the things is the aim leaving. */
-export const aims = (node: Element, aimed: Aimed = {}): Stream.Stream<Element | null> =>
-  listenEvents<{ thing: Element; asks?: Element } | null>((send, signal) => {
-    const at = (target: EventTarget | null) => thingAt(node, aimed.things, target);
-    hearRest(
-      node,
-      {
-        ...aimed,
-        rests: (thing) => send({ thing, asks: thing }),
-        left: () => send(null),
-      },
-      signal,
-    );
+ *  still while a scroll or a change brought `node` under it. Focus that moved there from
+ *  elsewhere under `node` needs no asking. Focus leaving `node` is the aim leaving. */
+export const aims = (node: Element): Stream.Stream<boolean> =>
+  listenEvents<{ aimed: boolean; asks?: Element }>((send, signal) => {
+    const rests = () => send({ aimed: true, asks: node });
+    hearRest(node, { rests, left: () => send({ aimed: false }) }, signal);
     node.addEventListener(
       "focusin",
       (event) => {
         const { target, relatedTarget } = event as FocusEvent;
-        const thing = at(target);
-        if (!thing || !(target as Element).matches(":focus-visible")) return;
+        if (!(target as Element).matches(":focus-visible")) return;
         const along = node.contains(relatedTarget as Node | null);
-        send(along ? { thing } : { thing, asks: target as Element });
+        send({ aimed: true, ...(!along && { asks: target as Element }) });
       },
       { signal },
     );
     node.addEventListener(
       "focusout",
       (event) => {
-        const { target, relatedTarget } = event as FocusEvent;
-        if (at(target) && !at(relatedTarget)) send(null);
+        const { relatedTarget } = event as FocusEvent;
+        if (!node.contains(relatedTarget as Node | null)) send({ aimed: false });
       },
       { signal },
     );
   }).pipe(
-    Stream.mapEffect((aim) =>
-      Effect.gen(function* () {
-        if (!aim?.asks) return aim?.thing ?? null;
-        return (yield* opensAt(aim.asks)) ? aim.thing : undefined;
-      }),
-    ),
-    Stream.filter((thing) => thing !== undefined),
+    Stream.filterEffect(({ asks }) => (asks ? opensAt(asks) : Effect.succeed(true))),
+    Stream.map(({ aimed }) => aimed),
   );
 
 /** How far a tooltip or card stands from what it is about, clear of its focus ring. It

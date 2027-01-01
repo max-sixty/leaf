@@ -4,9 +4,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { useBoot } from "./boot.mjs";
+import { afterDraw } from "./chrome-root.mjs";
 
 import { bodyText } from "/runtime/lib/data-body.js";
 import { dataBody } from "/runtime/shared/data-body.js";
+
+const boot = useBoot();
+const { mountTree } = boot;
 
 const { cases } = JSON.parse(
   readFileSync(new URL("../body_text_cases.json", import.meta.url)),
@@ -20,9 +25,6 @@ async function bodySource(source) {
 
 // A Markdown body as the page draws it.
 async function drawnBody(source) {
-  await import("./boot.mjs");
-  const { mountTree } = await import("./mount-tree.mjs");
-  const { afterDraw } = await import("./chrome-root.mjs");
   const body = document.createElement("div");
   document.body.append(body);
   const tree = mountTree(body, await bodySource(source));
@@ -715,8 +717,6 @@ test("walking an arriving Markdown widget leaves its authored body as written", 
 test("Markdown paragraphs keep reading grain while annotations retain the authored host", async () => {
   const { registry } = await import("/runtime/state/registry.js");
   const { buildPageSource } = await import("/runtime/records/leaf-root.js");
-  const { mountTree } = await import("./mount-tree.mjs");
-  const { afterDraw } = await import("./chrome-root.mjs");
   const { annotationAt } = await import("/runtime/readings/anchor-resolution.js");
   const { blockAt, says } = await import("/runtime/readings/passages.js");
   registry["lf-seat-contract"] = {
@@ -800,9 +800,6 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
 });
 
 test("a Markdown body edited from a formula into plain code draws the code's words", async () => {
-  await import("./boot.mjs");
-  const { mountTree } = await import("./mount-tree.mjs");
-  const { afterDraw } = await import("./chrome-root.mjs");
   const body = document.createElement("div");
   document.body.append(body);
   const tree = mountTree(body, await bodySource("Value $`x^2`$ here."));

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 
 import {
   anchorForRange,
@@ -15,6 +15,8 @@ import {
   resolveAnchor,
 } from "/runtime/readings/anchor-resolution.js";
 import { registry } from "/runtime/state/registry.js";
+
+useBoot();
 
 /** @param {string} markup @param {string} identity */
 const page = (markup, identity) => {

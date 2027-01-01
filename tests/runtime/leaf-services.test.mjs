@@ -2,7 +2,7 @@
    `SaveFile`): the browser sends once through `ServerClient`, never publishes page
    state or retries, and translates file failures into editor sentences. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -16,9 +16,8 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { CommandDispatch, PageNavigation } =
   await import("/runtime/records/app-services.js");
 const { ThreadActions } = await import("/runtime/records/thread/actions.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-provideDocumentLayer(
-  document,
+const { openDocumentFixture } = await import("./document-fixture.mjs");
+const fixture = openDocumentFixture(
   Layer.mergeAll(
     coreServicesLayer,
     Layer.succeed(ThreadActions, /** @type {any} */ ({})),
@@ -26,14 +25,26 @@ provideDocumentLayer(
     Layer.succeed(PageNavigation, /** @type {any} */ ({})),
   ),
 );
+after(() => fixture.close());
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { FetchFromConnection, Generate, ReadFile, SaveFile } =
   await import("/runtime/leaf.js");
-const { leafServices } = await import("/runtime/host/leaf-services.js");
+const { PAGE_OUTPUT_SCOPE } = await import("/runtime/state/page-source.js");
+const { leafServicesLayer } = await import("/runtime/host/leaf-services.js");
 const { LayerRefused } = await import("/runtime/transport/server-client.js");
 /** @param {any} command */
 const issue = (command) =>
-  Effect.runPromise(command.effect.pipe(leafServices(document.body)));
+  Effect.runPromise(
+    command.effect.pipe(
+      Effect.provide(
+        leafServicesLayer({
+          id: document.body.id,
+          tag: document.body.localName,
+          scope: PAGE_OUTPUT_SCOPE,
+        }).pipe(Layer.provide(Layer.succeedContext(fixture.context))),
+      ),
+    ),
+  );
 const read = (/** @type {string} */ path) =>
   issue(FetchFromConnection.make({ connection: "example", path }));
 /** @param {Parameters<typeof Generate.make>[0]} request */

@@ -9,10 +9,9 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   linkedPlace,
   placeFace,
@@ -30,6 +29,8 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
 import { pageText } from "/runtime/readings/passages.js";
 import { servedState, servedThread } from "../served.mjs";
+
+const boot = useBoot();
 
 // What a place's card shows: its name, and the reading its lines are drawn from.
 /** @param {Element} place */
@@ -53,7 +54,7 @@ function drawLines(place) {
   const box = document.createElement("div");
   Effect.runSync(
     mountRoot(Face, { place }, box, { key: "face" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
+      Effect.provideContext(boot.context),
       Scope.provide(Scope.makeUnsafe()),
     ),
   );

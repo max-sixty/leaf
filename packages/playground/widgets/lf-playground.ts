@@ -44,6 +44,7 @@ import {
 import {
   AgentName,
   Announce,
+  Focus,
   type WidgetComponent,
   type RenderedRow,
   renderHost,
@@ -1202,7 +1203,7 @@ const holdingBack = (host: HTMLElement) =>
         if (!field) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        field.focus({ preventScroll: true });
+        Focus.to(field, "press");
         const name = field.type === "radio" ? host.querySelector(GROUP_NAME) : null;
         // The browser's own scroll to the field would be undone, as Leaf keeps the button
         // where it was pressed (readings/user-place.ts, `holdSetting`).

@@ -141,7 +141,22 @@ effectTest(
       assert.equal(stored(PAGE_DRAFT), "Typed\n\nKept earlier.");
       yield* tab.settle();
 
-      // A draft put away while its words are on their way goes once they arrive.
+      // So do words moved into a draft whose own words are on their way.
+    saveDraft(ctx, "Kept too.", passagePayload());
+    yield* tab.settle();
+    const sending = tab.hold("/api/draft");
+    saveDraft(PAGE_DRAFT, "Typed on");
+    const typed = yield* Effect.promise(() => sending.next());
+    moveDraft(ctx, PAGE_DRAFT, "Typed on\n\nKept too.");
+    yield* tab.advance(0);
+    typed.continue();
+    sending.release();
+    yield* tab.advance(0);
+    assert.equal(stored(ctx), undefined);
+    assert.equal(stored(PAGE_DRAFT), "Typed on\n\nKept too.");
+    yield* tab.settle();
+
+    // A draft put away while its words are on their way goes once they arrive.
       const hold = tab.hold("/api/draft");
       saveDraft(PAGE_DRAFT, "Put away");
       const out = yield* Effect.promise(() => hold.next());

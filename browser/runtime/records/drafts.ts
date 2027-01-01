@@ -800,9 +800,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
       // page a reading of them, which for each letter was more than all else the letter
       // did. So the drafts that changed (`due`) are written together and then none for
-      // `SAVE_GAP`, unless a draft ends (`now`). Together, since one gesture can change
-      // several, as a move puts one draft's words in another, and the server should never
-      // hold the end of the first without the words in the second.
+      // `SAVE_GAP`, unless a draft is sent or ends (`now`). Together, since one gesture can
+      // change several, as a move puts one draft's words in another, and the server should
+      // never hold the end of the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);
@@ -849,17 +849,23 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
               Atom.batch(() => applyDraftWriteResponse(ctx, sent, answer));
+              // What changed since waits its turn in `saves`. Words whose turn came while
+              // this write was out go on now, as do any that met another tab's.
+              const waits = answer.written && due.has(ctx);
               copy = nextWaiting(ctx);
-              // Words typed since wait their turn. A draft's end doesn't, nor do words that
-              // met another tab's.
-              if (copy && answer.written && !copy.record.settled) return save([ctx]);
+              if (waits) return;
             }
           }),
         );
         return true;
       };
 
-      const flushWaiting = () => save(registry.get(copies).keys());
+      const flushWaiting = () =>
+        save(
+          [...registry.get(copies).keys()].filter(
+            (ctx) => !FiberMap.hasUnsafe(writeMap, ctx),
+          ),
+        );
 
       // What the news says of the drafts: their store and its version, which moves with
       // every write. Another store, or a later version of this one, is read again,
@@ -888,9 +894,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         if (serverClient.takeLeafUnload()) return;
         if (registry.get(sendingAtom).length) return event.preventDefault();
         const stranded = [...registry.get(copies)].some(
-          ([ctx, { pending }]) =>
+          ([ctx, { pending, ours }]) =>
             pending &&
-            !due.has(ctx) &&
+            (!due.has(ctx) || ours.size > 0) &&
             !FiberMap.hasUnsafe(writeMap, ctx) &&
             draftHoldsWork(ctx),
         );
@@ -963,6 +969,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             if (!was.sending.has(attempt)) {
               pressed.add(attempt);
               keepUnsentInLayer(ctx);
+              // The server ends a draft as it logs the words it holds.
+              save([ctx], true);
             }
           if (now.missed && !was.missed && !config.offlineInteractive)
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
@@ -972,7 +980,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               // Any settlement — local or adopted from another tab — ends the draft,
               // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
-              keepUnsentInLayer(ctx);
+              if (!config.offlineInteractive) keepUnsentInLayer(ctx);
               save([ctx], record.settled);
             }
         }),

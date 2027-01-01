@@ -140,6 +140,26 @@ describe("package check on TypeScript widgets", () => {
         ),
         [[0], [1, "attribute-schema"]],
       );
+
+      // What the example links within itself has to fit; `elsewhere` is the page's.
+      const joined = (contract: string) =>
+        checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": {
+              ...kit,
+              inputs: { choice: { contract, reference: "for" } },
+              example:
+                '<lf-group id="q" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option></lf-options>' +
+                '<lf-kit id="kit" for="pick"></lf-kit><lf-kit id="far" for="elsewhere"></lf-kit></lf-group>',
+            },
+          }),
+        });
+      assert.deepStrictEqual(
+        [yield* joined("choice"), yield* joined("text-document")].map(({ found }) =>
+          found.some(([code]) => code === "output-contract"),
+        ),
+        [false, true],
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

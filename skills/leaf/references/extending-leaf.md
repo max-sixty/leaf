@@ -97,7 +97,8 @@ flags after edits. Later tag declarations replace earlier ones whole; `$` maps (
 ### Declaring a widget
 
 A declaration needs a `description`. Give it an `example` as well, for the check below
-to draw, and each contract it reads an `example` value, for the check to draw it with. A widget that only frames what the author wrote needs only its declaration
+to draw. Give the schema of each contract it reads `examples`: the check draws it with
+the first. A widget that only frames what the author wrote needs only its declaration
 and CSS.
 
 ### Checking before handoff

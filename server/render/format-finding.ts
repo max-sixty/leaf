@@ -298,11 +298,8 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   example: advice((at) => `${at} example: no worked example shows it`),
   "example-without-data": advice(
     (at, v) =>
-      `${at} example: this check drew it without data; give ` +
-      strList(v, "contracts")
-        .map((contract) => `$data.contracts.${contract}`)
-        .join(" and ") +
-      " an `example`, which is a value of the contract",
+      `${at} example: this check drew it without data; give a value in` +
+      ` $data.contracts.${str(v, "contract")}.schema.examples`,
   ),
   "press-threw": fails(
     GUARANTEES.works,

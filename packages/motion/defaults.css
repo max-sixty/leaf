@@ -36,8 +36,7 @@ lf-motion {
   }
   :scope [part~="time"] {
     min-inline-size: 80px;
-    min-block-size: var(--lf-control-height);
-    accent-color: var(--lf-accent);
+    min-block-size: var(--lf-target-min);
   }
   :scope [part~="clock"] {
     min-inline-size: 9ch;

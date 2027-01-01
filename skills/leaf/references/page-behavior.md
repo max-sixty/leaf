@@ -113,6 +113,12 @@ through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `in
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
 document. The others are Leaf's own and change without notice.
 
+Leaf draws each `title` as its own tooltip. To keep the browser's from showing as well, it
+empties the attribute while the pointer is on the element, and puts it back as the pointer
+leaves or presses. So keep words or a state that a script or a selector like
+`[title="Delete"]:hover` reads in a `data-*` attribute of your own. A title you write
+meanwhile stays.
+
 Keep controls and content still and the same size while text or preview states change.
 
 `leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected

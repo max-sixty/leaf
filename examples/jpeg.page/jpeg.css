@@ -22,7 +22,6 @@ header h1 {
 .quality input {
   flex: 1;
   min-width: 8rem;
-  accent-color: var(--lf-accent);
 }
 .quality output {
   padding-inline-end: 3rem;

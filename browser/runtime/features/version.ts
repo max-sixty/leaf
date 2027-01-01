@@ -246,7 +246,7 @@ export function captureInitialDocument() {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-const authoredDocument = (
+export const authoredDocument = (
   url: string,
 ): Effect.Effect<HTMLElement, VersionLoadError, ServerClient> =>
   Effect.flatMap(ServerClient, (client) =>

@@ -27,6 +27,7 @@ import {
   threadQuestionReadings,
 } from "./questions";
 import type {
+  ServedAsk,
   ServedStart,
   ServedWorkflow,
   ServedWorkflowLine,
@@ -63,6 +64,7 @@ export type WorkflowEvidence = DistributiveOmit<
 
 interface Handoff {
   readonly records: RecordCollection<UpdateTaskRecord>;
+  readonly asks: ReadonlyArray<ServedAsk>;
   readonly workflows: ReadonlyArray<WorkflowEvidence>;
   readonly newest: ReadonlyMap<string, number>;
 }
@@ -170,6 +172,19 @@ const handedOver = (params: {
   const holdingMessage = threadReading?.structure.messageByWidget;
   const records = new Map<string, UpdateTaskRecord>();
   const workflows: Array<WorkflowEvidence> = [];
+  const asks: Array<ServedAsk> = [];
+  const ask = (
+    sources: ReadonlyArray<EventRecord>,
+    settled: EventRecord | null | undefined,
+    stopped: EventRecord | null = null,
+  ): void => {
+    if (sources.length === 0) return;
+    asks.push({
+      events: sources.map((source) => source.id),
+      settled: settled?.id ?? null,
+      stopped: stopped?.id ?? null,
+    });
+  };
 
   const subjectOf = (
     source: EventRecord,
@@ -328,11 +343,14 @@ const handedOver = (params: {
         if (spec.task === true && !answers) {
           publish(source, null, null, settledEvent);
         }
+        ask([source], settledEvent);
         continue;
       }
       const gaveUp = deliveries.get(source.id)?.get("failed");
       const changed = coordSeq.get(coordinate) ?? 0;
-      addBatch([source], null, gaveUp && gaveUp.seq >= changed ? gaveUp : null);
+      const failure = gaveUp && gaveUp.seq >= changed ? gaveUp : null;
+      addBatch([source], null, failure);
+      ask([source], failure);
     }
   }
 
@@ -364,28 +382,25 @@ const handedOver = (params: {
     for (const each of walked.settlements) {
       const response = each.answer;
       const respondsId = response.responds ?? "";
+      const taken = each.turns.flatMap(({ id }) => inputs.get(id) ?? []);
+      ask(taken, response);
       if (response.failure && superseded <= response.seq && inputs.has(respondsId)) {
-        const failedTurns: Array<EventRecord> = [];
-        for (const t of each.turns) {
-          const inp = inputs.get(t.id);
-          if (inp !== undefined) failedTurns.push(inp);
-        }
-        addBatch(failedTurns, threadId, response);
+        addBatch(taken, threadId, response);
       }
     }
 
     const answering = thread.answered_by;
     const waiting: Array<EventRecord> = [];
+    const closedOn: Array<EventRecord> = [];
     for (const t of walked.waiting) {
       const inp = inputs.get(t.id);
-      if (
-        inp !== undefined &&
-        (answering === null || (t.kind === "action" && t.seq > answering.seq))
-      ) {
-        waiting.push(inp);
-      }
+      if (inp === undefined) continue;
+      const owed = answering === null || (t.kind === "action" && t.seq > answering.seq);
+      (owed ? waiting : closedOn).push(inp);
     }
     if (waiting.length > 0) addBatch(waiting, threadId);
+    ask(closedOn, answering);
+    ask(waiting, null, answering === null ? thread.resolved : null);
   }
 
   const threadOf = new Map<string, string>();
@@ -415,7 +430,7 @@ const handedOver = (params: {
     a.seq !== b.seq ? a.seq - b.seq : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
 
-  return { records: collection(sortedRecords), workflows, newest };
+  return { records: collection(sortedRecords), workflows, asks, newest };
 };
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
@@ -544,6 +559,11 @@ export class WorkReading {
 
   get updates(): RecordCollection<UpdateTaskRecord> {
     return this.handoff.records;
+  }
+
+  /** Each thing the agent was asked that the log still holds to it, settled or not. */
+  get asks(): ReadonlyArray<ServedAsk> {
+    return this.handoff.asks;
   }
 
   /** The place in each thread (`settle`) of its newest input, which a reply answers. */

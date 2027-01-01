@@ -10,8 +10,8 @@ import {
   Exit,
   FiberSet,
   type FileSystem,
-  Option,
   type PlatformError,
+  Result,
   Schema,
   Scope,
   Stream,
@@ -19,7 +19,7 @@ import {
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, errorMessage } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
@@ -133,7 +133,7 @@ export interface HarnessInstance {
   /** What input can start the session again from once no process runs it. */
   readonly saved?:
     | (Extract<SessionOwner, { kind: "job" | "conversation" }> & {
-        readonly cwd: string;
+        readonly folder?: string | undefined;
       })
     | undefined;
   readonly appServerPid?: number | undefined;
@@ -334,10 +334,14 @@ export const withReadonlySqlite = <A>(
 
 const utf8Encoder = new TextEncoder();
 
+/** The exit status a shell gives a command it couldn't start. */
+const NOT_STARTED = 127;
+
 /**
- * Scoped helper for spawning detached wake commands and observing their exit
- * status asynchronously without holding the page lock. Registers a finalizer
- * that drains pending watchers (up to 3 s) before CLI/layer exit.
+ * Scoped helper for spawning detached wake commands and observing them asynchronously
+ * without holding the page lock: `onFailure` hears of a command that couldn't start, as
+ * of one that exits with a failure. Registers a finalizer that drains pending watchers
+ * (up to 3 s) before CLI/layer exit.
  */
 export const makeObservedSpawner = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -364,8 +368,9 @@ export const makeObservedSpawner = (
           | ((code: number, detail: string) => Effect.Effect<void>)
           | undefined;
       },
-    ): Effect.Effect<boolean> =>
+    ): Effect.Effect<void> =>
       Effect.gen(function* () {
+        const observeFailure = options.onFailure;
         const spawnScope = yield* Scope.make();
         const spawned = yield* spawner
           .spawn(
@@ -385,14 +390,19 @@ export const makeObservedSpawner = (
           .pipe(
             Scope.provide(spawnScope),
             Effect.tap((handle) => Effect.asVoid(handle.unref)),
-            Effect.option,
+            Effect.result,
           );
-        if (Option.isNone(spawned)) {
+        if (Result.isFailure(spawned)) {
           yield* Scope.close(spawnScope, Exit.void);
-          return false;
+          if (observeFailure !== undefined) {
+            yield* FiberSet.run(
+              pending,
+              observeFailure(NOT_STARTED, errorMessage(spawned.failure)),
+            );
+          }
+          return;
         }
-        const handle = spawned.value;
-        const observeFailure = options.onFailure;
+        const handle = spawned.success;
 
         yield* FiberSet.run(
           pending,
@@ -412,7 +422,6 @@ export const makeObservedSpawner = (
             }
           }).pipe(Effect.ignore, Effect.ensuring(Scope.close(spawnScope, Exit.void))),
         );
-        return true;
       });
 
     return { spawnObserved };

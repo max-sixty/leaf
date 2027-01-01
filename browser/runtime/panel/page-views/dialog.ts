@@ -68,6 +68,13 @@ export const VIEWS = [
       import("./place.js").then(({ PagePlace }) => PagePlace),
     ),
   },
+  {
+    key: "time",
+    label: "Time",
+    View: Component.lazy("PageTime", () =>
+      import("./time.js").then(({ PageTime }) => PageTime),
+    ),
+  },
 ] as const;
 
 const { delivery } = readDocumentConfig();

@@ -64,7 +64,12 @@ import { pageKeyOfCanonical, StateHome, sha256Hex } from "../storage/state-home"
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
-import type { LiveTurn, ResolvedClaim, SessionLifecycle } from "./schemas";
+import type {
+  LiveTurn,
+  NudgeBackoff,
+  ResolvedClaim,
+  SessionLifecycle,
+} from "./schemas";
 import {
   Sessions,
   isSessionLive,
@@ -274,6 +279,13 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
   }
   return "null@null";
 };
+
+/**
+ * Whether the last wake for what came since `ending` failed. Its retries keep the count,
+ * so this holds until one of them opens a turn.
+ */
+const wakeFailed = (wake: NudgeBackoff | undefined, ending: string): boolean =>
+  wake !== undefined && wake.ending === ending && wake.attempts > 0;
 
 /** Stable 8-hex fingerprint of the facts a page is served. */
 export const presenceFingerprint = (facts: ServedFacts): string =>
@@ -574,6 +586,13 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const opening =
           active !== null &&
           wakeOpening(active.session, sessionState, yield* DateTime.now);
+        // A retry of a wake that failed has yet to show it can start the session.
+        const failed =
+          active !== null &&
+          wakeFailed(
+            sessionState?.nudgeBackoff?.[pageKeyOfCanonical(active.claim.page)],
+            turnEnding(active.session),
+          );
 
         return {
           listening,
@@ -581,7 +600,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
           session_name: sessionName,
-          input_wakes: inputWakes || opening,
+          input_wakes: !failed && (inputWakes || opening),
           session_open: open,
         };
       });

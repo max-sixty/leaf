@@ -7,9 +7,9 @@ import { authoredHolder } from "/runtime/base/widget-roots.js";
 import { Tell } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { defineTestWidget } from "./test-widgets.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Code,
@@ -19,6 +19,8 @@ import {
   RefreshCodeLayout,
   rowsOf,
 } from "../../packages/default/widgets/lf-code.js";
+
+const { mountTree } = useBoot();
 
 const INPUTS = {
   playhead: { contract: "source-lines", reference: "for", property: "playhead" },

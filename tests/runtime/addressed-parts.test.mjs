@@ -16,7 +16,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 
 import { fragmentKey, fragmentUrl } from "/runtime/base/anchor-coordinate.js";
 import { drawingLink } from "/runtime/records/thread/message-links.js";
@@ -42,6 +42,8 @@ import {
 } from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { returnFocus } from "/runtime/readings/focus-return.js";
+
+useBoot();
 
 // A page widget as travel names it.
 const widgetOf = (/** @type {Element} */ element) => ({

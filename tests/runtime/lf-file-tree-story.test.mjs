@@ -12,10 +12,9 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { PageNavigation } from "/runtime/records/app-services.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { settled as task } from "./timing.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -24,6 +23,8 @@ import {
   FileTreeKept,
   FileTreeMessage,
 } from "../../packages/file-tree/widgets/lf-file-tree.js";
+
+const { mountTree } = useBoot();
 
 const files = [{ path: "README.md" }, { path: "src/main.py", key: "main" }];
 const props = {

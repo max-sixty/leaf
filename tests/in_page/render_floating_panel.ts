@@ -1,12 +1,11 @@
 /* What tests/e2e/browser/floating-panel/ does inside the page. */
 import {
-  getService,
   notice as sayNotice,
   NOTICE_MS,
   raiseError as raise,
   seenRect,
   spell,
-  ThreadActions,
+  threadActions,
   watchScrollEnds,
 } from "/runtime/check-api.js";
 import { Focus, WalkStop } from "/runtime/leaf.js";
@@ -145,7 +144,7 @@ export function answerPreparing(id: string): boolean {
  *  waiting for what becomes of it: the page publishes the gesture at once, while its
  *  presentation may still wait on something the test holds. */
 export function postComment(text: string): void {
-  void getService(ThreadActions).threadActions.create({
+  void threadActions().threadActions.create({
     attempt: crypto.randomUUID(),
     text,
   });

@@ -14,10 +14,10 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, Focus, Tell, ComposeThread } from "/runtime/leaf.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
@@ -40,6 +40,8 @@ import {
   toExpandedMap,
 } from "../../packages/diff/widgets/lf-diff.js";
 import { parseDiffFromFile } from "../../packages/diff/vendor/pierre-parser.esm.js";
+
+const { mountTree } = useBoot();
 
 /** @param {string} path @param {number} lines */
 const patch = (path, lines = 1) =>

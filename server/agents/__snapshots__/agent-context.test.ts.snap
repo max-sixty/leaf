@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 16017,
+    "delivery_clauses_distinct_total_chars": 15334,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -80,7 +80,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "action_in_thread": 3836,
       "action_page_question": 1772,
       "comment_untitled": 3677,
-      "edit_rewrite": 4082,
+      "edit_rewrite": 3909,
       "reaction_on_reply": 4406,
       "reply_titled": 3803,
       "resolve": 317,
@@ -256,8 +256,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 405,
-      "opening": "The user rewrote their message \`message\`: \`text\` is the",
+      "chars": 232,
+      "opening": "The user rewrote their message \`message\` in place:",
       "when": [
         {
           "properties": {
@@ -272,7 +272,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.edit",
       ],
-      "chars": 365,
+      "chars": 254,
       "opening": "The user deleted their message \`message\`: \`was\` is what",
       "when": [
         {
@@ -596,8 +596,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "handling.undo",
       ],
-      "chars": 442,
-      "opening": "The user withdrew the event in \`withdrawn\`: don't answer",
+      "chars": 43,
+      "opening": "The user withdrew the event in \`withdrawn\`.",
       "when": [
         "always",
       ],

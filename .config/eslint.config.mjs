@@ -313,12 +313,11 @@ const diagnosticEntries = ["leaf.js", "check-api.js"];
 const runtimeImportsBesides = (entries) =>
   `^/runtime/(?!${entries.map((entry) => `${entry.replaceAll(".", "\\.")}$|`).join("")}lib/[^/\\\\%]+$)`;
 // What a test's page code imports of the runtime, statically or by a literal
-// `import()`: the public entries, the library, the overlay's diagnostic adapter and the
-// client that speaks to the page's server; every other owner stays private.
+// `import()`: the public entries, the library, and the overlay's diagnostic adapter;
+// every other owner stays private.
 const inPageEntries = [
   ...diagnosticEntries,
   "annotations/annotation-overlay/check-api.js",
-  "transport/server-client.js",
 ];
 const inPageRuntime = runtimeImportsBesides(inPageEntries);
 const inPageRelativeRuntime = "^\\.{1,2}/(?:.*/)?runtime/";

@@ -1657,6 +1657,7 @@ export const WidgetField = Html.component({
   model: Schema.Null,
   message: WidgetFieldMessage,
   events: WidgetFieldEvents,
+  slots: ["trailing"],
   reads: {
     draft: {
       provider: Draft,
@@ -1676,7 +1677,7 @@ export const WidgetField = Html.component({
         : $.run(
             Draft.set(
               { id: $.props.widget, verb: $.props.verb, unit: $.props.unit },
-              value,
+              { text: value, payload: $.reads.draft?.payload },
             ),
           ),
     RequestedSend: ($, { text }) => {
@@ -1707,6 +1708,7 @@ export const WidgetField = Html.component({
           : event._tag === "RequestedSend"
             ? WidgetFieldMessage.RequestedSend({ text: event.text })
             : undefined,
+      slots: { trailing: h.slots.trailing },
     });
   },
 });

@@ -253,6 +253,13 @@
             "prompt": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "harness": {
+              "enum": ["claude-code", "codex", "antigravity"]
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": ["request", "asked", "prompt"]

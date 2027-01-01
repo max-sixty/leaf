@@ -136,7 +136,6 @@ import {
   OpenThread,
   readThreads,
   backgroundFlash,
-  WidgetField,
 } from "/runtime/leaf.js";
 import type {
   DataFleetAnswers,
@@ -212,6 +211,7 @@ import {
   waitingTitle,
 } from "./model.js";
 import { GlideRows } from "./glide.js";
+import { LaunchBox, LaunchChoice } from "./launch-box.js";
 import { ChatNews, NEW } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
@@ -438,11 +438,16 @@ const FleetMessage = UiSchema.TaggedEnum({
   DismissOverlayOrSearch: {},
   OpenComposer: {},
   CloseComposer: {},
-  SendLaunch: { prompt: Schema.String, attempt: Schema.String },
+  SendLaunch: {
+    prompt: Schema.String,
+    attempt: Schema.String,
+    choice: LaunchChoice,
+  },
   LaunchReady: {
     attempt: Schema.String,
     asked: Schema.String,
     prompt: Schema.String,
+    choice: LaunchChoice,
   },
   LaunchRefused: {},
   RequestShown: {},
@@ -578,10 +583,12 @@ const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
 
 const DateLaunch = Command.make(
   "Fleet.dateLaunch",
-  { args: { attempt: Schema.String, prompt: Schema.String } },
-  ({ attempt, prompt }) =>
+  { args: { attempt: Schema.String, prompt: Schema.String, choice: LaunchChoice } },
+  ({ attempt, prompt, choice }) =>
     isoNow.pipe(
-      Effect.map((asked) => FleetMessage.LaunchReady({ attempt, asked, prompt })),
+      Effect.map((asked) =>
+        FleetMessage.LaunchReady({ attempt, asked, prompt, choice }),
+      ),
     ),
 );
 
@@ -1748,8 +1755,7 @@ function renderSweep(
     );
 }
 
-/* The New session dialog: Leaf's comment field on the `launch` draft, whose Send records
- * the launch. */
+/* The New session dialog, which holds the launch's box (launch-box.ts). */
 function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: string) {
   return withKeys(
     h,
@@ -1778,21 +1784,12 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
         // waiting for a picture.
         .children(
           model.composerOpen &&
-            WidgetField(h, {
-              key: "prompt",
-              props: {
-                widget,
-                verb: "launch",
-                name: "prompt",
-                label: "Prompt",
-                hint: "New session…",
-                sends: "start session",
-              },
+            LaunchBox(h, {
+              key: "launch",
+              props: { widget },
               onEmit: {
-                RequestedSend: ({ text, attempt }) =>
-                  attempt
-                    ? FleetMessage.SendLaunch({ prompt: text, attempt })
-                    : undefined,
+                Sent: ({ prompt, attempt, choice }) =>
+                  FleetMessage.SendLaunch({ prompt, attempt, choice }),
               },
             }),
         ),
@@ -2104,15 +2101,15 @@ export const Fleet = Html.component({
     OpenComposer: ($) => $.evolve({ composerOpen: true, popover: null }),
     // Closing keeps what the dialog holds, which is the draft's.
     CloseComposer: ($) => $.evolve({ composerOpen: false }),
-    SendLaunch: ($, { prompt, attempt }) =>
+    SendLaunch: ($, { prompt, attempt, choice }) =>
       $.props.id && $.props.state?.launch?.available
-        ? $.run(DateLaunch.make({ attempt, prompt }))
+        ? $.run(DateLaunch.make({ attempt, prompt, choice }))
         : $.model,
-    LaunchReady: ($, { attempt, asked, prompt }) =>
+    LaunchReady: ($, { attempt, asked, prompt, choice }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
         RecordAction.withAdmission({
           verb: "launch",
-          detail: { request: attempt, asked, prompt },
+          detail: { request: attempt, asked, prompt, ...choice },
           summary: "Asked for a new session",
           attempt,
         }).pipe(

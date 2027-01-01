@@ -329,6 +329,36 @@ leaf-composition-field,
 .lf-compose-field > :is(.lf-compose-submit, .lf-compose-dictate) {
   anchor-name: --lf-compose-action;
 }
+/* An owner's own press beside the words (`trailing`, field-frame.js) stands one action
+   further in. The words keep room for both, or under a mouse run on and hide it where
+   they reach it, as they do Send. */
+.lf-compose-field > button:not(.lf-compose-submit, .lf-compose-dictate) {
+  inset-inline-end: var(--lf-compose-corner);
+}
+.lf-compose-field:has(> button:not(.lf-compose-submit, .lf-compose-dictate))
+  > leaf-text {
+  --lf-field-key-corner: calc(var(--lf-compose-corner) + var(--lf-symbol-action-hit));
+}
+@media not ((hover: hover) and (pointer: fine)) {
+  .lf-compose-field:has(> button:not(.lf-compose-submit, .lf-compose-dictate))
+    > leaf-text {
+    --lf-field-end-room: calc(
+      var(--lf-compose-corner) + var(--lf-symbol-action-hit) -
+        var(--lf-compose-pad-inline-end)
+    );
+  }
+}
+.lf-compose-field:not([data-lf-send-pointed])
+  > leaf-text:state(key-corner-taken)
+  ~ button:not(
+    .lf-compose-submit,
+    .lf-compose-dictate,
+    :focus-visible,
+    [aria-expanded="true"]
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
 /* The key that enters a box whose words cover its placeholder (comment-field.js),
    while it reaches the box, stands just before the action in the corner on its line,
    over the words as Send stands under a mouse, and gives way where
@@ -438,6 +468,14 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
         var(--lf-media-room)
     )
     calc(-1 * var(--lf-media-room)) calc(-1 * var(--lf-media-room));
+}
+/* A box drawn round an unframed field holds its pictures too, which then start at the
+   words' edge. */
+leaf-composition-field
+  > .lf-compose-field:not([data-lf-focus-face])
+  ~ .lf-compose-media {
+  margin: calc(var(--lf-media-gap) - var(--lf-media-room))
+    calc(10px - var(--lf-media-room)) calc(8px - var(--lf-media-room));
 }
 /* A mark's reach, the target minimum around it, runs from the item's top corner into the
    item. The item stands at least that tall, with its picture at its top, so under a
@@ -852,9 +890,6 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    (`data-lf-words`, field-frame.js), and the hint stops short of it. A draft's first word
    takes it away and gives its room back to the words, so nothing moves under the caret
    (annotations/composing/box-view.js). */
-.lf-anchored-comment-box .lf-compose-field > .lf-response-trigger {
-  inset-inline-end: var(--lf-compose-corner);
-}
 .lf-anchored-comment-box .lf-compose-field[data-lf-words] > .lf-response-trigger {
   display: none;
 }

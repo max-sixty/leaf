@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { writeStub } from "../platform/launcher-test-helpers";
-import { ProcessInfo } from "../platform/process-info";
 import { activateSource, withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { appendEvent } from "../records/test-helpers";
@@ -30,7 +29,7 @@ import {
   withJourney,
 } from "./journeys-test-helpers";
 import { Sessions } from "./sessions";
-import { claimSession, eventually } from "./test-helpers";
+import { claimSession, waitForPidFile, waitUntilDead } from "./test-helpers";
 
 describe("agents/threads-journeys", () => {
   it.live("exact thread history and wait share indirect resolution events", () =>
@@ -106,7 +105,7 @@ describe("agents/threads-journeys", () => {
   it.live(
     "a terminated page server stops its spawned Codex title App Server",
     () =>
-      withJourney("leaf-thread-titles-", ({ root, env, p, fs }) =>
+      withJourney("leaf-thread-titles-", ({ root, env, p }) =>
         Effect.gen(function* () {
           const binDir = p.join(root, "title-codex");
           const pidFile = p.join(root, "title-server.pid");
@@ -145,12 +144,7 @@ await new Promise(() => {});
           );
           assert.strictEqual(res.status, 200, yield* Effect.promise(() => res.text()));
 
-          const titlePid = yield* eventually(
-            fs.readFileString(pidFile).pipe(
-              Effect.map((s) => Number.parseInt(s.trim(), 10) || undefined),
-              Effect.orElseSucceed(() => undefined),
-            ),
-          );
+          const titlePid = yield* waitForPidFile(pidFile);
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               try {
@@ -165,11 +159,8 @@ await new Promise(() => {});
           assert.isDefined(pageServerPid);
           process.kill(pageServerPid!, "SIGTERM");
 
-          const proc = yield* ProcessInfo;
-          const dead = (pid: number) =>
-            proc.pidAlive(pid).pipe(Effect.map((a) => (a ? undefined : true)));
-          yield* eventually(dead(pageServerPid!));
-          yield* eventually(dead(titlePid));
+          yield* waitUntilDead(pageServerPid!);
+          yield* waitUntilDead(titlePid);
         }),
       ),
     { tags: ["integration"] },

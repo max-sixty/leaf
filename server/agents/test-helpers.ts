@@ -880,6 +880,28 @@ export const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
     Effect.map((value) => value as A),
   );
 
+/** The pid a process writes to `pidPath`, once it is there: the file exists before its
+ *  content does. */
+export const waitForPidFile = Effect.fn("test.waitForPidFile")(function* (
+  pidPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* eventually(
+    fs.readFileString(pidPath).pipe(
+      Effect.map((text) => Number.parseInt(text.trim(), 10) || undefined),
+      Effect.orElseSucceed(() => undefined),
+    ),
+  );
+});
+
+/** Wait for the process to end. */
+export const waitUntilDead = Effect.fn("test.waitUntilDead")(function* (pid: number) {
+  const proc = yield* ProcessInfo;
+  yield* eventually(
+    proc.pidAlive(pid).pipe(Effect.map((alive) => (alive ? undefined : true))),
+  );
+});
+
 let checkoutProvenancePromise: Promise<PayloadProvenance> | undefined;
 
 /** Checkout provenance read once per test worker process so fixtures avoid repeated `git` spawns. */

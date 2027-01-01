@@ -8,7 +8,6 @@
  * and `redacted` takes those, its title and any path out of an error's words. */
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -17,7 +16,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { PAGE_ROOT, SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
+import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -42,7 +41,7 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
-import { openingPageViews } from "./page-views/dialog.js";
+import { VIEWS, VIEWS_STAND, openPageView } from "./page-views/dialog.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -275,7 +274,12 @@ const ABOUT_SCOPE: KeyScope = {
   ],
 };
 
-const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {}, Looked: {} });
+const AboutMessage = UiSchema.TaggedEnum({
+  Dismissed: {},
+  Closed: {},
+  /** To one of the page's views, in place of this dialog. */
+  Turned: { view: Schema.String },
+});
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -283,27 +287,42 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
-    Effect.as(Component.noop),
-  ),
+/** Hands the user back to where they were, and on to `view`, one of the page's. */
+const DismissAbout = Command.make(
+  "About.dismiss",
+  { args: { view: Schema.NullOr(Schema.String) } },
+  ({ view }) =>
+    handOn(readAtom, DialogRef, () => {
+      const returnTo = readAtom(aboutReturn);
+      returnFocus(returnTo);
+      if (view !== null) openPageView(view, returnTo);
+    }).pipe(Effect.as(Component.noop)),
 );
 
-/** Opens the page's views in this dialog's place, to hand the user back where it would. */
-class LookAtPage extends Command.Service<LookAtPage>()("About.views", { args: {} }) {}
-const lookLayer = LookAtPage.toLayer(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const get: AtomRead = (atom) => registry.get(atom);
-    return () =>
-      handOn(get, DialogRef, () =>
-        registry.set(openingPageViews, registry.get(aboutReturn)),
-      );
-  }),
-);
+const factsView = (
+  h: H,
+  facts: readonly (typeof AboutRow.Type)[],
+  ...more: readonly ReturnType<typeof viewsRow>[]
+) =>
+  h.dl.class("lf-facts").children(
+    facts.map((fact) => rowView(h, fact)),
+    more,
+  );
 
-const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
-  h.dl.class("lf-facts").children(facts.map((fact) => rowView(h, fact)));
+/** The ways of looking at the page as a whole, each a press by its name. */
+const viewsRow = (h: H) =>
+  h.div.key("views").children(
+    h.dt.children("Views"),
+    h.dd.class("lf-about-views").children(
+      VIEWS.map(({ key, label }) =>
+        h.button
+          .key(key)
+          .attrs({ ...buttonAttributes("inline"), "data-lf-link": "" })
+          .on("click", AboutMessage.Turned({ view: key }))
+          .children(label),
+      ),
+    ),
+  );
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div.children(
@@ -331,7 +350,7 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
     ),
   );
 
-const AboutView = Html.component({
+export const AboutPage = Html.component({
   name: "AboutPage",
   props: Schema.Struct({ opening: AboutOpeningSchema }),
   model: Schema.Struct({ closing: Schema.Boolean }),
@@ -341,9 +360,13 @@ const AboutView = Html.component({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
     Dismissed: ($) =>
-      $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
-    Looked: ($) =>
-      $.model.closing ? $.model : $.set({ closing: true }).run(LookAtPage.make({})),
+      $.model.closing
+        ? $.model
+        : $.set({ closing: true }).run(DismissAbout.make({ view: null })),
+    Turned: ($, { view }) =>
+      $.model.closing
+        ? $.model
+        : $.set({ closing: true }).run(DismissAbout.make({ view })),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) => {
@@ -367,22 +390,21 @@ const AboutView = Html.component({
       dialogHead(h, "About this page", (press) =>
         press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
-      h.div.class("lf-about-body").children(
-        rows.length ? factsView(h, rows) : null,
-        (failed ? h.details.attr("open", "") : h.details).children(
-          h.summary
-            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
-            .children("Diagnostics"),
-          factsView(h, diagnostics),
+      h.div
+        .class("lf-about-body")
+        .children(
+          VIEWS_STAND
+            ? factsView(h, rows, viewsRow(h))
+            : rows.length
+              ? factsView(h, rows)
+              : null,
+          (failed ? h.details.attr("open", "") : h.details).children(
+            h.summary
+              .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+              .children("Diagnostics"),
+            factsView(h, diagnostics),
+          ),
         ),
-        // A file holds no log for the page's views to read.
-        PAGE_ROOT === null
-          ? null
-          : h.button
-              .attrs(buttonAttributes("word"))
-              .on("click", AboutMessage.Looked())
-              .children("Time"),
-      ),
       h.div.class("lf-dialog-foot").children(
         h.button
           .attrs(buttonAttributes("word"))
@@ -398,7 +420,5 @@ const AboutView = Html.component({
     );
   },
 });
-
-export const AboutPage = Component.provide(AboutView, [lookLayer]);
 
 export const AboutDialog = dialogSlot("AboutOpening", aboutOpening, AboutPage);

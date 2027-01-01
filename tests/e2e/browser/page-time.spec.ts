@@ -19,7 +19,8 @@ const PLAN = leafPage(
 const quiet = (page: Page) =>
   drainBrowserErrors(page, "because the document's frame is sandboxed");
 
-const timeOf = (page: Page) => page.getByRole("dialog", { name: "Time", exact: true });
+const timeOf = (page: Page) =>
+  page.getByRole("dialog", { name: "This page", exact: true });
 
 async function openTime(page: Page) {
   await (await panelControl(page, "about")).click();

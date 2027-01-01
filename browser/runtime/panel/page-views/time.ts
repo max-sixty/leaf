@@ -24,7 +24,6 @@ import {
   Html,
   HtmlCommand,
   HttpClientResponse,
-  Layer,
   Mount,
   Schema,
   Stream,
@@ -34,18 +33,17 @@ import type { ApiContracts, ServedState } from "../../../types/contract.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
 import { authoredDocument } from "../../features/version.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { buttonAttributes, offerAttributes } from "../../lib/controls.js";
-import { listenEvents, nextDraw, noop, objectRef } from "../../lib/effect-helpers.js";
+import { listenEvents, noop, objectRef } from "../../lib/effect-helpers.js";
 import { axisMarks, drawAxisMarks } from "../../lib/time-axis.js";
 import { capitalized, counted } from "../../shared/text-format.js";
-import { AnchorTravel } from "../../records/app-services.js";
+import { elementById } from "../../readings/passages.js";
 import { timeOfDay } from "../../state/clock.js";
 import { DocumentConfig, pageUrl } from "../../state/context.js";
 import { ServerClient } from "../../transport/server-client.js";
-import { inSample } from "../../base/sample-port.js";
+import { ViewEvents } from "./dialog.js";
 import {
   type History,
   type Line,
@@ -63,7 +61,13 @@ import { inside } from "./trace-reading.js";
 const TRACK = 700;
 
 const MomentRef = objectRef<Moment>();
-const HistoryRef = objectRef<History>();
+/** `standing`: the elements its strands are about that the page still has. */
+type Shown = ReturnType<typeof withStanding>;
+const withStanding = (history: History) => {
+  const ids = history.strands.flatMap(({ element }) => element ?? []);
+  return { ...history, standing: new Set(ids.filter((id) => elementById(id))) };
+};
+const HistoryRef = objectRef<Shown>();
 // The moments under a pointer, the nearest first.
 const Near = Schema.Array(MomentRef);
 const TimeMessage = UiSchema.TaggedEnum({
@@ -72,65 +76,53 @@ const TimeMessage = UiSchema.TaggedEnum({
   Picked: { near: Near },
   Stepped: { strand: Schema.Number, moment: Schema.Number },
   Travelled: {},
+  Found: { to: Schema.NullOr(objectRef<Element>()) },
   Drew: { blank: Schema.Boolean },
 });
 type H = Html.H<(typeof TimeMessage)["Type"]>;
-/** `Left`: the view is taking the user to a place on the page. */
-const ViewEvents = UiSchema.TaggedEnum({ Left: {} });
 
 /** Reads the page's history, or null where its server doesn't answer. */
 class ReadPage extends Command.Service<ReadPage>()("PageTime.read", {
   args: {},
   success: Schema.NullOr(HistoryRef),
 }) {}
-/** Goes to the strand's thread, or the widget the user pressed, once the dialog is away. */
-class ShowOnPage extends Command.Service<ShowOnPage>()("PageTime.show", {
-  args: { strand: objectRef<Strand>() },
-}) {}
-const timeServices = Layer.mergeAll(
-  ReadPage.toLayer(
-    Effect.gen(function* () {
-      const { http } = yield* ServerClient;
-      const { delivery, interactionLog, pageUrl } = yield* DocumentConfig;
-      // The page's own server keeps its trace, and leaf.page and a snapshot have none.
-      const traced = interactionLog && !delivery.release && !inSample;
-      const answerAt = <Path extends "events" | "state" | "trace">(path: Path) =>
-        Effect.scoped(
-          http.get(pageUrl(`api/${path}`)).pipe(
-            Effect.flatMap(HttpClientResponse.filterStatusOk),
-            Effect.flatMap(({ json }) => json),
-            Effect.map(
-              (answer) => answer as ApiContracts[`GET /api/${Path}`]["response"],
-            ),
+/** Finds the element the user is going to, which the page may have lost meanwhile. */
+const FindOnPage = Command.make(
+  "PageTime.find",
+  { args: { element: Schema.String } },
+  ({ element }) =>
+    Effect.sync(() => TimeMessage.Found({ to: elementById(element) ?? null })),
+);
+const readLayer = ReadPage.toLayer(
+  Effect.gen(function* () {
+    const { http } = yield* ServerClient;
+    const { interactionLog, pageUrl } = yield* DocumentConfig;
+    const answerAt = <Path extends "events" | "state" | "trace">(path: Path) =>
+      Effect.scoped(
+        http.get(pageUrl(`api/${path}`)).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap(({ json }) => json),
+          Effect.map(
+            (answer) => answer as ApiContracts[`GET /api/${Path}`]["response"],
           ),
-        );
-      return () =>
-        Effect.all(
-          [
-            answerAt("events"),
-            answerAt("state"),
-            traced ? answerAt("trace") : Effect.succeed(null),
-          ],
-          { concurrency: "unbounded" },
-        ).pipe(
-          Effect.map(([events, state, rows]) =>
-            readHistory(events, state as ServedState, rows),
-          ),
-          Effect.catchTag("HttpClientError", () => Effect.succeed(null)),
-        );
-    }),
-  ),
-  ShowOnPage.toLayer(
-    Effect.gen(function* () {
-      const { openPageThread, showElement } = yield* AnchorTravel;
-      return ({ strand: { thread, element } }) =>
-        Effect.gen(function* () {
-          yield* nextDraw;
-          if (thread) void openPageThread(thread);
-          else if (element) void showElement({ id: element }, retainUserIntent());
-        });
-    }),
-  ),
+        ),
+      );
+    return () =>
+      Effect.all(
+        [
+          answerAt("events"),
+          answerAt("state"),
+          // A snapshot keeps no trace.
+          interactionLog ? answerAt("trace") : Effect.succeed(null),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map(([events, state, rows]) =>
+          withStanding(readHistory(events, state as ServedState, rows)),
+        ),
+        Effect.catchTag("HttpClientError", () => Effect.succeed(null)),
+      );
+  }),
 );
 
 /** The moments under the pointer, the nearest first: of the strand whose bar is there,
@@ -390,7 +382,7 @@ const headView = (h: H, { waits, usual, sittings, slow, agent }: History) => {
   );
 };
 
-const storyView = (h: H, history: History, shown: Moment, blank: boolean) => {
+const storyView = (h: H, history: Shown, shown: Moment, blank: boolean) => {
   const { strand } = shown;
   const { revisions } = history;
   const live = revisions.findLastIndex(({ at }) => at <= shown.at);
@@ -450,7 +442,7 @@ const storyView = (h: H, history: History, shown: Moment, blank: boolean) => {
               ),
           )
       : null,
-    strand.thread || strand.element
+    strand.thread || history.standing.has(strand.element ?? "")
       ? h.button
           .attrs(buttonAttributes("commit"))
           .on("click", TimeMessage.Travelled())
@@ -544,10 +536,12 @@ const TimeView = Html.component({
     },
     Travelled: ($) => {
       const strand = $.model.picked?.strand;
-      return strand?.thread || strand?.element
-        ? $.emit(ViewEvents.Left()).run(ShowOnPage.make({ strand }))
+      if (strand?.thread) return $.emit(ViewEvents.Left({ to: strand.thread }));
+      return strand?.element
+        ? $.run(FindOnPage.make({ element: strand.element }))
         : $.model;
     },
+    Found: ($, { to }) => (to ? $.emit(ViewEvents.Left({ to })) : $.model),
     Drew: ($, { blank }) => $.evolve({ blank }),
   },
   view: (h, { history, answered, picked, pointed, blank }) => {
@@ -591,4 +585,4 @@ const TimeView = Html.component({
       );
   },
 });
-export const PageTime = Component.provide(TimeView, [timeServices]);
+export const PageTime = Component.provide(TimeView, [readLayer]);

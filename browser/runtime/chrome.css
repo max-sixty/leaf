@@ -967,6 +967,76 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  .lf-about-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+    overflow: auto;
+    min-height: 0;
+    margin-inline: calc(-1 * var(--lf-dialog-inset));
+    /* Under a finger, Close and the first row's Copy stand far enough apart that
+       neither's reach covers the other. */
+    padding: max(10px, (var(--lf-target-min) - 1lh) / 2) var(--lf-dialog-inset) 0;
+    font: var(--lf-font-compact);
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  /* The page's facts and its diagnostics start their values on one edge, whichever
+     labels each list holds and whether or not the diagnostics are shown. */
+  .lf-about-body dl.lf-facts {
+    grid-template-columns: 7em minmax(0, 1fr);
+    margin: 0;
+  }
+  .lf-about-body dd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  /* The link stands on one line, cut short where its access key runs past the dialog,
+     and takes a press on its words alone. */
+  .lf-about-body dd > a {
+    justify-self: start;
+    align-content: center;
+    max-width: 100%;
+    color: var(--lf-accent);
+    text-decoration-color: var(--lf-link-underline);
+    text-underline-offset: var(--lf-link-underline-offset);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lf-about-body summary {
+    font: inherit;
+  }
+  /* The link's underline and the arrow say these take a press, so a pointer lays no
+     wash under them (styles/components/surfaces.css). */
+  .lf-about-body :is(a, summary):hover {
+    box-shadow: none;
+  }
+  @media (hover: hover) {
+    .lf-about-body a:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  .lf-about-body details > .lf-facts {
+    padding-top: var(--lf-sp-1);
+  }
+  .lf-about-body dd > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
+    margin-inline-end: calc(-1 * var(--lf-symbol-inset));
+  }
+  .lf-about-body dd > small {
+    grid-column: 1 / -1;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+  /* The views' names wrap as words do. */
+  .lf-about-body dd.lf-about-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lf-sp-1) var(--lf-sp-3);
+  }
+  /* The window of the page's views (panel/page-views/dialog.ts), and its views. */
   .lf-page-views {
     --lf-dialog-top: max(4dvh, calc(var(--lf-safe-top) + 12px));
     width: min(1200px, calc(100% - 48px));
@@ -979,6 +1049,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     min-height: 0;
     overflow: auto;
   }
+  .lf-page-views-tabs {
+    flex: none;
+    align-self: start;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  /* Time (panel/page-views/time.ts). */
   .lf-page-views-stage:has(> .lf-time) {
     container-type: inline-size;
   }
@@ -1224,68 +1301,120 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       }
     }
   }
-  .lf-about-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--lf-sp-2);
-    overflow: auto;
-    min-height: 0;
-    margin-inline: calc(-1 * var(--lf-dialog-inset));
-    /* Under a finger, Close and the first row's Copy stand far enough apart that
-       neither's reach covers the other. */
-    padding: max(10px, (var(--lf-target-min) - 1lh) / 2) var(--lf-dialog-inset) 0;
-    font: var(--lf-font-compact);
-    overflow-wrap: anywhere;
-    overscroll-behavior: contain;
-  }
-  /* The page's facts and its diagnostics start their values on one edge, whichever
-     labels each list holds and whether or not the diagnostics are shown. */
-  .lf-about-body dl.lf-facts {
-    grid-template-columns: 7em minmax(0, 1fr);
-    margin: 0;
-  }
-  .lf-about-body dd {
+  /* Place (panel/page-views/place.ts). */
+  .lf-place {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  /* The link stands on one line, cut short where its access key runs past the dialog,
-     and takes a press on its words alone. */
-  .lf-about-body dd > a {
-    justify-self: start;
-    align-content: center;
-    max-width: 100%;
-    color: var(--lf-accent);
-    text-decoration-color: var(--lf-link-underline);
-    text-underline-offset: var(--lf-link-underline-offset);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .lf-about-body summary {
-    font: inherit;
-  }
-  /* The link's underline and the arrow say these take a press, so a pointer lays no
-     wash under them (styles/components/surfaces.css). */
-  .lf-about-body :is(a, summary):hover {
-    box-shadow: none;
-  }
-  @media (hover: hover) {
-    .lf-about-body a:hover {
-      text-decoration-color: currentColor;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 300px;
+    gap: var(--lf-sp-2) var(--lf-sp-4);
+    height: 100%;
+    font: var(--lf-font-compact);
+    & p {
+      margin: 0;
     }
   }
-  .lf-about-body details > .lf-facts {
-    padding-top: var(--lf-sp-1);
+  .lf-place-map {
+    grid-area: 2 / 1;
+    display: flex;
+    gap: 28px;
+    padding-top: 16px;
+    overflow: hidden auto;
   }
-  .lf-about-body dd > .lf-symbol-action {
-    margin-block: calc(-1 * var(--lf-symbol-inset));
-    margin-inline-end: calc(-1 * var(--lf-symbol-inset));
+  .lf-place-column {
+    position: relative;
+    flex: none;
+    background-repeat: no-repeat;
   }
-  .lf-about-body dd > small {
-    grid-column: 1 / -1;
+  .lf-place-lane {
+    position: absolute;
+    inset-inline-end: 4px;
+    overflow: visible;
+    & text {
+      fill: var(--lf-muted);
+      font: var(--lf-font-fine);
+    }
+  }
+  .lf-place-day {
+    fill: color-mix(in srgb, var(--lf-ink) 4%, transparent);
+  }
+  .lf-place-written {
+    stroke: var(--lf-ink);
+    stroke-width: 1.5;
+  }
+  .lf-place-said {
+    fill: var(--lf-mark-ink);
+  }
+  .lf-place-chose {
+    fill: var(--lf-ok);
+  }
+  .lf-place-part {
+    position: absolute;
+    inset-inline-end: 0;
+    border-radius: var(--lf-r-s);
+    /* Parts stand as close as the page's lines do, so a finger's reach past one's own box
+       would take its neighbor's press. */
+    &::after {
+      inset: 0;
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--lf-offer-hover);
+      }
+    }
+    &[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
+    }
+  }
+  .lf-place-story {
+    grid-area: 1 / 2 / 3;
+    overflow: auto;
+    & ol {
+      display: grid;
+      gap: var(--lf-sp-3);
+      margin: var(--lf-sp-3) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    & a {
+      color: inherit;
+      text-decoration-color: var(--lf-link-underline);
+      text-underline-offset: var(--lf-link-underline-offset);
+    }
+    & del:has(+ ins) {
+      margin-inline-end: 0.28em;
+    }
+    & .lf-place-time {
+      float: inline-end;
+      margin-inline-start: var(--lf-sp-2);
+      color: var(--lf-muted);
+      font: var(--lf-font-small);
+      text-decoration: none;
+    }
+  }
+  /* A page of one part has no map, so its story takes the map's place. */
+  .lf-place:not(:has(> .lf-place-map)) > .lf-place-story {
+    grid-area: 2 / 1;
+    max-width: 60ch;
+  }
+  .lf-place-name {
+    font: var(--lf-font-name);
+  }
+  .lf-place-show {
+    margin-inline-start: calc(-1 * var(--lf-control-pad));
+  }
+  .lf-place-date {
+    font: var(--lf-font-name);
+  }
+  .lf-place-quiet {
     color: var(--lf-muted);
-    font: var(--lf-font-small);
+  }
+  @media (width <= 52.5rem) {
+    .lf-place {
+      grid-template: auto minmax(0, 1fr) minmax(0, 40%) / minmax(0, 1fr);
+    }
+    .lf-place-map + .lf-place-story {
+      grid-area: 3 / 1;
+      border-top: 1px solid var(--lf-rule);
+    }
   }
   .lf-page-map-search {
     width: 100%;
@@ -1487,7 +1616,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     & p {
       margin: 0;
     }
-    & del {
+    & del:has(+ ins) {
       margin-inline-end: 0.28em;
     }
   }

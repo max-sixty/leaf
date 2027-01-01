@@ -1,7 +1,16 @@
-/* The page's views, opened from About this page: one large dialog, whose view loads as
- * the user opens it, so a page nobody inspects pays nothing. A view that sends the user
- * to a place on the page emits `Left`, which closes the dialog, and issues the travel
- * itself. */
+/* The window that holds the views of the page as a whole: one large dialog, opened from
+ * About this page, which shows one view at a time and has a tab for each.
+ *
+ * `VIEWS` lists them, and adding one takes its entry there alone: About this page offers
+ * each by its label, and the window gives each its tab. A view is a component in a module
+ * of its own here, with no props, which loads as the user first opens it, so a page nobody
+ * inspects loads none. It fills the window's stage, and scrolls inside itself. To
+ * send the user to a thread or a place on the page it emits `Left`, and the window closes
+ * and takes them there. What the page's past revisions said is `historyAtom`
+ * (page-history.ts), which the views share.
+ *
+ * Only the page's own server can read its history back, so a page published on leaf.page,
+ * exported to a file or framed as a sample has no views (`VIEWS_STAND`). */
 import {
   Atom,
   AtomRegistry,
@@ -13,11 +22,16 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { inSample } from "../../base/sample-port.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { contents, noop } from "../../lib/effect-helpers.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
+import { radioGroup } from "../../lib/controls.js";
+import { contents, noop, objectRef } from "../../lib/effect-helpers.js";
 import { returnFocus } from "../../readings/focus-return.js";
+import { AnchorTravel } from "../../records/app-services.js";
 import {
   DialogEvents,
   EntryPlaceSchema,
@@ -28,99 +42,173 @@ import {
   modalDialog,
   placeHere,
 } from "../../records/dialog-opening.js";
+import { readDocumentConfig } from "../../state/context.js";
+import {
+  ServerClient,
+  type ServerClientService,
+} from "../../transport/server-client.js";
 
-const PageTime = Component.lazy("PageTime", () =>
-  import("./time.js").then((module) => module.PageTime),
-);
+const ElementRefSchema = objectRef<Element>();
+/** Where a view sends the user: an element on the page, or a thread by the id of one of
+ *  its messages. */
+export const Destination = Schema.Union([Schema.String, ElementRefSchema]);
+/** What a view tells the window. */
+export const ViewEvents = UiSchema.TaggedEnum({ Left: { to: Destination } });
 
-const OpeningSchema = Schema.Struct({ key: Schema.Number, place: EntryPlaceSchema });
-const viewsOpening = Atom.make<typeof OpeningSchema.Type | null>(null).pipe(
-  Atom.keepAlive,
-);
-// Where dismissal hands the user back to: a live node, so it stays out of the opening.
-const viewsReturn = Atom.make<Element | null>(null).pipe(Atom.keepAlive);
-
-/** Set to open the page's views, to where they hand the user back as they close. */
-export const openingPageViews = Atom.writable(
-  () => null,
-  (context, returnTo: Element | null) => {
-    context.set(viewsReturn, returnTo);
-    context.set(viewsOpening, {
-      key: (context.get(viewsOpening)?.key ?? 0) + 1,
-      place: placeHere(),
-    });
+export const VIEWS = [
+  {
+    key: "place",
+    label: "Place",
+    View: Component.lazy("PagePlace", () =>
+      import("./place.js").then(({ PagePlace }) => PagePlace),
+    ),
   },
-);
+  {
+    key: "time",
+    label: "Time",
+    View: Component.lazy("PageTime", () =>
+      import("./time.js").then(({ PageTime }) => PageTime),
+    ),
+  },
+] as const;
+
+const { delivery } = readDocumentConfig();
+/** Whether this document has a page server of its own to read its history from. */
+export const VIEWS_STAND = Boolean(delivery.runtime) && !delivery.release && !inSample;
+
+const OpeningSchema = Schema.Struct({
+  key: Schema.Number,
+  view: Schema.String,
+  returnTo: Schema.NullOr(ElementRefSchema),
+  place: EntryPlaceSchema,
+});
+type Opening = typeof OpeningSchema.Type;
+const viewsOpening = Atom.make<Opening | null>(null).pipe(Atom.keepAlive);
+
+/** Opens the window at `view`, a key of `VIEWS`. Leaving it puts the user back on
+ *  `returnTo`. */
+export const openPageView = (view: string, returnTo: Element | null) =>
+  documentRuntime.registry.update(viewsOpening, (current) => ({
+    key: (current?.key ?? 0) + 1,
+    view,
+    returnTo,
+    place: placeHere(),
+  }));
 
 const VIEWS_SCOPE: KeyScope = {
   scope: "page-views",
-  title: "In Time",
+  title: "In the page’s views",
   stands: "around",
   rows: [
     {
       command: "page-views.close",
-      title: "close Time",
+      title: "close the page’s views",
       keys: ["Escape"],
       does: "runs",
     },
   ],
 };
 
-const ViewsMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
+const ViewsMessage = UiSchema.TaggedEnum({
+  /** `to` is null where the user goes back to where they were. */
+  Dismissed: { to: Schema.NullOr(Destination) },
+  Closed: {},
+  Turned: { view: Schema.String },
+});
 const DialogRef = Html.ref("PageViews.dialog", "dialog");
 const CloseRef = Html.ref("PageViews.close", "button");
 const KeepPlace = keepPlace("PageViews.place", viewsOpening);
-class Dismiss extends Command.Service<Dismiss>()("PageViews.dismiss", { args: {} }) {}
-const dismissLayer = Dismiss.toLayer(
+class Dismiss extends Command.Service<Dismiss>()("PageViews.dismiss", {
+  args: {
+    returnTo: Schema.NullOr(ElementRefSchema),
+    to: Schema.NullOr(Destination),
+  },
+}) {}
+
+/** The page's server, which the views' atoms ask, each as it is first read. */
+export const pageServerAtom = Atom.make<ServerClientService | null>(null).pipe(
+  Atom.keepAlive,
+);
+
+export const pageViewsLayer = Dismiss.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const get: AtomRead = (atom) => registry.get(atom);
-    return () => handOn(get, DialogRef, () => returnFocus(get(viewsReturn)));
+    const { arrive, openPageThread } = yield* AnchorTravel;
+    registry.set(pageServerAtom, yield* ServerClient);
+    const read: AtomRead = (atom) => registry.get(atom);
+    return ({ returnTo, to }) =>
+      handOn(read, DialogRef, () => {
+        returnFocus(returnTo);
+        if (to === null) return;
+        const intent = retainUserIntent();
+        void (typeof to === "string"
+          ? openPageThread(to, { intent })
+          : arrive(() => ({ where: to, focus: to, scroll: [{ at: to }] }), { intent }));
+      });
   }),
 );
 
-const PageViewsView = Html.component({
+const PageViews = Html.component({
   name: "PageViews",
   props: Schema.Struct({ opening: OpeningSchema }),
-  model: Schema.Struct({ closing: Schema.Boolean }),
+  model: Schema.Struct({ closing: Schema.Boolean, view: Schema.String }),
   message: ViewsMessage,
   events: DialogEvents,
 }).make({
-  init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
+  init: ($) =>
+    $.set({ closing: false, view: $.props.opening.view }).run(
+      HtmlCommand.focus(CloseRef, noop),
+    ),
   update: {
-    Dismissed: ($) =>
-      $.model.closing ? $.model : $.set({ closing: true }).run(Dismiss.make({})),
+    Dismissed: ($, { to }) =>
+      $.model.closing
+        ? $.model
+        : $.evolve({ closing: true }).run(
+            Dismiss.make({ returnTo: $.props.opening.returnTo, to }),
+          ),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
+    Turned: ($, { view }) => $.evolve({ view }),
   },
-  view: (h, { closing }) =>
+  view: (h, { closing, view }) =>
     modalDialog(h, {
       ref: DialogRef,
       className: "lf-page-views",
-      label: "Time",
+      label: "This page",
       scope: VIEWS_SCOPE.scope,
       open: !closing,
-      onCancel: ViewsMessage.Dismissed(),
+      onCancel: ViewsMessage.Dismissed({ to: null }),
       onClose: ViewsMessage.Closed(),
       place: KeepPlace({ key: h.props.opening.key }),
     }).children(
       KeyScopeRows(h, {
         key: "keys",
         props: { scope: VIEWS_SCOPE },
-        onEmit: { Pressed: () => ViewsMessage.Dismissed() },
+        onEmit: { Pressed: () => ViewsMessage.Dismissed({ to: null }) },
       }),
-      dialogHead(h, "Time", (press) =>
-        press.ref(CloseRef).on("click", ViewsMessage.Dismissed()),
+      dialogHead(h, "This page", (press) =>
+        press.ref(CloseRef).on("click", ViewsMessage.Dismissed({ to: null })),
       ),
+      radioGroup(h, {
+        className: "lf-page-views-tabs",
+        label: "View",
+        items: VIEWS,
+        value: ({ key }) => key,
+        checked: ({ key }) => key === view,
+        onPick: ({ key }) => ViewsMessage.Turned({ view: key }),
+        render: (button, { key, label }) => button.key(key).children(label),
+      }),
       h.div.class("lf-page-views-stage").children(
-        PageTime(h, {
-          props: {},
-          onEmit: { Left: () => ViewsMessage.Dismissed() },
-          fallback: (result) =>
-            contents(h, result._tag === "Failure" ? ["This view could not load."] : []),
-        }),
+        VIEWS.filter(({ key }) => key === view).map(({ key, View }) =>
+          View(h, {
+            key,
+            props: {},
+            onEmit: { Left: ({ to }) => ViewsMessage.Dismissed({ to }) },
+            fallback: ({ _tag }) =>
+              contents(h, _tag === "Failure" ? ["This view could not load."] : []),
+          }),
+        ),
       ),
     ),
 });
 
-const PageViews = Component.provide(PageViewsView, [dismissLayer]);
 export const PageViewsDialog = dialogSlot("PageViewsOpening", viewsOpening, PageViews);

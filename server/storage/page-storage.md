@@ -31,7 +31,8 @@ In the page directory:
   the page selected. The log says which revisions there are: an event puts one live by
   naming it `rN-H` ([events.md](../records/events.md), "Revisions"). Its files are
   durable before that event, and nothing changes or removes one. A file no event leads
-  to is left from an activation that never landed and means nothing. A save that changes
+  to is left from an activation that never landed and means nothing. The page's history
+  (`source/page-history.ts`) reads every one of them back. A save that changes
   nothing makes no new revision. The Leaf serving the page supplies the runtime and the
   layer.
 

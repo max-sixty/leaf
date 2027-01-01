@@ -282,7 +282,7 @@ test("a diagram taken out while its renderer loads draws when put back", async (
     });
   let parked!: Awaited<ReturnType<typeof park>>;
   await holdRoutes(page, "**/vendor/pele.esm.js", async (held) => {
-    await Promise.all([held, page.goto(served.url)]);
+    await Promise.all([held, page.goto(served.url, { waitUntil: "domcontentloaded" })]);
     // One rendering update delivers the box's first measurement.
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),

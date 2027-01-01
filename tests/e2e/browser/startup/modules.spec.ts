@@ -298,7 +298,7 @@ test("a field opened as the page appears takes every letter", async ({
         await route.continue().catch(() => {});
       },
     );
-    await slow.goto(served.url);
+    await slow.goto(served.url, { waitUntil: "domcontentloaded" });
     await slow.locator("[data-lf-presented]").first().waitFor();
     await aim(slow);
     await slow.keyboard.press("c");
@@ -407,7 +407,7 @@ test("a kept draft and an input method reach the editor as it loads", async ({
 
   let ime!: CDPSession;
   await holdRoutes(page, "**/vendor/codemirror.esm.js", async (held) => {
-    await page.reload();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await held;
     await expect.poll(() => readiness(page)).toBe("arrived");
     await expect(field).toBeFocused();

@@ -264,12 +264,10 @@ function shardRow(
   if (quiet) cls.push("quiet");
   if (note && !noteHidden) cls.push("noted");
   const clip = `over30-${s}`;
-  return h.div
-    .key(`row:${s}`)
+  return itemMarks(h.div, datum, origin, { label: `Shard ${s}` })
     .class(cls.join(" "))
     .attr("id", datum)
     .attr("role", "row")
-    .attrs(itemMarks(datum, origin, { identity: datum, label: `Shard ${s}` }))
     .children(
       h.span.class("sid").attr("role", "rowheader").children(s),
       h.span

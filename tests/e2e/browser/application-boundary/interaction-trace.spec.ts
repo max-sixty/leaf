@@ -1,6 +1,12 @@
 /** The tab's interaction log: what it records of a gesture, and what it leaves out. Its
  *  bounded backlog is `tests/runtime/interaction-log.test.mjs`. */
-import { openPanelThread, pageComment, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  pageComment,
+  panelField,
+  reviseSource,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import {
   interactionLogged,
@@ -16,6 +22,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
 import { pagePath } from "../startup/helpers.ts";
 import { LOCAL_FILES, preparation } from "./helpers.ts";
 
@@ -311,6 +318,40 @@ test("a full trace records typing in a password field, and none of what was type
     for (const field of ["key", "code", "data", "value", "selection"])
       expect(row).not.toHaveProperty(field);
   expect(rows.filter((row) => JSON.stringify(row).includes("hunter"))).toEqual([]);
+});
+
+// Leaf first asks of the field as the user types in it, once it is a text field.
+test("a password in a field a script made and showed stays out of the trace and the carry", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  setFullTrace(isolatedSession.env);
+  const form =
+    '<h1>Sign in</h1><p id="form"></p><button type="button" id="show">Show</button><script>' +
+    'const made = Object.assign(document.createElement("input"), { id: "made", type: "password", ariaLabel: "Made" });' +
+    'document.querySelector("#form").append(made);' +
+    'document.querySelector("#show").onclick = () => { made.type = "text"; };</script>';
+  const served = await serve(leafPage("Sign in", form));
+  await openPage(page, served.baseUrl);
+  await page.getByRole("button", { name: "Show" }).click();
+  await page.locator("#made").pressSequentially("hunter2");
+  await Promise.all([
+    interactionLogged(page, (row) => row.type === "click" && aims(row, "h1")),
+    page.getByRole("heading", { name: "Sign in" }).click(),
+  ]);
+
+  const typed = readObservations(served.pageDir)
+    .filter((row) => row.type === "input" && aims(row, "input#made"))
+    .map((row) => row.value ?? null);
+  expect.soft(typed).toEqual(Array.from("hunter2", () => null));
+
+  // Words in a field that a new version takes away join the page's draft.
+  await reviseSource(served, leafPage("Sign in", "<h1>Signed in</h1>"));
+  await expect(page.getByRole("heading", { name: "Signed in" })).toBeVisible();
+  await rendered(page);
+  await expect.soft(panelField(page)).toHaveJSProperty("value", "");
+  drainBrowserErrors(page, { code: "words-left-screen" });
 });
 
 // Firefox on a desktop without a touch screen, and Safari on a Mac, expose no

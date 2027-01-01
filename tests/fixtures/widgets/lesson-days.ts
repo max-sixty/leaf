@@ -41,16 +41,13 @@ const LessonDays = Html.component({
     return renderHost(h, (root) =>
       root.children(
         (value?.value ?? []).map(({ key, day }) =>
-          h.div
-            .key(key)
-            .attrs(itemMarks(key, value?.origin ?? null))
-            .children(
-              `Lesson ${key}: ${String(units[key]?.detail?.["day"] ?? day)} `,
-              h.button
-                .attr("type", "button")
-                .on("click", Message.Moved({ lesson: key }))
-                .children("Move to Tuesday"),
-            ),
+          itemMarks(h.div, key, value?.origin ?? null).children(
+            `Lesson ${key}: ${String(units[key]?.detail?.["day"] ?? day)} `,
+            h.button
+              .attr("type", "button")
+              .on("click", Message.Moved({ lesson: key }))
+              .children("Move to Tuesday"),
+          ),
         ),
       ),
     );

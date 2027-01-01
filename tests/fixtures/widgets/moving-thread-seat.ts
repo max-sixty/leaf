@@ -61,8 +61,7 @@ const MoveSeat = Html.component({
   view: (h, model) =>
     renderHost(h, (root) =>
       root.children(
-        h.section
-          .attrs(itemMarks("row", null))
+        itemMarks(h.section, "row", null)
           .style({ display: "block", height: "360px", overflow: "auto" })
           .onMount(MoveSeatControl({}))
           .children(

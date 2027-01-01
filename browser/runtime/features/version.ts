@@ -244,7 +244,7 @@ export function captureInitialDocument() {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-const authoredDocument = (
+export const authoredDocument = (
   url: string,
 ): Effect.Effect<Document, VersionLoadError, ServerClient> =>
   Effect.flatMap(ServerClient, (client) =>
@@ -1116,7 +1116,12 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           Effect.sync(() => {
             latestAsked.set(false);
             const marked = new URL(location.href);
-            marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
+            // The mark has the server hold the old page on screen until the runtime
+            // arrives. Firefox lays nothing out meanwhile, so it looks for a fragment's
+            // target only after `load`, which would undo what the user did since
+            // (prepaint.js, `named`).
+            if (!marked.hash)
+              marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
             history.reloadAt(marked);
           }).pipe(
             // The new document owns the continuation. Keeping this activation pending

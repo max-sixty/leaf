@@ -950,9 +950,16 @@
               class="source"
               href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
               >forks.ts</a
-            >. Each day’s rows move to <code>observations/</code> the next day. Leaf
-            doesn’t hand the record to the agent, though the agent can read it like any
-            other file.
+            >. Each day’s rows move to <code>observations/</code> the next day. The page
+            itself reads back when it was on your screen and how long each passage was,
+            when the agent worked, waited and stopped, and when the page’s server
+            stopped. Time and Unseen, which About this page leads to, draw them
+            <a
+              class="source"
+              href="https://github.com/max-sixty/leaf/blob/main/server/serving/trace.ts"
+              >trace.ts</a
+            >. Leaf doesn’t hand the record to the agent, though the agent can read it
+            like any other file.
           </p>
           <p id="trace-kept">
             With <code>full_trace = true</code> in <code>config.toml</code> the record

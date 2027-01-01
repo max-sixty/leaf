@@ -592,6 +592,13 @@ lf-playground[controls="rail"] {
   :where(fieldset > button:has(+ .lf-playground-info)) {
     padding-inline-end: calc(var(--lf-playground-info-pad) + var(--lf-playground-info));
   }
+  /* Wide enough that the option's middle is clear of the ⓘ however short its name. It
+   * stands over a button's own floor (`.lf-btn`), so it isn't in a `:where()`. */
+  fieldset > :is(label, button):has(+ .lf-playground-info) {
+    min-inline-size: calc(
+      2 * var(--lf-playground-info) + 1.5 * var(--lf-playground-info-pad)
+    );
+  }
   .lf-playground-info {
     z-index: 1;
     align-self: center;

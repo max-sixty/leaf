@@ -5569,7 +5569,7 @@ test("a finger on the middle of a short preset sets it", async ({ browser, serve
   const served = await serve(
     lookPage('<p id="said"></p>', DRAWS, GOLD).replace(
       "<fieldset>",
-      `<fieldset>${preset("Flat", "loud")}${preset("Soft", "plain")}</fieldset><fieldset>`,
+      `<fieldset>${preset("Flat", "loud")}${preset("A", "plain")}${preset("B", "calm")}</fieldset><fieldset>`,
     ),
   );
   const page = await browser.newPage({
@@ -5578,9 +5578,15 @@ test("a finger on the middle of a short preset sets it", async ({ browser, serve
   });
   await openPage(page, served.url);
   await expect(infoOf(page, "Flat")).toBeVisible();
-  await page.locator("#Flat").tap({ force: true });
-  await expect(page.locator("#said")).toHaveText("loud at 30");
-  await expect(page.locator(PICTURES)).toHaveCount(0);
+  for (const [name, said] of [
+    ["Flat", "loud at 30"],
+    ["A", "plain at 40"],
+    ["B", "calm at 10"],
+  ] as const) {
+    await page.locator(`#${name}`).tap({ force: true });
+    await expect(page.locator("#said")).toHaveText(said);
+    await expect(page.locator(PICTURES)).toHaveCount(0);
+  }
 });
 
 // Each save leaves the page to keep the words and what the log held as they were typed.

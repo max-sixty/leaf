@@ -282,15 +282,18 @@ svg[data-lf-symbol] {
    then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
    the ground's color, as if cut out of the green. A forced palette drops the green, so
    there the mark takes the palette's own colors. */
-svg.lf-picked {
-  display: block;
+svg.lf-picked,
+.lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   box-sizing: border-box;
   inline-size: var(--lf-choice-mark);
   block-size: var(--lf-choice-mark);
-  padding: 0.16em;
   border-radius: 50%;
   background: var(--lf-ok);
   color: var(--lf-surface);
+}
+svg.lf-picked {
+  display: block;
+  padding: 0.16em;
   stroke-width: 2.25;
   &[data-lf-symbol="delivered"] {
     padding: 0.075em;
@@ -1327,7 +1330,7 @@ input[data-lf-voice="leaf"]::placeholder {
    decision's choices. Each stands in a hairline
    frame in the ink, so the reader sees a set to pick from rather than presses that act,
    and the chosen one wears the user's green wash and edge, as the page marks its chosen
-   option (lf-options), with a green check before its words, or the widget's `.lf-picked`
+   option (lf-options), with a check on its corner, which is the widget's `.lf-picked`
    mark when it draws one. It stands exactly a line tall
    (`--lf-control-height`), so the words an answer leaves in its place move nothing beside it, and
    at least as wide as the floor, so the reach of an answer as short as "A" lies over no
@@ -1360,17 +1363,23 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-ok-tint);
   color: var(--lf-ink);
 }
-.lf-answer > .lf-picked {
-  display: inline-block;
-  margin-block-start: calc((1lh - var(--lf-choice-mark)) / 2);
-  margin-block-end: calc((1lh - var(--lf-choice-mark)) / 2);
-  margin-inline-end: 6px;
-  vertical-align: top;
-}
 .lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   content: "✓";
-  color: var(--lf-ok);
-  margin-inline-end: 6px;
+  display: grid;
+  place-content: center;
+  line-height: 1;
+}
+/* The mark stands on the corner of the button that holds it, out of its flow. Beside the
+   button's words it would widen the button, or add a line to it, and so move what the
+   user is about to read or press as they pick. */
+:where(button:has(> .lf-picked)) {
+  position: relative;
+}
+button > .lf-picked,
+.lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
+  position: absolute;
+  inset-block-start: calc(var(--lf-choice-mark) / -2);
+  inset-inline-start: calc(var(--lf-choice-mark) / -2);
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the

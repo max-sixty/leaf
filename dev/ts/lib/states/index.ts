@@ -570,6 +570,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("gallery-ask-figure", "feature-gallery", widgets.galleryAskFigure),
   makeState("gallery-theme", "feature-gallery", widgets.themeHierarchy),
+  makeState("gallery-theme-elements", "feature-gallery", widgets.themeElements),
   makeState("widget-inline-hints", "feature-gallery", widgets.widgetInlineHints),
   makeState("gallery-wide-passage", "feature-gallery", widgets.widePassage),
   makeState("gallery-wide-schedule", "feature-gallery", widgets.wideSchedule, {

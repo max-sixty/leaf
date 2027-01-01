@@ -409,6 +409,14 @@ property, so a text field states a plain length (`annotations/composing/text-fie
 and so does the deck (`packages/deck/defaults.css`). The gap closes once
 the computed value reads `7px`.
 
+### A slider's focus ring in Firefox
+
+Firefox gives a control it draws itself no corners, whatever its `border-radius`, so a
+slider's focus ring is square there and rounded in Chromium and WebKit (`controls.css`,
+"Face: Field"). Left as it is, since rounding it takes drawing the whole slider. Recheck:
+focus an `<input type="range">` with an outline and a 6px `border-radius`; the gap closes
+once the outline's corners are round.
+
 ### Pretty line breaking in Firefox
 
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on

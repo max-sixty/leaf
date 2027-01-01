@@ -29,7 +29,6 @@ import { build } from "./esbuild.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = path.join(root, "npm");
 const runtime = path.join(root, "browser/runtime");
-const widgets = path.join(root, "packages/default/widgets");
 const ADMITTED =
   /^(?:(?:shared|lib)\/|annotations\/composing\/(?:markdown-editor|field-editor-)[^/]*$)/;
 /** Chromium 120, Firefox 128 and Safari 17.4, as `lightningcss` writes versions. */
@@ -46,8 +45,12 @@ const styles: Readonly<Record<string, (own: string) => string>> = {
     `${own}\n.cm-editor.lf-markdown {\n${markdownStyles}\n${documentStyles}\n}\n`,
 };
 
-/** Build the package in `npm/<directory>` into `out/<its name>`, and answer where. */
-export async function buildPackage(directory: string, out: string): Promise<string> {
+/** Build the package in `npm/<directory>` into `out/<its name>`. Answers where, and the
+ * packages it imports. */
+export async function buildPackage(
+  directory: string,
+  out: string,
+): Promise<{ to: string; needs: string[] }> {
   const from = path.join(source, directory);
   const read = (file: string) => readFile(path.join(from, file), "utf8");
   const { name } = JSON.parse(await read("package.json")) as { name: string };
@@ -66,27 +69,18 @@ export async function buildPackage(directory: string, out: string): Promise<stri
     external: ["@codemirror/*"],
     metafile: true,
     chunkNames: "[name]-[hash]",
-    plugins: [
-      {
-        name: "leaf-addresses",
-        setup(builder) {
-          builder.onResolve({ filter: /^\/vendor\/codemirror\.esm\.js$/ }, () => ({
-            path: path.join(root, "build/entries/codemirror/entry.mjs"),
-          }));
-          builder.onResolve({ filter: /^\/vendor\// }, (module) => ({
-            path: path.join(root, "browser", module.path),
-          }));
-          builder.onResolve({ filter: /^\/widgets\// }, (module) => ({
-            path: path
-              .join(widgets, path.basename(module.path))
-              .replace(/\.js$/, ".ts"),
-          }));
-          builder.onResolve({ filter: /^\/runtime\// }, (module) => ({
-            path: path.join(root, "browser", module.path).replace(/\.js$/, ".ts"),
-          }));
+    // The addresses a page serves the runtime at. CodeMirror's names the list of what
+    // Leaf's bundle of it holds, which imports the published packages.
+    tsconfigRaw: {
+      compilerOptions: {
+        paths: {
+          "/vendor/codemirror.esm.js": ["./build/entries/codemirror/entry.mjs"],
+          "/vendor/*": ["./browser/vendor/*"],
+          "/runtime/*": ["./browser/runtime/*"],
+          "/widgets/*": ["./packages/default/widgets/*"],
         },
       },
-    ],
+    },
   });
   const inputs = Object.keys(metafile.inputs);
   for (const input of inputs) {
@@ -109,6 +103,8 @@ export async function buildPackage(directory: string, out: string): Promise<stri
       targets: BROWSERS,
     });
     await writeFile(path.join(to, "style.css"), code);
+    // TypeScript refuses an import that no declaration describes, a stylesheet's included.
+    await writeFile(path.join(to, "style.css.d.ts"), "export {};\n");
   }
 
   // Each vendored bundle states the licenses of what it holds beside it.
@@ -123,14 +119,17 @@ export async function buildPackage(directory: string, out: string): Promise<stri
       ),
     );
   await writeFile(path.join(to, "LICENSE"), await readFile(path.join(root, "LICENSE")));
-  for (const file of ["package.json", "README.md"])
-    await writeFile(path.join(to, file), await read(file));
-  return to;
+  for (const file of await readdir(from))
+    if (file === "package.json" || file.endsWith(".md"))
+      await writeFile(path.join(to, file), await read(file));
+  const imports = Object.values(metafile.outputs).flatMap((output) => output.imports);
+  const needs = imports.filter((found) => found.external).map((found) => found.path);
+  return { to, needs: [...new Set(needs)].sort() };
 }
 
 if (import.meta.main)
   for (const directory of await readdir(source))
-    if (existsSync(path.join(source, directory, "package.json")))
-      console.log(
-        path.relative(root, await buildPackage(directory, path.join(root, "dist/npm"))),
-      );
+    if (existsSync(path.join(source, directory, "package.json"))) {
+      const { to } = await buildPackage(directory, path.join(root, "dist/npm"));
+      console.log(path.relative(root, to));
+    }

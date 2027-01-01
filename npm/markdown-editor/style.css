@@ -54,7 +54,4 @@
   .lf-md-quote .lf-md-quote {
     color: inherit;
   }
-  .lf-md-code-block {
-    text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
-  }
 }

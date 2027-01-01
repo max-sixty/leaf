@@ -36,7 +36,7 @@ export function newLine(view: StateTarget) {
   if (state.readOnly) return false;
   const { from, empty } = state.selection.main;
   const line = state.doc.lineAt(from);
-  const { containers, markers } = lineParts(state, line);
+  const { block, containers, markers } = lineParts(state, line);
   const code = inFence(state, from);
   const put = (change: TransactionSpec) => {
     view.dispatch(state.update(change, { scrollIntoView: true, userEvent: "input" }));
@@ -44,7 +44,9 @@ export function newLine(view: StateTarget) {
   };
   // A line left from its start, a blank one included, keeps its own markers.
   if (from === line.from || from < markers) return put(state.replaceSelection("\n"));
-  if (empty && !code && markers > line.from && BARE.test(line.text)) {
+  // In a Markdown file a marker alone on its line opens an item before its space is typed.
+  const text = readsFile(state) ? `${line.text} ` : line.text;
+  if (empty && !code && markers > line.from && BARE.test(text)) {
     const around = containers.slice(0, -1);
     const begin = around
       .map((c) => (item(c) && c === around.at(-1) ? nextItem(c) : carried(c)))
@@ -61,5 +63,7 @@ export function newLine(view: StateTarget) {
   const begin = containers
     .map((c) => (item(c) && !code && markerOn(c, line) ? nextItem(c) : carried(c)))
     .join("");
-  return put(state.replaceSelection(`\n${begin}`));
+  // The four spaces that make a Markdown file's line code are its marker.
+  const indent = block?.token.type === "code_block" ? "    " : "";
+  return put(state.replaceSelection(`\n${begin}${indent}`));
 }

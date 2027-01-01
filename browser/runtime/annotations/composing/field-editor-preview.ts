@@ -32,6 +32,7 @@ import {
 } from "../../shared/formulas.js";
 import { isBlockPlacement } from "../../shared/markdown.js";
 import {
+  arrived,
   codeRows,
   container,
   eachLine,
@@ -41,6 +42,7 @@ import {
   type Placement,
   type Reading,
   reading,
+  readsFile,
   reveals,
   shownSpan,
   showsSpaces,
@@ -585,7 +587,6 @@ function decorate(state: EditorState, { placed, items }: Reading) {
           Decoration.line({
             class: `lf-md-code-block${ends}`,
             attributes: {
-              "data-lf-pre-line": "",
               style: `--lf-code-hang: ${hangColumns(kept ?? "", state.tabSize)}`,
             },
           }).range(each.from),
@@ -784,7 +785,9 @@ function decorate(state: EditorState, { placed, items }: Reading) {
   // item's indent on its later lines, and the spaces before a heading's words, a
   // quote's marker, or a paragraph's words in either (`showsSpaces`). They stay hidden, never revealed, so the
   // words don't jump as the caret arrives or leaves, but on a line drawn as typed. A
-  // nested item's own line keeps its indent in its marker.
+  // nested item's own line keeps its indent in its marker. In a Markdown file the spaces
+  // that lead a paragraph outside both show while the caret is among them, since a fourth
+  // would make the line code.
   const indents = new Set();
   for (const [from, level] of leads) {
     if (typed(from, level)) continue;
@@ -793,8 +796,9 @@ function decorate(state: EditorState, { placed, items }: Reading) {
     if (indents.has(start)) continue;
     if (opening.get(from)?.some((m) => m.kind === "item" && m.from === start)) continue;
     indents.add(start);
-    const { to } = state.doc.lineAt(from);
-    add(start, start + indentation(state.doc.sliceString(start, to)), hide);
+    const end = start + indentation(state.sliceDoc(start, state.doc.lineAt(from).to));
+    if (readsFile(state) && level === 0 && reveals(state, start, end)) continue;
+    add(start, end, hide);
   }
   // The markers that open a line stand, in order, in the insets of the containers they
   // open, right to left from the line's words, unseen while the caret is away, so
@@ -911,6 +915,8 @@ export const livePreview = StateField.define({
   create: (state) => decorate(state, state.field(reading)),
   update: (drawn, tr) =>
     tr.state.field(reading) === tr.startState.field(reading) &&
+    tr.state.facet(options) === tr.startState.facet(options) &&
+    tr.state.field(arrived, false) === tr.startState.field(arrived, false) &&
     !tr.effects.some(
       (effect) => effect.is(settlePointer) || effect.is(formulasLoaded),
     ) &&

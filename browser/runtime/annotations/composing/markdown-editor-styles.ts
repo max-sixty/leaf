@@ -24,7 +24,7 @@ export const markdownStyles = `
      of the words around it. A block is drawn line by line, so a code block's frame is
      each line's sides, closed above its first line and below its last, and each code
      line hangs the rows it wraps onto from its indent, as the sent
-     block's lines do (marks.css, \`[data-lf-pre-line]\`).
+     block's lines do, by the same rule (marks.css, \`[data-lf-pre-line]\`).
      Syntax that holds its room while the caret is away, as a rule's or a code fence's
      line does, is there unseen and unspoken. Its glyphs go unfilled while its color
      stays the words', because the caret can stand at the end of unseen text, as just
@@ -69,6 +69,7 @@ export const markdownStyles = `
   .lf-md-code-block { direction: ltr; color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-ink); background: var(--lf-card);
+    text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-rule);
     padding-inline: var(--lf-pre-inset); }
   .lf-md-code-first { border-block-start: 1px solid var(--lf-rule);

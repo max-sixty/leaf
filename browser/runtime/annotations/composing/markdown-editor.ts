@@ -10,6 +10,7 @@
  * (`build/npm.ts`).
  */
 import {
+  deleteCharBackwardStrict,
   deleteToLineStart,
   EditorSelection,
   EditorView,
@@ -45,6 +46,12 @@ const takeMarkers = (view: EditorView) => {
  * reserves (`newLine`). They go ahead of CodeMirror's own keymaps. */
 export const markdownKeys: readonly KeyBinding[] = [
   { key: "Shift-Enter", run: newLine },
+  // One press takes one character, a space of a line's indent included.
+  {
+    key: "Backspace",
+    run: deleteCharBackwardStrict,
+    shift: deleteCharBackwardStrict,
+  },
   { mac: "Cmd-Backspace", run: takeMarkers },
   { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
   { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },

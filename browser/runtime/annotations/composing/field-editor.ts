@@ -18,7 +18,6 @@ import { leafEditorView } from "../editor-view.js";
 import * as codemirror from "/vendor/codemirror.esm.js";
 import {
   Compartment,
-  deleteCharBackwardStrict,
   EditorState,
   EditorView,
   history,
@@ -138,12 +137,6 @@ const fieldExtensions = (field: FieldConfiguration) => [
     // Return and Shift+Enter do the same, except where the owner reserves Return, as a box
     // that sends with it does.
     { key: "Enter", run: (view) => field.returned() && newLine(view) },
-    // One press takes one character, a space of a line's indent included.
-    {
-      key: "Backspace",
-      run: deleteCharBackwardStrict,
-      shift: deleteCharBackwardStrict,
-    },
     // Two spaces at the start of each selected line, as in a code editor. Tab leaves the
     // field.
     { key: "Mod-]", run: indentMore },

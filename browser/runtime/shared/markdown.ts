@@ -262,8 +262,9 @@ export function placedMarkdownTokens(
   const found: PlacedToken[] = [];
   // The blockquotes and list items open around the token, outermost first. Only their
   // markers can stand on an inline's first line, so an inline reads these rather than
-  // every block placed before it.
-  const open: (PlacedToken | null)[] = [];
+  // every block placed before it, and of each only the markers past the lines already
+  // read (`passed`).
+  const open: { block: PlacedToken | null; passed: number }[] = [];
   let inlineAt = 0;
   let previous: NativeToken | undefined;
   let row: [number, number] | null = null;
@@ -299,23 +300,23 @@ export function placedMarkdownTokens(
         : null;
       if (placed) found.push(placed);
       if (token.type === "blockquote_open" || token.type === "list_item_open")
-        open.push(placed);
+        open.push({ block: placed, passed: 0 });
       else if (token.type === "blockquote_close" || token.type === "list_item_close")
         open.pop();
       continue;
     }
     // Container prefixes precede the inline words; a list marker is not emphasis.
     let wordsAt = Math.max(from, inlineAt);
-    for (const block of open)
-      if (
-        block &&
-        map &&
-        (isBlockPlacement(block, "blockquote_open") ||
-          isBlockPlacement(block, "list_item_open"))
-      )
-        for (const [a, b] of block.markers)
-          if (a >= wordsAt && a < parserItem(starts, map[0] + 1) && b > wordsAt)
-            wordsAt = b;
+    if (map)
+      for (const holder of open) {
+        const markers = holder.block?.markers ?? [];
+        while ((markers[holder.passed]?.[0] ?? Infinity) < from) holder.passed++;
+        const end = parserItem(starts, map[0] + 1);
+        for (let at = holder.passed; (markers[at]?.[0] ?? end) < end; at++) {
+          const [a, b] = parserItem(markers, at);
+          if (a >= wordsAt && b > wordsAt) wordsAt = b;
+        }
+      }
     const positions = inlineSourcePositions(
       source,
       token.lfSource.sourceContent,
@@ -563,17 +564,22 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
     }
     const found = next(TEXT)![0];
     if (found.length > 1 && found.startsWith("&")) {
-      probe.innerHTML = found;
-      read(probe.content.textContent, start, at);
+      read(parsedMarkup(found).textContent, start, at);
     } else read(found.startsWith("\r") ? "\n" : found, start, at);
   }
   return { text, starts, ends };
 }
 
-const probe = document.createElement("template");
-function renderedElement(markup: string, tag: string) {
+// One template reads each small piece of markup in turn. It is made on the first, since an
+// app that renders on a server imports this module where there is no document.
+let probe: HTMLTemplateElement | undefined;
+function parsedMarkup(markup: string): DocumentFragment {
+  probe ??= document.createElement("template");
   probe.innerHTML = markup;
-  const element = probe.content.firstElementChild;
+  return probe.content;
+}
+function renderedElement(markup: string, tag: string) {
+  const element = parsedMarkup(markup).firstElementChild;
   if (!element || element.localName !== tag)
     throw new Error(`leaf: Markdown renderer did not produce its ${tag} element`);
   return element;

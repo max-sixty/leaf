@@ -21,6 +21,7 @@ import {
   marginsLaidOut,
   openNewPage,
   openPage,
+  putPreviewAway,
   rendered,
   resized,
   roundTrip,
@@ -465,6 +466,7 @@ test("keyboard arrival at a cluster shows all its entries for the keys to walk",
   await expect(reject).toBeFocused();
   await expect(more).toBeHidden();
 
+  await putPreviewAway(page);
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   await page.keyboard.press("Shift+Tab");

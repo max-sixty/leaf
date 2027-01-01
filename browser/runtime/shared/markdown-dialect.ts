@@ -134,6 +134,8 @@ function inlineFormulas(state: StateCore) {
 // no parser is given, as in an editor, which draws a file's source. A file may also open with a
 // rule: a blank line under the `---`, or lines that hold no keys, leave it one.
 const FRONT_MATTER = /^---[ \t]*\n(\S[^]*?\n)---[ \t]*(?:\n|$)/;
+/** A line that opens with a YAML key, which says the lines hold keys where no parser does. */
+const YAML_KEY = /^["']?\w[^:\n]*:(?:\s|$)/m;
 
 function frontMatter(
   markdown: MarkdownIt,
@@ -154,7 +156,7 @@ function frontMatter(
   };
   markdown.block.ruler.before("table", "front_matter", (state, line) => {
     const yaml = line === 0 && FRONT_MATTER.exec(state.src)?.[1];
-    if (!yaml) return false;
+    if (!yaml || (!parser && !YAML_KEY.test(yaml))) return false;
     const end = yaml.split("\n").length;
     let markup: string | null = null;
     if (parser)

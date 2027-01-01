@@ -226,7 +226,8 @@ export function radioGroup<Msg, T, R = never>(
               className ? `lf-radio-group ${className}` : "lf-radio-group",
             ),
           )
-          .attr("aria-label", label),
+          .attr("aria-label", label)
+          .attr("data-lf-one-mark", ""),
       );
       return (root ? root(group) : group).children(
         entries.map(({ item, index, value: itemValue }) => {

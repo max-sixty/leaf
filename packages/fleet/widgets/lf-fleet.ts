@@ -2456,6 +2456,7 @@ export const Fleet = Html.component({
       h.aside
         .class("lf-fleet-rail")
         .attr("aria-label", "Fleet pages")
+        .attr("data-lf-one-mark", "")
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : FleetMessage.Pointed({ at: "rail" }),
         )

@@ -2713,6 +2713,27 @@ img[data-lf-media-zoom] {
     color-mix(in srgb, var(--lf-ink) 9%, transparent)
   );
 }
+/* A set whose chosen one wears its one mark (`data-lf-one-mark`, dom/chosen-mark.js).
+   While the mark travels to the choice the user pressed, that choice's own ground is
+   bare and this box wears it, under the words of every choice it passes. So the set is
+   the stacking context, and the choice is none until the mark arrives. */
+[data-lf-one-mark] {
+  isolation: isolate;
+}
+[data-lf-mark-travels] {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+.lf-row[aria-current][data-lf-mark-travels] {
+  isolation: auto;
+}
 /* The row of the thread whose passage the pointer is on (`.lf-mark-hover`,
    annotations/comment-marks.js, `paintRow`) wears the wash of its lit words, so the row
    and the words read as one thread. The muted ink holds 4.5:1 on paper, not on this

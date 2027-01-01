@@ -32,6 +32,15 @@
   inherits: true;
   initial-value: 120ms;
 }
+/* How long a set's one mark takes to travel to the choice the user pressed
+   (runtime/dom/chosen-mark.ts). Longer than a fold, since the choice has already
+   answered the press and nobody waits on it: on `--lf-motion-ease` the mark is nearly
+   there in the first 150ms and spends the rest settling. */
+@property --lf-motion-mark {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 400ms;
+}
 /* The curve a core box that moves, grows or shrinks travels on, in Leaf's own
    stylesheets and scripted motion (`runtime/dom/motion.js`, `playMotion`): a strong
    ease-out, which covers most of the way in the first frames and settles softly, so

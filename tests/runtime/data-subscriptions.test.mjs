@@ -20,11 +20,10 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
@@ -607,6 +606,8 @@ function makeOutputPair(drawConsumer) {
 }
 
 import { Queue } from "/vendor/effect-ui.js";
+
+const { mountTree } = useBoot();
 const offerToQueue = (queue, msg) => Queue.offerUnsafe(queue, msg);
 
 test("cross-widget Output atoms isolate page vs message scopes, keep values from consumers' writes, and handle arrival/departure", async () => {

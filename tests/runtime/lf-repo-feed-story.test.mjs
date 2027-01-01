@@ -7,9 +7,8 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { tabKey } from "/runtime/state/storage.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { OpenThread, ThreadAction } from "/runtime/leaf.js";
@@ -22,6 +21,8 @@ import RepoFeedWidget, {
   StoryAges,
 } from "../fixtures/pages/github-discoveries.page/widgets/lf-repo-feed.js";
 import { defineTestWidget } from "./test-widgets.mjs";
+
+const { mountTree } = useBoot();
 
 defineTestWidget("lf-repo-feed", RepoFeedWidget);
 

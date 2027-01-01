@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { placeThreads } from "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readWidget } from "/runtime/check-api.js";
 import { renderHost, renderSource, widgetProps } from "/runtime/leaf.js";
@@ -17,9 +17,11 @@ import { addressableLabel } from "/runtime/readings/addressable-names.js";
 import { pageText, says, settledAway } from "/runtime/readings/passages.js";
 import { placedThread } from "/runtime/records/thread/anchor-placement.js";
 import { adoptRegistry, registry } from "/runtime/state/registry.js";
-import { mountTree } from "./mount-tree.mjs";
 import { createProjectedPage, settleProjection } from "./served-projection.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
+
+const boot = useBoot();
+const { mountTree, placeThreads } = boot;
 
 /** Verbatim authored-children wrapper (mirrors `tests/fixtures/widgets/authored-wrapper.ts`). */
 const makeAuthoredWrapper = (name) =>

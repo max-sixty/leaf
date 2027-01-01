@@ -1,7 +1,9 @@
 /* What an owner that files its keys under its scope's name (dom/keyboard/key-scopes.js,
    `KeyScopeRows`) has the keyboard run, however soon it changes them, takes another name
    or goes. */
-import "./page-inputs.mjs";
+import { usePageInputs } from "./page-inputs.mjs";
+
+usePageInputs();
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

@@ -630,7 +630,7 @@ for (const surface of ["panel", "margin"] as const) {
       await answered.promise;
       await route.continue();
     });
-    const settled = page.waitForResponse("**/api/draft");
+    const settled = page.waitForResponse("**/api/drafts*");
     await page.keyboard.press("ControlOrMeta+Enter");
     await (await settled).finished();
     await rendered(page);

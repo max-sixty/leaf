@@ -88,7 +88,7 @@ const {
 } = await import("/runtime/records/drafts.js");
 const clockedServices = coreServicesLayer.pipe(Layer.provideMerge(TestClock.layer()));
 let services = openLayer(clockedServices);
-/** Passes the second a tab leaves between two saves of a draft. */
+/** Passes the second between the saves of words being typed. */
 const passSaveGap = () =>
   Effect.runPromise(Effect.provide(TestClock.adjust(1000), services.context));
 after(() => services.close());
@@ -435,6 +435,8 @@ test("a draft put away has the server refuse the words it went over, unless they
     const ctx = `widget:choose:${isSent ? "sent" : "saved"}`;
     held = [];
     saveDraft(ctx, "By boat");
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(held.length, 1);
     const over = loadDraft(ctx)?.attempt;
     const sent = isSent && sends(ctx);
     // Words given back and put away again while the first write is out, as a pick over
@@ -456,12 +458,14 @@ test("a refused save comes back beside words that never held it, not over ones t
     ["rewrite:apart", false, "Saved here.\n\nWritten elsewhere."],
     ["rewrite:over", true, "Written elsewhere."],
   ])) {
-    unreachable = !saved;
+    if (!saved) held = [];
     saveDraft(ctx, "Saved here.");
-    await writesSettled();
-    unreachable = false;
+    if (saved) await writesSettled();
     const { refuse } = sends(ctx);
     writtenElsewhere(ctx, "Written elsewhere.");
+    const release = held ?? [];
+    held = null;
+    for (const answer of release) answer();
     services.get(Drafts).syncDrafts({ store: "store", version });
     await writesSettled();
     await refuse();
@@ -531,7 +535,8 @@ const keptInBrowser = () =>
 // store that replaced this one takes them in as unsent where it didn't.
 test("a page going away leaves the browser the saved words it is sending", async () => {
   saveDraft("reply:leaving", "Words sent as the page went away.");
-  await writesSettled();
+  for (let turn = 0; draftsWaiting().length && turn < 100; turn += 1)
+    await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftsWaiting().length, 0);
   assert.equal(keptInBrowser().has("reply:leaving"), false);
   sends("reply:leaving");

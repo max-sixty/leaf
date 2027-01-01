@@ -314,12 +314,7 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
         const started = yield* startTemporaryPageServer(page, {
           ...(address.port !== undefined ? { port: address.port } : {}),
           ...(address.token !== undefined ? { token: address.token } : {}),
-          ...(devtools !== undefined
-            ? {
-                extraHead: devtools.extraHead,
-                extraResources: devtools.extraResources,
-              }
-            : {}),
+          ...(devtools !== undefined ? { extraHead: devtools.extraHead } : {}),
         }).pipe(
           Effect.provide(servingLayer),
           Scope.provide(childScope),
@@ -718,7 +713,7 @@ export const servePreview = (
 
       const devtools =
         options.devtoolsPort !== undefined
-          ? yield* startDevTools(REPO_ROOT, options.devtoolsPort)
+          ? yield* startDevTools(options.devtoolsPort)
           : undefined;
       const traceFile = options.traceFile ?? (yield* readEnv(TRACE_FILE_ENV));
 

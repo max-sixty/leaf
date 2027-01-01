@@ -340,12 +340,12 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, pages);
 }
 
-/** The Summary, its chat on a new thread, with three others: a long one the agent is at
- *  work on, and two that wait on the user. */
-export async function fleetSummary(
+/** The Summary, its chat on the list of threads: two that wait on the user, a long one the
+ *  agent is at work on, and a resolved one. Answers the id of the long one. */
+const openSummary = async (
   page: Playwright.Page,
   ctx: DriveContext,
-): Promise<void> {
+): Promise<string> => {
   const served = ctx.requireServed();
   const ask = async (attempt: string, text: string) => {
     const asked = await served.client.post({ kind: "comment", attempt, text });
@@ -353,6 +353,13 @@ export async function fleetSummary(
   };
   const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
     asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
+  const seed = await ask("stills-asked-seed", "how much seed is left?");
+  await reply(seed, "Two bags, enough for a fortnight.");
+  await served.client.post({
+    kind: "resolve",
+    attempt: "stills-settled-seed",
+    thread: seed,
+  });
   const merged = await ask(
     "stills-asked-merge",
     "did anything get merged without a review? and why is the count so slow?",
@@ -405,33 +412,31 @@ export async function fleetSummary(
   await reply(bracket, "The 60 mm one. Shall I order three?", "--question");
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
-  await ctx
-    .expect(page.locator(".lf-fleet-chat").getByLabel("2 other threads for you"))
-    .toBeVisible();
+  // A phone shows the goals alone.
+  await ctx.expect(page.locator(".lf-fleet-goal").first()).toBeVisible();
   await settle(page);
-}
-
-const openMenu = async (page: Playwright.Page, ctx: DriveContext) => {
-  await page.locator(".lf-fleet-title").click();
-  await ctx.expect(page.locator(".lf-fleet-thread")).toHaveCount(3);
-  await settle(page);
+  return slow;
 };
 
-/** The Summary with the menu of the chat's threads open. */
+export async function fleetSummary(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openSummary(page, ctx);
+}
+
+/** The Summary's chat over the whole width, on its list. */
 export async function fleetThreads(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
-  await openMenu(page, ctx);
+  await page.getByRole("radio", { name: /^Chat/ }).click();
+  await settle(page);
 }
 
-const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
-  await openMenu(page, ctx);
-  await page
-    .locator(".lf-fleet-thread", { hasText: "why is the count" })
-    .last()
-    .click();
+const openCount = async (page: Playwright.Page, ctx: DriveContext, thread: string) => {
+  await page.evaluate((id) => void (location.hash = `thread=${id}`), thread);
   const log = page.locator(".lf-fleet-log");
   await ctx.expect(log.getByText("Opening each photo")).toBeVisible();
   await page.locator(".lf-fleet-summary-head").click({ position: { x: 4, y: 4 } });
@@ -449,8 +454,7 @@ export async function fleetThread(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await fleetSummary(page, ctx);
-  await openCount(page, ctx);
+  await openCount(page, ctx, await openSummary(page, ctx));
 }
 
 /** The Summary's chat over the whole width, with a thread open. */
@@ -458,9 +462,9 @@ export async function fleetChat(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await fleetSummary(page, ctx);
+  const slow = await openSummary(page, ctx);
   await page.getByRole("radio", { name: /^Chat/ }).click();
-  await openCount(page, ctx);
+  await openCount(page, ctx, slow);
 }
 
 /** The Summary once one of its questions is answered there. */

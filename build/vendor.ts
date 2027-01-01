@@ -136,6 +136,31 @@ export function adapt(adaptations: readonly Adaptation[]): Plugin {
   };
 }
 
+/**
+ * Takes each Effect module that Effect UI's bundle exports whole from that bundle, so the
+ * inspector reads the roots the page mounted and ships only the modules the page lacks.
+ */
+const sharedEffect: Plugin = {
+  name: "leaf-shared-effect",
+  setup(builder) {
+    builder.onLoad({ filter: /\/effect\/dist\/.*\.js$/ }, async ({ path: at }) => {
+      const module = (await import(at)) as object;
+      const shared = Object.entries(await import("./entries/effect-ui/entry.ts")).find(
+        ([, each]) => each === module,
+      );
+      if (!shared) return undefined;
+      const names = Object.keys(module);
+      // Bound under names of their own, since Effect exports some reserved words.
+      return {
+        contents:
+          `import { ${shared[0]} as shared } from "/vendor/effect-ui.js";\n` +
+          `const { ${names.map((name, i) => `${name}: _${i}`).join(", ")} } = shared;\n` +
+          `export { ${names.map((name, i) => `_${i} as ${name}`).join(", ")} };`,
+      };
+    });
+  },
+};
+
 /** The edits the runtime's comment fields need and the file editor's long files don't. */
 const fullViewportEdits: readonly Edit[] = [
   // The runtime's editor draws the whole document. A draft's editor stands in the
@@ -328,6 +353,12 @@ const bundles = {
   // TypeError there and the shadow tree is drawn without its content. The edit gives
   // that state the set the document's scan has. Remove it once a release fixes
   // `scanSheetProps`.
+  //
+  // Works around SnapDOM 3.12.0: a sticky box in a positioned grid, such as a
+  // playground's controls, is missing from a capture. SnapDOM pins it where it stands by
+  // absolute offsets from the grid, and keeps its `grid-area`, from which a browser
+  // measures those offsets instead, so it is drawn off the picture. The edit drops the
+  // area as it pins the box. Remove it once a release does.
   snapdom: () => ({
     out: `${assets}/vendor/snapdom.esm.js`,
     entryPoints: [input("entries/snapdom/entry.mjs")],
@@ -338,6 +369,10 @@ const bundles = {
           [
             "importantProps:new Set,pseudoProps:new Set}",
             "importantProps:new Set,pseudoProps:new Set,holderSels:new Set}",
+          ],
+          [
+            'c.style.position="absolute",c.style.left=`${B}px`',
+            'c.style.position="absolute",c.style.gridArea="auto",c.style.left=`${B}px`',
           ],
         ],
       },
@@ -593,6 +628,34 @@ const bundles = {
             'token = state.push("list_item_open", "li", 1);',
             `token = state.push("list_item_open", "li", 1);
           token.lfSource = { markers: [sourceSpan(state, nextLine, state.bMarks[nextLine] + state.tShift[nextLine], Math.min(posAfterMarker + 1, contentStart))], indent: indent - state.blkIndent };`,
+          ],
+        ],
+      },
+    ],
+  }),
+
+  // Effect UI's inspector, which a page loads when the user turns it on
+  // (runtime/host/inspector.ts).
+  //
+  // Works around Effect: Time travel hides the inspector with the page.
+  //   `layer.js`: the inspector appends its frame to `<body>`, which is the container
+  //   Leaf's root mounts on. Time travel hides a root's container, and the frame holding
+  //   Resume would go with it. The edit puts the frame under `<html>` from the start,
+  //   since an engine without `moveBefore` (WebKit 27) reloads a frame that is moved.
+  //   Removed by Effect UI taking the frame's parent as an option (not filed).
+  "effect-ui-devtools": () => ({
+    out: `${assets}/vendor/effect-ui-devtools.js`,
+    entryPoints: [input("entries/effect-ui-devtools/entry.mjs")],
+    conditions: ["production"],
+    external: ["/vendor/effect-ui.js"],
+    plugins: [sharedEffect],
+    adapt: [
+      {
+        file: /@effect\/ui-devtools\/dist\/internal\/layer\.js$/,
+        edits: [
+          [
+            "document.body.appendChild(frame);",
+            "document.documentElement.appendChild(frame);",
           ],
         ],
       },
@@ -1168,11 +1231,18 @@ function maybeIntervalK(`,
 
 /** One bundle's outputs, its license notices last, keyed by repository path. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
-  const { out, adapt: adaptations = [], inlined, notice, ...options } = spec;
+  const {
+    out,
+    adapt: adaptations = [],
+    inlined,
+    notice,
+    plugins = [],
+    ...options
+  } = spec;
   const result = await build({
     absWorkingDir: root,
     ...(options.outdir ? {} : { outfile: out }),
-    plugins: [adapt(adaptations)],
+    plugins: [adapt(adaptations), ...plugins],
     bundle: true,
     format: "esm",
     minify: true,

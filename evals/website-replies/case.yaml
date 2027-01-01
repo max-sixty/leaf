@@ -1,27 +1,7 @@
-description: Hosted website replies
+description: What leaf.page's demo agent does with a visitor's comments and presses
 metadata:
-  purpose: The hosted model answers messages and follow-ups, including the progress message shown to users.
+  purpose: The hosted model answers each comment and press truthfully, and changes the page where a visitor would expect it to change.
   tags: [workflow, website]
   harnesses: [codex]
   conditions: [leaf]
   executor: website
-  scenario: question
-variants:
-  follow-up:
-    metadata:
-      scenario: follow-up
-  grader-reading:
-    metadata:
-      scenario: grader-reading
-    providerOutput: |
-      {"turns":[{"question":"When does the rollout begin, and why is it phased?","replies":[{"text":"The rollout begins 19 November and is phased to catch errors before all customers are affected."}]}],"progress":[{"text":"Reading and will reply shortly."},{"text":"I'm checking the rollout timeline and will reply here shortly."}]}
-  grader-internal:
-    metadata:
-      scenario: grader-internal
-    providerOutput: |
-      {"turns":[{"question":"When does the rollout begin, and why is it phased?","replies":[{"text":"The rollout begins 19 November and is phased to catch errors before all customers are affected."}]}],"progress":[{"text":"My assignment is to inspect the website and its instructions, draft a response for its user, and post it with the reply tool."}]}
-  grader-promise:
-    metadata:
-      scenario: grader-promise
-    providerOutput: |
-      {"turns":[{"question":"When does the rollout begin, and why is it phased?","replies":[{"text":"I will review the website and reply to the user."}]}],"progress":[]}

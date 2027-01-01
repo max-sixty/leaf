@@ -110,8 +110,10 @@ lf-sample[interactive]::before {
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 0;
   color: inherit;
   background: transparent;
+  box-shadow: none;
 }
 lf-sample:has(> .lf-sample-view:modal) {
   height: var(--lf-sample-height);

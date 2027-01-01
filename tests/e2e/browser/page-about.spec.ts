@@ -291,6 +291,44 @@ test("a script's close, keyboard route, backdrop click, and going back end About
   });
 });
 
+test(
+  "the inspector lists what the page does from the press that turns it on until the next",
+  ENGINES,
+  async ({ page, serve }) => {
+    const loads: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("devtools")) loads.push(request.url());
+    });
+    // Words at the left, which the open inspector leaves clear.
+    const loaf = '<h1>Prices</h1><p><b id="rye">A rye loaf</b> is £4.</p>';
+    const served = await serve(leafPage("Bakery prices", loaf), { packages: [] });
+    await openPage(page, served.url);
+    const press = async (name: string) =>
+      (await openAbout(page)).getByRole("button", { name, exact: true }).click();
+    const frame = page.locator("iframe[data-effect-ui-devtools]");
+    const inspector = frame.contentFrame();
+
+    expect(loads).toEqual([]);
+    await press("Turn on inspector");
+    await expect(dialogOf(page)).toHaveCount(0);
+    await inspector
+      .getByRole("button", { name: "Open the Effect UI inspector" })
+      .click();
+    await expect(inspector.getByText("Effect UI inspector")).toBeVisible();
+    // It draws only the rows in view, so the list is cut to the one looked for.
+    await inspector.getByPlaceholder("Find an instance").fill("CommentField");
+    const field = inspector.getByText("CommentField[comment:").first();
+    await expect(field).toHaveCount(0);
+    await compose(page, "#rye");
+    await expect(field).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await press("Turn off inspector");
+    await expect(frame).toHaveCount(0);
+    await compose(page, "#rye");
+  },
+);
+
 // A sample's frame takes its child page's height (host/sample.js), and the Leaf menu
 // opens inside that frame, so a child a few lines tall leaves the menu a sliver of a
 // view with About this page out of reach. The child takes the room the menu needs.
@@ -327,6 +365,9 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   await expect(aboutRow).toBeVisible();
   await aboutRow.click();
   const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
+  await expect(dialog.getByRole("button", { name: "Turn on inspector" })).toHaveCount(
+    0,
+  );
   await dialog.getByRole("button", { name: "Copy diagnostics", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Diagnostics not copied", exact: true }),
@@ -335,6 +376,8 @@ test("about in a sample keeps the words a refused copy leaves", async ({
     page,
     "Permissions policy violation: The Clipboard API has been blocked",
   );
+  // A sample has no history of its own to look back on.
+  await expect(dialog.getByText("Views", { exact: true })).toHaveCount(0);
   const diagnostics = await unfoldDiagnostics(dialog);
   await diagnostics.getByText(/, protocol \d+$/).click({ clickCount: 3 });
   expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(

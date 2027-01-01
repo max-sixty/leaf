@@ -52,7 +52,6 @@ import { randomHex, shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import type { ServedReading } from "../serving/served-state";
 import { pressCommand } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -69,7 +68,7 @@ import {
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime, type ServingResource } from "../serving/runtime";
+import { ServingRuntime } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -1414,10 +1413,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly host?: string | undefined;
       readonly port?: number | undefined;
       readonly token?: string | undefined;
-      readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
-      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1436,9 +1433,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
-      publication: options?.publication,
       extraHead: options?.extraHead,
-      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

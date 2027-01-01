@@ -409,6 +409,26 @@ property, so a text field states a plain length (`annotations/composing/text-fie
 and so does the deck (`packages/deck/defaults.css`). The gap closes once
 the computed value reads `7px`.
 
+### A caret after a full line in Firefox
+
+A space typed after a full line hangs past the line's end. Chromium and WebKit draw the
+caret after it at the line's end. Firefox draws the caret past the space, where a box
+with `overflow: clip` cuts it away. So a text field's clip leaves room for one space and
+the caret (`annotations/composing/text-field.ts`). After two or more, the caret can't be
+seen until the next word wraps: more room would let a table too wide for a message's
+rewrite scroll it sideways. Firefox reports a range there at the line's end, and
+Playwright's screenshot leaves Firefox's caret out, so neither shows the gap. Recheck in
+Firefox itself: fill a line of a `pre-wrap` editable box whose parent has
+`overflow: clip`, then type two spaces. The gap closes once the caret shows.
+
+### A slider's focus ring in Firefox
+
+Firefox gives a control it draws itself no corners, whatever its `border-radius`, so a
+slider's focus ring is square there and rounded in Chromium and WebKit (`controls.css`,
+"Face: Field"). Left as it is, since rounding it takes drawing the whole slider. Recheck:
+focus an `<input type="range">` with an outline and a 6px `border-radius`; the gap closes
+once the outline's corners are round.
+
 ### Pretty line breaking in Firefox
 
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on

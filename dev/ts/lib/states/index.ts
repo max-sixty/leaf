@@ -150,6 +150,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-about-details", "review-a-plan", panel.pageAboutDetails, {
     region: ".lf-about-dialog",
   }),
+  makeState("page-place", "feature-gallery", panel.pagePlace, {
+    region: ".lf-page-views",
+  }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
     region: "#race",
   }),
@@ -570,6 +573,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("gallery-ask-figure", "feature-gallery", widgets.galleryAskFigure),
   makeState("gallery-theme", "feature-gallery", widgets.themeHierarchy),
+  makeState("gallery-theme-elements", "feature-gallery", widgets.themeElements),
   makeState("widget-inline-hints", "feature-gallery", widgets.widgetInlineHints),
   makeState("gallery-wide-passage", "feature-gallery", widgets.widePassage),
   makeState("gallery-wide-schedule", "feature-gallery", widgets.wideSchedule, {

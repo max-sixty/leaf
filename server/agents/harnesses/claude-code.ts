@@ -154,6 +154,7 @@ const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
 const ClaudeAnswerSchema = Schema.fromJsonString(
   Schema.Struct({
     type: Schema.Literal("assistant"),
+    timestamp: Schema.DateTimeUtcFromString,
     message: Schema.Struct({ model: Schema.String }),
     isApiErrorMessage: Schema.optional(Schema.Boolean),
     error: Schema.optional(Schema.String),
@@ -449,7 +450,11 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return { state: mapped, since: DateTime.formatIso(instant.value) };
       });
 
-    const lastAnswer = (harness: HarnessInstance): Effect.Effect<LastAnswer | null> =>
+    const lastAnswer = (
+      harness: HarnessInstance,
+      opened: DateTime.Utc,
+      closed: DateTime.Utc,
+    ): Effect.Effect<LastAnswer | null> =>
       Effect.gen(function* () {
         const transcript = yield* transcriptPath(harness.session);
         if (transcript === undefined) return null;
@@ -459,7 +464,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         );
         const answers = tail
           .split("\n")
-          .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)));
+          .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)))
+          .filter(
+            ({ timestamp }) =>
+              DateTime.isGreaterThanOrEqualTo(timestamp, opened) &&
+              DateTime.isLessThanOrEqualTo(timestamp, closed),
+          );
         const last = answers.at(-1);
         if (last === undefined) return null;
         const answered = answers.findLast(

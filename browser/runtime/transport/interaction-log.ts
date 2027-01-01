@@ -31,7 +31,8 @@ type QueuedInteraction = { body: string; bytes: number; repetitive: boolean };
 export type InteractionLogService = Readonly<{
   record: (type: string, detail?: Record<string, unknown>) => void;
   /** Runs `record` of what a reader holds as the page is left, in time for the last
-   *  batch it sends. */
+   *  batch the log sends. A reader's own `pagehide` listener runs after the log's, since
+   *  Chromium calls a window's in the order they were added, capturing or not. */
   onLeave: (record: () => void) => () => unknown;
 }>;
 

@@ -212,7 +212,7 @@ import {
   waitingTitle,
 } from "./model.js";
 import { GlideRows } from "./glide.js";
-import { ChatNews, NEW } from "./messages.js";
+import { ChatNews } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
@@ -315,8 +315,8 @@ const FleetKeptSchema = Schema.Struct({
   railHidden: Schema.Boolean,
   railGroup: Schema.NullOr(RailGroupSchema),
   summaryShows: SummaryShows,
-  // The thread the summary's chat last showed (`messages.ts`).
-  summaryThread: Schema.String,
+  // The thread the summary's chat last showed, or null for its list (`messages.ts`).
+  summaryThread: Schema.NullOr(Schema.String),
   quietOpen: Schema.Boolean,
   strandedOpen: Schema.Boolean,
   parkedOpen: Schema.Boolean,
@@ -330,7 +330,7 @@ export const FleetKept = Kept.atom({
     railHidden: false,
     railGroup: null,
     summaryShows: "both",
-    summaryThread: NEW,
+    summaryThread: null,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -410,7 +410,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   SetGroup: { group: RailGroupSchema },
   SetSummaryShows: { shows: SummaryShows },
   SummaryStood: { at: Schema.Number },
-  SummaryThread: { shown: Schema.String },
+  SummaryThread: { shown: Schema.NullOr(Schema.String) },
   SetSearch: { query: Schema.String },
   ClearFilter: {},
   Settle: { glide: Schema.Boolean },

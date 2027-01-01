@@ -37,7 +37,6 @@ import {
   ChatOpened,
   ChatThreads,
   Messages,
-  NEW,
 } from "../../packages/fleet/widgets/messages.js";
 import {
   playTest,
@@ -122,7 +121,7 @@ const defaultFleetKept = {
   railHidden: false,
   railGroup: null,
   summaryShows: "both",
-  summaryThread: NEW,
+  summaryThread: null,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -263,6 +262,7 @@ const thread = (key, name, overrides = {}) => ({
   waits: false,
   unread: false,
   drafted: false,
+  agent: null,
   line: null,
   about: null,
   at: NOW,
@@ -1211,7 +1211,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     source: "fleet-order",
     goals,
     shows: "both",
-    thread: NEW,
+    thread: null,
     at: 0,
     held: true,
     glide: 0,
@@ -1325,11 +1325,11 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
   });
 });
 
-// ---------- 6. The Summary's chat (`Messages`): what it opens on, its menu, a new thread, Resolve ----------
+// ---------- 6. The Summary's chat (`Messages`): its list, a thread in its place, Resolve ----------
 
 const messagesProps = (overrides = {}) => ({
   widget: "fleet",
-  shown: NEW,
+  shown: null,
   linked: ["squirrels"],
   hidden: false,
   ...overrides,
@@ -1351,7 +1351,7 @@ const openChatScene = (s, threads) => {
   });
   ackMounts(s);
 };
-const menuNames = (s) =>
+const named = (s) =>
   s
     .all(
       Locator.inside(
@@ -1360,41 +1360,35 @@ const menuNames = (s) =>
       ),
     )
     .map((node) => Locator.textOf(node));
-const chatTitle = Locator.inside(
-  Locator.className("lf-fleet-chat-bar"),
-  Locator.tag("h2"),
-);
+const chatRow = (text) =>
+  Locator.make(`row(${text})`, (root) =>
+    Locator.all(root, Locator.className("lf-fleet-thread")).filter((node) =>
+      Locator.textOf(node).includes(text),
+    ),
+  );
 
-test("the chat opens on the thread it last showed, or on a new one", () => {
+test("the chat opens on its list, or on the thread it last showed until the user has settled it", () => {
   const poles = thread("poles", "which poles are left?");
   const asks = thread("asks", "which bracket fits?", { waits: true, unread: true });
-  // What waits elsewhere doesn't change it.
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
-    openChat(s, [poles, asks]);
-    assert.equal(s.model.shown, "poles");
-  });
-  for (const shown of [NEW, "gone", "done"])
-    storyTest(Messages, messagesProps({ shown }), (s) => {
-      openChat(s, [
-        poles,
-        asks,
-        thread("done", "is it fitted?", { resolved: true, settled: true }),
-      ]);
-      assert.equal(s.model.shown, NEW, `last on ${shown}`);
+  const done = { resolved: true, settled: true };
+  for (const [last, shown] of [
+    [null, null],
+    ["poles", "poles"],
+    ["gone", null],
+    ["done", null],
+  ])
+    storyTest(Messages, messagesProps({ shown: last }), (s) => {
+      openChat(s, [poles, asks, thread("done", "is it fitted?", done)]);
+      assert.equal(s.model.shown, shown, `last on ${last}`);
     });
 });
 
-test("Back past the first thread opened returns to what the chat showed before it", () => {
+test("a thread Leaf closes gives the list its place back, unless the goals took the chat's", () => {
   const poles = thread("poles", "which poles are left?");
   const asks = thread("asks", "which bracket fits?");
   const opening = (s) => {
     openChat(s, [poles, asks]);
-    s.send({ _tag: "Picked", thread: "asks", part: "reply" });
-    resolveCmd(s, "FleetChat.leaveMenu", {
-      _tag: "Left",
-      thread: "asks",
-      part: "reply",
-    });
+    s.send({ _tag: "Picked", thread: "asks", writes: true });
     s.expectExact(OpenThread.make({ thread: "asks", part: "reply" })).resolve(
       OpenThread,
       Component.noop,
@@ -1404,14 +1398,14 @@ test("Back past the first thread opened returns to what the chat showed before i
       .emitted({ _tag: "Reached" });
     s.shared(ChatThreads, chatReading([poles, asks], { opened: "asks" }));
   };
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  storyTest(Messages, messagesProps(), (s) => {
     opening(s);
     s.shared(ChatThreads, chatReading([poles, asks]));
-    s.emitted({ _tag: "Showed", shown: "poles" });
-    assert.equal(s.model.shown, "poles");
+    s.emitted({ _tag: "Showed", shown: null });
+    resolveCmd(s, "FleetChat.toRow", Component.noop, { thread: "asks" });
+    assert.equal(s.model.shown, null);
   });
-  // The goals taking the chat's place closes the thread too, and it stands there still.
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  storyTest(Messages, messagesProps(), (s) => {
     opening(s);
     s.props(messagesProps({ shown: "asks", hidden: true }));
     s.shared(ChatThreads, chatReading([poles, asks]));
@@ -1419,7 +1413,7 @@ test("Back past the first thread opened returns to what the chat showed before i
   });
 });
 
-test("the menu lists what waits, then what is unread, then the rest, and the resolved last, and holds still", () => {
+test("the list puts what waits first, then what is unread, then the rest, and the resolved last", () => {
   const poles = thread("poles", "which poles are left?", {
     at: "2026-12-30T18:59:00Z",
   });
@@ -1435,80 +1429,98 @@ test("the menu lists what waits, then what is unread, then the rest, and the res
   });
   const count = thread("count", "why is the count slow?", {
     at: "2026-12-30T18:55:00Z",
+    agent: "running",
     line: "Timing last night’s photos",
     drafted: true,
   });
   const roof = thread("roof", "check the roof hatch", {
     resolved: true,
     settled: true,
+    line: "It is shut.",
   });
-  sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  sceneTest(Messages, messagesProps(), (s) => {
     openChatScene(s, [roof, count, merged, bracket, poles]);
-    s.expect(chatTitle).toHaveText("which poles are left?1");
-    s.expect(Locator.attr("aria-label", "1 other thread for you")).toExist();
-    s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
-
-    s.fire(Locator.attr("popover", "auto"), "toggle", { open: true });
-    s.resolve(Focus, Component.noop).resolve(HtmlCommand.ScrollIntoView, {
-      found: true,
-    });
-    const listed = [
+    assert.deepEqual(named(s), [
       "which bracket fits?",
       "did it merge?",
       "which poles are left?",
       "why is the count slow?",
       "check the roof hatch",
-    ];
-    assert.deepEqual(menuNames(s), listed);
-    const row = (text) =>
-      Locator.make(`row(${text})`, (root) =>
-        Locator.all(root, Locator.className("lf-fleet-thread")).filter((node) =>
-          Locator.textOf(node).includes(text),
-        ),
-      );
-    s.expect(row("which bracket")).toHaveText(/Wood or steel\?$/);
-    s.expect(row("why is the count")).toHaveText(/Draft\s*Timing last night’s photos$/);
-    s.expect(row("which poles")).toHaveAttribute("aria-current", "true");
-
-    // The rows hold still while it is open, whatever arrives, and catch up at its next.
-    const asks = { ...poles, waits: true, line: "All three?" };
-    s.shared(ChatThreads, chatReading([asks, { ...count, settled: true }]));
-    assert.deepEqual(menuNames(s), listed);
-    s.fire(Locator.attr("popover", "auto"), "toggle", { open: false });
-    s.expect(Locator.className("lf-fleet-thread")).toHaveCount(0);
+    ]);
+    s.expect(chatRow("which bracket")).toHaveText(/Wood or steel\?$/);
+    s.expect(
+      Locator.inside(chatRow("which bracket"), Locator.attr("aria-label", "Your turn")),
+    ).toExist();
+    s.expect(
+      Locator.inside(chatRow("did it merge"), Locator.attr("aria-label", "Unread")),
+    ).toExist();
+    s.expect(
+      Locator.inside(
+        chatRow("why is the count"),
+        Locator.attr("data-lf-mark-kind", "running"),
+      ),
+    ).toExist();
+    s.expect(chatRow("why is the count")).toHaveText(
+      /Draft\s*Timing last night’s photos$/,
+    );
+    // Without "It is shut."
+    s.expect(chatRow("check the roof")).toHaveText("check the roof hatch");
   });
 });
 
-test("the menu returns the user to the box of what the chat shows already", () => {
-  const poles = thread("poles", "which poles are left?");
-  for (const shown of ["poles", NEW])
-    storyTest(Messages, messagesProps({ shown }), (s) => {
-      openChat(s, [poles]);
-      s.send({ _tag: "Picked", thread: shown, part: "reply" });
-      resolveCmd(s, "FleetChat.leaveMenu", {
-        _tag: "Left",
-        thread: shown,
-        part: "reply",
-      });
-      resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
-    });
+test("the rows hold their places while the user has the chat in front of them", () => {
+  const at = (minute) => ({ at: `2026-12-30T18:${minute}:00Z` });
+  const poles = thread("poles", "which poles are left?", at("30"));
+  const count = thread("count", "why is the count slow?", at("20"));
+  const roof = thread("roof", "check the roof hatch", at("10"));
+  const asks = { ...roof, waits: true, ...at("40") };
+  const done = { ...poles, resolved: true, settled: true };
+  const snow = thread("snow", "snow on Friday", { unread: true, ...at("50") });
+  const rows = (s, settled) =>
+    s.model.rows.filter((row) => row.settled === settled).map(({ key }) => key);
+  const stand = (s, open, settled) => {
+    assert.deepEqual(rows(s, false), open);
+    assert.deepEqual(rows(s, true), settled);
+  };
+  storyTest(Messages, messagesProps(), (s) => {
+    openChat(s, [poles, count, roof]);
+    s.shared(ChatThreads, chatReading([done, count, asks, snow]));
+    stand(s, ["poles", "count", "roof", "snow"], []);
+    s.send({ _tag: "LookedAway", away: true });
+    stand(s, ["roof", "snow", "count"], ["poles"]);
+    // They go on coming into order until the user is back.
+    const answered = { ...count, unread: true, ...at("55") };
+    const read = { ...snow, unread: false };
+    s.shared(ChatThreads, chatReading([done, answered, asks, snow]));
+    stand(s, ["roof", "count", "snow"], ["poles"]);
+    s.send({ _tag: "LookedAway", away: false });
+    s.shared(
+      ChatThreads,
+      chatReading([done, { ...answered, unread: false }, asks, read]),
+    );
+    stand(s, ["roof", "count", "snow"], ["poles"]);
+  });
+  // So do they while the goals have the chat's place.
+  storyTest(Messages, messagesProps(), (s) => {
+    openChat(s, [poles, count, roof]);
+    s.props(messagesProps({ hidden: true }));
+    s.shared(ChatThreads, chatReading([done, count, asks, snow]));
+    s.props(messagesProps());
+    stand(s, ["roof", "snow", "count"], ["poles"]);
+  });
 });
 
 test("a new thread starts from the box, and one taken back or refused leaves the user there", () => {
   const poles = thread("poles", "which poles are left?");
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+  storyTest(Messages, messagesProps(), (s) => {
     openChat(s, [poles]);
-    s.send({ _tag: "PressedNew" });
-    resolveCmd(s, "FleetChat.addEntry", { _tag: "Started" });
-    s.emitted({ _tag: "Showed", shown: NEW });
-    resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
-    s.send({ _tag: "Sent", text: "is the barn camera on?", attempt: "a1" })
-      .expectExact(
-        ThreadAction.make({
-          action: { kind: "start", text: "is the barn camera on?", attempt: "a1" },
-        }),
-      )
-      .resolve(ThreadAction, Component.noop);
+    s.send({ _tag: "Sent", text: "is the barn camera on?", attempt: "a1" });
+    resolveCmd(s, "FleetChat.addEntry");
+    s.expectExact(
+      ThreadAction.make({
+        action: { kind: "start", text: "is the barn camera on?", attempt: "a1" },
+      }),
+    ).resolve(ThreadAction, Component.noop);
     const camera = thread("a1", "is the barn camera on?");
     s.shared(ChatThreads, chatReading([poles, camera], { opened: "a1" }));
     s.send({ _tag: "Reached", token: 2, thread: "a1" })
@@ -1517,39 +1529,54 @@ test("a new thread starts from the box, and one taken back or refused leaves the
     resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: true });
 
     s.shared(ChatThreads, chatReading([poles]));
-    s.emitted({ _tag: "Showed", shown: NEW });
+    s.emitted({ _tag: "Showed", shown: null });
     resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: true });
-    assert.equal(s.model.shown, NEW);
+    assert.equal(s.model.shown, null);
   });
 });
 
-test("Resolve leaves the user in the thread, whose button then reopens it", () => {
+test("the bar says what waits elsewhere, and its Resolve goes back to the list where a reopening stays", () => {
   const poles = thread("poles", "which poles are left?", {
     about: { item: "squirrels", label: "Keep squirrels off" },
   });
+  const asks = thread("asks", "which bracket fits?", { waits: true });
+  const press = (name) => HtmlLocator.role("button", { name });
+  const resolving = (resolved) =>
+    ThreadAction.make({ action: { kind: "resolve", thread: "poles", resolved } });
   sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
-    openChatScene(s, [poles]);
+    openChatScene(s, [poles, asks]);
     s.expect(Locator.className("lf-fleet-about")).toHaveAttribute(
       "href",
       "#fleet:squirrels",
     );
-    const press = (name) => HtmlLocator.role("button", { name });
-    const resolving = (resolved) =>
-      ThreadAction.make({ action: { kind: "resolve", thread: "poles", resolved } });
+    s.expect(Locator.attr("aria-label", "1 other thread for you")).toExist();
     s.fire(press("Resolve"), "click", { clickCount: 2 }).expectIgnored();
-    s.click(press("Resolve")).expectExact(resolving(true));
+    s.click(press("Resolve")).emitted({ _tag: "Showed", shown: null });
+    assert.deepEqual(s.pending[0].command.args, resolving(true).args);
     s.resolve(ThreadAction, Component.noop);
-    s.shared(ChatThreads, chatReading([{ ...poles, resolved: true, settled: true }]));
-    s.expect(chatTitle).toHaveText("which poles are left?");
+    resolveCmd(s, "FleetChat.toRow", Component.noop, { thread: "poles" });
+    s.expect(Locator.className("lf-fleet-chat-bar")).toHaveCount(0);
+  });
+  sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {
+    openChatScene(s, [{ ...poles, resolved: true, unread: true }, asks]);
     s.click(press("Reopen")).expectExact(resolving(false));
     s.resolve(ThreadAction, Component.noop);
+    s.expect(Locator.className("lf-fleet-chat-bar")).toExist();
   });
 });
 
 test("the chat reads whose turn a thread is, the agent's line in it and what is left to read", async () => {
   const makeThread = (
     id,
-    { turns, leading = null, resolved = null, unread = [], tasks = [], root = {} },
+    {
+      turns,
+      title = id,
+      leading = null,
+      resolved = null,
+      unread = [],
+      tasks = [],
+      root = {},
+    },
   ) => {
     const drawn = turns.map(([author, text, ts], n) => ({
       id: `${id}-${n}`,
@@ -1563,7 +1590,7 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
     return {
       key: id,
       id,
-      title: id,
+      title,
       anchor: null,
       resolved,
       unread,
@@ -1596,6 +1623,12 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
           prompt: { text: "Wood or steel?" },
         },
       }),
+      // The one message of a thread with no title of its own names it.
+      makeThread("sent", {
+        turns: [asked],
+        title: null,
+        leading: { next_actor: "agent", state: "waiting" },
+      }),
       // The user has yet to read the answer the agent resolved it with.
       makeThread("answered", {
         turns: [asked, answered],
@@ -1624,9 +1657,9 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
         yield* TestHost.settle;
         const { threads } = documentRuntime.registry.get(ChatThreads.atom);
         const read = Object.fromEntries(
-          threads.map(({ key, waits, unread, drafted, settled, line, at }) => [
+          threads.map(({ key, waits, unread, drafted, settled, agent, line, at }) => [
             key,
-            { waits, unread, drafted, settled, line, at },
+            { waits, unread, drafted, settled, agent, line, at },
           ]),
         );
         const quiet = {
@@ -1634,12 +1667,19 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
           unread: false,
           drafted: false,
           settled: false,
-          line: null,
+          agent: null,
+          line: answered[1],
           at: answered[2],
         };
         assert.deepEqual(read, {
-          works: { ...quiet, drafted: true, line: "Checking pole 9 of 14" },
+          works: {
+            ...quiet,
+            drafted: true,
+            agent: "running",
+            line: "Checking pole 9 of 14",
+          },
           asks: { ...quiet, waits: true, line: "Wood or steel?" },
+          sent: { ...quiet, agent: "asked", line: null, at: asked[2] },
           answered: { ...quiet, unread: true },
           alone: { ...quiet, unread: true, settled: true, at: byAgent.ts },
           closed: { ...quiet, unread: true, settled: true, at: byAgent.ts },
@@ -1766,7 +1806,7 @@ test("Story.explore: Summary choice toggle, error rollback, and narrow-switch in
       },
     ],
     shows: "both",
-    thread: NEW,
+    thread: null,
     at: 0,
     held: true,
     glide: 0,

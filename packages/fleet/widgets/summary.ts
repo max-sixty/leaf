@@ -85,7 +85,7 @@ const Message = UiSchema.TaggedEnum({
   PickedShows: { shows: SummaryShows },
   Narrowed: { narrow: Schema.Boolean },
   Reached: {},
-  ShowedThread: { shown: Schema.String },
+  ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
 });
 type Message = typeof Message.Type;
@@ -96,7 +96,7 @@ const Events = UiSchema.TaggedEnum({
     thread: Schema.NullOr(Schema.String),
   },
   Shows: { shows: SummaryShows },
-  ShowedThread: { shown: Schema.String },
+  ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
   Outdated: {},
 });
@@ -145,8 +145,8 @@ export const Summary = Html.component({
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
-    // What the chat shows (`messages.ts`).
-    thread: Schema.String,
+    // The thread the chat last showed (`messages.ts`).
+    thread: Schema.NullOr(Schema.String),
     // How far the goals are scrolled.
     at: Schema.Number,
     // Whether the reader is among Fleet's rows, which hold their places meanwhile.

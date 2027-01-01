@@ -112,7 +112,10 @@ test(
     await window.getByRole("button", { name: "word0" }).click();
     const words = reading.locator(".lf-unseen-words");
     await words.focus();
+    // The arrows are the box's own here. Playwright's WebKit on a Mac scrolls no box by
+    // them, and every engine does by Page Down.
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("PageDown");
     await expect
       .poll(() => words.evaluate((el) => el.scrollTop), { message: "the words scroll" })
       .toBeGreaterThan(0);

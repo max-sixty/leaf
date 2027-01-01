@@ -1025,6 +1025,44 @@ test("a diff rebound to the same text from another source names the new source",
   }
 });
 
+test("a diff whose source holds no value says so, and draws the patch once it arrives", async () => {
+  adoptRegistry({
+    "lf-diff": diffRegistry["lf-diff"],
+    $modules: { "lf-diff": true },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<lf-diff id="unset" source="patch-unset"></lf-diff>`;
+  const tree = mountTree(host, walkSource(tpl.content));
+  const body = () => host.querySelector("lf-diff .lf-diff-body");
+  try {
+    // The widget's module loads in its own time.
+    while (!body()) await drawSettled();
+    assert.equal(body()?.textContent, "No data yet.");
+    acceptData(
+      {
+        version: "unset-1",
+        sources: {
+          "patch-unset": {
+            contract: "unified-diff",
+            revision: "r-unset",
+            value: patch("a.py"),
+          },
+        },
+      },
+      91,
+    );
+    await notifyDataSubscribers();
+    while (!host.querySelector('.lf-diff-file[data-lf-path="a.py"]'))
+      await drawSettled();
+    assert.doesNotMatch(body()?.textContent ?? "", /No data yet/);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
 // A file's rows name the text they show. A capture that changes another file leaves them
 // as they were, with nothing to draw again; one that changes the file leaves its rows
 // naming the earlier text, and its head the newer, until the new rows are drawn.

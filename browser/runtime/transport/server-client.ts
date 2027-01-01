@@ -696,6 +696,23 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           Effect.flatMap((text) => parsedJson<T>(response, text, what)),
         );
 
+      // Loads what the document coming next loads, while this page still works, so the reload
+      // finds it all in the browser's cache. What fails here the document asks for itself.
+      const loadAhead = (html: string) => {
+        const next = new DOMParser().parseFromString(html, "text/html");
+        const links = next.querySelectorAll<HTMLLinkElement>(
+          "link[data-lf-runtime]:is([rel=modulepreload], [rel=stylesheet])",
+        );
+        return Effect.forEach(
+          links,
+          ({ href }) =>
+            Effect.scoped(
+              pageHttp.get(href).pipe(Effect.flatMap((response) => response.text)),
+            ).pipe(Effect.ignore),
+          { concurrency: "unbounded", discard: true },
+        );
+      };
+
       // Whether the server has a document to give in place of this one. A reload without one
       // leaves the user the browser's own error page.
       const documentServed = Effect.suspend(() =>
@@ -704,7 +721,11 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             Effect.provideService(FetchHttpClient.RequestInit, {
               cache: "no-store",
             }),
-            Effect.map(({ status }) => isOk(status)),
+            Effect.flatMap((response) =>
+              isOk(response.status)
+                ? response.text.pipe(Effect.flatMap(loadAhead), Effect.as(true))
+                : Effect.succeed(false),
+            ),
           ),
         ),
       ).pipe(

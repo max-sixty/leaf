@@ -343,18 +343,12 @@
       transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
   }
-  /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
-     matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints),
-     pausing when the document is hidden. Reduced motion collapses the duration via state.css. */
+  /* While the agent works, a sap pulse rises up the midrib channel, stepped as every
+     mark of work is (runtime/base/work-marks.js). Reduced motion collapses the duration
+     via state.css. */
   .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
     stroke: currentColor;
-    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
-  }
-  :root[data-lf-unshown]
-    .lf-fp-icon[data-lf-tone="working"]
-    > svg[data-lf-symbol="leaf"]
-    .lf-midrib-glint {
-    animation-play-state: paused;
+    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) linear infinite;
   }
   /* While the agent is away the icon droops from its stem via individual rotate/scale
      properties so gestures animating `transform` compose without snapping upright. */

@@ -85,37 +85,25 @@ async function assertSheenMovesWordsOnly(
     ].filter((a) => (a as CSSAnimation).animationName === "lf-sheen"),
   );
   try {
-    expect(
-      await anims.evaluate(
-        (l) => l.length > 0 && l.every((a) => a.playState === "running"),
-      ),
-    ).toBe(true);
+    expect(await anims.evaluate((l) => l.length)).toBeGreaterThan(0);
     const [wordsBox, boxes] = [
       await boxOf(words),
       await Promise.all(stillLocators.map(boxOf)),
     ];
-    await anims.evaluate((l) =>
-      l.forEach((a) => {
-        a.pause();
-        a.currentTime = 0;
-      }),
+    const wordsBefore = await page.screenshot({ clip: wordsBox });
+    const stillBefore = await Promise.all(
+      boxes.map((clip) => page.screenshot({ clip })),
     );
-    const wordsZero = await page.screenshot({ clip: wordsBox });
-    const stillZero = await Promise.all(boxes.map((clip) => page.screenshot({ clip })));
-    await anims.evaluate((l) =>
-      l.forEach((a) => {
-        a.currentTime = 1000;
-      }),
-    );
-    expect(
-      Buffer.compare(await page.screenshot({ clip: wordsBox }), wordsZero),
-    ).not.toBe(0);
+    await expect
+      .poll(async () =>
+        Buffer.compare(await page.screenshot({ clip: wordsBox }), wordsBefore),
+      )
+      .not.toBe(0);
     for (let i = 0; i < stillLocators.length; i += 1) {
       expect(
-        Buffer.compare(await page.screenshot({ clip: boxes[i]! }), stillZero[i]!),
+        Buffer.compare(await page.screenshot({ clip: boxes[i]! }), stillBefore[i]!),
       ).toBe(0);
     }
-    await anims.evaluate((l) => l.forEach((a) => a.play()));
   } finally {
     await anims.dispose();
   }
@@ -307,6 +295,7 @@ test("working status sheen animates words only and responds to media preferences
       );
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await waitSheen(true);
+      await assertSheenMovesWordsOnly(page, words);
 
       await page.emulateMedia({ forcedColors: "active" });
       await page.reload();
@@ -315,11 +304,7 @@ test("working status sheen animates words only and responds to media preferences
         document
           .querySelector(".lf-fp-field .lf-compose-placeholder-words")
           ?.getAnimations()
-          .some(
-            (a) =>
-              (a as CSSAnimation).animationName === "lf-sheen" &&
-              a.playState === "running",
-          ),
+          .some((a) => (a as CSSAnimation).animationName === "lf-sheen"),
       );
       expect(await words.evaluate((n) => getComputedStyle(n).maskImage)).toBe("none");
 
@@ -373,11 +358,7 @@ test("working status sheen animates words only and responds to media preferences
           [
             ...document.getAnimations(),
             ...(window as EditorRootsWindow).editorRoots!.get(h!)!.getAnimations(),
-          ].some(
-            (a) =>
-              (a as CSSAnimation).animationName === "lf-sheen" &&
-              a.playState === "running",
-          )
+          ].some((a) => (a as CSSAnimation).animationName === "lf-sheen")
         );
       });
       await assertSheenMovesWordsOnly(page, words, endPress);
@@ -483,7 +464,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
     true,
   );
 
-  const copy = /^Copy with page/;
+  const copy = /^Copy with diagnostics/;
   await listed.nth(1).getByRole("button", { name: copy }).focus();
   await clear("Image not added — disk full");
   await expect(listed.nth(1)).toBeHidden();

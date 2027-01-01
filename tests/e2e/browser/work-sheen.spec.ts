@@ -1,5 +1,5 @@
-/** The sheen that marks an agent's work under way runs only where the user can see it:
- *  each one running redraws its page at every refresh. */
+/** The sheen that marks an agent's work under way moves only where the user can see it,
+ *  and in step with every other mark of work, since each move redraws its page. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
@@ -22,20 +22,22 @@ async function work(
   );
 }
 
+/** How many sheens move, over a few of their steps. */
 const sheens = (page: Page | Frame, on = "") =>
-  page.evaluate(
-    (selector) =>
-      document
-        .getAnimations()
-        .filter(
-          (a) =>
-            a instanceof CSSAnimation &&
-            a.animationName === "lf-sheen" &&
-            a.playState === "running" &&
-            (a.effect as KeyframeEffect).target!.matches(selector || "*"),
-        ).length,
-    on,
-  );
+  page.evaluate(async (selector) => {
+    const drawn = document
+      .getAnimations()
+      .filter(
+        (a) =>
+          a instanceof CSSAnimation &&
+          a.animationName === "lf-sheen" &&
+          (a.effect as KeyframeEffect).target!.matches(selector || "*"),
+      );
+    const before = drawn.map((a) => a.currentTime);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return drawn.filter((a, i) => a.playState !== "idle" && a.currentTime !== before[i])
+      .length;
+  }, on);
 
 test(
   "a page Fleet keeps out of sight rests until it is shown again",
@@ -72,24 +74,40 @@ test(
 );
 
 test(
-  "the sheen moves twelve times a second",
+  "every mark of work moves in one rendering, twelve times a second",
   { tag: ["@firefox", "@webkit"] },
   async ({ isolatedSession, page, serve }) => {
     const served = await serve(leafPage("Plan", "<h1>Plan</h1>"));
     await work(served, isolatedSession.env, "page");
     await openPage(page, served.url);
     await expect.poll(() => sheens(page)).toBe(1);
-    const places = await page
-      .locator(".lf-fp-field .lf-compose-placeholder-words")
-      .evaluate((words) => {
-        const [sheen] = words.getAnimations();
-        sheen!.pause();
-        return Array.from({ length: 100 }, (_, i) => {
-          sheen!.currentTime = i * 10;
-          return getComputedStyle(words).maskPosition;
-        });
-      });
-    expect(places.filter((place, i) => place !== places[i - 1])).toHaveLength(12);
+    // Every rendering in which a mark moved: how many did, and how far, in steps.
+    const moves = await page.evaluate(async () => {
+      const marks = document
+        .getAnimations()
+        .filter((a) => a.effect!.getTiming().iterations === Infinity);
+      const seen: Array<{ moved: number; steps: number }> = [];
+      let before = marks.map((a) => Number(a.currentTime));
+      while (seen.length < 6) {
+        await new Promise(requestAnimationFrame);
+        const now = marks.map((a) => Number(a.currentTime));
+        const moved = now.filter((time, i) => time !== before[i]);
+        if (moved.length > 0)
+          seen.push({
+            moved: moved.length,
+            steps: ((now[0]! - before[0]!) * 12) / 1000,
+          });
+        before = now;
+      }
+      return { marks: marks.length, seen };
+    });
+    // The sheen over the agent's words, and the sap in Leaf's icon.
+    expect(moves.marks).toBe(2);
+    for (const { moved, steps } of moves.seen) {
+      expect(moved).toBe(2);
+      expect(steps).toBeGreaterThan(0.9);
+      expect(Math.abs(steps - Math.round(steps))).toBeLessThan(0.05);
+    }
   },
 );
 

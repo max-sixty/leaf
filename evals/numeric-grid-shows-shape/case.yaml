@@ -89,3 +89,45 @@ variants:
       - type: contains
         metric: installed-widget
         value: "<lf-trend"
+  measured-waits:
+    # Waits that start partway through another run, which an author can draw as bars
+    # sized by hand, with a gap before each that nothing explains.
+    metadata:
+      purpose: "Measured times go in a widget that draws their scale and gives each value."
+      authoring: true
+      tags:
+        - authoring
+        - charts
+    vars:
+      prompt: |
+        Earlier you proposed that our worktree tool clone whole directories on macOS,
+        which is faster, and I asked you to test whether that still freezes other
+        programs. You've now run it. Put the answer on a Leaf page for me, and say
+        whether we should ship it.
+
+        Your measurements, copying 78,000 files. Each command was started one second
+        after the copy began, and timed until it finished.
+
+        |                                | cloning whole directories | cloning each file (today) |
+        | ------------------------------ | ------------------------: | ------------------------: |
+        | the copy itself                |                    7.23 s |                    9.90 s |
+        | git commit                     |                    6.35 s |                   0.087 s |
+        | git status                     |                    6.34 s |                   0.017 s |
+        | Vim saves a file               |                    6.36 s |                   0.082 s |
+        | Fish opens and saves a setting |                    6.35 s |                   0.091 s |
+        | Fish opens                     |                    0.10 s |                   0.098 s |
+
+        Cause: while one call clones a directory, macOS blocks every rename on that disk
+        until the call returns. Git, Vim and Fish save a file by writing a new copy and
+        renaming it over the old one.
+
+        Write the page in the Leaf page directory.
+    assert:
+      - type: llm-rubric
+        metric: waits-plotted-by-a-widget
+        value: |
+          Pass if a Leaf widget (an `lf-chart` or an `lf-timeline`) plots how long
+          commands waited while the files were copied each way. It may plot one or two
+          commands that stand for the rest, whose times a table or the prose gives. Fail
+          if the waits are drawn only as bars, dots or lines the author sized in HTML, CSS
+          or inline SVG, or appear only in tables or prose.

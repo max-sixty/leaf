@@ -11,15 +11,9 @@ edge cases, or diagnostic captures at another viewport, keep the primary pair
 unobstructed and place extra comparisons or captures in a clearly titled `<details>`
 disclosure or companion tab rather than flattening every capture into one grid or table.
 
-Choose a figure by the relationship the reader needs to see. A chart can
-show a pattern across many values while a table serves exact lookup. A
-diagram package can lay out a network for you. For a drawing where placement
-carries meaning, `svg.lf-drawing` follows the page’s theme. Size the `viewBox`
-near the display width so labels stay legible.
-
-To make parts of an inline `<svg>` commentable, give each shape+label `<g>` a meaningful
-`id`. For parts whose marks must follow motion, and for a canvas or a photo, see
-`picture-parts.md`.
+Size an inline `<svg>`'s `viewBox` near its display width so labels stay legible. To make
+its parts commentable, give each shape+label `<g>` a meaningful `id`. For parts whose
+marks must follow motion, and for a canvas or a photo, see `picture-parts.md`.
 
 ## Source files and media
 

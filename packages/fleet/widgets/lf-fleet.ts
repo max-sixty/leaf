@@ -784,8 +784,10 @@ const inEntries = (at: RailPresence) =>
     at.railOverlayOpen ||
     (at.selectedKey === SUMMARY && at.focusSurface === "page"));
 
-/** What the rows and the summary go on showing while the reader is among them. */
-const heldFor = (model: FleetModel) => (inEntries(model) ? model.held : null);
+/** What the rows and the summary go on showing while the reader is among them, from the
+ *  first listing they see there. */
+const heldFor = (model: FleetModel) =>
+  inEntries(model) && model.held?.asked ? model.held : null;
 
 /** The Model's fields that hold the rail as it now stands: every entry's slot, the
  *  agent's order, what waits on the user in each entry, and the requests and which need
@@ -1869,7 +1871,12 @@ export const Fleet = Html.component({
       const step = $.evolve({
         railOrder: () => order,
         railSeq: seq,
-        held: () => held && { ...held, asked: $.reads.pages ? summary() : null },
+        held: () =>
+          held
+            ? { ...held, asked: $.reads.pages ? summary() : null }
+            : inEntries($.model)
+              ? holding($).held()
+              : null,
         popover: () => openPopover(sections, $.model),
         selectedKey,
         parkedKeys: () =>

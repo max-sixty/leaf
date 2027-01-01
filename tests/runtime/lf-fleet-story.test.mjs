@@ -1213,7 +1213,25 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     assert.deepEqual(goals(), [back[0], ["squirrels", ["Which ladder?"]]]);
   });
 
-  // 3. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
+  // 3. A reader already in the summary as the first listing comes sees its questions first.
+  storyTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleet(s, { pages: null });
+    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
+    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
+    s.shared(
+      FleetLivePages,
+      fleetPages(
+        rawPage(POLES, "Fit the baffles"),
+        rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
+      ),
+    );
+    assert.deepEqual(
+      s.model.held?.asked?.map(({ id }) => id),
+      ["survey", "squirrels"],
+    );
+  });
+
+  // 4. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);

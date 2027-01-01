@@ -651,8 +651,13 @@ export function watchScrolls(listener: (box: Element | null) => void) {
 // because Firefox hears its smooth scroll's frames late, and a busy page
 // delays the updates that carry a scroll's events past any clock. A Firefox starved of
 // CPU can outlast both, applying a key's scroll well after the key and pausing
-// longer than the spell between its frames, so there the spell can end the reader's
-// scroll before or while it moves.
+// longer than the spell between its frames, and a loaded Chromium can apply a key's
+// scroll as one move after the spell. So the sequence of a key the browser owes a move
+// (`startReaderScroll`, `owed`) waits for the box's first move, up to OWED_MS, and the
+// spell counts only after it: ended before that move, the sequence would leave the move
+// nobody's, and the reader's place would go back to where the key found it. A wheel owes
+// none, since Chromium can apply it before the page hears it, nor does a key at the edge
+// it heads for or one a listener took, so nothing waits on a move that won't come.
 // WebKit ends a keyboard scroll on each of its frames (browser/browser-support.md), so
 // there one keypress makes several sequences. Each reader hears one end
 // per sequence (`watchScrollEnds`): what rides a scroll on an anchor is placed again, a
@@ -662,11 +667,12 @@ export function watchScrolls(listener: (box: Element | null) => void) {
 // subscribes as it loads, so who chose the position is decided before any later reader
 // asks (features/version.js reads it).
 const SETTLE_MS = 80;
+const OWED_MS = 1000;
 const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;
   glide?: { ahead: () => number; aim: (() => number | null) | undefined };
-  reader?: { top: number; left: number; fromEnd: number };
+  reader?: { top: number; left: number; fromEnd: number; owed?: Event };
 };
 
 // Each box whose sequence runs, with how many of its scrolls have been heard, the glide
@@ -692,7 +698,10 @@ function inSequence(box: Element) {
     const drawn = performance.now();
     const quiet = () => {
       if (sequences.get(box) !== sequence || sequence.heard !== heard) return;
-      if (performance.now() - drawn < SETTLE_MS || sequence.glide) nextFrame(quiet);
+      const spell = performance.now() - drawn;
+      const key = sequence.reader?.owed;
+      const owed = key && !key.defaultPrevented && spell < OWED_MS && awaitsReader(box);
+      if (spell < SETTLE_MS || sequence.glide || owed) nextFrame(quiet);
       else endSequence(box);
     };
     nextFrame(quiet);
@@ -729,10 +738,13 @@ function endSequence(box: Element) {
 // key does. A move against the wheel along the axis the wheel moves on (`wheelAxis`) is
 // a script's or layout's, as a log's jump to its end is, since a wheel up can't carry a
 // box down, so the wheel found the box where it stands on both axes.
-// It returns where the input found the box.
+// It returns where the input found the box. A key that the browser owes the box a move
+// passes itself as `owed` (the sequence's header, `OWED_MS`), and owes none once a
+// listener has prevented its default.
 export function startReaderScroll(
   box: Element,
   wheel?: Pick<WheelEvent, "deltaX" | "deltaY">,
+  owed?: Event,
 ): {
   top: number;
   left: number;
@@ -754,7 +766,7 @@ export function startReaderScroll(
   }
   const sequence = sequenceIn(box);
   if (wheel) delete sequence.glide;
-  sequence.reader = found;
+  sequence.reader = !wheel && owed ? { ...found, owed } : found;
   inSequence(box);
   return found;
 }

@@ -217,9 +217,15 @@ export function aimScroll(box: Element, event: Event) {
   if (scrollKeyLast) keyScrolled.add(box);
   else keyScrolled.delete(box);
   const was = readerScrolls(box) ? asked.get(box) : undefined;
+  // A key owes the box a move unless the box stands at the edge it heads for.
+  const up =
+    event instanceof KeyboardEvent &&
+    (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey));
+  const room = up ? box.scrollTop > SCROLL_SLACK : !atScrollEnd(box);
   const { top } = startReaderScroll(
     box,
     event instanceof WheelEvent ? event : undefined,
+    event instanceof KeyboardEvent && room ? event : undefined,
   );
   // A wheel heads down or up where it moves along that axis (arrivals.js, `wheelAxis`),
   // as a trackpad's scroll down does though it drifts across a little. The keeper's write
@@ -228,10 +234,7 @@ export function aimScroll(box: Element, event: Event) {
   let heads: ReaderScroll["heads"] = "across";
   if (event instanceof WheelEvent) {
     if (wheelAxis(event) === "top") heads = event.deltaY > 0 ? "down" : "up";
-  } else if (event instanceof KeyboardEvent) {
-    const shifted = event.key === " " && event.shiftKey;
-    heads = UP_KEYS.has(event.key) || shifted ? "up" : "down";
-  }
+  } else if (event instanceof KeyboardEvent) heads = up ? "up" : "down";
   if (was && HEADINGS.indexOf(was.heads) >= HEADINGS.indexOf(heads)) return;
   const fromEnd = scrollLimit(box) - top;
   const leaf = starts.get(box) ?? 0;

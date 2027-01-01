@@ -521,7 +521,7 @@ const quoted = (h, words) =>
         ? h.code.key(String(i)).children(part.slice(1, -1))
         : part,
     );
-const marks = (key, label) => itemMarks(key, null, { identity: key, label });
+const marks = (element, key, label) => itemMarks(element, key, null, { label });
 
 const plainExcerpt = (text, limit = 44) => {
   const flat = (text ?? "")
@@ -635,10 +635,8 @@ function lastTime(h, model, r) {
     model.last
       ? h.ul.key("items").children(
           last.items.map((item) =>
-            h.li
-              .key(item.id)
+            marks(h.li, `last/${item.id}`, item.name)
               .class(item.back ? "back" : "")
-              .attrs(marks(`last/${item.id}`, item.name))
               .children(
                 h.span.class("when").children(day(item.on)),
                 h.a.attr("href", item.url).children(item.name),
@@ -790,13 +788,12 @@ function row(h, model, r, g, open, hasThread, via) {
     g.found === "clear" || g.found === "unread"
       ? (g.says ?? (g.where === "wait" && g.reason ? g.reason : null))
       : null;
-  const nameBtn = h.button
+  const nameBtn = marks(h.button, g.id, g.name)
     .ref(Row.at(g.id))
     .class(`name${via ? " has-via" : ""}`)
     .attr("type", "button")
     .attr("data-lf-said", "")
     .attr("data-end", open ? `row:${g.id}` : undefined)
-    .attrs(marks(g.id, g.name))
     .attr("aria-expanded", String(open?.id === g.id))
     .attr(
       "aria-description",
@@ -1007,15 +1004,13 @@ function cloth(h, model, r, lit) {
           const g = firstOf(id, groups);
           const on = near(id, groups);
           const waiting = groups.every((each) => each.where === "wait");
-          return h.button
-            .key(id)
+          return marks(h.button, id, `${s.f}, line ${s.l}`)
             .class(
               `spot ${toneAt(g, id)}${waiting ? " waiting" : ""}${on ? " on" : model.aimed ? " off" : ""}`,
             )
             .attr("type", "button")
             .attr("tabindex", "-1")
             .attr("data-end", `s:${id}`)
-            .attrs(marks(id, `${s.f}, line ${s.l}`))
             .attr(
               "aria-label",
               `${s.f}, line ${s.l}, from ${listed(groups.map((each) => each.name))}`,
@@ -1123,10 +1118,9 @@ function pane(h, r, g, threadsByGroup) {
       ),
       tried(h, g),
       Math.abs(g.size) >= 1000
-        ? h.p
+        ? marks(h.p, `${g.id}/size`, `${g.name} download size`)
             .key("size")
             .class("size")
-            .attrs(marks(`${g.id}/size`, `${g.name} download size`))
             .children(
               g.sizeWhen
                 ? `${g.size > 0 ? "Adds" : "Takes"} ${bytes(Math.abs(g.size))} compressed — ${g.sizeWhen}.`
@@ -1260,9 +1254,8 @@ function tried(h, g) {
               ),
             ),
             t.error
-              ? h.pre
+              ? marks(h.pre, `${t.id}/error`, "What failed")
                   .class("error")
-                  .attrs(marks(`${t.id}/error`, "What failed"))
                   .children(t.error)
               : null,
           ),
@@ -1285,10 +1278,9 @@ function matter(h, r, g, m, fresh) {
     .key(m.id)
     .class(`matter ${tone(g, m)}${m.off ? " off" : ""}`)
     .children(
-      h.div
+      marks(h.div, m.id, `${m.pack.name} ${m.v}`)
         .class("words")
         .attr("data-end", `m:${m.id}`)
-        .attrs(marks(m.id, `${m.pack.name} ${m.v}`))
         .children(
           m.quote
             ? h.blockquote.attr("data-end", `w:${m.id}`).children(quoted(h, m.quote))
@@ -1340,10 +1332,8 @@ function matter(h, r, g, m, fresh) {
 }
 
 function excerpt(h, id, s, g) {
-  return h.figure
-    .key(id)
+  return marks(h.figure, id, `${s.f}, line ${s.l}`)
     .class(`code${s.test ? "" : " bare"}`)
-    .attrs(marks(id, `${s.f}, line ${s.l}`))
     .children(
       h.figcaption.children(
         h.a.attr("href", s.url).children(s.f, h.b.children(`:${s.l}`)),
@@ -1437,11 +1427,10 @@ const fix = (h, g) =>
               ),
             )
         : null,
-      h.pre
+      marks(h.pre, `${g.id}/fix`, `The fix for ${g.name}`)
         .class("diff")
         .attr("tabindex", "0")
         .attr("aria-label", "The fix as a diff")
-        .attrs(marks(`${g.id}/fix`, `The fix for ${g.name}`))
         .children(
           g.fix.diff.split("\n").map((line, i) =>
             h.span
@@ -1641,9 +1630,8 @@ function orderSheet(h, r, order, handed, same) {
     .class("order")
     .attr("aria-label", "The order")
     .children(
-      h.div
+      marks(h.div, "order", "The order")
         .class("words")
-        .attrs(marks("order", "The order"))
         .children(
           (same ? handed.text : order).split("\n\n").flatMap((part, i) => {
             const lines = part.split("\n");

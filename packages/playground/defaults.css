@@ -765,20 +765,20 @@ lf-playground[controls="rail"] {
         align-self: start;
       }
     }
-    /* Straight after settings rather than presets, which have no names, the buttons stand
-     * level with a control. */
+    /* Level with a control where they stand beside a setting, or beside a first section of
+     * them, rather than beside presets, which have no names. */
     &
-      > :is(
-        :has(
-          > legend,
-          > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-        ),
-        :first-child:has(
-          > fieldset > legend,
-          > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
-        )
+      > :has(
+        > legend ~ label > [type="radio"],
+        > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
       )
-      + footer {
+      + footer,
+    &
+      > :first-child:has(
+        > fieldset > legend,
+        > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+      )
+      ~ footer {
       min-block-size: var(--lf-playground-control);
       margin-block-start: var(--lf-playground-name);
     }

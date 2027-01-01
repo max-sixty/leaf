@@ -4069,6 +4069,7 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   const bars = {
     "a section of sliders": `<fieldset>${GAP}</fieldset>`,
     "a section of questions": `<fieldset>${TONE}</fieldset>`,
+    "two sections": `<fieldset>${TONE}</fieldset><fieldset>${GAP}</fieldset>`,
     "a section with markup of its own": `<fieldset><div>${GAP}</div></fieldset>`,
     "one question": TONE,
   };
@@ -4089,13 +4090,13 @@ test("a bar's buttons stand at the end of its settings, in no row of their own",
   for (const [at, settings] of Object.keys(bars).entries())
     await test.step(settings, async () => {
       const form = page.locator(`#bar-${at} form`);
-      const field = await boxOf(form.locator("> fieldset"));
+      const field = await boxOf(form.locator("> fieldset").first());
       const send = await boxOf(form.getByRole("button", { name: "Use it" }));
       expect(send.x).toBeGreaterThan(field.x + 100);
       expect(send.y).toBeLessThan(field.y + field.height);
       if (settings === "a section with markup of its own") return;
       const control = await boxOf(
-        form.locator("input[type=range], label:has([type=radio])"),
+        form.locator("input[type=range], label:has([type=radio])").first(),
       );
       expectNear(send.y + send.height / 2, control.y + control.height / 2, 1);
     });

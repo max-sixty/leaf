@@ -384,10 +384,20 @@ test.describe("where columns meet the screen's pixels", () => {
           });
         });
         const words = window.locator(".lf-life-words");
-        for (let x = 2; x < box.width - 1; x += 13) {
-          await page.mouse.move(box.x + x, box.y + 0.5);
+        // An engine can round where the pointer is, so each pixel is the one it says.
+        await page.evaluate(() => {
+          addEventListener("pointermove", ({ clientX }) => {
+            document.documentElement.dataset["pointed"] = String(clientX);
+          });
+        });
+        for (let pixel = 5; pixel < painted.length - 2; pixel += 23) {
+          await page.mouse.move(box.x + (pixel + 0.5) / 2, box.y + 2);
+          const at = await page.evaluate(
+            () => document.documentElement.dataset["pointed"],
+          );
+          const tall = painted[Math.floor((Number(at) - box.x) * 2)]!;
           const said = (await words.textContent())!.split(" ").length;
-          expect(Math.abs(painted[x * 2]! - said), `at ${x}`).toBeLessThan(2);
+          expect(Math.abs(tall - said), `at pixel ${pixel}`).toBeLessThan(2);
         }
       },
     );

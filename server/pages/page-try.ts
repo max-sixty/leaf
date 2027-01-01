@@ -29,9 +29,11 @@ import { activateSource } from "../records/activation";
 import { liveOtherPageOrigins } from "../render/check";
 import { dedupeFindings, type RenderFinding } from "../render/findings";
 import { formatRenderFinding } from "../render/format-finding";
+import { outputFindings } from "../render/output-findings";
 import { rendered } from "../render/probes";
 import { renderPage } from "../render/version";
 import { DRAFTS_RECORD } from "../records/drafts-record";
+import { readPageCandidate } from "../source/layer";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
 import { readBrowserEnvironment } from "./page-check";
@@ -182,7 +184,7 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
   let finished = false;
   const threw: Array<SourceFinding> = [];
   const raised: Array<RenderFinding> = [];
-  const { findings } = yield* renderPage(browser, url, {
+  const { findings, outputs } = yield* renderPage(browser, url, {
     viewport: env.desktop,
     scheme: env.scheme,
     liveOrigins,
@@ -204,11 +206,14 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
         yield* rendered(page).pipe(Effect.ignore);
       }),
   }).pipe(Effect.mapError(asRefusal));
+  const registry = (yield* readPageCandidate(pageDir).pipe(Effect.mapError(asRefusal)))
+    ?.registry;
+  const published = registry === undefined ? [] : outputFindings(outputs, registry);
   return {
     finished,
     findings: [
       ...threw,
-      ...dedupeFindings([...raised, ...findings]).map((finding) =>
+      ...dedupeFindings([...raised, ...findings, ...published]).map((finding) =>
         toSourceFinding(formatRenderFinding(finding)),
       ),
     ],

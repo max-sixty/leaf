@@ -126,8 +126,8 @@ const readExamplePage = (
           message: errors.map(formatConsoleFinding).join("; "),
         });
       }
-      const outputs = [...(yield* outputValues(page))];
       const threw = yield* pressControls(page, tags, code);
+      const outputs = [...(yield* outputValues(page))];
       return { outputs, threw };
     }).pipe(
       Effect.catchTags({

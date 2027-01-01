@@ -1,4 +1,4 @@
-/* Every output a widget publishes, as a check judges it by its contract. An init script,
+/* Every output a widget publishes, as a check judges it by its declaration. An init script,
  * so it stands before any page code runs in the page and in each sample: the runtime
  * hands `lfOutputPublished` each set of outputs a widget publishes
  * (`runtime/state/widget-output.js`). The Playwright binding keeps each value outside
@@ -8,10 +8,12 @@
 (() => {
   let reporting = 0;
   window.lfOutputPublished = ({ tag, widget: id, outputs: published }, declared) => {
-    for (const [output, { contract }] of Object.entries(declared)) {
-      const held = published[output];
-      if (held === null || held === undefined) continue;
-      const value = structuredClone(held);
+    for (const [output, held] of Object.entries(published)) {
+      const contract = declared[output]?.contract ?? null;
+      // No widget reads an output under a name the tag doesn't declare, so the name alone
+      // is the fault. A declared one with no value yet is none.
+      if (contract !== null && (held === null || held === undefined)) continue;
+      const value = contract === null ? null : structuredClone(held);
       reporting += 1;
       globalThis.__leafOutputValue({ tag, id, output, contract, value }).finally(() => {
         reporting -= 1;

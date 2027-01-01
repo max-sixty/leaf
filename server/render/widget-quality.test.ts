@@ -9,7 +9,12 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
-import { addTestWidget, readWidgetFixture } from "../source/journey-test-helpers";
+import { writeFiles } from "../platform/fs-test-helpers";
+import {
+  addTestWidget,
+  GIVER_REGISTRY,
+  readWidgetFixture,
+} from "../source/journey-test-helpers";
 
 interface PackageCheckReport {
   readonly status: number;
@@ -153,6 +158,30 @@ describe("render/widget-quality (`package check --render`)", () => {
       );
       assert.strictEqual(init.exitCode, 0, init.stderr || init.stdout);
       assert.deepStrictEqual(yield* widgetFindings(pkg, env), []);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("holds the outputs a press publishes to the widget's declaration", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-outputs-" });
+      const pkg = pathService.join(tmp, "package");
+      yield* writeFiles(pkg, {
+        "registry.json": JSON.stringify(GIVER_REGISTRY),
+        "widgets/lf-giver.js": yield* readWidgetFixture("output-on-press"),
+      });
+      const findings = yield* widgetFindings(pkg, {
+        XDG_STATE_HOME: pathService.join(tmp, "state"),
+        LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+      });
+      assert.deepStrictEqual(
+        findings.map((f) => [f.code, f.at, f.values["output"]]),
+        [
+          ["invalid-output", "<lf-giver id=giver>", "pick"],
+          ["invalid-output", "<lf-giver id=giver>", "picked"],
+        ],
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -157,7 +157,7 @@ export async function pageLife(
     .locator(".lf-about-dialog")
     .getByRole("button", { name: "Life", exact: true })
     .click();
-  await ctx.expect(page.locator(".lf-life")).toContainText("to end with");
+  await ctx.expect(page.locator(".lf-life")).toContainText("on the page now");
   await page.locator(".lf-life-cursor").press("ArrowDown");
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }

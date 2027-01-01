@@ -936,9 +936,8 @@ ordinary way and puts focus and caret back, and a moved frame reloads.
 Chromium has gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and
 `stills` correct for (`catch_up_hover`). Chromium 153 also left a focused node that
-moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), so a
-selector for the focused editor asks for `:focus`. A plain page shows that in none of
-149, 159 and 160, so whether it has closed isn't known.
+moved through a hidden parent unmatched by `:focus-within` (October 12, 2026). A plain
+page shows that in none of 149, 159 and 160, so whether it has closed isn't known.
 
 `moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
 moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the

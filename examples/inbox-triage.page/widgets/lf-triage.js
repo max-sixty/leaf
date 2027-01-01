@@ -591,10 +591,7 @@ const Triage = Html.component({
             : groups.needs.length + groups.ready.length;
           return button("word", null, Msg.PickedDay({ day: at ? day : null }))
             .key(day)
-            .attrs({
-              "aria-pressed": day === (model.day ?? today) ? "true" : "false",
-              "aria-label": `${longDay(day)}, ${count}`,
-            })
+            .attr("aria-pressed", day === (model.day ?? today) ? "true" : "false")
             .children(
               h.span.children(weekday(day)),
               h.b.children(`${Number(day.slice(8))}`),
@@ -715,7 +712,10 @@ const Triage = Html.component({
       if (!mail.draft && !editing)
         return (
           mail.group !== "nothing" &&
-          button("word", "Reply", Msg.Edited({ fact }), "write").key("write")
+          h.p
+            .key("write")
+            .attr("data-lf-gen", "1")
+            .children(button("word", "Reply", Msg.Edited({ fact }), "write"))
         );
       return h.section
         .key("reply")

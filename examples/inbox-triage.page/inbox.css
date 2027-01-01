@@ -21,7 +21,7 @@ body {
   color: var(--lf-ink);
   font: 400 14px/1.45 var(--says);
 }
-#mail :is(h1, h2, h3, h4, p, ul, ol, dl, dd) {
+#mail :is(h1, h2, h3, h4, p, ul, ol, li, dl, dd) {
   margin: 0;
   padding: 0;
   font-family: inherit;
@@ -133,9 +133,10 @@ lf-triage .days [aria-pressed="true"] {
 #mail #since {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 1px 12px;
-  padding: 2px 16px 6px;
+  gap: 0 12px;
+  padding: 0 16px 4px;
   font-size: 13px;
+  line-height: 24px;
 }
 #since dt {
   color: var(--soft);
@@ -150,7 +151,6 @@ lf-triage .days [aria-pressed="true"] {
 lf-triage .rows {
   flex: 1;
   min-height: 0;
-  padding-bottom: 16px;
 }
 lf-triage .to-check {
   margin: 4px 16px;

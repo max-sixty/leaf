@@ -12,7 +12,7 @@
  * one (base/links.js). A link's reference definition stays as typed (`DRAWN` in
  * field-editor-preview.js lists what is drawn).
  *
- * `npm/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
+ * `libraries/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
  * construct's source, what stays still as the caret moves, and where the keys take it.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
@@ -339,26 +339,26 @@ sheet.replaceSync(`
   .lf-md-formula-block::after { content: ""; float: inline-start; inline-size: 100%;
     block-size: var(--lf-text-scroll-clearance); }
   .lf-md-formula-block > * { display: block; }
-  /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
-     taking the grid's columns and each cell one of its items, so a column is as wide as
-     its widest cell and the table only as wide as its columns, set and ruled as the
-     sent table's cells are (prose-face.css, \`th, td\`), a name in one breaking where it
-     must as there. The head's lower padding is the delimiter row's line, its rule that
-     line's border, so the two stand as high as the sent head. A grid's columns share out a
-     width too narrow for them otherwise than a table's do, so a table that must wrap its
-     cells, as on a phone, wraps them at other words than the sent one.
-     A row that shows its source draws it over the row's cells, which stand unseen and keep
-     its place. The source runs on past the table to the field's edge, through a last
-     column that takes the room the table leaves. The delimiter's source stands for the
-     rule, in the same room.
-     Rejected: rows and cells displayed as a table's, which matched the sent columns but
-     not yet its rows' heights. */
-  .lf-md-table { display: grid;
-    grid-template-columns: repeat(var(--lf-table-columns), auto) minmax(0, 1fr);
+  /* A table's rows and cells are laid out as a table's (field-editor-preview.js,
+     \`decorate\`), and set and ruled as the sent table's are (prose-face.css, \`th, td\`), so
+     its columns share out a width too narrow for them as the sent ones do. The head's lower
+     padding is the delimiter row's line, so the two stand as high as the sent head.
+     A row's source stands in a first cell of no width, and its words run over the row's
+     other cells, as wide as the room around the table. Those cells stand unseen and keep
+     the row's place. A drawn row begins with an empty cell, so its words start in the same
+     column. */
+  .lf-md-table-room { container-type: inline-size; }
+  .lf-md-table { display: table; border-collapse: collapse;
     font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
-  .lf-md-table-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -2;
-    line-height: 1.5; border-block-end: 1px solid var(--lf-rule); }
-  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal; }
+  /* Each row draws the line above it as well as the one below, and the two collapse into
+     one. WebKit takes the line above from the cell there, and the \`| --- |\` row has only
+     its first, so the row under it would stand a pixel taller while its source shows. */
+  .lf-md-table-row { display: table-row; line-height: 1.5;
+    border-block: 1px solid var(--lf-rule); }
+  .lf-md-table-row:not(.lf-md-shows-source, .lf-md-table-rule)::before { content: "";
+    display: table-cell; }
+  .lf-md-cell { display: table-cell; vertical-align: top; padding: 8px var(--lf-cell-inset);
+    overflow-wrap: normal; word-break: normal; }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
   .lf-md-table-row:not(.lf-md-table-short) .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
     padding-inline-end: var(--lf-table-edge); }
@@ -368,19 +368,15 @@ sheet.replaceSync(`
   .lf-md-align-center { text-align: center; }
   .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
     justify-content: flex-end; }
-  .lf-md-shows-source { grid-column: 1 / -1; border-block-end-color: transparent; }
-  .lf-md-shows-source:not(.lf-md-table-head, .lf-md-table-rule)::after { content: "";
-    grid-area: 1 / 1 / auto / -2; align-self: end; margin-block-end: -1px;
-    border-block-end: 1px solid var(--lf-rule); }
-  .lf-md-row-source { grid-area: 1 / 1 / auto / -1; min-inline-size: 0;
-    padding-block: 8px; }
+  .lf-md-row-source { display: block; padding-block: 8px;
+    inline-size: 100cqi; margin-inline-end: -100cqi; }
   .lf-md-drawn-cells { display: contents; visibility: hidden; }
   .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; border: 0; }
   .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
-  .lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
-    font-size: var(--lf-text-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); }
+  .lf-md-table-rule { border-block-start: 0; white-space: pre;
+    font-size: var(--lf-text-label); line-height: 8px; }
+  .lf-md-table-rule .lf-md-row-source { padding-block: 0; overflow: clip; }
   .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's
      edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */

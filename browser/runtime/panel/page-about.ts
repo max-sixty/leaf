@@ -41,6 +41,7 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
+import { VIEWS, VIEWS_STAND, openPageView } from "./page-views/dialog.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -273,7 +274,12 @@ const ABOUT_SCOPE: KeyScope = {
   ],
 };
 
-const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
+const AboutMessage = UiSchema.TaggedEnum({
+  Dismissed: {},
+  Closed: {},
+  /** To one of the page's views, in place of this dialog. */
+  Turned: { view: Schema.String },
+});
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -281,14 +287,42 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
-    Effect.as(Component.noop),
-  ),
+/** Hands the user back to where they were, and on to `view`, one of the page's. */
+const DismissAbout = Command.make(
+  "About.dismiss",
+  { args: { view: Schema.NullOr(Schema.String) } },
+  ({ view }) =>
+    handOn(readAtom, DialogRef, () => {
+      const returnTo = readAtom(aboutReturn);
+      returnFocus(returnTo);
+      if (view !== null) openPageView(view, returnTo);
+    }).pipe(Effect.as(Component.noop)),
 );
 
-const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
-  h.dl.class("lf-facts").children(facts.map((fact) => rowView(h, fact)));
+const factsView = (
+  h: H,
+  facts: readonly (typeof AboutRow.Type)[],
+  ...more: readonly ReturnType<typeof viewsRow>[]
+) =>
+  h.dl.class("lf-facts").children(
+    facts.map((fact) => rowView(h, fact)),
+    more,
+  );
+
+/** The ways of looking at the page as a whole, each a press by its name. */
+const viewsRow = (h: H) =>
+  h.div.key("views").children(
+    h.dt.children("Views"),
+    h.dd.class("lf-about-views").children(
+      VIEWS.map(({ key, label }) =>
+        h.button
+          .key(key)
+          .attrs({ ...buttonAttributes("inline"), "data-lf-link": "" })
+          .on("click", AboutMessage.Turned({ view: key }))
+          .children(label),
+      ),
+    ),
+  );
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div.children(
@@ -326,7 +360,13 @@ export const AboutPage = Html.component({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
     Dismissed: ($) =>
-      $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
+      $.model.closing
+        ? $.model
+        : $.set({ closing: true }).run(DismissAbout.make({ view: null })),
+    Turned: ($, { view }) =>
+      $.model.closing
+        ? $.model
+        : $.set({ closing: true }).run(DismissAbout.make({ view })),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) => {
@@ -353,7 +393,11 @@ export const AboutPage = Html.component({
       h.div
         .class("lf-about-body")
         .children(
-          rows.length ? factsView(h, rows) : null,
+          VIEWS_STAND
+            ? factsView(h, rows, viewsRow(h))
+            : rows.length
+              ? factsView(h, rows)
+              : null,
           (failed ? h.details.attr("open", "") : h.details).children(
             h.summary
               .attrs(offerAttributes("summary", "lf-disclosure-marker"))

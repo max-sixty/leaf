@@ -2,7 +2,15 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Cause, Effect, type Layer, Path, Result } from "effect";
+import {
+  Cause,
+  Effect,
+  type FileSystem,
+  type Layer,
+  Path,
+  Result,
+  Stream,
+} from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
@@ -13,6 +21,8 @@ import {
 } from "../records/observations";
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
+import { readPageHistory } from "../source/page-history";
+import type { RevisionCache } from "../source/revisions";
 import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
@@ -73,7 +83,7 @@ import {
   type ServedState,
   type ServedStateOrDelta,
 } from "./served-state";
-import { buildStreamResponse } from "./sse";
+import { STREAM_HEADERS, buildStreamResponse } from "./sse";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const deliverState = (
@@ -352,6 +362,28 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           jsonFor(API_ENDPOINTS["GET /api/events"].response, events),
         ),
       ),
+    );
+
+    yield* router.add(
+      "GET",
+      "/api/history",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage("Only a live page reads back its history.");
+        const services = yield* Effect.context<
+          FileSystem.FileSystem | Path.Path | RevisionCache
+        >();
+        const line = (
+          revision: (typeof API_ENDPOINTS)["GET /api/history"]["response"]["Type"],
+        ) => `${JSON.stringify(revision)}\n`;
+        return HttpServerResponse.stream(
+          readPageHistory(ctx.source.pageDir, yield* ctx.source.events).pipe(
+            Stream.map(line),
+            Stream.encodeText,
+            Stream.provideContext(services),
+          ),
+          { contentType: "application/x-ndjson", headers: STREAM_HEADERS },
+        );
+      }),
     );
 
     yield* router.add(

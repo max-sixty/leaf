@@ -1,0 +1,137 @@
+/* What Place makes of the page's history: each part's rewrites, as its passages lived
+   them. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import "./boot.mjs";
+import { nextRevision } from "/runtime/panel/page-views/page-history.js";
+import { readLog, writingsOf } from "/runtime/panel/page-views/place-history.js";
+
+/** @param {number} passage @param {string | null} id @param {string} words */
+const says = (passage, id, words) => ({ passage, tag: "p", id, words });
+/** @param {number} revision @param {any[]} splices */
+const line = (revision, ...splices) => ({
+  revision,
+  activation: `r${revision}-0`,
+  ts: new Date(revision * 1000).toISOString(),
+  splices: splices.map(([at, drop, ...add]) => ({ at, drop, add })),
+});
+/** @param {ReturnType<typeof line>[]} lines */
+const historyOf = (...lines) => {
+  /** @type {ReturnType<typeof nextRevision>[]} */
+  const revisions = [];
+  for (const one of lines)
+    revisions.push(nextRevision(revisions.at(-1)?.passages ?? [], one));
+  return { revisions, whole: true };
+};
+
+test("a part's story follows its passages through rewrites, a move between parts and a cut", () => {
+  const history = historyOf(
+    line(1, [
+      0,
+      0,
+      says(1, "boats", "Seven."),
+      says(2, "boats", "Nine."),
+      says(3, "fares", "£9"),
+    ]),
+    line(2, [0, 1, says(1, "boats", "Eight.")]),
+    line(3, [1, 2, says(3, "fares", "£9"), says(2, "fares", "Nine.")]),
+    line(4, [0, 1, says(1, "boats", "Seven.")], [2, 1]),
+  );
+  assert.deepEqual(
+    history.revisions.at(-1)?.passages.map(({ passage }) => passage),
+    [1, 3],
+  );
+  const [boats, fares] = writingsOf(
+    [
+      { id: "boats", words: "Seven." },
+      { id: "fares", words: "£9" },
+    ],
+    history,
+    new Map([["r2-0", { words: "Later, please", thread: "c1" }]]),
+  );
+  assert.deepEqual(
+    boats?.map(({ at, edits, cause }) => [at, edits, cause?.words]),
+    [
+      [4000, [{ was: "Eight.", is: "Seven.", again: 1000 }], undefined],
+      [2000, [{ was: "Seven.", is: "Eight.", again: null }], "Later, please"],
+      [1000, [], undefined],
+    ],
+  );
+  // The passage that moved in was never rewritten there, and was cut from there.
+  assert.deepEqual(
+    fares?.map(({ at, edits }) => [at, edits]),
+    [
+      [4000, [{ was: "Nine.", is: "", again: null }]],
+      [1000, []],
+    ],
+  );
+});
+
+test("a passage in no named part is found by the words it says now", () => {
+  const history = historyOf(
+    line(1, [0, 0, says(1, null, "One"), says(2, null, "Two")]),
+    line(2, [1, 1, says(2, null, "Three")]),
+  );
+  const writings = writingsOf(
+    [
+      { id: null, words: "One" },
+      { id: null, words: "Three" },
+    ],
+    history,
+    new Map(),
+  );
+  assert.deepEqual(
+    writings.map((part) => part.length),
+    [1, 2],
+  );
+});
+
+test("a revision's cause is what it answers, or else the task in hand", () => {
+  const ts = "2027-01-01T09:00:00Z";
+  const log = /** @type {any[]} */ ([
+    { id: "c1", kind: "comment", author: "user", text: "Shorter", ts },
+    { id: "t1", kind: "task", author: "agent", title: "Check the fares", ts },
+    {
+      id: "s1",
+      kind: "task_status",
+      author: "agent",
+      item: "t1",
+      state: "running",
+      ts,
+    },
+    { id: "a1", kind: "activation", author: "page", activation: "r1-0", ts },
+    {
+      id: "s2",
+      kind: "task_status",
+      author: "agent",
+      item: "c1",
+      state: "running",
+      ts,
+    },
+    { id: "a2", kind: "activation", author: "page", activation: "r2-0", ts },
+    {
+      id: "r1",
+      kind: "reply",
+      author: "agent",
+      parent: "c1",
+      responds: "c1",
+      text: "Cut",
+      ts,
+    },
+    { id: "s3", kind: "task_status", author: "agent", item: "t1", state: "done", ts },
+    { id: "a3", kind: "activation", author: "page", activation: "r3-0", ts },
+  ]);
+  const { causes, said } = readLog(log);
+  assert.deepEqual(
+    [...causes],
+    [
+      ["r1-0", { words: "Check the fares", thread: null }],
+      ["r2-0", { words: "Shorter", thread: "c1" }],
+      ["r3-0", null],
+    ],
+  );
+  assert.deepEqual(
+    said.map(({ words, thread }) => [words, thread]),
+    [["Shorter", "c1"]],
+  );
+});

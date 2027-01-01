@@ -15,7 +15,7 @@ import type { PageRequestContext } from "./context";
 import { CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 
-const SSE_HEADERS = {
+export const STREAM_HEADERS = {
   "Cache-Control": `${CACHE_CONTROL}, no-transform`,
   "X-Accel-Buffering": "no",
 } as const;
@@ -66,6 +66,6 @@ export const buildStreamResponse = Effect.fn("sse.buildStreamResponse")(function
   return HttpServerResponse.stream(sseStream, {
     status: 200,
     contentType: "text/event-stream",
-    headers: SSE_HEADERS,
+    headers: STREAM_HEADERS,
   });
 });

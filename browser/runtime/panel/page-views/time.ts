@@ -158,7 +158,7 @@ const PointAt = Mount.makeStream("PageTime.pointAt", {}, (node: HTMLElement) =>
       const { left, width } = track.getBoundingClientRect();
       const bar = over("[data-lf-time-bar]")?.dataset["lfTimeBar"];
       return {
-        ...{ line: Number(track.dataset["line"]), x: clientX - left, width },
+        ...{ line: Number(track.dataset["lfTimeLine"]), x: clientX - left, width },
         bar: bar === undefined ? null : Number(bar),
         words: over("[data-lf-time-words]")?.dataset["lfTimeWords"] ?? null,
       };

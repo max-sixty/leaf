@@ -210,11 +210,16 @@ reads: {
 },
 ```
 
-A widget and those inside it share state by Effect UI's `shares` and `reads`: the inner
-one imports the key from the outer one's module, as `./<tag>.js` in the same package and
-`/widgets/<tag>.js` in another. Another package's key comes untyped, and `package check`
-refuses a `.ts` component that reads it so, so give it its type first, as in
-`const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`.
+A widget and those inside it share state by Effect UI's `shares` and `reads`. What any
+widget on the page may read, wherever it stands, is a `UiAtom`, as Leaf's `Work` is:
+`export const Builds = UiAtom.share(Atom.make(stream), { name: "live/Builds" });` runs its
+stream once in a tab, however many widgets read it. For either, the reader imports the key
+from the module that exports it, as `./<tag>.js` in the same package and
+`/widgets/<tag>.js` in another, and names it as a `provider` under `reads`. Another
+package's key comes untyped, and `package check` refuses a `.ts` component that reads it
+so, so give it its type first, as in
+`const Filter: Component.SharedKey<"Filter", readonly string[] | null> = FilterShare;`,
+or `UiAtom.Shared<name, value>` for a `UiAtom`.
 Each widget records only its own verbs.
 
 ## Reading the page and content helpers

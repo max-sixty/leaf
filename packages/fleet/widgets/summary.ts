@@ -406,6 +406,8 @@ export const Summary = Html.component({
                 ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
                 : [],
             hidden: shows === "goals",
+            held: h.props.held && shows !== "goals",
+            glide: h.props.glide,
           },
           onEmit: {
             Showed: ({ shown }) => Message.ShowedThread({ shown }),

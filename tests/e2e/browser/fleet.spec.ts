@@ -1334,14 +1334,19 @@ test.describe("the summary", () => {
     await expect(first).toContainText("Draft");
     await expect(box).toHaveJSProperty("value", "half");
     expect(await scrolled()).toBe(at);
-    await expect.poll(entry).toBe(arrived);
+    expect(await entry()).toBe(arrived);
+    await page.goForward();
+    await expect(title).toHaveText("question 0 of the day");
+    await page.goBack();
+    await expect(first).toBeFocused();
+    expect(await entry()).toBe(arrived);
 
     await page.keyboard.press("ArrowUp");
     await expect(row("question 1 of")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(title).toHaveText("question 1 of the day");
-    // The rows come into order while the user is away from the window, and the browser's
-    // Back still finds the one they left by.
+    // The rows come into order while the user is away from the window, however the pointer
+    // rests, and the browser's Back still finds the one they left by.
     await appendAgentReply(served, "asked-5", "Yes.");
     await expect(back.getByLabel("1 thread for you")).toBeVisible();
     await page.evaluate(() => {
@@ -1362,7 +1367,27 @@ test.describe("the summary", () => {
     await page.keyboard.press("Escape");
     await expect(row("question 1 of")).toBeFocused();
     expect(await scrolled()).toBe(at);
-    await expect.poll(entry).toBe(arrived);
+    expect(await entry()).toBe(arrived);
+  });
+
+  test("a browser with no navigation history to read still goes back to the list", async ({
+    page,
+    serve,
+  }) => {
+    // As Safari before 26.2.
+    await page.addInitScript(() =>
+      Object.defineProperty(window, "navigation", { value: undefined }),
+    );
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["did it merge?"]);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { list, row, title, back } = summaryOf(page);
+    await row("did it merge?").click();
+    await expect(title).toHaveText("did it merge?");
+    await back.click();
+    await expect(list).toBeVisible();
+    await expect(row("did it merge?")).toBeFocused();
   });
 
   test("the box under the list starts a thread and takes the user into it", async ({
@@ -1594,8 +1619,9 @@ test.describe("the summary", () => {
       const served = await serveGoals(serve);
       await askEarlier(served, ["did it merge?", "which bracket fits?", "is it dry?"]);
       await openPage(page, withPage(served.url, "summary"));
-      const { row, rows } = summaryOf(page);
+      const { row, rows, list } = summaryOf(page);
       await expect(rows).toHaveCount(3);
+      await list.hover();
       const stood = await boxes(rows);
 
       await appendAgentReply(served, "asked-1", "The wide one fits. ".repeat(12));

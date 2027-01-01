@@ -1077,7 +1077,7 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
 
 // ---------- 5. Fleet + Summary: goals, held questions, inline choice answering, narrow switch ----------
 
-test("Fleet groups by goals, holds summary questions under pointer until Settle, and switches to Attention", () => {
+test("Fleet groups by goals, holds summary questions under pointer until the reader looks away, and switches to Attention", () => {
   const POLES = "a".repeat(32);
   const CENSUS = "b".repeat(32);
   const SQUIRRELS = {
@@ -1140,12 +1140,13 @@ test("Fleet groups by goals, holds summary questions under pointer until Settle,
   });
 
   // 2. While pointer is in Summary, replaced question stays under SQUIRRELS (`left: true`),
-  //    new question joins under "Just asked", and Settle moves it under SQUIRRELS.
+  //    new question joins under "Just asked", and the reader leaving the window moves it
+  //    under SQUIRRELS.
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
     assert.equal(s.model.selectedKey, SUMMARY);
-    s.send({ _tag: "InSummary", by: "pointer", inside: true }).expectNone();
+    s.send({ _tag: "PointerInSummary", inside: true }).expectNone();
     assert.equal(s.model.held?.asked?.length, 2);
 
     s.shared(FleetLivePages, pages2);
@@ -1157,13 +1158,39 @@ test("Fleet groups by goals, holds summary questions under pointer until Settle,
     assert.equal(squirrelQ?.left, true);
     assert.equal(s.model.held?.asked?.[2].questions[0].label, "Which ladder?");
 
-    // Window blur (`Settle`) settles held goals so Which ladder? stands under squirrels.
-    s.send({ _tag: "Settle", glide: true }).expectNone();
-    assert.deepEqual(
-      s.model.held?.asked?.map((g) => g.id),
-      ["squirrels", "survey"],
-    );
-    assert.equal(s.model.held?.asked?.[0].questions[0].label, "Which ladder?");
+    // Out of the window, the pointer resting in the summary holds nothing, so what comes
+    // meanwhile is in its place too when the reader is back.
+    const goals = () =>
+      s.model.held?.asked?.map(({ id, questions }) => [
+        id,
+        questions.map(({ label }) => label),
+      ]);
+    s.send({ _tag: "LookedAway", away: true }).expectNone();
+    assert.equal(s.model.glide, 1);
+    s.shared(FleetLivePages, pages1);
+    s.send({ _tag: "LookedAway", away: false }).expectNone();
+    const back = [
+      ["squirrels", ["Which bracket?"]],
+      ["survey", ["Which feeder?"]],
+    ];
+    assert.deepEqual(goals(), back);
+    s.shared(FleetLivePages, pages2);
+    assert.deepEqual(goals(), [...back, ["_since", ["Which ladder?"]]]);
+
+    // An answer the server refused lets the rows catch up under the reader.
+    s.send({ _tag: "Settle" }).expectNone();
+    assert.deepEqual(goals(), [["squirrels", ["Which ladder?"]], back[1]]);
+  });
+
+  // 3. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
+  storyTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleet(s, { pages: pages1 });
+    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
+    s.send({ _tag: "FocusChanged", surface: "page" }).expectNone();
+    s.shared(FleetLivePages, pages2);
+    assert.equal(s.model.held?.asked?.length, 3);
+    s.send({ _tag: "FocusChanged", surface: "hub" }).expectNone();
+    assert.equal(s.model.glide, 1);
   });
 });
 
@@ -1332,6 +1359,8 @@ const messagesProps = (overrides = {}) => ({
   shown: null,
   linked: ["squirrels"],
   hidden: false,
+  held: true,
+  glide: 0,
   ...overrides,
 });
 const openChat = (s, threads, reading) => {
@@ -1402,7 +1431,7 @@ test("a thread Leaf closes gives the list its place back, unless the goals took 
     opening(s);
     s.shared(ChatThreads, chatReading([poles, asks]));
     s.emitted({ _tag: "Showed", shown: null });
-    resolveCmd(s, "FleetChat.toRow", Component.noop, { thread: "asks" });
+    resolveCmd(s, "FleetChat.focusRow", Component.noop, { thread: "asks" });
     assert.equal(s.model.shown, null);
   });
   storyTest(Messages, messagesProps(), (s) => {
@@ -1468,44 +1497,36 @@ test("the list puts what waits first, then what is unread, then the rest, and th
   });
 });
 
-test("the rows hold their places while the user has the chat in front of them", () => {
+test("the rows hold their places while the user is among them, but for a thread open again", () => {
   const at = (minute) => ({ at: `2026-12-30T18:${minute}:00Z` });
   const poles = thread("poles", "which poles are left?", at("30"));
   const count = thread("count", "why is the count slow?", at("20"));
-  const roof = thread("roof", "check the roof hatch", at("10"));
-  const asks = { ...roof, waits: true, ...at("40") };
-  const done = { ...poles, resolved: true, settled: true };
+  const settled = { resolved: true, settled: true };
+  const roof = thread("roof", "check the roof hatch", { ...settled, ...at("10") });
   const snow = thread("snow", "snow on Friday", { unread: true, ...at("50") });
-  const rows = (s, settled) =>
-    s.model.rows.filter((row) => row.settled === settled).map(({ key }) => key);
-  const stand = (s, open, settled) => {
-    assert.deepEqual(rows(s, false), open);
-    assert.deepEqual(rows(s, true), settled);
+  const stand = (s, open, under) => {
+    const rows = (settled) =>
+      s.model.rows.filter((row) => row.settled === settled).map(({ key }) => key);
+    assert.deepEqual([rows(false), rows(true)], [open, under]);
   };
   storyTest(Messages, messagesProps(), (s) => {
     openChat(s, [poles, count, roof]);
+    const done = { ...poles, ...settled };
+    const asks = { ...roof, resolved: false, settled: false, waits: true };
     s.shared(ChatThreads, chatReading([done, count, asks, snow]));
-    stand(s, ["poles", "count", "roof", "snow"], []);
-    s.send({ _tag: "LookedAway", away: true });
-    stand(s, ["roof", "snow", "count"], ["poles"]);
-    // They go on coming into order until the user is back.
-    const answered = { ...count, unread: true, ...at("55") };
-    const read = { ...snow, unread: false };
-    s.shared(ChatThreads, chatReading([done, answered, asks, snow]));
-    stand(s, ["roof", "count", "snow"], ["poles"]);
-    s.send({ _tag: "LookedAway", away: false });
-    s.shared(
-      ChatThreads,
-      chatReading([done, { ...answered, unread: false }, asks, read]),
-    );
-    stand(s, ["roof", "count", "snow"], ["poles"]);
-  });
-  // So do they while the goals have the chat's place.
-  storyTest(Messages, messagesProps(), (s) => {
-    openChat(s, [poles, count, roof]);
-    s.props(messagesProps({ hidden: true }));
-    s.shared(ChatThreads, chatReading([done, count, asks, snow]));
-    s.props(messagesProps());
+    stand(s, ["poles", "count", "snow"], ["roof"]);
+
+    // The one the user goes into while it is open again joins the open ones, and the one
+    // they resolved stays.
+    s.send({ _tag: "Reached", token: 2, thread: "roof" })
+      .emitted({ _tag: "Showed", shown: "roof" })
+      .emitted({ _tag: "Reached" });
+    s.shared(ChatThreads, chatReading([done, count, asks, snow], { opened: "roof" }));
+    s.send({ _tag: "Closed" }).emitted({ _tag: "Showed", shown: null });
+    resolveCmd(s, "FleetChat.focusRow", Component.noop, { thread: "roof" });
+    stand(s, ["poles", "count", "snow", "roof"], []);
+
+    s.props(messagesProps({ held: false }));
     stand(s, ["roof", "snow", "count"], ["poles"]);
   });
 });
@@ -1551,10 +1572,12 @@ test("the bar says what waits elsewhere, and its Resolve goes back to the list w
     );
     s.expect(Locator.attr("aria-label", "1 other thread for you")).toExist();
     s.fire(press("Resolve"), "click", { clickCount: 2 }).expectIgnored();
-    s.click(press("Resolve")).emitted({ _tag: "Showed", shown: null });
+    s.click(press("Resolve"));
     assert.deepEqual(s.pending[0].command.args, resolving(true).args);
     s.resolve(ThreadAction, Component.noop);
-    resolveCmd(s, "FleetChat.toRow", Component.noop, { thread: "poles" });
+    resolveCmd(s, "FleetChat.goBack", { _tag: "Closed" });
+    s.emitted({ _tag: "Showed", shown: null });
+    resolveCmd(s, "FleetChat.focusRow", Component.noop, { thread: "poles" });
     s.expect(Locator.className("lf-fleet-chat-bar")).toHaveCount(0);
   });
   sceneTest(Messages, messagesProps({ shown: "poles" }), (s) => {

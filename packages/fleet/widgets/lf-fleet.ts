@@ -39,10 +39,11 @@
  *   shows the page it names (`addressed`), else the rail's first. From then on
  *   `selectedKey` changes only as the user moves: a page leaves the list while its
  *   server restarts, and the user may be writing in it.
- * - Rows hold their places while the reader is in the sidebar or the summary (`inEntries`), and move
- *   once they are out of it, or once they leave the window, which glides the rows there
- *   (`GlideRows`), or hide the tab. A press on a row or an arrow moves focus into the
- *   framed page, and the rows go on holding while the pointer stays on the sidebar.
+ * - Rows hold their places while the reader is in the sidebar or the summary
+ *   (`inEntries`), and move once they are out of it, or while they have left the window
+ *   or hidden the tab. The rows that move as they leave glide (`GlideRows`). A press on
+ *   a row or an arrow moves focus into the framed page, and the rows go on holding
+ *   while the pointer stays on the sidebar.
  *
  * A Sweep (`s`) steps through every open question on the user and every question waiting
  * in an agent's window across unparked pages (`sweepStops`, taken as it starts),
@@ -357,7 +358,8 @@ const FleetModel = Schema.Struct({
   pointerInRail: Schema.Boolean,
   focusInRail: Schema.Boolean,
   pointerInSummary: Schema.Boolean,
-  focusInSummary: Schema.Boolean,
+  // Whether the reader has left the window or hidden the tab.
+  away: Schema.Boolean,
   // The agent's order and goals, what waited on the user in each row, and the requests and
   // which needed them, as they stood when the reader last entered the sidebar or the
   // summary (`inEntries`), with the questions the summary has shown since, or null before
@@ -413,7 +415,8 @@ const FleetMessage = UiSchema.TaggedEnum({
   SummaryThread: { shown: Schema.NullOr(Schema.String) },
   SetSearch: { query: Schema.String },
   ClearFilter: {},
-  Settle: { glide: Schema.Boolean },
+  Settle: {},
+  LookedAway: { away: Schema.Boolean },
   ToggleRailHidden: {},
   ToggleRailOverlay: { open: Schema.NullOr(Schema.Boolean) },
   ToggleSection: { section: CollapsibleSectionSchema },
@@ -432,7 +435,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   FocusChanged: { surface: FocusSurfaceSchema },
   PointerInRail: { inside: Schema.Boolean },
   FocusInRail: { inside: Schema.Boolean },
-  InSummary: { by: Schema.Literals(["pointer", "focus"]), inside: Schema.Boolean },
+  PointerInSummary: { inside: Schema.Boolean },
   ReturnedFromPage: {},
   AddressChanged: { id: Schema.String, fromPage: Schema.Boolean },
   DismissOverlayOrSearch: {},
@@ -755,18 +758,22 @@ type RailPresence = Pick<
   | "focusInRail"
   | "railOverlayOpen"
   | "pointerInSummary"
-  | "focusInSummary"
+  | "selectedKey"
+  | "focusSurface"
+  | "away"
 >;
 
 /** Whether the reader is among the entries: in the sidebar, or in the summary, which
- *  shows the same entries in the same order. An open drawer counts, since a finger rests
- *  nowhere between the look that finds a row and the tap on it. */
+ *  shows the same entries in the same order. An open drawer counts, and so does a summary
+ *  they have touched, since a finger rests nowhere between the look that finds a row and
+ *  the tap on it. One who has left the window aims at no row, wherever the pointer rests. */
 const inEntries = (at: RailPresence) =>
-  at.pointerInRail ||
-  at.focusInRail ||
-  at.railOverlayOpen ||
-  at.pointerInSummary ||
-  at.focusInSummary;
+  !at.away &&
+  (at.pointerInRail ||
+    at.focusInRail ||
+    at.railOverlayOpen ||
+    at.pointerInSummary ||
+    (at.selectedKey === SUMMARY && at.focusSurface === "page"));
 
 /** What the rows and the summary go on showing while the reader is among them. */
 const heldFor = (model: FleetModel) => (inEntries(model) ? model.held : null);
@@ -828,8 +835,11 @@ function showing(
     focusSeq: entering ? model.focusSeq + 1 : model.focusSeq,
     railOverlayOpen: false,
     popover: null,
-    // The summary goes with the reader in it, and is heard leaving neither.
-    ...(pageKey === SUMMARY ? {} : { pointerInSummary: false, focusInSummary: false }),
+    // The summary goes with the pointer in it, which isn't heard leaving, and comes with the
+    // reader's focus yet to enter it.
+    ...(pageKey !== SUMMARY
+      ? { pointerInSummary: false }
+      : pageKey !== model.selectedKey && { focusSurface: "hub" as const }),
   };
 }
 
@@ -1833,7 +1843,7 @@ export const Fleet = Html.component({
     pointerInRail: false,
     focusInRail: false,
     pointerInSummary: false,
-    focusInSummary: false,
+    away: false,
     held: null,
     glide: 0,
     parkedKeys: [],
@@ -1922,15 +1932,12 @@ export const Fleet = Html.component({
     SummaryThread: ($, { shown }) =>
       $.run(FleetKept.set($.props, { ...$.reads.kept, summaryThread: shown })),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
-    // The reader looked away with the pointer still on the rail: the moves held so far
-    // apply, and the rows hold again from where they now stand.
-    Settle: ($, { glide }) =>
+    // The rows held under the reader catch up, and hold again from where they now stand.
+    Settle: ($) =>
       heldFor($.model) === null
         ? $.model
-        : $.evolve({
-            ...holding($),
-            glide: glide ? $.model.glide + 1 : $.model.glide,
-          }),
+        : $.evolve({ ...holding($), glide: $.model.glide + 1 }),
+    LookedAway: ($, { away }) => $.evolve(inRail($, { away })),
     ToggleRailHidden: ($) => {
       const railHidden = !$.reads.kept.railHidden;
       // Focus goes to the control that undoes the toggle, so Fleet's keys go on
@@ -2056,9 +2063,11 @@ export const Fleet = Html.component({
       return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
     FocusHub: ($) =>
-      $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
-        focusHost("press"),
-      ),
+      $.evolve({
+        ...inRail($, { focusSurface: "hub" }),
+        target: null,
+        thread: null,
+      }).run(focusHost("press")),
     FocusSearch: ($) => $.evolve({}).run(FocusSearchCmd.make({ openIfHidden: true })),
     OpenOverlayForSearch: ($) =>
       $.evolve(inRail($, { railOverlayOpen: true })).run(
@@ -2066,29 +2075,23 @@ export const Fleet = Html.component({
       ),
     FocusChanged: ($, { surface }) => {
       if (surface === $.model.focusSurface) return $.model;
-      if (surface === "hub") return $.evolve({ focusSurface: surface });
+      if (surface === "hub") return $.evolve(inRail($, { focusSurface: surface }));
       const { visible, selectedKey } = railOf($);
       const shown = visible.find((page) => page.page_key === selectedKey);
       return $.evolve({
-        focusSurface: surface,
+        // Focus on the framed page is outside the sidebar, which also lets go of a hold
+        // whose focused row was removed without a `focusout`.
+        ...inRail($, { focusSurface: surface, focusInRail: false }),
         entered: () =>
           shown && needsAttention(shown)
             ? visible.map((page) => page.page_key)
             : $.model.entered,
-        // Focus on the framed page is outside the sidebar, which also lets go of a hold
-        // whose focused row was removed without a `focusout`.
-        ...($.model.focusInRail ? inRail($, { focusInRail: false }) : {}),
       });
     },
     PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
-    InSummary: ($, { by, inside }) =>
-      $.evolve(
-        inRail(
-          $,
-          by === "pointer" ? { pointerInSummary: inside } : { focusInSummary: inside },
-        ),
-      ),
+    PointerInSummary: ($, { inside }) =>
+      $.evolve(inRail($, { pointerInSummary: inside })),
     AddressChanged: ($, { id, fromPage }) => {
       if (id === SUMMARY) return $.evolve(showing($.model, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
@@ -2097,9 +2100,11 @@ export const Fleet = Html.component({
         : $.model;
     },
     ReturnedFromPage: ($) =>
-      $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
-        focusHost("return"),
-      ),
+      $.evolve({
+        ...inRail($, { focusSurface: "hub" }),
+        target: null,
+        thread: null,
+      }).run(focusHost("return")),
     // The drawer stays open behind the dialog, so closing it returns the user to New.
     OpenComposer: ($) => $.evolve({ composerOpen: true, popover: null }),
     // Closing keeps what the dialog holds, which is the draft's.
@@ -2134,17 +2139,17 @@ export const Fleet = Html.component({
       return $.model;
     },
   },
-  // Leaving the window or hiding the tab is the reader looking away from the rail even
-  // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
-  // Focus moving into the framed page, as a press on a row moves it with the pointer
-  // still on the rail, blurs the window too but leaves the document focused (`within`).
+  // Focus moving into the framed page, as a press on a row moves it, blurs the window too
+  // but leaves the document focused (`within`). The window hears its focus before the press
+  // that brings the reader back to it.
   subscriptions: () => [
     InitialPages,
     HtmlSubscription.onWindow("blur", ({ within }) =>
-      within ? undefined : FleetMessage.Settle({ glide: true }),
+      within ? undefined : FleetMessage.LookedAway({ away: true }),
     ),
+    HtmlSubscription.onWindow("focus", () => FleetMessage.LookedAway({ away: false })),
     HtmlSubscription.onVisibility((visible) =>
-      visible ? undefined : FleetMessage.Settle({ glide: false }),
+      FleetMessage.LookedAway({ away: !visible }),
     ),
   ],
   view: (h, model) => {
@@ -2705,34 +2710,14 @@ export const Fleet = Html.component({
                         ? h.div
                             .key("summary")
                             .class("lf-fleet-stage")
-                            .on("pointerenter", ({ pointerType }) =>
-                              pointerType === "touch"
-                                ? undefined
-                                : FleetMessage.InSummary({
-                                    by: "pointer",
-                                    inside: true,
-                                  }),
+                            .on(
+                              "pointerenter",
+                              FleetMessage.PointerInSummary({ inside: true }),
                             )
                             .on("pointerleave", ({ pointerType }) =>
                               pointerType === "touch"
                                 ? undefined
-                                : FleetMessage.InSummary({
-                                    by: "pointer",
-                                    inside: false,
-                                  }),
-                            )
-                            .on("focusin", ({ within }) =>
-                              within
-                                ? undefined
-                                : FleetMessage.InSummary({ by: "focus", inside: true }),
-                            )
-                            .on("focusout", ({ within }) =>
-                              within
-                                ? undefined
-                                : FleetMessage.InSummary({
-                                    by: "focus",
-                                    inside: false,
-                                  }),
+                                : FleetMessage.PointerInSummary({ inside: false }),
                             )
                             .children(
                               Summary(h, {
@@ -2755,7 +2740,7 @@ export const Fleet = Html.component({
                                   Stood: ({ at }) => FleetMessage.SummaryStood({ at }),
                                   ShowedThread: ({ shown }) =>
                                     FleetMessage.SummaryThread({ shown }),
-                                  Outdated: () => FleetMessage.Settle({ glide: true }),
+                                  Outdated: () => FleetMessage.Settle(),
                                 },
                               }),
                             )

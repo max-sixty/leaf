@@ -14,10 +14,10 @@
  * resolved stands among the unread ones until the user has read the answer to what they
  * wrote there. What waits in the others shows beside Back while the user is in one.
  *
- * The user aims at the rows, so each keeps its place and its height while they have the
- * chat in front of them, and a thread that starts then joins under the open ones. The rows
- * come into order as the user arrives, and go on doing so while the window or the goals
- * have taken them away from the chat (`standing`).
+ * The rows hold their places and heights while the user is among Fleet's entries (`held`,
+ * lf-fleet.ts, `inEntries`), and a thread that starts then joins under the open ones. They
+ * come into order once the user leaves or looks away. A resolved thread the user has opened
+ * again stands among the open ones when they come back to the list.
  *
  * The threads are the Fleet page's own, and Leaf draws each as it draws any thread
  * (`ThreadPart`), so its reply box, folded messages and edits are the ones the user knows.
@@ -35,7 +35,6 @@ import {
   Effect,
   Equal,
   Html,
-  HtmlSubscription,
   Mount,
   Option,
   Renderer,
@@ -63,51 +62,26 @@ import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { otherThreads, statusMark } from "./marks.js";
+import { GlideRows } from "./glide.js";
+import { otherThreads, statusMark, unreadDot } from "./marks.js";
 import type { Unread } from "./model.js";
-
-const Thread = Schema.Struct({
-  key: Schema.String,
-  name: Schema.String,
-  /** Whether it is resolved, and the user has read what the agent resolved it with. */
-  settled: Schema.Boolean,
-  resolved: Schema.Boolean,
-  /** Whether the next move is the user's, and whether it holds something unread. */
-  waits: Schema.Boolean,
-  unread: Schema.Boolean,
-  /** Whether its box holds words the user hasn't sent. */
-  drafted: Schema.Boolean,
-  /** Whether the next move is the agent's, and whether it says it is at work. */
-  agent: Schema.NullOr(Schema.Literals(["asked", "running"])),
-  /** What it asks the user, what the agent is doing in it, or its latest message. */
-  line: Schema.NullOr(Schema.String),
-  about: Schema.NullOr(Schema.Struct({ item: Schema.String, label: Schema.String })),
-  /** When it was settled, or else its latest message came or was last edited. */
-  at: Schema.NullOr(Schema.String),
-});
-type Thread = typeof Thread.Type;
-type Reading = Readonly<{
-  ready: boolean;
-  /** The key of the thread Leaf has open. */
-  opened: string | null;
-  threads: readonly Thread[];
-}>;
 
 // Which threads hold a draft, which only its first and last letters change.
 const draftedAtom = Atom.make((get) => [...readThreads(get).drafted.keys()]).pipe(
   Atom.withEquality(Equal.equals),
 );
-const chatThreadsAtom = Atom.make((get): Reading => {
+const chatThreadsAtom = Atom.make((get) => {
   const { phase, threads, open } = readThreads(get);
   const drafted = get(draftedAtom);
   return {
     ready: phase === "ready",
+    /** The key of the thread Leaf has open. */
     opened: open,
     // Leaf holds a thread the user is taking back while they stand in its reply box. The
     // box that started it stands ready for them here, with its words.
     threads: threads
       .filter(({ root }) => !root.withdrawing)
-      .map((thread): Thread => {
+      .map((thread) => {
         const { leading, resolved } = thread;
         const { item, shown } = thread.anchor ?? {};
         const last = thread.turns.at(-1);
@@ -131,28 +105,36 @@ const chatThreadsAtom = Atom.make((get): Reading => {
         return {
           key: thread.id,
           name: inlineText(nameOf(get, thread)),
+          /** Whether it is resolved, and the user has read what the agent resolved it with. */
           settled: settled !== null,
           resolved: Boolean(resolved),
+          /** Whether the next move is the user's, and whether it holds something unread. */
           waits: asks !== null,
           unread,
+          /** Whether its box holds words the user hasn't sent. */
           drafted: drafted.includes(thread.id),
+          /** Whether the next move is the agent's, and whether it says it is at work. */
           agent: doing
-            ? "running"
+            ? ("running" as const)
             : !resolved && leading?.next_actor === "agent"
-              ? "asked"
+              ? ("asked" as const)
               : null,
+          /** What it asks the user, what the agent is doing in it, or its latest message,
+           *  but for a thread named by its one message, which has no more to say. */
           line: asks
             ? inlineText(nameOf(get, asks))
-            : // A thread named by its one message has no more to say.
-              doing ||
+            : doing ||
               (thread.turns.length > 1 || thread.title ? last?.body.text : null) ||
               null,
           about: item ? { item, label: shown?.label ?? item } : null,
+          /** When it was settled, or else its latest message came or was last edited. */
           at: settled ?? last?.edited?.ts ?? last?.ts ?? null,
         };
       }),
   };
 });
+type Reading = Atom.Type<typeof chatThreadsAtom>;
+type Thread = Reading["threads"][number];
 export const ChatThreads = UiAtom.share(chatThreadsAtom, { name: "FleetChat.threads" });
 
 /** The key of the thread Leaf has open. */
@@ -173,10 +155,7 @@ export const ChatNews = UiAtom.share(
   { name: "FleetChat.news" },
 );
 
-const later = (a: string | null, b: string | null) =>
-  Date.parse(b ?? "") - Date.parse(a ?? "") || 0;
-// The list's rows, each by its thread's key and by whether it stands under the heading of
-// the resolved ones.
+// The list's rows, each by its thread's key and by whether it stands under Resolved.
 const Rows = Schema.Array(
   Schema.Struct({ key: Schema.String, settled: Schema.Boolean }),
 );
@@ -186,27 +165,31 @@ const inOrder = ({ threads }: Reading): Rows => {
   const rank = ({ settled, waits, unread }: Thread) =>
     settled ? 3 : waits ? 0 : unread ? 1 : 2;
   return [...threads]
-    .sort((a, b) => rank(a) - rank(b) || later(a.at, b.at))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) || Date.parse(b.at ?? "") - Date.parse(a.at ?? "") || 0,
+    )
     .map(({ key, settled }) => ({ key, settled }));
 };
-/** The rows as news arrives: in order while the user is away from the chat, and each where
- *  it stood while they have it in front of them, with one that starts after the others. */
-const standing = (rows: Rows, away: boolean, reading: Reading): Rows => {
-  const now = inOrder(reading);
-  const stood = new Set(rows.map(({ key }) => key));
-  return away ? now : [...rows, ...now.filter(({ key }) => !stood.has(key))];
+/** The rows held where they stood, with a thread that starts after the other open ones, and
+ *  one open again joining those while the list is out of `sight`. */
+const standing = (rows: Rows, reading: Reading, sight: boolean): Rows => {
+  const held = new Map(rows.map((row) => [row.key, row]));
+  for (const row of inOrder(reading))
+    if (!held.has(row.key) || !(sight || row.settled)) held.set(row.key, row);
+  return [...held.values()].sort((a, b) => Number(a.settled) - Number(b.settled));
 };
 
 const Message = UiSchema.TaggedEnum({
   LaidOut: { token: Schema.Number },
   Reached: { token: Schema.Number, thread: Schema.String },
   Arrived: {},
-  LookedAway: { away: Schema.Boolean },
   Sent: { text: Schema.String, attempt: Schema.String },
   Resolved: { thread: Schema.String, resolved: Schema.Boolean },
   Walked: { binding: Schema.String },
   Picked: { thread: Schema.String, writes: Schema.Boolean },
   WentBack: {},
+  Closed: {},
   WantedLatest: { writes: Schema.Boolean },
 });
 type Message = typeof Message.Type;
@@ -240,29 +223,43 @@ const FocusBox = Command.make(
       return Component.noop;
     }),
 );
-// Puts the user on the row of the thread they have left for the list. Leaf renames the
-// thread's entry as it closes, so the list they opened it from can stand just behind too.
-// This steps back to that first, so the browser's Back never stays on the list.
-const ToRow = Command.make(
-  "FleetChat.toRow",
+// Steps back to the list where it stands just behind, which closes the thread as the
+// browser's own Back does, and leaves Forward to it. Otherwise the thread closes where it is.
+const GoBack = Command.make("FleetChat.goBack", {}, () =>
+  Effect.sync(() => {
+    const list = new URL(location.href);
+    list.searchParams.delete("thread");
+    list.hash = "";
+    // Safari before 26.2 has no `navigation`.
+    const at = window.navigation?.currentEntry?.index ?? 0;
+    const behind = window.navigation?.entries()[at - 1];
+    if (
+      !behind?.sameDocument ||
+      behind.url !== list.href ||
+      behind.url === location.href
+    )
+      return Message.Closed();
+    history.back();
+    return Component.noop;
+  }),
+);
+// Puts the user on the row of the thread they have left for the list, once any step of the
+// browser's that closed it has put them where they were.
+const FocusRow = Command.make(
+  "FleetChat.focusRow",
   { args: { thread: Schema.String } },
   ({ thread }) =>
     Effect.gen(function* () {
       yield* nextDraw;
-      const { navigation } = window;
-      const { currentEntry } = navigation;
-      const behind = navigation.entries()[(currentEntry?.index ?? 0) - 1];
-      if (behind?.url === currentEntry?.url)
-        yield* Effect.tryPromise(async () => navigation.back().finished).pipe(
-          Effect.ignore,
-        );
+      yield* Effect.tryPromise(
+        async () => window.navigation?.transition?.finished,
+      ).pipe(Effect.ignore);
       const refs = yield* Renderer.Refs;
-      const list = Option.getOrNull(yield* refs.lookup(ListRef));
       const row = Option.getOrNull(yield* refs.lookup(RowRef.at(thread)));
-      if (!list || !row) return Component.noop;
+      if (!row) return Component.noop;
       Focus.to(row, "return");
       // A row that shows in part leaves the list scrolled as it was.
-      const pane = list.getBoundingClientRect();
+      const pane = row.closest("nav")!.getBoundingClientRect();
       const { top, bottom } = row.getBoundingClientRect();
       if (bottom <= pane.top || top >= pane.bottom)
         scrollIntoView(row, { block: "nearest" });
@@ -308,8 +305,6 @@ const Model = Schema.Struct({
   shown: Schema.NullOr(Schema.String),
   // The list's rows, or null until the page has its threads.
   rows: Schema.NullOr(Rows),
-  // Whether the user has left the window or the tab.
-  away: Schema.Boolean,
   // The thread Leaf had open as the threads last changed.
   opened: Schema.NullOr(Schema.String),
   // Whether the box has sent the thread Leaf is about to open.
@@ -326,7 +321,9 @@ const toList = <R>(
   step
     .evolve({ shown: null })
     .emit(Events.Showed({ shown: null }))
-    .run(from === null ? FocusBox.make({ lost: true }) : ToRow.make({ thread: from }));
+    .run(
+      from === null ? FocusBox.make({ lost: true }) : FocusRow.make({ thread: from }),
+    );
 
 export const Messages = Html.component({
   name: "FleetChat",
@@ -338,6 +335,9 @@ export const Messages = Html.component({
     linked: Schema.Array(Schema.String),
     // Whether the goals have the chat's place too.
     hidden: Schema.Boolean,
+    // Whether the rows hold their places, and a count of the times they settled (`GlideRows`).
+    held: Schema.Boolean,
+    glide: Schema.Number,
   }),
   model: Model,
   message: Message,
@@ -347,11 +347,10 @@ export const Messages = Html.component({
   },
 }).make({
   onPropsChange: (props, previous) =>
-    props.hidden === previous.hidden ? undefined : Message.Arrived(),
+    props.held === previous.held ? undefined : Message.Arrived(),
   init: () => ({
     shown: null,
     rows: null,
-    away: false,
     opened: null,
     sent: false,
     ready: 0,
@@ -386,8 +385,9 @@ export const Messages = Html.component({
       const { shown } = model;
       const step = $.evolve({
         opened,
-        rows: () =>
-          model.rows && standing(model.rows, model.away || props.hidden, reading),
+        rows: (rows) =>
+          rows &&
+          (props.held ? standing(rows, reading, shown === null) : inOrder(reading)),
         // New messages join at the end, where they move nothing the user is reading, so the
         // chat shows each as it comes.
         release: model.release + 1,
@@ -398,94 +398,82 @@ export const Messages = Html.component({
       const closed = model.opened === shown && opened === null && !props.hidden;
       return gone || closed ? toList(step, gone ? null : shown) : step;
     },
-    LookedAway: ($, { away }) =>
-      $.evolve({
-        away,
-        rows: (rows) => rows && standing(rows, away, $.reads.threads),
-      }),
     Sent: ($, { text, attempt }) =>
       $.evolve({ sent: true }).run(
         AddEntry.make({}),
         ThreadAction.make({ action: { kind: "start", text, attempt } }),
       ),
     Resolved: ($, { thread, resolved }) => {
-      const act = ThreadAction.make({ action: { kind: "resolve", thread, resolved } });
-      const step = $.run(act);
-      return resolved ? toList(step, thread) : step;
+      const step = $.run(
+        ThreadAction.make({ action: { kind: "resolve", thread, resolved } }),
+      );
+      return resolved ? step.run(GoBack.make({})) : step;
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
     Picked: ($, { thread, writes }) =>
       $.run(OpenThread.make({ thread, part: writes ? "reply" : "thread" })),
-    WentBack: ($) => toList($, $.model.shown),
+    WentBack: ($) => $.run(GoBack.make({})),
+    Closed: ($) => toList($, $.model.shown),
     WantedLatest: ($, { writes }) => {
       const step = $.run(ToLatest.make({}));
       return writes ? step.run(FocusBox.make({ lost: false })) : step;
     },
   },
-  // The rows stop coming into order before the press that brings the user back to the window
-  // lands on one.
-  subscriptions: () => [
-    HtmlSubscription.onWindow("blur", ({ within }) =>
-      within ? undefined : Message.LookedAway({ away: true }),
-    ),
-    HtmlSubscription.onWindow("focus", () => Message.LookedAway({ away: false })),
-    HtmlSubscription.onVisibility((visible) => Message.LookedAway({ away: !visible })),
-  ],
   view: (h, model) => {
-    const { widget, linked, hidden } = h.props;
+    const { widget, linked, hidden, glide } = h.props;
     const reading = h.reads.threads;
     const { shown, rows } = model;
     const open = threadAt(reading, shown);
     const byKey = new Map(reading.threads.map((thread) => [thread.key, thread]));
-    const drawn = (under: boolean) =>
-      (rows ?? []).flatMap(({ key, settled }) =>
-        settled === under ? (byKey.get(key) ?? []) : [],
-      );
-    const unsettled = drawn(false);
-    const settled = drawn(true);
-    // Tab enters the list at its first row, and the arrows go on from there.
-    const first = unsettled[0] ?? settled[0];
+    const drawn = (rows ?? []).flatMap(({ key, settled }) => {
+      const thread = byKey.get(key);
+      return thread ? [{ thread, settled }] : [];
+    });
 
-    const row = (thread: Thread, says: boolean) => {
-      const { key, name, waits, agent, drafted, line, at } = thread;
+    const row = ({ thread, settled }: (typeof drawn)[number], at: number) => {
+      const { key, name, waits, agent, drafted, line } = thread;
       const news = forUser(thread);
-      return h.li.key(key).children(
-        h.button
-          .ref(RowRef.at(key))
-          .attrs(buttonAttributes("row", "lf-fleet-thread"))
-          .attr("tabindex", thread === first ? "0" : "-1")
-          .attr("data-lf-settled", thread.settled ? "" : undefined)
-          .attr("data-lf-fleet-unread", news ? "" : undefined)
-          // A press puts the caret in the thread's reply, but not a finger's, which would
-          // raise the keyboard over what they opened to read.
-          .on("click", ({ pointerType }) =>
-            Message.Picked({ thread: key, writes: pointerType !== "touch" }),
-          )
-          .children(
-            h.span.class("lf-row-lead").children(
-              news
-                ? h.span
-                    .class("lf-fleet-unread")
-                    .attr("data-lf-fleet-turn", waits ? "user" : undefined)
-                    .attr("role", "img")
-                    .attr("aria-label", waits ? "Your turn" : "Unread")
-                : thread.settled && says
-                  ? h.span
-                      .attr("role", "img")
-                      .attr("aria-label", "Resolved")
-                      .children(symbolSvg(h, "check", "lf-action-symbol"))
-                  : agent && statusMark(h, agent),
+      const press = h.div
+        .key(key)
+        .class(!settled && "lf-fleet-open")
+        .attr("data-lf-glide", key)
+        .children(
+          h.button
+            .ref(RowRef.at(key))
+            .attrs(buttonAttributes("row", "lf-fleet-thread"))
+            // Tab enters the list at its first row, and the arrows go on from there.
+            .attr("tabindex", at ? "-1" : "0")
+            .attr("data-lf-settled", thread.settled ? "" : undefined)
+            .attr("data-lf-fleet-unread", news ? "" : undefined)
+            // A press puts the caret in the thread's reply, but not a finger's, which would
+            // raise the keyboard over what they opened to read.
+            .on("click", ({ pointerType }) =>
+              Message.Picked({ thread: key, writes: pointerType !== "touch" }),
+            )
+            .children(
+              h.span.class("lf-row-lead").children(
+                news
+                  ? unreadDot(h, waits, waits ? "Your turn" : "Unread")
+                  : thread.settled && !settled
+                    ? h.span
+                        .attr("role", "img")
+                        .attr("aria-label", "Resolved")
+                        .children(symbolSvg(h, "check", "lf-action-symbol"))
+                    : agent && statusMark(h, agent),
+              ),
+              h.span.class("lf-row-main").children(name),
+              drafted
+                ? h.span.class("lf-row-end lf-fleet-thread-draft").children("Draft")
+                : thread.at &&
+                    h.span
+                      .class("lf-row-end")
+                      .children(h.el("lf-age").attr("datetime", thread.at)),
+              settled ? null : h.span.class("lf-fleet-thread-line").children(line),
             ),
-            h.span.class("lf-row-main").children(name),
-            drafted
-              ? h.span.class("lf-row-end lf-fleet-thread-draft").children("Draft")
-              : at &&
-                  h.span
-                    .class("lf-row-end")
-                    .children(h.el("lf-age").attr("datetime", at)),
-            says ? h.span.class("lf-fleet-thread-line").children(line) : null,
-          ),
-      );
+        );
+      return settled && !drawn[at - 1]?.settled
+        ? [h.h3.key("resolved").class("lf-rows-head").children("Resolved"), press]
+        : press;
     };
     const list = withKeys(
       h,
@@ -506,24 +494,19 @@ export const Messages = Html.component({
           .attr("hidden", open ? "" : undefined)
           .pipe(asReadingRegion({ name: "fleet-threads" }))
           .children(
-            unsettled.length
-              ? h.ul
-                  .key("open")
-                  .class("lf-rows")
-                  .children(unsettled.map((thread) => row(thread, true)))
-              : rows &&
-                  h.p.key("none").class("lf-rows-empty").children("No open threads."),
-            settled.length
-              ? h.section
-                  .key("resolved")
-                  .class("lf-rows-group")
-                  .children(
-                    h.h3.class("lf-rows-head").children("Resolved"),
-                    h.ul
-                      .class("lf-rows")
-                      .children(settled.map((thread) => row(thread, false))),
-                  )
+            rows && (drawn[0]?.settled ?? true)
+              ? h.p.key("none").class("lf-rows-empty").children("No open threads.")
               : null,
+            h.div
+              .key("rows")
+              .class("lf-rows lf-rows-group")
+              .onMount(
+                GlideRows({
+                  order: [shown, ...drawn.map(({ thread }) => thread.key)].join(" "),
+                  glide,
+                }),
+              )
+              .children(drawn.flatMap(row)),
           ),
     );
 

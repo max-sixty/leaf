@@ -429,10 +429,10 @@ lf-fleet {
     margin-inline-end: var(--lf-sp-1);
   }
 
+  /* On its choice's corner, where it comes and goes without moving the words. */
   .lf-fleet-shows .lf-fleet-unread {
-    display: inline-block;
-    margin-inline-start: var(--lf-sp-1);
-    vertical-align: middle;
+    position: absolute;
+    inset: 1px 1px auto auto;
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -1000,17 +1000,11 @@ lf-fleet {
     overflow-y: auto;
     padding-inline: max(0px, (100% - 46rem) / 2);
 
-    ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-
-    > ul > li + li {
+    .lf-fleet-open + .lf-fleet-open {
       border-block-start: 1px solid var(--lf-rule);
     }
 
-    > ul .lf-fleet-thread {
+    .lf-fleet-open > .lf-fleet-thread {
       padding-block: var(--lf-sp-2);
     }
 

@@ -145,7 +145,6 @@ import { Exposure } from "./read.js";
 import {
   DELETED,
   arrivalTint,
-  restSheenOutOfView,
   authoredMessage,
   drawWords,
   editedWords,
@@ -219,7 +218,6 @@ type FaceRow = {
   readonly who: string | null | undefined;
   readonly timestamp: string | null;
   readonly words: string;
-  readonly live: boolean;
   readonly condition: WorkingMessage["condition"];
   readonly feedback: WorkingMessage["feedback"];
   tail: boolean;
@@ -261,13 +259,12 @@ const MessageListSchema = Schema.declare((value): value is readonly MessageReadi
 );
 const WorkingSchema = objectSchema<WorkingMessage>();
 
-// The face of a step the work in hand does not speak through: the step, still.
+// The face of a step the work in hand does not speak through: the step alone.
 const stepOf = (message: MessageReading) =>
   Object.freeze({
     who: message.by,
     timestamp: message.timestamp,
     words: message.body.plainText.trim().replace(/\.$/, ""),
-    live: false,
     condition: null,
   });
 
@@ -287,7 +284,7 @@ export function transcriptRows(
   const face = (
     id: string,
     step: string | null,
-    reading: Pick<WorkingMessage, "words" | "live" | "condition"> & {
+    reading: Pick<WorkingMessage, "words" | "condition"> & {
       who: string | null | undefined;
       timestamp: string | null;
     },
@@ -300,7 +297,6 @@ export function transcriptRows(
       who: reading.who,
       timestamp: reading.timestamp,
       words: reading.words,
-      live: reading.live,
       condition: reading.condition,
       feedback,
       tail: false,
@@ -404,7 +400,7 @@ function holdStepRoom(face: HTMLElement) {
 }
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn, holds its room (`holdStepRoom`), and rests its sheen out of view.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
@@ -413,13 +409,11 @@ const FaceArrival = Mount.make(
       Effect.sync(() => ({
         played: tint ? arrivalTint(face) : null,
         letGo: holdStepRoom(face),
-        unwatch: restSheenOutOfView(face),
       })),
-      ({ played, letGo, unwatch }) =>
+      ({ played, letGo }) =>
         Effect.sync(() => {
           played?.cancel();
           letGo();
-          unwatch();
         }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -1546,8 +1540,7 @@ const LandOnFoldToggle = Command.make(
 );
 
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
-// head, but dimmed, and under a passing sheen while it is the working message and the
-// work runs, as a title being generated is.
+// head, but dimmed, as a title being generated is.
 export function faceView<M>(
   h: Html.H<M>,
   face: FaceRow,
@@ -1561,7 +1554,6 @@ export function faceView<M>(
     .attr("data-lf-face", face.id)
     .attr("data-lf-step", face.step ?? undefined)
     .attr("aria-live", "polite")
-    .attr("data-lf-live", face.live ? "" : undefined)
     .attr("data-lf-append-tail", face.tail ? "" : undefined)
     .onMount(FaceArrival({ tint: arrived }))
     .children(

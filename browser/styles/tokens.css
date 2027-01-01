@@ -50,13 +50,7 @@
   inherits: true;
   initial-value: 520ms;
 }
-/* The continuous sheen marking agent work in progress (surfaces.css, floating-panel.css),
-   and the delay before an aria-busy control fades (chrome.css). */
-@property --lf-motion-sheen {
-  syntax: "<time>";
-  inherits: true;
-  initial-value: 2s;
-}
+/* The delay before an aria-busy control fades (chrome.css). */
 @property --lf-motion-working-delay {
   syntax: "<time>";
   inherits: true;

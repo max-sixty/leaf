@@ -54,7 +54,7 @@ function playAnatomical(
   const midribGlint = part(svg, "midrib-glint");
 
   // Put color inside keyframes rather than inline styles so `fill: "none"` reverts
-  // cleanly and never leaves the `working` sap pulse stuck in green or red.
+  // cleanly and never leaves a glint stuck in green or red.
   const pulseGlint = (
     idx: number,
     delay: number,

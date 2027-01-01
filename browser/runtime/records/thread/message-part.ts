@@ -160,7 +160,7 @@ export const partsShownAtom = Atom.family((key: string) =>
 /** The thread as the parts drawn of it show it (`partsShownAtom`), by the thread's key. */
 export const PartsShown = UiAtom.family(partsShownAtom, { name: "MessagePart.shown" });
 // The steps of the agent's work in that thread, by message, which a transcript draws as
-// dim lines in place of messages, live while the work runs.
+// dim lines in place of messages.
 const stepsAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const shown = get(partsShownAtom(key));

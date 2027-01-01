@@ -1147,11 +1147,18 @@ test("a ring turns on a working session whose counts look like any other", async
   const ring = page
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
+  await expect(ring).toHaveAttribute("data-lf-mark-kind", "running");
   expect(
-    await ring.evaluate((mark) =>
-      mark.getAnimations().map(({ playState }) => playState),
-    ),
-  ).toEqual(["running"]);
+    await ring.evaluate((mark) => {
+      const { borderTopColor, borderBottomColor } = getComputedStyle(mark);
+      return {
+        open: borderTopColor !== borderBottomColor,
+        still: !document.getAnimations().some(({ effect }) => {
+          return effect?.getComputedTiming().iterations === Infinity;
+        }),
+      };
+    }),
+  ).toEqual({ open: true, still: true });
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");

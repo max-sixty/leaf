@@ -1336,7 +1336,7 @@ function playWorkingLoop(svg, config, { run, animations }) {
   const midribGlint = getPart(svg, "midrib-glint");
 
   if (working === "still" || articulation === "whole") {
-    return { animations, duration: 0, label: "still (sheen on words)", loop: false };
+    return { animations, duration: 0, label: "still", loop: false };
   }
   if (working === "sap" && articulation === "veins") {
     if (glimmer === "channel" && midribGlint) {

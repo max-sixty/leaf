@@ -130,7 +130,7 @@ test("reduced-motion-owner keeps reduced motion in state.css and forbids animati
   assert.deepEqual(
     reports(
       "reduced-motion-owner",
-      "@media (prefers-reduced-motion: no-preference) { leaf-text::part(placeholder) { animation: lf-sheen 2s infinite; } }",
+      "@media (prefers-reduced-motion: no-preference) { leaf-text::part(placeholder) { animation: lf-pulse 2s infinite; } }",
       { filename: kernelSheet },
     ),
     [],

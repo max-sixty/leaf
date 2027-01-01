@@ -271,9 +271,9 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     offers: true,
   },
   // The agent's status, always, in the status's words (page-status.js). One that
-  // reports reads dimmer than anything written, with the one sheen that marks work under
-  // way while the agent works; one that asks the user to act reads in its tone's ink,
-  // and where the user stands keeps the quiet face before it (floating-panel.css).
+  // reports reads dimmer than anything written; one that asks the user to act reads in
+  // its tone's ink, and where the user stands keeps the quiet face before it
+  // (floating-panel.css).
   {
     says: "status",
     field: "page",

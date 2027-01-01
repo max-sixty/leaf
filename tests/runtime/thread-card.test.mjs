@@ -1099,7 +1099,6 @@ test("transcriptRows places a standing working face before later user turns and 
     {
       position: 3,
       words: "Newest step",
-      live: true,
       condition: null,
       who: "agent",
       timestamp: null,
@@ -1128,7 +1127,6 @@ test("transcriptRows places a standing working face before later user turns and 
     {
       position: 3,
       words: "Working on newer",
-      live: true,
       condition: null,
       who: "agent",
       timestamp: null,
@@ -1140,7 +1138,6 @@ test("transcriptRows places a standing working face before later user turns and 
   );
   const liveFaces = interleaved.filter((r) => r.kind === "face");
   assert.equal(liveFaces.length, 1);
-  assert.equal(liveFaces[0].live, true);
   assert.equal(liveFaces[0].words, "Working on newer");
   assert.equal(
     interleaved.some((r) => r.kind === "message" && r.message.id === "p-new"),

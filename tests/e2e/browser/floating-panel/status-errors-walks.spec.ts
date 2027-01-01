@@ -1,12 +1,11 @@
-/** Floating-panel status words, sheen isolation, feedback observations, errors list
- *  and clipboard copy, walk pips/track, and toggle notices. */
+/** Floating-panel status words, feedback observations, errors list and clipboard copy,
+ *  walk pips/track, and toggle notices. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page, Response } from "playwright/test";
+import type { Locator, Response } from "playwright/test";
 import {
   appendComment,
   boxOf,
-  EDITOR_ROOTS,
   openQuestions,
   openThreads,
   pressKeys,
@@ -27,12 +26,10 @@ import {
   rendered,
   sending,
   told,
-  waitUntilReady,
 } from "../../harness/waits.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
   claimPage,
-  type EditorRootsWindow,
   expectPlaceholder,
   expectRest,
   expectSays,
@@ -41,7 +38,6 @@ import {
   fromBody,
   inField,
   leafBtn,
-  openWithScript,
   QUESTION_PAGE,
   raisedErrors,
   renderFloatingPanel,
@@ -70,54 +66,6 @@ async function expectHandleStill(
     expect(await h.evaluate((n) => n === document.activeElement)).toBe(true);
   } finally {
     await h.dispose();
-  }
-}
-
-async function assertSheenMovesWordsOnly(
-  page: Page,
-  words: Locator,
-  ...stillLocators: readonly Locator[]
-): Promise<void> {
-  const anims = await field(page).evaluateHandle((host) =>
-    [
-      ...document.getAnimations(),
-      ...(window as EditorRootsWindow).editorRoots!.get(host)!.getAnimations(),
-    ].filter((a) => (a as CSSAnimation).animationName === "lf-sheen"),
-  );
-  try {
-    expect(
-      await anims.evaluate(
-        (l) => l.length > 0 && l.every((a) => a.playState === "running"),
-      ),
-    ).toBe(true);
-    const [wordsBox, boxes] = [
-      await boxOf(words),
-      await Promise.all(stillLocators.map(boxOf)),
-    ];
-    await anims.evaluate((l) =>
-      l.forEach((a) => {
-        a.pause();
-        a.currentTime = 0;
-      }),
-    );
-    const wordsZero = await page.screenshot({ clip: wordsBox });
-    const stillZero = await Promise.all(boxes.map((clip) => page.screenshot({ clip })));
-    await anims.evaluate((l) =>
-      l.forEach((a) => {
-        a.currentTime = 1000;
-      }),
-    );
-    expect(
-      Buffer.compare(await page.screenshot({ clip: wordsBox }), wordsZero),
-    ).not.toBe(0);
-    for (let i = 0; i < stillLocators.length; i += 1) {
-      expect(
-        Buffer.compare(await page.screenshot({ clip: boxes[i]! }), stillZero[i]!),
-      ).toBe(0);
-    }
-    await anims.evaluate((l) => l.forEach((a) => a.play()));
-  } finally {
-    await anims.dispose();
   }
 }
 
@@ -261,134 +209,30 @@ test("only the folded Leaf shows a status peek while the row keeps status and er
   await expect(peek.locator(".lf-preview-detail")).toHaveCount(0);
 });
 
-test("working status sheen animates words only and responds to media preferences", async ({
-  browser,
+test("the agent's status keeps its quiet ink while it works, and gives way to the field's words", async ({
+  page,
   serve,
 }) => {
-  const withWorking = async (
-    html: string,
-    fn: (
-      page: Page,
-      words: Locator,
-      served: Awaited<ReturnType<typeof serve>>,
-    ) => Promise<void>,
-  ) => {
-    const served = await serve(html);
-    await claimPage(served);
-    await startWork(served, "Drafting the rollout");
-    const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
-    await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
-  };
+  const served = await serve(LONG_PAGE);
+  await claimPage(served);
+  await startWork(served, "Drafting the rollout");
+  await floating(page, served.url);
+  const status = /Drafting the rollout/;
+  const words = inField(page, ".lf-compose-placeholder-words");
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectPlaceholder(page, status);
+    await expect(words).toHaveCSS("color", await tokenColor(page, "--lf-muted"));
+  }
 
-  await test.step("empty field sheen respects reduced motion, forced colors, color scheme, focus, and handoff", async () => {
-    await withWorking(LONG_PAGE, async (page, words, served) => {
-      const status = /Drafting the rollout/;
-      await expectPlaceholder(page, status);
-      const waitSheen = (want: boolean) =>
-        page.waitForFunction((w: boolean) => {
-          const el = document.querySelector(
-            ".lf-fp-field .lf-compose-placeholder-words",
-          );
-          return Boolean(el) && (getComputedStyle(el!).maskImage !== "none") === w;
-        }, want);
-
-      await waitSheen(true);
-      await assertSheenMovesWordsOnly(
-        page,
-        words,
-        inField(page, ".lf-compose-placeholder-enters"),
-        inField(page, ".lf-compose-placeholder > kbd"),
-      );
-
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await waitSheen(false);
-      expect(await words.evaluate((n) => getComputedStyle(n).color)).toBe(
-        await tokenColor(page, "--lf-muted"),
-      );
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      await waitSheen(true);
-
-      await page.emulateMedia({ forcedColors: "active" });
-      await page.reload();
-      await waitUntilReady(page);
-      await page.waitForFunction(() =>
-        document
-          .querySelector(".lf-fp-field .lf-compose-placeholder-words")
-          ?.getAnimations()
-          .some(
-            (a) =>
-              (a as CSSAnimation).animationName === "lf-sheen" &&
-              a.playState === "running",
-          ),
-      );
-      expect(await words.evaluate((n) => getComputedStyle(n).maskImage)).toBe("none");
-
-      await page.emulateMedia({ forcedColors: "none" });
-      await page.reload();
-      await waitUntilReady(page);
-      await waitSheen(true);
-
-      const handle = (await words.elementHandle())!;
-      try {
-        for (const [scheme, pale] of [
-          ["dark", true],
-          ["light", false],
-        ] as const) {
-          await page.emulateMedia({ colorScheme: scheme });
-          await page.waitForFunction(
-            ([n, p]: readonly [Element, boolean]) =>
-              Number(/\d+/.exec(getComputedStyle(n).color)![0]) > 128 === p,
-            [handle, pale] as const,
-          );
-          await waitSheen(true);
-        }
-      } finally {
-        await handle.dispose();
-      }
-
-      await field(page).click();
-      await expectPlaceholder(page, /^Comment… ⏎/);
-      await waitSheen(false);
-      await page.keyboard.type("Could");
-      await pressKeys(page, "ControlOrMeta+a", "Backspace");
-      await page.mouse.click(5, 5);
-      await expectPlaceholder(page, status);
-      await waitSheen(true);
-      await writeHandoverAndTell(served, page);
-      await expect(field(page)).not.toHaveAttribute("placeholder", status);
-      await waitSheen(false);
-    });
-  });
-
-  await test.step("working sheen leaves Next question and walk pips still", async () => {
-    await withWorking(QUESTION_PAGE, async (page, words) => {
-      const endPress = inField(page, ".lf-compose-press");
-      await expect(endPress.locator(".lf-compose-press-word")).toHaveText(
-        "Next question",
-      );
-      await page.waitForFunction(() => {
-        const h = document.querySelector(".lf-fp-field leaf-text");
-        return (
-          Boolean(h) &&
-          [
-            ...document.getAnimations(),
-            ...(window as EditorRootsWindow).editorRoots!.get(h!)!.getAnimations(),
-          ].some(
-            (a) =>
-              (a as CSSAnimation).animationName === "lf-sheen" &&
-              a.playState === "running",
-          )
-        );
-      });
-      await assertSheenMovesWordsOnly(page, words, endPress);
-
-      await fromBody(page, "q");
-      const stops = inField(page, ".lf-stops");
-      await expect(stops).toBeVisible();
-      await settled(page);
-      await assertSheenMovesWordsOnly(page, words, stops, endPress);
-    });
-  });
+  await field(page).click();
+  await expectPlaceholder(page, /^Comment… ⏎/);
+  await page.keyboard.type("Could");
+  await pressKeys(page, "ControlOrMeta+a", "Backspace");
+  await page.mouse.click(5, 5);
+  await expectPlaceholder(page, status);
+  await writeHandoverAndTell(served, page);
+  await expect(field(page)).not.toHaveAttribute("placeholder", status);
 });
 
 test("errors stand in the field until edited and wait in Errors", async ({

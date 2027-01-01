@@ -488,7 +488,6 @@ test.describe("agent replies", () => {
       ),
     ).toBe(false);
 
-    await expect(line).toHaveAttribute("data-lf-live", "");
     await expect(line.getByRole("button")).toHaveCount(0);
     const height = await line.evaluate((n) => n.getBoundingClientRect().height);
     steps.push(
@@ -820,8 +819,6 @@ test("each message and step stands below what was said before it until the answe
   });
   await told(page);
   expect(await order()).toEqual([...sent, "working"]);
-  await expect(steps.first()).not.toHaveAttribute("data-lf-live", "");
-  await expect(steps.last()).toHaveAttribute("data-lf-live", "");
   await expect(steps.last()).toContainText("Reading the changelog");
 
   // The answer ends both steps, and its words move into the room they leave.

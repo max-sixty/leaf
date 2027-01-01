@@ -178,10 +178,10 @@
         }
       ]
     </script>
-    <script id="bg-title-sheen-history" type="application/json">
+    <script id="bg-title-pending-history" type="application/json">
       [
         {
-          "id": "bg-title-sheen-question",
+          "id": "bg-title-pending-question",
           "kind": "comment",
           "author": "user",
           "text": "Can we schedule the workshop lunch?"
@@ -1499,33 +1499,32 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             </p>
             <section id="bg-thread-state-titles">
               <h3>Thread title</h3>
-              <section id="bg-title-sheen">
-                <p id="bg-title-sheen-guide">
-                  Open the sample thread to see a pending title highlighted across its
-                  lettering. Reset starts a fresh untitled thread. Reduced motion shows
-                  solid muted text.
+              <section id="bg-title-pending">
+                <p id="bg-title-pending-guide">
+                  Open the sample thread to see a pending title in dim words. Reset
+                  starts a fresh untitled thread.
                 </p>
                 <button
-                  id="bg-title-sheen-show"
+                  id="bg-title-pending-show"
                   type="button"
-                  commandfor="bg-title-sheen-sample"
+                  commandfor="bg-title-pending-sample"
                   command="--show-thread"
-                  value="panel:bg-title-sheen-question"
+                  value="panel:bg-title-pending-question"
                 >
                   Open sample thread
                 </button>
                 <lf-sample
-                  id="bg-title-sheen-sample"
+                  id="bg-title-pending-sample"
                   label="Pending thread title"
                   window
                 >
                   <template
-                    id="bg-title-sheen-page"
+                    id="bg-title-pending-page"
                     data-sample
-                    data-sample-events="bg-title-sheen-history"
+                    data-sample-events="bg-title-pending-history"
                   >
                     <h1>Workshop schedule</h1>
-                    <p id="bg-title-sheen-copy">
+                    <p id="bg-title-pending-copy">
                       Lunch is the remaining question for the workshop.
                     </p>
                   </template>

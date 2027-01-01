@@ -473,7 +473,7 @@ export function watchSwaps({ followReading, builtIn }) {
   };
   // Whether an animation or transition that ends is running, in the document or a shadow
   // tree still on the page, each of which lists only its own. One that never ends, as a
-  // sheen over a working state, changes no box.
+  // page's spinner, changes no box.
   const animating = () => {
     for (const root of scopes) if (!root.host.isConnected) scopes.delete(root);
     return [document, ...scopes].some((scope) =>

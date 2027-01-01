@@ -66,7 +66,7 @@
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
- * agent's window. That a session is working is said by the turning ring before its name alone,
+ * agent's window. That a session is working is said by the open ring before its name alone,
  * and the count looks the same either way (the maintainer's pick, 24 Dec 2026, over a
  * paler count).
  * A number that counted unread threads whenever nothing waited on the user would keep
@@ -1129,7 +1129,7 @@ export function pageMetaParts(page: FleetPage): readonly string[] {
   return parts;
 }
 
-/** What an entry's tooltip says of where its session works, and the word for its turning
+/** What an entry's tooltip says of where its session works, and the word for its open
  *  ring. */
 export const entryPlaceParts = ({
   standing,

@@ -129,7 +129,6 @@ export type WorkingMessage = {
     reply_id: string | null;
     reply_kind: "work" | "progress";
   } | null;
-  live: boolean;
   condition: Said | null;
 };
 export type ThreadReading = {
@@ -239,7 +238,6 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 // since the agent can be working on one message while a question in the same thread
 // waits on the user. A message's work speaks before an own task's, and a proactive
 // progress message, which takes no request in hand, gives its own words.
-// `live` while the work runs, and not while it waits on a dialog in the agent's window.
 // Work whose turn ended or went stale without an answer says so beside its last line. It
 // stands where those words were said, at `position`, the original log position
 // (`facePlaces`): as the face of the step there, or as a face of its own (transcript.js).
@@ -279,7 +277,6 @@ function workingMessage(
   type Step = {
     words: string;
     position: number;
-    live: boolean;
     condition: Said | null;
     agent: string | null | undefined;
   };
@@ -287,7 +284,6 @@ function workingMessage(
     ? {
         words: lastProgress.body.plainText,
         position: lastProgress.sequence,
-        live: running?.reason === null,
         condition: null,
         agent: running?.agent,
       }
@@ -296,7 +292,6 @@ function workingMessage(
     ? {
         words: runningLine.detail,
         position: runningLine.detail_seq,
-        live: runningLine.reason === null,
         condition: null,
         agent: runningLine.agent,
       }
@@ -306,7 +301,6 @@ function workingMessage(
         ? {
             words: ownStart.text,
             position: ownStart.seq,
-            live: ownRunning?.reason === null,
             condition: null,
             agent: null,
           }
@@ -316,7 +310,6 @@ function workingMessage(
             ? {
                 words: stopped.detail,
                 position: stopped.detail_seq,
-                live: false,
                 condition: workflowWord(stopped, agent),
                 agent: stopped.agent,
               }
@@ -324,13 +317,12 @@ function workingMessage(
               ? {
                   words: stoppedOwnStart.text,
                   position: stoppedOwnStart.seq,
-                  live: false,
                   condition: ownTaskWord(stoppedOwnTask, agent),
                   agent: null,
                 }
               : progressStep;
   if (!step?.words) return null;
-  const { words, position, live, condition, agent: speaker } = step;
+  const { words, position, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. An own
   // task's line can be user-authored, so it supplies no reply visibility evidence.
@@ -367,7 +359,6 @@ function workingMessage(
     timestamp,
     words: words.trim().replace(/\.$/, ""),
     feedback,
-    live,
     condition,
   });
 }

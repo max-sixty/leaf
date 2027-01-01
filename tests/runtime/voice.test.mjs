@@ -110,7 +110,7 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
         stops.map((stop) => "data-lf-current" in stop.attrs),
         [false, true, false],
       );
-      // News's one dot, green on a stop that waits on the user; the sheen's mark on work.
+      // News's one dot, green on a stop that waits on the user; the mark of work.
       assert.equal(
         Locator.get(stops[0], Locator.className("lf-unread-dot")).attrs["data-lf-turn"],
         "user",

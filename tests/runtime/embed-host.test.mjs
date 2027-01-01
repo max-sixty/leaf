@@ -122,7 +122,7 @@ test("embedParentOrigin and notifyParent require a trusted hello handshake and r
   }
 });
 
-test("a page reads and wears whether its connected host shows it", (t) => {
+test("a page reads whether its connected host shows it", (t) => {
   const parent = { postMessage() {} };
   const origin = "https://leaf.test:4000";
   mockEmbed(t, {
@@ -130,7 +130,6 @@ test("a page reads and wears whether its connected host shows it", (t) => {
     parent,
     ancestorOrigins: [origin],
   });
-  const root = document.documentElement;
   const say = (shown, from = origin) =>
     sendHello({
       origin: from,
@@ -143,7 +142,6 @@ test("a page reads and wears whether its connected host shows it", (t) => {
   for (const shown of [false, true]) {
     say(shown);
     assert.deepEqual(frameVisibility(), { visible: shown });
-    assert.equal(root.hasAttribute("data-lf-unshown"), !shown);
   }
 });
 

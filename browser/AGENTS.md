@@ -193,11 +193,10 @@ tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
-  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
-  in Fleet. Script plays
-  motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
-  setting.
+- An animation ends by itself, and a mark of work in progress stands still. While any
+  animation runs, Firefox redraws the page at every refresh of the display, on the thread
+  that takes the user's keys. Script plays motion through `motion`
+  (`runtime/dom/motion.js`), which answers the reduced-motion setting.
 
 ### A region that must scroll behaves like the document
 

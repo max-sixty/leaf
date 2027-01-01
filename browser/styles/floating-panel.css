@@ -309,7 +309,6 @@
     --lf-motion-icon-reply: 500ms;
     --lf-motion-icon-new-question: 580ms;
     --lf-motion-icon-questions-empty: 680ms;
-    --lf-motion-icon-sap: 2200ms;
     --lf-icon-size: 19px;
     --lf-icon-at: calc(var(--lf-icon-size) / 2 + 2px);
     flex: none;
@@ -342,19 +341,6 @@
     ) {
       transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
     }
-  }
-  /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
-     matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints),
-     pausing when the document is hidden. Reduced motion collapses the duration via state.css. */
-  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
-    stroke: currentColor;
-    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
-  }
-  :root[data-lf-unshown]
-    .lf-fp-icon[data-lf-tone="working"]
-    > svg[data-lf-symbol="leaf"]
-    .lf-midrib-glint {
-    animation-play-state: paused;
   }
   /* While the agent is away the icon droops from its stem via individual rotate/scale
      properties so gestures animating `transform` compose without snapping upright. */
@@ -791,13 +777,11 @@
   /* The empty field's words read dimmer than anything written in it, in every empty
      box's face (`--lf-muted`, text-field.js): the agent's status, whose turn a thread is,
      and, once the caret is in, the field's word. A passing notice is news, so it reads
-     a step brighter until it passes. While the agent works, its status carries the sheen
-     that marks work under way (surfaces.css), from its own dim face to ink and back.
-     The status's faces and its sheen are set on its words
+     a step brighter until it passes. The status's faces are set on its words
      (`.lf-compose-placeholder-words`) rather than on the field's placeholder part, so
-     the word and key that enter the field after them keep their quiet face and stand
-     still. Whose reading the words are is the
-     editor's own `data-lf-says`, written in the paint that writes the words
+     the word and key that enter the field after them keep their quiet face. Whose
+     reading the words are is the editor's own `data-lf-says`, written in the paint that
+     writes the words
      (panel/field.ts), so no face stands over another reading's words for a frame, as the
      notice's weight would over the status, carrying it sideways.
 
@@ -851,18 +835,6 @@
   .lf-fp-field .lf-compose-error {
     background: var(--lf-field-ground);
   }
-  .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
-    :is(
-      .lf-fp-field leaf-text[data-lf-says="status"] .lf-compose-placeholder-words,
-      .lf-fp-summary > [data-lf-voice]
-    ) {
-    /* The status rests in the muted ink, which stands where ink at 64% does on the
-       light paper and where ink at 75% does on the dark, so the sheen rests between
-       the two. */
-    --lf-sheen-rest: 0.69;
-    --lf-sheen-ink: var(--lf-ink);
-    animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
-  }
   /* A status that asks the user to act reads in its tone's ink, the icon's color made
      legible as words, at full strength as the menu's line does, so a request stands
      apart from a report. The theme sets each tone's ink to meet text contrast on its
@@ -878,8 +850,7 @@
   }
   /* Where the user stands, before the status (panel/field.ts, `fieldHint`), keeps
      the empty field's quiet face when the status wears an asks or blocked ink: the user's
-     own choices ask nothing of them. Under the working sheen it takes the status's face,
-     since the sheen's mask would dim the quiet ink a second time. */
+     own choices ask nothing of them. */
   .lf-floating-panel:is([data-lf-asks], [data-lf-tone="blocked"])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
@@ -891,7 +862,7 @@
      Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
      user, blue for an open thread whose turn isn't theirs, hollow for a draft in the
      draft's gray and for a settled thread in the muted ink, news's dot on a stop with
-     unread news, and the sheen of work under way on one the agent works on now. The
+     unread news, and less fading on one the agent works on now. The
      stop the user is at is wider and at full strength in its kind's own colors, and
      the rest fade, so the side of the eye finds it; the user found a ring around it
      too faint there.
@@ -963,9 +934,10 @@
   }
   .lf-fp-field .lf-stop:not([data-lf-current]) {
     opacity: 0.4;
+    &:where([data-lf-working]) {
+      opacity: 0.7;
+    }
   }
-  /* The stop's fill stands apart from the stop, so the sheen's mask on work under way
-     leaves news's dot whole. */
   .lf-fp-field .lf-stop::before {
     content: "";
     position: absolute;
@@ -1081,12 +1053,6 @@
     inline-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
-  }
-  /* The stop the user is at keeps its full strength without the sheen's dimming; the
-     thread they are at, which the walk opens, shows its own work. */
-  .lf-fp-field .lf-stop[data-lf-working]:not([data-lf-current])::before {
-    --lf-sheen-ink: var(--lf-accent);
-    animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);
@@ -2125,7 +2091,7 @@
     grid-area: 1 / 3;
     margin-top: 1px;
   }
-  /* At work, the words wear the comment field's status face, and its sheen (above). */
+  /* At work, the words wear the comment field's status face. */
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
     .lf-fp-summary
     > [data-lf-voice] {
@@ -2529,15 +2495,5 @@
   to {
     opacity: 0;
     translate: 0 14px;
-  }
-}
-@keyframes lf-runtime-4f3c2a8d-icon-sap {
-  from {
-    stroke-dashoffset: 42;
-    opacity: 0.92;
-  }
-  to {
-    stroke-dashoffset: -115;
-    opacity: 0.92;
   }
 }

@@ -15,7 +15,6 @@ import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
 import { MeasureParts } from "/runtime/records/thread/message-part.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
-import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import {
@@ -289,7 +288,6 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
       undefined,
     );
     s.expect(Locator.text("Naming thread…")).toExist();
-    s.expectMount(NamePending());
 
     // Resolved is folded by default: heading stands even when folded rows are omitted.
     const toggle = s.get(Locator.attr("data-lf-band", ""));
@@ -306,7 +304,6 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
 
   // Unfolded resolved shows resolved rows with their PanelAge <time>.
   scene(ThreadsList, { ...base, resolved: resolvedRows, resolvedOpen: true }, (s) => {
-    s.expectMount(NamePending());
     const toggle = s.get(Locator.attr("data-lf-band", ""));
     assert.equal(toggle.attrs["aria-expanded"], "true");
     const resolvedRow = s.get(Locator.attr("data-lf-key", "t-3"));

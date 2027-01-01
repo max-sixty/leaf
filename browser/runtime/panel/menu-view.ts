@@ -95,7 +95,7 @@ const statePart = <Msg>(
 
 // The menu's head, which says the page's status: Leaf's mark in the status's tone, then
 // the agent's name before words of its own, as a message's head has it, and their age.
-// The words wear the face and sheen the comment field gives them, which the menu's
+// The words wear the face the comment field gives them, which the menu's
 // search stands in place of. Without these the line reads as the first of the menu's
 // rows, whose type it shares. Leaf's words need no name, since they say who they are
 // about. While the menu stands open, a status

@@ -151,6 +151,9 @@
     "outputs": {
       "stories": {
         "contract": "repo-feed"
+      },
+      "collected": {
+        "contract": "metrics"
       }
     },
     "example": "<lf-repo-feed id=\"repo-feed\" source=\"repo-changes\"></lf-repo-feed>"

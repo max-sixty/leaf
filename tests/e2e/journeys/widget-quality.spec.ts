@@ -68,7 +68,9 @@ for (const width of [1200, 390] as const) {
     // midway down the window until the next frame (dom/on-screen-keyboard.js, `holdPage`).
     await rendered(page);
     await field.fill(title);
-    await page.getByRole("radio", { name: "Bold", exact: true }).check();
+    // Press the option where a finger does. The radio itself is a transparent dot at the
+    // option's corner, and on a touch page the previous option's ⓘ reaches over it.
+    await page.locator("#tone-bold").click();
 
     // The blur records the title and the press then records Bold; the press's record
     // waits for the first's answer, so a reload before the log holds it leaves it unsent.

@@ -119,7 +119,9 @@ const FocusIn = Command.make(
     Effect.gen(function* () {
       yield* nextDraw;
       const target = (yield* host)?.querySelector(selector);
-      if (target) Focus.to(target, "move");
+      if (!target) return;
+      Focus.to(target, "move");
+      scrollIntoView(target, { block: "nearest" });
     }),
 );
 /** Takes a field away once its words have gone: Leaf keeps those of a field that goes
@@ -333,7 +335,7 @@ const Triage = Html.component({
         );
       },
       HandedOver: ($) => {
-        const { agreed, handed } = now($);
+        const { agreed, handed, today } = now($);
         if (!agreed.length || !live($.props)) return $.model;
         const mails = Object.fromEntries(
           agreed.map(({ id, how, draft, attrs }) => {
@@ -344,7 +346,7 @@ const Triage = Html.component({
         return $.evolve({ open: null }).run(
           RecordAction.make({
             verb: "handover",
-            detail: { mails: { ...handed, ...mails } },
+            detail: { day: today, mails: { ...handed, ...mails } },
             summary: `Handed over ${plural(agreed.length, "mail")}`,
           }),
           focus(".row"),
@@ -535,7 +537,7 @@ const Triage = Html.component({
                     ? shortDay(mail.back)
                     : mail.due && mail.group !== "nothing"
                       ? mail.due.startsWith(today)
-                        ? mail.due.slice(11)
+                        ? mail.due.slice(11) || "today"
                         : shortDay(mail.due)
                       : null,
             ),

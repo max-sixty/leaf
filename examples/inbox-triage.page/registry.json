@@ -2,12 +2,18 @@
   "lf-triage": {
     "description": "A morning’s mail, sorted by what is left to do. The markup is the whole of it: each <article> is one mail with its reply, the day it comes back and what has passed between its writer and Tess, and the agent edits them where they stand. The page shows each edit beside what it replaced, and the person can put it back.",
     "attributes": {
-      "properties": { "data-today": { "type": "string" } },
+      "properties": {
+        "data-today": {
+          "type": "string"
+        }
+      },
       "required": ["id", "data-today"]
     },
     "content": "markup",
     "verbatim": true,
-    "views": { "members": "article" },
+    "views": {
+      "members": "article"
+    },
     "verbs": {
       "set": {
         "unit": "fact",
@@ -19,12 +25,16 @@
               "type": "string",
               "minLength": 1
             },
-            "to": { "type": ["string", "null"] },
+            "to": {
+              "type": ["string", "null"]
+            },
             "over": {
               "description": "What the markup said then. Once you change it there, yours shows, as a change to check.",
               "type": ["string", "null"]
             },
-            "back": { "type": "boolean" }
+            "back": {
+              "type": "boolean"
+            }
           },
           "required": ["fact", "to", "over"]
         }
@@ -35,7 +45,9 @@
             "mails": {
               "description": "Mails the person has said yes to, which nothing has been done about yet.",
               "type": "object",
-              "additionalProperties": { "type": "string" }
+              "additionalProperties": {
+                "type": "string"
+              }
             }
           },
           "required": ["mails"]
@@ -45,25 +57,34 @@
         "task": true,
         "detail": {
           "properties": {
+            "day": {
+              "type": "string"
+            },
             "mails": {
               "description": "What to do now, by mail. Send `text` to `to` exactly as it stands.",
               "type": "object",
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "how": { "enum": ["send", "accept", "decline", "archive"] },
-                  "to": { "type": "string" },
-                  "text": { "type": "string" }
+                  "how": {
+                    "enum": ["send", "accept", "decline", "archive"]
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
                 },
                 "required": ["how"],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["mails"]
+          "required": ["day", "mails"]
         }
       }
     },
-    "instructions": "The comment at the top of the `lf-triage` says what its markup holds.\n\n**A press is a message.** A `set` is the person telling you how they like their mail without writing to you. The page already shows it, so leave that fact as it is. Read the mail and everything else they have set (`leaf page state`) just before you act, since people do several in a row, and ask what principle would have made you do it that way. Where there is one, write it into #principles, or reword the one it corrects, as a plain description with no “you” or “I”, and make the same change to the other mails it covers. Where an act says nothing general, change nothing. A `set` with `back` refuses an edit of yours: don't make it again. End the task with `leaf task status … done` and post no message: the page lists what you changed. Where what they set and the mail disagree, such as a mail due at noon put off to Thursday, leave it there and say so in its .gist.\n\n**An answer to a question in .needs** settles that mail: take the question out, and write the reply, the day it comes back or `data-when=\"never\"` that follows from the answer.\n\n**The history is evidence.** Each entry is something that was said or found, in their words, with where it came from. Correct it, add to it or take entries out as the person tells you more, and in the same edit change the lines of the draft that rest on them. Say of anything looked up where, when and how sure it is the same person, and never write one you haven't read. A promise kept loses `data-open`.\n\n**A new day.** Set `data-today` and the <h1>, and write the page again for that morning: in #since who answered, who hasn't and what came back; the new mail as articles; sent mail that was answered gone, its history one entry longer; sent mail with no answer back under its day; and `data-when=\"now\"` on what comes back today, its .gist saying why."
+    "instructions": "The comment at the top of the `lf-triage` says what its markup holds.\n\n**A press is a message.** A `set` is the person telling you how they like their mail without writing to you. The page already shows it, so leave that fact as it is. Read the mail and everything else they have set (`leaf page state`) just before you act, since people do several in a row, and ask what principle would have made you do it that way. Where there is one, write it into #principles, or reword the one it corrects, as a plain description with no “you” or “I”, and make the same change to the other mails it covers. Where an act says nothing general, change nothing. A `set` with `back` refuses an edit of yours: don't make it again. End the task with `leaf task status … done` and post no message: the page lists what you changed. Where what they set and the mail disagree, such as a mail due at noon put off to Thursday, leave it there and say so in its .gist.\n\n**An answer to a question in .needs** settles that mail: take the question out, and write the reply, the day it comes back or `data-when=\"never\"` that follows from the answer.\n\n**The history is evidence.** Each entry is something that was said or found, in their words, with where it came from. Correct it, add to it or take entries out as the person tells you more, and in the same edit change the lines of the draft that rest on them. Say of anything looked up where, when and how sure it is the same person, and never write one you haven't read. A promise kept loses `data-open`.\n\n**A new day.** What was handed over stands on its own day only. Set `data-today` and the <h1>, and write the page again for that morning: in #since who answered, who hasn't and what came back; the new mail as articles; sent mail that was answered gone, its history one entry longer; sent mail with no answer back under its day; and `data-when=\"now\"` on what comes back today, its .gist saying why."
   }
 }

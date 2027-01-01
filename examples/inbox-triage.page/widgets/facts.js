@@ -106,7 +106,9 @@ export function read({ attrs, children, state }, seen) {
     );
 
   const agreed = state?.ok?.detail?.mails ?? {};
-  const handed = state?.handover?.detail?.mails ?? {};
+  // What went on an earlier day, the page has been written again since.
+  const over = state?.handover?.detail;
+  const handed = (over?.day === today && over.mails) || {};
   const all = mails.map((mail) => {
     const { id } = mail;
     const [when, chase] = ["when", "chase"].map((name) => {

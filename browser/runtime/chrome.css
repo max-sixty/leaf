@@ -1118,6 +1118,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     height: var(--lf-time-ruler);
     margin-inline-start: var(--lf-time-when);
     background: var(--lf-surface);
+    /* Its ground over the times too, which scroll under it. */
+    box-shadow: calc(-1 * var(--lf-time-when)) 0 var(--lf-surface);
     .lf-axis-tick {
       border-color: var(--lf-rule);
     }

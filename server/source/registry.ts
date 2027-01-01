@@ -422,6 +422,8 @@ const LayerFactsSchema = Schema.StructWithRest(
           resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
         }),
       ),
+    }).annotate({
+      messageUnexpectedKey: "a data contract goes under $data.contracts",
     }),
     $reactions: Schema.StructWithRest(
       Schema.Struct({ emoji: Schema.UniqueArray(pattern(EMOJI_RE)) }),

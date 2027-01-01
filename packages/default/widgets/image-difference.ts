@@ -110,14 +110,15 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
     const hit = block.squares.filter((square) => struck[square.at]);
     if (block.marked || !hit.length) return { ...block, changed: hit };
     const ground = around(block, image);
-    const changed = hit.filter((box) =>
-      holdsPixel(box, (x, y) => {
-        const p = at(image, x, y);
-        return (
-          distance(p, ground) > STEP && distance(p, at(otherImage, x, y)) >= SLIGHT
-        );
-      }),
-    );
+    const changed = hit.filter((box) => {
+      for (let y = box.y; y < box.y + box.height; y += 1)
+        for (let x = box.x; x < box.x + box.width; x += 1) {
+          const p = at(image, x, y);
+          if (distance(p, ground) > STEP && distance(p, at(otherImage, x, y)) >= SLIGHT)
+            return true;
+        }
+      return false;
+    });
     return { ...block, changed };
   };
   const before = blocksOf(one, columns).map((block) => readBlock(block, one, other));
@@ -127,22 +128,24 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
     image: Raster,
     others: ReadBlock[],
     otherImage: Raster,
-  ): BlockReading[] =>
-    blocks.map((block) => {
+  ): BlockReading[] => {
+    const drawn = new Set(
+      blocks.flatMap(({ squares }) => squares.map((square) => square.at)),
+    );
+    return blocks.map((block) => {
       if (!block.changed.length) return { block, state: "same" };
       let found: Block | null = null;
       let nearest = Infinity;
       for (const candidate of others) {
         if (candidate.width !== block.width || candidate.height !== block.height)
           continue;
-        // Content arrives only where the other image changed, so a block that stayed
-        // where it was, such as one of a row of like icons, is never where this went. A
-        // faint one, such as a card's pale border, arrives without changing a pixel by
-        // SLIGHT, so it stayed only where its pixels did.
+        // A block that stayed where it was, such as one of a row of like icons, is never
+        // where this went. It changed in no square, and this image draws an edge in each
+        // of them too. A card's pale border can arrive without a change of SLIGHT, but
+        // it crosses squares where this image draws nothing.
         if (
           !candidate.changed.length &&
-          (!faint(candidate, otherImage) ||
-            alike(otherImage, candidate, image, candidate, STEP + 1))
+          candidate.squares.every((square) => drawn.has(square.at))
         )
           continue;
         const away = Math.abs(candidate.x - block.x) + Math.abs(candidate.y - block.y);
@@ -151,6 +154,7 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
       }
       return { block, state: !found ? "changed" : nearest ? "moved" : "same" };
     });
+  };
   const readBefore = reading(before, one, after, other);
   const readAfter = reading(after, other, before, one);
   // A change where neither image draws an edge, such as rows of ground only the taller
@@ -375,34 +379,12 @@ function blocksOf({ width, height, words }: Raster, columns: number): Block[] {
   return joined();
 }
 
-// Whether any pixel of `box` is one that `test` accepts.
-function holdsPixel(box: Rectangle, test: (x: number, y: number) => boolean) {
-  for (let y = box.y; y < box.y + box.height; y += 1)
-    for (let x = box.x; x < box.x + box.width; x += 1) if (test(x, y)) return true;
-  return false;
-}
-
-// Whether nothing `block` draws stands SLIGHT levels off the ground around it.
-function faint(block: Block, image: Raster) {
-  const ground = around(block, image);
-  return !block.squares.some((square) =>
-    holdsPixel(square, (x, y) => distance(at(image, x, y), ground) >= SLIGHT),
-  );
-}
-
-// Whether `block` of `image` holds what `other` does at `candidate`, no pixel `apart`
-// levels from its match.
-function alike(
-  image: Raster,
-  block: Rectangle,
-  other: Raster,
-  candidate: Rectangle,
-  apart: number = SLIGHT,
-) {
+// Whether `block` of `image` holds what `other` does at `candidate`, no pixel SLIGHT apart.
+function alike(image: Raster, block: Rectangle, other: Raster, candidate: Rectangle) {
   for (let j = 0; j < block.height; j += 1)
     for (let i = 0; i < block.width; i += 1) {
       const p = at(image, block.x + i, block.y + j);
-      if (distance(p, at(other, candidate.x + i, candidate.y + j)) >= apart)
+      if (distance(p, at(other, candidate.x + i, candidate.y + j)) >= SLIGHT)
         return false;
     }
   return true;

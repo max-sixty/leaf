@@ -32,7 +32,8 @@
  * leave or look away (`lf-fleet.ts`). An entry held above its own band draws a muted
  * title (`isHeld`), and one held in a folded band draws its row under that band's
  * heading (`drawn`), since the fold would hide a session that has come to need the
- * user. A new entry is the exception: it places at once, at the end of its group until
+ * user. A session that leaves the listing keeps its row too, reading "Gone" (`withGone`),
+ * so the × of the next one stays under the pointer as those already ended go. A new entry is the exception: it places at once, at the end of its group until
  * the agent ranks it, since holding it would hide it. A filter shows the entries it
  * matches in that same order.
  *
@@ -46,8 +47,8 @@
  * its order, each with its reason, which says what came of the session, and an × that
  * ends it (`finishedAs`). The mark is the agent's, since a session with nothing in hand
  * may still have a pull request in review. The user presses × themselves (their pick,
- * 30 Dec 2026, over closing each session as it finishes), and a session at work again
- * loses its × at once.
+ * 30 Dec 2026, over closing each session as it finishes). A session at work again loses
+ * its × at once, and its mark with it (`scripts/order.ts`, `watch`).
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line
@@ -544,6 +545,26 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
   });
 }
 
+/** `entries` with each session of `held`, those listed as the reader came among the rows,
+ *  that has left the listing since. Its pages may still be listed for a moment, held by
+ *  no session. */
+export function withGone(
+  entries: readonly RailEntry[],
+  held: readonly RailEntry[],
+): readonly RailEntry[] {
+  const listed = new Set(entries.map(({ key }) => key));
+  const gone = held.filter(({ key, session }) => session !== null && !listed.has(key));
+  const pages = new Set(gone.flatMap((entry) => entry.pages.map((p) => p.page_key)));
+  return [
+    ...entries.filter(({ key }) => !pages.has(key)),
+    ...gone.map((entry) => ({
+      ...entry,
+      band: "stranded" as const,
+      standing: leafSaid("detached", "Gone", null),
+    })),
+  ];
+}
+
 export function isParked(entry: RailEntry, parked: ParkedMap): boolean {
   return parked[entry.key] === entry.parkSignature;
 }
@@ -979,19 +1000,17 @@ export function fleetRequests(
         },
       ];
     });
+  const ending = ({ title, page_key }: { title: string; page_key: string }) => ({
+    title: `End ${title}`,
+    about: page_key,
+  });
   const requests = [
     ...collect("launch", state?.launch, ({ prompt }) => ({
       title: promptTitle(prompt),
       about: null,
     })),
-    ...collect("end", state?.end, ({ title, page_key }) => ({
-      title: `End ${title}`,
-      about: page_key,
-    })),
-    ...collect("finish", state?.finish, ({ title, page_key }) => ({
-      title: `End ${title}`,
-      about: page_key,
-    })),
+    ...collect("end", state?.end, ending),
+    ...collect("finish", state?.finish, ending),
     ...collect("close", state?.close, ({ title, page_key }) => ({
       title: `Close ${title}`,
       about: page_key,
@@ -1138,7 +1157,11 @@ export const stillGiven = (given: Given, goals: readonly SummaryGoal[]): Given =
  *  agent's window and a stall, and stands in for a running agent's status line, since the
  *  row's mark already says it runs. */
 export function rowSubtitle(
-  { standing, pages: [page] }: Pick<RailEntry, "standing" | "pages">,
+  {
+    session,
+    standing,
+    pages: [page],
+  }: Pick<RailEntry, "session" | "standing" | "pages">,
   group: RailGroup,
   reason: string | null = null,
 ): RowSubtitle {
@@ -1148,7 +1171,9 @@ export function rowSubtitle(
   if (reason !== null) {
     return { text: reason, voice: "agent", tone: "default", dated: false };
   }
-  if (mark === "running") return { text, voice, tone: "default", dated };
+  // A session's row says "Gone" (`withGone`), and a page's under Open · no agent where it is.
+  if (mark === "running" || (mark === "detached" && session !== null))
+    return { text, voice, tone: "default", dated };
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text

@@ -505,14 +505,9 @@ lf-fleet {
     inset-block-start: 2px;
     inset-inline-end: 4px;
     z-index: 1;
-    inline-size: var(--lf-target-min);
-    block-size: var(--lf-target-min);
-    min-inline-size: var(--lf-target-min);
-    min-block-size: var(--lf-target-min);
-    padding: 0;
   }
 
-  .lf-fleet-row-shell[data-lf-fleet-ends] .lf-fleet-row-main {
+  .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
     padding-inline-end: var(--lf-target-min);
   }
 
@@ -581,7 +576,7 @@ lf-fleet {
     inset-inline-end: var(--lf-sp-2);
   }
 
-  .lf-fleet-more-btn {
+  :is(.lf-fleet-more-btn, .lf-fleet-end-btn) {
     inline-size: var(--lf-target-min);
     block-size: var(--lf-target-min);
     min-inline-size: var(--lf-target-min);
@@ -633,11 +628,11 @@ lf-fleet {
       block-size: auto;
     }
 
-    .lf-fleet-row-shell[data-lf-fleet-ends] .lf-fleet-row {
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row {
       padding-inline-end: calc(2 * var(--lf-target-min) + var(--lf-sp-1));
     }
 
-    .lf-fleet-row-shell[data-lf-fleet-ends] .lf-fleet-row-main {
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
       padding-inline-end: 0;
     }
 

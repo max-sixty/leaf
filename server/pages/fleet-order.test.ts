@@ -238,7 +238,7 @@ describe("packages/fleet/scripts/order.ts", () => {
   );
 
   inTempDir(
-    "keeps a session marked finished only while each order says so",
+    "keeps a session marked finished while each order says so and it does no more",
     function* ({ path, dir }) {
       const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
       const ago = yield* anHourAgoIso;
@@ -266,6 +266,15 @@ describe("packages/fleet/scripts/order.ts", () => {
       assert.include(again, "    your last reason: in review\n");
       yield* runOrder(fleet, "set", [], '{"order": [{"row": 1}, {"row": 2}]}');
       assert.deepStrictEqual(yield* marks, [undefined, undefined]);
+
+      // One that works again loses its mark for good, though it stops once more.
+      const both = [1, 2].map((row) => ({ row, why: "merged", finished: true }));
+      yield* runOrder(fleet, "set", [], JSON.stringify({ order: both }));
+      const working = makeFleetRow(ORIGIN, "a", "a", "Claude", 0, 0, ago, {
+        step: { kind: "working", since: ago },
+      });
+      yield* runOrderRefused(fleet, "watch", [rows, [working, rows[1]], rows]);
+      assert.deepStrictEqual(yield* marks, [undefined, true]);
     },
   );
 

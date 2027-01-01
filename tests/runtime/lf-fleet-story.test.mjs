@@ -782,6 +782,54 @@ test("the × on a finished session's row ends it at once, and its row says so un
   });
 });
 
+test("an ended session's row holds its place until the reader leaves the sidebar", () => {
+  const first = "b".repeat(32);
+  const second = "c".repeat(32);
+  const place = (key, title) => ({
+    session: `session-${key}`,
+    title,
+    why: "merged",
+    finished: true,
+    waiting: { questions: [], unread: [] },
+  });
+  const order = {
+    goals: [],
+    order: [place(first, "Fit the baffles"), place(second, "Mount the poles")],
+  };
+  const pages = fleetPages(
+    rawPage(first, "Fit the baffles", { state: "idle" }),
+    rawPage(second, "Mount the poles", { state: "idle" }),
+  );
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    const rows = () =>
+      s
+        .all(Locator.className("lf-fleet-row"))
+        .map((row) => Locator.textOf(row))
+        .filter((text) => /baffles|poles/.test(text));
+    const crosses = () => s.all(Locator.className("lf-fleet-end-btn")).length;
+    const rail = Locator.className("lf-fleet-rail");
+    assert.equal(crosses(), 2);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+
+    // The first session ends: its page is held by nobody, and then no longer listed.
+    const [, poles] = pages;
+    const unheld = fleetPages(
+      rawPage(first, "Fit the baffles", { state: "idle", presence: "gone" }),
+    );
+    for (const listed of [[...unheld, poles], [poles]]) {
+      s.shared(FleetLivePages, listed);
+      assert.equal(rows().length, 2);
+      assert.match(rows()[0], /Fit the baffles.*Gone/);
+      assert.match(rows()[1], /Mount the poles.*merged/);
+      assert.equal(crosses(), 1);
+    }
+    s.fire(rail, "pointerleave", { pointerType: "mouse" });
+    assert.equal(rows().length, 1);
+    assert.match(rows()[0], /Mount the poles/);
+  });
+});
+
 // ---------- 4. Fleet Scene & Story: held rail/drawer order, folded Quiet wake-up, parks, Sweep, unpaged sessions ----------
 
 test("open drawer, pointer, and focus hold rows still until released, then settle and surface requests", () => {

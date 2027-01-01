@@ -215,6 +215,7 @@ import {
   unreadIn,
   visiblePagesInSections,
   waitingTitle,
+  withGone,
 } from "./model.js";
 import { GlideRows } from "./glide.js";
 import { ChatNews, NEW } from "./messages.js";
@@ -265,6 +266,9 @@ const WaitingSchema = Schema.Struct({
   questions: Schema.Array(Schema.String),
   unread: Schema.Array(Schema.String),
 });
+const EntriesSchema = Schema.declare((value): value is readonly RailEntry[] =>
+  Array.isArray(value),
+);
 const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
@@ -367,12 +371,13 @@ const FleetModel = Schema.Struct({
   focusInRail: Schema.Boolean,
   pointerInSummary: Schema.Boolean,
   focusInSummary: Schema.Boolean,
-  // The agent's order and goals, what waited on the user in each row, and the requests and
-  // which needed them, as they stood when the reader last entered the sidebar or the
+  // The entries, the agent's order and goals, what waited on the user in each row, and the
+  // requests and which needed them, as they stood when the reader last entered the sidebar or the
   // summary (`inEntries`), with the questions the summary has shown since, or null before
   // the listing came.
   held: Schema.NullOr(
     Schema.Struct({
+      entries: EntriesSchema,
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
       goals: Schema.Array(GoalSchema),
@@ -695,7 +700,9 @@ function railOf(
   parked: ParkedMap = readParked(props.state),
 ) {
   const pages = reads.pages ?? NO_PAGES;
-  const entries = railEntries(pages);
+  const held = heldFor(model);
+  const listed = railEntries(pages);
+  const entries = held ? withGone(listed, held.entries) : listed;
   const sessions = reads.pages ? runningSessions(props) : [];
   const agent = props.sessions?.value?.agent ?? null;
   const requests = fleetRequests(
@@ -704,7 +711,6 @@ function railOf(
     reads.threads,
     sessionsWithoutPage(sessions, [agent, ...entries.map(({ session }) => session)]),
   );
-  const held = heldFor(model);
   const synced = syncRailOrder(
     entries,
     parked,
@@ -712,7 +718,8 @@ function railOf(
     model.railSeq,
     held !== null,
   );
-  const ranks = held?.order ?? agentOrder(props.order?.value);
+  const latest = agentOrder(props.order?.value);
+  const ranks = held?.order ?? latest;
   const goals = held?.goals ?? agentGoals(props.order?.value);
   const { kept } = reads;
   const group = groupOf(kept, goals);
@@ -744,6 +751,8 @@ function railOf(
     requests,
     entries,
     ranks,
+    /** The agent's order as it stands, which says what an × may end while `ranks` hold. */
+    latest,
     group,
     goals,
     sections,
@@ -793,6 +802,7 @@ function holding(reading: RailReading) {
     railOrder: () => order,
     railSeq: seq,
     held: () => ({
+      entries,
       order: ranks,
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
       goals,
@@ -1292,7 +1302,6 @@ function drawRow(
     .attr("data-lf-glide", key)
     .attr("data-lf-fleet-row", place)
     .attr("data-lf-has-unpark", unparks ? "1" : "0")
-    .attr("data-lf-fleet-ends", ends ? "" : undefined)
     .attr("data-lf-popover-open", popoverOpen ? "1" : "0")
     .children(
       unparks
@@ -2028,11 +2037,11 @@ export const Fleet = Html.component({
     // End session names one of the session's pages, by which `scripts/end.ts` finds the
     // session.
     EndSession: ($, { key }) => {
-      const { entries, ranks } = railOf($);
+      const { entries, latest } = railOf($);
       const entry = entries.find((each) => each.key === key);
       if (!entry) return $.model;
       const { title, pages } = entry;
-      const verb = finishedAs(entry, ranks) === null ? "end" : "finish";
+      const verb = finishedAs(entry, latest) === null ? "end" : "finish";
       return $.run(
         DateRequest.make({
           subject: key,
@@ -2210,6 +2219,7 @@ export const Fleet = Html.component({
       requests,
       order,
       ranks,
+      latest,
       group,
       goals,
       sections,
@@ -2443,7 +2453,7 @@ export const Fleet = Html.component({
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
         const band = order[entry.key]?.band ?? entry.band;
-        const outcome = entryParked ? null : finishedAs(entry, ranks);
+        const outcome = entryParked ? null : finishedAs(entry, latest);
         const options = {
           ...rowOptions,
           held:

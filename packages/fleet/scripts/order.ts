@@ -14,11 +14,11 @@
  *   source="fleet-order">` draws. N is a session's number in the last listing `rows`
  *   printed. Without `goals`, the last ones stand; a session given no goal keeps its last,
  *   and one given no reason keeps its last while what waits on the user there is what it
- *   was. `finished` stands only while each order gives it, since nothing in a listing
- *   shows that a session has taken up more work and put it down again.
+ *   was. `finished` stands only while each order gives it.
  * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
  *   agent's last `set` or last wake, prints what changed on every page since, under each
  *   session's name, and exits. `changedRows` says which pages don't count, and why.
+ *   Meanwhile it takes the finished mark from any session that works again (`unmark`).
  *
  * A page no session holds has no session to rank, and keeps Fleet's own order. The
  * listing `set` numbers by and what the agent last read stay in the state home
@@ -459,6 +459,27 @@ function whatChanged(before: Waiting = NOTHING_WAITING, row: ServedLivePage): st
   ].join("; ");
 }
 
+/** Take the finished mark from each of the `working` sessions in the page's order, and
+ *  return those that keep it. A session that works again has taken up more than the agent
+ *  judged, and would read as finished once more when it stops. */
+async function unmark(
+  page: string,
+  url: string,
+  working: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  const last = await pageData<DataFleetOrder>(url, "fleet-order");
+  if (!last) return new Set();
+  const order = last.order.map(({ finished, ...place }) =>
+    finished && !working.has(place.session) ? { ...place, finished } : place,
+  );
+  const marked = (places: DataFleetOrder["order"]) =>
+    new Set(places.flatMap(({ finished, session }) => (finished ? session : [])));
+  const kept = marked(order);
+  if (kept.size < marked(last.order).size)
+    setData(page, "fleet-order", JSON.stringify({ ...last, order }));
+  return kept;
+}
+
 /** An answer or a message alone wakes no one: Fleet itself moves a session nothing waits
  *  in any more, and each wake costs the agent a reading of its whole conversation. */
 async function watch(page: string): Promise<void> {
@@ -471,7 +492,15 @@ async function watch(page: string): Promise<void> {
       .map(({ page_key }) => page_key),
   );
   const { read = {} } = readState(page);
+  let finished = await unmark(page, fleet.url, new Set());
   for await (const rows of pagesListings(fleet.url)) {
+    const working = new Set(
+      sessionsOf(rows)
+        .filter(({ pages }) => sessionStep(pages) !== null)
+        .map(({ session }) => session),
+    );
+    if (!finished.isDisjointFrom(working))
+      finished = await unmark(page, fleet.url, working);
     const changed = changedRows(read, rows, own);
     if (![...changed].some((row) => newQuestions(read[row.page_key], row).length))
       continue;

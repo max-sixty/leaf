@@ -315,6 +315,8 @@ test(
       .getByRole("button", { name: "Open the Effect UI inspector" })
       .click();
     await expect(inspector.getByText("Effect UI inspector")).toBeVisible();
+    // It draws only the rows in view, so the list is cut to the one looked for.
+    await inspector.getByPlaceholder("Find an instance").fill("AnchoredCommentBox");
     await expect(inspector.getByText("AnchoredCommentBox")).toHaveCount(0);
     await compose(page, "#rye");
     await expect(inspector.getByText("AnchoredCommentBox").first()).toBeVisible();

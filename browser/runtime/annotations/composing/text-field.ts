@@ -12,7 +12,7 @@
  * one (base/links.js). A link's reference definition stays as typed (`DRAWN` in
  * field-editor-preview.js lists what is drawn).
  *
- * `npm/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
+ * `libraries/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
  * construct's source, what stays still as the caret moves, and where the keys take it.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
@@ -56,6 +56,8 @@
  * That bracket bubbles across enclosing shadow stages, as a textarea's input does.
  * `lf-caret-move` says the user moved the caret or selection without editing, as an
  * arrow key does; a write to the selection triple fires nothing.
+ * `putIn(files, point)` puts in the words of files dropped on it, for an owner that takes
+ * the drop itself.
  * A box owner that takes pasted pictures intercepts paste in capture; otherwise the field pastes
  * the clipboard's text, including text carried beside a picture.
  * `naturalBlockSize` reads the field's intrinsic border-box block size in CSS pixels,
@@ -339,26 +341,26 @@ sheet.replaceSync(`
   .lf-md-formula-block::after { content: ""; float: inline-start; inline-size: 100%;
     block-size: var(--lf-text-scroll-clearance); }
   .lf-md-formula-block > * { display: block; }
-  /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
-     taking the grid's columns and each cell one of its items, so a column is as wide as
-     its widest cell and the table only as wide as its columns, set and ruled as the
-     sent table's cells are (prose-face.css, \`th, td\`), a name in one breaking where it
-     must as there. The head's lower padding is the delimiter row's line, its rule that
-     line's border, so the two stand as high as the sent head. A grid's columns share out a
-     width too narrow for them otherwise than a table's do, so a table that must wrap its
-     cells, as on a phone, wraps them at other words than the sent one.
-     A row that shows its source draws it over the row's cells, which stand unseen and keep
-     its place. The source runs on past the table to the field's edge, through a last
-     column that takes the room the table leaves. The delimiter's source stands for the
-     rule, in the same room.
-     Rejected: rows and cells displayed as a table's, which matched the sent columns but
-     not yet its rows' heights. */
-  .lf-md-table { display: grid;
-    grid-template-columns: repeat(var(--lf-table-columns), auto) minmax(0, 1fr);
+  /* A table's rows and cells are laid out as a table's (field-editor-preview.js,
+     \`decorate\`), and set and ruled as the sent table's are (prose-face.css, \`th, td\`), so
+     its columns share out a width too narrow for them as the sent ones do. The head's lower
+     padding is the delimiter row's line, so the two stand as high as the sent head.
+     A row's source stands in a first cell of no width, and its words run over the row's
+     other cells, as wide as the room around the table. Those cells stand unseen and keep
+     the row's place. A drawn row begins with an empty cell, so its words start in the same
+     column. */
+  .lf-md-table-room { container-type: inline-size; }
+  .lf-md-table { display: table; border-collapse: collapse;
     font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
-  .lf-md-table-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -2;
-    line-height: 1.5; border-block-end: 1px solid var(--lf-rule); }
-  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal; }
+  /* Each row draws the line above it as well as the one below, and the two collapse into
+     one. WebKit takes the line above from the cell there, and the \`| --- |\` row has only
+     its first, so the row under it would stand a pixel taller while its source shows. */
+  .lf-md-table-row { display: table-row; line-height: 1.5;
+    border-block: 1px solid var(--lf-rule); }
+  .lf-md-table-row:not(.lf-md-shows-source, .lf-md-table-rule)::before { content: "";
+    display: table-cell; }
+  .lf-md-cell { display: table-cell; vertical-align: top; padding: 8px var(--lf-cell-inset);
+    overflow-wrap: normal; word-break: normal; }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
   .lf-md-table-row:not(.lf-md-table-short) .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
     padding-inline-end: var(--lf-table-edge); }
@@ -368,19 +370,15 @@ sheet.replaceSync(`
   .lf-md-align-center { text-align: center; }
   .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
     justify-content: flex-end; }
-  .lf-md-shows-source { grid-column: 1 / -1; border-block-end-color: transparent; }
-  .lf-md-shows-source:not(.lf-md-table-head, .lf-md-table-rule)::after { content: "";
-    grid-area: 1 / 1 / auto / -2; align-self: end; margin-block-end: -1px;
-    border-block-end: 1px solid var(--lf-rule); }
-  .lf-md-row-source { grid-area: 1 / 1 / auto / -1; min-inline-size: 0;
-    padding-block: 8px; }
+  .lf-md-row-source { display: block; padding-block: 8px;
+    inline-size: 100cqi; margin-inline-end: -100cqi; }
   .lf-md-drawn-cells { display: contents; visibility: hidden; }
   .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; border: 0; }
   .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
-  .lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
-    font-size: var(--lf-text-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); }
+  .lf-md-table-rule { border-block-start: 0; white-space: pre;
+    font-size: var(--lf-text-label); line-height: 8px; }
+  .lf-md-table-rule .lf-md-row-source { padding-block: 0; overflow: clip; }
   .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's
      edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */
@@ -418,6 +416,24 @@ type FieldHeld =
       readonly scrolled: number;
       readonly module: FieldEditor;
     };
+
+// The words a file holds, or null where it isn't text. As in CodeMirror, two control
+// characters together tell a file that isn't; the type a browser gives doesn't, since it
+// comes from the system's other programs, so a CSV file can arrive as a spreadsheet. A PDF
+// or RTF file can be printable throughout, and its words aren't what it reads as. A folder
+// can't be read.
+const wordsOf = (file: File) =>
+  new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve(null);
+    reader.onload = () => {
+      const text = reader.result as string;
+      const wordless =
+        /[^\P{Cc}\t-\r\x7f-\x9f]{2}/u.test(text) || /^(?:%PDF-|\{\\rtf)/.test(text);
+      resolve(wordless ? null : text);
+    };
+    reader.readAsText(file);
+  });
 
 // The field's editor (field-editor.js), once CodeMirror under it has loaded. It loads as
 // soon as the page has presented, as an arrival the page answers for, so a field the
@@ -1169,6 +1185,32 @@ class LeafText extends HTMLElement {
         this.#emit("input");
       },
     );
+  }
+
+  /** Puts the words of `files`, dropped at a point of the window, in where they were
+   *  dropped, as one step of undo, and resolves with the files it put nothing in for. */
+  async putIn(
+    files: readonly File[],
+    { clientX: x, clientY: y }: Pick<MouseEvent, "clientX" | "clientY">,
+  ): Promise<File[]> {
+    const read = await Promise.all(files.map(wordsOf));
+    if (!this.#view) {
+      await loadEditor();
+      if (this.isConnected) this.#build();
+    }
+    const view = this.#view;
+    if (!view || this.#readOnly) return [...files];
+    const words = read.filter((text) => text !== null).join("\n");
+    if (words) {
+      const at = view.posAtCoords({ x, y }, false);
+      const changes = view.state.changes({ from: at, insert: words });
+      view.dispatch({
+        changes,
+        selection: { anchor: changes.mapPos(at, -1), head: changes.mapPos(at, 1) },
+        userEvent: "input.drop",
+      });
+    }
+    return files.filter((_file, index) => read[index] === null);
   }
 
   // Records a change the owner has just made outside the words as a step of the words'

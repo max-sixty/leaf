@@ -61,9 +61,7 @@ const QuoteSubject = Html.component({
           .style({ display: "contents" })
           .onMount(AttachShow())
           .children(
-            h.p
-              .attrs(itemMarks("plan", null, { identity: "plan", label: model.label }))
-              .children(model.words),
+            itemMarks(h.p, "plan", null, { label: model.label }).children(model.words),
           ),
       ),
     ),

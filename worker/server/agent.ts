@@ -48,7 +48,10 @@ import {
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
-import { isCodexRateLimited } from "../../server/agents/inference/types";
+import {
+  isCodexRateLimited,
+  isSpendLimitReached,
+} from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {
@@ -81,7 +84,7 @@ import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import { answerWordless } from "./answer-choice.ts";
-import { HOSTED_MODEL, WEBSITE_AGENT } from "./constants";
+import { HOSTED_MODEL, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
 import {
   WEBSITE_AGENT_SESSION,
   agentEventFields,
@@ -98,12 +101,14 @@ export const FAILURE_ANSWERS = {
   startup_failed: "The agent could not be started. Send it again to retry.",
   rate_limited:
     "This public demo is busy right now. Wait a minute, then send it again.",
+  spend_limit:
+    "This public demo has used its budget for the month, so its agent can't answer. " +
+    `[Get Leaf for your own agent](${SITE_ORIGIN}/#install).`,
   turn_failed: "The agent's turn ended without an answer. Send it again to retry.",
 } as const;
 
 export type FailureCode = keyof typeof FAILURE_ANSWERS;
 
-const CONTAINER_FAILURE: FailureCode = "turn_failed";
 export const CROWDED = "The demo is busy, so your answer will take longer.";
 
 export const HOSTED_TURN_RECORDS = {
@@ -230,6 +235,7 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   pageDir: string,
   sessionId: string,
   startedWith: ReadonlyArray<OwedUpdateTarget>,
+  failure: FailureCode,
   record: (
     event: string,
     fields: Readonly<Record<string, unknown>>,
@@ -261,7 +267,7 @@ const failUnanswered = Effect.fn("agent.failUnanswered")(function* (
   }
 
   const [written, failures] = yield* Effect.partition(targets, (target) =>
-    writeFailureAnswer(target.page, target.responds, CONTAINER_FAILURE, {
+    writeFailureAnswer(target.page, target.responds, failure, {
       onlyIfUnclaimed: false,
     }),
   );
@@ -935,9 +941,12 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
         let status: unknown;
         let fault: { readonly error?: string; readonly detail?: string };
+        let failure: FailureCode = "turn_failed";
         if (streamOutcome._tag === "Success") {
           status = streamOutcome.success.status ?? null;
           fault = terminalFault(streamOutcome.success);
+          if (isSpendLimitReached(streamOutcome.success["error"]))
+            failure = "spend_limit";
         } else {
           yield* interruptTurn(endpoint, threadId, turnId, fields);
           status = "failed";
@@ -963,6 +972,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               pageDir,
               threadId,
               deliveryOwedUpdates(delivery),
+              failure,
               (ev, extra) => record(ev, { deliveryId: delivery.id, ...extra }),
             ).pipe(withDeps, Effect.result);
             if (finishRes._tag === "Failure") return yield* finishRes.failure;
@@ -1128,7 +1138,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               yield* endUnfollowedTurn(conn, threadId, pending, eventId);
             }
             yield* sessions.closeTurn(threadId).pipe(Effect.ignore);
-            yield* failUnanswered(pageDir, threadId, [], (ev, extra) =>
+            yield* failUnanswered(pageDir, threadId, [], "turn_failed", (ev, extra) =>
               logAgent(ev, { eventId, ...extra }),
             ).pipe(withDeps);
           } else {

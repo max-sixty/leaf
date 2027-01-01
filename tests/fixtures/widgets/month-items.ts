@@ -41,12 +41,9 @@ const MonthItems = Html.component({
           .prop("value", String(month))
           .on("input", ({ value }) => Msg.Month({ month: Number(value) })),
         ITEMS.filter((it) => !it.month || it.month === month).map(({ key, label }) =>
-          h.button
-            .key(key)
-            .attrs(
-              itemMarks(key, h.props.plan?.origin ?? null, { label, identity: key }),
-            )
-            .children(label),
+          itemMarks(h.button, key, h.props.plan?.origin ?? null, { label }).children(
+            label,
+          ),
         ),
       ),
     ),

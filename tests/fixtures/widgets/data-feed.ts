@@ -79,18 +79,14 @@ const Feed = Html.component({
           failed.token === token &&
           Tell(h, { props: { failure: { reason: failed.reason } } }),
         (value ?? []).map(({ key, value: words }) =>
-          h.p
-            .key(key)
-            .attrs(
-              itemMarks(
-                key,
-                origin ? { source: origin.source, value: valueDigest(words) } : null,
-              ),
-            )
-            .children(
-              words,
-              h.button.attrs(offerAttributes("button", "inspect")).children("Inspect"),
-            ),
+          itemMarks(
+            h.p,
+            key,
+            origin ? { source: origin.source, value: valueDigest(words) } : null,
+          ).children(
+            words,
+            h.button.attrs(offerAttributes("button", "inspect")).children("Inspect"),
+          ),
         ),
       ),
     );

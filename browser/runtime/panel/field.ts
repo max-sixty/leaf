@@ -8,7 +8,12 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
-import { isLocationWithin, focusDestination, onLocationChange } from "../dom/focus.js";
+import {
+  isLocationWithin,
+  focusDestination,
+  onLocationChange,
+  pressLed,
+} from "../dom/focus.js";
 import { PanelNav } from "./panel-nav.js";
 import { PanelBox } from "./box-motion.js";
 import {
@@ -513,9 +518,11 @@ export const createField = Effect.fnUntraced(function* (
     anywhere: true,
   };
 
-  // The forward action for the same walk as the pips.
+  // The forward action for the same walk as the pips. A mouse's press of it can land in a
+  // reply (records/thread/focus.js, `openingPart`), so it stands there for the next press.
   function walkPress(get: AtomRead, walk: WalkReading | null): BoxPress | null {
-    if (walk?.press && walk.total > 1) return pressReading(walk.press, get);
+    if (walk?.press && walk.total > 1)
+      return pressReading({ ...walk.press, anywhere: pressLed(get) }, get);
     return null;
   }
 

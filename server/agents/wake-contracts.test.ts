@@ -911,7 +911,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           assert.deepStrictEqual(nudges, []);
 
           // The process may run on with another session, so its watch leaves the comment.
-          yield* appendComment(page, "Written since.");
+          const since = yield* appendComment(page, "Written since.");
           const harness = (yield* (yield* Harnesses).fromEnv)!;
           assert.isNull(
             yield* watchBetweenTurns(harness, {
@@ -921,6 +921,47 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           );
           assert.strictEqual(nudges.length, 1);
           assert.include(nudges[0]!, "Written since.");
+
+          // What comes as a run finishes starts the next once its process has gone.
+          const closed = {
+            listening: false,
+            live_turn: null,
+            session_alive: true,
+            session_open: false,
+          } as const;
+          yield* sessions.promptTurn(sid);
+          const last = yield* appendComment(page, "Written as it finished.");
+          yield* sessions.endHarnessInstance(sid);
+          assert.isTrue(yield* wake.wakeInterrupted(page, closed));
+          assert.strictEqual(nudges.length, 2);
+
+          // A run that couldn't reach the model took the comment, so the page says why.
+          yield* sessions.promptTurn(sid);
+          yield* withPageTransaction(page, {}, (t) =>
+            delivery
+              .recordPickup(t, [since, last], { phase: "opened", session: sid })
+              .pipe(Effect.andThen(delivery.recordAck(t, last.seq))),
+          );
+          const said = {
+            type: "assistant",
+            timestamp: DateTime.formatIso(yield* DateTime.now),
+            isApiErrorMessage: true,
+            error: "rate_limit",
+            message: {
+              model: "<synthetic>",
+              content: [{ type: "text", text: "Limit" }],
+            },
+          };
+          yield* fs.writeFileString(saved, `${JSON.stringify(said)}\n`);
+          yield* sessions.endHarnessInstance(sid);
+          yield* wake.wakeInterrupted(page, closed);
+          assert.strictEqual(nudges.length, 2);
+          const failure = (yield* readEvents(page)).findLast(
+            (e) => e.kind === "reply",
+          )!;
+          assert.deepInclude(failure, { responds: last.id, failure: "rate_limit" });
+          assert.include(String(failure["text"]), "couldn’t answer: Limit");
+          nudges.length = 1;
 
           // A process that dies in a turn leaves the turn open.
           yield* sessions.promptTurn(sid);

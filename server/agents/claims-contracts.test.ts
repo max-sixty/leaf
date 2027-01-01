@@ -758,11 +758,12 @@ describe("agents/claims contracts", () => {
         spEnv,
         function* () {
           const hs = yield* Harnesses;
-          assert.isTrue(yield* hs.nudge(removed, () => line, { title: "Leaf" }));
+          assert.isFalse(yield* hs.inputWakes(removed));
+          assert.isFalse(yield* hs.nudge(removed, () => line, { title: "Leaf" }));
         },
         { spawner: stubSpawner },
       );
-      assert.isUndefined(spawnedIn);
+      assert.lengthOf(spawned, 1);
 
       // 2. Claim naming an unknown harness still reads its session and Stop hook ignores it.
       const unkPage = yield* makePage(dir, "unknown-harness");

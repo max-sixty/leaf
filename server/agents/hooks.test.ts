@@ -1063,52 +1063,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("leaves open the turn another process is still answering, and says so", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-run-" });
-      const registry = pathService.join(dir, "claude", "sessions");
-      yield* fs.makeDirectory(registry, { recursive: true });
-      const register = (pid: number, status: string, statusUpdatedAt: number) =>
-        fs.writeFileString(
-          pathService.join(registry, `${pid}.json`),
-          JSON.stringify({ sessionId: "s-run", pid, status, statusUpdatedAt }),
-        );
-      yield* register(process.ppid, "busy", 1);
-      yield* register(process.pid, "idle", 2);
-
-      yield* Effect.gen(function* () {
-        const sessions = yield* Sessions;
-        yield* sessions.ensure("s-run", { kind: "conversation", pid: process.ppid });
-        const answering = yield* sessions.promptTurn("s-run", "comment");
-
-        const found = yield* Reconnect.use((r) =>
-          r.serveResumed({ name: "claude-code", session: "s-run", agent: "Claude" }),
-        );
-        assert.deepStrictEqual(
-          found.map(({ code }) => code),
-          ["answering-elsewhere"],
-        );
-        const resumed = yield* sessions.readLifecycle("s-run");
-        assert.deepStrictEqual(resumed?.owner, {
-          kind: "conversation",
-          pid: process.pid,
-        });
-        assert.deepStrictEqual(resumed?.turn, answering?.turn);
-      }).pipe(
-        Effect.provide(
-          makeAgentTestLayer({
-            XDG_STATE_HOME: pathService.join(dir, "state"),
-            CLAUDE_CONFIG_DIR: pathService.join(dir, "claude"),
-            CLAUDE_CODE_SESSION_ID: "s-run",
-            CLAUDE_PID: String(process.pid),
-          }),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live(
     "SessionStart resume skips takeover and still revives held pages when owner env is missing",
     () =>

@@ -248,6 +248,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
         const hooked = yield* harnesses.fromHook(harnessName, sid);
         const spec = harnesses.specFor(hooked.name);
+        if (yield* harnesses.standsAside(hooked)) return;
         const silent = yield* harnesses.hooksSilent(hooked);
         if (!silent && payload.hook_event_name === "UserPromptSubmit") {
           const last = yield* sessions.readLifecycle(sid);
@@ -306,7 +307,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const source = payload.source ?? "";
           const context: Array<string> = [];
           if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
-            const found = yield* reconnect.serveResumed(hooked, {
+            const untaken = yield* reconnect.serveResumed(hooked, {
               directory: payload.cwd,
               replaced:
                 source === "clear"
@@ -316,7 +317,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                     : null,
               startedMs: source === "resume" ? undefined : startedMs,
             });
-            context.push(...found.map((f) => f.text));
+            context.push(...untaken.map((f) => f.text));
           }
           if (source === "compact" || source === "clear") {
             const reload = yield* reloadSkill(sid);

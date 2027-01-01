@@ -41,14 +41,9 @@ import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { agentFindings } from "./page-ops";
-import {
-  type PageClaim,
-  type ResolvedClaim,
-  inOtherTerminal,
-  terminalPid,
-} from "./schemas";
+import { type PageClaim, type ResolvedClaim, inOtherTerminal } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isSessionLive, isTurnOpen } from "./sessions";
+import { Sessions, isSessionLive } from "./sessions";
 
 /** Half of hook timeout reserved for server revive confirmation. */
 const CONFIRM_WITHIN_MS = (HOOK_TIMEOUT_SECONDS / 2) * 1000;
@@ -368,7 +363,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           }
         }
 
-        const found: Array<SourceFinding> = [];
         const holder = isSessionLive(record) ? record.owner : undefined;
         // A prompt that came first may have begun a generation nothing owns yet.
         // Compares owners, since another program can now have the old one's pid.
@@ -378,18 +372,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           owner !== undefined &&
           !Equal.equals(holder, owner)
         ) {
-          // The process before may still be at its turn, as where the user opens in a
-          // terminal the conversation that is answering their comment. One that ended
-          // left no pid, so a turn open without one is this process's own prompt's.
-          const turnRuns = (yield* harnesses.liveTurn(harness))?.state === "busy";
-          if (turnRuns && isTurnOpen(record) && terminalPid(record.owner) !== undefined)
-            found.push(agentFindings.answeringElsewhere());
-          yield* sessions.takeUp(record, owner, turnRuns);
+          yield* sessions.takeUp(record, owner);
           if (record.providerNamedTurns) {
             yield* sessions.recordHookSeen(harness.session);
           }
         }
 
+        const untaken: Array<SourceFinding> = [];
         for (const page of moved) {
           const now = yield* claims.read(page);
           if (now === null || !(yield* initialized(page))) continue;
@@ -405,7 +394,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               claimFrom({ ...harness, session: id }, page, claim),
             ),
             Effect.catch(() =>
-              Effect.sync(() => found.push(agentFindings.serverDown(page))),
+              Effect.sync(() => untaken.push(agentFindings.serverDown(page))),
             ),
           );
         }
@@ -420,7 +409,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .revive(pageDir, harness, { deadline })
             .pipe(Effect.ignore);
         }
-        return found;
+        return untaken;
       }, provide);
 
       return Reconnect.of({

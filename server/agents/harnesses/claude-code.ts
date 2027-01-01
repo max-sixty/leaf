@@ -18,7 +18,7 @@ import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import { canonicalPath, fileStamp, pluginRoot } from "../../storage/files";
+import { canonicalPath, fileStamp } from "../../storage/files";
 import {
   type LiveTurn,
   type PageClaim,
@@ -48,6 +48,7 @@ import {
   savedTranscript,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
+import { skillTools } from "./skill-tools";
 
 const QUESTION_MARK = "🍃";
 const PROMPT_TURN_MARK = "#";
@@ -155,21 +156,22 @@ const ClaudeAnswerSchema = Schema.fromJsonString(
   Schema.Struct({
     type: Schema.Literal("assistant"),
     timestamp: Schema.DateTimeUtcFromString,
-    message: Schema.Struct({ model: Schema.String }),
+    message: Schema.Struct({
+      model: Schema.String,
+      content: Schema.optional(Schema.Unknown),
+    }),
     isApiErrorMessage: Schema.optional(Schema.Boolean),
     error: Schema.optional(Schema.String),
   }),
 );
 const decodeClaudeAnswer = Schema.decodeUnknownOption(ClaudeAnswerSchema);
-// Claude Code writes the session's permission mode before each request.
-const ClaudePermissionModeSchema = Schema.fromJsonString(
-  Schema.Struct({
-    type: Schema.Literal("permission-mode"),
-    permissionMode: Schema.String,
-  }),
+const decodeClaudeSaid = Schema.decodeUnknownOption(
+  Schema.Tuple([Schema.Struct({ text: Schema.String })]),
 );
+// Claude Code writes the session's permission mode before each request.
+const PERMISSION_MODE_MARK = '"type":"permission-mode"';
 const decodeClaudePermissionMode = Schema.decodeUnknownOption(
-  ClaudePermissionModeSchema,
+  Schema.fromJsonString(Schema.Struct({ permissionMode: Schema.String })),
 );
 // Room for a turn's last answers and what Claude Code writes after them.
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
@@ -246,20 +248,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.provideService(Path.Path, pathService),
     );
 
-    /** The commands the Leaf skill's `allowed-tools` lists. */
-    const skillTools = Effect.gen(function* () {
-      const skill = pathService.join(yield* pluginRoot(), "skills/leaf");
-      const text = yield* fs.readFileString(pathService.join(skill, "SKILL.md"));
-      const [, frontmatter = ""] = text.split("---\n");
-      return [...frontmatter.matchAll(/^ {2}- (.+)$/gm)].map(([, tool]) =>
-        tool!.replace("${CLAUDE_SKILL_DIR}", skill),
-      );
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, pathService),
-      Effect.orElseSucceed(() => []),
-    );
-
     // Kept under the folder's stamp, which a session that registers or leaves moves at
     // once. Claude Code rewrites a status in place, so one can be as old as the cache.
     const registryCache = yield* Cache.make({
@@ -283,18 +271,25 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
       );
 
+    // Of two processes with the conversation open, `owner` says what it does.
     const currentRecord = (
       sessionId: string,
+      owner?: number,
     ): Effect.Effect<ClaudeRegistryEntry | undefined> =>
       Effect.gen(function* () {
         const records = yield* sessionRecords(sessionId);
-        const running = yield* Effect.filter(records, ({ pid }) => proc.pidAlive(pid));
-        // Of two processes with the conversation open, the one at work says what it does.
-        return running.toSorted(
-          (a, b) =>
-            Number(b.status === "busy") - Number(a.status === "busy") ||
-            (b.statusUpdatedAt ?? 0) - (a.statusUpdatedAt ?? 0),
-        )[0];
+        let newest: ClaudeRegistryEntry | undefined;
+        for (const record of records) {
+          if (!(yield* proc.pidAlive(record.pid))) continue;
+          if (record.pid === owner) return record;
+          if (
+            newest === undefined ||
+            (record.statusUpdatedAt ?? 0) > (newest.statusUpdatedAt ?? 0)
+          ) {
+            newest = record;
+          }
+        }
+        return newest;
       });
 
     const desktopSessionRecord = (
@@ -404,10 +399,30 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         .readLifecycle(sessionId)
         .pipe(Effect.orElseSucceed(() => null));
       const outlives =
-        (isSessionLive(record) && record.owner.kind === "conversation") ||
-        (yield* watchesBetweenTurns());
+        record?.owner.kind === "conversation" || (yield* watchesBetweenTurns());
       return { kind: outlives ? "conversation" : "pid", pid };
     });
+
+    /**
+     * Whether this process leaves the session's turns and deliveries to another. A
+     * terminal does while a printed run is at its turn, and a printed run while a
+     * terminal is, or once the user has ended the conversation.
+     */
+    const standsAside = (harness: HarnessInstance): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const self = yield* processPid();
+        const record = yield* sessions
+          .readLifecycle(harness.session)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (self === undefined || record?.owner.kind !== "conversation") return false;
+        if (!isSessionLive(record)) return !(yield* watchesBetweenTurns());
+        const { pid } = record.owner;
+        if (pid === undefined || pid === self || isTurnClosed(record)) return false;
+        // The arguments say it's the run, since another program can now have its pid.
+        const argv = (yield* proc.processArgv(pid)) ?? [];
+        if (argv.includes("-p")) return argv.includes(harness.session);
+        return (yield* processLives(pid)) && !(yield* watchesBetweenTurns());
+      });
 
     const jobLives = (jobDir: string): Effect.Effect<boolean> =>
       isRegularFile(fs, pathService.join(jobDir, "state.json"));
@@ -467,7 +482,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
-        const current = yield* currentRecord(harness.session);
+        const current = yield* currentRecord(
+          harness.session,
+          terminalPid(harness.saved),
+        );
         if (typeof current?.status !== "string") return null;
         if (typeof current.statusUpdatedAt !== "number") return null;
         const mapped = LIVE_STATUS_MAP[current.status];
@@ -477,25 +495,20 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return { state: mapped, since: DateTime.formatIso(instant.value) };
       });
 
-    /** The last lines Claude Code saved of the conversation, or none where it isn't here. */
-    const transcriptTail = (sessionId: string) =>
-      Effect.gen(function* () {
-        const transcript = yield* transcriptPath(sessionId);
-        if (transcript === undefined) return [];
-        const saved = Bun.file(transcript);
-        const tail = yield* Effect.tryPromise(() =>
-          saved.slice(Math.max(0, saved.size - TRANSCRIPT_TAIL_BYTES)).text(),
-        );
-        return tail.split("\n");
-      });
-
     const lastAnswer = (
       harness: HarnessInstance,
       opened: DateTime.Utc,
       closed: DateTime.Utc,
     ): Effect.Effect<LastAnswer | null> =>
       Effect.gen(function* () {
-        const answers = (yield* transcriptTail(harness.session))
+        const transcript = yield* transcriptPath(harness.session);
+        if (transcript === undefined) return null;
+        const saved = Bun.file(transcript);
+        const tail = yield* Effect.tryPromise(() =>
+          saved.slice(Math.max(0, saved.size - TRANSCRIPT_TAIL_BYTES)).text(),
+        );
+        const answers = tail
+          .split("\n")
           .flatMap((line) => Option.toArray(decodeClaudeAnswer(line)))
           .filter(
             ({ timestamp }) =>
@@ -510,6 +523,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return {
           model: answered?.message.model ?? null,
           failed: last.isApiErrorMessage ? (last.error ?? "unknown") : null,
+          why: last.isApiErrorMessage
+            ? (Option.getOrUndefined(decodeClaudeSaid(last.message.content))?.[0]
+                .text ?? null)
+            : null,
         };
       }).pipe(Effect.orElseSucceed(() => null));
 
@@ -657,7 +674,13 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.gen(function* () {
         if (harness.saved === undefined) return false;
         if (yield* processLives(terminalPid(harness.saved))) return false;
-        return !(yield* workerRuns(harness.session));
+        if (yield* workerRuns(harness.session)) return false;
+        // Claude Code finds a conversation only from its own folder, which may have been
+        // a worktree removed since.
+        if (harness.saved.kind === "job") return true;
+        const { folder } = harness.saved;
+        if (folder === undefined) return false;
+        return yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false));
       });
 
     const messageSession = (sessionId: string, text: string): Effect.Effect<boolean> =>
@@ -679,25 +702,30 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       });
 
     /**
-     * What runs one turn of a closed conversation and ends. `claude -c` then finds the
-     * conversation with that turn in it, as it doesn't one that `--bg` has run. A resume
-     * keeps the model but not the permission mode. Nobody can approve a command, so the
-     * ones the Leaf skill allows are allowed here too, or Claude couldn't answer.
+     * The arguments that run one turn of a closed conversation and end. `claude -c` then
+     * finds the conversation with that turn in it, as it doesn't one that `--bg` has run.
+     * A resume keeps the model but not the permission mode. Nobody can approve a command,
+     * so the ones the Leaf skill allows are allowed here too, or Claude couldn't answer.
      */
     const printArgs = (sessionId: string, text: string) =>
       Effect.gen(function* () {
-        const mode = (yield* transcriptTail(sessionId).pipe(
-          Effect.orElseSucceed(() => []),
-        ))
-          .flatMap((line) => Option.toArray(decodeClaudePermissionMode(line)))
-          .at(-1)?.permissionMode;
+        const transcript = yield* transcriptPath(sessionId);
+        const modes =
+          transcript === undefined
+            ? []
+            : yield* linesHolding(transcript, PERMISSION_MODE_MARK);
+        const mode = Option.getOrUndefined(decodeClaudePermissionMode(modes.at(-1)));
         return [
           "-p",
           "--resume",
           sessionId,
-          ...(mode === undefined ? [] : ["--permission-mode", mode]),
+          ...(mode === undefined ? [] : ["--permission-mode", mode.permissionMode]),
           "--allowedTools",
-          ...(yield* skillTools),
+          ...(yield* skillTools.pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, pathService),
+            Effect.orDie,
+          )),
           "--",
           `${text} The user has closed the terminal, so nobody can approve what you run. ` +
             "If something you need is refused, say so in your reply, and that " +
@@ -705,7 +733,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
             "ends when your turn does, so hold any long command yourself rather than " +
             "leaving it with a subagent.",
         ];
-      });
+      }).pipe(Effect.orElseSucceed(() => ["-p", "--resume", sessionId, "--", text]));
 
     const nudge = (
       harness: HarnessInstance,
@@ -717,19 +745,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (yield* messageSession(harness.session, text)) return true;
         if (!(yield* reopens(harness))) return false;
         const { saved } = harness;
-        // A job goes back to its own folder by itself. A conversation runs where this
-        // starts, and Claude Code finds it only from its own folder, unless that is a
-        // worktree removed since.
-        const folder = saved?.kind === "conversation" ? saved.folder : undefined;
-        const kept =
-          folder !== undefined &&
-          (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false)));
         const resume =
           saved?.kind === "job"
             ? ["--bg", "--resume", harness.session, text]
             : yield* printArgs(harness.session, text);
         yield* spawnObserved("claude", resume, {
-          cwd: kept ? folder : undefined,
+          cwd: saved?.kind === "conversation" ? saved.folder : undefined,
           env: SCRUBBED_IDENTITY_OVERLAY,
           onFailure: options.onFailure,
         });
@@ -880,6 +901,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       reconcileTurn,
       enteredContext,
       hooksSilent,
+      standsAside,
       inputReaches,
       processRuns: processRunsByPid(processPid, proc),
       inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",

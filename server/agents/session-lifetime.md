@@ -257,10 +257,7 @@ owner that has gone. Resuming it is enough to bring the pages back. On Claude Co
 start hook takes up the generation the session left, now owned by the new process, and
 starts the server of each page the session still means to serve (`reconnect.ts` says
 which those are). It publishes no claim, since the session's own claims count again, and
-opens no turn, so the page reads as held by a session between turns. Where another
-process is still at the session's turn, as when the user opens a conversation that is
-answering their comment, that turn stays open, and the hook tells the new process not to
-answer the same message. The hook runs
+opens no turn, so the page reads as held by a session between turns. The hook runs
 beside the resuming session, so nothing waits for the servers. The page's server
 then wakes the session for input that never reached it ("Nudging a session with no
 watcher").
@@ -298,9 +295,24 @@ conversation that no process has open, it is a `claude -p --resume`, which runs 
 and ends, and which `claude -c` and `claude --resume` in a terminal then show. The
 conversation keeps its model. Leaf starts it in the conversation's own folder (`folder`
 in the session's record), the only one Claude Code finds it from, and in the permission
-mode its transcript last had. Nobody is there to approve anything, so Leaf allows the
+mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
+page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
 commands the Leaf skill's `allowed-tools` lists, and asks the agent to say on the page
-what was refused. Leaf sends a nudge only once something saw the session's turn end, since a
+what was refused.
+
+One process owns a conversation's turn. While a printed run is at its turn, the hooks of
+a terminal that opens the conversation do nothing, so it takes none of the run's
+deliveries and the page's comments reach it once the run has ended. A run stands aside
+in the same way for a terminal at its turn, and takes up nothing once the user has ended
+the conversation (`standsAside` in `harnesses/claude-code.ts`).
+
+Once no process has the conversation open, the page's server settles what the last one
+left (`wakeInterrupted` in `wake.ts`). It wakes the session for what has come since.
+Where the turn ended on a request that failed, as when the user is signed out or at a
+usage limit, it answers each update that turn took with what Claude Code said
+(`failAnswer`), which hands the update back to the user.
+
+Leaf sends a nudge only once something saw the session's turn end, since a
 turn it merely stopped believing in may be in the middle of a long step. It sends one
 when input arrives that nothing else will carry, when an interrupt or the session's end
 leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,

@@ -203,6 +203,7 @@ const preservePersistentState = (state: SessionState): SessionState => ({
   endpointAskedPid: state.endpointAskedPid,
   t3CliPath: state.t3CliPath,
   movedPages: state.movedPages,
+  wokenByPage: state.wokenByPage,
 });
 
 const hasStateFields = (state: SessionState): boolean =>
@@ -312,12 +313,9 @@ export interface SessionsService {
       readonly transcriptPath?: string | undefined;
     },
   ) => Effect.Effect<void, LockedRecordError>;
-  /** Give the session `over` to `owner`. `turnRuns` says another process, or a prompt of
-   *  this one, still has its turn, which then stays open. */
   readonly takeUp: (
     over: SessionLifecycle,
     owner: SessionOwner,
-    turnRuns?: boolean,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly carryOn: (
     over: SessionLifecycle,
@@ -843,7 +841,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const takeUp = Effect.fn("Sessions.takeUp")(function* (
         over: SessionLifecycle,
         owner: SessionOwner,
-        turnRuns = false,
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(over.id, () =>
           Effect.gen(function* () {
@@ -858,9 +855,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const now = yield* DateTime.now;
             yield* pruneStateForRestartLocked(over.id);
             return yield* writeLifecycleLocked({
-              ...(turnRuns && current.turn.kind === "open"
-                ? current
-                : leftByProcess(current, now)),
+              ...leftByProcess(current, now),
               owner,
               endedAt: null,
             });

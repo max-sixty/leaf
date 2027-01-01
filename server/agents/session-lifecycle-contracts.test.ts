@@ -306,6 +306,96 @@ describe("agents/session-lifecycle contracts", () => {
   );
 
   liveTest(
+    "one process of a conversation owns its turn: a printed run, or the terminal the user types in",
+    "leaf-slc-run-",
+    function* ({ dir, st, fs, p }) {
+      const [sid, run, terminal] = ["s-run", 501, 502];
+      const page = yield* makePage(dir, "answered");
+      const saved = p.join(dir, `${sid}.jsonl`);
+      yield* fs.writeFileString(saved, "{}\n");
+      const proc = fakeProcLayer({
+        ancestry: [],
+        alivePids: new Set([run, terminal]),
+        argvByPid: {
+          [run]: ["claude", "-p", "--resume", sid, "--", "leaf wake"],
+          [terminal]: ["claude", "-c"],
+        },
+      });
+      const as = (pid: number) =>
+        claudeEnv(st, sid, { CLAUDE_PID: String(pid), LEAF_DELIVERS: String(pid) });
+      const told = (pid: number, event: string, turn?: string, source?: string) =>
+        inEnv(
+          as(pid),
+          function* () {
+            return yield* hook("claude-code", event, sid, {
+              transcript_path: saved,
+              ...(turn && { prompt_id: turn }),
+              ...(source && { source }),
+            });
+          },
+          { proc },
+        );
+      const life = inEnv(claudeEnv(st, sid), function* () {
+        return yield* readLife(sid);
+      });
+      const ends = (pid: number) =>
+        inEnv(
+          as(pid),
+          function* () {
+            const owner = yield* Harnesses.use((h) =>
+              h.owner({ name: "claude-code", session: sid, agent: "Claude" }),
+            );
+            yield* Sessions.use((s) => s.endHarnessInstance(sid, { owner }));
+          },
+          { proc },
+        );
+
+      yield* inEnv(
+        as(terminal),
+        function* () {
+          yield* withActivatedPage(page, () => Effect.void);
+          yield* cmdClaim(page);
+          yield* addComment(page, "Shorten this.");
+        },
+        { proc },
+      );
+      yield* told(terminal, "Stop", "first");
+      yield* ends(terminal);
+
+      // The user opens the conversation, types and stops while the run answers.
+      yield* told(run, "SessionStart", undefined, "resume");
+      assert.include((yield* told(run, "UserPromptSubmit", "r1")).join(""), "Shorten");
+      const answering = yield* life;
+      assert.deepStrictEqual(answering?.owner, { kind: "conversation", pid: run });
+      assert.isTrue(isTurnOpen(answering, "r1"));
+      yield* told(terminal, "SessionStart", undefined, "resume");
+      assert.deepStrictEqual(yield* told(terminal, "UserPromptSubmit", "t1"), []);
+      assert.deepStrictEqual(yield* told(terminal, "PostToolUse", "t1"), []);
+      yield* told(terminal, "Stop", "t1");
+      assert.deepStrictEqual(yield* life, answering);
+
+      // Once it has ended, the terminal's next turn is the conversation's.
+      yield* told(run, "Stop", "r1");
+      yield* ends(run);
+      yield* told(terminal, "UserPromptSubmit", "t2");
+      const typed = yield* life;
+      assert.isTrue(isTurnOpen(typed, "t2"));
+      yield* told(run, "UserPromptSubmit", "r2");
+      yield* told(run, "Stop", "r2");
+      assert.deepStrictEqual(yield* life, typed);
+
+      // A run that starts as the user ends the conversation takes nothing up.
+      yield* inEnv(
+        claudeEnv(st, sid),
+        () => Sessions.use((s) => s.endSession(sid))[Symbol.iterator]() as never,
+      );
+      yield* told(run, "SessionStart", undefined, "resume");
+      assert.deepStrictEqual(yield* told(run, "UserPromptSubmit", "r3"), []);
+      assert.isFalse(isSessionLive(yield* life));
+    },
+  );
+
+  liveTest(
     "handles desktop/terminal Codex and hosted App Server unload, reload, passed generation, and stated background job end",
     "leaf-slc-hosted-",
     function* ({ dir, st, p }) {

@@ -120,10 +120,7 @@ test(
     for (const [file, words] of [
       [csv, "day,hours"],
       [["go.mod", "audio/x-mod", "module leaf"], "module leaf"],
-      [
-        ["menu.txt", "text/plain", Buffer.from("Caf\xe9 menu", "latin1")],
-        "Caf\ufffd menu",
-      ],
+      [["city.txt", "text/plain", Buffer.from("Z\xfcrich", "latin1")], "Z\ufffdrich"],
     ] as const) {
       await test.step(`${file[0]} goes in where it was dropped`, async () => {
         await dropTyped(field, [file]);

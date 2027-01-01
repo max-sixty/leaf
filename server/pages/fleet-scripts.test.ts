@@ -389,7 +389,14 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
         }
         return remaining.join("\n");
       });
-      return { passed, step, lastWords };
+      /** What it says as it exits with an error, given readings enough to. */
+      const error = Effect.gen(function* () {
+        yield* Effect.replicateEffect(step, 20);
+        yield* Queue.end(stdinQueue);
+        assert.strictEqual(Number(yield* handle.exitCode), 1);
+        return yield* Fiber.join(stderrFiber);
+      });
+      return { passed, step, lastWords, error };
     });
 
   /** Store `value` as another program would. */
@@ -1406,7 +1413,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
   );
 
   inTempDir(
-    "watch exits with the underlying error when Leaf or a harness fails",
+    "watch exits with the underlying error when its first reading fails or later ones keep failing",
     function* ({ path, dir }) {
       const scriptsDir = yield* fleetScriptsDir;
       const listed = yield* makeListedFixture(dir);
@@ -1432,6 +1439,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         }),
       );
 
+      const working = yield* listed.startWatch(path.join(dir, "other-fleet"));
+      yield* working.passed;
       yield* writeFakeExe(
         listed.binDir,
         "leaf",
@@ -1443,7 +1452,33 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         "claude",
         `console.error("signed out"); process.exit(1);`,
       );
+      assert.strictEqual(yield* working.error, "claude agents failed: signed out\n");
       assert.strictEqual(yield* runFail, "claude agents failed: signed out\n");
+    },
+  );
+
+  inTempDir(
+    "watch keeps the last list through a failed reading, and then finds what changed meanwhile",
+    function* ({ fs, path, dir }) {
+      const work = yield* makeWorkFixture(dir);
+      const fix = yield* work.worktree("fix");
+      const session = work.listed.makeSession("s1", fix, 1);
+      work.listed.state.sessions = [session];
+      const leaf = path.join(work.listed.binDir, "leaf");
+
+      const passes = yield* work.watchSteps(
+        Effect.gen(function* () {
+          yield* work.commit(fix, "b.txt", "b\n");
+          session.acted = 2;
+          yield* fs.rename(leaf, `${leaf}-away`);
+        }),
+        fs.rename(`${leaf}-away`, leaf),
+      );
+
+      assert.deepStrictEqual(
+        passes.map(([found]) => found["s1"]!.map(({ added }) => added)),
+        [[0], [0], [1]],
+      );
     },
   );
 

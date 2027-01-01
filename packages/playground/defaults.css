@@ -423,7 +423,6 @@ lf-playground[controls="rail"] {
         )
         > :is(
           button,
-          footer,
           label:has(> [type="checkbox"]),
           fieldset:not(:has(> legend)):is(fieldset *, :has(> label > [type="radio"]))
         )
@@ -484,7 +483,14 @@ lf-playground[controls="rail"] {
    * its box is only as tall as what a press needs, since its focus ring goes round it. */
   :where(input[type="range"]) {
     min-block-size: var(--lf-target-min);
-    margin-block: calc((var(--lf-playground-control) - var(--lf-target-min)) / 2);
+    --lf-playground-slack: calc(
+      (var(--lf-playground-control) - var(--lf-target-min)) / 2
+    );
+    margin-block: var(--lf-playground-slack);
+
+    &:where(label > * ~ *) {
+      margin-block-start: calc(var(--lf-playground-slack) + 3px);
+    }
   }
   /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
   @media (pointer: coarse) {
@@ -758,16 +764,17 @@ lf-playground[controls="rail"] {
         grid-area: 1 / 2 / -1;
         align-self: start;
       }
-      /* Beside settings rather than presets, which have no names, level with a control. */
-      &
-        > fieldset:first-child:has(
-          > fieldset > legend,
-          > label > :not([type="checkbox"])
-        )
-        ~ footer {
-        min-block-size: var(--lf-playground-control);
-        margin-block-start: var(--lf-playground-name);
-      }
+    }
+    /* Straight after settings rather than presets, which have no names, the buttons stand
+     * level with a control. */
+    &
+      > :is(
+        :has(> legend, > :is(input:not([type="checkbox"]), select, textarea)),
+        :first-child:has(> fieldset > legend, > label > :not([type="checkbox"]))
+      )
+      + footer {
+      min-block-size: var(--lf-playground-control);
+      margin-block-start: var(--lf-playground-name);
     }
 
     /* In the gutter, taking no room from the row it stands beside. */

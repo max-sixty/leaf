@@ -1,8 +1,12 @@
 /* Leaf's Commands (host/leaf-services.ts), issued on the page's body as a widget's
    component issues them, one function for each thing a test asks of them. */
-import { leafServices } from "/runtime/check-api.js";
+import {
+  leafServicesContext,
+  leafServicesLayer,
+  PAGE_OUTPUT_SCOPE,
+} from "/runtime/check-api.js";
 import { Navigate, ThreadAction } from "/runtime/leaf.js";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import type { Anchor } from "../../browser/types/domain.js";
 
 /** What became of a recorded gesture, in the words `ThreadAction` answers with. */
@@ -10,15 +14,24 @@ type Delivery = "admitted" | "refused" | "unrecorded";
 
 type ThreadRequest = Parameters<typeof ThreadAction.make>[0]["action"];
 
+const bodyServices = () =>
+  leafServicesLayer(
+    Object.freeze({
+      id: document.body.id,
+      tag: document.body.localName,
+      scope: PAGE_OUTPUT_SCOPE,
+    }),
+  ).pipe(Layer.provide(Layer.succeedContext(leafServicesContext())));
+
 const issue = (action: ThreadRequest): Promise<Delivery> =>
   Effect.runPromise(
-    leafServices(document.body)(ThreadAction.withAdmission({ action }).effect),
+    ThreadAction.withAdmission({ action }).effect.pipe(Effect.provide(bodyServices())),
   );
 
 /** Take the user to the work item `work` (`Navigate`), as a widget's link to it does. */
 export async function goToWork(work: string): Promise<void> {
   await Effect.runPromise(
-    leafServices(document.body)(Navigate.make({ to: { work } }).effect),
+    Navigate.make({ to: { work } }).effect.pipe(Effect.provide(bodyServices())),
   );
 }
 

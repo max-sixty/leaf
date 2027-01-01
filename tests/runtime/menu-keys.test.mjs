@@ -4,7 +4,7 @@
    text box keeps the row's letter for its typing. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Atom, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { registerPageControl } from "/runtime/base/page-controls.js";
@@ -17,14 +17,16 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { acts } from "./acts.mjs";
 import { hostKeyboard, offerKeys, withFocusedWindow } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
-import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { servedState, servedThread } from "../served.mjs";
 
+const boot = useBoot();
+const { panelStore, standingPanel } = panelFixtures(boot);
 const none = () => {};
 
 test("a menu row shows only a key that runs its command from where focus stands", async (t) => {
   withFocusedWindow(t);
-  await hostKeyboard(t);
+  await hostKeyboard(t, undefined, undefined, undefined, boot.context);
   // Whether the command a row shows keys for runs, and whether the row is offered.
   const lends = createStateAtom(true);
   const offered = createStateAtom(true);
@@ -162,7 +164,11 @@ test("the menu's Undo row hides its key while focus is in search and restores it
   await hostKeyboard(
     t,
     UndoKeys,
-    undoLayer.pipe(Layer.provide(acts({ post: () => Promise.resolve({}) }))),
+    undoLayer.pipe(
+      Layer.provide(acts({ post: () => Promise.resolve({}) }, boot.context)),
+    ),
+    undefined,
+    boot.context,
   );
   await standingPanel();
   const panel = panelStore();
@@ -210,13 +216,12 @@ test("menu orders TOOLS and PARTS with rules, chevrons only list-openers, signs 
   const { servedActivity, servedMessage } = await import("../served.mjs");
   const { wordsText } = await import("/runtime/base/voice.js");
   const { errorsAtom, Errors } = await import("/runtime/transport/errors.js");
-  const { getService } = await import("/runtime/base/document-context.js");
-  const errors = getService(Errors);
+  const errors = boot.get(Errors);
   const { errorsWaiting } = await import("/runtime/panel/menu.js");
   const { FOLD } = await import("/runtime/panel/panel-routes.js");
   const { GO_TO_OPEN } = await import("/runtime/dom/keyboard/key-reading.js");
 
-  await hostKeyboard(t);
+  await hostKeyboard(t, undefined, undefined, undefined, boot.context);
   const unmountCommands = documentRuntime.registry.mount(commandsBefore);
   const withdrawKeys = offerKeys(
     Atom.make(() => [

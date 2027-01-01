@@ -290,21 +290,26 @@ comes back when the agent runs `leaf server start`.
 A nudge is a message to a session that nothing is watching (`wake.ts`). To a Claude Code
 background job whose process has exited, or a terminal's conversation that no process
 has open, it is a `claude --bg --resume`, which runs the conversation in the background,
-where `claude --resume` in a terminal joins it. Leaf sends one only once something saw
-the session's turn end, since a turn it merely stopped believing in may be in the middle
-of a long step. It sends one when input arrives that nothing else will carry, when an
-interrupt or the session's end leaves input behind, or, on a harness with no watch whose
-Stop hook closes the turn, when a turn ends with something still owed. What a Claude
-Code turn took and left unanswered as it was interrupted or its session ended waits for
-the user's next prompt, since they may have stopped it on purpose. A session that goes
-on with nobody at its prompt is woken for that too: a background job whose process
-ended, and the background session that an ended one's conversation moved to. A terminal
-the user closed is reopened only for something they did that its agent never had, so not
-for an error in the page. Leaf sends one nudge for each ending of a turn, across all the
-session's pages. A wake that opened no turn of Leaf's, as where its hooks fail, isn't
-used up: once the harness says the session has gone idle again, input that has had no
-wake of its own may wake it, on any of its pages. A nudge that fails after it was sent
-is retried with a growing delay and then given up.
+where `claude --resume` in a terminal joins it. Claude Code runs it in the folder that
+command starts in, and only if the user trusts that folder, so Leaf starts a terminal's
+in the conversation's own (`folder` in the session's record) rather than where a `leaf`
+command last ran. Leaf sends one only once something saw the session's turn end, since a
+turn it merely stopped believing in may be in the middle of a long step. It sends one
+when input arrives that nothing else will carry, when an interrupt or the session's end
+leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
+when a turn ends with something still owed. What a Claude Code turn took and left
+unanswered as it was interrupted or its session ended waits for the user's next prompt,
+since they may have stopped it on purpose. A session that goes on with nobody at its
+prompt is woken for that too: a background job whose process ended, and the background
+session that an ended one's conversation moved to. A terminal the user closed is
+reopened only for something they did that its agent never had, so not for an error in
+the page. Leaf sends one nudge for each ending of a turn, across all the session's
+pages. A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up:
+once the harness says the session has gone idle again, input that has had no wake of its
+own may wake it, on any of its pages. A nudge that fails after it was sent is retried
+with a growing delay and then given up, as is one whose command couldn't start. Until
+one opens a turn, the page reads the session as `away`, so it tells the user to ask in
+the agent.
 
 Antigravity and T3 Code depend on nudges. Claude Code needs one where its watch failed or
 timed out, after a resume or a clear until the first prompt starts a watch, and where the
@@ -373,10 +378,13 @@ new copy can't serve stays with the server it has, and the prompt says why. A pa
 session holds stays on the Leaf that serves it until `leaf server start` or a session
 claims it.
 
-**Whose page it is to change.** Only the session holding a page serves it or changes its
-layer record, whether its server is up or down (`refuseHeld`). Another session claims
-the page first. Whether the session that a claim names still holds the page is read from
-that session's own record, by the same rule for every harness.
+**Whose page it is to change.** While a session holding a page is open, only it serves
+the page or changes its layer record, whether the page's server is up or down
+(`refuseHeld`). Another session claims the page first. One whose terminal the user
+closed holds its page only for the user's input, so any session may run `leaf page init`
+on the page or serve it, and another session's `leaf server start` takes the page.
+Whether the session that a claim names still holds the page is read from that session's
+own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it (`../source/layer-registry.md`,

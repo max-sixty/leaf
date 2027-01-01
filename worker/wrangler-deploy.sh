@@ -21,15 +21,17 @@ worker_root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 wrangler="$worker_root/../node_modules/.bin/wrangler"
 output=$(mktemp "${TMPDIR:-/tmp}/leaf-deploy.XXXXXX")
 trap 'rm -f -- "$output"' EXIT
-release=$(jq --raw-output .release "$worker_root/../.tmp/site-assets/_leaf/site.json")
-# The name `releaseOrigin` (`src/routing.ts`) looks the release up by.
-alias=r${release:0:32}
+# Where the Worker looks for the release's files, whose first part names their version.
+origin=$(cd "$worker_root" && bun --print '
+  require("./src/routing.ts").releaseOrigin(
+    require("../.tmp/site-assets/_leaf/site.json").release)')
+name=${origin#https://}
 
 deploy() {
   cd "$worker_root" &&
-    "$wrangler" versions upload --config releases.toml --preview-alias "$alias" &&
+    "$wrangler" versions upload --config releases.toml --preview-alias "${name%%-*}" &&
     curl --fail --silent --show-error --output /dev/null --retry 8 --retry-all-errors \
-      "https://$alias-leaf-website-releases.maxsixty.workers.dev/_leaf/site.json" &&
+      "$origin/_leaf/site.json" &&
     "$wrangler" deploy "$@"
 }
 

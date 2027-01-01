@@ -44,9 +44,7 @@
 import {
   Atom,
   AtomRegistry,
-  Cause,
   Component,
-  Context,
   Effect,
   Feature,
   FetchHttpClient,
@@ -153,6 +151,7 @@ import { ReturnToThreadKeys } from "./features/anchor-travel.js";
 import { ResumeWritingKeys } from "./records/draft-resume.js";
 import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
+import { inspectorLayer } from "./host/inspector.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutDialog } from "./panel/page-about.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
@@ -570,29 +569,6 @@ export const coreServicesLayer = Layer.mergeAll(
   pendingTasksLayer,
 );
 
-/** Load and acquire an optional mounting environment inside the active Scope (shared
- *  across `leaf.ts` boot and runtime tests) so interrupting boot cancels pending
- *  imports and layer errors report via `onError` without tearing down core startup. */
-export const acquireEnvironment = <Env = never, E = never>(
-  loadLayer: Effect.Effect<Layer.Layer<Env, E, AtomRegistry.AtomRegistry>, unknown>,
-  onError: (error: unknown) => void,
-): Effect.Effect<
-  Context.Context<Env>,
-  never,
-  AtomRegistry.AtomRegistry | Scope.Scope
-> =>
-  loadLayer.pipe(
-    Effect.flatMap((layer) => Layer.build(layer)),
-    Effect.catchCause((cause) =>
-      Cause.hasInterruptsOnly(cause)
-        ? Effect.interrupt
-        : Effect.sync(() => {
-            onError(Cause.squash(cause));
-            return Context.empty() as Context.Context<Env>;
-          }),
-    ),
-  );
-
 /** The readers of the user's inputs that hear every input for the page's life, which the
  *  root provides as the page shows: the press under way, where the user is, what names the
  *  place they look at, the count, the scroll an input aims and the carets a key goes down
@@ -617,16 +593,18 @@ const chromeCommands = Layer.mergeAll(
 );
 
 /** The Layers the document's root provides itself as the page shows: the chrome's
- *  Commands, the readers of the user's inputs, the keys Leaf hears in capture and a
- *  live sample's port. Each is built in this order, so the captured keys listen on the
- *  window after the readers of the inputs, and a key one lets go of is counted, its
- *  caret read and its scroll aimed before it moves the user (dom/user-inputs.js). */
+ *  Commands, the readers of the user's inputs, the keys Leaf hears in capture, a live
+ *  sample's port and the log the inspector hears the root through. Each is built in this
+ *  order, so the captured keys listen on the window after the readers of the inputs, and
+ *  a key one lets go of is counted, its caret read and its scroll aimed before it moves
+ *  the user (dom/user-inputs.js). */
 const rootLayers = (port: MessagePort | undefined) =>
   Layer.mergeAll(
     chromeCommands,
     pageInputsLayer,
     capturedKeys,
     hostedSampleLayer(port),
+    inspectorLayer,
   );
 
 /** What the root's views and its own Layers ask of the page's application, beyond the

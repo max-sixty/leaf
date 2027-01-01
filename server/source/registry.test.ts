@@ -16,12 +16,10 @@ import {
 } from "./html";
 import { composePageFromSnapshots, readLayerPackages } from "./layer";
 import {
-  completeDeclarations,
   composeRegistry,
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  type ElementDeclaration,
   formatFindingsMessage,
   isElementName,
   KERNEL_PROTOCOL,
@@ -906,35 +904,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         at: "<lf-x>",
       });
       assert.include(bareFinding.text, "`question`");
-    });
-
-    it("requires an id on each element a verb's record names by one", () => {
-      const member = (owner: string, ...attributes: ReadonlyArray<string>) => ({
-        description: "A part.",
-        owners: [owner],
-        attributes: {
-          properties: Object.fromEntries(
-            attributes.map((name) => [name, { type: "string" }]),
-          ),
-        },
-      });
-      const composed = completeDeclarations({
-        "lf-room": {
-          description: "Guests at tables.",
-          verbs: {
-            seat: { record: { kind: "position", within: "lf-place" } },
-            star: { record: { kind: "attribute", attr: "starred" } },
-          },
-        },
-        "lf-place": member("lf-room", "label"),
-        "lf-guest": member("lf-place", "label"),
-        "lf-host": member("lf-room", "starred"),
-        "lf-legend": member("lf-room", "label"),
-      });
-      const requiring = Object.entries(composed).flatMap(([tag, entry]) =>
-        (entry as ElementDeclaration).attributes?.required?.includes("id") ? [tag] : [],
-      );
-      assert.deepStrictEqual(requiring, ["lf-room", "lf-place", "lf-guest", "lf-host"]);
     });
 
     it("refuses non-empty or non-object refers entries, invalid record keys, and routes bad detail keywords to verb-detail-schema", () => {

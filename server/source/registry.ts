@@ -970,48 +970,16 @@ const requiresElementId = (entry: RegistryObject): boolean =>
   );
 
 /**
- * The tags whose elements a verb's record names by id: the containers a position names
- * and what they hold, and the members that carry a recorded attribute.
- */
-const recordedTags = (registry: RegistryObject): ReadonlySet<string> => {
-  const declarations = elementDeclarations(registry);
-  const members = elementMembers(registry);
-  const named = new Set<string>();
-  for (const [tag, entry] of Object.entries(declarations)) {
-    const verbs = Predicate.isObject(entry) ? entry["verbs"] : undefined;
-    for (const spec of Predicate.isObject(verbs) ? Object.values(verbs) : []) {
-      const record = Predicate.isObject(spec) ? spec["record"] : undefined;
-      if (!Predicate.isObject(record)) continue;
-      if (record["kind"] === "position" && Predicate.isString(record["within"])) {
-        named.add(record["within"]);
-        for (const member of members.get(record["within"]) ?? []) named.add(member);
-      }
-      if (record["kind"] === "attribute" && Predicate.isString(record["attr"])) {
-        for (const member of members.get(tag) ?? []) {
-          const attributes = (declarations[member] as RegistryObject)["attributes"];
-          const declared = Predicate.isObject(attributes) && attributes["properties"];
-          if (Predicate.isObject(declared) && Object.hasOwn(declared, record["attr"])) {
-            named.add(member);
-          }
-        }
-      }
-    }
-  }
-  return named;
-};
-
-/**
  * Write omitted declaration defaults into a merged vocabulary in place so every
  * reader sees complete entries before validation and stamping.
  */
 export const completeDeclarations = (registry: RegistryObject): RegistryObject => {
-  const recorded = recordedTags(registry);
-  for (const [tag, entry] of Object.entries(elementDeclarations(registry))) {
+  for (const entry of Object.values(elementDeclarations(registry))) {
     if (!Predicate.isObject(entry)) continue;
     if (!Object.hasOwn(entry, "attributes")) entry["attributes"] = {};
     if (Predicate.isObject(entry["attributes"])) {
       let attributes: RegistryObject = entry["attributes"];
-      if (requiresElementId(entry) || recorded.has(tag)) {
+      if (requiresElementId(entry)) {
         const required = attributes["required"];
         if (required === undefined || required === null) {
           attributes = { ...attributes, required: ["id"] };

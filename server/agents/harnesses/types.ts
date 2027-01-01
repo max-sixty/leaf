@@ -77,6 +77,8 @@ const HookPayloadSchema = Schema.StructWithRest(
     source: Schema.optional(Schema.NullOr(Schema.String)),
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    // On a Stop: a request that failed or was refused ended the turn, not the agent
+    turn_failed: Schema.optional(Schema.Boolean),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),

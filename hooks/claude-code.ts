@@ -596,10 +596,16 @@ async function deliver(
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
+  ending: { readonly turn_failed?: true } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
-    hook($, ["hook", "--harness", "claude-code", "--if-claimed"], payload, signal),
+    hook(
+      $,
+      ["hook", "--harness", "claude-code", "--if-claimed"],
+      { ...payload, ...ending },
+      signal,
+    ),
   );
   handing = run.catch(() => {});
   const handed = await run;
@@ -1128,7 +1134,16 @@ export const register: Register = (on, options) => {
     // left waits for their next prompt, so Leaf takes that ending from Claude Code's
     // session record (`Harnesses.liveTurn`) instead.
     const stopped =
-      e.reason === "aborted" ? undefined : deliver($, "Stop", undefined, [], during);
+      e.reason === "aborted"
+        ? undefined
+        : deliver(
+            $,
+            "Stop",
+            undefined,
+            [],
+            during,
+            e.reason === "answer" ? {} : { turn_failed: true },
+          );
     const completed = await next(e);
     rename($);
     const session = await sessionOf($);

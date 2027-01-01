@@ -846,7 +846,9 @@ withClaudeCode("agents/claude-code-module", (it) => {
 
       for (const reason of ["aborted", "error"])
         yield* cc.emit("turn.complete", { reason });
-      expect((yield* readLaunches(dir)).slice(3)).toEqual([[HOOK, launched("Stop")]]);
+      expect((yield* readLaunches(dir)).slice(3)).toEqual([
+        [HOOK, { ...launched("Stop"), turn_failed: true }],
+      ]);
 
       yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });
       expect((yield* readLaunches(dir)).at(-1)).toEqual([

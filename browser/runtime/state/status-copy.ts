@@ -158,6 +158,7 @@ function statusWords({
   detail,
   detailSource,
   invite,
+  left,
   presence,
   blocked,
   nudge,
@@ -171,6 +172,7 @@ function statusWords({
   detail: string;
   detailSource: Activity["detail_source"];
   invite: string;
+  left: boolean;
   presence: Activity["presence"];
   blocked: boolean;
   nudge: boolean;
@@ -215,7 +217,19 @@ function statusWords({
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
-  // What the agent had in hand stopped or went quiet while something still takes input.
+  // What the agent had in hand ended with its turn, by an interrupt or a failed request,
+  // and nothing goes on with it until the user says so. Only the agent's window says which.
+  if (presence === "here" && left) {
+    const act = `ask ${agent} to go on`;
+    const why = `${saved} ${capitalized(agent)}’s own window may say why.`;
+    return [
+      `Stopped — ${act}`,
+      `${dated}. ${why} ${capitalized(act)}.`,
+      `${dated}. ${why}`,
+      true,
+    ];
+  }
+  // What the agent had in hand went quiet while something still takes input.
   if (presence === "here")
     return [
       dated,
@@ -374,6 +388,7 @@ export function pageStatus(
     // "Ready — select text to comment", which named one route to a comment of several,
     // on every page. How to comment is the field's end's to say (Comment and c).
     invite: `${capitalized(agent)} awaits`,
+    left: facts.left,
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",

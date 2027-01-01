@@ -378,6 +378,10 @@ const ServedReading = named(
       NullableString,
       "When the claimant's current turn closed, or null while it is open or nothing claims the page.",
     ),
+    turn_failed: doc(
+      Schema.Boolean,
+      "Whether a failed request ended that turn, rather than the agent.",
+    ),
     turn_opened: doc(
       NullableString,
       "When that turn opened or was last renewed, or null where nothing claims the page.",

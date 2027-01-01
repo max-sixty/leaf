@@ -110,6 +110,7 @@ export interface PresenceReading {
   readonly turn?: string | null;
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
+  readonly turn_failed?: boolean;
   readonly ended?: string | null;
   readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly unanswered_wake: string | null;
@@ -151,6 +152,8 @@ export interface Turn {
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
+  /** The turn was cut short, by the user's interrupt or a request that failed. */
+  readonly cut: boolean;
 }
 
 export type ServedAnswer = ServedWorkflow & {
@@ -263,7 +266,7 @@ export const claimantTurn = (
   const opened = parseMoment(present.turn_opened);
   const closed = parseMoment(present.turn_closed);
   if (present.session_alive !== true) {
-    return { running: false, ended: closed, renewed: null, step: null };
+    return { running: false, ended: closed, renewed: null, step: null, cut: false };
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
@@ -285,17 +288,23 @@ export const claimantTurn = (
       said === "busy"
         ? taking(isNewest(closed) ? "background" : "working", newest)
         : atDialog;
-    return { running: false, ended: closed, renewed: null, step };
+    return {
+      running: false,
+      ended: closed,
+      renewed: null,
+      step,
+      cut: present.turn_failed === true,
+    };
   }
   if (atDialog !== null) {
-    return { running: true, ended: null, renewed: null, step: atDialog };
+    return { running: true, ended: null, renewed: null, step: atDialog, cut: false };
   }
   if (
     said === "idle" &&
     since !== null &&
     DateTime.isGreaterThanOrEqualTo(since, opened)
   ) {
-    return { running: false, ended: since, renewed: null, step: null };
+    return { running: false, ended: since, renewed: null, step: null, cut: true };
   }
   const renewed = latestMoment([
     opened,
@@ -307,6 +316,7 @@ export const claimantTurn = (
     ended: null,
     renewed,
     step: said === "busy" ? taking("working", opened) : null,
+    cut: false,
   };
 };
 
@@ -683,13 +693,29 @@ export const canonicalActivity = (
   );
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
-  // A session still taking a step may yet come back to what its last turn left.
+  // A session still taking a step may yet come back to what its last turn left. One that
+  // takes input is reminded of it, unless the turn was cut short: nothing then goes on
+  // with it until the user says so.
   const left = answers.filter(
     (item) =>
       turn.step === null &&
       item.state === "stalled" &&
-      (item.reason === "quiet" ? silent : presence !== "here"),
+      (item.reason === "quiet"
+        ? silent
+        : presence !== "here" || (turn.cut && item.reason === "stopped")),
   );
+  // What the agent started in a turn that was cut short stays started, since a fork may
+  // have it, but the page doesn't say the agent is at it while its session sits idle.
+  const dropped = new Set(
+    [...inHandStarts.values()].filter(
+      (start) =>
+        turn.cut &&
+        turn.step === null &&
+        start.session === owner &&
+        start.turn === (present.turn ?? null),
+    ),
+  );
+  const going = [...inHandStarts.values()].filter((start) => !dropped.has(start));
 
   let state: "running" | "stalled" | "waiting" | "idle";
   let reason: ServedStallReason | null = null;
@@ -697,9 +723,9 @@ export const canonicalActivity = (
   let detailSource: typeof ActivityDetailSource.Type = null;
   let ts: string | null = handed.ts ?? null;
 
-  if (attended && inHandStarts.size > 0) {
+  if (attended && going.length > 0) {
     let newestStart: ServedStart | null = null;
-    for (const s of inHandStarts.values()) {
+    for (const s of going) {
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }
     state = "running";
@@ -715,15 +741,15 @@ export const canonicalActivity = (
     }
     state = "running";
     ts = latest.ts;
-  } else if (left.length > 0) {
-    let strongestLeft = left[0]!;
+  } else if (left.length > 0 || (attended && dropped.size > 0)) {
+    let strongestLeft = left[0];
     for (let i = 1; i < left.length; i++) {
-      if (compareTuples(strength(left[i]!), strength(strongestLeft)) > 0) {
+      if (compareTuples(strength(left[i]!), strength(strongestLeft!)) > 0) {
         strongestLeft = left[i]!;
       }
     }
     state = "stalled";
-    reason = strongestLeft.reason as ServedStallReason;
+    reason = (strongestLeft?.reason ?? "stopped") as ServedStallReason;
     const seen = latestMoment([parseMoment(ts), turn.ended ?? turn.renewed]);
     ts = seen !== null ? DateTime.formatIsoOffset(seen) : null;
   } else if (

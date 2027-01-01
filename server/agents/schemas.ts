@@ -74,6 +74,8 @@ const TurnStateSchema = Schema.Union([
     id: Schema.NullOr(Schema.String),
     openedAt: Schema.NullOr(AwareDateTimeUtc),
     closedAt: AwareDateTimeUtc,
+    /** A failed request ended the turn, rather than the agent. */
+    failed: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
 export type TurnState = typeof TurnStateSchema.Type;

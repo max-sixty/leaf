@@ -177,7 +177,10 @@ const openedSince = (record: SessionLifecycle, at: DateTime.Utc): boolean => {
   return opened !== null && DateTime.isGreaterThan(opened, at);
 };
 
-const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
+const closedTurnFor = (
+  turn: TurnState,
+  at: DateTime.Utc,
+): Extract<TurnState, { kind: "closed" }> =>
   turn.kind === "closed"
     ? turn
     : turn.kind === "open"
@@ -288,6 +291,7 @@ export interface SessionsService {
       readonly turnId?: string | undefined;
       readonly expected?: SessionStamp | null | undefined;
       readonly endedAt?: DateTime.Utc | undefined;
+      readonly failed?: boolean | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
@@ -519,6 +523,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
+          readonly failed?: boolean | undefined;
         },
       ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
@@ -562,7 +567,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           return yield* writeLifecycleLocked(
             {
               ...record,
-              turn: closedTurnFor(record.turn, at),
+              turn: {
+                ...closedTurnFor(record.turn, at),
+                ...(options.failed && { failed: true as const }),
+              },
             },
             nextRevision,
           );
@@ -727,6 +735,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly turnId?: string | undefined;
           readonly expected?: SessionStamp | null | undefined;
           readonly endedAt?: DateTime.Utc | undefined;
+          readonly failed?: boolean | undefined;
         },
       ): Effect.fn.Return<boolean, LockedRecordError> {
         return yield* withSessionLock(sessionId, () =>
@@ -748,6 +757,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const updated = yield* advanceTurnLocked(sessionId, {
               turnId: options?.turnId,
               running: false,
+              failed: options?.failed,
             });
             return updated !== null;
           }),

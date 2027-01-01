@@ -375,6 +375,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* sessions.closeTurn(sid, {
               turnId,
               expected,
+              failed: payload.turn_failed,
             });
           }
           return;
@@ -396,6 +397,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           yield* sessions.closeTurn(sid, {
             turnId,
             expected,
+            failed: payload.turn_failed,
           });
           const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
           const wakes = yield* harnesses.inputWakes(hooked);

@@ -60,7 +60,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 - **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
-- **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
+- **The turn's stamps**, and whether a failed request ended it (`failed`), which Claude
+  Code's hooks module says with its Stop. An open turn is believed for 15 minutes after its last prompt,
   handoff or start of the session's own, and on Codex after each tool call, since
   Claude Code runs no hook when the user interrupts.
   Past that, Leaf reads the turn as not running but doesn't say it ended.
@@ -86,8 +87,12 @@ The page reads one of four states, the first that holds:
 
 - `running`: a session holds the page, and has an item of it in hand or has taken an
   update into its running turn.
-- `stalled`: an update's turn has gone silent, or an update is stopped or undelivered
-  and nothing takes input, with the session taking no step.
+- `stalled`, with the session taking no step: an update's turn has gone silent; an update
+  is stopped or undelivered and nothing takes input; or the turn was cut short, by the
+  user's interrupt or a request that failed, with an update it took in unanswered or
+  something it started. Nothing goes on with that until the user says so, so the page
+  tells them it stopped. A start written in such a turn stands on its item, since a fork
+  may be keeping it, but no longer makes the page `running`.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.

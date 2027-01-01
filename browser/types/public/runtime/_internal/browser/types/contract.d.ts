@@ -57,6 +57,7 @@ export type ServedReading = {
     "session_name": string | null;
     "turn": string | null;
     "turn_closed": string | null;
+    "turn_failed": boolean;
     "turn_opened": string | null;
     "session_began": string | null;
     "claimed_at": string | null;

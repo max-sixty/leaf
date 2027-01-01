@@ -84,7 +84,6 @@ async function runScopedMount(effect) {
   }
   return () => Effect.runPromise(Scope.close(scope, Exit.void));
 }
-import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
@@ -647,14 +646,8 @@ test("mountDocument draws the page and then the chrome into the parsed body, and
   document.head.append(canonical);
   t.after(() => canonical.remove());
 
-  const rootLayer = Layer.unwrap(
-    Effect.gen(function* () {
-      const core = yield* Layer.build(coreServicesLayer);
-      return Layer.succeedContext(Context.omit(ServerClient)(core));
-    }),
-  );
   closeDocument = await runScopedMount(
-    mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty),
+    mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
 
   assert.equal(document.body, body);

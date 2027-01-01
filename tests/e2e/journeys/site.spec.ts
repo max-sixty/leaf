@@ -1016,6 +1016,7 @@ test("a document on a dead release asks for one replacement", async ({
   const { url } = servedExample("triage-board");
   const page = await browser.newPage();
   await page.clock.install();
+  await page.addInitScript(COUNT_PROBES);
   const documents: string[] = [];
   const rounds: string[] = [];
 
@@ -1025,7 +1026,8 @@ test("a document on a dead release asks for one replacement", async ({
       documents.push(request.url());
       await route.continue();
     } else {
-      if (documents.length > 1 && request.url().includes("/registry.json")) {
+      // A document also reads its registry as it opens, which asks for nothing again.
+      if (documents.length > 1 && request.headers()["leaf-test-probe"]) {
         rounds.push(request.url());
       }
       await route.fulfill({ status: 404, contentType: "text/plain", body: "" });

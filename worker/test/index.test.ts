@@ -159,7 +159,6 @@ const PUBLISHED_READING = {
   },
   layer: { identity: LAYER },
   publication: { agent: "Agent" },
-  release: RELEASE,
   now: "2000-01-01T00:00:00Z",
   taken: 0,
 };
@@ -1886,7 +1885,7 @@ describe("product-site delivery", () => {
       expect(response.headers.get("Leaf-Session-Reference")).toMatch(/^\d{12}$/);
       expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
       const state = await response.json<Pick<ServedState, "taken" | "now" | "data">>();
-      expect(state).toMatchObject({ reading: "published", release: RELEASE });
+      expect(state).toMatchObject({ reading: "published" });
       expect(state.taken).toBeGreaterThan(0);
       expect(state.now).not.toBe("2000-01-01T00:00:00Z");
       expect(state.data).toEqual(
@@ -1946,10 +1945,7 @@ describe("product-site delivery", () => {
       executionContext(),
     );
     expect(state.headers.get("Leaf-Session")).toBe("passive");
-    expect(await state.json()).toMatchObject({
-      reading: "published",
-      release: RELEASE,
-    });
+    expect(await state.json()).toMatchObject({ reading: "published" });
     expect(getByName).not.toHaveBeenCalled();
   });
 
@@ -4146,7 +4142,7 @@ function uploadEnvironment(replaced: Partial<typeof MANIFEST> = {}): Env {
             headers: { Location: pathname.replace(/\.html$/, "") },
           });
         if (inside.startsWith("/_leaf/state/"))
-          return Response.json({ release: id, data: { version: "v1", sources: {} } });
+          return Response.json({ reading: id, data: { version: "v1", sources: {} } });
         return new Response(`${id[0]} ${inside}`);
       },
     } as unknown as Fetcher,
@@ -4198,7 +4194,7 @@ describe("a deploy's first five minutes", () => {
       if (replaced && !replacedCarries)
         return new Response(before, { headers: { "Content-Type": "text/html" } });
       const release = replaced ? REPLACED : RELEASE;
-      const body = { ...PUBLISHED_READING, release };
+      const body = { ...PUBLISHED_READING, reading: release };
       return servedDocument({ status: 200, headers: {}, body });
     };
     for (const [seconds, release] of [
@@ -4210,7 +4206,7 @@ describe("a deploy's first five minutes", () => {
       expect(document.headers.get("Leaf-Release")).toBe(release);
       expect(await carriedAnswer(document)).toMatchObject({
         headers: { "leaf-release": release, "leaf-layer": `layer-${release[0]}` },
-        body: { release },
+        body: { reading: release },
       });
     }
     // The runtime of a release from before then asks for its state, as it did.
@@ -4247,7 +4243,7 @@ describe("a deploy's first five minutes", () => {
       for (const release of [REPLACED, RELEASE]) {
         afterUpload(seconds);
         const answer = await ask(env, "/api/state", { "Leaf-Release": release });
-        expect(await answer.json()).toMatchObject({ release });
+        expect(await answer.json()).toMatchObject({ reading: release });
         expect(answer.headers.get("Leaf-Release")).toBe(release);
       }
     // A release it doesn't hold gets the one it serves, which reloads the tab.

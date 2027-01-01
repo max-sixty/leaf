@@ -60,12 +60,13 @@ const widgetFindings = (
   });
 
 /** Declares the `throws-on-data` fixture as `<lf-rooms>`. */
-const roomsRegistry = () => ({
+const roomsRegistry = (example: { readonly example?: unknown } = {}) => ({
   $data: {
     contracts: {
       rooms: {
         description: "The names of the rooms.",
         schema: { type: "array", items: { type: "string" } },
+        ...example,
       },
     },
   },
@@ -210,29 +211,50 @@ describe("render/widget-quality (`package check --render`)", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("says which examples it drew without data", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-data-" });
-      const pkg = pathService.join(tmp, "package");
-      yield* writeFiles(pkg, {
-        "registry.json": JSON.stringify(roomsRegistry()),
-        "widgets/lf-rooms.js": yield* readWidgetFixture("throws-on-data"),
-      });
-      const env = {
-        XDG_STATE_HOME: pathService.join(tmp, "state"),
-        LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
-      };
-      assert.deepStrictEqual(
-        (yield* widgetFindings(pkg, env)).map((f) => [
-          f.code,
-          f.at,
-          f.values["inputs"],
-        ]),
-        [["example-without-data", "<lf-rooms>", ["rooms"]]],
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.live(
+    "draws an example with its contract's example, and says where there is none",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-data-" });
+        const pkg = pathService.join(tmp, "package");
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify(roomsRegistry()),
+          "widgets/lf-rooms.js": yield* readWidgetFixture("throws-on-data"),
+        });
+        const env = {
+          XDG_STATE_HOME: pathService.join(tmp, "state"),
+          LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+        };
+        assert.deepStrictEqual(
+          (yield* widgetFindings(pkg, env)).map((f) => [
+            f.code,
+            f.at,
+            f.values["contracts"],
+          ]),
+          [["example-without-data", "<lf-rooms>", ["rooms"]]],
+        );
+
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify(
+            roomsRegistry({ example: ["Attic", "Barn"] }),
+          ),
+        });
+        const [thrown, ...others] = yield* widgetFindings(pkg, env);
+        assert.deepStrictEqual(others, []);
+        assert.strictEqual(thrown!.code, "unreadable-examples");
+        assert.include(String(thrown!.values["error"]), "no way to draw Attic, Barn");
+
+        yield* writeFiles(pkg, {
+          "registry.json": JSON.stringify(roomsRegistry({ example: "Attic" })),
+        });
+        const wrong = yield* runMainCli(["package", "check", pkg], { env });
+        assert.deepStrictEqual(
+          (JSON.parse(wrong.stdout) as PackageCheckReport).findings.map((f) => f.code),
+          ["contract-example"],
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("holds the outputs a press publishes to the widget's declaration", () =>

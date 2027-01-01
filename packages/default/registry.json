@@ -30,6 +30,19 @@
       },
       "file-list": {
         "description": "File paths with optional Git status, counts of changed lines, opaque datum keys, and the path currently displayed by a file viewer.",
+        "example": {
+          "files": [
+            {
+              "path": "src/app.ts",
+              "status": "modified",
+              "additions": 4,
+              "deletions": 1
+            },
+            {
+              "path": "README.md"
+            }
+          ]
+        },
         "schema": {
           "type": "object",
           "properties": {
@@ -80,6 +93,7 @@
         "instructions": {
           "producer": "Where the value names its file by `key`, reveal the address `<key>:<line>`, which `Navigate` or a link to `#<id>:<key>:<line>` asks for: show that file with the caret at the start of its 1-based line, and `<key>` alone shows the file.\n\nA widget the user edits the text in holds the text as they have it, saved or not. Publish it once their typing has paused for about half a second, never at each key, since a reader draws from the whole text, and at once for any other change."
         },
+        "example": "The first line of the text.\nA second line.\n",
         "schema": {
           "type": ["string", "object"],
           "properties": {

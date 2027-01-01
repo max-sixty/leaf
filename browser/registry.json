@@ -124,7 +124,7 @@
     }
   },
   "$data": {
-    "description": "Values from outside the markup that widgets display, replaced with `leaf data set`, which validates the whole value first. A named contract declares a value's meaning and JSON Schema; a widget declares its inputs with `inputs`, and markup binds an input to a source by the source's id. Values stay out of revisions and the event log. `WidgetHost` passes each bound value as the component prop its input (`inputs`) names, and the widget marks the records it draws with data attributes.",
+    "description": "Values from outside the markup that widgets display, replaced with `leaf data set`, which validates the whole value first. A named contract declares a value's meaning and JSON Schema; a widget declares its inputs with `inputs`, and markup binds an input to a source by the source's id. A contract's `example` is a value of it, with which `package check --render` draws the example of each widget that reads one, and which shows an agent what to store. Values stay out of revisions and the event log. `WidgetHost` passes each bound value as the component prop its input (`inputs`) names, and the widget marks the records it draws with data attributes.",
     "contracts": {}
   },
   "$keys": {

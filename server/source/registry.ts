@@ -61,6 +61,8 @@ export interface DataContractSpec {
     | null
     | undefined;
   readonly resources?: ReadonlyArray<string> | undefined;
+  /** A value of the contract, which `package check --render` gives its widgets' examples. */
+  readonly example?: unknown;
   readonly [key: string]: unknown;
 }
 
@@ -420,6 +422,7 @@ const LayerFactsSchema = Schema.StructWithRest(
             ),
           ),
           resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+          example: Schema.optionalKey(Schema.Unknown),
         }),
       ),
     }).annotate({

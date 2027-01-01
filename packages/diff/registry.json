@@ -44,6 +44,35 @@
         "instructions": {
           "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set <page> <source-id> --contract calldiff\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
         },
+        "example": {
+          "mode": "diff",
+          "from": "main",
+          "to": "HEAD",
+          "trees": [
+            {
+              "entry": "request",
+              "tree": {
+                "key": "request",
+                "label": "request",
+                "status": "same",
+                "children": [
+                  {
+                    "key": "request/send",
+                    "label": "send",
+                    "status": "same",
+                    "children": []
+                  },
+                  {
+                    "key": "request/retry",
+                    "label": "retry",
+                    "status": "added",
+                    "children": []
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "schema": {
           "type": "object",
           "properties": {

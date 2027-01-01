@@ -32,6 +32,7 @@ import {
   suggestionErrors,
 } from "../records/markup-checks";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
+import { payloadError } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import {
   isShippedPackage,
@@ -848,6 +849,26 @@ const exampleFindings = (
       }));
     });
 
+/** Each contract's `example` that isn't a value of it. */
+const contractExampleFindings = (
+  declarations: RegistryObject,
+  registry: ComposedRegistry,
+  source: string,
+): ReadonlyArray<SourceFinding> => {
+  const data = declarations["$data"];
+  const contracts = Predicate.isObject(data) ? data["contracts"] : undefined;
+  return Object.entries(Predicate.isObject(contracts) ? contracts : {}).flatMap(
+    ([contract, declared]) => {
+      if (!Predicate.isObject(declared) || !("example" in declared)) return [];
+      const error = payloadError("example", contract, declared["example"], registry);
+      if (error === null) return [];
+      const values = { contract, error };
+      const text = `${source}: ${error}`;
+      return [{ code: "contract-example", severity: "error", values, text }];
+    },
+  );
+};
+
 /**
  * Validate a package statically on the layer a page selecting it alone composes.
  *
@@ -883,6 +904,11 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
         `${pkg.root}/registry.json`,
       ),
       ...exampleFindings(
+        declarations,
+        composition.registry,
+        `${pkg.root}/registry.json`,
+      ),
+      ...contractExampleFindings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,

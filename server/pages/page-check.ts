@@ -21,6 +21,7 @@ import {
   elementAt,
   errorMessage,
   findingToJson,
+  localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
 import { getOrInsert, readEnv, shellQuote } from "../platform/util";
@@ -49,7 +50,7 @@ import {
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
-import { dataBindings, suppliedSources } from "../source/data";
+import { dataBindings, suppliedSources, writeData } from "../source/data";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import {
   orLayerUnavailable,
@@ -768,21 +769,40 @@ const buildExamplePages = (
   return pages;
 };
 
-/** The package's widgets whose examples bind inputs to sources that hold nothing. */
+/** Each source `document` binds, for a contract that gives an example value, with it. */
+const exampleData = (
+  document: SourceDocument,
+  registry: ComposedRegistry,
+  updated: string,
+) =>
+  Object.fromEntries(
+    dataBindings(document.lfElements, registry).flatMap(({ source, spec }) => {
+      const { contract } = spec;
+      const declared = registry.$data.contracts[contract];
+      return declared !== undefined && "example" in declared
+        ? [[source, { contract, run: "example", updated, value: declared.example }]]
+        : [];
+    }),
+  );
+
+/** The package's widgets whose examples read contracts that give no example value. */
 const undrawnData = (
   pages: ReadonlyArray<readonly [layout: string, document: SourceDocument]>,
   registry: ComposedRegistry,
   tags: ReadonlyArray<string>,
 ): ReadonlyArray<RenderFinding> => {
-  const inputs = new Map<string, Set<string>>();
+  const missing = new Map<string, Set<string>>();
   for (const [, document] of pages)
-    for (const { record, input } of dataBindings(document.lfElements, registry))
-      if (tags.includes(record.tag))
-        getOrInsert(inputs, record.tag, () => new Set<string>()).add(input);
-  return [...inputs].map(([tag, names]) =>
+    for (const { record, spec } of dataBindings(document.lfElements, registry))
+      if (
+        tags.includes(record.tag) &&
+        !("example" in (registry.$data.contracts[spec.contract] ?? {}))
+      )
+        getOrInsert(missing, record.tag, () => new Set<string>()).add(spec.contract);
+  return [...missing].map(([tag, contracts]) =>
     makeFinding("example-without-data", {
       at: elementAt(tag, ""),
-      values: { tag, inputs: [...names] },
+      values: { tag, contracts: [...contracts] },
     }),
   );
 };
@@ -878,6 +898,10 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                 blankStandInImage(pathService.extname(target)),
               );
             }
+            yield* writeData(
+              tmpPage,
+              exampleData(doc, candidate.registry, yield* localNowIso),
+            );
             const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",

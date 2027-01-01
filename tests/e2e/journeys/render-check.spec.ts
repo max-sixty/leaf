@@ -1003,6 +1003,43 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("riding", "rolled")).toEqual([]);
 });
 
+// What a page's script moves, whether or not that moves what Leaf lays out beside the
+// question, neither holds the check nor counts as the widget's drawing.
+for (const [moves, script] of [
+  [
+    "each frame",
+    "const drive = () => { car.style.transform = `translateX(${n++ % 40}px)`;" +
+      " road.style.height = `${n % 60}px`; requestAnimationFrame(drive); }; drive();",
+  ],
+  [
+    "twenty times a second",
+    "setInterval(() => { car.style.transform = `translateX(${n++ % 40}px)`; }, 50);",
+  ],
+] as const)
+  test(`a script that moves things ${moves} leaves a question's page checkable`, async ({
+    serve,
+    watchedBrowser,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "A playable option",
+        `<h1 id="t">A playable option</h1><div id="road"></div>
+<lf-group id="ask"><h2 id="ask-h">Which ride?</h2><lf-options id="ride">
+<lf-option id="slow" label="Slow"><p>It <b id="car" style="display: inline-block">moves</b></p></lf-option>
+<lf-option id="fast" label="Fast"><p>A fast one.</p></lf-option></lf-options></lf-group>
+<script>let n = 0; const car = document.getElementById("car");
+const road = document.getElementById("road"); ${script}</script>`,
+      ),
+    );
+    const { findings, complete } = await renderRevision(
+      watchedBrowser.unwatched,
+      served.url,
+      { servedTimeoutMs: 30_000 },
+    );
+    expect(complete).toBe(true);
+    expect(findings.filter((f) => f.code !== "still-drawing")).toEqual([]);
+  });
+
 test("the render check reports a compact spill", async ({ serve, watchedBrowser }) => {
   const source = leafPage(
     "Compact spill",

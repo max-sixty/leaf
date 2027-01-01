@@ -11,6 +11,7 @@ import {
   Result,
   Stream,
 } from "effect";
+import { Ndjson } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
@@ -372,13 +373,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const services = yield* Effect.context<
           FileSystem.FileSystem | Path.Path | RevisionCache
         >();
-        const line = (
-          revision: (typeof API_ENDPOINTS)["GET /api/history"]["response"]["Type"],
-        ) => `${JSON.stringify(revision)}\n`;
         return HttpServerResponse.stream(
           readPageHistory(ctx.source.pageDir, yield* ctx.source.events).pipe(
-            Stream.map(line),
-            Stream.encodeText,
+            Stream.pipeThroughChannel(Ndjson.encode()),
             Stream.provideContext(services),
           ),
           { contentType: "application/x-ndjson", headers: STREAM_HEADERS },

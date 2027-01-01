@@ -13,15 +13,22 @@
  * so a reader follows one by its number and matches no words itself. Between two
  * revisions, a passage is the same one where, in this order:
  *
- * - it stands in the same order with the same words, under the same id;
+ * - it stands in the same order with the same words and tag, under the same id;
  * - its own element has the same id;
  * - it says the same words elsewhere, which is a move;
  * - it stands among the blocks that one edit changed, near where it did, and keeps most
- *   of its words;
+ *   of its words, the most alike of them first;
  * - it takes the place, in such an edit, of one with the same tag under the same id, as a
  *   table's new figure does of the old one.
  *
  * Any other is new, and one that nothing continues is gone.
+ *
+ * The browser pairs old and new for two other questions, and neither is this one. Drawing
+ * a revision (`shared/sibling-match.ts`) decides which live node each new sibling takes,
+ * so it pairs a rewrite by its place alone, within one parent, where a reader of the
+ * history is misled by a pair that shares no words. A comparison's `pairByWords` pairs
+ * blocks by their words only from a change's two ends, so one put in between two edits
+ * parts them. Both rest on diffs bundled for the browser, which the server can't load.
  *
  * Each revision is sent as what it changed in the list before it, the first against none,
  * and as soon as it is read, so the reader of a page of a thousand revisions has the
@@ -57,11 +64,14 @@ const sent = ({ passage, tag, id, words, says }: Numbered): ServedHistoryPassage
   ...(says === words ? {} : { says }),
 });
 
-/** Whether most of the shorter of two passages' words stand in the other. */
-const keepsMost = (one: ReadonlySet<string>, other: ReadonlySet<string>) =>
-  one.size > 0 &&
-  other.size > 0 &&
-  one.intersection(other).size >= 0.6 * Math.min(one.size, other.size);
+/** How much of two passages' words both hold, from 0 to 1, or 0 where less than most of
+ *  the shorter's stand in the other. */
+const likeness = (one: ReadonlySet<string>, other: ReadonlySet<string>) => {
+  const both = one.intersection(other).size;
+  return both >= 0.6 * Math.min(one.size, other.size)
+    ? both / one.union(other).size
+    : 0;
+};
 
 /** One run of blocks that an edit took out and the run it put there. */
 interface Hunk {
@@ -71,7 +81,8 @@ interface Hunk {
 }
 
 const hunksOf = (was: ReadonlyArray<Numbered>, is: ReadonlyArray<PassageBlock>) => {
-  const key = ({ id, says, words }: PassageBlock) => JSON.stringify([id, says, words]);
+  const key = ({ tag, id, says, words }: PassageBlock) =>
+    JSON.stringify([tag, id, says, words]);
   const before = was.map(key);
   const after = is.map(key);
   const parts = diffArrays(before, after, { maxEditLength: MAX_EDITS }) ?? [
@@ -130,17 +141,21 @@ const follow = (
     }
 
   for (const { gone, come } of hunks) {
-    const wordsOf = ({ says }: PassageBlock) => new Set(says.split(" "));
-    const held = gone.map((one) => ({ one, words: wordsOf(one) }));
-    for (const [i, block] of come.entries()) {
-      if (numbers.has(block)) continue;
-      const words = wordsOf(block);
+    const wordsOf = (block: PassageBlock) => ({
+      block,
+      words: new Set(block.says.split(" ")),
+    });
+    const held = gone.map((one) => ({ one, ...wordsOf(one) }));
+    const pairs = come.map(wordsOf).flatMap(({ block, words }, i) => {
+      if (numbers.has(block)) return [];
       const middle = Math.round((i * gone.length) / come.length);
-      const alike = held
+      return held
         .slice(Math.max(0, middle - NEAR), middle + NEAR)
-        .find(({ one, words: old }) => left.has(one) && keepsMost(old, words));
-      continues(block, alike?.one);
-    }
+        .map(({ one, words: old }) => ({ block, one, alike: likeness(old, words) }));
+    });
+    // The most alike first, and the earlier of two as alike.
+    for (const { block, one, alike } of pairs.sort((a, b) => b.alike - a.alike))
+      if (alike && left.has(one) && !numbers.has(block)) continues(block, one);
     const place = ({ tag, id, named }: PassageBlock) =>
       named ? null : JSON.stringify([tag, id]);
     const places = Map.groupBy(

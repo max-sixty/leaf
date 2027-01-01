@@ -275,11 +275,11 @@ const ABOUT_SCOPE: KeyScope = {
 };
 
 const AboutMessage = UiSchema.TaggedEnum({
-  Dismissed: {},
+  /** `view` is the page view to open in this dialog's place, or null for none. */
+  Dismissed: { view: Schema.NullOr(Schema.String) },
   Closed: {},
-  /** To one of the page's views, in place of this dialog. */
-  Turned: { view: Schema.String },
 });
+const Dismissed = AboutMessage.Dismissed({ view: null });
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -302,7 +302,7 @@ const DismissAbout = Command.make(
 const factsView = (
   h: H,
   facts: readonly (typeof AboutRow.Type)[],
-  ...more: readonly ReturnType<typeof viewsRow>[]
+  more: ReturnType<typeof viewsRow> | null = null,
 ) =>
   h.dl.class("lf-facts").children(
     facts.map((fact) => rowView(h, fact)),
@@ -318,7 +318,7 @@ const viewsRow = (h: H) =>
         h.button
           .key(key)
           .attrs({ ...buttonAttributes("inline"), "data-lf-link": "" })
-          .on("click", AboutMessage.Turned({ view: key }))
+          .on("click", AboutMessage.Dismissed({ view: key }))
           .children(label),
       ),
     ),
@@ -359,11 +359,7 @@ export const AboutPage = Html.component({
 }).make({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
-    Dismissed: ($) =>
-      $.model.closing
-        ? $.model
-        : $.set({ closing: true }).run(DismissAbout.make({ view: null })),
-    Turned: ($, { view }) =>
+    Dismissed: ($, { view }) =>
       $.model.closing
         ? $.model
         : $.set({ closing: true }).run(DismissAbout.make({ view })),
@@ -378,26 +374,24 @@ export const AboutPage = Html.component({
       label: "About this page",
       scope: ABOUT_SCOPE.scope,
       open: !closing,
-      onCancel: AboutMessage.Dismissed(),
+      onCancel: Dismissed,
       onClose: AboutMessage.Closed(),
       place: KeepPlace({ key }),
     }).children(
       KeyScopeRows(h, {
         key: "keys",
         props: { scope: ABOUT_SCOPE },
-        onEmit: { Pressed: () => AboutMessage.Dismissed() },
+        onEmit: { Pressed: () => Dismissed },
       }),
       dialogHead(h, "About this page", (press) =>
-        press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
+        press.ref(CloseRef).on("click", Dismissed),
       ),
       h.div
         .class("lf-about-body")
         .children(
-          VIEWS_STAND
-            ? factsView(h, rows, viewsRow(h))
-            : rows.length
-              ? factsView(h, rows)
-              : null,
+          rows.length || VIEWS_STAND
+            ? factsView(h, rows, VIEWS_STAND ? viewsRow(h) : null)
+            : null,
           (failed ? h.details.attr("open", "") : h.details).children(
             h.summary
               .attrs(offerAttributes("summary", "lf-disclosure-marker"))

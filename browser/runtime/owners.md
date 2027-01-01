@@ -228,4 +228,5 @@ where a package answers with the browser's own call instead.
 | A document's outline, and the last heading before a node in a container                                    | `readings/passages.js` `documentOutline`, `headingBefore`, `headed`                       |
 | Whether a framed page may notify its embedding host, and sending it a message                              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`, `parentFocusAtom`               |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them        | `readings/passages.js` `PageWalk`                                                         |
+| The page's whole log, for a page view                                                                      | `panel/page-views/page-history.js` `logAtom`                                              |
 | What each revision of the page said, and which passages it kept, rewrote, moved, added or cut              | `panel/page-views/page-history.js` `historyAtom`                                          |

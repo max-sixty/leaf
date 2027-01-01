@@ -113,6 +113,24 @@ describe("source/page-history", () => {
   );
 
   it.live(
+    "a rewrite continues the passage it is most like, and a changed tag is a change",
+    () =>
+      Effect.gen(function* () {
+        const [before, after] = yield* historyOf([
+          "<p>Travel by boat at noon.</p><p>Travel by bus at dawn.</p><p>Fares</p>",
+          "<p>Travel by bus at dusk.</p><h2>Fares</h2>",
+        ]);
+        assert.deepStrictEqual(
+          after!.list.map(({ tag, passage }) => [tag, passage]),
+          [
+            ["p", numberOf(before!.list, "Travel by bus at dawn.")],
+            ["h2", numberOf(before!.list, "Fares")],
+          ],
+        );
+      }),
+  );
+
+  it.live(
     "a passage that holds others says all its words, and keeps its own apart",
     () =>
       Effect.gen(function* () {

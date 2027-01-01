@@ -12,11 +12,11 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 
 ## New sessions
 
-Fleet's New session button starts the session without you: the page's server runs `new-session.ts` on the press. The session starts in the user's home folder, in your harness if Fleet starts sessions there and otherwise in Claude Code, with the user's words as its first message, and it finds the repository itself. The press reaches you as a `launch` action marked `sent: false`, in the next delivery something else causes. Its row reads "Started" until the session's own page takes its place or the session stops running.
+Fleet's New session button starts the session without you: the page's server runs `new-session.ts` on the press. The session starts in the user's home folder, in your harness if Fleet starts sessions there and otherwise in Claude Code, with the user's words as its first message, and it finds the repository itself. It starts with a Leaf page that holds those words, so the user can open it and say more at once: Fleet gives a Claude Code session its page, and a session in another harness, which can only take one itself, is told to. Until the user has opened the page it stands under New, above the order you give. The press reaches you as a `launch` action marked `sent: false`, in the next delivery something else causes.
 
 Nobody reads the user's words before the session does. Where you know something it needs and can't find, such as which box on Fleet "this text box" means, send it that as for an ask request.
 
-A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Start the session then. From the `launch` action's id the launcher takes the user's words, puts "Started" on the request's row and resolves the thread:
+A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Start the session then. From the `launch` action's id the launcher takes the user's words and their page, and resolves the thread:
 
 ```bash
 echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}' \
@@ -25,7 +25,7 @@ echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}'
 
 The repository is one the user's words name, or else the one the task is about, and `~` where you can't tell. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one.
 
-A page error that names `new-session.ts` and the action means the script died before it could answer, so the row still reads "Requested". It may have started the session first, so look for that (`leaf package run fleet sessions.ts list`) before you start it as above. If it is there, answer the request yourself.
+A page error that names `new-session.ts` and the action says what stopped the script. Where it names a session, that one has started, so ask it for a page, as for an ask request. Otherwise start the session as above.
 
 ## Answering a request
 
@@ -70,7 +70,7 @@ Answer as for an ask request: with how the script sent the message (`sent`) and 
 
 Fleet shows a session only through a page that is being served, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists, each as a session's row with nothing beneath it. Some never opened a page, and some hold a page whose server stopped. A row that leaves Fleet while its session still runs moves there too, and needs nothing from you until the user asks.
 
-Ask for a page, a button on the row of each of those sessions and of a session New session started, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
+Ask for a page, a button on the row of each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
 
 Then write the session a short message, which says it comes from Fleet at the user's request and asks it to make its work show in Fleet. Only the session knows which way it lacks a page Fleet shows, so the message covers both: to show its work on a Leaf page, as the leaf skill says, where it has none, and to serve its page again where its server stopped.
 
@@ -121,7 +121,7 @@ leaf package run fleet order.ts watch <page>
 leaf package run fleet sessions.ts watch <page>
 ```
 
-The second keeps Sessions without a page current, and the changes each session's row and `···` show: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes. Your own session is in it too, named as `agent`, since you can hold other pages. With each session it keeps what the session has changed: the lines added and removed in the worktree it works in, or in each worktree and branch its agent named with `leaf session set`, and whether they have landed on the default branch. It reads those again only once the session has acted or the branch on `origin` has moved, and never fetches. Where a session's changes are missing because its repository has no `origin/HEAD`, run `git remote set-head origin --auto` there. It runs until a later `sessions.ts watch` of the page takes over. Where a harness or Leaf fails, the page keeps its last list and the script tries again each minute. It exits with the error where its first reading fails or the failures go on for several minutes: start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
+The second keeps Sessions without a page current, and the changes each session's row and `···` show: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes. Your own session is in it too, named as `agent`, since you can hold other pages. With each session it keeps what the session has changed: the lines added and removed in the worktree it works in, or in each worktree and branch its agent named with `leaf session set`, and whether they have landed on the default branch. It reads those again only once the session has acted or the branch on `origin` has moved, and never fetches. Where a session's changes are missing because its repository has no `origin/HEAD`, run `git remote set-head origin --auto` there. It also takes the request for a new session off its row for good once that session has held a page or ended, so without it such a row can come back under New. It runs until a later `sessions.ts watch` of the page takes over. Where a harness or Leaf fails, the page keeps its last list and the script tries again each minute. It exits with the error where its first reading fails or the failures go on for several minutes: start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
 It exits when a page asks the user a question, and prints what changed in each session since you last looked: questions asked, with their titles, how many questions left the queue (answered, withdrawn, or handed back to the page's agent by a task that gates it or a thread awaiting its reply), and new messages in a thread, with its title. An answer or a message alone doesn't wake you, since Fleet itself moves a session nothing waits in any more, and each wake costs a reading of your whole conversation. A question on a page of your own never wakes you, and one on a page no session holds, which Fleet keeps in a band below every session with something waiting or running, wakes you once a session holds the page again. On each wake, do one of these, then start the watcher again:
 

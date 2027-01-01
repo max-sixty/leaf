@@ -464,9 +464,6 @@ export const ServedState = Schema.Struct({
     Schema.String,
     "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a freshness event names is compared with. No other page moves it.",
   ),
-  release: Schema.optionalKey(
-    doc(Schema.String, "The leaf.page release that served the page."),
-  ),
 }).annotate({
   identifier: "State",
   title: "Served state",
@@ -692,6 +689,10 @@ const ServedPageListing = named(
       "The claimant session's working directory, or null.",
     ),
     agent: doc(Schema.String, "The agent's display name (`presence.pageAgent`)."),
+    opened: doc(
+      Schema.Boolean,
+      "Whether a person has ever had the page open in a browser (`records/reader.ts`).",
+    ),
     activity: ServedCompactActivity,
     questions: doc(
       Schema.Array(
@@ -802,7 +803,7 @@ export const ServedTraceRow = named(
       passages: Schema.optionalKey(
         doc(
           Schema.Array(Schema.Struct({ words: Schema.String, ms: Schema.Finite })),
-          "Each passage shown in it, by the digest of its words, and for how long.",
+          "Each passage shown in it, by the digest of its words, and for how long, which Unseen reads.",
         ),
       ),
     }),

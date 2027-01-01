@@ -43,9 +43,8 @@ export type Strand = {
    *  ended it. `Infinity` for a start or an end that hasn't come. */
   from: number;
   to: number;
-  /** When it stopped waiting, answered or not: the user resolved its thread, or pressed
-   *  again. */
-  closed: number;
+  /** Whether the agent ended it, rather than the user's resolve. */
+  settled: boolean;
   /** Whether the user asked for it. */
   readonly asked: boolean;
   /** When the agent had it in hand. */
@@ -69,24 +68,28 @@ const scaleFor = (length: number) =>
   (SCALES.find((minutes) => minutes * MINUTE >= length) ?? SCALES.at(-1)!) * MINUTE;
 const ENDS = { done: "Done", failed: "Failed", dropped: "Dropped" };
 
-function readStrands({ steps, wordsOf }: PageLog) {
+function readStrands({ steps, wordsOf, asks }: PageLog) {
   const strands: Strand[] = [];
   // The strand of each event and task, and the latest in each thread.
   const strandOf = new Map<string, Strand>();
   const latestIn = new Map<string, Strand>();
+  // What waited together, by each of its acts, and by the event that ended the wait.
+  const askOf = new Map(asks.flatMap((ask) => ask.events.map((id) => [id, ask])));
+  const endedBy = Map.groupBy(asks, ({ settled, stopped }) => settled ?? stopped);
   for (const step of steps) {
-    const { event, at, undone, thread, asks, cause } = step;
+    const { event, at, undone, thread, cause } = step;
     if (undone) continue;
     const { id, kind } = event;
     const byUser = event.author === "user";
-    const open = (key: string, about: string | null = null, asked = false): Strand => {
+    const ask = askOf.get(id);
+    const open = (about: string | null = null, asked = false): Strand => {
       const strand: Strand = {
-        ...{ moments: [], work: [], halts: [], thread, asked },
+        ...{ moments: [], work: [], halts: [], thread, asked, settled: false },
         element: (thread && latestIn.get(thread)?.element) ?? about,
-        ...{ from: asked ? at : Infinity, to: Infinity, closed: Infinity },
+        ...{ from: asked ? at : Infinity, to: Infinity },
       };
       strands.push(strand);
-      strandOf.set(key, strand);
+      strandOf.set(id, strand);
       return strand;
     };
     let told = 0;
@@ -101,31 +104,22 @@ function readStrands({ steps, wordsOf }: PageLog) {
     };
     const ofAct = (one: string) => strandOf.get(one);
 
-    // What happened to work already known, before what the event itself says.
-    for (const act of step.resumes)
-      Object.assign(ofAct(act) ?? {}, { to: Infinity, closed: Infinity });
-    for (const act of step.drops) {
-      const strand = ofAct(act);
-      if (strand) strand.closed = Math.min(strand.closed, at);
-    }
-
     let own: Strand | undefined;
-    if (kind === "comment" || kind === "reply" || kind === "action" || asks) {
+    if (kind === "comment" || kind === "reply" || kind === "action" || ask) {
       const about = event.anchor?.element ?? event.widget ?? null;
-      // An answer goes with what it answers, a message that waits with the one it waits
+      // An answer goes with what it answers, a message that waits with those it waits
       // with, and any other of the agent's with the thread's latest.
       const other = !byUser && thread ? latestIn.get(thread) : undefined;
       own =
-        ofAct(event.responds ?? "") ??
-        ofAct(asks ?? "") ??
+        [event.responds ?? "", ...(ask?.events ?? [])].map(ofAct).find(Boolean) ??
         other ??
-        open(asks ?? id, about, asks !== null);
+        open(about, ask !== undefined);
       strandOf.set(id, own);
       if (thread) latestIn.set(thread, own);
     }
     if (event.activation)
       tell(
-        ofAct(cause?.item ?? "") ?? own ?? open(id),
+        ofAct(cause?.item ?? "") ?? own ?? open(),
         "noted",
         `Page changed, r${event.revision}`,
         event.activation,
@@ -141,7 +135,7 @@ function readStrands({ steps, wordsOf }: PageLog) {
     } else if (kind === "edit" && own) tell(own, "asked", "Edited");
     if (kind === "task" || event.task) {
       const about = event.subject && "id" in event.subject ? event.subject.id : null;
-      tell(open(id, about), "noted", event.task?.title ?? event.title!);
+      tell(open(about), "noted", event.task?.title ?? event.title!);
     }
     if (kind === "delivery" && event.phase === "opened" && !event.reminder)
       for (const taken of new Set(event.events!.map(ofAct)))
@@ -171,9 +165,9 @@ function readStrands({ steps, wordsOf }: PageLog) {
       tell(latestIn.get(thread!), "noted", byUser ? "You resolved it" : "Resolved");
     if (kind === "reopen")
       tell(latestIn.get(thread!), "noted", byUser ? "You reopened it" : "Reopened");
-    for (const act of step.settles) {
-      const strand = ofAct(act);
-      if (strand) strand.to = at;
+    for (const { events, settled } of endedBy.get(id) ?? []) {
+      const strand = events.map(ofAct).find(Boolean);
+      if (strand) Object.assign(strand, { to: at, settled: settled !== null });
     }
   }
   return strands.filter(({ moments }) => moments.length);
@@ -234,17 +228,25 @@ const mostly = (halts: readonly Halt[], { from, to }: Stretch) =>
       (to - from) / 2,
   )?.why;
 
-/** `rows` are the page's private trace, or null where it has none. */
+/** `trace` is the page's private trace as it was read at `at`, or null where it has
+ *  none. */
 export function readHistory(
   log: PageLog,
   agent: string,
-  rows: ServedTraceResponse | null,
+  trace: { readonly rows: ServedTraceResponse; readonly at: number } | null,
 ) {
   const strands = readStrands(log);
-  const { away, visits, halts } = readTrace(rows ?? []);
+  const { away, visits, halts } = readTrace(trace?.rows ?? []);
   for (const strand of strands) {
-    const { from, to, closed, moments } = strand;
-    strand.halts = inside(halts, { from, to: Math.min(to, closed) });
+    const { from, to, moments } = strand;
+    // A halt that still stood as the trace was read is known to have stood until then.
+    const known = trace && from < trace.at ? halts : [];
+    strand.halts = inside(
+      known.map((halt) =>
+        to < Infinity && halt.to === Infinity ? { ...halt, to: trace!.at } : halt,
+      ),
+      strand,
+    );
     const told = strand.halts.map((halt) => ({
       ...{ key: `${moments[0]!.key}@${halt.from}`, at: halt.from, until: halt.to },
       ...{ mark: "noted" as const, strand, words: haltWords(halt, agent) },
@@ -272,10 +274,7 @@ export function readHistory(
     if (from - last >= PAUSE) sitting = undefined;
     const waited =
       sitting !== undefined &&
-      strands.some(
-        (one) =>
-          one.asked && one.from <= sitting!.to && Math.min(one.to, one.closed) >= from,
-      );
+      strands.some((one) => one.asked && one.from <= sitting!.to && one.to >= from);
     last = Math.max(last, to);
     if (!together) continue;
     if (sitting && (from - sitting.to < PAUSE || waited))
@@ -304,12 +303,12 @@ export function readHistory(
   const span = scaleFor(longest * (few ? 1 / (0.99 - LABEL) : 1.02));
 
   const waits = strands
-    .filter(({ asked, to }) => asked && to < Infinity)
-    .map((strand) => {
-      const to = Math.min(strand.to, strand.closed);
-      const why = mostly(strand.halts, { from: strand.from, to });
-      return { strand, took: to - strand.from, why };
-    })
+    .filter(({ asked, settled }) => asked && settled)
+    .map((strand) => ({
+      strand,
+      took: strand.to - strand.from,
+      why: mostly(strand.halts, strand),
+    }))
     .toSorted((a, b) => a.took - b.took);
   const usual = waits[Math.ceil(waits.length / 2) - 1]?.took ?? 0;
   // Each wait that is long, or went mostly on a halt: how long it took, and why where a

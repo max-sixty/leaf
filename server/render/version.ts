@@ -57,7 +57,6 @@ import {
   elementDeclarations,
   finishAtTop,
   type GeometryReading,
-  missingFaults,
   openWidgets,
   pageFindings,
   type PageReadingContext,
@@ -155,10 +154,7 @@ export const renderPage = <T = void>(
       const pageCode = options?.pageCode;
       const waitReady = options?.hooks?.waitUntilReady ?? waitUntilReady;
       const waitProbe = options?.hooks?.waitForProbe ?? waitForProbe;
-      const readyOptions = {
-        fixedServer: true,
-        timeoutMs: options?.stallTimeoutMs,
-      };
+      const readyOptions = { fixedServer: true, timeoutMs: options?.stallTimeoutMs };
 
       const page = yield* scopedRenderPage(browser, {
         viewport,
@@ -381,8 +377,6 @@ export const renderPage = <T = void>(
             () => Effect.void,
           ),
         );
-        yield* evaluateProbe(page, "holdEndless");
-        yield* oneFrame(page);
         yield* evaluateProbe(page, "look");
         yield* oneFrame(page);
         const changed = yield* evaluateProbe<ReadonlyArray<string>>(page, "lookAgain");
@@ -499,7 +493,6 @@ export const renderRevision = (
         advice.push(...shrunkLabelAdvice(widths));
         arrangement.push(...arrangementChanges(widths));
         yield* settleAt(page, desktop.width, desktop.height);
-        advice.push(...(yield* missingFaults(page, openTags)));
         return drawn ?? {};
       });
 

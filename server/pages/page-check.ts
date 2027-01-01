@@ -29,7 +29,7 @@ import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
-import { checkSource, lostLogLines } from "../records/source-checks";
+import { checkSource } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
@@ -259,6 +259,9 @@ interface BrowserCheckOptions {
 /** Many times what a check of a large page takes, and longer than each wait in it. */
 const CHECK_LIMIT = Duration.minutes(10);
 
+/** The findings that say a limit ended the check. */
+const CUT_SHORT: ReadonlySet<string> = new Set(["reading-overran", "slow-resize"]);
+
 const overranFinding = (deadline: Duration.Input) =>
   makeFinding("reading-overran", {
     values: { seconds: Duration.toSeconds(deadline) },
@@ -356,6 +359,8 @@ interface PageCheckOutcome {
     readonly digest: string;
     readonly dataVersion: string;
     readonly unread: boolean;
+    /** Whether a limit ended the reading before it had read the whole page. */
+    readonly cutShort: boolean;
     readonly findings: ReadonlyArray<Record<string, unknown>>;
     readonly findingCodes: ReadonlyArray<string>;
     readonly visuals: Readonly<Record<string, DrawnVisual>>;
@@ -414,7 +419,6 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
-  const lost = yield* lostLogLines(canonicalDir);
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -435,7 +439,6 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
     ).map(toSourceFinding),
     ...linted,
     ...badDrafts,
-    ...lost.map(toSourceFinding),
   ];
   return {
     shortCircuit: null,
@@ -570,6 +573,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           digest: result.artifact.digest,
           dataVersion: snapshot.data.version,
           unread: summary.unread,
+          cutShort: summary.formatted.some((f) => CUT_SHORT.has(f.code)),
           findings: browserFindingEntries,
           findingCodes: summary.formatted.map((f) => f.code),
           visuals: browserRun.render?.visuals ?? {},
@@ -590,7 +594,7 @@ export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   const render = options?.render === true;
   const { report, read } = yield* checkPage(canonicalDir, { render, screens: true });
-  if (read !== null && !read.unread) {
+  if (read !== null && !read.unread && !read.cutShort) {
     yield* withPageTransaction(canonicalDir, {}, () =>
       writeRenderReading(
         canonicalDir,
@@ -639,7 +643,7 @@ const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
       const { dataVersion, findingCodes } = read;
       return read.unread
         ? { ...unreadPass("unread", findingCodes), dataVersion }
-        : { ...read, outcome: "read" };
+        : { ...read, outcome: read.cutShort ? "timed-out" : "read" };
     }),
     Effect.timeoutOrElse({
       duration: deadline,

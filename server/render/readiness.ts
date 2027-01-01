@@ -14,9 +14,6 @@ import { readRenderProbe, within } from "../platform/render-host";
 export const SERVED_TIMEOUT_MS = 120_000;
 /** How long a page may make no progress towards ready. */
 export const HANDOVER_DEADLINE_MS = 240_000;
-/** How long a page that is otherwise ready may keep drawing before the render check takes
- *  its motion for the page's own. Leaf's rendering settles within a few frames. */
-const MOTION_MS = 5_000;
 export const PROBE_POLL_MS = 4;
 // Playwright waits without end on an `evaluate` in a page whose script never returns.
 // This is longer than every limit the calls below give Playwright themselves.
@@ -44,7 +41,6 @@ interface LeafEntryScript {
     readonly localName: string;
     readonly id: string;
   }>;
-  readonly lfRenderingState?: () => Readonly<Record<string, boolean>>;
   readonly lfRenderReadiness?: () => Readonly<Record<string, unknown>> | null;
 }
 
@@ -113,9 +109,6 @@ export interface ReadinessOptions {
   readonly timeoutMs?: number | undefined;
   /** Whether the page's server stays the same, so a refused start is final. */
   readonly fixedServer?: boolean | undefined;
-  /** Whether a page that only goes on drawing is ready. A script that restyles something
-   *  each frame has Leaf lay its margin out each frame, for as long as the script runs. */
-  readonly admitsMotion?: boolean | undefined;
 }
 
 export const ownerPage = (target: ProbeTarget): Playwright.Page =>
@@ -123,8 +116,6 @@ export const ownerPage = (target: ProbeTarget): Playwright.Page =>
 
 const probeTimeoutByPage = new WeakMap<Playwright.Page, number>();
 const driverInstalledPages = new WeakSet<Playwright.Page>();
-/** Those a wait found in endless motion (`admitsMotion`), whose updates never settle. */
-const moving = new WeakSet<ProbeTarget>();
 
 export const setPageProbeTimeout = (page: Playwright.Page, timeoutMs: number): void => {
   probeTimeoutByPage.set(page, timeoutMs);
@@ -240,11 +231,6 @@ export const readinessChangedFn = ({
   }
   return JSON.stringify(now) !== JSON.stringify(last) && now;
 };
-
-const preparedFn = (): boolean =>
-  (globalThis as unknown as RenderBrowserGlobal).document
-    .querySelector("script[data-lf-entry]")
-    ?.lfRenderingState?.()["preparationsSettled"] === true;
 
 const outstandingFn = (asked: ReadinessAskedArg): string => {
   const entry = (globalThis as unknown as RenderBrowserGlobal).document.querySelector(
@@ -416,16 +402,6 @@ export const oneFrame = async (
   );
 };
 
-/** Whether the page still draws frames, as one in motion does and a stopped one doesn't. */
-const draws = (target: ProbeTarget): Promise<boolean> =>
-  oneFrame(target, MOTION_MS).then(
-    () => true,
-    (error: unknown) => {
-      if (error instanceof ProbeTimeoutError) return false;
-      throw error;
-    },
-  );
-
 /** Wait until the runtime has rendered every update queued by input so far. By default
  *  every fact of the page's rendering state must be settled; `facts` selects some, such
  *  as `["updatesSettled"]` while a preparation is held open. */
@@ -436,12 +412,16 @@ export const rendered = async (
     readonly timeoutMs?: number | undefined;
   } = {},
 ): Promise<void> => {
-  const facts = options.facts ?? (moving.has(target) ? ["preparationsSettled"] : null);
   const asked = await requestFrame(target);
   try {
     await waitForDriver(
       target,
-      (opts) => target.waitForFunction(frameAndSettledFn, { asked, facts }, opts),
+      (opts) =>
+        target.waitForFunction(
+          frameAndSettledFn,
+          { asked, facts: options.facts ?? null },
+          opts,
+        ),
       "the page's rendering never settled",
       options.timeoutMs,
     );
@@ -498,14 +478,10 @@ export const waitUntilReady = async (
   state?: HeldServerState | null,
   options: ReadinessOptions = {},
 ): Promise<void> => {
-  const {
-    timeoutMs = HANDOVER_DEADLINE_MS,
-    fixedServer = false,
-    admitsMotion = false,
-  } = options;
+  const { timeoutMs = HANDOVER_DEADLINE_MS, fixedServer = false } = options;
   const asked: ReadinessAskedArg = {
     held: state ? { reading: state.reading, taken: state.taken } : null,
-    through: options.through ?? (moving.has(target) ? "arrived" : null),
+    through: options.through ?? null,
   };
   const progress = new HandoverProgress();
   let standing: unknown = null;
@@ -515,9 +491,6 @@ export const waitUntilReady = async (
     left > 0;
     left = Math.round(stallsAt - performance.now())
   ) {
-    const drawing =
-      admitsMotion && Array.isArray(standing) && standing[0] === "rendering";
-    const wait = drawing ? Math.min(left, MOTION_MS) : left;
     try {
       standing = await readWhen(
         (opts) =>
@@ -526,16 +499,10 @@ export const waitUntilReady = async (
             { asked, refusable: fixedServer, last: standing },
             opts,
           ),
-        wait,
+        left,
       );
     } catch (error) {
-      if (isPlaywrightTimeout(error)) {
-        if (!drawing) break;
-        if (!(await answered(() => target.evaluate(preparedFn)))) continue;
-        if (!(await draws(target))) continue;
-        moving.add(target);
-        return;
-      }
+      if (isPlaywrightTimeout(error)) break;
       if (!String(error).includes(DOCUMENT_REPLACED)) throw error;
       standing = null;
       continue;

@@ -140,24 +140,12 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
       ` changed ${strList(v, "changed").join(", ")}. Draw the supplied values without` +
       " stepping from the DOM.",
   ),
-  "controls-hidden": advice(
-    () =>
-      "the page shows none of Leaf's controls, so the user has nothing to press to" +
-      " comment or to read a thread; a CSS rule of the page's, such as one on `body`'s" +
-      " children, `button` or `.lf-ui`, hides them, so keep it to the page's own elements" +
-      " unless the user asked for a page without them",
-  ),
-  "late-image": advice(
-    (at, v) =>
-      `${at} still waits for ${formatQuoted(str(v, "src"))}, which hadn't come when the check` +
-      " ended, so the user sees a gap there; save the picture with the page (`leaf page media`)",
-  ),
   "slow-resize": advice(
     (_at, v) =>
-      `each new window width took the page ${num(v, "seconds").toFixed(1)}s to draw, so the` +
-      ` check read only ${num(v, "read")} of ${num(v, "of")} widths, down to ${num(v, "width")}px.` +
-      " The page stands still as long when the user resizes their window; look for slow" +
-      " work in a script that runs on a resize",
+      `drawing and reading the page took ${num(v, "seconds").toFixed(1)}s at each window` +
+      ` width, so the check stopped after ${num(v, "read")} of ${num(v, "of")} widths and` +
+      ` read none below ${num(v, "width")}px. A page script that does heavy work on each` +
+      " resize is one cause",
   ),
   "page-scrolls": advice((_at, v) => {
     const widest = Array.isArray(v["widest"]) ? v["widest"] : [];

@@ -722,30 +722,6 @@ for (const [name, turns] of [
   });
 }
 
-test("motion that never ends is read where it starts", async ({
-  serve,
-  watchedBrowser,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Endless motion",
-      `<h1 id="t">Endless motion</h1>
-<style>
-@keyframes turn { to { transform: rotate(1turn) } }
-@keyframes swell { to { transform: scale(1.4) } }
-#spinner { width: 60px; height: 60px; border: 6px solid; animation: turn 1.3s linear infinite }
-#pulse { animation: swell 1s infinite alternate }
-</style>
-<div id="spinner"></div><p id="pulse">Live now.</p>
-<svg id="drawn" width="80" height="40"><rect width="10" height="10"><animate attributeName="x" to="60" dur="1s" repeatCount="indefinite"/></rect></svg>
-<p id="scripted">Moved by a script.</p>
-<script>document.getElementById("scripted").animate({ translate: ["0", "-40px"] }, { duration: 900, iterations: Infinity });</script>`,
-    ),
-  );
-  const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
-  expect(findings).toEqual([]);
-});
-
 test("a page slow to draw each width is read at those it has time for", async ({
   serve,
   watchedBrowser,
@@ -762,41 +738,31 @@ test("a page slow to draw each width is read at those it has time for", async ({
   expect(findings.map((f) => [f.code, f.values["read"]])).toEqual([["slow-resize", 1]]);
 });
 
-test("the check says what a user would miss: Leaf's controls, a picture, a sample's edge", async ({
-  serve,
-  watchedBrowser,
-}) => {
-  const silent = http.createServer(() => undefined);
-  await new Promise<void>((listening) =>
-    silent.listen(0, "127.0.0.1", () => listening()),
-  );
-  try {
-    const { port } = silent.address() as AddressInfo;
-    const picture = (id: string, src: string, more = "") =>
-      `<img id="${id}" alt="" width="200" height="100" src="${src}" ${more}>`;
-    const served = await serve(
-      leafPage(
-        "Missing things",
-        `<h1 id="t">Missing things</h1>
-${picture("late", `http://127.0.0.1:${port}/late.png`)}
-${picture("come", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10'/%3E")}
-<lf-sample id="shown" label="A sample"><template data-sample id="inner"><main class="layout-column">
-<h1>Inside</h1><div id="wide" style="width: 3000px">Words in a wide block.</div></main></template></lf-sample>
-<div style="height: 9000px"></div>${picture("far", `http://127.0.0.1:${port}/far.png`, 'loading="lazy"')}`,
-        { head: "<style>body > :not(main) { display: none !important }</style>" },
-      ),
+test(
+  "a picture that never comes doesn't hold the check",
+  { tag: "@firefox" },
+  async ({ serve, watchedBrowser }) => {
+    const silent = http.createServer(() => undefined);
+    await new Promise<void>((listening) =>
+      silent.listen(0, "127.0.0.1", () => listening()),
     );
-    const { advice } = await renderRevision(watchedBrowser.unwatched, served.url);
-    expect(advice.map((f) => [f.code, f.at, f.samples])).toEqual([
-      ["controls-hidden", "", undefined],
-      ["late-image", "<img id=late>", undefined],
-      ["past-column", "<div id=wide>", ["inner"]],
-    ]);
-  } finally {
-    silent.closeAllConnections();
-    silent.close();
-  }
-});
+    try {
+      const { port } = silent.address() as AddressInfo;
+      const served = await serve(
+        leafPage(
+          "A late picture",
+          `<h1 id="t">A late picture</h1><img id="late" alt="" width="200" height="100"` +
+            ` src="http://127.0.0.1:${port}/late.png">`,
+        ),
+      );
+      const reading = await renderRevision(watchedBrowser.unwatched, served.url);
+      expect([reading.complete, reading.findings]).toEqual([true, []]);
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
+  },
+);
 
 test("a widget that throws on the replay fails the check", async ({
   isolatedSession,

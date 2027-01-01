@@ -10,7 +10,7 @@ import {
   userScrollport,
 } from "/runtime/check-api.js";
 import { at, place, unique } from "./locate.js";
-import { drawnPage, openRoots } from "./open-roots.js";
+import { openRoots } from "./open-roots.js";
 
 // The axes on which a box clips what it holds and offers the user no way in, asked of
 // the overflow value per axis rather than of the scroll extent. A box that clips
@@ -168,28 +168,6 @@ export function unmarkableElements() {
   }
   return found;
 }
-
-/** Whether the page shows none of the controls in Leaf's floating panel, which every page
- *  offers at rest. Only the page's own CSS can hide them. */
-export const controlsHidden = (): boolean =>
-  ![...document.querySelectorAll(".lf-floating-panel button")].some((button) =>
-    button.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-  );
-
-/** Each picture the page shows whose file hasn't come, less those the browser fetches
- *  only as the user nears them. One whose file is refused is a failed request, which the
- *  browser reports itself. */
-export const lateImages = () =>
-  unique(
-    drawnPage().flatMap((el) =>
-      el instanceof HTMLImageElement &&
-      !el.complete &&
-      el.loading !== "lazy" &&
-      el.checkVisibility({ visibilityProperty: true })
-        ? [{ code: "late-image", at: at(el), src: el.currentSrc || el.src }]
-        : [],
-    ),
-  );
 
 export const deadLabels = () =>
   unique(

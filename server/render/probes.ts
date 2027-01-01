@@ -47,12 +47,6 @@ interface BrowserFrameElement {
   hasAttribute(name: string): boolean;
 }
 
-interface SampleAncestor {
-  readonly parentElement: SampleAncestor | null;
-  getRootNode(): { readonly host?: SampleAncestor | null };
-  querySelector(selector: string): { readonly id: string } | null;
-}
-
 export class PlaywrightOpError extends Data.TaggedError("PlaywrightOpError")<{
   readonly message: string;
   readonly isTimeout: boolean;
@@ -121,14 +115,7 @@ const waitForDriver = driven(readiness.waitForDriver, ProbeTimeoutError);
 export const installDriver = driven(readiness.installDriver);
 export const oneFrame = driven(readiness.oneFrame, ProbeTimeoutError);
 export const rendered = driven(readiness.rendered, ProbeTimeoutError);
-export const waitUntilReady = driven(
-  (
-    target: ProbeTarget,
-    state?: HeldServerState | null,
-    options: Omit<ReadinessOptions, "admitsMotion"> = {},
-  ) => readiness.waitUntilReady(target, state, { ...options, admitsMotion: true }),
-  PageNotReadyError,
-);
+export const waitUntilReady = driven(readiness.waitUntilReady, PageNotReadyError);
 export const waitForProbe = driven<
   Parameters<typeof readiness.waitForProbe>,
   void,
@@ -145,8 +132,8 @@ export const evaluateProbe = <A = unknown>(
 export const askedAgain = (url: string): string =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
 
-/** Open `url` to be checked. Firefox holds a page's `load` for a picture that never comes,
- *  which the check reports itself, so this waits only for the document. */
+/** Open `url` to be checked, waiting only for the document: Firefox holds a page's `load`
+ *  for a picture that never comes. */
 export const openChecked = (page: Playwright.Page, url: string, timeout?: number) =>
   page.goto(askedAgain(url), {
     waitUntil: "domcontentloaded",
@@ -303,37 +290,6 @@ const evalFrameElement = <A>(
       Effect.flatMap((el) => tryPlaywright(() => el.evaluate(fn))),
     ),
   );
-
-const sampleIdFn = (rawFrame: unknown): string | null => {
-  let node = rawFrame as SampleAncestor | null | undefined;
-  for (; node; node = node.parentElement ?? node.getRootNode().host) {
-    const template = node.querySelector("template[data-sample]");
-    if (template !== null) return template.id || null;
-  }
-  return null;
-};
-
-/** The frame of each live sample the page shows, with the id of its template. */
-export const shownSamples = (page: Playwright.Page) =>
-  Effect.gen(function* () {
-    const shown: Array<{
-      readonly frame: Playwright.Frame;
-      readonly id: string | null;
-    }> = [];
-    for (const frame of page.frames()) {
-      if (frame.parentFrame() !== page.mainFrame()) continue;
-      yield* Effect.gen(function* () {
-        if (!(yield* leafFrame(frame)) || !(yield* evalFrameElement(frame, showsFn)))
-          return;
-        shown.push({ frame, id: yield* evalFrameElement(frame, sampleIdFn) });
-      }).pipe(
-        Effect.catchTag("PlaywrightOpError", (err) =>
-          frame.isDetached() ? Effect.void : Effect.fail(err),
-        ),
-      );
-    }
-    return shown;
-  });
 
 const holdingFrames = (
   frame: Playwright.Frame,

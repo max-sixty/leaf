@@ -731,7 +731,10 @@ const deliver = async (texts) => {
 };
 
 test("a diff drawn from the page's data shows each text delivered, and each text that fails says its reason", async () => {
-  adoptRegistry({ ...diffPackage, $modules: { "lf-prose-diff": true } });
+  adoptRegistry({
+    ...diffPackage,
+    $modules: { "lf-prose-diff": "widgets/lf-prose-diff.js" },
+  });
   await deliver({ "before-doc": "Before text\n", "after-doc": "After text\n" });
   const host = document.createElement("div");
   document.body.append(host);

@@ -61,7 +61,7 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
-import type { WidgetVerbs } from "../types/contract.js";
+import type { LfSuggestion } from "../registry.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
@@ -104,8 +104,7 @@ const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRea
   return before || after || id;
 };
 
-const { props: suggestionProps, RecordAction } =
-  widgetContract<WidgetVerbs["lf-suggestion"]>();
+const { props: suggestionProps, RecordAction } = widgetContract<LfSuggestion>();
 const SuggestionProps = Schema.Struct(suggestionProps);
 
 // The outcome of the decision in force, or null while the suggestion is undecided or

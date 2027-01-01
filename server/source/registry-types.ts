@@ -2,8 +2,8 @@
  * Structural TypeScript derivation from Leaf's JSON Schemas and package `registry.json`
  * declarations.
  *
- * Shared by both `build/browser/contract-types.ts` (kernel, served state, HTTP API,
- * and bundled contracts) and `leaf package types` / `leaf package init --widget`
+ * Shared by both `build/browser/contract-types.ts` (kernel, served state and HTTP
+ * API) and `leaf package types` / `leaf package init --widget`
  * (per-package `registry.d.ts` declarations for `state`, `RecordAction`, and data
  * contracts).
  */
@@ -49,7 +49,7 @@ export interface JsonSchemaObject {
 
 export type JsonSchema = boolean | JsonSchemaObject;
 
-export interface DataContractEntry {
+interface DataContractEntry {
   readonly schema: JsonSchemaObject;
 }
 
@@ -209,16 +209,11 @@ export function widgetVerbEntries(
   return entries;
 }
 
-/** Emit `Data<Contract>` type declarations and `DataContracts` interface entries for one
- *  contract map, keeping each contract's local `$defs` in its own prefix namespace. */
-export function dataContractDeclarations(
+/** Emit `Data<Contract>` type declarations for one contract map, keeping each contract's local `$defs` in its own prefix namespace. */
+function dataContractDeclarations(
   contracts: Readonly<Record<string, DataContractEntry>>,
-): {
-  readonly declarations: readonly string[];
-  readonly entries: readonly string[];
-} {
+): readonly string[] {
   const declarations: string[] = [];
-  const entries: string[] = [];
   for (const [contract, { schema }] of Object.entries(contracts)) {
     const name = `Data${pascalCase(contract)}`;
     const names = new Map<string, string>([["#", name]]);
@@ -233,9 +228,8 @@ export function dataContractDeclarations(
     }
     const { $defs: _, ...value } = schema;
     declarations.push(`export type ${name} = ${typeOf(value, named)};`);
-    entries.push(`${JSON.stringify(contract)}: ${name};`);
   }
-  return { declarations, entries };
+  return declarations;
 }
 
 const dataContractsOf = (
@@ -274,7 +268,7 @@ export function generatePackageTypes(
   }
   return `${[
     "/* Generated from registry.json by `leaf package types` — do not edit by hand. */",
-    ...dataContractDeclarations(contracts).declarations,
+    ...dataContractDeclarations(contracts),
     ...widgetVerbEntries(registry).map(
       ([tag, verbs]) => `export type ${pascalCase(tag)} = ${verbs};`,
     ),

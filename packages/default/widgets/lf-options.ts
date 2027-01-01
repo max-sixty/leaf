@@ -508,12 +508,13 @@ const record = (
   { value, words }: Picks,
   summary: string,
   attempt?: string,
-) => {
-  const detail = words.length ? { value, words } : { value };
-  return verb === "mark"
-    ? RecordAction.make({ verb, detail, summary, ...(attempt && { attempt }) })
-    : RecordAction.make({ verb, detail, summary, ...(attempt && { attempt }) });
-};
+) =>
+  RecordAction.make({
+    verb,
+    detail: words.length ? { value, words } : { value },
+    summary,
+    ...(attempt && { attempt }),
+  });
 
 const clearAnswer = (summary: string) =>
   RecordAction.make({ verb: "choose", detail: { value: null }, summary });

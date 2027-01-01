@@ -273,14 +273,12 @@ const GoalSchema = Schema.Struct({
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
-const PageRequestDetail = Schema.Struct({
-  page_key: Schema.String,
-  title: Schema.String,
-});
 // A request of Fleet's agent about one page or session, made from a press.
 const RequestSpec = Schema.Union([
-  Schema.Struct({ verb: Schema.Literal("end"), detail: PageRequestDetail }),
-  Schema.Struct({ verb: Schema.Literal("close"), detail: PageRequestDetail }),
+  Schema.Struct({
+    verb: Schema.Literals(["end", "close"]),
+    detail: Schema.Struct({ page_key: Schema.String, title: Schema.String }),
+  }),
   Schema.Struct({
     verb: Schema.Literal("ask"),
     detail: Schema.Struct({
@@ -2022,21 +2020,15 @@ export const Fleet = Html.component({
       $.run(
         spec.verb === "ask"
           ? RecordAction.make({
-              verb: "ask",
+              verb: spec.verb,
               detail: { request, asked, ...spec.detail },
               summary: says,
             })
-          : spec.verb === "end"
-            ? RecordAction.make({
-                verb: "end",
-                detail: { request, asked, ...spec.detail },
-                summary: says,
-              })
-            : RecordAction.make({
-                verb: "close",
-                detail: { request, asked, ...spec.detail },
-                summary: says,
-              }),
+          : RecordAction.make({
+              verb: spec.verb,
+              detail: { request, asked, ...spec.detail },
+              summary: says,
+            }),
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });

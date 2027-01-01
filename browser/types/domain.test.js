@@ -161,16 +161,11 @@ function widgetPropsBoundary(Schema, Html, props) {
 }
 void widgetPropsBoundary;
 
-/** Generated verb states from per-package `registry.d.ts` (`widgetContract` / `StateOf`).
- * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
- * @param {typeof import("../runtime/leaf.js").widgetContract} contract */
-function widgetContractBoundary(Schema, contract) {
+/** Generated verb states from per-package `registry.d.ts` (`StateOf`). */
+function generatedStateBoundary() {
   /** @typedef {import("../../packages/table/registry.js").LfTable} LfTable */
   /** @typedef {import("../../packages/default/registry.js").LfOptions} LfOptions */
   /** @typedef {import("../../packages/default/registry.js").LfBoard} LfBoard */
-  const { props, RecordAction } = contract();
-  void props;
-  void RecordAction;
   /** @type {import("./domain.js").StateOf<LfTable>} */
   const tableState = {};
   /** @type {string | null | undefined} */
@@ -205,7 +200,6 @@ function widgetContractBoundary(Schema, contract) {
   const boardRanks = boardState.move?.ranks;
 
   return [
-    Schema,
     rowAnswer,
     clearedDone,
     clearedDoneValue,
@@ -214,7 +208,7 @@ function widgetContractBoundary(Schema, contract) {
     boardRanks,
   ];
 }
-void widgetContractBoundary;
+void generatedStateBoundary;
 
 /** @param {typeof import("/vendor/effect-ui.js").Command} Command
  * @param {typeof import("/vendor/effect-ui.js").Schema} Schema

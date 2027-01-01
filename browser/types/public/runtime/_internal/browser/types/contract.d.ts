@@ -897,9 +897,3 @@ export type ServedState = ServedReading & {
     "reading": string;
     "release"?: string;
 };
-export type DataTextDocument = string | {
-    "key"?: string;
-    "name": string;
-    "text": string;
-    "revision"?: string;
-};

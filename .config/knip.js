@@ -84,7 +84,7 @@ export default {
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**", "!browser/types/public/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
-  ignore: ["browser/types/{contract,kernel}.ts", "packages/*/registry.d.ts"],
+  ignore: ["browser/types/{contract,kernel}.ts", "{browser,packages/*}/registry.d.ts"],
   paths: {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),

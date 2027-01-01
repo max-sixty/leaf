@@ -1,193 +1,69 @@
 {
   "lf-triage": {
-    "description": "A morning’s mail, sorted and answered by the agent for the person to check. Its markup is the whole of it: #likes lists the sentences the agent sorts by, and each <article> is one mail, whose data-place, data-because, data-invite, .gist and .draft the agent edits where they stand. The page shows each edit as a change from what the person last accepted, and they can put any of it back.",
+    "description": "A morning’s mail, sorted by what is left to do. The markup is the whole of it: each <article> is one mail with its reply, the day it comes back and what has passed between its writer and Tess, and the agent edits them where they stand. The page shows each edit beside what it replaced, and the person can put it back.",
     "attributes": {
-      "required": ["id"]
+      "properties": { "data-today": { "type": "string" } },
+      "required": ["id", "data-today"]
     },
     "content": "markup",
     "verbatim": true,
-    "views": {
-      "members": "article"
-    },
+    "views": { "members": "article" },
     "verbs": {
-      "move": {
-        "unit": "mail",
+      "set": {
+        "unit": "fact",
         "task": true,
         "detail": {
           "properties": {
-            "mail": {
-              "description": "The mail the person moved from `from` to `to`. They are telling you something about how they like their mail: look for the preference behind it (`instructions`).",
+            "fact": {
+              "description": "What the person set: `<mail>.when` or `.chase` (a day, `now` or `never`), `<mail>.invite`, `<mail>.draft` as they retyped it, `<line>.principle`, or any fact of yours that they put back (`back`).",
               "type": "string",
               "minLength": 1
             },
-            "from": {
-              "type": "string"
-            },
-            "to": {
-              "enum": ["today", "week", "unsure", "archive"]
-            },
+            "to": { "type": ["string", "null"] },
             "over": {
-              "type": "string"
+              "description": "What the markup said then. Once you change it there, yours shows, as a change to check.",
+              "type": ["string", "null"]
             },
-            "n": {
-              "type": "integer"
-            },
-            "because": {
-              "description": "The line in #likes that explained the mail's place as they moved it. While data-because still names it, the page offers to ask you for a sentence.",
-              "type": "string"
-            }
+            "back": { "type": "boolean" }
           },
-          "required": ["mail", "from", "to", "over", "n"]
+          "required": ["fact", "to", "over"]
         }
       },
-      "words": {
-        "unit": "of",
+      "ok": {
         "detail": {
           "properties": {
-            "of": {
-              "description": "The mail whose reply the person typed in. `text` is how it reads now, and `over` how the markup read then. Keep their words, and look for the preference behind what they changed (`instructions`).",
-              "type": "string",
-              "minLength": 1
-            },
-            "text": {
-              "type": "string"
-            },
-            "over": {
-              "type": "string"
-            },
-            "n": {
-              "type": "integer"
+            "mails": {
+              "description": "Mails the person has said yes to, which nothing has been done about yet.",
+              "type": "object",
+              "additionalProperties": { "type": "string" }
             }
           },
-          "required": ["of", "text", "over", "n"]
-        },
-        "task": true
-      },
-      "set": {
-        "detail": {
-          "properties": {
-            "places": {
-              "description": "Mails whose place the person kept or put back, by id. A mail they moved themselves is a `move`.",
-              "type": "object",
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "to": {
-                    "enum": ["today", "week", "unsure", "archive"]
-                  },
-                  "over": {
-                    "type": "string"
-                  },
-                  "n": {
-                    "type": "integer"
-                  }
-                },
-                "required": ["to", "over", "n"],
-                "additionalProperties": false
-              }
-            },
-            "invites": {
-              "description": "Invitations whose answer the person chose, by id.",
-              "type": "object",
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "to": {
-                    "type": "string"
-                  },
-                  "over": {
-                    "type": "string"
-                  }
-                },
-                "required": ["to", "over"],
-                "additionalProperties": false
-              }
-            },
-            "texts": {
-              "description": "Drafts and rules the person kept or put back as `text`, by id. Null is none.",
-              "type": "object",
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": ["string", "null"]
-                  },
-                  "over": {
-                    "type": ["string", "null"]
-                  },
-                  "n": {
-                    "type": "integer"
-                  }
-                },
-                "required": ["text", "over", "n"],
-                "additionalProperties": false
-              }
-            },
-            "ready": {
-              "description": "Mails the person has said yes to, each with exactly what they said yes to.",
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
-            "offers": {
-              "description": "The sentences you offered that they added to their list, each with its words, or null for one they turned down.",
-              "type": "object",
-              "additionalProperties": {
-                "type": ["string", "null"]
-              }
-            }
-          },
-          "required": ["places", "invites", "texts", "ready", "offers"]
+          "required": ["mails"]
         }
       },
       "handover": {
         "task": true,
         "detail": {
           "properties": {
-            "send": {
-              "description": "Replies to send exactly as they stand, each to the address in `to`, which isn't always the sender of its mail.",
-              "type": "array",
-              "items": {
+            "mails": {
+              "description": "What to do now, by mail. Send `text` to `to` exactly as it stands.",
+              "type": "object",
+              "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "mail": {
-                    "type": "string"
-                  },
-                  "to": {
-                    "type": "string"
-                  },
-                  "text": {
-                    "type": "string"
-                  }
+                  "how": { "enum": ["send", "accept", "decline", "archive"] },
+                  "to": { "type": "string" },
+                  "text": { "type": "string" }
                 },
-                "required": ["mail", "to", "text"],
+                "required": ["how"],
                 "additionalProperties": false
-              }
-            },
-            "accept": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "decline": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "archive": {
-              "type": "array",
-              "items": {
-                "type": "string"
               }
             }
           },
-          "required": ["send", "accept", "decline", "archive"]
+          "required": ["mails"]
         }
       }
     },
-    "instructions": "A `move` or a `words` press is the person telling you how they like their mail, without writing to you. The page already shows what they did, so leave that mail's place and draft as they are. Read the mail, and everything else they have moved or retyped (`leaf page state`), and ask what sentence would have made you do it that way in the first place. People move several mails in a row, and the reason is in all of them together, so read the state again just before you offer, and answer the moves as one.\n\nWhere you find one that says something #likes doesn't, offer it, and change nothing else. An offer goes directly inside the `lf-triage`, after #likes:\n\n```html\n<aside class=\"offer\" id=\"like-queues\" data-from=\"queue-weekly\">\n  <p>Newsletters about queues stay in This week.</p>\n  <ul>\n    <li data-mail=\"stackyard-signing\" data-place=\"week\"></li>\n    <li data-mail=\"sam-review\"><div class=\"draft\"><p>Hey Sam,</p><p>…the whole reply as it would read…</p></div></li>\n  </ul>\n</aside>\n```\n\n`data-from` names every mail of theirs that the sentence explains, which the page names beside it, so the sentence shows what it does even where nothing else moves. Each `<li>` is another mail the sentence would touch, with the place it would move to, the reply it would get, or both, and the list is left out where it would touch none. To change a sentence they have, give the aside `data-instead` with its id. Look through every mail for the ones it touches. The page shows the sentence with what it would change beside it, and they add it or turn it down with a press, which changes the page at once and doesn't wake you. Offer one sentence for several acts that share a reason, rewrite or remove an offer that a later act answers, and don't offer again what `offers` in the state says they turned down.\n\nWhere their move and the mail disagree, such as a mail that needs them by noon today put under This week, leave it where they put it and say so on the mail: `<p class=\"heads-up\" data-at=\"week\">Lena needs the number by noon today.</p>` after its .gist. It shows while the mail stands at that place, and until they say yes to it.\n\nWhere an act says nothing general, such as a fact only they knew, or a mail that is simply urgent, offer nothing. Either way end the act's task with `leaf task status … done`, and post no message: the offer says it. When you next edit the page, write a sentence they added into #likes under the same id, give the mails it explains, those they moved themselves included, that `data-because`, their new `data-place` and `.draft`, and remove the aside.\n\nThe same holds where they ask for the sentence in a comment, except that you then write it into #likes yourself, with that `data-because` on every mail it explains.\n\nA reply goes to the mail's sender. Where what the mail calls for is a message to somebody else, such as asking a colleague to take a shift that a rota bot announced, write it as that mail's `.draft` with `data-to=\"Sam Okoro <sam.okoro@ferrier.example>\"`, in an offer too. The person sees who it goes to, and can change it."
+    "instructions": "The comment at the top of the `lf-triage` says what its markup holds.\n\n**A press is a message.** A `set` is the person telling you how they like their mail without writing to you. The page already shows it, so leave that fact as it is. Read the mail and everything else they have set (`leaf page state`) just before you act, since people do several in a row, and ask what principle would have made you do it that way. Where there is one, write it into #principles, or reword the one it corrects, as a plain description with no “you” or “I”, and make the same change to the other mails it covers. Where an act says nothing general, change nothing. A `set` with `back` refuses an edit of yours: don't make it again. End the task with `leaf task status … done` and post no message: the page lists what you changed. Where what they set and the mail disagree, such as a mail due at noon put off to Thursday, leave it there and say so in its .gist.\n\n**An answer to a question in .needs** settles that mail: take the question out, and write the reply, the day it comes back or `data-when=\"never\"` that follows from the answer.\n\n**The history is evidence.** Each entry is something that was said or found, in their words, with where it came from. Correct it, add to it or take entries out as the person tells you more, and in the same edit change the lines of the draft that rest on them. Say of anything looked up where, when and how sure it is the same person, and never write one you haven't read. A promise kept loses `data-open`.\n\n**A new day.** Set `data-today` and the <h1>, and write the page again for that morning: in #since who answered, who hasn't and what came back; the new mail as articles; sent mail that was answered gone, its history one entry longer; sent mail with no answer back under its day; and `data-when=\"now\"` on what comes back today, its .gist saying why."
   }
 }

@@ -101,9 +101,9 @@ export const excerpt = (before, after, around = 3) => {
 /** Who a draft is to, where it says, and the words that go to them. */
 export const addressed = (text) => {
   const [, to, body] = /^To: *([^\n]+)\n*([^]*)$/.exec(text ?? "") ?? [];
-  if (!to) return { text };
-  const [, name, address] = /^(.*?) *<([^>]+)>$/.exec(to) ?? [];
-  return { to: address ?? to, name: name || to, text: body };
+  return to
+    ? { to, address: /<([^>]+)>/.exec(to)?.[1] ?? to, body }
+    : { body: text ?? "" };
 };
 
 export const wordCount = (text) => text?.match(/\S+/g)?.length ?? 0;

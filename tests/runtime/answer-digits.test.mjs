@@ -21,6 +21,8 @@ test("a digit never picks an answer named by another number, and words take what
     ["10 20 Other", "- - 1"],
     ["8 9 Other", "8 9 -"],
     ["3 3", "3 -"],
+    ["1.2.3 1.3.0 2.0.0", "1 2 3"],
+    ["0.5 1.5 Other", "- - 1"],
   ])
     assert.deepEqual(
       of(...titles.split(" ")),

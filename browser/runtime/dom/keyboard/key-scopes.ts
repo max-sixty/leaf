@@ -27,7 +27,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { contents, nextPass, registered } from "../../lib/effect-helpers.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { objectIds } from "../../base/ids.js";
@@ -105,14 +105,7 @@ export const SayRan = Command.make(
  *  on to that row, which says it ran. */
 export function askKey(to: KeyAddress, binding: string | null = null) {
   const pressed = pressedIn(to.scope);
-  const scopes = scopesNamed(readAtom, [to.scope]);
-  const row = pressedRow(to, scopes);
-  // Every owner that offers the command would run it, as each row of a list whose keys
-  // share a name.
-  if (scopes.filter((scope) => pressedRow(to, [scope])).length > 1)
-    throw new Error(
-      `leaf: ${to.command} is offered twice in one view; give each \`withKeys\` its own \`key\``,
-    );
+  const row = pressedRow(to, scopesNamed(readAtom, [to.scope]));
   registry.update(pressed, (last) => ({ count: (last?.count ?? 0) + 1, to, binding }));
   if (row && !(row.through && row.keys.length)) sayRan(row, binding);
 }
@@ -136,6 +129,18 @@ const RowsMessage = UiSchema.TaggedEnum({
   HeardPress: { press: KeyPress },
 });
 const owners = objectIds();
+// A command of `scope` that another owner around the user offers at the same address, so
+// one press would run both, as on each row of a list whose keys share a name.
+const repeated = (owner: number, { scope, of, stands, rows }: KeyScope) =>
+  stands === "around"
+    ? [...registry.get(filedUnder(scope))].flatMap(([other, filed]) =>
+        other !== owner && filed.of === of
+          ? rows.filter((row) =>
+              filed.rows.some(({ command }) => command === row.command),
+            )
+          : [],
+      )[0]
+    : undefined;
 // Files an owner's scope until its next one, or until the owner goes. The scope is
 // taken back a microtask later, once the next one has replaced it, so an owner keeps
 // its order among the owners of its place, which `?` lists its commands in.
@@ -156,7 +161,23 @@ const File = Command.make(
           );
           release();
         });
-    }).pipe(Effect.andThen(Effect.never), Effect.scoped),
+    }).pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          if (!repeated(owner, scope)) return yield* Effect.never;
+          // An owner this one replaces is gone by the next pass.
+          yield* nextPass;
+          const row = repeated(owner, scope);
+          if (!row) return yield* Effect.never;
+          return yield* Effect.die(
+            new Error(
+              `leaf: two of its views offer ${row.command} under one name, so one press would run both; pass each \`withKeys\` a \`key\` of its own, such as its row's id`,
+            ),
+          );
+        }),
+      ),
+      Effect.scoped,
+    ),
 );
 
 /** Reports an owner's commands while the owner draws it, and tells the owner each press of

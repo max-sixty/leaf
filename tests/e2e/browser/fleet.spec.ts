@@ -1192,8 +1192,14 @@ test.describe("the summary", () => {
     title: "Publish the survey",
     says: "The photos are counted.",
   };
+  const SEED = {
+    id: "seed",
+    title: "Keep the feeders full",
+    says: "Two bags are left. More come on Friday.",
+  };
 
-  /** Fleet with the agent's goals, each session under its own. */
+  /** Fleet with the agent's goals, each session under its own. Nothing serves the first,
+   *  so it has nothing to decide. */
   const serveGoals = async (
     serve: (html: string, on: typeof ON_FLEET) => Promise<ServedPage>,
   ) => {
@@ -1206,7 +1212,7 @@ test.describe("the summary", () => {
       waiting: { questions: [`${key}:widget:${question}`], unread: [] },
     });
     const order = {
-      goals: [SQUIRRELS, SURVEY],
+      goals: [SEED, SQUIRRELS, SURVEY],
       order: [
         placed(CENSUS, "Winter visitors", SURVEY.id, "Which feeder?"),
         placed(POLES, "Fit the baffles", SQUIRRELS.id, "Which bracket?"),
@@ -1426,14 +1432,15 @@ test.describe("the summary", () => {
     await expect(rows.last()).toContainText("what holds the poles?");
     await expect(box).toHaveJSProperty("value", "");
 
-    // A goal picked out beside it takes the key for a comment of its own.
-    await goal(SQUIRRELS.title).getByText(SQUIRRELS.says).click();
+    // A goal picked out beside it takes the key for a comment of its own, one with
+    // nothing to decide too.
+    await goal(SEED.title).getByText(SEED.says).click();
     await page.keyboard.press("c");
     await expect(box).not.toBeFocused();
-    await page.keyboard.insertText("which three are left?");
+    await page.keyboard.insertText("are two enough?");
     await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    await expect(title).toHaveText("which three are left?");
-    await expect(view.locator(".lf-fleet-about")).toHaveText(SQUIRRELS.title);
+    await expect(title).toHaveText("are two enough?");
+    await expect(view.locator(".lf-fleet-about")).toHaveText(SEED.title);
   });
 
   test("Resolve returns the user to the thread's row, which keeps its place", async ({

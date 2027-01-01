@@ -837,15 +837,10 @@ lf-fleet {
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--lf-sp-3);
+    justify-content: flex-end;
     block-size: 2.75rem;
-    padding-inline: 2rem 1rem;
+    padding-inline-end: 1rem;
     border-block-end: 1px solid var(--lf-rule);
-  }
-
-  .lf-fleet-summary-head > p {
-    margin: 0;
   }
 
   .lf-fleet-goals {
@@ -863,6 +858,11 @@ lf-fleet {
 
   .lf-fleet-goal + .lf-fleet-goal {
     border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-goal-line + .lf-fleet-goal-line {
+    border-block-start: 0;
+    padding-block-start: 0;
   }
 
   .lf-fleet-goal-about > h2 {
@@ -883,12 +883,16 @@ lf-fleet {
     }
   }
 
-  .lf-fleet-goal-about > p,
-  .lf-fleet-goal-clear {
+  .lf-fleet-goal-about > p {
     margin: 0.25rem 0 0;
     color: var(--lf-muted);
     font: var(--lf-font-small);
     text-wrap: pretty;
+  }
+
+  .lf-fleet-goal-line > .lf-fleet-goal-about > p {
+    margin: 0;
+    font: var(--lf-font-ui);
   }
 
   .lf-fleet-goal > ul {
@@ -938,6 +942,12 @@ lf-fleet {
   @container lf-fleet-goals (width >= 40rem) {
     .lf-fleet-goal {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+    }
+
+    .lf-fleet-goal-line > .lf-fleet-goal-about {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
     }
   }
 

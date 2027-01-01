@@ -93,11 +93,13 @@ own words for a goal win over yours. Each has:
 
 - "id": a short word, the same from order to order;
 - "title": what the user wants, in a few words, for example "Make checkout faster";
-- "says": one or two short sentences on where it stands now, across its sessions: what is
-  done, what is under way, what comes next. Its questions show beside it, so leave them out.
+- "says": where it stands now across its sessions, in at most 100 characters, such as
+  "Checkout takes two seconds, down from five. The coupon check is being moved." The
+  summary shows it on one line while nothing under the goal waits on the user, and under
+  the goal's title otherwise. Its questions show beside it, so leave them out.
 
-Give the goals in order, most worth the user's attention first, and each session the id
-of its "goal", or null for a session that serves none.
+Give each session the id of its "goal", or null for a session that serves none. Fleet
+puts the goals whose sessions need the user first, in the order you rank those.
 
 Return every session exactly once.`;
 
@@ -258,14 +260,12 @@ function orderRequest(
         "Sessions marked (new) or (changed) are what changed since. Return the " +
         "whole order as it should stand now. Write a why for the marked sessions, and " +
         "for any other whose reason no longer holds: a session you give none keeps " +
-        "your last one, unless it is marked. A session keeps its last goal, and " +
-        "leaving out goals keeps them all, so give them again when what one says no " +
-        "longer holds.",
+        "your last one, unless it is marked. A session keeps its last goal. Give every " +
+        "goal again, since what it says is written anew from its sessions each time.",
       "",
       "Your last goals:",
-      ...(last?.goals ?? []).map(
-        ({ id, title, says }) => `- ${id}: "${title}". ${says}`,
-      ),
+      // Without the last words, which each order would otherwise add to.
+      ...(last?.goals ?? []).map(({ id, title }) => `- ${id}: "${title}"`),
     );
     const here = new Set(sessions.map(({ session }) => session));
     const gone = previous

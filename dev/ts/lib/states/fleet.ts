@@ -278,10 +278,8 @@ export async function fleetPageMenu(
   await openRowMenu(page, ctx, "Ship the importer release");
 }
 
-export async function fleetAgentOrder(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+/** The sessions that the example's `fleet-order` data ranks, and one it hasn't met. */
+const rankedRows = async (page: Playwright.Page): Promise<ReadonlyArray<FleetRow>> => {
   const origin = await page.evaluate<string>("location.origin");
   // The importer's session works, on the schema: each page it holds says so of it.
   const step = { kind: "working", since: DateTime.formatIso(DateTime.nowUnsafe()) };
@@ -303,7 +301,7 @@ export async function fleetAgentOrder(
     question.offer = { choices, reading: "listed" };
     return row;
   };
-  const pages = [
+  return [
     asks(
       camera,
       "Which box should it watch first?",
@@ -337,7 +335,13 @@ export async function fleetAgentOrder(
       activity: { detail: "Rewording", ...working },
     }),
   ];
-  await serveFleetListing(page, ctx, pages);
+};
+
+export async function fleetAgentOrder(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await serveFleetListing(page, ctx, await rankedRows(page));
 }
 
 /** The Summary, its chat on the list of threads: two that wait on the user, a long one the
@@ -423,6 +427,22 @@ export async function fleetSummary(
   ctx: DriveContext,
 ): Promise<void> {
   await openSummary(page, ctx);
+}
+
+/** The Summary with nothing to decide, each goal a line. */
+export async function fleetSummaryClear(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await openSummary(page, ctx);
+  const rows = await rankedRows(page);
+  await serveListing(
+    page,
+    rows.map((row) => ({ ...row, questions: [] })),
+  );
+  await ctx.expect(page.locator(".lf-fleet-goal")).toHaveCount(3);
+  await ctx.expect(page.locator(".lf-fleet-asks")).toHaveCount(0);
+  await settle(page);
 }
 
 /** The Summary's chat over the whole width, on its list. */

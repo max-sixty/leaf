@@ -214,7 +214,7 @@ describe("packages/fleet/scripts/order.ts", () => {
 
       // The goals stand, each session under its own, until an order gives them again.
       const again = yield* runOrder(fleet, "rows", [rows]);
-      assert.include(again, '- launch: "Launch it". The posts are written.\n');
+      assert.include(again, '- launch: "Launch it"\n');
       assert.include(
         again,
         "    your last reason: Reason 1\n    your last goal: launch",

@@ -358,6 +358,16 @@ test("a widget's draft joined from two copies keeps what either says beside its 
   await writesSettled();
 });
 
+test("typing on in a widget's draft keeps what the widget put beside its words", async () => {
+  const { Draft } = await import("/runtime/leaf.js");
+  const { registry } = documentRuntime;
+  const words = Draft.family({ id: "clash", verb: "edit" });
+  registry.set(words, { text: "As it was", payload: { over: "As it was" } });
+  registry.set(words, "As it was, edited");
+  assert.deepEqual(registry.get(words)?.payload, { over: "As it was" });
+  registry.set(words, null);
+});
+
 test("fields two devices changed at once each keep their newer words", async () => {
   for (const [ctx, saved] of [
     ["widget:file:editor both", {}],

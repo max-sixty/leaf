@@ -403,7 +403,8 @@ export type DraftKey = Readonly<{
 }>;
 
 /** A write to a widget's draft through `Draft.set` (or `AtomRegistry.set`): plain text,
- *  text with a payload, `null` to clear without undo, or `{ discard: true }` to discard
+ *  which keeps the draft's payload, as each keystroke in `WidgetField` does, text with a
+ *  payload, `null` to clear without undo, or `{ discard: true }` to discard
  *  with undo (`Draft.discard`). */
 export type DraftWrite =
   | string
@@ -421,7 +422,8 @@ const draftByCtx = Atom.family((ctx: string) =>
     (get): DraftReading | null => activeDraft(get, ctx),
     (_ctx, write: DraftWrite) => {
       if (write === null) clearDraft(ctx);
-      else if (typeof write === "string") saveDraft(ctx, write);
+      else if (typeof write === "string")
+        saveDraft(ctx, write, activeDraftRecord(ctx)?.payload);
       else if ("discard" in write) discardDraft(ctx);
       else saveDraft(ctx, write.text, write.payload);
     },

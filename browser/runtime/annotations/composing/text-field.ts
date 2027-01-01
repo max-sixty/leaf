@@ -339,8 +339,11 @@ sheet.replaceSync(`
   .lf-md-table-room { container-type: inline-size; }
   .lf-md-table { display: table; border-collapse: collapse;
     font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
+  /* Each row draws the line above it as well as the one below, and the two collapse into
+     one. WebKit takes the line above from the cell there, and the \`| --- |\` row has only
+     its first, so the row under it would stand a pixel taller while its source shows. */
   .lf-md-table-row { display: table-row; line-height: 1.5;
-    border-block-end: 1px solid var(--lf-rule); }
+    border-block: 1px solid var(--lf-rule); }
   .lf-md-table-row:not(.lf-md-shows-source, .lf-md-table-rule)::before { content: "";
     display: table-cell; }
   .lf-md-cell { display: table-cell; vertical-align: top; padding: 8px var(--lf-cell-inset);
@@ -360,7 +363,8 @@ sheet.replaceSync(`
   .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; border: 0; }
   .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
-  .lf-md-table-rule { white-space: pre; font-size: var(--lf-text-label); line-height: 8px; }
+  .lf-md-table-rule { border-block-start: 0; white-space: pre;
+    font-size: var(--lf-text-label); line-height: 8px; }
   .lf-md-table-rule .lf-md-row-source { padding-block: 0; overflow: clip; }
   .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's

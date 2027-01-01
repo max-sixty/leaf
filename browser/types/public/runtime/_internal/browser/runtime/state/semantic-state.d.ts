@@ -1090,4 +1090,10 @@ export declare const PageHistory: UiAtom.Shared<"leaf/PageHistory", {
         readonly version: number;
         readonly kind: "version";
     })[];
+    readonly versions: readonly {
+        readonly version: number;
+        readonly revision: number;
+        readonly url: string;
+        readonly ts: string;
+    }[];
 }>;

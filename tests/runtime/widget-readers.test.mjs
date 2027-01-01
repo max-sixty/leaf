@@ -194,7 +194,7 @@ test("a widget reading the threads follows them", async () => {
   });
 });
 
-test("a widget reading the page's history follows it", async () => {
+test("a widget reading the page's history follows its events and versions", async () => {
   const event = {
     id: "e1",
     seq: 1,
@@ -203,10 +203,27 @@ test("a widget reading the page's history follows it", async () => {
     kind: "comment",
   };
   await follows({
-    read: (get) => get(PageHistory.atom).events.length,
-    before: "0",
-    moved: "1",
-    move: () => applicationState.adopt(answer({ browser: { history: [event] } })),
+    read: (get) => {
+      const { events, versions } = get(PageHistory.atom);
+      return `${events.length}:${versions.map((v) => v.version).join(",")}`;
+    },
+    before: "0:",
+    moved: "1:2",
+    move: () =>
+      applicationState.adopt(
+        answer({
+          browser: { history: [event] },
+          versions: [
+            {
+              version: 2,
+              revision: 2,
+              url: "versions/v2.html",
+              text: "Second",
+              ts: "2026-12-02T12:00:00+00:00",
+            },
+          ],
+        }),
+      ),
   });
 });
 

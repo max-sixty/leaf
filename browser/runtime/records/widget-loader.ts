@@ -16,10 +16,19 @@ import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js
 
 type Scope = Document | DocumentFragment | Element;
 
-const widgetUrl = (tag: string) =>
-  readAtom(runtimeAtoms.hostAvailable)
-    ? runtimeResource(`/widgets/${tag}.js`)
-    : `leaf:/widgets/${tag}.js`;
+const widgetModulePath = (tag: string) => {
+  const mod = registry.$modules?.[tag];
+  return typeof mod === "string"
+    ? mod.startsWith("/")
+      ? mod
+      : `/${mod}`
+    : `/widgets/${tag}.js`;
+};
+
+const widgetUrl = (tag: string) => {
+  const path = widgetModulePath(tag);
+  return readAtom(runtimeAtoms.hostAvailable) ? runtimeResource(path) : `leaf:${path}`;
+};
 
 // A widget's component, the `export default` of its module, which loads the first time
 // a seat draws the tag. Its type names no requirements, as this module stands below the
@@ -61,7 +70,7 @@ export function adoptWidgetModule(
   const widget = mod.default;
   if (!Component.isComponent(widget)) {
     throw new Error(
-      `leaf: widget module /widgets/${tag}.js must export an Effect UI component as default`,
+      `leaf: widget module ${widgetModulePath(tag)} must export an Effect UI component as default`,
     );
   }
   registerWidgetMeta(tag, saying(tag, mod));

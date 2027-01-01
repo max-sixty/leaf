@@ -1403,13 +1403,20 @@ const stampDerivedStates = (
 const isJsonSchema = (value: unknown): value is JsonSchema =>
   Predicate.isBoolean(value) || Predicate.isObject(value);
 
+export const widgetModule = (
+  registry: Readonly<Record<string, unknown>>,
+  tag: string,
+): string | undefined => {
+  const modules = registry[MODULES];
+  if (!Predicate.isObject(modules) || !Object.hasOwn(modules, tag)) return undefined;
+  const mod = modules[tag];
+  return typeof mod === "string" ? (mod.startsWith("/") ? mod : `/${mod}`) : undefined;
+};
+
 export const upgraded = (
   registry: Readonly<Record<string, unknown>>,
   tag: string,
-): boolean => {
-  const modules = registry[MODULES];
-  return Predicate.isObject(modules) && Object.hasOwn(modules, tag);
-};
+): boolean => widgetModule(registry, tag) !== undefined;
 
 const declaresString = (fieldSchema: unknown): boolean => {
   if (!Predicate.isObject(fieldSchema)) return false;

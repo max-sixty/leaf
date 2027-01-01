@@ -1471,7 +1471,8 @@ describe("server/serving/delivery modulepreloads", () => {
       'href="/rev/runtime/annotations/annotation-overlay/index.js"',
     );
     expect(overlayHtml).toContain('href="/rev/widgets/lf-used.js"');
-    expect(overlayHtml).toContain('href="/rev/widgets/lf-page.js"');
+    expect(overlayHtml).toContain('href="/rev/page/widgets/lf-page.js"');
+    expect(overlayHtml).not.toContain('href="/rev/widgets/lf-page.js"');
     expect(overlayHtml).not.toContain("/rev/widgets/lf-hidden.js");
     expect(overlayHtml).not.toContain("/rev/vendor/lazy.js");
     expect(overlayHtml).not.toContain("/rev/runtime/data.json");

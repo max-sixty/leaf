@@ -444,6 +444,7 @@ lf-fleet {
   }
 
   .lf-fleet-count {
+    align-self: center;
     min-inline-size: var(--lf-fleet-count-size);
   }
 

@@ -382,6 +382,18 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       return { kind: (yield* watchesBetweenTurns()) ? "conversation" : "pid", pid };
     });
 
+    /** Claude Code moves the file as a session enters a worktree, and as the user quits in
+     *  one, which no hook tells Leaf of. */
+    const conversationFile = (session: SessionLifecycle | null) =>
+      Effect.gen(function* () {
+        const saved = yield* savedTranscript(fs, session);
+        if (saved !== undefined || session === null) return saved;
+        return yield* claudeCodeTranscriptPath(session.id).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
+      });
+
     const jobLives = (jobDir: string): Effect.Effect<boolean> =>
       isRegularFile(fs, pathService.join(jobDir, "state.json"));
 
@@ -394,7 +406,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         if (yield* processLives(pid)) return true;
-        return (yield* savedTranscript(fs, session)) !== undefined;
+        return (yield* conversationFile(session)) !== undefined;
       });
 
     const appLives = (sessionId: string, recordPath: string): Effect.Effect<boolean> =>
@@ -687,7 +699,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
       sessions
         .readLifecycle(sessionId)
-        .pipe(Effect.flatMap((session) => savedTranscript(fs, session)));
+        .pipe(Effect.flatMap(conversationFile));
 
     const normalizeHookPayload = (
       payload: HookPayload,

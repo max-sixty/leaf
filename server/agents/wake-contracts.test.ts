@@ -904,8 +904,14 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* wake.wakeSession(sid);
           assert.strictEqual(nudges.length, 2);
 
+          // Claude Code moves the file as the user quits in a worktree.
+          const project = path.join(dir, "claude", "projects", "-project");
+          yield* fs.makeDirectory(project, { recursive: true });
+          yield* fs.rename(saved, path.join(project, `${sid}.jsonl`));
+          assert.isNotNull(yield* claims.holder(page));
+
           // Once its saved conversation is gone, nothing can reopen it.
-          yield* fs.remove(saved);
+          yield* fs.remove(path.join(project, `${sid}.jsonl`));
           assert.isNull(yield* claims.holder(page));
         }).pipe(
           Effect.provide(

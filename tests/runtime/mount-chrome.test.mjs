@@ -39,11 +39,7 @@ import {
 } from "/runtime/base/document-context.js";
 import { raiseError } from "/runtime/check-api.js";
 import { openLayer } from "./open-layer.mjs";
-import {
-  acquireEnvironment,
-  coreServicesLayer,
-  mountDocument,
-} from "/runtime/document-root.js";
+import { coreServicesLayer, mountDocument } from "/runtime/document-root.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 
 // The floating panel these roots draw in its slot: none, as a story stands in for a
@@ -92,7 +88,7 @@ import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
-import { mountRoot, withDevToolsFrame } from "/runtime/readings/effect-root.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { AnchorTravel } from "/runtime/records/app-services.js";
 
@@ -471,10 +467,7 @@ test("a root mounted in its document's context records to the attached DevTools 
     }),
   );
   const doc = document.implementation.createHTMLDocument("devtools");
-  const env = openLayer(
-    withDevToolsFrame(doc, devToolsLayer),
-    documentRuntimeFor(doc).context,
-  );
+  const env = openLayer(devToolsLayer, documentRuntimeFor(doc).context);
   t.after(() => env.close());
   const scope = Scope.makeUnsafe();
   const box = doc.createElement("div");
@@ -678,7 +671,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, and
   raised.clear();
 });
 
-test("mountDocument acquires async DevTools in the mounting Effect environment and awaits it before drawing over the parsed page", async (t) => {
+test("mountDocument awaits an async DevTools Layer before drawing over the parsed page", async (t) => {
   let closeDocument = () => Promise.resolve();
   /** @type {unknown} */
   let pendingMount;
@@ -705,29 +698,26 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   const frameLoaded = Promise.withResolvers();
   /** @type {HTMLIFrameElement | null} */
   let frame = null;
-  const asyncDevToolsLayer = withDevToolsFrame(
-    document,
-    Layer.effectContext(
-      Effect.gen(function* () {
-        const installedFrame = document.createElement("iframe");
-        installedFrame.setAttribute("data-effect-ui-devtools", "");
-        frame = installedFrame;
-        document.body.append(installedFrame);
-        yield* Effect.addFinalizer(() => Effect.sync(() => installedFrame.remove()));
-        yield* Effect.promise(() => frameLoaded.promise);
-        return Context.make(MessageLog, {
-          enabled: true,
-          record: (entry) => devTags.push(entry._tag),
-        }).pipe(
-          Context.add(BrowserHost.Controllables, {
-            register: (root) => {
-              registered.push(root);
-              return () => {};
-            },
-          }),
-        );
-      }),
-    ),
+  const asyncDevToolsLayer = Layer.effectContext(
+    Effect.gen(function* () {
+      const installedFrame = document.createElement("iframe");
+      installedFrame.setAttribute("data-effect-ui-devtools", "");
+      frame = installedFrame;
+      document.documentElement.append(installedFrame);
+      yield* Effect.addFinalizer(() => Effect.sync(() => installedFrame.remove()));
+      yield* Effect.promise(() => frameLoaded.promise);
+      return Context.make(MessageLog, {
+        enabled: true,
+        record: (entry) => devTags.push(entry._tag),
+      }).pipe(
+        Context.add(BrowserHost.Controllables, {
+          register: (root) => {
+            registered.push(root);
+            return () => {};
+          },
+        }),
+      );
+    }),
   );
 
   class BootState extends Context.Service()("leaf/TestBootState") {}
@@ -735,14 +725,9 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   pendingMount = runScopedMount(
     Effect.gen(function* () {
       const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
-      const envContext = yield* acquireEnvironment(
-        Effect.succeed(asyncDevToolsLayer),
-        (error) => {
-          throw error;
-        },
-      ).pipe(Effect.provideContext(coreContext));
       const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
-        Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
+        Layer.provideMerge(asyncDevToolsLayer),
+        Layer.provideMerge(Layer.succeedContext(coreContext)),
       );
       yield* mountDocument(
         withChrome(rootLayer),
@@ -757,19 +742,13 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   await Promise.resolve();
   // While the DevTools iframe loads, the parsed page stands.
   assert.ok(document.getElementById("parsed"));
-  assert.ok(
-    frame?.isConnected,
-    "DevTools iframe appends into live body while awaiting load",
-  );
+  assert.ok(frame?.isConnected, "DevTools iframe stands while it loads");
 
   frameLoaded.resolve();
   closeDocument = await pendingMount;
 
   assert.equal(document.getElementById("parsed"), null);
-  assert.equal(
-    document.documentElement.querySelector(":scope > iframe[data-effect-ui-devtools]"),
-    frame,
-  );
+  assert.ok(frame?.isConnected, "the root's first draw leaves the DevTools iframe");
   assert.equal(bootReady, true);
   assert.equal(
     registered.length,
@@ -1070,148 +1049,7 @@ test("deferred document-boundary work rejects after root close without creating 
   assert.equal(finalizersAfterHundred, finalizersAfterFirst);
 });
 
-test("mountDocument recovers when optional mountEnv fails and reports via onError while keeping document live", async (t) => {
-  let closeDocument = () => Promise.resolve();
-  t.after(async () => {
-    await closeDocument();
-  });
-  t.mock.method(globalThis, "reportError", () => {});
-  const logged = [];
-  const reportedError = Promise.withResolvers();
-  t.mock.method(console, "error", (...args) => {
-    const text = args.map(String).join(" ");
-    logged.push(text);
-    if (text.includes("Effect UI DevTools failed to start"))
-      reportedError.resolve(text);
-  });
-  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
-
-  const canonical = document.createElement("link");
-  canonical.rel = "canonical";
-  canonical.dataset.lfRuntime = "";
-  canonical.href = "https://leaf.test/pages/d-recovery/";
-  document.head.append(canonical);
-  t.after(() => canonical.remove());
-
-  documentRuntime.registry.set(pageSourceAtom, [
-    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
-  ]);
-
-  const seenErrors = [];
-  closeDocument = await runScopedMount(
-    Effect.gen(function* () {
-      const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
-      const serverClient = Context.get(coreContext, ServerClient);
-      const envContext = yield* acquireEnvironment(
-        Effect.succeed(
-          Layer.effectDiscard(Effect.fail(new Error("devtools init failed"))),
-        ),
-        (error) => {
-          seenErrors.push(error);
-          serverClient.reportPageError(error, "Effect UI DevTools failed to start");
-        },
-      ).pipe(Effect.provideContext(coreContext));
-      yield* mountDocument(
-        withChrome(Layer.succeedContext(Context.merge(coreContext, envContext))),
-        unframed,
-        Effect.void,
-        Layer.empty,
-      );
-    }),
-  );
-
-  const reportedLine = await reportedError.promise;
-  assert.equal(seenErrors.length, 1);
-  assert.match(seenErrors[0].message, /devtools init failed/);
-  assert.match(document.body.textContent ?? "", /Body/);
-  assert.equal(typeof captureDocumentBoundary(document)?.reportPageError, "function");
-  assert.match(
-    reportedLine,
-    /Effect UI DevTools failed to start:.*devtools init failed/,
-  );
-});
-
-test("defineElement inside rootLayer receives DevTools MessageLog when acquireEnvironment precedes mountDocument", async (t) => {
-  let closeDocument = () => Promise.resolve();
-  t.after(async () => {
-    await closeDocument();
-  });
-  t.mock.method(globalThis, "reportError", () => {});
-  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
-  documentRuntime.registry.set(pageSourceAtom, [
-    sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
-  ]);
-
-  const canonical = document.createElement("link");
-  canonical.rel = "canonical";
-  canonical.dataset.lfRuntime = "";
-  canonical.href = "https://leaf.test/pages/a-element/";
-  document.head.append(canonical);
-  t.after(() => canonical.remove());
-
-  const devTags = [];
-  const devEnvLayer = Layer.succeedContext(
-    Context.make(MessageLog, {
-      enabled: true,
-      record: (entry) => devTags.push(entry._tag),
-    }).pipe(
-      Context.add(BrowserHost.Controllables, {
-        register: () => () => {},
-      }),
-    ),
-  );
-  const TestElementComponent = Html.component({
-    name: "leaf/TestEnvElement",
-    props: Schema.Struct({ label: Schema.String }),
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) => h.text(h.props.label),
-  });
-  const TestElementLayer = BrowserHost.defineElement(
-    "lf-test-env-element",
-    TestElementComponent,
-    { props: { label: "ok" } },
-  );
-
-  closeDocument = await runScopedMount(
-    Effect.gen(function* () {
-      const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
-      const envContext = yield* acquireEnvironment(
-        Effect.succeed(devEnvLayer),
-        (error) => {
-          throw error;
-        },
-      ).pipe(Effect.provideContext(coreContext));
-      yield* mountDocument(
-        withChrome(
-          TestElementLayer.pipe(
-            Layer.provideMerge(
-              Layer.succeedContext(Context.merge(coreContext, envContext)),
-            ),
-          ),
-        ),
-        unframed,
-        Effect.void,
-        Layer.empty,
-      );
-    }),
-  );
-  const beforeConnect = devTags.filter((tag) => tag === "Mounted").length;
-  const el = document.createElement("lf-test-env-element");
-  document.body.append(el);
-  t.after(() => el.remove());
-
-  assert.equal(el.textContent, "ok");
-  assert.ok(
-    devTags.filter((tag) => tag === "Mounted").length > beforeConnect,
-    "defineElement custom element must record Mounted into DevTools MessageLog",
-  );
-});
-
-test("suspending A's mountEnv, interrupting A, mounting B, and releasing A leaves B's services intact", async (t) => {
+test("interrupting boot A as it awaits an import, mounting B, and releasing A leaves B's services intact", async (t) => {
   /** @type {Fiber.Fiber<void, unknown> | undefined} */
   let fiberA;
   let closeB = () => Promise.resolve();
@@ -1237,32 +1075,22 @@ test("suspending A's mountEnv, interrupting A, mounting B, and releasing A leave
 
   class ServiceA extends Context.Service()("leaf/TestRaceServiceA") {}
   class ServiceB extends Context.Service()("leaf/TestRaceServiceB") {}
-  const acquiredStarted = Promise.withResolvers();
+  const importStarted = Promise.withResolvers();
   const gateA = Promise.withResolvers();
-  let builtAfterImport = 0;
+  let bootedPastImport = 0;
 
   resetBody();
   fiberA = Effect.runFork(
     Effect.scoped(
       Effect.gen(function* () {
         const coreA = yield* buildDocumentBaseLayer(document, coreServicesLayer);
-        const envA = yield* acquireEnvironment(
-          Effect.gen(function* () {
-            acquiredStarted.resolve();
-            yield* Effect.promise(() => gateA.promise);
-            return Layer.effectContext(
-              Effect.sync(() => {
-                builtAfterImport += 1;
-                return Context.make(MessageLog, { enabled: true, record: () => {} });
-              }),
-            );
-          }),
-          () => {},
-        ).pipe(Effect.provideContext(coreA));
+        importStarted.resolve();
+        yield* Effect.promise(() => gateA.promise);
+        bootedPastImport += 1;
         yield* mountDocument(
           withChrome(
             Layer.succeed(ServiceA, { id: "A" }).pipe(
-              Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
+              Layer.provideMerge(Layer.succeedContext(coreA)),
             ),
           ),
           unframed,
@@ -1272,9 +1100,9 @@ test("suspending A's mountEnv, interrupting A, mounting B, and releasing A leave
       }),
     ),
   );
-  await acquiredStarted.promise;
+  await importStarted.promise;
 
-  // Interrupt A while A's environment acquisition is still awaiting, then mount B.
+  // Interrupt A while it still awaits its import, then mount B.
   await Effect.runPromise(Fiber.interrupt(fiberA));
   resetBody();
   let mountedId = "";
@@ -1294,11 +1122,11 @@ test("suspending A's mountEnv, interrupting A, mounting B, and releasing A leave
   assert.equal(mountedId, "B");
   assert.ok(boundaryB);
 
-  // Releasing A's import gate must not build its Layer or overwrite B's boundary.
+  // Releasing A's import gate must not carry its boot on or overwrite B's boundary.
   gateA.resolve();
   const exitA = await Effect.runPromise(Fiber.await(fiberA));
   assert.ok(Exit.isFailure(exitA) && Cause.hasInterruptsOnly(exitA.cause));
-  assert.equal(builtAfterImport, 0);
+  assert.equal(bootedPastImport, 0);
   assert.equal(captureDocumentBoundary(document), boundaryB);
 });
 
@@ -1433,12 +1261,6 @@ test("overlay boot publishes document boundary once and draws the floating panel
   closeDocument = await runScopedMount(
     Effect.gen(function* () {
       const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
-      const envContext = yield* acquireEnvironment(
-        Effect.succeed(devEnvLayer),
-        (error) => {
-          throw error;
-        },
-      ).pipe(Effect.provideContext(coreContext));
 
       const source = document.createElement("body");
       source.innerHTML = "<p>Body</p>";
@@ -1454,9 +1276,11 @@ test("overlay boot publishes document boundary once and draws the floating panel
       assert.deepEqual(registeredPaths, []);
       assert.deepEqual(mountedPaths, []);
 
-      const baseAndEnv = Context.merge(coreContext, envContext);
       yield* mountDocument(
-        application.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
+        application.pipe(
+          Layer.provideMerge(devEnvLayer),
+          Layer.provideMerge(Layer.succeedContext(coreContext)),
+        ),
         unframed,
         Effect.void,
         Layer.empty,

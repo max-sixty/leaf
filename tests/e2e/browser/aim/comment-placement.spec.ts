@@ -18,6 +18,7 @@ import {
   openPage,
   panelSettled,
   panelTab,
+  putPreviewAway,
   rendered,
   resized,
   scrollSettled,
@@ -626,6 +627,7 @@ test("a ring the comment box wears moves with it as lines go", async ({
   await page.keyboard.press("Tab");
   await expect(field).not.toBeFocused();
   expect((await ring()).content).toBe("none");
+  await putPreviewAway(page);
   await page.keyboard.press("Escape");
   await expect(field).toBeFocused();
   expect((await ring()).outlineColor).toBe(worn);

@@ -279,13 +279,8 @@ export function aimedAt(event: MouseEvent, container: Element): Element | null {
   return container;
 }
 
-// The words a `title` gives `el`. A frame's title is its accessible name, not words a
-// tooltip shows.
-const titleOf = (el: Element) =>
-  el.localName === "iframe" ? null : el.getAttribute("title") || null;
-
 // What says more than it shows as the user points at it, though it is no control: a time,
-// whose tooltip is its clock time (state/clock-tooltip.js), and a thing that takes the
+// whose title is its clock time (state/said-time.js), and a thing that takes the
 // pointer by itself while a proxy press inside it gives the keyboard the same, as a
 // gloss does (shared/control-faces.js, `proxy`).
 const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
@@ -295,7 +290,7 @@ const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
  * through the slot that draws it), that takes the pointer itself, or null where nothing
  * does. One takes it where it is:
  * - a control, native or ARIA (`CONTROLS`), or an element that says more as the user
- *   points at it (`SAYS_MORE`), by a title the browser shows included;
+ *   points at it (`SAYS_MORE`), by a `title` included;
  * - a registered widget that draws its content itself (`content` `data`, `markdown`
  *   or `empty`), as code, a diff or a draft does, with all it draws.
  * A plain tab stop or scrolling box takes nothing, and neither does what a widget
@@ -314,7 +309,7 @@ export function aimableAt(node: Node | null): Element | null {
     if (
       at.matches(CONTROLS) ||
       at.matches(SAYS_MORE) ||
-      titleOf(at) !== null ||
+      at.matches("[title]:not(iframe)") ||
       drawsItsContent(registry[at.localName])
     )
       return at;

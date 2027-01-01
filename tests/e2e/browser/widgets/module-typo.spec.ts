@@ -38,6 +38,9 @@ for (const file of ["widgets/lf-typo.js", "part.js"] as const)
       const told = Promise.all([
         page.waitForEvent("pageerror"),
         page.waitForEvent("console", (message) =>
+          message.text().includes('<lf-typo id="typo"> failed'),
+        ),
+        page.waitForEvent("console", (message) =>
           message.text().includes(`/page/${file}:${line}:`),
         ),
       ]);

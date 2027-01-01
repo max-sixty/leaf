@@ -15,6 +15,7 @@ const APP = `
   import "codemirror-markdown-editor/style.css";
   window.view = new EditorView({
     parent: document.body,
+    doc: "**Notes**",
     extensions: [history(), keymap.of([...defaultKeymap, ...historyKeymap]), markdownEditor()],
   });
 `;
@@ -44,7 +45,12 @@ test("the Markdown editor's npm package draws and continues a list in an app's o
     });
 
     const editor = page.locator(".cm-content");
-    await editor.click();
+    // The caret starts at the text's start, and brings back no syntax until the user comes.
+    await expect(editor.locator(".cm-line")).toHaveText("Notes");
+    await editor.focus();
+    await expect(editor.locator(".cm-line")).toHaveText("**Notes**");
+
+    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("- **one**");
     await page.keyboard.press("Enter");
     await page.keyboard.type("two");

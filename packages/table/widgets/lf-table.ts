@@ -356,6 +356,8 @@ export const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
+    // A settled table waits on no row, so it offers no Done and counts none as left.
+    const settled = Object.hasOwn(h.props.attrs ?? {}, "settled");
     const shows = ({ id }: Row) => !hidden.includes(id);
     const stop =
       [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
@@ -471,22 +473,23 @@ export const Table = Html.component({
         h.tr.children(
           h.td.attr("colspan", String(facts + answers.length)).children(
             h.div.class("lf-table-end").children(
-              actionPress(
-                h,
-                "commit",
-                "lf-table-done",
-                undefined,
-                { key: "lf-table-done" },
-                (press) =>
-                  press
-                    .attr("aria-pressed", done ? "true" : "false")
-                    .attr(
-                      "aria-disabled",
-                      takes && answered.length > 0 ? undefined : "true",
-                    )
-                    .on("click", TableMessage.PressedDone())
-                    .children("Done"),
-              ),
+              !settled &&
+                actionPress(
+                  h,
+                  "commit",
+                  "lf-table-done",
+                  undefined,
+                  { key: "lf-table-done" },
+                  (press) =>
+                    press
+                      .attr("aria-pressed", done ? "true" : "false")
+                      .attr(
+                        "aria-disabled",
+                        takes && answered.length > 0 ? undefined : "true",
+                      )
+                      .on("click", TableMessage.PressedDone())
+                      .children("Done"),
+                ),
               // What Done sends and leaves, or once pressed what it sent.
               h.div.class("lf-table-sum").children(
                 answered.length > 0 &&
@@ -496,11 +499,12 @@ export const Table = Html.component({
                       `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
                     ),
                 counted(changed, "changed"),
-                counted(left.filter(shows), "left"),
-                counted(
-                  left.filter((row) => !shows(row)),
-                  "hidden",
-                ),
+                !settled && counted(left.filter(shows), "left"),
+                !settled &&
+                  counted(
+                    left.filter((row) => !shows(row)),
+                    "hidden",
+                  ),
               ),
               list.some(({ recommended }) => recommended)
                 ? h.span
@@ -535,7 +539,9 @@ export const Table = Html.component({
                     ? renderSource(h, node, {
                         children: [
                           ...node.children.map(draw),
-                          node === table && !readonly ? foot : null,
+                          node === table && !readonly && (!settled || answered.length)
+                            ? foot
+                            : null,
                         ],
                       })
                     : renderSource(h, node);

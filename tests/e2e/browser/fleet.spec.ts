@@ -1251,6 +1251,15 @@ test.describe("the summary", () => {
     };
   };
 
+  /** The user leaves the window, wherever the pointer rests. */
+  const lookAway = (page: Page) =>
+    page.evaluate(() => {
+      const hasFocus = document.hasFocus;
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event("blur"));
+      document.hasFocus = hasFocus;
+    });
+
   /** Messages the user sent on Fleet's page, oldest first. */
   const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
     for (const [n, text] of questions.entries())
@@ -1364,12 +1373,7 @@ test.describe("the summary", () => {
     // rests, and the browser's Back still finds the one they left by.
     await appendAgentReply(served, "asked-5", "Yes.");
     await expect(back.getByLabel("1 thread for you")).toBeVisible();
-    await page.evaluate(() => {
-      const hasFocus = document.hasFocus;
-      document.hasFocus = () => false;
-      window.dispatchEvent(new Event("blur"));
-      document.hasFocus = hasFocus;
-    });
+    await lookAway(page);
     await page.goBack();
     await expect(rows.first()).toContainText("question 5 of");
     await expect(row("question 1 of")).toBeFocused();
@@ -1597,8 +1601,37 @@ test.describe("the summary", () => {
   });
 
   test.describe("as sessions ask and go quiet", () => {
-    // Incoming messages arrive with no input the shift watch hears.
+    // What arrives, and the moves held until the user looks away, come with no input the
+    // shift watch hears.
     test.use({ watchShifts: false });
+
+    test("a goal with its last question answered holds its place until the user leaves", async ({
+      page,
+      serve,
+    }) => {
+      const served = await serveGoals(serve);
+      const pages = [...PAGES];
+      await listPages(page, pages);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, goal } = summaryOf(page);
+      const goals = view.locator(".lf-fleet-goal");
+      await expect(goals).toContainText([SURVEY.title, SQUIRRELS.title, SEED.title]);
+
+      await goal(SURVEY.title).hover();
+      const stood = await boxes(goals);
+      pages[1] = listed(CENSUS, "Winter visitors");
+      await expect(
+        view.getByRole("button", {
+          name: "Which feeder?",
+          description: "Off your list",
+        }),
+      ).toBeVisible();
+      expect(await boxes(goals)).toEqual(stood);
+
+      await lookAway(page);
+      await expect(goals).toContainText([SQUIRRELS.title, SEED.title, SURVEY.title]);
+      await expect(goal(SURVEY.title).getByRole("button")).toHaveCount(0);
+    });
 
     test("a message arriving shows at the thread's end, and moves nothing further up", async ({
       page,

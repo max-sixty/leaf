@@ -92,20 +92,23 @@ const chatThreadsAtom = Atom.make((get) => {
             ? resolved.ts
             : null;
         // The work the agent is at, each with its newest step's words and place in the log.
+        // Work with a `reason` is held, as by a dialog in the agent's window.
         const work = resolved
           ? []
           : [
-              ...thread.tasks.map(({ state, start }) => ({
+              ...thread.tasks.map(({ state, reason, start }) => ({
                 state,
+                reason,
                 text: start?.text,
                 seq: start?.seq,
               })),
-              ...thread.workflows.map(({ state, detail, detail_seq }) => ({
+              ...thread.workflows.map(({ state, reason, detail, detail_seq }) => ({
                 state,
+                reason,
                 text: detail,
                 seq: detail_seq,
               })),
-            ].filter(({ state }) => state === "running");
+            ].filter(({ state, reason }) => state === "running" && reason === null);
         const doing = work.find(({ text }) => text)?.text;
         return {
           key: thread.id,

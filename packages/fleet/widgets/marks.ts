@@ -28,7 +28,7 @@ export const statusMark = <M>(
       mark === "running"
         ? symbolSvg(h, "activity", "lf-fleet-halo")
             .key(`step:${step}`)
-            .attr("data-lf-step", step?.toString())
+            .attr("data-lf-fleet-step", step?.toString())
         : null,
       dot,
     );

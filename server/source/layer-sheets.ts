@@ -23,6 +23,7 @@ import {
   parsePackageImport,
   readPackageCss,
   restyleChromeCss,
+  scopeThemeSelectors,
 } from "./css";
 import { jsSyntaxFinding } from "./js-lint";
 import {
@@ -87,6 +88,8 @@ const SHADOW_LAYER_ORDER =
 const DRAWN_TEXT = ":where(.lf-msg-body, .lf-summary-text, .lf-markdown-body)";
 const DRAWN_SCOPE = `(${DRAWN_TEXT}, ${DRAWN_TEXT} [data-lf-authored]) to (.lf-chrome, :scope [data-lf-gen])`;
 const DRAWN_PHRASING = "(.lf-phrasing)";
+export const THEME_SCOPE =
+  "(:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body)";
 
 const textEncoder = new TextEncoder();
 const utf8LenientDecoder = new TextDecoder("utf-8", { fatal: false });
@@ -231,10 +234,13 @@ const composeLayerSheets = (
     );
 
     for (const pkg of packages) {
-      const themeCss = yield* sheet(pkg, "theme.css");
+      const scopedTheme = scoped(
+        THEME_SCOPE,
+        scopeThemeSelectors(yield* sheet(pkg, "theme.css")),
+      );
       const shadowCss = yield* sheet(pkg, "widget-shadow.css");
       const defaultsCss = yield* sheet(pkg, "defaults.css");
-      theme.push(layered("lf-theme", themeCss));
+      theme.push(layered("lf-theme", scopedTheme));
       parts.push(
         layered("lf-base", shadowCss),
         layered("lf-base", defaultsCss),
@@ -242,7 +248,7 @@ const composeLayerSheets = (
       );
       shadow.push(
         layered("lf-shadow", shadowCss),
-        layered("lf-shadow", scoped("(.lf-thread-transcript)", themeCss)),
+        layered("lf-shadow", scoped("(.lf-thread-transcript)", scopedTheme)),
         layered("lf-shadow", scoped("(.lf-thread-transcript)", defaultsCss)),
       );
       const chromeCss = yield* sheet(pkg, "chrome.css");

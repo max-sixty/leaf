@@ -101,12 +101,11 @@ Otherwise use only the names `$public-styling`, `$marks`, and the idioms in
 `browser/registry.json` list, since no check reports the others. Name a widget's own
 attributes `data-lf-signoff-*`, after its tag, so they don't collide with Leaf's.
 
-A package's rule reaches everything on the page that its selector matches. So put a
-theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope that
-`reading` uses, `@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to
-(.lf-chrome, [data-lf-gen], .lf-markdown-body)`, which keeps them off Leaf's own
-controls and messages, and on what the author wrote inside a widget. In a widget's rule,
-name the widget's tag and its own parts, or it restyles what the author wrote there.
+A package's `theme.css` styles what the author wrote, inside widgets too. It stops at
+what Leaf draws: its chrome, the controls in widgets, and rendered Markdown. So a rule
+there can name a bare element, such as `h2`, `button` or `table`. Rules in
+`defaults.css` and `overrides.css` reach the whole page. In a widget's rule, name the
+widget's tag and its own parts, or it restyles what the author wrote there.
 
 - A box with a background of its own sets `--lf-surface` to that color, so that
   Leaf's controls in it match.
@@ -126,7 +125,8 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 ### Leaf's chrome
 
 Leaf's own surfaces take the role tokens, the color scheme and the text direction from
-`:root` or `body`. To make one differ, set tokens on its `part`, from any sheet:
+`:root` or `body`. To make one differ, set tokens on its `part` in a package's
+`chrome.css` or in the page's own `<style>`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |
@@ -141,10 +141,10 @@ To give every box one color apart from the page's, set `--lf-box-paper` on `:roo
 three parts take it as their `--lf-paper`, and the fields that widgets draw stand on it
 too.
 
-Any other rule for them goes in `chrome.css`, which Leaf nests in `.lf-chrome`. Reach
-the page around it as `html.dark & [part~="panel"]`. Pills, dots and round marks don't
-follow `--lf-r`, so a theme with square corners everywhere sets `border-radius: 0` there
-and in `overrides.css`.
+Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
+Reach the page around it as `html.dark & [part~="panel"]`. Pills, dots and round marks
+don't follow `--lf-r`, so a theme with square corners everywhere sets `border-radius: 0`
+there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.

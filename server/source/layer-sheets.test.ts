@@ -24,6 +24,7 @@ import {
   composeLayerFiles,
   expandCssSheet,
   readPackageBytes,
+  THEME_SCOPE,
 } from "./layer-sheets";
 import { readLayerPackages, readPackage } from "./layer";
 import { MODULES } from "./registry";
@@ -223,7 +224,10 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
             );
             const inner = parseCssBlockContents(last.content);
             assert.strictEqual(inner.length, 1);
-            assert.strictEqual(cssShape(inner[0]!), ".y");
+            assert.deepStrictEqual(cssShape(inner[0]!), [
+              THEME_SCOPE,
+              [".y:where(:scope, :scope *)"],
+            ]);
           }
         }
 

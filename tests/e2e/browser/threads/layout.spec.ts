@@ -1190,6 +1190,65 @@ test(
   },
 );
 
+test(
+  "a package theme.css auto-scopes off chrome, generated controls, and Markdown bodies while inheriting :root tokens",
+  { tag: "@webkit" },
+  async ({ isolatedSession, page, serve }) => {
+    const pkg = path.join(isolatedSession.dir, "auto-scoped-theme");
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, "theme.css"),
+      ":root { --lf-accent: rgb(12, 34, 56); }\n" +
+        "html p { color: rgb(200, 10, 20); }\n" +
+        "button { letter-spacing: 4px; }\n" +
+        '[part~="panel"] { letter-spacing: 7px; }\n',
+      "utf8",
+    );
+    const served = await serve(
+      leafPage(
+        "Scoped theme",
+        '<h1>Scoped theme</h1><p id="doc-p">Document prose.</p>' +
+          '<button id="doc-btn" type="button">Doc button</button>' +
+          '<lf-draft id="draft"><pre>Markdown body paragraph.</pre></lf-draft>',
+      ),
+      { packages: [pkg] },
+    );
+    await openPage(page, served.baseUrl);
+    await expect(page.locator("#draft .lf-markdown-body p")).toBeVisible();
+    const readings = await page.evaluate(() => {
+      const drawn = document.createElement("div");
+      drawn.dataset["lfGen"] = "1";
+      drawn.innerHTML =
+        '<p id="gen-p">Generated</p><button id="gen-btn" type="button">Gen</button>' +
+        '<div data-lf-authored><p id="reentered-p">Authored inside widget</p></div>';
+      document.querySelector("main")!.append(drawn);
+      const cs = (el: Element) => getComputedStyle(el);
+      const panel = document.querySelector('[part~="panel"].lf-floating-panel')!;
+      const chromeButton = panel.querySelector("button")!;
+      return {
+        chromeAccent: cs(panel).getPropertyValue("--lf-accent").trim(),
+        panelSpacing: cs(panel).letterSpacing,
+        chromeBtnSpacing: cs(chromeButton).letterSpacing,
+        docP: cs(document.getElementById("doc-p")!).color,
+        docBtnSpacing: cs(document.getElementById("doc-btn")!).letterSpacing,
+        genP: cs(document.getElementById("gen-p")!).color,
+        genBtnSpacing: cs(document.getElementById("gen-btn")!).letterSpacing,
+        reenteredP: cs(document.getElementById("reentered-p")!).color,
+        mdP: cs(document.querySelector("#draft .lf-markdown-body p")!).color,
+      };
+    });
+    expect(readings.chromeAccent).toBe("rgb(12, 34, 56)");
+    expect(readings.panelSpacing).not.toBe("7px");
+    expect(readings.chromeBtnSpacing).not.toBe("4px");
+    expect(readings.docP).toBe("rgb(200, 10, 20)");
+    expect(readings.docBtnSpacing).toBe("4px");
+    expect(readings.genP).not.toBe("rgb(200, 10, 20)");
+    expect(readings.genBtnSpacing).not.toBe("4px");
+    expect(readings.reenteredP).toBe("rgb(200, 10, 20)");
+    expect(readings.mdP).not.toBe("rgb(200, 10, 20)");
+  },
+);
+
 test("role tokens on a chrome part derive its palette", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

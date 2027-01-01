@@ -107,6 +107,28 @@ test("words that arrive under a dialog are not on screen until it closes", async
   expect(shown()).not.toContain(named(MIDDLE));
 });
 
+test("words in a dialog of the page's own are on screen while it stands", async ({
+  page,
+  serve,
+}) => {
+  const dialog = `<dialog id="timetable"><p>${MIDDLE}</p></dialog>`;
+  const served = await serve(leafPage("Ferry", `<p id="top">${TOP}</p>${dialog}`));
+  await page.clock.install();
+  await openPage(page, served.baseUrl);
+  await page.evaluate(() =>
+    document.querySelector<HTMLDialogElement>("#timetable")!.showModal(),
+  );
+  await rendered(page);
+  await page.clock.runFor(5000);
+  await page.goto("about:blank");
+  const shown = () =>
+    readObservations(served.pageDir)
+      .filter(({ type }) => type === "on_screen")
+      .flatMap((row) => row["passages"] as { words: string }[])
+      .map(({ words }) => words);
+  await expect.poll(shown).toContain(named(MIDDLE));
+});
+
 test("words a script draws later are recorded once they show", async ({
   page,
   serve,

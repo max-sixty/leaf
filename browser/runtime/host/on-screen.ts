@@ -7,7 +7,7 @@
    (`last_input_ms`, null where they did none), whether the page had the focus
    (`focused`), its revision, and how long each passage was on screen (`passages`). A
    stretch ends as the page is hidden or left, as its focus or revision changes, as a
-   dialog comes over the page, which shows nothing of it to the user meanwhile, and at
+   dialog of Leaf's comes over the page, which the user isn't reading meanwhile, and at
    the user's first input once it is a minute old. So a page left open while nobody
    touches it adds one row, however long it stands. It ends too once `MOST_PASSED`
    passages have come and gone in it, as in a long table.
@@ -22,12 +22,15 @@
 import { AtomRegistry, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";
 import { inSample } from "../base/sample-port.js";
-import { nativeModalAdmits, watchLayerChanges } from "../dom/layer-stack.js";
+import { inChrome } from "../base/ui-marks.js";
+import { nativeLayers, watchLayerChanges } from "../dom/layer-stack.js";
+import { queryAllUnder } from "../dom/shadow.js";
 import { onUserInput, onWindowLeft } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
 import { registered } from "../lib/effect-helpers.js";
 import { PageWalk, pageQueryAll, pageWords, says } from "../readings/passages.js";
 import { afterPresentation } from "../readings/presentation.js";
+import { isElement } from "../shared/shadow-tree.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { pageSourceDrawn } from "../state/page-source.js";
@@ -63,7 +66,9 @@ const recording = Effect.gen(function* () {
   // stretch's end, as it costs several times the reading.
   const words = new Map<Element, string>();
   let stretch: Stretch | null = null;
-  const isCovered = () => !nativeModalAdmits(document.body);
+  // A dialog of the author's shows the page's own words.
+  const isCovered = () =>
+    inChrome(nativeLayers().findLast(({ kind }) => kind === "modal")?.root ?? null);
   let covered = isCovered();
 
   const come = ({ since }: Stretch, block: Element, now: number) => {
@@ -92,9 +97,8 @@ const recording = Effect.gen(function* () {
     { threshold: [0, 0.5] },
   );
   yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
-  const observe = () => {
-    for (const block of pageQueryAll(TEXT_BLOCK))
-      if (pageWords(block)) observer.observe(block);
+  const observe = (blocks: readonly Element[]) => {
+    for (const block of blocks) if (pageWords(block)) observer.observe(block);
   };
 
   function end() {
@@ -117,6 +121,8 @@ const recording = Effect.gen(function* () {
           ms: Math.round(ms),
         })),
     });
+    // A widget that redraws its own leaves the old ones behind.
+    for (const block of words.keys()) if (!block.isConnected) words.delete(block);
   }
 
   function begin() {
@@ -163,7 +169,7 @@ const recording = Effect.gen(function* () {
       inSight.clear();
       observer.disconnect();
       begin();
-      observe();
+      observe(pageQueryAll(TEXT_BLOCK));
     }),
   );
   yield* registered(() =>
@@ -173,14 +179,23 @@ const recording = Effect.gen(function* () {
       if (stretch) stretch.lastInput = performance.now();
     }),
   );
-  // Words drawn since, as a widget draws its own, once they come to rest.
+  // Words drawn since, as a widget draws its own.
   yield* walk.changes.pipe(
-    Stream.debounce("1 second"),
-    Stream.runForEach(() => Effect.sync(observe)),
-    Effect.forkScoped,
+    Stream.runForEach(({ drawn }) =>
+      Effect.sync(() => {
+        for (const node of drawn)
+          if (isElement(node))
+            observe(
+              [node, ...queryAllUnder(node, TEXT_BLOCK)].filter((each) =>
+                each.matches(TEXT_BLOCK),
+              ),
+            );
+      }),
+    ),
+    Effect.forkScoped({ startImmediately: true }),
   );
   begin();
-  observe();
+  observe(pageQueryAll(TEXT_BLOCK));
 });
 
 export const onScreenLayer = Layer.effectDiscard(

@@ -1111,10 +1111,11 @@ export const drawnItems = (widget: Element) =>
 // The target focus on `node` names: the part a visual holding focus stands on, as a
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
-// a whole, as Select mode's, keeps it whole.
-export function focusTargetAt(node: Element): AimTarget | null {
+// a whole, as Select mode's, keeps it whole, as does focus on one the user has `pressedOff`
+// that part of.
+export function focusTargetAt(node: Element, pressedOff = false): AimTarget | null {
   const visual = visualAt(node, { unclaimed: false });
-  const part = visual?.element === node ? focusedVisualPart(node) : null;
+  const part = visual?.element === node && !pressedOff ? focusedVisualPart(node) : null;
   return visual && part ? partTarget(visual, part) : aimTargetAt(node);
 }
 

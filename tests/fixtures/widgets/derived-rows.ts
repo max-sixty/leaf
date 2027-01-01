@@ -58,15 +58,12 @@ const Derived = Html.component({
           .onMount(DerivedHost())
           .children(
             model.rows.map(({ key, value }) =>
-              h.p
-                .key(key)
-                .attrs(itemMarks(key, null))
-                .children(
-                  value,
-                  h.button
-                    .attrs(offerAttributes("button", "inspect"))
-                    .children("Inspect"),
-                ),
+              itemMarks(h.p, key, null).children(
+                value,
+                h.button
+                  .attrs(offerAttributes("button", "inspect"))
+                  .children("Inspect"),
+              ),
             ),
           ),
       ),

@@ -10,7 +10,9 @@
  *  on, though lines may move down as one of those takes another row for its source. A
  *  press, its pointer moving a little before the release, puts the caret at the character
  *  under it and selects nothing, and a drag selects from the character it began on to the
- *  one it ended on.
+ *  one it ended on. A press anywhere else in the field selects nothing either. An arrow
+ *  key held down takes the caret to the end of the draft, never back and never past a
+ *  line.
  *  Saving then records the words as typed, which open again unchanged, every word the
  *  saved draft draws standing where it drew it, and saving again records nothing. The
  *  letters checked are those of every word, each found by where it ends in the source
@@ -62,7 +64,17 @@ const GESTURES = [
   ...["Home", "End", "Shift+Home", "Shift+End", "ControlOrMeta+ArrowLeft"],
   ...["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight"],
   ...["Shift+ArrowUp", "Shift+ArrowDown", "Shift+ArrowLeft", "Shift+ArrowRight"],
-  ...["click", "click", "click", "dblclick", "dblclick", "drag", "drag"],
+  ...[
+    "click",
+    "click",
+    "click",
+    "dblclick",
+    "dblclick",
+    "drag",
+    "drag",
+    "click-anywhere",
+  ],
+  ...["hold:ArrowDown", "hold:ArrowUp", "hold:ArrowRight", "hold:ArrowLeft"],
   ...["paste", "paste"],
   ...["Enter", "Shift+Enter", "Tab", "Shift+Tab", "Backspace", "Delete"],
   ...["insert:Z", "type:x", "type:Q", "type: ", "type:-", "type:#", "type:>", "type:*"],
@@ -267,6 +279,39 @@ async function play(
           "a drag selected other words",
           `dragged ${ends[0]!.at} to ${ends[1]!.at}, selection ${start}-${end}`,
         );
+    } else if (gesture === "click-anywhere") {
+      const field = (await editor.boundingBox())!;
+      const [x, y] = [
+        field.x + rng.next() * field.width,
+        field.y + rng.next() * field.height,
+      ];
+      gestures.push(`${gesture} at ${Math.round(x)},${Math.round(y)}`);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 1, y);
+      await page.mouse.up();
+      await rendered(page);
+      const [start, end] = await readCaret(editor);
+      check(start === end, "a press selected", `selection ${start}-${end}`);
+    } else if (gesture.startsWith("hold:")) {
+      gestures.push(gesture);
+      const key = gesture.slice(5);
+      const forward = key === "ArrowDown" || key === "ArrowRight";
+      const end = forward ? was.length : 0;
+      const line = (at: number) => was.slice(0, at).split("\n").length;
+      await setCaret(editor, was.length - end);
+      let [at] = await readCaret(editor);
+      for (let next = -1; next !== at;) {
+        if (next >= 0) at = next;
+        await page.keyboard.press(key);
+        [next] = await readCaret(editor);
+        check(
+          (forward ? next >= at : next <= at) && Math.abs(line(next) - line(at)) < 2,
+          "a held arrow turned back or skipped a line",
+          `from ${at} to ${next}`,
+        );
+      }
+      check(line(at) === line(end), "a held arrow stuck", `at ${at}`);
     } else if (gesture === "paste") {
       gestures.push(`paste ${pasted}`);
       await page.keyboard.press("ControlOrMeta+v");

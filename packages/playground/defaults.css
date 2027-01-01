@@ -290,10 +290,15 @@ lf-playground[controls] {
     --lf-playground-heading: var(--lf-muted);
     --lf-playground-part: "Scene" / "";
     /* What a setting's name takes over its control, a line of the small font and the 3px
-     * under it, and the height of a control: of the track options stand on, a field, a
-     * button or a box. */
+     * under it; what a section's heading takes over its settings; and the height of a
+     * control: of the track options stand on, a field, a button or a box. */
     --lf-playground-name: calc(1.45 * var(--lf-text-xs) + 3px);
+    --lf-playground-head: calc(1.45 * var(--lf-text-xs) + var(--lf-sp-1));
     --lf-playground-control: max(var(--lf-control-height) + 6px, var(--lf-target-min));
+    /* What a control with no name keeps over it, to stand level with the named ones of its
+     * row: a name's room, where its row has a name. The settings in no section share a row,
+     * and each section is one. */
+    --lf-playground-row: 0px;
     display: flex;
     flex-wrap: wrap;
     align-items: start;
@@ -303,6 +308,14 @@ lf-playground[controls] {
     background: var(--lf-surface);
     color: var(--lf-ink);
     font: var(--lf-font-ui);
+  }
+
+  &
+    > form:has(
+      > fieldset > legend ~ label > input[type="radio"],
+      > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+    ) {
+    --lf-playground-row: var(--lf-playground-name);
   }
 
   /* The form that is sent. A setting of the scene changes no answer, so the one that
@@ -430,9 +443,20 @@ lf-playground[controls="rail"] {
     }
   }
   /* The settings of a row hang from their names, so the names stand on one line and the
-   * controls on the next, whatever stands under any of them. A control with no name
-   * keeps a name's room over it (`unnamedIn`, lf-playground.ts), and each is one height,
+   * controls on the next, whatever stands under any of them. Every control is one height,
    * so their words stand level. */
+  :where(:scope > fieldset:not(:has(> label > input[type="radio"]))) {
+    --lf-playground-row: 0px;
+  }
+  :where(
+    :scope
+      > fieldset:has(
+        > fieldset > legend,
+        > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+      )
+  ) {
+    --lf-playground-row: var(--lf-playground-name);
+  }
   :where(:scope > button),
   :where(fieldset > button:not([command="--set"])) {
     min-block-size: var(--lf-playground-control);
@@ -447,10 +471,17 @@ lf-playground[controls="rail"] {
       align-content: center;
       min-block-size: var(--lf-playground-control);
     }
-    :where([data-lf-playground-unnamed]) {
-      box-sizing: border-box;
-      min-block-size: var(--lf-playground-control);
-      margin-block-start: var(--lf-playground-name);
+    :where(:scope > button),
+    :where(:scope > fieldset > button:not(.lf-playground-info)),
+    :where(:scope > label:has(> [type="checkbox"])),
+    :where(:scope > fieldset > label:has(> [type="checkbox"])),
+    :where(:scope > fieldset:has(> label > input[type="radio"]):not(:has(> legend))),
+    :where(:scope > fieldset > fieldset:not(:has(> legend))) {
+      margin-block-start: var(--lf-playground-row);
+    }
+    /* Each as tall as the send button, at the middle of its row. */
+    :where(fieldset > button[command="--set"]) {
+      margin-block: calc((var(--lf-playground-control) - var(--lf-control-height)) / 2);
     }
   }
   /* A box's own mark stands on the settings' edge, its padding outside it. */
@@ -618,6 +649,13 @@ lf-playground[controls="rail"] {
   :where(fieldset > button:has(+ .lf-playground-info)) {
     padding-inline-end: calc(var(--lf-playground-info-pad) + var(--lf-playground-info));
   }
+  /* Wide enough that the option's middle is clear of the ⓘ however short its name. It
+   * stands over a button's own floor (`.lf-btn`), so it isn't in a `:where()`. */
+  fieldset > :is(label, button):has(+ .lf-playground-info) {
+    min-inline-size: calc(
+      2 * var(--lf-playground-info) + 1.5 * var(--lf-playground-info-pad)
+    );
+  }
   .lf-playground-info {
     z-index: 1;
     align-self: center;
@@ -636,18 +674,11 @@ lf-playground[controls="rail"] {
     margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
     padding: 0;
 
-    /* A finger's reach ends with its own option, short of the next. */
+    /* A finger's reach stops short of the name, where a tap picks the option, and ends with
+     * its own option, short of the next. */
     &::after {
-      --lf-playground-over: max(
-        0px,
-        (
-            var(--lf-target-min) - var(--lf-playground-info) -
-              var(--lf-playground-info-pad)
-          ) /
-          2
-      );
-      inset-inline: calc((100% - var(--lf-target-min)) / 2 - var(--lf-playground-over))
-        calc((100% - var(--lf-target-min)) / 2 + var(--lf-playground-over));
+      inset-inline: 0
+        max(-1 * var(--lf-playground-info-pad) / 2, (100% - var(--lf-target-min)) / 2);
     }
   }
   /* The buttons. */
@@ -815,9 +846,30 @@ lf-playground[controls="rail"] {
       flex: 0 1 auto;
       justify-content: end;
       max-inline-size: 17rem;
+      margin-block-start: var(--lf-playground-row);
       margin-inline-start: auto;
+
+      & > button {
+        margin-block: calc(
+          (var(--lf-playground-control) - var(--lf-control-height)) / 2
+        );
+      }
     }
-    &:has(> fieldset :is(fieldset, input:not([type="radio"]), select, textarea)) {
+    /* Each part of a form with a section starts a row, and the buttons stand beside the
+     * first, under what stands over its controls: a section's heading, a setting's name. */
+    &:has(
+      > fieldset
+        :is(
+          fieldset,
+          input:not([type="radio"]),
+          select,
+          textarea,
+          button:not([command="--set"], .lf-playground-info)
+        )
+    ) {
+      --lf-playground-row: 0px;
+      --lf-playground-first-head: 0px;
+      --lf-playground-first-name: 0px;
       display: grid;
       grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
       gap: 0 var(--lf-sp-4);
@@ -832,6 +884,31 @@ lf-playground[controls="rail"] {
       & > footer {
         grid-area: 1 / 2 / -1;
         align-self: start;
+        margin-block-start: calc(
+          var(--lf-playground-first-head) + var(--lf-playground-first-name)
+        );
+      }
+      &:has(> fieldset:nth-child(1 of :not([type="hidden"])) > legend) {
+        --lf-playground-first-head: var(--lf-playground-head);
+      }
+      /* One setting, whose legend is its name. */
+      &:has(
+        > fieldset:nth-child(1 of :not([type="hidden"]))
+          > legend
+          ~ label
+          > input[type="radio"]
+      ) {
+        --lf-playground-first-head: 0px;
+      }
+      &:has(
+        > :is(fieldset, label):nth-child(1 of :not([type="hidden"]))
+          :is(
+            fieldset fieldset > legend,
+            legend ~ label > input[type="radio"],
+            label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+          )
+      ) {
+        --lf-playground-first-name: var(--lf-playground-name);
       }
     }
 
@@ -847,9 +924,9 @@ lf-playground[controls="rail"] {
     & > fieldset:has(> button[command="--set"]):first-child {
       flex-basis: calc(100% + 1px);
     }
-    /* Beside the one row of buttons rather than at its top. */
+    /* At the middle of the one row of buttons rather than at its top. */
     & > fieldset:has(> button[command="--set"])::before {
-      margin-block-start: var(--lf-sp-2);
+      margin-block-start: calc((var(--lf-playground-control) - 1lh) / 2);
     }
   }
 }

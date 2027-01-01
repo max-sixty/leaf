@@ -10,7 +10,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonical, FleetError, isFile, linesOf, message } from "./command.ts";
 
@@ -316,27 +316,27 @@ export type Endpoint = Readonly<{ address: string; token: string }>;
 export const withoutToken = (text: string, { token }: Endpoint): string =>
   token ? text.replaceAll(token, "[token]") : text;
 
-/** A live Antigravity language server: the calling conversation's own, or else the
- *  first that answers of those the app lists in its daemon directory. */
-export async function antigravityEndpoint(): Promise<Endpoint> {
-  const address = process.env["ANTIGRAVITY_LS_ADDRESS"];
-  const token = process.env["ANTIGRAVITY_CSRF_TOKEN"];
-  const candidates: readonly Endpoint[] = [
-    ...(address && token ? [{ address, token }] : []),
-    ...readRecords(antigravity("antigravity", "daemon"), /^hub_.*\.json$/, (data) => ({
+/** The running Antigravity app's language server, by the record the app keeps of it. An
+ *  app that was killed leaves its record behind, and another program can come to have its
+ *  pid or its port, so the record counts only while its pid is a language server's. Leaf
+ *  reads it the same way (`server/agents/harnesses/antigravity.ts`). */
+export function antigravityEndpoint(): Endpoint {
+  const records = readRecords(
+    antigravity("antigravity", "daemon"),
+    /^hub_.*\.json$/,
+    (data) => ({
+      pid: String(data.pid),
       address: `127.0.0.1:${Number(data.httpPort)}`,
       token: String(data.csrfToken),
-    })),
-  ];
-  for (const endpoint of candidates) {
-    try {
-      await antigravityCall(endpoint, "ListConversations", { pageSize: 1 });
-      return endpoint;
-    } catch {
-      // An app that has quit leaves its file behind.
-    }
-  }
-  throw new FleetError("Antigravity sessions need the Antigravity app running");
+    }),
+  );
+  const running = records.find(({ pid }) => {
+    const { stdout } = run(["ps", "-o", "comm=", "-p", pid], process.env);
+    return basename(stdout.trim()) === "language_server";
+  });
+  if (!running)
+    throw new FleetError("Antigravity sessions need the Antigravity app running");
+  return running;
 }
 
 export async function antigravityCall(

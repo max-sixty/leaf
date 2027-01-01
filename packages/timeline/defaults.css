@@ -45,9 +45,9 @@ lf-event::before {
 }
 
 .lf-timeline-chart {
-  --lf-timeline-row: 22px;
+  --lf-timeline-row: 1.375rem;
   --lf-timeline-bar: 22px;
-  --lf-timeline-ruler: 22px;
+  --lf-timeline-ruler: 1.375rem;
   --lf-timeline-ground: var(--lf-surface);
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);

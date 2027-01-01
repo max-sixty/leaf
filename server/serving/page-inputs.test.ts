@@ -51,7 +51,7 @@ import {
   unleasedPageFingerprintMeta,
 } from "./page-inputs";
 import { makeLivePageSource } from "./page-source";
-import { servingWorkspaceLayer } from "./serving-test-helpers";
+import { activatedPage, servingWorkspaceLayer } from "./serving-test-helpers";
 
 /** Open `openWatchFeed` while recording every time its 2 s fallback loop parks at `Clock.sleep`. */
 const openSteppedWatchFeed = (
@@ -657,6 +657,50 @@ await Effect.runPromise(
         expect(yield* pageFingerprint(pageDir)).not.toBe(beforeReading);
         expect((yield* source.stateFor(undefined)).active?.revision).toBe(2);
       }),
+  );
+
+  it.effect("has a tab read again for a save that lands as its state is read", () =>
+    Effect.gen(function* () {
+      const { dir, fs } = yield* Workspace;
+      const pageDir = yield* canonicalPath(yield* activatedPage(dir));
+      const saveWords = (words: string) =>
+        fs.writeFileString(
+          `${pageDir}/index.html`,
+          `<!doctype html><html lang="en"><head><title>P</title></head><body><main><p>${words}</p></main></body></html>`,
+        );
+      // The page's own folder is listed for the reading's token, by when the log holds
+      // the revision activated.
+      let landed = false;
+      const source = yield* makeLivePageSource(pageDir).pipe(
+        Effect.provideService(
+          FileSystem.FileSystem,
+          FileSystem.make({
+            ...fs,
+            readDirectory: (path, options) =>
+              Effect.gen(function* () {
+                if (!landed && path === pageDir) {
+                  const log = yield* fs.readFileString(`${pageDir}/events.jsonl`);
+                  if (/"revision": ?2\b/.test(log)) {
+                    landed = true;
+                    yield* saveWords("Third");
+                  }
+                }
+                return yield* fs.readDirectory(path, options);
+              }),
+          }),
+        ),
+      );
+      yield* saveWords("Second");
+      const state = yield* source.stateFor(undefined);
+      expect(landed).toBe(true);
+      expect(state.active?.revision).toBe(2);
+
+      const [news] = yield* source
+        .subscribeStream({ includePages: false, isSample: false })
+        .pipe(Stream.take(1), Stream.runCollect);
+      expect(JSON.parse(news!.data).reading).not.toBe(state.reading);
+      expect((yield* source.stateFor(undefined)).active?.revision).toBe(3);
+    }),
   );
 });
 

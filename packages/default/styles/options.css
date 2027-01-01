@@ -129,6 +129,7 @@ lf-option {
   lf-options[settled][inert][aria-busy] {
     &::before {
       content: "\200b";
+      display: block;
       font: var(--lf-font-ui);
       padding-block: 8px;
       min-block-size: var(--lf-target-min);

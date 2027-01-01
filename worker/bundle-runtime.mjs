@@ -72,7 +72,7 @@ async function preloadDocuments(pageRoot, layers) {
       const pending = [
         "leaf.js",
         ...(markup.body.getAttribute("data-annotations") === "page" ? [] : [OVERLAY]),
-        ...required.map((tag) => `widgets/${tag}.js`),
+        ...required.map((tag) => layer.registry.$modules[tag]),
       ].toReversed();
       const modules = new Set();
       while (pending.length) {

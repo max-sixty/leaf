@@ -3221,7 +3221,11 @@ gallery/
                 ></iframe>
               </section>
               <script type="module">
-                import { afterPresentation } from "/runtime/leaf.js";
+                import {
+                  afterPresentation,
+                  PageHistory,
+                  readAtom,
+                } from "/runtime/leaf.js";
 
                 const pageRoot = document.querySelector(
                   'link[rel="canonical"][data-lf-runtime]',
@@ -3230,11 +3234,8 @@ gallery/
                 // Show the section where this page's history holds v2. Composing this markup into
                 // another page does not copy its stamped history.
                 if (pageRoot)
-                  void afterPresentation(async () => {
-                    const response = await fetch(new URL("api/state", pageRoot));
-                    if (!response.ok)
-                      throw new Error(`Page history: HTTP ${response.status}`);
-                    const { versions } = await response.json();
+                  void afterPresentation(() => {
+                    const { versions } = readAtom(PageHistory.atom);
                     if (versions.some(({ version }) => version === 2))
                       document.getElementById("bg-durable-embedding").hidden = false;
                   });

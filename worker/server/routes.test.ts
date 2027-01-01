@@ -712,74 +712,6 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
       }),
   );
 
-  it.effect(
-    "exposes initial-state and live-shell CLI subcommands on worker/server/main.ts",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { dir: root, stateHome: stateRoot } = yield* Workspace;
-        const configRoot = pathService.join(root, "config");
-        const pageDir = pathService.join(root, "page");
-        const shellDir = pathService.join(root, "shell");
-        const readingsPath = pathService.join(root, "readings.json");
-        const release = "b".repeat(64);
-
-        yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
-
-        const cliEnv = {
-          ...process.env,
-          XDG_STATE_HOME: stateRoot,
-          XDG_CONFIG_HOME: configRoot,
-        };
-        const mainEntry = pathService.resolve("worker/server/main.ts");
-
-        const initProc = Bun.spawnSync(
-          [
-            process.execPath,
-            mainEntry,
-            "initial-state",
-            "--page-dir",
-            pageDir,
-            "--release",
-            release,
-          ],
-          { env: cliEnv, stdout: "pipe", stderr: "pipe" },
-        );
-        expect(initProc.exitCode).toBe(0);
-        const parsedState = JSON.parse(initProc.stdout.toString()) as {
-          release: string;
-          publication: { agent: string };
-        };
-        expect(parsedState.release).toBe(release);
-        expect(parsedState.publication).toEqual({ agent: "Agent" });
-
-        yield* fs.writeFileString(readingsPath, JSON.stringify({ "1": parsedState }));
-
-        const shellProc = Bun.spawnSync(
-          [
-            process.execPath,
-            mainEntry,
-            "live-shell",
-            "--page-dir",
-            pageDir,
-            "--destination",
-            shellDir,
-            "--readings-file",
-            readingsPath,
-            "--release-id",
-            release,
-          ],
-          { env: cliEnv, stdout: "pipe", stderr: "pipe" },
-        );
-        expect(shellProc.exitCode).toBe(0);
-        const indexHtml = yield* fs.readFileString(
-          pathService.join(shellDir, "index.html"),
-        );
-        expect(indexHtml).toContain(`data-lf-release="${release}"`);
-      }),
-  );
-
   it.effect("exits 0 when it is stopped", () =>
     Effect.gen(function* () {
       const pathService = yield* Path.Path;
@@ -791,7 +723,6 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
             [
               process.execPath,
               pathService.resolve("worker/server/main.ts"),
-              "serve",
               "--host",
               "127.0.0.1",
               "--port",

@@ -70,7 +70,7 @@ import {
 import type { View } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered, type VersionsReading } from "../features/version-picker.js";
-import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
+import { keepFoot, stepTo } from "../dom/scrolling.js";
 import { overlaps } from "../shared/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
@@ -1275,14 +1275,16 @@ const ReturnTo = Command.make(
         stoodRow?.isConnected && rowTop !== null
           ? contentTop(stoodRow, view) - rowTop
           : 0;
-      if (scroll !== null) moveScrollerBy(view, scroll + moved - view.scrollTop);
+      // Both moves land the user, so a hold on their place around this draw, as a
+      // reading's (readings/user-place.js, `ReadingPlace`), leaves them standing.
+      if (scroll !== null) stepTo(view, scroll + moved);
       if (
         row &&
         row !== stoodRow &&
         row.isConnected &&
         !overlaps(row.getBoundingClientRect(), view.getBoundingClientRect())
       )
-        scrollIntoView(row, { block: "nearest", within: view, kept: true });
+        scrollIntoView(row, { block: "nearest", within: view });
       return Component.noop;
     }),
 );

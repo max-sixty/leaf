@@ -732,6 +732,31 @@ for (const colorScheme of ["light", "dark"] as const) {
   );
 }
 
+// The theme can arrive after the runtime's module has run, as in WebKit on a loaded
+// machine, and a mark's ground is read as its words are first marked.
+test(
+  "marked words read their ground against a theme that arrives late",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.route("**/theme.css", async (route) => {
+      const response = await route.fetch();
+      await new Promise((settle) => setTimeout(settle, 1500));
+      await route.fulfill({ response });
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    const passages = Object.values(OWN_GROUNDS);
+    const served = await serve(MARKED_PAGE, { events: passages.map(commentOn) });
+    await openPage(page, served.url);
+    await marksPainted(page, passages.length);
+    const grounds = await page.evaluate(() =>
+      ["band", "card"].map((id) =>
+        document.getElementById(id)!.getAttribute("data-lf-marked-words"),
+      ),
+    );
+    expect(grounds).toEqual(["", "light"]);
+  },
+);
+
 const BAND_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>band</title><style>.band { ${DARK} }</style></head><body><main><h1>Band</h1><section class="band" style="padding: 20px"><p id="band">Light words in a band the author made dark.</p></section></main></body></html>`;
 
 for (const [where, dark] of [

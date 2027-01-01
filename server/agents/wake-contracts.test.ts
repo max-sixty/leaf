@@ -857,6 +857,9 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const delivery = yield* Delivery;
           const page = yield* initPage(path.join(dir, "page"));
           yield* claimSession(page, { id: sid });
+          const other = { name: "claude-code", session: "cc-other" } as const;
+          const refused = yield* claims.refuseHeld(page, other).pipe(Effect.flip);
+          assert.include(refused.message, "is held by session");
           yield* fs.writeFileString(saved, "{}\n");
           yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved);
           const taken = yield* appendComment(page, "Taken by the turn.");
@@ -869,6 +872,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* sessions.endHarnessInstance(sid);
           const holder = yield* claims.holder(page);
           assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
+          // Another conversation may serve the page now, which takes it.
+          yield* claims.refuseHeld(page, other);
           yield* wake.wakeSession(sid);
           yield* withPageTransaction(page, {}, (t) =>
             t.appendAdmitted({

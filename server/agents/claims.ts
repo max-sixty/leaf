@@ -333,6 +333,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       ): Effect.fn.Return<void, RefusedError | PlatformError.PlatformError> {
         const current = yield* holder(pageDir);
         if (current === null || claimantMatches(current.claim, harness)) return;
+        // Nobody is at work in a session whose terminal the user closed.
+        const holding = harnesses.fromClaim(current.claim, current.session);
+        if (holding !== null && !(yield* harnesses.sessionOpen(holding))) return;
         return yield* new RefusedError({
           reason:
             `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +

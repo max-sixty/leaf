@@ -304,6 +304,15 @@ test(
       await rests(at("host").locator("span"), "In the shadow");
     });
 
+    await test.step("moving on from one title shows the next at once, beside it", async () => {
+      await rests(at("only"), "Settings");
+      await at("icon").hover();
+      await expect(tip).toHaveText("CloseKeeps your draft");
+      const [icon, box] = [await at("icon").boundingBox(), await tip.boundingBox()];
+      expect(box!.x + box!.width / 2).toBeCloseTo(icon!.x + icon!.width / 2, 0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(icon!.y);
+    });
+
     await test.step("the browser has no title to draw, and a listener keeps the words", async () => {
       await rests(at("icon"), "CloseKeeps your draft");
       await expect(at("icon")).toHaveAttribute("title", "");
@@ -352,9 +361,7 @@ test("truncated panel rows expand in tooltips while untruncated menu rows stay q
       .map((n) => `the ${n} region's sign-off`)
       .join(" and ") +
     "?";
-  const served = await serve(
-    leafPage("Rows", '<p id="lede">The lede.</p>'),
-  );
+  const served = await serve(leafPage("Rows", '<p id="lede">The lede.</p>'));
   await served.postEvent({
     kind: "comment",
     revision: 1,

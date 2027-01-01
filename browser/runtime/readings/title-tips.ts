@@ -20,7 +20,14 @@
    the path to it on its first move there, after the page's own `mouseover` listeners have
    read the title. A press gives the title back, for what the page's click reads, and the
    next move holds it again. */
-import { Effect, Html, Schema, Stream, Subscription, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Html,
+  Schema,
+  Stream,
+  Subscription,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
 import { LEAVE, opensAt, placedTip, REST } from "../shared/tooltip.js";
@@ -92,10 +99,10 @@ const HearTitles = Subscription.make("titles", null, () =>
       shown = node;
     };
     const leave = () => {
-      at = null;
       release();
       clearTimeout(wait);
-      if (shown) wait = setTimeout(show, LEAVE, null);
+      if (shown && shown === at) wait = setTimeout(show, LEAVE, null);
+      at = null;
     };
     const moved = (event: PointerEvent) => {
       const titled = titledOn(event.composedPath());

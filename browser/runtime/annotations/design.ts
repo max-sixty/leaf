@@ -247,6 +247,11 @@ const UNMOVING = new Set<string>([
   RUNTIME_PAINT_ATTRIBUTE.crosshair,
   RUNTIME_PAINT_ATTRIBUTE.markedWords,
   RUNTIME_PAINT_ATTRIBUTE.searchWords,
+  // A title while the pointer is on it, and what says it then (readings/title-tips.js).
+  RUNTIME_PAINT_ATTRIBUTE.titled,
+  "title",
+  "aria-label",
+  "aria-description",
 ]);
 const authoredClasses = (value: string | null) =>
   (value ?? "")

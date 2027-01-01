@@ -112,7 +112,7 @@ const Card = Mount.makeStream(
     // The aim opens the card unpinned, and its leaving puts away a card no press pinned.
     // Aiming alone puts away no other auto popover, such as another gloss's pinned card
     // or a menu the user opened, as opening this one would.
-    const aimed = (at: Element | null) => {
+    const aimed = (at: boolean) => {
       const card = cardOf(host);
       if (!card?.isConnected || pinned) return;
       if (at && !openCard(card) && !standsOpen(card)) card.showPopover();

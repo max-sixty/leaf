@@ -56,8 +56,7 @@ interface LiveProbeWindow extends Window {
   __leafDocument?: string;
   __leafMain?: HTMLElement | null;
   __leafRevisionMark?: string;
-  leafRanFirst?: boolean;
-  engineGaveUp?: boolean;
+  drawnAtFirstFrame?: boolean;
   __cover?: (height: number) => void;
   retainedComment?: Element | null;
   heldReply?: Element | null;
@@ -363,57 +362,24 @@ document.querySelector('#counter').append(document.createElement('page-counter')
 });
 
 test(
-  "a reloading revision keeps the old page until Leaf runs",
+  "a page Leaf reloads is drawn before the browser paints it",
   { tag: ["@firefox", "@webkit"] },
-  async ({ browser, serve }) => {
-    const context = await browser.newContext();
-    await context.addInitScript(() => {
+  async ({ page, serve }) => {
+    await page.addInitScript(() => {
       requestAnimationFrame(() => {
-        const win = window as LiveProbeWindow;
-        win.leafRanFirst = Boolean(customElements.get("leaf-text"));
-        win.engineGaveUp = performance.now() > 4500;
+        (window as LiveProbeWindow).drawnAtFirstFrame = Boolean(
+          document.querySelector("body > main"),
+        );
       });
     });
-
     const served = await serve(executableRevision(LIVE_V1, "one"));
-    const page = await context.newPage();
     await openPage(page, served.baseUrl);
 
-    const firstHeld = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    // A WebKit reload reuses every module the old document preloaded without asking for
-    // it, so there the hold lands on the registry read Leaf waits for instead.
-    await context.route("**/{leaf.js,registry.json}", async (route) => {
-      firstHeld.resolve();
-      await release.promise;
-      await route.continue().catch(() => {});
-    });
+    await saveSource(served, page, executableRevision(LIVE_V2, "two"));
 
-    const visit = await context.newPage();
-    try {
-      fs.writeFileSync(
-        path.join(served.pageDir, "index.html"),
-        executableRevision(LIVE_V2, "two"),
-        "utf8",
-      );
-      await firstHeld.promise;
-      await visit.goto(served.baseUrl, { waitUntil: "commit" });
-      await visit.waitForFunction(
-        () => (window as LiveProbeWindow).leafRanFirst === false,
-      );
-    } finally {
-      release.resolve();
-      await context.unroute("**/{leaf.js,registry.json}");
-    }
-
-    await waitUntilReady(visit);
-    await waitUntilReady(page);
     await expect(page).toHaveTitle("Live second");
     expect(
-      await page.evaluate(() => {
-        const win = window as LiveProbeWindow;
-        return Boolean(win.leafRanFirst || win.engineGaveUp);
-      }),
+      await page.evaluate(() => (window as LiveProbeWindow).drawnAtFirstFrame),
     ).toBe(true);
   },
 );

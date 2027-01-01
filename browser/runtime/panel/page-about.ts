@@ -14,8 +14,10 @@ import {
   Html,
   HtmlCommand,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { inspectorAtom } from "../host/inspector.js";
 import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { registerPageControl } from "../base/page-controls.js";
@@ -41,6 +43,7 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
+import { VIEWS, VIEWS_STAND, openPageView } from "./page-views/dialog.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -229,6 +232,8 @@ const AboutOpeningSchema = Schema.Struct({
   /** Whether the page has raised an error, which the diagnostics then open to show. */
   failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
+  /** Whether the page's inspector is on, or null where it has none. */
+  inspector: Schema.NullOr(Schema.Boolean),
   place: EntryPlaceSchema,
 });
 type AboutOpening = typeof AboutOpeningSchema.Type;
@@ -247,6 +252,7 @@ const openingAbout = Atom.writable(
       diagnostics: pageDiagnostics(get, errors),
       failed: errors.length > 0,
       rows: aboutRows(get),
+      inspector: get(inspectorAtom),
       place: placeHere(),
     });
   },
@@ -273,7 +279,13 @@ const ABOUT_SCOPE: KeyScope = {
   ],
 };
 
-const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
+const AboutMessage = UiSchema.TaggedEnum({
+  /** `view` is the page view to open in this dialog's place, or null for none. */
+  Dismissed: { view: Schema.NullOr(Schema.String) },
+  Closed: {},
+  PressedInspector: {},
+});
+const Dismissed = AboutMessage.Dismissed({ view: null });
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -281,14 +293,43 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
-    Effect.as(Component.noop),
-  ),
+const Inspector = UiAtom.share(inspectorAtom, { name: "About.inspector" });
+/** Hands the user back to where they were, and on to `view`, one of the page's. */
+const DismissAbout = Command.make(
+  "About.dismiss",
+  { args: { view: Schema.NullOr(Schema.String) } },
+  ({ view }) =>
+    handOn(readAtom, DialogRef, () => {
+      const returnTo = readAtom(aboutReturn);
+      returnFocus(returnTo);
+      if (view !== null) openPageView(view, returnTo);
+    }).pipe(Effect.as(Component.noop)),
 );
 
-const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
-  h.dl.class("lf-facts").children(facts.map((fact) => rowView(h, fact)));
+const factsView = (
+  h: H,
+  facts: readonly (typeof AboutRow.Type)[],
+  more: ReturnType<typeof viewsRow> | null = null,
+) =>
+  h.dl.class("lf-facts").children(
+    facts.map((fact) => rowView(h, fact)),
+    more,
+  );
+
+/** The ways of looking at the page as a whole, each a press by its name. */
+const viewsRow = (h: H) =>
+  h.div.key("views").children(
+    h.dt.children("Views"),
+    h.dd.class("lf-about-views").children(
+      VIEWS.map(({ key, label }) =>
+        h.button
+          .key(key)
+          .attrs({ ...buttonAttributes("inline"), "data-lf-link": "" })
+          .on("click", AboutMessage.Dismissed({ view: key }))
+          .children(label),
+      ),
+    ),
+  );
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div.children(
@@ -325,12 +366,19 @@ export const AboutPage = Html.component({
 }).make({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
-    Dismissed: ($) =>
-      $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
+    Dismissed: ($, { view }) =>
+      $.model.closing
+        ? $.model
+        : $.set({ closing: true }).run(DismissAbout.make({ view })),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
+    // A modal dialog would keep the inspector's frame inert.
+    PressedInspector: ($) =>
+      $.set({ closing: true })
+        .run(Inspector.set(!$.props.opening.inspector))
+        .run(DismissAbout.make({ view: null })),
   },
   view: (h, { closing }) => {
-    const { key, diagnostics, failed, rows } = h.props.opening;
+    const { key, diagnostics, failed, rows, inspector } = h.props.opening;
     const copied = diagnosticsText(diagnostics);
     return modalDialog(h, {
       ref: DialogRef,
@@ -338,22 +386,24 @@ export const AboutPage = Html.component({
       label: "About this page",
       scope: ABOUT_SCOPE.scope,
       open: !closing,
-      onCancel: AboutMessage.Dismissed(),
+      onCancel: Dismissed,
       onClose: AboutMessage.Closed(),
       place: KeepPlace({ key }),
     }).children(
       KeyScopeRows(h, {
         key: "keys",
         props: { scope: ABOUT_SCOPE },
-        onEmit: { Pressed: () => AboutMessage.Dismissed() },
+        onEmit: { Pressed: () => Dismissed },
       }),
       dialogHead(h, "About this page", (press) =>
-        press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
+        press.ref(CloseRef).on("click", Dismissed),
       ),
       h.div
         .class("lf-about-body")
         .children(
-          rows.length ? factsView(h, rows) : null,
+          rows.length || VIEWS_STAND
+            ? factsView(h, rows, VIEWS_STAND ? viewsRow(h) : null)
+            : null,
           (failed ? h.details.attr("open", "") : h.details).children(
             h.summary
               .attrs(offerAttributes("summary", "lf-disclosure-marker"))
@@ -362,6 +412,22 @@ export const AboutPage = Html.component({
           ),
         ),
       h.div.class("lf-dialog-foot").children(
+        inspector === null
+          ? null
+          : actionPress(
+              h,
+              "word",
+              "",
+              undefined,
+              {
+                key: "inspector",
+                detail: [inspector ? null : "Lists what the page does from now on"],
+              },
+              (press) =>
+                press
+                  .on("click", AboutMessage.PressedInspector())
+                  .children(inspector ? "Turn off inspector" : "Turn on inspector"),
+            ),
         h.button
           .attrs(buttonAttributes("word"))
           .onMount(PresentCopy({ value: copied, noun: "diagnostics" }))

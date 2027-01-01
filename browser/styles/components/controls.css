@@ -381,8 +381,9 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    the page (`--lf-raise-2`, tokens.css). A popover takes the face with the `lf-popover`
    class, as does the popup a kit's popover shows inside the box it opens, and its own
    rule sets only its place, size and padding. The rule has no specificity, so the
-   popover's own rules win. */
-:where(.lf-popover:popover-open),
+   popover's own rules win. A page's own dialogs and popovers take it from their theme. */
+/* #region Face: Popover */
+:where(.lf-popover:is(:popover-open, [open])),
 :where(:popover-open .lf-popover) {
   --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
@@ -391,6 +392,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
 }
+/* #endregion */
 /* The list is the kit's popover (records/thread/reaction-strips.ts), in the top layer:
    open, it stands over everything in the thread, the sticky title and reply row
    included, so its message is never raised among the rows to carry it. The kit hangs it
@@ -1188,7 +1190,11 @@ input[data-lf-voice="leaf"]::placeholder {
    which would frame every toggle as the selected one is. Keep that border on the
    canvas. A commit is framed at rest. */
 @media (forced-colors: active) {
-  .lf-btn:not(.lf-commit):is([aria-pressed="false"], [aria-checked="false"]),
+  .lf-btn:not(.lf-commit):is(
+      [aria-pressed="false"],
+      [aria-checked="false"],
+      [aria-selected="false"]
+    ),
   .lf-symbol-action:is([aria-pressed="false"], [aria-checked="false"]) {
     border-color: Canvas;
   }
@@ -2065,6 +2071,11 @@ img[data-lf-media-zoom] {
 :where(select.lf-ui[multiple]) {
   height: auto;
 }
+/* A slider keeps the browser's track and thumb, in the accent its theme gives the page.
+   The corners are its focus ring's. */
+:where(input.lf-ui[type="range"]) {
+  border-radius: var(--lf-r);
+}
 /* A page's own text box: a frame of lines, as many as its `rows`. */
 :where(textarea.lf-ui) {
   height: auto;
@@ -2364,7 +2375,7 @@ img[data-lf-media-zoom] {
     --lf-band-ink: var(--lf-ok);
   }
 
-  .lf-radio-group > [role="radio"],
+  .lf-radio-group > :is([role="radio"], [role="tab"]),
   :where(fieldset > label:has(> input[type="radio"])) {
     font: var(--lf-font-choice);
     color: var(--lf-ink);
@@ -2375,17 +2386,17 @@ img[data-lf-media-zoom] {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .lf-radio-group > [role="radio"] {
+  .lf-radio-group > :is([role="radio"], [role="tab"]) {
     min-inline-size: 0;
   }
   /* Stay at (0,2,0) so `.lf-btn[aria-checked="true"][data-lf-partial]` keeps its border. */
-  .lf-radio-group > [aria-checked="true"],
+  .lf-radio-group > :is([aria-checked="true"], [aria-selected="true"]),
   :where(fieldset > label:has(> input[type="radio"]:checked)) {
     border-color: var(--lf-rule);
     background: var(--lf-radio-thumb);
     color: var(--lf-accent);
   }
-  .lf-radio-group > [role="radio"]:focus-visible {
+  .lf-radio-group > :is([role="radio"], [role="tab"]):focus-visible {
     z-index: 2;
   }
   :where(fieldset > label:has(> input[type="radio"]:disabled)) {
@@ -2396,7 +2407,8 @@ img[data-lf-media-zoom] {
      border and accent ink keep selection distinct. The user chose this over an underline
      under the pointer. */
   @media (hover: hover) {
-    .lf-radio-group > [aria-checked="false"]:enabled:hover,
+    .lf-radio-group
+      > :is([aria-checked="false"], [aria-selected="false"]):enabled:hover,
     :where(fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover) {
       background-color: var(--lf-radio-hover);
     }

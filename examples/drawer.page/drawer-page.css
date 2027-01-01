@@ -38,14 +38,6 @@ main > header p {
   border-radius: 26px;
   background: #fbf6ec;
 }
-#feel .play-both {
-  padding: 8px 14px;
-  border: 1px solid var(--lf-accent);
-  border-radius: 8px;
-  background: var(--lf-card);
-  color: var(--lf-accent);
-  font-weight: 600;
-}
 #feel .dial {
   display: grid;
   inline-size: 100%;

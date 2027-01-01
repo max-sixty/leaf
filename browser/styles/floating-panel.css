@@ -129,13 +129,13 @@
     );
     --lf-thread-room: max(
       100dvh - var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-safe-bottom),
-      10rem
+      var(--lf-thread-min)
     );
   }
   .lf-floating-panel[data-lf-flipped]:not([data-lf-anchored]) {
     --lf-thread-room: max(
       var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-fp-top),
-      10rem
+      var(--lf-thread-min)
     );
     top: calc(var(--lf-fp-gap) + var(--lf-fp-top));
     bottom: auto;
@@ -535,10 +535,10 @@
     --lf-symbol-action-face: calc(var(--lf-control-height) - 2 * var(--lf-clear));
   }
   /* Expanding the panel (panel/panel-state.js, `panelExpanded`): in a thread view,
-     Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
-     hidden at narrow widths where the panel already spans the window), widening the panel
-     to 61 of the message face's ems and unlocking full viewport headroom while keeping an
-     empty reply box one line tall. With no view open, past three lines of a draft,
+     Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`),
+     widening the panel to 61 of the message face's ems and unlocking full viewport
+     headroom while keeping an empty reply box one line tall. With no view open, past
+     three lines of a draft,
      `.lf-fp-expand` rides the box's top corner (below); pressed, the field stands at
      least six lines tall, or a fifth of a short window, and grows up to three quarters of
      the window. The measure is in the field's em rather than `ch`, the width of a 0,
@@ -1133,21 +1133,27 @@
     flex: none;
   }
   /* A view's Close at the end of its head line or its tabs (panel/panel-view.js,
-     `viewCloseButton`) is a symbol a press tall, as the presses before it are. A thread's
-     Expand sits beside Resolve and hides when the viewport is too narrow to widen. */
+     `viewCloseButton`) is a symbol a press tall, as the presses before it are. */
   :is(.lf-fp-head, .lf-fp-controls) > .lf-fp-aux > .lf-fp-close,
   .lf-fp-head-expand {
     flex: none;
   }
-  /* Where the panel already spans the window, widening does nothing, so neither press is
-     offered, and the page's field has the height Widen panel gives without one. */
+  /* Where the panel already spans the window, widening the bare page draft does nothing,
+     so `.lf-fp-expand` hides and the page's field takes the height Widen panel gives
+     without one; a thread's `.lf-fp-head-expand` stays visible to toggle full vertical
+     headroom except below 20rem (320px), where five controls beside Next unread crowd the
+     head. */
   @media (width <= 37.5rem) {
-    .lf-fp-head-expand,
     .lf-fp-expand {
       display: none;
     }
     .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
       max-height: calc(0.75 * var(--lf-window-shown));
+    }
+  }
+  @media (width <= 20rem) {
+    .lf-fp-head-expand {
+      display: none;
     }
   }
 

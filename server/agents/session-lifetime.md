@@ -378,12 +378,13 @@ new copy can't serve stays with the server it has, and the prompt says why. A pa
 session holds stays on the Leaf that serves it until `leaf server start` or a session
 claims it.
 
-**Whose page it is to change.** Only the session holding a page serves it or changes its
-layer record, whether its server is up or down (`refuseHeld`). Another session claims
-the page first. One whose terminal the user closed holds its page only for the user's
-input, so another session's `leaf server start` takes the page. Whether the session that
-a claim names still holds the page is read from that session's own record, by the same
-rule for every harness.
+**Whose page it is to change.** While a session holding a page is open, only it serves
+the page or changes its layer record, whether the page's server is up or down
+(`refuseHeld`). Another session claims the page first. One whose terminal the user
+closed holds its page only for the user's input, so any session may run `leaf page init`
+on the page or serve it, and another session's `leaf server start` takes the page.
+Whether the session that a claim names still holds the page is read from that session's
+own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it (`../source/layer-registry.md`,

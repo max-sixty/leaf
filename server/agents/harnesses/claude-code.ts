@@ -14,7 +14,7 @@ import {
   Schema,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
+import { homeDir, sendUnixSocket, settledFileStamp } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
@@ -171,9 +171,16 @@ export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   shell: "idle",
 };
 
+interface KeptRegistryFile {
+  readonly stamp: string;
+  readonly entry: ClaudeRegistryEntry | undefined;
+}
+
 /** Read live Claude Code session registry entries directly from `<configDir>/sessions/*.json`. */
-export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
+const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
   configDir: string,
+  /** What the last reading found in each file, which is read again once it changes. */
+  kept: Map<string, KeptRegistryFile>,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -181,15 +188,24 @@ export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(funct
   const names = yield* fs
     .readDirectory(sessionsDir)
     .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+  const last = new Map(kept);
+  kept.clear();
   const records: Array<ClaudeRegistryEntry> = [];
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
-    const text = yield* fs
-      .readFileString(pathService.join(sessionsDir, name))
-      .pipe(Effect.orElseSucceed(() => undefined));
-    if (text === undefined) continue;
-    const parsed = decodeClaudeRegistryEntry(text);
-    if (Option.isSome(parsed)) records.push(parsed.value);
+    const file = pathService.join(sessionsDir, name);
+    const stamp = yield* settledFileStamp(file);
+    const held = last.get(file);
+    let entry = held?.entry;
+    if (held === undefined || held.stamp !== stamp) {
+      const text = yield* fs
+        .readFileString(file)
+        .pipe(Effect.orElseSucceed(() => undefined));
+      if (text === undefined) continue;
+      entry = Option.getOrUndefined(decodeClaudeRegistryEntry(text));
+    }
+    if (stamp !== undefined) kept.set(file, { stamp, entry });
+    if (entry !== undefined) records.push(entry);
   }
   return records as ReadonlyArray<ClaudeRegistryEntry>;
 });
@@ -238,11 +254,14 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     // Kept under the folder's stamp, which a session that registers or leaves moves at
     // once. Claude Code rewrites a status in place, so one can be as old as the cache.
+    const registryFiles = new Map<string, KeptRegistryFile>();
     const registryCache = yield* Cache.make({
       capacity: 1,
       timeToLive: HARNESS_CACHE_TTL,
       lookup: Effect.fnUntraced(function* (_stamp: string | null) {
-        return yield* Effect.flatMap(configDir, readClaudeCodeRegistry).pipe(
+        return yield* Effect.flatMap(configDir, (dir) =>
+          readClaudeCodeRegistry(dir, registryFiles),
+        ).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),
         );

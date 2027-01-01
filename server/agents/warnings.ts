@@ -145,17 +145,16 @@ const droppedQuotes = Effect.fnUntraced(function* (
  * Elements whose text changed since revision `after` under a user's edit that
  * still stands. The page shows the user's text from their first standing edit
  * on, so the change is measured from that edit where it is the later one. `log`
- * holds the event that activates `checked`, whose `invalidated` may take the edit
+ * holds the event that activates `page`, whose `invalidated` may take the edit
  * back.
  */
 const coveredRewrites = Effect.fnUntraced(function* (
   pageDir: string,
   log: ReadonlyArray<EventRecord>,
   after: number,
-  checked: SourceCheck,
+  page: PageReading,
 ) {
-  const { document } = checked.reading;
-  const page = pageReading(checked.reading, log, checked.revision.candidate);
+  const { document } = page;
   const edits = new Map<string, Array<EventMap["action"]>>();
   for (const action of page.projection.inForce.values()) {
     if (action.meaning.state?.record?.kind === "body") {
@@ -186,6 +185,33 @@ const coveredRewrites = Effect.fnUntraced(function* (
     }
   }
   return found;
+});
+
+/**
+ * The user's moves into a place that `page` no longer holds and revision `after` did,
+ * where what they moved is still written where it was, so it goes back there. Writing it
+ * elsewhere says where it goes now.
+ */
+export const unplacedMoves = Effect.fn("warnings.unplacedMoves")(function* (
+  pageDir: string,
+  log: ReadonlyArray<EventRecord>,
+  after: number,
+  page: PageReading,
+) {
+  const units = new Map<string, Array<string>>();
+  for (const { detail, meaning, revision, widget } of page.projection.unplaced) {
+    const { reading } = yield* loadRevision(pageDir, Math.max(after, revision), log);
+    const then = reading.document.byId;
+    const place = String(detail["value"]);
+    const holder = (byId: typeof then) => byId.get(meaning.unit)?.holder?.attrs.id;
+    if (then.has(place) && holder(then) === holder(page.document.byId)) {
+      getOrInsert(units, JSON.stringify([widget, place]), () => []).push(meaning.unit);
+    }
+  }
+  return [...units].map(([key, moved]) => {
+    const [element, place] = JSON.parse(key) as [string, string];
+    return makeCheckFinding("unplaced-moves", "", { element, place, units: moved });
+  });
 });
 
 /** What the user did that a changed declaration stopped, by widget and verb. */
@@ -302,9 +328,11 @@ export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function*
   ].filter((finding) => finding.values["thread"] !== settled);
   if (!fresh) return threads;
   const log = activation === null ? events : [...events, activation];
+  const page = pageReading(checked.reading, log, checked.revision.candidate);
   return [
     ...threads,
-    ...(yield* coveredRewrites(pageDir, log, after, checked)),
+    ...(yield* coveredRewrites(pageDir, log, after, page)),
+    ...(yield* unplacedMoves(pageDir, log, after, page)),
     ...(yield* sourceWarnings(pageDir, checked)),
   ];
 });

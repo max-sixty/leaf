@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
+import type { WholePageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { answerRef } from "../records/tasks";
 import { starterWidgetModule } from "../pages/packages";
@@ -142,6 +143,80 @@ describe("agents/warnings", () => {
             "Shipped.",
           );
           assert.deepStrictEqual(heard(said), []);
+        }),
+      ),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "names the user's move into a place a revision takes out, until their card is placed",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const board = (...columns: ReadonlyArray<readonly [string, string]>) =>
+            `<lf-board id="seats">${columns
+              .map(
+                ([id, cards]) =>
+                  `<lf-column id="${id}" label="${id}">${[...cards]
+                    .map(
+                      (card) =>
+                        `<lf-card id="${card}" label="${card}">${card}</lf-card>`,
+                    )
+                    .join("")}</lf-column>`,
+              )
+              .join("")}</lf-board>`;
+          const { page, run, write, heard, user } = yield* makePage(
+            board(["one", "ab"], ["two", ""], ["three", ""]),
+          );
+          const move = (unit: string, value: string) =>
+            user({
+              kind: "action",
+              revision: 1,
+              widget: "seats",
+              verb: "move",
+              detail: { unit, value, rank: "i" },
+            });
+          const standing = run("page", "state", page).pipe(
+            Effect.map((told) =>
+              (told as unknown as WholePageState).state.map(({ unit, detail }) => [
+                unit,
+                detail["value"],
+              ]),
+            ),
+          );
+          const check = run("page", "check", page).pipe(Effect.map(heard));
+          const publish = run("page", "publish", page, "--text", "Next").pipe(
+            Effect.map(heard),
+          );
+          yield* move("a", "three");
+          yield* move("a", "two");
+          yield* move("b", "three");
+          const thread = (yield* run(
+            ...["thread", "create", page, "--title", "T", "--text", "x"],
+          )).id;
+          const reply = run("thread", "reply", page, thread, "--text", "Done.").pipe(
+            Effect.map(heard),
+          );
+
+          // `a` goes back to where the page has it, not to the move the user replaced.
+          yield* write(document(board(["one", "ab"], ["three", ""])));
+          const lost = [["unplaced-moves", "seats"]];
+          assert.deepStrictEqual(yield* check, lost);
+          assert.deepStrictEqual(yield* publish, lost);
+          assert.deepStrictEqual(yield* standing, [["b", "three"]]);
+          assert.deepStrictEqual(yield* reply, lost);
+          assert.deepStrictEqual(yield* reply, []);
+
+          yield* write(document(board(["one", "b"], ["three", "a"])));
+          assert.deepStrictEqual(yield* check, []);
+          assert.deepStrictEqual(yield* publish, []);
+
+          yield* write(document(board(["one", "ab"], ["two", ""], ["three", ""])));
+          assert.deepStrictEqual(yield* publish, []);
+          assert.deepStrictEqual(yield* standing, [
+            ["a", "two"],
+            ["b", "three"],
+          ]);
         }),
       ),
     { tags: ["integration"] },

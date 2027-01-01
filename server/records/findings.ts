@@ -894,6 +894,17 @@ const CHECK_TEMPLATES = {
     ) =>
       `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or tell the user what they'll have to do again`,
   ),
+  "unplaced-moves": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly element: string;
+        readonly place: string;
+        readonly units: ReadonlyArray<string>;
+      },
+    ) =>
+      `the user moved ${v.units.map((unit) => `#${unit}`).join(", ")} to #${v.place} in #${v.element}, which the page no longer has, so each goes back to where your HTML has it; put #${v.place} back, write each where they would want it now, or tell them`,
+  ),
   "another-leaf-serving": defineTemplate(
     (
       _at,

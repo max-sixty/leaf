@@ -24,7 +24,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { type PagePresence, Presence } from "../agents/presence";
-import { PAGE_CLAIM } from "../agents/schemas";
+import { LIFECYCLE_SUFFIX, PAGE_CLAIM, STATE_SUFFIX } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { DEAD_PID, withEnv, Workspace } from "../agents/test-helpers";
 import { Wake } from "../agents/wake";
@@ -58,6 +58,7 @@ import {
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
+import { IDLE_LOOK_INTERVAL, unleasedPageFingerprintMeta } from "./page-inputs";
 import { type StreamFrame, makeLivePageSource } from "./page-source";
 import { makeSampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
@@ -1197,11 +1198,9 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         yield* Queue.take(parked);
         expect(folds).toBe(1);
 
-        // Crossing the canonical deadline ages the listing immediately without any file edit.
-        yield* TestClock.adjust(Duration.seconds(2));
-        yield* Queue.take(parked);
-        expect(folds).toBe(1);
-        yield* TestClock.adjust(Duration.seconds(1));
+        // Crossing the canonical deadline ages the listing immediately without any file
+        // edit, though with no turn open the next look is otherwise further off.
+        yield* TestClock.adjust(Duration.seconds(3));
         yield* Queue.take(parked);
         const aged = JSON.parse(
           yield* fs.readFileString(listingPath),
@@ -1221,7 +1220,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
 
         // Deleting the listing file regenerates the identical listing on the next tick.
         yield* fs.remove(listingPath);
-        yield* TestClock.adjust(Duration.seconds(3));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Queue.take(parked);
         expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
         expect(folds).toBe(3);
@@ -1268,7 +1267,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         yield* Queue.take(parked);
         yield* TestClock.adjust(Duration.seconds(2));
         yield* Queue.take(parked);
-        yield* TestClock.adjust(Duration.seconds(2));
+        yield* TestClock.adjust(IDLE_LOOK_INTERVAL);
         yield* Deferred.await(named);
       }),
   );
@@ -1356,16 +1355,73 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
           readListing: source.pageListing,
           onFileChange: Effect.succeed(Stream.never),
         }).pipe(Effect.provide(quietWake));
-        yield* Queue.take(parked);
+        let untilLook = yield* Queue.take(parked);
         const seen: Array<string | null> = [];
         for (let step = 0; step < 5; step++) {
           const listed = yield* listedActivity(pageDir);
           if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
           if (seen.at(-1) === "stalled undelivered") break;
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Queue.take(parked);
+          yield* TestClock.adjust(untilLook);
+          untilLook = yield* Queue.take(parked);
         }
         expect(seen).toEqual(["waiting null", "stalled undelivered"]);
+      }),
+  );
+
+  it.effect(
+    "looks less often once the session's turn closes, and hears it start work",
+    () =>
+      Effect.gen(function* () {
+        const { dir } = yield* Workspace;
+        const home = yield* StateHome;
+        const sessions = yield* Sessions;
+        const pageDir = yield* commentedPage(0);
+        const session = yield* sessions.ensure("s1", { kind: "pid", pid: process.pid });
+        yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+          page: pageDir,
+          ts: yield* DateTime.now,
+          id: "s1",
+          generation: session.generation,
+          acquisition: "a1",
+          harness: "claude-code",
+          agent: "Claude",
+          cwd: dir,
+        });
+        yield* sessions.promptTurn("s1");
+        const source = yield* makeLivePageSource(pageDir);
+        const moved = yield* Queue.unbounded<void>();
+        const parked = yield* startSteppedListingPublisher({
+          pageDir,
+          serverId: "srv",
+          url: "http://127.0.0.1:12345/abcd/",
+          readListing: source.pageListing,
+          onFileChange: Effect.succeed(Stream.fromQueue(moved)),
+        }).pipe(Effect.provide(quietWake));
+        const nextLook = Effect.map(Queue.take(parked), Duration.toMillis);
+        const idle = Duration.toMillis(IDLE_LOOK_INTERVAL);
+
+        // While the turn is open, its end or interruption may come with no file to say so.
+        for (let look = 0; look < 3; look++) {
+          expect(yield* nextLook).toBeLessThan(idle);
+          yield* TestClock.adjust(Duration.seconds(2));
+        }
+        yield* nextLook;
+        yield* sessions.closeTurn("s1");
+        yield* Queue.offer(moved, undefined);
+        expect(yield* nextLook).toBeLessThan(idle);
+        yield* TestClock.adjust(Duration.seconds(2));
+        expect(yield* nextLook).toBe(idle);
+
+        // So what a session at rest writes first has to be watched.
+        const { files } = yield* unleasedPageFingerprintMeta(pageDir);
+        expect(files).toEqual(
+          expect.arrayContaining([
+            home.sessionFile("s1", LIFECYCLE_SUFFIX),
+            home.sessionFile("s1", STATE_SUFFIX),
+            home.sessionLeasePath("s1", "wait"),
+            home.sessionLeasePath("s1", "fork-lane"),
+          ]),
+        );
       }),
   );
 

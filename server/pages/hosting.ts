@@ -61,6 +61,7 @@ import { acceptEvent, type RunScript } from "../serving/event-endpoint";
 import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
+import { IDLE_LOOK_INTERVAL } from "../serving/page-inputs";
 import { surroundingsNoter } from "../serving/surroundings";
 import {
   type PageRouteServices,
@@ -912,6 +913,13 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     yield* Effect.forkIn(
       delivery.retireGoneDeliveries.pipe(Effect.asVoid, Effect.ignore),
       scope,
+    );
+
+    // Starting leaves about 30 MB of code that won't run again, which the engine otherwise
+    // keeps for as long as the server runs. Deprecated in Bun, whose `gc` doesn't free it.
+    yield* Effect.sleep(IDLE_LOOK_INTERVAL).pipe(
+      Effect.andThen(Effect.sync(() => Bun.shrink())),
+      Effect.forkIn(scope),
     );
 
     const sigExitOpt = yield* Effect.serviceOption(SignalExit);

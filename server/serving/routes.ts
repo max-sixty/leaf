@@ -63,6 +63,7 @@ import {
   requestedViewRevision,
   requireLivePage,
   requireViewRevision,
+  requestOpensTab,
   requireWritable,
 } from "./context";
 import { deliveredResource, deliveryAddress } from "./delivery";
@@ -220,7 +221,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         if (revision === null) {
-          if ((request.headers["accept"] ?? "").includes("text/html"))
+          if (requestOpensTab(request))
             return HttpServerResponse.text(NOT_READY_HTML, {
               status: 404,
               contentType: "text/html; charset=utf-8",

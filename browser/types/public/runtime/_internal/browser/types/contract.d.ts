@@ -803,6 +803,7 @@ export type ServedPageListing = {
     "session_name": string | null;
     "session_cwd": string | null;
     "agent": string;
+    "opened": boolean;
     "activity": ServedCompactActivity;
     "questions": ReadonlyArray<{
         "id": string;

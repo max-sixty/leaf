@@ -36,6 +36,11 @@
  * the agent ranks it, since holding it would hide it. A filter shows the entries it
  * matches in that same order.
  *
+ * New leads the list, whatever it is grouped by: the sessions the user started from New
+ * session, latest first, from the press until they have opened a page of each (the
+ * maintainer's pick, 1 Jan 2027, over Requests and over Running, where a new row stood
+ * below everything that needed attention). Opening one moves it by the rule above.
+ *
  * The agent also names the goals the user is working towards and files each session under
  * one (the maintainer's pick, 29 Dec 2026, on the drawings of Fleet's Summary). Once it
  * has, the rail groups by goal until the user picks another grouping: each goal's
@@ -76,9 +81,8 @@
  * What the user asks of Fleet stands in the rail from the press until the thread
  * that answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over
  * a notice, which is gone before an answer that takes the agent a minute). A new session
- * has nowhere else to show, so its request is a row, in a band that leads the rail. That
- * row goes on standing for the session it started, until the session's own page takes its
- * place or the session no longer runs. The
+ * has nowhere else to show, so its request is a row, under New, until the page the session
+ * starts with takes its place there or the session no longer runs. The
  * end of a session, the close of one of its pages or a page from one is about a row
  * already there (`about`), which says how the request stands, so the list stays where it
  * is as the user asks, as they leave the sidebar and as the agent answers (the
@@ -120,7 +124,13 @@ export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "goal" | "repo";
 
-type RailBand = "needs_attention" | "unread" | "working" | "stranded" | "quiet";
+type RailBand =
+  | "new"
+  | "needs_attention"
+  | "unread"
+  | "working"
+  | "stranded"
+  | "quiet";
 
 export type StatusMark =
   | "detached"
@@ -156,10 +166,12 @@ export type FleetPage = ServedLivePage &
  *  first, or a page no session holds. `key` is the session's id in its harness
  *  (`claim_session`), or the page's key where no session holds it; `session` is null
  *  there. `title` is the session's name (`railEntries`), or a one-page entry's page
- *  title, since that page's row stands for its session. */
+ *  title, since that page's row stands for its session. `launched` is when the user asked
+ *  for the session in New session, or null where they didn't. */
 export type RailEntry = Readonly<{
   key: string;
   session: string | null;
+  launched: string | null;
   title: string;
   pages: readonly [FleetPage, ...FleetPage[]];
   standing: WorkStatus;
@@ -270,11 +282,12 @@ export type SweepStop = Readonly<{
 const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
-  needs_attention: 0,
-  unread: 1,
-  working: 2,
-  stranded: 3,
-  quiet: 4,
+  new: 0,
+  needs_attention: 1,
+  unread: 2,
+  working: 3,
+  stranded: 4,
+  quiet: 5,
 };
 
 export function parseRepoWorktree(cwd: string | null): {
@@ -496,8 +509,12 @@ export function normalizePages(
  *  those pages, and each page no session holds alone. `pages` comes in Fleet's order of
  *  urgency (`normalizePages`), which each entry keeps. A session of
  *  several pages goes by what its harness calls it (`session_name`), or else where it
- *  works (`repoLocation`). */
-export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
+ *  works (`repoLocation`). `launches` is when each session New session started was asked
+ *  for (`launchedSessions`). */
+export function railEntries(
+  pages: readonly FleetPage[],
+  launches: Readonly<Record<string, string>> = {},
+): readonly RailEntry[] {
   const ranked = bySession(pages).map((group) => {
     const step = sessionStep(group);
     const own = step === null ? Infinity : step.kind === "awaiting_user" ? 0 : 6;
@@ -508,16 +525,19 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
     const [first] = group;
     const session = holder(first);
     const standing = sessionWorkStatus(group, step);
+    const launched = session === null ? null : (launches[session] ?? null);
+    const unopened = launched !== null && !group.some((page) => page.opened);
     return {
       key: session ?? first.page_key,
       session,
+      launched,
       title:
         group.length === 1
           ? first.title
           : first.session_name || repoLocation(first.session_cwd) || "Untitled session",
       pages: group,
       standing,
-      band: bandForRank(rank),
+      band: unopened ? "new" : bandForRank(rank),
       waiting: sessionWaiting(group),
       parkSignature: [
         `${standing.mark}|${standing.ts ?? ""}`,
@@ -708,7 +728,23 @@ export function buildRailSections(
   const leads = (request: FleetRequest) =>
     options.group === "attention" && inAttention(request, heldRequests);
   const urgent = requests.filter(leads);
-  const asked = requests.filter((request) => !leads(request));
+  const starting = (request: FleetRequest) =>
+    request.about === null && !inAttention(request, heldRequests);
+  const slot = (entry: RailEntry): RailSlot =>
+    options.railOrder[entry.key] ?? {
+      band: entry.band,
+      seq: 0,
+    };
+  const buckets: Record<RailBand, RailEntry[]> = {
+    new: [],
+    needs_attention: [],
+    unread: [],
+    working: [],
+    stranded: [],
+    quiet: [],
+  };
+  for (const entry of unparked) buckets[slot(entry).band].push(entry);
+  buckets.new.sort((a, b) => (b.launched ?? "").localeCompare(a.launched ?? ""));
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
@@ -728,10 +764,17 @@ export function buildRailSections(
     });
   };
 
-  add("requests", "Requests", { requests: asked });
+  add("new", "New", {
+    requests: requests.filter(starting),
+    entries: buckets.new,
+  });
+  add("requests", "Requests", {
+    requests: requests.filter((request) => !starting(request) && !leads(request)),
+  });
   if (options.group === "repo") {
     const byRepo = new Map<string, RailEntry[]>();
     for (const entry of unparked) {
+      if (buckets.new.includes(entry)) continue;
       const repo = entry.pages[0].repo || UNATTACHED_REPO;
       const list = byRepo.get(repo);
       if (list) list.push(entry);
@@ -747,24 +790,12 @@ export function buildRailSections(
       add(`repo:${repo}`, repo, { entries: list });
     }
   } else {
-    const buckets: Record<RailBand, RailEntry[]> = {
-      needs_attention: [],
-      unread: [],
-      working: [],
-      stranded: [],
-      quiet: [],
-    };
-    const slot = (entry: RailEntry): RailSlot =>
-      options.railOrder[entry.key] ?? {
-        band: entry.band,
-        seq: 0,
-      };
-    for (const entry of unparked) buckets[slot(entry).band].push(entry);
     const rank = (entry: RailEntry) =>
       options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
     const byPlace = (a: RailEntry, b: RailEntry) =>
       rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
-    for (const list of Object.values(buckets)) list.sort(byPlace);
+    for (const [band, list] of Object.entries(buckets))
+      if (band !== "new") list.sort(byPlace);
     const folding = (band: "stranded" | "quiet", open: boolean) => {
       const held = buckets[band].filter((entry) => entry.band !== band);
       return {
@@ -803,7 +834,8 @@ export function buildRailSections(
         "quiet",
         searching ||
           options.quietOpen ||
-          (buckets.needs_attention.length === 0 &&
+          (buckets.new.length === 0 &&
+            buckets.needs_attention.length === 0 &&
             buckets.unread.length === 0 &&
             buckets.working.length === 0 &&
             buckets.stranded.length === 0),
@@ -906,8 +938,22 @@ export const unreadIn = (...pages: readonly FleetPage[]): Unread => ({
   ),
 });
 
-/** The user's requests whose answer stands unresolved or is still to come, and those that
- *  started a session among `unpaged`, the running ones that hold no page, newest first. */
+/** When the user asked for each session New session started, by the session's id. */
+export const launchedSessions = (
+  state: FleetState | undefined,
+  data: DataFleetAnswers | null | undefined,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(state?.launch?.units ?? {}).flatMap(([id, { detail }]) => {
+      const session = data?.answers[id]?.session;
+      return session === undefined ? [] : [[session, detail.asked]];
+    }),
+  );
+
+/** The user's requests whose answer stands unresolved or is still to come, newest first.
+ *  A launch that started a session stands while that session is among `unpaged`, the
+ *  running ones that hold no page, and its answer has words for the row, which it loses
+ *  once the session has held its page. */
 export function fleetRequests(
   state: FleetState | undefined,
   data: DataFleetAnswers | null | undefined,
@@ -923,10 +969,14 @@ export function fleetRequests(
   ): readonly FleetRequest[] =>
     Object.entries(reading?.units ?? {}).flatMap(([id, { detail }]) => {
       const answer = data?.answers[id];
-      const thread = answer && threads[answer.thread];
+      const thread = answer?.thread === undefined ? undefined : threads[answer.thread];
       const session = answer?.session ?? null;
-      if (thread?.resolved && !unpaged.some((one) => one.session === session))
-        return [];
+      const stands =
+        session === null
+          ? !thread?.resolved
+          : answer?.line !== undefined &&
+            unpaged.some((one) => one.session === session);
+      if (!stands) return [];
       return [
         {
           id,
@@ -935,7 +985,7 @@ export function fleetRequests(
           asked: detail.asked,
           line: answer?.line ?? null,
           failed: answer?.failed ?? false,
-          thread: thread ? answer.thread : null,
+          thread: (thread && answer?.thread) ?? null,
           session,
           userTurn: thread?.userTurn ?? false,
           unread: thread?.unread ?? false,

@@ -20,14 +20,22 @@
  * `{"ok": false, "harness", "error"}` and exits 1. `session_id` is Codex's chat id,
  * Antigravity's conversation id, or Claude Code's background job id, which is not the
  * `sessionId` that `claude agents` lists. Given ACTION, the id of the launch request that
- * the session answers, the prompt is that request's, and its row says that the session
- * started.
+ * the session answers, the prompt is that request's, and the session goes on with the page
+ * that holds the user's words (`lib/first-page.ts`), or starts with one where none has yet.
+ * `unshown` in the result then says what kept Fleet from showing the session.
  *
  * Each harness starts the session where the user can open it later: among the background
  * jobs `claude agents` lists, in the Codex app, or in the Antigravity app.
  */
 import { basename, dirname, join } from "node:path";
-import { answerStarted, askedBy } from "./lib/answers.ts";
+import {
+  answerShown,
+  answerStarted,
+  type Asked,
+  askedBy,
+  type Fleet,
+  PASTED_IMAGE,
+} from "./lib/answers.ts";
 import {
   canonical,
   expandHome,
@@ -37,6 +45,7 @@ import {
   message,
   runCommand,
 } from "./lib/command.ts";
+import { firstPage, givesPage, holdFirstPage, shownOn } from "./lib/first-page.ts";
 import {
   antigravityCall,
   antigravityEndpoint,
@@ -50,12 +59,10 @@ import {
   withCodex,
   withoutToken,
 } from "./lib/harnesses.ts";
+import { fleetServer } from "./lib/page.ts";
 
 // Antigravity starts a conversation that names no model on its fastest one.
 const ANTIGRAVITY_MODEL = "pro";
-// An image pasted into the prompt, as Leaf's text box writes it: a Markdown image of
-// page media, which Leaf names by the digest of its bytes.
-const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
 
 /** What a session is told beside the prompt. */
 type Notes = Readonly<{
@@ -65,9 +72,8 @@ type Notes = Readonly<{
   shown?: string;
 }>;
 
-/** `Notes.shown` for a session that answers a request made in Fleet, which it can't see
- *  from where it runs. */
-export const SHOWN = `\
+/** `Notes.shown` for a session that Fleet's agent starts, which opens a page itself. */
+const SHOWN = `\
 The user follows this session in Leaf's Fleet, which shows a session by the Leaf page it
 serves and the questions open on that page. What you say only in this conversation doesn't
 show there, and neither does a developer preview. So once you have a result for them, or
@@ -284,6 +290,39 @@ export async function launchSession(request: unknown, page: string, notes: Notes
   }
 }
 
+/** Start a session on `request` that answers the launch `asked` of `fleet`, on the page that
+ *  holds the user's words, and show it in Fleet: on the launch's row, and then by that page
+ *  once the session holds it, which Fleet sees to where it can. `place` is `Notes.place`.
+ *  The result is `launchSession`'s, with what kept Fleet from showing a session that did
+ *  start (`unshown`). */
+export async function launchAsked(
+  fleet: Fleet,
+  asked: Asked,
+  request: Readonly<Record<string, unknown>>,
+  place?: string,
+) {
+  const own = firstPage(fleet.page, asked);
+  const shown = shownOn(own.page, String(request["harness"]));
+  const prompt = asked.detail["prompt"];
+  const result = await launchSession({ ...request, prompt }, fleet.page, {
+    ...(place === undefined ? {} : { place }),
+    shown,
+  });
+  if (!result.ok) return result;
+  const { session_id, cwd } = result;
+  const harness = String(result.harness);
+  try {
+    const session = await answerStarted(fleet, asked, { harness, session_id, cwd });
+    if (givesPage(harness)) {
+      holdFirstPage(own, asked, session);
+      await answerShown(fleet, asked, session);
+    }
+    return result;
+  } catch (error) {
+    return { ...result, unshown: message(error) };
+  }
+}
+
 /** Start the session standard input asks for, from the Fleet page the first argument
  *  names, and print how that went. */
 export async function main(args: readonly string[]): Promise<number> {
@@ -307,11 +346,9 @@ export async function main(args: readonly string[]): Promise<number> {
   const asked = action === undefined ? undefined : askedBy(page, action);
   const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
   const result = usable
-    ? await launchSession(
-        asked ? { ...Object(request), prompt: asked.detail["prompt"] } : request,
-        page,
-        { shown: SHOWN },
-      )
+    ? await (asked
+        ? launchAsked({ page, url: fleetServer(page).url }, asked, Object(request))
+        : launchSession(request, page, { shown: SHOWN }))
     : {
         ok: false as const,
         harness: null,
@@ -319,14 +356,6 @@ export async function main(args: readonly string[]): Promise<number> {
           "run it as `launch.ts PAGE [ACTION]`, PAGE Fleet's page directory and ACTION a launch request's id",
       };
   console.log(JSON.stringify(result));
-  if (result.ok && asked) {
-    const { harness, session_id, cwd } = result;
-    const started = { harness: String(harness), session_id, cwd };
-    // The session has started, whatever becomes of its row, so the command succeeds.
-    await answerStarted(page, asked, started).catch((error) =>
-      console.error(`Its row on Fleet couldn't say so: ${message(error)}`),
-    );
-  }
   return result.ok ? 0 : 1;
 }
 

@@ -1,67 +1,68 @@
 /**
- * The Leaf page a session starts with. It shows the user's words until the session writes
- * more, so Fleet lists the session by a page of its own from the press, and a comment the
- * user makes there reaches the session as it works.
+ * The Leaf page a session from New session starts with. It shows the user's words until
+ * the session writes more, so Fleet lists the session by a page of its own within seconds
+ * of the press, and what the user says there reaches the session as it works.
+ *
+ * Only a session's own process can take a page in Codex and Antigravity. Claude Code names
+ * its session to its commands in their environment alone, so Fleet can give one a page
+ * from outside; a session elsewhere is told to take its page (`shownOn`).
  */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { stateHome } from "./command.ts";
-import { HARNESS_NAMES, launchEnvironment, run, succeeded } from "./harnesses.ts";
+import { type Asked, PASTED_IMAGE, requestTitle, startingLine } from "./answers.ts";
+import { isFile, stateHome } from "./command.ts";
+import { claudeHome, type Environment, launchEnvironment, leaf } from "./harnesses.ts";
 
-const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
+/** Whether Fleet can give a session of `harness` its page, rather than have it take one. */
+export const givesPage = (harness: string): boolean => harness === "claude-code";
 
-/** What tells `leaf` which session a command is for, as each harness's own commands do. */
-const IDENTITY: Readonly<Record<string, (id: string) => Record<string, string>>> = {
-  "claude-code": (id) => ({
-    CLAUDE_CODE_SESSION_ID: id,
-    CLAUDE_JOB_DIR: join(homedir(), ".claude", "jobs", id.slice(0, 8)),
-  }),
-  codex: (id) => ({ CODEX_THREAD_ID: id }),
-  antigravity: (id) => ({ ANTIGRAVITY_CONVERSATION_ID: id }),
-};
+/** What tells `leaf` that Claude Code's session `id` runs it. */
+const asClaudeCode = (id: string): Environment => ({
+  ...launchEnvironment(),
+  CLAUDE_CODE_SESSION_ID: id,
+  CLAUDE_JOB_DIR: join(claudeHome(), "jobs", id.slice(0, 8)),
+});
 
-const escaped = (words: string) =>
-  words.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-
+/** The title's first words, as a folder's name. */
 const slug = (title: string) =>
   title
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40)
-    .replace(/-[^-]*$/, "") || "session";
+    .match(/[a-z0-9]+/g)
+    ?.slice(0, 6)
+    .join("-") ?? "session";
 
-/** Write a page holding `prompt`, sent from the Fleet page at `fleet`, and return its
- *  directory. */
-export function writeFirstPage(
-  request: Readonly<{ title: string; prompt: string; action: string; fleet: string }>,
-): string {
-  const { title, prompt, action, fleet } = request;
-  const page = join(stateHome(), "pages", `${slug(title)}-${action}`);
-  const leaf = (...args: readonly string[]) =>
-    succeeded(
-      `leaf ${args[0]} ${args[1]}`,
-      run([process.env["LEAF_BIN"]!, ...args], process.env),
-    );
-  leaf("page", "init", "--package", "ui", page);
-  mkdirSync(page, { recursive: true });
+/** A session's first page, and the task open there for the whole request, if an earlier
+ *  session left one. */
+type FirstPage = Readonly<{ page: string; task: string | null }>;
+
+/** The page that holds the words of the launch `asked` of the Fleet page at `fleet`,
+ *  written if it isn't there. */
+export function firstPage(fleet: string, asked: Asked): FirstPage {
+  const title = requestTitle(asked);
+  const page = join(stateHome(), "pages", `${slug(title)}-${asked.id}`);
+  const source = join(page, "index.html");
+  if (isFile(source)) {
+    const { tasks } = JSON.parse(leaf(["page", "state", page])).work_lists;
+    return { page, task: tasks[0]?.id ?? null };
+  }
+  const prompt = String(asked.detail["prompt"]);
+  leaf(["page", "init", "--package", "ui", page]);
   const images = [...prompt.matchAll(PASTED_IMAGE)].map(([, name]) =>
     join(fleet, "media", name!),
   );
-  if (images.length > 0) leaf("page", "media", page, ...images);
-  const body = Bun.markdown.html(escaped(prompt));
+  if (images.length > 0) leaf(["page", "media", page, ...images]);
   writeFileSync(
-    join(page, "index.html"),
+    source,
     `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>${escaped(title)}</title>
+    <title>${Bun.escapeHTML(title)}</title>
     <meta name="description" content="A session started from Fleet." />
     <style>
       h1 { font-size: 1rem; color: var(--lf-muted); }
       #request { font-size: 1.25rem; }
+      #request p { white-space: pre-line; }
       #request img { max-inline-size: 100%; }
     </style>
   </head>
@@ -69,34 +70,50 @@ export function writeFirstPage(
     <main class="layout-column">
       <h1>You asked</h1>
       <section id="request">
-${body}
+${Bun.markdown.html(prompt, { noHtmlBlocks: true, noHtmlSpans: true })}
       </section>
     </main>
   </body>
 </html>
 `,
   );
-  return page;
+  return { page, task: null };
 }
 
-/** Have the session `id` of `harness` hold `page`, serve it, and open a task there for the
- *  whole request. Returns the task's id. */
-export function holdFirstPage(
-  page: string,
-  title: string,
-  harness: string,
-  id: string,
-): string {
-  const env = { ...launchEnvironment(), ...IDENTITY[harness]!(id) };
-  const leaf = (...args: readonly string[]) =>
-    succeeded(
-      `leaf ${args[0]} ${args[1]}`,
-      run([process.env["LEAF_BIN"]!, ...args], env),
-    ).stdout;
-  leaf("server", "start", page, "--lifetime", "session");
-  const opened = leaf(
-    ...["task", "create", page, "page", "--title", title, "--status", "running"],
-    ...["--text", `${HARNESS_NAMES[harness]} is starting on this`],
+/** What a session of `harness` started on `page` is told of it. */
+export const shownOn = (page: string, harness: string): string => `\
+The user follows this session in Leaf's Fleet, on a Leaf page made for it: \`${page}\`.
+It holds their words, and what they say there reaches you as you work.
+
+Load the leaf skill before anything else. ${
+  givesPage(harness)
+    ? `The page is already yours and open to them, with a
+running task of yours for the whole request (\`leaf page state\` gives its id).`
+    : `Then make the page yours and open it to them,
+with \`leaf page claim ${page}\` and \`leaf server start ${page}\`, and open a task there
+for the whole request (\`leaf task create\`) unless one is open.`
+} As you
+begin, and whenever your phase changes, say on that task in a few words what you are doing.
+Once you have something to show or to ask, write it in that page's \`index.html\`, in place
+of their words, rather than making another page. What you say only in this conversation
+doesn't show in Fleet, and neither does a developer preview. End the task when the request
+is settled.`;
+
+/** Have Claude Code's session `id` hold the page and serve it, with a task there that says
+ *  the session is starting on the request. */
+export function holdFirstPage({ page, task }: FirstPage, asked: Asked, id: string): void {
+  const env = asClaudeCode(id);
+  const says = ["--text", startingLine("claude-code")];
+  leaf(["page", "claim", page], { env });
+  leaf(
+    task
+      ? ["task", "status", page, task, "running", ...says]
+      : [
+          ...["task", "create", page, "page", "--title", requestTitle(asked)],
+          ...["--status", "running", ...says],
+        ],
+    { env },
   );
-  return JSON.parse(opened).id;
+  // Fleet lists the page once it is served, so that comes last.
+  leaf(["server", "start", page, "--lifetime", "session"], { env });
 }

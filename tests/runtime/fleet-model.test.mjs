@@ -24,6 +24,7 @@ import {
   isParked,
   needsAttention,
   nextSweepStop,
+  launchedSessions,
   normalizePages,
   pageAfterPark,
   pageId,
@@ -71,6 +72,7 @@ function livePage(overrides = {}) {
     session_name: null,
     session_cwd: "/Users/max/workspace/leaf.feature",
     agent: "Claude",
+    opened: true,
     questions: [],
     unread_threads: [],
     ...rest,
@@ -1072,7 +1074,7 @@ test("a launch's row and its thread take one title from its prompt", () => {
   );
 });
 
-test("a request stands from its press until the thread answering it is resolved", () => {
+test("a request stands from its press until it is settled, and a launch until its session's page", () => {
   const at = (hour) => `2026-12-20T${hour}:00:00Z`;
   const unit = (detail) => ({ action: "verb", detail, value: null, undoable: true });
   const image = "![Attached image](/media/x.png)";
@@ -1083,6 +1085,7 @@ test("a request stands from its press until the thread answering it is resolved"
         r2: unit({ prompt: "Reword the docs", asked: at(11) }),
         r3: unit({ prompt: "Port the importer", asked: at(12) }),
         r4: unit({ prompt: image, asked: at(14) }),
+        r6: unit({ prompt: "Retry the upload", asked: at(9) }),
       },
     },
     end: {
@@ -1093,8 +1096,9 @@ test("a request stands from its press until the thread answering it is resolved"
   const data = {
     answers: {
       r1: answer("t1", "Couldn’t start: not trusted", true),
-      r2: answer("t2", "Started · Codex in leaf"),
-      r3: answer("t3", "Started · Claude Code in leaf"),
+      r2: { line: "Codex is starting on this", failed: false, session: "docs" },
+      r3: { failed: false, session: "importer" },
+      r6: answer("t6", "Couldn’t start: not trusted", true),
     },
   };
   const thread = (over) => ({
@@ -1105,39 +1109,40 @@ test("a request stands from its press until the thread answering it is resolved"
   });
   const threads = {
     t1: thread({ userTurn: true, unread: true }),
-    t2: thread(),
-    t3: thread({ resolved: true }),
+    t6: thread({ resolved: true }),
   };
-  const requests = fleetRequests(state, data, threads);
+  const running = ["docs", "importer"].map((session) => ({
+    harness: "codex",
+    session,
+    name: "",
+    cwd: null,
+  }));
+  const requests = fleetRequests(state, data, threads, running);
   assert.deepEqual(
     requests.map(({ title, line, thread: opens }) => [title, line, opens]),
     [
       ["New session", null, null],
       ["End Old survey", null, null],
-      ["Reword the docs", "Started · Codex in leaf", "t2"],
+      ["Reword the docs", "Codex is starting on this", null],
       ["Fix the flake", "Couldn’t start: not trusted", "t1"],
     ],
   );
 
-  // A launch that started a session stands for it, its thread resolved, until the session
-  // holds a page Fleet lists or runs no more, and the session has no second row.
-  data.answers.r3.session = "importer";
-  const running = [
-    { harness: "claude-code", session: "importer", name: "", cwd: null },
-  ];
+  // A launch that started a session stands for it until the session holds a page Fleet
+  // lists or runs no more, and the session has no second row. One whose session has held
+  // its page stands no more, though that page leaves the list.
   const started = (unpaged) =>
-    fleetRequests(state, data, threads, unpaged).filter(({ id }) => id === "r3");
-  assert.deepEqual(
-    started(running).map(({ title, line, thread: opens }) => [title, line, opens]),
-    [["Port the importer", "Started · Claude Code in leaf", "t3"]],
-  );
-  assert.deepEqual(started(sessionsWithoutPage(running, ["importer"])), []);
+    fleetRequests(state, data, threads, unpaged)
+      .filter(({ session }) => session !== null)
+      .map(({ session }) => session);
+  assert.deepEqual(started(running), ["docs"]);
+  assert.deepEqual(started(sessionsWithoutPage(running, ["docs"])), []);
   assert.deepEqual(started([]), []);
   const foot = (requests) =>
     buildRailSections([], { ...OPTIONS, requests, sessions: running }).flatMap(
-      ({ sessions }) => sessions,
+      ({ sessions }) => sessions.map(({ session }) => session),
     );
-  assert.deepEqual([foot([]).length, foot(started(running)).length], [1, 0]);
+  assert.deepEqual([foot([]), foot(requests)], [["docs", "importer"], ["importer"]]);
 
   const pages = normalizePages(
     [
@@ -1161,20 +1166,20 @@ test("a request stands from its press until the thread answering it is resolved"
     ["Quiet", 1, ["Codex port"]],
   ];
   assert.deepEqual(sections(), [
-    ["Requests", undefined, asked],
+    ["New", undefined, asked],
     ["Needs attention", undefined, ["Fix the flake"]],
     ...rest,
   ]);
   // While the reader is in the sidebar, a request stays where they last saw it, and a
   // launch they make then stays where it was drawn.
   assert.deepEqual(sections({ heldRequests: {} }), [
-    ["Requests", undefined, [...asked, "Fix the flake"]],
+    ["New", undefined, [...asked, "Fix the flake"]],
     ...rest,
   ]);
   // Once its answer needs the user, it has one, as they leave the sidebar.
   data.answers.r5 = answer("t5", "End it? Unpushed commits");
   threads.t5 = thread({ userTurn: true });
-  const waiting = { requests: fleetRequests(state, data, threads) };
+  const waiting = { requests: fleetRequests(state, data, threads, running) };
   assert.deepEqual(sections(waiting)[1], [
     "Needs attention",
     undefined,
@@ -1185,19 +1190,74 @@ test("a request stands from its press until the thread answering it is resolved"
     undefined,
     ["Fix the flake"],
   ]);
-  assert.deepEqual(sections({ group: "repo" })[0], [
-    "Requests",
-    undefined,
-    [...asked, "Fix the flake"],
+  assert.deepEqual(sections({ group: "repo" }).slice(0, 2), [
+    ["New", undefined, asked],
+    ["Requests", undefined, ["Fix the flake"]],
   ]);
   // The filter reads a request's words, and what opens from the rows is what stands in
   // them: an answered request, then the pages a band shows.
   assert.deepEqual(sections({ search: "codex" }), [
-    ["Requests", undefined, ["Reword the docs"]],
+    ["New", undefined, ["Reword the docs"]],
     ["Quiet", 1, ["Codex port"]],
   ]);
-  assert.deepEqual(railRows(drawn({ search: "codex" })), ["r2", "q"]);
-  assert.deepEqual(railRows(drawn()), ["r2", "r1", "p"]);
+  assert.deepEqual(railRows(drawn({ search: "codex" })), ["q"]);
+  assert.deepEqual(railRows(drawn()), ["r1", "p"]);
+});
+
+test("a session New session started leads the list until the user has opened a page of it", () => {
+  const launch = (session, hour) => [
+    `r-${session}`,
+    { detail: { prompt: session, asked: `2027-01-01T${hour}:00:00Z` } },
+  ];
+  const state = {
+    launch: { units: Object.fromEntries([launch("first", 10), launch("second", 11)]) },
+  };
+  const answers = Object.fromEntries(
+    ["first", "second"].map((session) => [`r-${session}`, { failed: false, session }]),
+  );
+  const launches = launchedSessions(state, { answers });
+  const page = (title, over = {}) =>
+    livePage({ page_key: title, title, claim_session: title, ...over });
+  const asks = [
+    { id: "q", kind: "widget", title: "Which?", target: "q", thread: null, offer: null },
+  ];
+  const entries = (...opened) =>
+    railEntries(
+      normalizePages(
+        [
+          page("waiting", { questions: asks }),
+          page("first", { opened: opened.includes("first") }),
+          page("second", { opened: opened.includes("second"), questions: asks }),
+          // One the user started elsewhere stands where it would, seen or not.
+          page("elsewhere", { opened: false, questions: asks }),
+        ],
+        BASE,
+      ),
+      launches,
+    );
+  const shown = (listed, options) =>
+    buildRailSections(listed, { ...OPTIONS, ...options }).map((section) => [
+      section.label,
+      section.entries.map(({ title }) => title),
+    ]);
+  const attention = (...titles) => ["Needs attention", ["elsewhere", ...titles]];
+  assert.deepEqual(shown(entries()), [
+    ["New", ["second", "first"]],
+    attention("waiting"),
+  ]);
+  for (const group of ["goal", "repo"])
+    assert.deepEqual(shown(entries(), { group })[0], ["New", ["second", "first"]]);
+
+  // Opening one moves it once the reader has left the sidebar, and no other row until then.
+  const before = syncRailOrder(entries(), {}, {}, 0);
+  const sync = (held) =>
+    syncRailOrder(entries("second"), {}, before.order, before.seq, held).order;
+  const held = { railOrder: sync(true) };
+  assert.deepEqual(shown(entries("second"), held), shown(entries()));
+  assert.deepEqual(shown(entries("second"), { railOrder: sync(false) }), [
+    ["New", ["first"]],
+    attention("waiting", "second"),
+  ]);
 });
 
 test("the address names the shown page by its key's start", () => {

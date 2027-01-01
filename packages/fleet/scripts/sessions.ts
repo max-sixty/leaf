@@ -64,6 +64,7 @@ import {
   antigravityEndpoint,
   antigravityFolders,
   claudeAgents,
+  claudeHome,
   CODEX,
   type Endpoint,
   type Environment,
@@ -111,7 +112,7 @@ type Session = Readonly<{
 
 /** Claude Code's registry of running sessions. */
 const claudeCodeRegistry = () =>
-  join(process.env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude"), "sessions");
+  join(claudeHome(), "sessions");
 
 /** What the registry records of the session at `pid`. */
 const claudeCodeRecord = (pid: number) =>

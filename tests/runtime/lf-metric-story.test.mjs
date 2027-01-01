@@ -10,16 +10,17 @@ import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { Leaf, renderHost, widgetProps } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "./chrome-root.mjs";
 import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { mountTree } from "./mount-tree.mjs";
 import { effectTest, sceneTest } from "./effect-test.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
+
+const { mountTree } = useBoot();
 
 /** A metric's props: its attributes, and the reading under its key that Leaf passes it.
  *  @param {Record<string, string>} attrs @param {object | null} reading */

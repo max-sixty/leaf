@@ -8,7 +8,6 @@ import { setImmediate } from "node:timers/promises";
 import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   MediaKeys,
   isZoomableImage,
@@ -27,7 +26,7 @@ async function hearPresses() {
   document.body.append(host);
   Effect.runSync(
     mountRoot(MediaKeys, {}, host, { key: "media-keys" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
+      Effect.provideContext(documentRuntime.context),
       Scope.provide(scope),
     ),
   );

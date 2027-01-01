@@ -106,8 +106,6 @@ import {
   Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
-import type { DocumentEntry } from "../base/document-context.js";
-import type { Traffic } from "../transport/traffic.js";
 import { runtimeAtoms } from "../state/context.js";
 import { ServerClient, RequestError } from "../transport/server-client.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";
@@ -202,14 +200,17 @@ class SampleNotStarted extends Schema.TaggedError<
 // The child document left before answering a call.
 const departure = (message: string) => new DOMException(message, "SampleDepartedError");
 
-const mounted = new Map<Node, SampleCall>();
+/** `waits` is whether the frame's document is still to start and can't while it is off
+ *  screen, where the browser runs none of its frames. */
+const mounted = new Map<Node, { call: SampleCall; waits: () => boolean }>();
 export const isSampleFrame = (node: Node): node is HTMLIFrameElement =>
   mounted.has(node);
 // A crop in the frame's viewport coordinates.
 export function sampleFrameImage(frame: HTMLIFrameElement, crop: SampleCrop) {
-  const call = mounted.get(frame);
-  if (!call) throw departure("Sample frame has departed");
-  return call("image", crop);
+  const sample = mounted.get(frame);
+  if (!sample) throw departure("Sample frame has departed");
+  if (sample.waits()) throw departure("The sample starts once it is on screen");
+  return sample.call("image", crop);
 }
 
 function connectionMessage(
@@ -751,7 +752,10 @@ export class SampleRuntime extends Context.Service<
           const completion = alloc.pendingInterface;
           alloc.pendingInterface = null;
           completion?.reject(cause);
-          if (alloc.navigated && (!mounted.has(frame) || mounted.get(frame) === call)) {
+          if (
+            alloc.navigated &&
+            (!mounted.has(frame) || mounted.get(frame)?.call === call)
+          ) {
             const parent = frame.parentNode;
             const next = frame.nextSibling;
             frame.remove();
@@ -964,7 +968,7 @@ export class SampleRuntime extends Context.Service<
             cancelRender(fitting);
             land();
             record("destroyed");
-            if (mounted.get(frame) === call) mounted.delete(frame);
+            if (mounted.get(frame)?.call === call) mounted.delete(frame);
             window.removeEventListener("message", connect);
             frame.removeEventListener("load", loaded);
             window.removeEventListener("pagehide", departing);
@@ -996,7 +1000,10 @@ export class SampleRuntime extends Context.Service<
           void host.destroy().catch(() => {});
         };
         window.addEventListener("pagehide", departing);
-        mounted.set(frame, call);
+        mounted.set(frame, {
+          call,
+          waits: () => active?.doc.kind !== "ready" && !rendered(),
+        });
         begin(host.ready).then(land, land);
         signal.addEventListener("abort", onAbort, { once: true });
         return host;
@@ -1005,29 +1012,4 @@ export class SampleRuntime extends Context.Service<
       return { mountSample };
     }),
   );
-}
-
-/** Cached `SampleRuntime` Effect owned directly by `entry`, sharing one build and
- *  finalizer across repeated lookups under `entry.scope`. */
-export function ensureSampleRuntime(
-  entry: DocumentEntry,
-): Effect.Effect<SampleRuntimeService> {
-  return Effect.suspend(() => {
-    if (entry.sampleRuntime) return entry.sampleRuntime;
-    return Effect.cached(
-      Layer.buildWithScope(SampleRuntime.layer, entry.scope).pipe(
-        Effect.provide(
-          entry.context as Context.Context<
-            AtomRegistry.AtomRegistry | InteractionLog | ServerClient | Traffic
-          >,
-        ),
-        Effect.map((ctx) => Context.get(ctx, SampleRuntime)),
-      ),
-    ).pipe(
-      Effect.flatMap((cached) => {
-        entry.sampleRuntime = cached;
-        return cached;
-      }),
-    );
-  });
 }

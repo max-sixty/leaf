@@ -37,8 +37,7 @@ import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { drawnFrom, isWidgetTag } from "../base/ui-marks.js";
-import { Views } from "../base/views.js";
-import { getService } from "../base/document-context.js";
+import { documentCapability } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressDragged, pressHolds, pressRecords } from "./press.js";
 import { actionClass } from "../shared/control-faces.js";
@@ -145,7 +144,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
       else {
         if (closing === "view" && a.parentElement) {
           const holder = viewHolder(a) ?? a.parentElement;
-          const drawn = getService(Views).reveal(holder, a);
+          const drawn = documentCapability("views").reveal(holder, a);
           if ("hidden" in a && a.hidden) {
             // A seated view: its holder draws the member after the reveal returns, or
             // as it first draws where its widget is still loading. A widget the member
@@ -414,17 +413,17 @@ addEventListener(
     release.focus =
       sel !== null &&
       release.found &&
-      !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
+      !overWords(pageRange(sel), event.clientX, event.clientY)
         ? null
         : focus;
   },
   { capture: true, passive: true },
 );
 
-// Whether a point lies over a character `range` holds. Only the range's own tree can hold
-// one, so that tree alone is handed to the platform, and a point over any other tree
-// comes back outside it.
-function onSelectedWords(range: Range, x: number, y: number) {
+/** Whether a point lies over a character `range` holds. Only the range's own tree can hold
+ *  one, so that tree alone is handed to the platform, and a point over any other tree
+ *  comes back outside it. */
+export function overWords(range: Range, x: number, y: number) {
   const tree = range.startContainer.getRootNode();
   const caret = document.caretPositionFromPoint?.(x, y, {
     shadowRoots: isShadowRoot(tree) ? [tree] : [],
@@ -447,7 +446,7 @@ function besideWords(event: MouseEvent) {
   return (
     event.detail > 1 &&
     !!sel?.rangeCount &&
-    !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
+    !overWords(pageRange(sel), event.clientX, event.clientY)
   );
 }
 

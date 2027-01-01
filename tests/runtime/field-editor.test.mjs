@@ -118,6 +118,7 @@ async function draftField(source, caret = source.length, body = false) {
       const line = view.state.doc.lineAt(range.head);
       return EditorSelection.cursor(forward ? line.to : line.from);
     },
+    coordsAtPos: () => null,
     moveVertically(range, forward) {
       const { doc } = view.state;
       const line = doc.lineAt(range.head);
@@ -191,6 +192,8 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
     ["a nested item", "- a⏎⌫⌫  - b⏎c", "- a\n  - b\n  - c"],
     ["an item in a quote", "> - a⏎b", "> - a\n> - b"],
     ["an item's later line", "- a⏎⌫⌫  b⏎c", "- a\n  b\n  c"],
+    ["an item's empty later line", "- a⏎⌫⌫  b⏎⏎c", "- a\n  b\nc"],
+    ["below an item's code", "- ```⏎a⏎```⏎⏎b", "- ```\n  a\n  ```\nb"],
     ["a quote", "> a⏎b", "> a\n> b"],
     ["an empty quoted line", "> a⏎⏎b", "> a\nb"],
     ["an empty quoted line of code", "> ```⏎⏎a", "> ```\n> \n> a"],
@@ -217,6 +220,25 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
   assert.equal(split.type("⏎"), "- one \n- two", "splitting an item");
   const below = await draftField("> - a\n> \nb", "> - a\n> ".length);
   assert.equal(below.type("⏎"), "> - a\n\nb", "an empty quoted line under an item");
+});
+
+// A line can be added below whatever a draft ends in. Code that no line closes takes every
+// line below it, so it is left out.
+test("Return alone leads out of every list and quote", async () => {
+  const nested = ["- a\n\n  b", "> - a\n>   b", "- a\n  - b\n    ```\n    c\n    ```"];
+  for (const source of [...ENUMERATED_DRAFTS, ...nested]) {
+    const field = await draftField(source, source.length, true);
+    const { view } = field;
+    const last = () => view.state.doc.line(view.state.doc.lines).text;
+    for (let presses = 0; presses === 0 || last(); presses++) {
+      assert.ok(presses < 6, `still in a block: ${JSON.stringify(source)}`);
+      field.press("Enter");
+    }
+    field.type("x");
+    const { boxes } = previewInfo(view.state);
+    const inside = boxes.filter(({ to }) => to >= view.state.doc.length);
+    assert.deepEqual(inside, [], JSON.stringify(view.state.doc.toString()));
+  }
 });
 
 test("a paste keeps its containers", async () => {
@@ -656,7 +678,8 @@ test("a field shows the spaces its lines start with", async () => {
 // The rules every key keeps, over drafts built from every Markdown block:
 // - Record: the draft holds what a plain text box would, with the caret where it would
 //   stand. Return may also write the marker of a list's next item.
-// - Undo: one Undo gives back the words and the selection.
+// - Undo: one Undo gives back the words and the selection, and undoing every step gives
+//   back the draft.
 //
 // `LEAF_FUZZ_DRAFTS` raises the random fuzzer's draft count and `LEAF_FUZZ_SEED` picks
 // another run (`pnpm run fuzz:editor`). The lines a draft is drawn from are shared with
@@ -1072,6 +1095,12 @@ test("the field's keys keep their promises over generated drafts", async () => {
         assert.fail(`${named()} threw ${error.stack}`);
       }
     }
+    for (let was = null; was !== view.state.doc;) {
+      was = view.state.doc;
+      field.press("Mod-z");
+    }
+    if (view.state.doc.toString() !== source)
+      fail("undo all", `${named()}: ${JSON.stringify(view.state.doc.toString())}`);
   }
   report();
 });

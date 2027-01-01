@@ -4,7 +4,6 @@ import {
   anchorForRange,
   COMMENT_MARK,
   commentDraft,
-  getService,
   move,
   PENDING_MARK,
   pageRange,
@@ -15,7 +14,7 @@ import {
   saveDraft,
   TEXT_BLOCK,
   textNodesUnder,
-  ThreadActions,
+  threadActions,
   whenApplicationPresented,
 } from "/runtime/check-api.js";
 import { Focus, highlightCode, mountShadowRoot } from "/runtime/leaf.js";
@@ -30,7 +29,7 @@ import { renderingSettled } from "./widget_preparation.js";
 export async function openWithoutTravel(id: string): Promise<void> {
   const row = threadRow(id);
   if (!row) throw new Error(`the page holds no thread ${id}`);
-  await getService(ThreadActions).threadActions.open(row.key, {
+  await threadActions().threadActions.open(row.key, {
     part: "thread",
     travel: false,
   });

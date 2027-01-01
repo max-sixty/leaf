@@ -9,42 +9,20 @@
  * the character it names, an inline or display formula as Temml MathML
  * (readings/formulas.js), a picture as the picture, drawn after its source while the
  * caret is in it, and a link that leaves the page with the mark a message draws after
- * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
- * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * backslash, an entity's name, a formula's LaTeX, a picture's source) is
- * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
- * mouse drags hold the current preview until mouseup so dragging across prose does not
- * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the
- * table; the spaces that lead a line, and those round a cell's words, which the message
- * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
- * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
- * caret after its trailing space is ready to type content, so even an empty new item
- * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. That line then stands as typed, its indent included and with no list's
- * inset, and so does a line that so far holds only a marker's start: a list's inset
- * shows only with its bullet or number. The constructs come from the renderer that sends the message
- * (`markdownTokens`), never from a second grammar, so the preview and the message agree
- * on what is a link, a heading or code.
+ * one (base/links.js). A link's reference definition stays as typed (`DRAWN` in
+ * field-editor-preview.js lists what is drawn).
  *
- * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
- * always the source, which is what the log holds. A key does what it does in a textarea,
- * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
- * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
- * Cmd+] and Cmd+[ (Ctrl off a Mac) add and take two spaces at the start of each selected
- * line, which nests a list item or takes it out.
- * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
- * containers it lands in.
+ * `libraries/markdown-editor/PRINCIPLES.md` says what the editor records, when it shows a
+ * construct's source, what stays still as the caret moves, and where the keys take it.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
  * marked `body`. It draws each heading at its level's size and a table in the table's
  * type, as the body's reading face does (prose-face.css), and a quote and a code block at
  * the theme's insets, as the body does (rendered.css).
  *
- * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line. The user chose this for how dependable it is: a line's
- * height follows from the words alone, so no caret move, click or selection lays a run
- * out again, except a list item's as its marker shows, since the line then leaves the
- * list's inset. A body the field edits in place draws its blocks by the same rule: a line of
+ * Every line of the source is a row, and every blank line a row of the words' height.
+ * The maintainer chose this for how dependable it is: a line's height follows from its
+ * own words. A body the field edits in place draws its blocks by the same rule: a line of
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
@@ -78,6 +56,8 @@
  * That bracket bubbles across enclosing shadow stages, as a textarea's input does.
  * `lf-caret-move` says the user moved the caret or selection without editing, as an
  * arrow key does; a write to the selection triple fires nothing.
+ * `putIn(files, point)` puts in the words of files dropped on it, for an owner that takes
+ * the drop itself.
  * A box owner that takes pasted pictures intercepts paste in capture; otherwise the field pastes
  * the clipboard's text, including text carried beside a picture.
  * `naturalBlockSize` reads the field's intrinsic border-box block size in CSS pixels,
@@ -152,6 +132,11 @@
  * that stands a key before its action sets `--lf-field-key-corner` to the corner's
  * width with the key, read on the same row (`:state(key-corner-taken)`), so the key
  * gives way to the words as the action does.
+ *
+ * What the box keeps in view beside its words, such as the harness a new session starts
+ * in, it gives the field as a child in the slot `foot`. That stands at the end of the
+ * words' last row, and once the row reaches it, on a row of its own below
+ * (`:state(foot-taken)`), so the words never cover it.
  *
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
@@ -265,6 +250,12 @@ sheet.replaceSync(`
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
   :host(:state(slot-held)) .lf-field { overflow: visible; }
+  /* What the box keeps beside its words, as quiet as the placeholder, stands over the end
+     of their last row until the row reaches it. */
+  :host(:state(foot-held)) .lf-field-foot { display: flex; grid-row: 2; justify-self: end;
+    max-inline-size: 100%; position: relative; block-size: 1lh; margin-block-start: -1lh;
+    color: var(--lf-muted); }
+  :host(:state(foot-taken)) .lf-field-foot { margin-block-start: 0; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
@@ -350,51 +341,45 @@ sheet.replaceSync(`
   .lf-md-formula-block::after { content: ""; float: inline-start; inline-size: 100%;
     block-size: var(--lf-text-scroll-clearance); }
   .lf-md-formula-block > * { display: block; }
-  /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
-     taking the grid's columns and each cell one of its items, so a column is as wide as
-     its widest cell and the table only as wide as its columns, set and ruled as the
-     sent table's cells are (prose-face.css, \`th, td\`), a name in one breaking where it
-     must as there. The head's lower padding is the delimiter row's line, its rule that
-     line's border, so the two stand as high as the sent head; once shown, the
-     delimiter's source stands for the rule in the same room, so showing it moves
-     nothing, and it asks for no width, so it widens no column, running on past the
-     table where it is longer, until the caret is on it. A \`|\` takes no room: the one
-     opening a cell hangs into the padding before its words, the one closing the row
-     after them. A grid's columns share out a width too narrow for them otherwise than a
-     table's do, so a table that must wrap its cells, as on a phone, wraps them at other
-     words than the sent one. Rejected: rows and cells displayed as a table's, which
-     matched the sent columns but not yet its rows' heights, and can't take the padding
-     under its last row. */
-  .lf-md-table { display: grid; grid-template-columns: repeat(var(--lf-table-columns), auto);
-    justify-content: start; font-family: var(--lf-sans); font-style: normal;
-    font-variant-numeric: tabular-nums; }
-  .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
-    grid-column: 1 / -1; line-height: 1.5; }
-  .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
-    border-block-end: 1px solid var(--lf-rule); }
+  /* A table's rows and cells are laid out as a table's (field-editor-preview.js,
+     \`decorate\`), and set and ruled as the sent table's are (prose-face.css, \`th, td\`), so
+     its columns share out a width too narrow for them as the sent ones do. The head's lower
+     padding is the delimiter row's line, so the two stand as high as the sent head.
+     A row's source stands in a first cell of no width, and its words run over the row's
+     other cells, as wide as the room around the table. Those cells stand unseen and keep
+     the row's place. A drawn row begins with an empty cell, so its words start in the same
+     column. */
+  .lf-md-table-room { container-type: inline-size; }
+  .lf-md-table { display: table; border-collapse: collapse;
+    font-family: var(--lf-sans); font-style: normal; font-variant-numeric: tabular-nums; }
+  /* Each row draws the line above it as well as the one below, and the two collapse into
+     one. WebKit takes the line above from the cell there, and the \`| --- |\` row has only
+     its first, so the row under it would stand a pixel taller while its source shows. */
+  .lf-md-table-row { display: table-row; line-height: 1.5;
+    border-block: 1px solid var(--lf-rule); }
+  .lf-md-table-row:not(.lf-md-shows-source, .lf-md-table-rule)::before { content: "";
+    display: table-cell; }
+  .lf-md-cell { display: table-cell; vertical-align: top; padding: 8px var(--lf-cell-inset);
+    overflow-wrap: normal; word-break: normal; }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
-  .lf-md-table-row:not(.lf-md-table-short) > .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
+  .lf-md-table-row:not(.lf-md-table-short) .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
     padding-inline-end: var(--lf-table-edge); }
-  /* A row short of cells carries its rule on across the columns it lacks, above the
-     room a last row keeps under it. */
-  .cm-line.lf-md-table-short {
-    background: linear-gradient(var(--lf-rule), var(--lf-rule)) 0 100% / 100% 1px
-      no-repeat content-box; }
-  .lf-md-cell code { padding: 0; background: none; font-size: 0.9em;
+  :is(.lf-md-cell, .lf-md-row-source) code { padding: 0; background: none; font-size: 0.9em;
     overflow-wrap: anywhere; }
   .lf-md-align-right { text-align: end; }
   .lf-md-align-center { text-align: center; }
-  .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre; }
-  .lf-md-pipe-open { justify-content: flex-end; }
-  .cm-line.lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
-    font-weight: 600; }
-  .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
-  .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
-    font-size: var(--lf-text-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-rule); }
-  .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
-  .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
-    overflow-wrap: anywhere; }
+  .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre;
+    justify-content: flex-end; }
+  .lf-md-row-source { display: block; padding-block: 8px;
+    inline-size: 100cqi; margin-inline-end: -100cqi; }
+  .lf-md-drawn-cells { display: contents; visibility: hidden; }
+  .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
+    font-weight: 600; border: 0; }
+  .lf-md-table-head :is(.lf-md-cell, .lf-md-row-source) { padding-block-end: 0; }
+  .lf-md-table-rule { border-block-start: 0; white-space: pre;
+    font-size: var(--lf-text-label); line-height: 8px; }
+  .lf-md-table-rule .lf-md-row-source { padding-block: 0; overflow: clip; }
+  .lf-md-table-rule.lf-md-shows-source { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* A line of words the body draws as space stands one row tall, cut at the field's
      edge, until the caret comes to it (field-editor-preview.js, \`decorate\`). */
   .cm-line.lf-md-one-row { white-space: pre; contain: inline-size; }
@@ -431,6 +416,24 @@ type FieldHeld =
       readonly scrolled: number;
       readonly module: FieldEditor;
     };
+
+// The words a file holds, or null where it isn't text. As in CodeMirror, two control
+// characters together tell a file that isn't; the type a browser gives doesn't, since it
+// comes from the system's other programs, so a CSV file can arrive as a spreadsheet. A PDF
+// or RTF file can be printable throughout, and its words aren't what it reads as. A folder
+// can't be read.
+const wordsOf = (file: File) =>
+  new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve(null);
+    reader.onload = () => {
+      const text = reader.result as string;
+      const wordless =
+        /[^\P{Cc}\t-\r\x7f-\x9f]{2}/u.test(text) || /^(?:%PDF-|\{\\rtf)/.test(text);
+      resolve(wordless ? null : text);
+    };
+    reader.readAsText(file);
+  });
 
 // The field's editor (field-editor.js), once CodeMirror under it has loaded. It loads as
 // soon as the page has presented, as an arrival the page answers for, so a field the
@@ -524,6 +527,7 @@ class LeafText extends HTMLElement {
   #placeholderText = document.createTextNode("");
   #start = document.createElement("slot");
   #end = document.createElement("slot");
+  #foot = document.createElement("slot");
   #frame = document.createElement("div");
   #readOnly = false;
   // Scrolls in the delivery itself, which comes before the frame paints: a measure asked
@@ -610,6 +614,7 @@ class LeafText extends HTMLElement {
           ["more-below", reading.scrolls && reading.below],
           ["corner-taken", reading.corner],
           ["key-corner-taken", reading.keyCorner],
+          ["foot-taken", reading.foot],
         ];
         for (const [state, on] of states) {
           // Adding a state already set restyles all the same, on every scrolled frame.
@@ -629,10 +634,10 @@ class LeafText extends HTMLElement {
   // last row, and a new empty line brought it back.
   //
   // The key a box stands before its action is read on the same row, across the wider
-  // `--lf-field-key-corner`, which holds the square.
+  // `--lf-field-key-corner`, which holds the square. What stands in `foot` is read on the
+  // words' own last row, wherever that stands, so its own row below changes nothing read.
   #cornerTaken(module: FieldEditor, view: EditorView, style: CSSStyleDeclaration) {
     const size = Number.parseFloat(style.getPropertyValue("--lf-field-corner"));
-    if (!(size > 0)) return { corner: false, keyCorner: false };
     const wide = Math.max(
       size,
       Number.parseFloat(style.getPropertyValue("--lf-field-key-corner")) || 0,
@@ -645,15 +650,37 @@ class LeafText extends HTMLElement {
       rtl
         ? { left: box.left, right: box.left + width * scaleX }
         : { left: box.right - width * scaleX, right: box.right };
-    const square = span(size);
-    const withKey = span(wide);
-    const top = box.bottom - size * scaleY;
-    const middle = box.bottom - (size * scaleY) / 2;
-    const reading = { corner: false, keyCorner: false };
+    const [corner = false, keyCorner = false] =
+      size > 0
+        ? this.#rowReaches(module, view, box.bottom - (size * scaleY) / 2, [
+            span(size),
+            span(wide),
+          ])
+        : [];
+    return { corner, keyCorner, foot: this.#footTaken(module, view) };
+  }
+
+  // Half a row clear of it, so the words stop short of what stands there.
+  #footTaken(module: FieldEditor, view: EditorView) {
+    if (!this.#foot.assignedElements().length) return false;
+    const foot = this.#foot.getBoundingClientRect();
+    const clear = foot.height / 2;
+    const middle = view.contentDOM.getBoundingClientRect().bottom - clear;
+    const span = { left: foot.left - clear, right: foot.right + clear };
+    return this.#rowReaches(module, view, middle, [span]).some(Boolean);
+  }
+
+  // Whether the words or the caret on the row across `middle` reach each of `spans`.
+  #rowReaches(
+    module: FieldEditor,
+    view: EditorView,
+    middle: number,
+    spans: readonly Pick<Box, "left" | "right">[],
+  ) {
+    const reached = spans.map(() => false);
     const reach = (rect: Box, leading: number) => {
       if (rect.top - leading > middle || rect.bottom + leading <= middle) return;
-      if (overlapsAcross(rect, square)) reading.corner = true;
-      if (overlapsAcross(rect, withKey)) reading.keyCorner = true;
+      spans.forEach((span, at) => (reached[at] ||= overlapsAcross(rect, span)));
     };
     // A quote's or a list item's box holds its lines and is as wide as the field, so the
     // lines are read wherever they stand.
@@ -661,21 +688,21 @@ class LeafText extends HTMLElement {
       ".cm-line, .lf-md-formula-block",
     )) {
       const block = line.getBoundingClientRect();
-      if (block.bottom <= top || block.top >= box.bottom) continue;
-      const height = Number.parseFloat(getComputedStyle(line).lineHeight) * scaleY;
+      if (block.bottom <= middle || block.top > middle) continue;
+      const height = Number.parseFloat(getComputedStyle(line).lineHeight) * view.scaleY;
       for (const rect of contentsRects(line)) {
         reach(rect, Math.max(0, (height - rect.height) / 2) || 0);
-        if (reading.corner) return reading;
+        if (reached.every(Boolean)) return reached;
       }
     }
-    if (!view.hasFocus) return reading;
+    if (!view.hasFocus) return reached;
     const { rectangle: caret } = module.LeafEditorView.caretAt(
       view,
       view.state.selection.main.head,
     );
     const { left: x, top: y, bottom: foot } = caret;
     reach({ left: x, right: x + 1, top: y, bottom: foot }, 0);
-    return reading;
+    return reached;
   }
 
   static observedAttributes = ["aria-label", "aria-describedby", "placeholder"];
@@ -728,7 +755,14 @@ class LeafText extends HTMLElement {
         holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
-    this.#root.append(this.#frame);
+    this.#foot.name = "foot";
+    this.#foot.className = "lf-field-foot";
+    this.#foot.addEventListener("slotchange", () => {
+      if (this.#foot.assignedElements().length) this.#states.add("foot-held");
+      else this.#states.delete("foot-held");
+      this.#measureOverflow();
+    });
+    this.#root.append(this.#frame, this.#foot);
     this.#dressRest();
     this.addEventListener("mousedown", (event) => this.#pressPadding(event));
     // Words dragged in drop where the editor will take them.
@@ -995,6 +1029,8 @@ class LeafText extends HTMLElement {
     // The host can keep the same height when a long draft shrinks. Watch the words'
     // box too: its height changes even when the scroller's viewport does not.
     this.#overflow.observe(view.contentDOM);
+    // And what stands in its foot, whose words can change with no change of theirs.
+    this.#overflow.observe(this.#foot);
     // The scroller is focusable only so a press on it keeps focus in the editor, and
     // the field's scroller never scrolls; left focusable it is the node the root
     // delegates focus to, which holds no caret.
@@ -1027,6 +1063,7 @@ class LeafText extends HTMLElement {
       this.#states.delete("ready");
       this.#states.delete("corner-taken");
       this.#states.delete("key-corner-taken");
+      this.#states.delete("foot-taken");
       const content = this.#content;
       if (content.kind !== "view") return;
       this.#content = {
@@ -1073,11 +1110,12 @@ class LeafText extends HTMLElement {
   // at the nearest character, the way a textarea's does. Presses inside the editor are
   // CodeMirror's to place.
   #pressPadding(event: MouseEvent) {
-    // A press on a slotted control at the placeholder's start or end is that control's.
+    // A press on a slotted control, at the placeholder's start or end or the field's foot,
+    // is that control's.
     // The slots live in a closed root, so the event's path seen from the host leaves them
     // out; the slotted controls themselves are the host's children.
     const target = event.target as Node;
-    const onSlot = [this.#start, this.#end].some((slot) =>
+    const onSlot = [this.#start, this.#end, this.#foot].some((slot) =>
       slot.assignedElements().some((control) => control.contains(target)),
     );
     if (event.button !== 0 || onSlot) return;
@@ -1147,6 +1185,32 @@ class LeafText extends HTMLElement {
         this.#emit("input");
       },
     );
+  }
+
+  /** Puts the words of `files`, dropped at a point of the window, in where they were
+   *  dropped, as one step of undo, and resolves with the files it put nothing in for. */
+  async putIn(
+    files: readonly File[],
+    { clientX: x, clientY: y }: Pick<MouseEvent, "clientX" | "clientY">,
+  ): Promise<File[]> {
+    const read = await Promise.all(files.map(wordsOf));
+    if (!this.#view) {
+      await loadEditor();
+      if (this.isConnected) this.#build();
+    }
+    const view = this.#view;
+    if (!view || this.#readOnly) return [...files];
+    const words = read.filter((text) => text !== null).join("\n");
+    if (words) {
+      const at = view.posAtCoords({ x, y }, false);
+      const changes = view.state.changes({ from: at, insert: words });
+      view.dispatch({
+        changes,
+        selection: { anchor: changes.mapPos(at, -1), head: changes.mapPos(at, 1) },
+        userEvent: "input.drop",
+      });
+    }
+    return files.filter((_file, index) => read[index] === null);
   }
 
   // Records a change the owner has just made outside the words as a step of the words'

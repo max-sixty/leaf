@@ -12,12 +12,10 @@
    (records/comment-field.js, `CommentField`), so an empty page builds no editor.
 
    The field keeps Send or Dictate as its primary action. Other responses, Suggest and
-   the reactions, are the kit's `Popover` (effect/ui/kit) at the field's end, over it, or
-   under it where the box floats under what it is about; opened from the ⋯ in the field's
-   corner, Tab in it, or `e`; opening them never changes the field's
-   size or place. The ⋯ names the options it controls, so the kit takes a press on it as
-   its trigger's. They stay open while the user goes back to the field. A choice, and
-   Escape from anywhere in the box, close them and put the user in the field (box.js,
+   the reactions, are the row every box opens from its ⋯ (records/field-options.ts), over
+   the field's end, or under it where the box floats under what it is about; opened from
+   the ⋯, Tab in the field, or `e`. They stay open while the user goes back to the field.
+   A choice, like Escape, closes them and puts the user in the field (box.js,
    `closeOptions`). A press outside them, and focus leaving the box, close them as the
    kit asks, and leave the user where it took them.
 
@@ -40,7 +38,6 @@ import {
   HtmlCommand,
   Mount,
   Option,
-  Popover,
   Renderer,
   Schema,
   Stream,
@@ -56,8 +53,8 @@ import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { actionPress, buttonAttributes } from "../../lib/controls.js";
-import { contents, noop } from "../../lib/effect-helpers.js";
+import { buttonAttributes } from "../../lib/controls.js";
+import { noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../shared/symbols.js";
 import { inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
@@ -66,6 +63,7 @@ import { elementById } from "../../readings/passages.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { leaveCommand } from "../../records/dialog-opening.js";
+import { OpenMethod, optionsPress, optionsRow } from "../../records/field-options.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { anchorLabelWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -89,6 +87,7 @@ import { drawingPicture } from "./drawing-context.js";
  *  the field, which Other responses stand over: only one box stands at a time to wear
  *  them. */
 const RESPONSE_OPTIONS = "lf-response-options";
+const OPTIONS_LABEL = "Other responses";
 const ANCHORED_COMMENT_BOX_QUOTE = "lf-anchored-comment-box-quote";
 const COMMENT_FIELD = "lf-comment-field";
 
@@ -174,7 +173,7 @@ const BoxMessage = UiSchema.TaggedEnum({
   Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
   UndidStroke: {},
   RemovedDrawing: {},
-  PressedTrigger: { method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]) },
+  PressedTrigger: { method: OpenMethod },
   ClosedOptions: {},
   LeftOptions: { byFocus: Schema.Boolean },
   PressedSuggest: {},
@@ -323,17 +322,16 @@ const StepOption = Command.make(
     }),
 );
 
-// The keys of Other responses while they stand open. Escape closes them from anywhere
-// in the box, over whatever the user is in. A choice's keys work while focus is on one,
-// in the scope the list names, so they stand ahead of neither the field's send nor its
-// typing: digits react, `e` moves to the reactions, none of them chosen, as it opens the
-// options on them, arrows step, and Enter and Space press the choice, as the browser
-// presses a button. With none chosen Enter and Space close the options, as they put away a
-// reply's reactions (records/thread/reaction-strips.ts).
+// The keys of Other responses while they stand open, beside the row's own Escape
+// (records/field-options.ts). A choice's keys work while focus is on one, in the scope
+// the list names, so they stand ahead of neither the field's send nor its typing: digits
+// react, `e` moves to the reactions, none of them chosen, as it opens the options on
+// them, arrows step, and Enter and Space press the choice, as the browser presses a
+// button. With none chosen Enter and Space close the options, as they put away a reply's
+// reactions (records/thread/reaction-strips.ts).
 // Tab is the browser's: it walks the field and the choices in their order and on out of
 // the box, which closes them.
-const OPTIONS_TITLE = "With other responses open";
-const optionKeys = (h: H, reactions: OpenBox["reactions"]) => {
+const choiceKeys = (h: H, reactions: OpenBox["reactions"]) => {
   const count = Math.min(reactions?.chips.length ?? 0, 9);
   const choices: KeyRow[] = [
     ...(count
@@ -396,39 +394,18 @@ const optionKeys = (h: H, reactions: OpenBox["reactions"]) => {
         : null;
     return chip ? BoxMessage.PressedReaction({ emoji: chip.emoji }) : undefined;
   };
-  return [
-    KeyScopeRows(h, {
-      key: "options-keys",
-      props: {
-        scope: {
-          scope: "response-options",
-          title: OPTIONS_TITLE,
-          stands: "over",
-          rows: [
-            {
-              command: "response.close",
-              keys: ["Escape"],
-              title: "close",
-              does: "runs",
-            },
-          ],
-        },
+  return KeyScopeRows(h, {
+    key: "choice-keys",
+    props: {
+      scope: {
+        scope: CHOICES,
+        title: "With other responses open",
+        stands: "around",
+        rows: choices,
       },
-      onEmit: { Pressed: pressed },
-    }),
-    KeyScopeRows(h, {
-      key: "choice-keys",
-      props: {
-        scope: {
-          scope: CHOICES,
-          title: OPTIONS_TITLE,
-          stands: "around",
-          rows: choices,
-        },
-      },
-      onEmit: { Pressed: pressed },
-    }),
-  ];
+    },
+    onEmit: { Pressed: pressed },
+  });
 };
 // The scope the open list names, where a choice's keys work.
 const CHOICES = "response-choices";
@@ -476,32 +453,14 @@ const field = (
       RequestedRemoveDrawing: () => BoxMessage.RemovedDrawing(),
     },
     slots: {
-      trailing: actionPress(
-        h,
-        "symbol",
-        "lf-response-trigger",
-        "Other responses",
-        { key: "trigger", action: "more" },
-        (press) =>
-          press
-            .attr("data-lf-disc", "")
-            .attr("aria-controls", RESPONSE_OPTIONS)
-            .attr("aria-expanded", offer.open ? "true" : "false")
-            .attr("hidden", offer.stands ? undefined : "")
-            .on(
-              "click",
-              ({ pointerType }) =>
-                BoxMessage.PressedTrigger({
-                  method:
-                    pointerType === ""
-                      ? "keyboard"
-                      : pointerType === "touch" || pointerType === "pen"
-                        ? pointerType
-                        : "mouse",
-                }),
-              { preventDefault: "always" },
-            ),
-      ),
+      trailing: optionsPress(h, {
+        id: RESPONSE_OPTIONS,
+        label: OPTIONS_LABEL,
+        open: offer.open !== null,
+        hidden: !offer.stands,
+        withWords: false,
+        onPress: (method) => BoxMessage.PressedTrigger({ method }),
+      }),
     },
   });
 
@@ -577,90 +536,69 @@ export const AnchoredCommentBox = Html.component({
               field(h, open, offer, h.reads.drawing, floating),
             )
         : null,
-      Popover(h, {
-        key: "options",
-        props: {
-          open: offer.open !== null,
-          openMethod: offer.open?.method ?? null,
+      optionsRow(
+        h,
+        {
           id: RESPONSE_OPTIONS,
-          // At the field's end, where the ⋯ stands while the field is empty and its
-          // words stand once they have taken the ⋯'s place: over the field, or under it
-          // while the box floats under what it is about.
-          anchor: COMMENT_FIELD,
+          field: COMMENT_FIELD,
+          label: OPTIONS_LABEL,
+          open: offer.open?.method ?? null,
           // Clear of the words above it.
           side: under ? "bottom" : "top",
-          align: "end",
-          sideOffset: 4,
-          collisionPadding: 8,
-          // Drawn in the floating box, the box's own CSS anchor carries them. From the top
-          // layer they would be placed by script at each scroll, which reads the box where
-          // it stood before the scroll, and stay off it by a version's whole scroll.
-          ...(floating ? { topLayer: false } : { positionMethod: "fixed" }),
+          withWords: false,
+          floating,
+          onClose: () => BoxMessage.ClosedOptions(),
+          onLeave: (byFocus) => BoxMessage.LeftOptions({ byFocus }),
         },
-        onEmit: {
-          RequestedOpen: () => undefined,
-          RequestedClose: ({ reason }) =>
-            BoxMessage.LeftOptions({ byFocus: reason === "focus-out" }),
-          Settled: () => undefined,
-        },
-        view: (popover) =>
-          popover.portal(h.div)?.children(
-            popover.positioner(h.div).children(
-              popover
-                .popup(
-                  h.div
-                    .ref(OptionsRef)
-                    .class("lf-response-options")
-                    .attr(KEY_SCOPE, CHOICES)
-                    .attr("aria-label", "Other responses"),
-                )
-                .children(
-                  offer.open ? optionKeys(h, reactions) : null,
-                  responsePress(
-                    h,
-                    "lf-anchored-comment-box-suggest",
-                    open?.suggest
-                      ? { action: "comment", label: "Comment" }
-                      : { action: "suggest", label: "Suggest" },
+        (row, popover) =>
+          row
+            .ref(OptionsRef)
+            .attr(KEY_SCOPE, CHOICES)
+            .children(
+              offer.open ? choiceKeys(h, reactions) : null,
+              responsePress(
+                h,
+                "lf-anchored-comment-box-suggest",
+                open?.suggest
+                  ? { action: "comment", label: "Comment" }
+                  : { action: "suggest", label: "Suggest" },
+              )
+                .key("suggest")
+                .attr("hidden", offer.suggest ? undefined : "")
+                .on("click", BoxMessage.PressedSuggest()),
+              reactions
+                ? (offer.open?.focus === "reaction"
+                    ? popover.initialFocus(reactionList)
+                    : reactionList
+                  ).children(
+                    reactions.chips.map(({ emoji, pressed }) =>
+                      responsePress(h, "lf-react", {
+                        glyph: emoji,
+                        label: emoji,
+                      })
+                        .key(`react:${emoji}`)
+                        .attr("aria-pressed", pressed ? "true" : "false")
+                        .attr("data-lf-emoji", emoji)
+                        .attr(
+                          "aria-disabled",
+                          reactions.does === "runs" ? undefined : "true",
+                        )
+                        .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
+                        .on("click", BoxMessage.PressedReaction({ emoji })),
+                    ),
+                    reactions.chips.map(({ emoji }) =>
+                      KeyScopeRows(h, {
+                        key: `keys:${emoji}`,
+                        props: { scope: reactionScope(emoji, reactions.does) },
+                        onEmit: {
+                          Pressed: () => BoxMessage.PressedReaction({ emoji }),
+                        },
+                      }),
+                    ),
                   )
-                    .key("suggest")
-                    .attr("hidden", offer.suggest ? undefined : "")
-                    .on("click", BoxMessage.PressedSuggest()),
-                  reactions
-                    ? (offer.open?.focus === "reaction"
-                        ? popover.initialFocus(reactionList)
-                        : reactionList
-                      ).children(
-                        reactions.chips.map(({ emoji, pressed }) =>
-                          responsePress(h, "lf-react", {
-                            glyph: emoji,
-                            label: emoji,
-                          })
-                            .key(`react:${emoji}`)
-                            .attr("aria-pressed", pressed ? "true" : "false")
-                            .attr("data-lf-emoji", emoji)
-                            .attr(
-                              "aria-disabled",
-                              reactions.does === "runs" ? undefined : "true",
-                            )
-                            .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
-                            .on("click", BoxMessage.PressedReaction({ emoji })),
-                        ),
-                        reactions.chips.map(({ emoji }) =>
-                          KeyScopeRows(h, {
-                            key: `keys:${emoji}`,
-                            props: { scope: reactionScope(emoji, reactions.does) },
-                            onEmit: {
-                              Pressed: () => BoxMessage.PressedReaction({ emoji }),
-                            },
-                          }),
-                        ),
-                      )
-                    : null,
-                ),
+                : null,
             ),
-          ) ?? contents(h, []),
-      }),
+      ),
       // Floating, the box is carried by its edge (annotation-overlay/surface-grip.js),
       // which its placement hears (`FloatingPlace`).
       floating ? gripView(h) : null,

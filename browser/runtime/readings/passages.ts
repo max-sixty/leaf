@@ -178,7 +178,7 @@ import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageUpgraded } from "../base/page-readiness.js";
 import { ServerClient } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
+import { documentCapability } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK } from "../state/kernel-facts.js";
 import {
@@ -1670,12 +1670,15 @@ function drawnData(source: Element): DrawnData {
  * `elementById` looks for one, the light tree and the declared stages on it, which is
  * not the walk's reach: the walk passes over a declared host's light children no slot
  * shows, and an id among them is still found. `data` holds where a widget's data items
- * changed: an item's marks, or an item coming or going. */
+ * changed: an item's marks, or an item coming or going. `drawn` holds the nodes that
+ * came into the page's words or changed in them. */
 export type WordsChange = {
   readonly quotes: ReadonlySet<string>;
   readonly ids: ReadonlySet<string>;
   readonly data: ReadonlySet<Node>;
+  readonly drawn: ReadonlySet<Node>;
 };
+const NONE: ReadonlySet<never> = new Set();
 // What the walk keeps of the page's words until it hears the page change (`Walk`): what
 // one walk of the page recorded (`collect`), and what readings made of it, each made as
 // first asked.
@@ -1873,6 +1876,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
       : quotes.moved(left, (reach) => landingsOf(regions, reach)),
     ids,
     data,
+    drawn: new Set(regions.flatMap(({ nodes }) => nodes)),
   });
 }
 // Tells whoever keeps a record of the page's words what changed (`changes`). A
@@ -2064,7 +2068,7 @@ function drain(walker: Walk) {
   walker.vocabulary = vocabulary;
   walker.holders = holders;
   forgetPage(walker);
-  tell(walker, { quotes: walker.quotes.all(), ids: new Set(), data: new Set() });
+  tell(walker, { quotes: walker.quotes.all(), ids: NONE, data: NONE, drawn: NONE });
 }
 // The page's reading as it stands, the changes not yet reported taken first: kept, or
 // made by one walk of the page where a change forgot it.
@@ -2126,8 +2130,8 @@ export type PageWalkService = {
  * tells what changed on `changes`. A reading of one element walks that element whenever
  * it is asked (`textNodesUnder`, `collect`). What it keeps goes when the walk hears a
  * change to the page's words or what they are read through. Code outside Effect reaches
- * it through passages' functions, which look it up in the document's context
- * (`pageWalk`).
+ * it through passages' functions, which look it up in the document's
+ * boundary (`pageWalk`).
  *
  * The browser tells the walk of a change a microtask late, so a reading in the task that
  * made one takes the records first (`drain`), in the one place every reading of the page
@@ -2187,7 +2191,12 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           const ids = new Set<string>();
           for (const named of root.querySelectorAll("[id]"))
             ids.add(builtIn(named, "id"));
-          tell(walker, { quotes: walker.quotes.all(), ids, data: new Set() });
+          tell(walker, {
+            quotes: walker.quotes.all(),
+            ids,
+            data: NONE,
+            drawn: new Set([root.host]),
+          });
           // The root's words were filled before the walk watched it.
           tellReaders(walker, [root.host], [], true);
           return true;
@@ -2198,8 +2207,9 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           forgetPage(walker);
           tell(walker, {
             quotes: walker.quotes.all(),
-            ids: new Set(),
-            data: new Set(),
+            ids: NONE,
+            data: NONE,
+            drawn: NONE,
           });
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);
@@ -2216,10 +2226,16 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
     }),
   );
 }
+declare module "../base/document-context.js" {
+  interface DocumentBoundary {
+    readonly pageWalk: PageWalkService;
+  }
+}
+
 // The document's walk, for code outside Effect: the one lookup of it in the document's
-// context. Readers still outside Effect UI reach the walk only through the functions
-// below; a Command, Layer or Mount takes it with `yield* PageWalk`.
-const pageWalk = () => getService(PageWalk);
+// sync boundary. Readers still outside Effect UI reach the walk only through the
+// functions below; a Command, Layer or Mount takes it with `yield* PageWalk`.
+const pageWalk = () => documentCapability("pageWalk");
 
 /** Takes the changes the browser holds unreported, for a reader in the task that made
  * them (`PageWalk`, `drain`). */

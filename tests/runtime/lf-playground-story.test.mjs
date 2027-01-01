@@ -16,7 +16,7 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -28,7 +28,7 @@ import { askKey } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { servedState } from "../served.mjs";
 import { playTest, storyTest } from "./effect-test.mjs";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { byUser } from "./user-event.mjs";
 import {
   Playground,
@@ -36,6 +36,8 @@ import {
   PlaygroundMessage as Message,
   PlaygroundMine,
 } from "../../packages/playground/widgets/lf-playground.js";
+
+const { mountTree } = useBoot();
 
 const parseChildren = (html) => {
   const page = document.createElement("template");
@@ -1148,12 +1150,12 @@ test("HtmlPlay ignores touch pointerenter on a preset so touch never aims contro
         play.root.send(read({}, { by: "page", seen: 1 }));
         yield* TestHost.settle;
         const preset = Locator.attr("id", "preset-loud");
-        const leftOut = play.expect(Locator.attr("name", "size"));
+        const changed = play.expect(Locator.attr("name", "title"));
         yield* play.fire(preset, "pointerenter", { pointerType: "touch" });
         yield* play.expectIgnored();
-        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", false);
+        yield* changed.toHaveAttribute("data-lf-playground-would", false);
         yield* play.fire(preset, "pointerenter", { pointerType: "mouse" });
-        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", "");
+        yield* changed.toHaveAttribute("data-lf-playground-would", "on");
       }),
     { layer },
   );

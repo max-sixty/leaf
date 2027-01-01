@@ -697,9 +697,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const transcriptPath = (
       sessionId: string,
     ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
-      sessions
-        .readLifecycle(sessionId)
-        .pipe(Effect.flatMap(conversationFile));
+      sessions.readLifecycle(sessionId).pipe(Effect.flatMap(conversationFile));
 
     const normalizeHookPayload = (
       payload: HookPayload,

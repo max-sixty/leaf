@@ -44,7 +44,9 @@ import {
   sweepStops,
   syncRailOrder,
   unreadIn,
+  visiblePagesInSections,
   waitingTitle,
+  withGone,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
 import { waitingChanged } from "../../packages/fleet/widgets/listing.js";
@@ -649,6 +651,51 @@ test("a session marked finished stands under Finished only while it has nothing 
     ["finished", ["a"], true],
     ["quiet", ["c"], false],
   ]);
+});
+
+test("a session that leaves the listing keeps a row in its place, with nothing to act on", () => {
+  const pages = ["asks", "done", "next"].map((page_key) =>
+    livePage({ page_key, questions: page_key === "asks" ? [QUESTION] : [] }),
+  );
+  const held = railEntries(normalizePages(pages, BASE));
+  const slots = syncRailOrder(held, {}, {}, 0);
+  const order = agentOrder({
+    goals: [],
+    order: ["asks", "done", "next"].map((session) => ({
+      session,
+      title: session,
+      why: "merged",
+      finished: session !== "asks",
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const entries = withGone(railEntries(normalizePages([pages[2]], BASE)), held);
+  const railOrder = syncRailOrder(entries, {}, slots.order, slots.seq, true).order;
+  const built = (finishedOpen) =>
+    buildRailSections(entries, {
+      ...OPTIONS,
+      railOrder,
+      agentOrder: order,
+      finishedOpen,
+    });
+  const drawn = (finishedOpen) =>
+    built(finishedOpen).map((s) => [s.id, s.drawn.map(({ key }) => key)]);
+  assert.deepEqual(drawn(true), [
+    ["needs_attention", ["asks"]],
+    ["finished", ["done", "next"]],
+  ]);
+  // A folded band stays folded over it.
+  assert.deepEqual(drawn(false)[1], ["finished", []]);
+
+  const shown = (key) => entries.find((entry) => entry.key === key);
+  assert.equal(rowSubtitle(shown("done"), "attention", "merged").text, "Gone");
+  assert.equal(finishedAs(shown("done"), order), null);
+  assert.equal(finishedAs(shown("next"), order), "merged");
+  assert.deepEqual(shown("asks").pages[0].questions, []);
+  assert.deepEqual(
+    visiblePagesInSections(built(true)).map(({ page_key }) => page_key),
+    ["next"],
+  );
 });
 
 test("a new row places at once; another move waits while the move is held", () => {

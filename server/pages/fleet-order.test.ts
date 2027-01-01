@@ -270,11 +270,16 @@ describe("packages/fleet/scripts/order.ts", () => {
       // One that works again loses its mark for good, though it stops once more.
       const both = [1, 2].map((row) => ({ row, why: "merged", finished: true }));
       yield* runOrder(fleet, "set", [], JSON.stringify({ order: both }));
-      const working = makeFleetRow(ORIGIN, "a", "a", "Claude", 0, 0, ago, {
+      const stepping = makeFleetRow(ORIGIN, "a", "a", "Claude", 0, 0, ago, {
         step: { kind: "working", since: ago },
       });
-      yield* runOrderRefused(fleet, "watch", [rows, [working, rows[1]], rows]);
+      yield* runOrderRefused(fleet, "watch", [rows, [stepping, rows[1]], rows]);
       assert.deepStrictEqual(yield* marks, [undefined, true]);
+      const handling = makeFleetRow(ORIGIN, "b", "b", "Codex", 0, 0, ago, {
+        state: "running",
+      });
+      yield* runOrderRefused(fleet, "watch", [[rows[0], handling], rows]);
+      assert.deepStrictEqual(yield* marks, [undefined, undefined]);
     },
   );
 

@@ -463,7 +463,7 @@ export function agentReason(
  *  whatever the agent said before. */
 export const finishedAs = (entry: RailEntry, order: AgentOrder): string | null => {
   const place = order[entry.key];
-  return entry.band === "quiet" && place?.finished ? place.why : null;
+  return entry.band === "quiet" && !isGone(entry) && place?.finished ? place.why : null;
 };
 
 function compareTitleThenKey(
@@ -475,16 +475,15 @@ function compareTitleThenKey(
 }
 
 /** The page with what Fleet offers the user on it: nothing once no session holds it. */
-function offered(page: ServedLivePage): ServedLivePage {
-  return page.activity.presence === "gone"
-    ? {
-        ...page,
-        questions: [],
-        unread_threads: [],
-        threads: { ...page.threads, unread: 0 },
-      }
-    : page;
-}
+const offered = (page: ServedLivePage): ServedLivePage =>
+  page.activity.presence === "gone" ? offeringNothing(page) : page;
+
+const offeringNothing = <Page extends ServedLivePage>(page: Page): Page => ({
+  ...page,
+  questions: [],
+  unread_threads: [],
+  threads: { ...page.threads, unread: 0 },
+});
 
 export function normalizePages(
   rawList: readonly ServedLivePage[],
@@ -545,6 +544,11 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
   });
 }
 
+/** Whether an entry is a session that has left the listing, whose row `withGone` keeps:
+ *  there is nothing to open or end there. */
+const isGone = ({ session, standing }: Pick<RailEntry, "session" | "standing">) =>
+  session !== null && standing.mark === "detached";
+
 /** `entries` with each session of `held`, those listed as the reader came among the rows,
  *  that has left the listing since. Its pages may still be listed for a moment, held by
  *  no session. */
@@ -557,9 +561,9 @@ export function withGone(
   const pages = new Set(gone.flatMap((entry) => entry.pages.map((p) => p.page_key)));
   return [
     ...entries.filter(({ key }) => !pages.has(key)),
-    ...gone.map((entry) => ({
+    ...gone.map(({ pages: [first, ...rest], ...entry }) => ({
       ...entry,
-      band: "stranded" as const,
+      pages: [offeringNothing(first), ...rest.map(offeringNothing)] as const,
       standing: leafSaid("detached", "Gone", null),
     })),
   ];
@@ -946,7 +950,9 @@ export const railRows = (sections: readonly RailSection[]): readonly string[] =>
 export const visiblePagesInSections = (
   sections: readonly RailSection[],
 ): readonly FleetPage[] =>
-  sections.flatMap(({ drawn }) => drawn.flatMap((entry) => entry.pages));
+  sections.flatMap(({ drawn }) =>
+    drawn.flatMap((entry) => (isGone(entry) ? [] : entry.pages)),
+  );
 
 export function dedupedUnreadThreads(
   page: Pick<ServedLivePage, "questions" | "unread_threads">,
@@ -1166,14 +1172,13 @@ export function rowSubtitle(
   reason: string | null = null,
 ): RowSubtitle {
   const { mark, text, voice, dated } = standing;
+  if (isGone({ session, standing })) return { text, voice, tone: "default", dated };
   if (mark === "awaiting_user") return { text, voice, tone: "danger", dated };
   if (mark === "stalled") return { text, voice, tone: "warn", dated };
   if (reason !== null) {
     return { text: reason, voice: "agent", tone: "default", dated: false };
   }
-  // A session's row says "Gone" (`withGone`), and a page's under Open · no agent where it is.
-  if (mark === "running" || (mark === "detached" && session !== null))
-    return { text, voice, tone: "default", dated };
+  if (mark === "running") return { text, voice, tone: "default", dated };
   const label =
     group === "repo"
       ? page.worktree || page.agent || standing.text

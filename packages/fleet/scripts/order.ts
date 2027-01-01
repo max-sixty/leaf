@@ -496,7 +496,12 @@ async function watch(page: string): Promise<void> {
   for await (const rows of pagesListings(fleet.url)) {
     const working = new Set(
       sessionsOf(rows)
-        .filter(({ pages }) => sessionStep(pages) !== null)
+        // Codex shows no step while it works, only what it has in hand on a page.
+        .filter(
+          ({ pages }) =>
+            sessionStep(pages) !== null ||
+            pages.some(({ activity }) => activity.state === "running"),
+        )
         .map(({ session }) => session),
     );
     if (!finished.isDisjointFrom(working))

@@ -68,7 +68,7 @@ import {
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime, type ServingResource } from "../serving/runtime";
+import { ServingRuntime } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -1405,7 +1405,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
-      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1426,7 +1425,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       token: options?.token,
       publication: options?.publication,
       extraHead: options?.extraHead,
-      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

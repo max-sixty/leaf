@@ -1,0 +1,104 @@
+{
+  "lf-triage": {
+    "description": "A morning’s mail, sorted and answered by the agent for the person to check. Its markup is the whole of it: #rules lists the sentences the agent sorts by, and each <article> is one mail, whose data-place, data-rule, data-invite, .gist and .draft the agent edits where they stand. The page shows each edit as a change from what the person last accepted, and they can put any of it back.",
+    "attributes": { "required": ["id"] },
+    "content": "markup",
+    "verbatim": true,
+    "views": { "members": "article" },
+    "question": "handover",
+    "verbs": {
+      "set": {
+        "detail": {
+          "properties": {
+            "places": {
+              "description": "Mails the person put somewhere themselves, or put back, by id.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "to": { "enum": ["today", "week", "unsure", "archive"] },
+                  "over": { "type": "string" }
+                },
+                "required": ["to", "over"],
+                "additionalProperties": false
+              }
+            },
+            "invites": {
+              "description": "Invitations whose answer the person chose, by id.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "to": { "type": "string" },
+                  "over": { "type": "string" }
+                },
+                "required": ["to", "over"],
+                "additionalProperties": false
+              }
+            },
+            "texts": {
+              "description": "Drafts and rules the person kept or put back as `text`, by id. Null is none.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "text": { "type": ["string", "null"] },
+                  "over": { "type": ["string", "null"] },
+                  "n": { "type": "integer" }
+                },
+                "required": ["text", "over", "n"],
+                "additionalProperties": false
+              }
+            },
+            "ready": {
+              "description": "Mails the person has said yes to, each with exactly what they said yes to.",
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          },
+          "required": ["places", "invites", "texts", "ready"]
+        }
+      },
+      "words": {
+        "unit": "of",
+        "detail": {
+          "properties": {
+            "of": {
+              "description": "The mail or rule whose words the person typed. `text` is how it reads now, and `over` how the markup read then. Keep their words.",
+              "type": "string",
+              "minLength": 1
+            },
+            "text": { "type": "string" },
+            "over": { "type": "string" },
+            "n": { "type": "integer" }
+          },
+          "required": ["of", "text", "over", "n"]
+        }
+      },
+      "handover": {
+        "detail": {
+          "properties": {
+            "send": {
+              "description": "Replies to send exactly as they stand.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mail": { "type": "string" },
+                  "to": { "type": "string" },
+                  "text": { "type": "string" }
+                },
+                "required": ["mail", "to", "text"],
+                "additionalProperties": false
+              }
+            },
+            "accept": { "type": "array", "items": { "type": "string" } },
+            "decline": { "type": "array", "items": { "type": "string" } },
+            "archive": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["send", "accept", "decline", "archive"]
+        }
+      }
+    }
+  }
+}

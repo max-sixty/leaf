@@ -1,0 +1,925 @@
+/* lf-triage: a morning's mail that a person and their agent go through together.
+ *
+ * The agent works by editing the markup (registry.json says what it holds), and never
+ * says what it changed: the page works that out (reading.js) and lists it, the old beside
+ * the new, until the person says it looks right or puts it back. So one remark can change
+ * ten things, and each can be checked and refused.
+ *
+ * What the person presses is recorded whole as `set`, so one undo takes back one press,
+ * however many mails it touched. Their typed words are `words`, one draft or rule each.
+ * Saying yes to a mail only marks it ready. `handover` gives the ready ones to the agent
+ * together, and taking it back returns them as they were.
+ *
+ * A rewritten rule, and “Always do this”, go to the agent as a comment in the person's
+ * name, since sorting the mail again is the agent's work. */
+import {
+  Command,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {
+  asReadingRegion,
+  Draft,
+  Focus,
+  itemMarks,
+  Kept,
+  RecordAction,
+  renderHost,
+  renderSource,
+  scrollIntoView,
+  ThreadAction,
+  viewsOf,
+  WidgetField,
+  widgetProps,
+  withKeys,
+} from "/runtime/leaf.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { nextDraw } from "/runtime/lib/effect-helpers.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
+import { classed, isMail, placeName, PLACES, read, snapshot } from "./reading.js";
+import { excerpt, isEdit, runsOf, wordCount } from "./words.js";
+
+/** The markup as the person last accepted it, for as long as the tab is open. */
+const Seen = Kept.atom({
+  key: "seen",
+  schema: Schema.NullOr(Schema.Any),
+  defaultValue: () => null,
+});
+
+const Msg = UiSchema.TaggedEnum({
+  Arrived: { open: Schema.NullOr(Schema.String) },
+  Opened: { mail: Schema.String, how: Schema.Literals(["press", "step", "reveal"]) },
+  Stepped: { by: Schema.Number },
+  WentBack: {},
+  PickedRule: { rule: Schema.String },
+  Said: { text: Schema.String },
+  Moved: { mail: Schema.NullOr(Schema.String), to: Schema.String },
+  Answered: { mail: Schema.String, to: Schema.String },
+  Agreed: { mail: Schema.NullOr(Schema.String), next: Schema.Boolean },
+  AgreedToAll: { place: Schema.String },
+  Edited: { of: Schema.NullOr(Schema.String) },
+  StoppedEditing: {},
+  Saved: { text: Schema.String, attempt: Schema.optional(Schema.String) },
+  AskedAlways: { mail: Schema.String },
+  LookedRight: {},
+  PutBack: { ids: Schema.NullOr(Schema.Array(Schema.String)) },
+  HandedOver: {},
+  TookBack: {},
+});
+
+const HostRef = Renderer.ref("Triage.host");
+const host = Effect.gen(function* () {
+  const refs = yield* Renderer.Refs;
+  return Option.getOrNull(yield* refs.lookup(HostRef));
+});
+const rowOf = (root, mail) => root?.querySelector(`.row[data-mail="${mail}"]`);
+
+/** Shows a mail that the person or a link went to, and its row in the list. */
+const Show = Command.make(
+  "Triage.show",
+  { args: { mail: Schema.String, how: Schema.String } },
+  ({ mail, how }) =>
+    Effect.gen(function* () {
+      yield* nextDraw;
+      const root = yield* host;
+      if (!root) return;
+      const views = viewsOf(root);
+      const panel = views.members.find(({ id }) => id === mail);
+      if (panel && how !== "reveal") {
+        yield* views.show(panel);
+        panel.scrollTop = 0;
+      }
+      const row = rowOf(root, mail);
+      if (!row) return;
+      if (how === "step") Focus.to(row, "move");
+      if (row.checkVisibility()) scrollIntoView(row, { block: "nearest" });
+    }),
+);
+const FocusIn = Command.make(
+  "Triage.focus",
+  { args: { selector: Schema.String } },
+  ({ selector }) =>
+    Effect.gen(function* () {
+      yield* nextDraw;
+      const target = (yield* host)?.querySelector(selector);
+      if (target) Focus.to(target, "move");
+    }),
+);
+const Follow = Mount.makeStream("Triage.follow", {}, (root) => {
+  const views = viewsOf(root);
+  return Stream.concat(
+    Stream.fromEffect(
+      Effect.map(views.opening(), (view) => Msg.Arrived({ open: view?.id ?? null })),
+    ),
+    Stream.map(views.reveals, ({ id }) => Msg.Opened({ mail: id, how: "reveal" })),
+  );
+});
+
+const live = ({ readonly, state }) => !readonly && Boolean(state?.set?.available);
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const DOES = { send: "Send", accept: "Accept", decline: "Decline", archive: "Archive" };
+const WILL = {
+  send: "Ready to send",
+  accept: "Ready to accept",
+  decline: "Ready to decline",
+  archive: "Ready to archive",
+};
+const WENT = {
+  send: "sent",
+  accept: "accepted",
+  decline: "declined",
+  archive: "archived",
+};
+
+const summed = (mails) => {
+  const count = (how) => mails.filter(({ act }) => act === how).length;
+  return [
+    count("send") && plural(count("send"), "reply", "replies"),
+    count("accept") && `${count("accept")} to accept`,
+    count("decline") && `${count("decline")} to decline`,
+    count("archive") && `${count("archive")} to archive`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+};
+
+const Triage = Html.component({
+  name: "Triage",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    open: Schema.NullOr(Schema.String),
+    /** On a phone, whether the open mail covers the list. */
+    reading: Schema.Boolean,
+    rule: Schema.NullOr(Schema.String),
+    editing: Schema.NullOr(Schema.String),
+    said: Schema.Array(Schema.String),
+  }),
+  message: Msg,
+  reads: { seen: { provider: Seen, select: (_model, props) => props } },
+}).make({
+  init: () => ({ open: null, reading: false, rule: null, editing: null, said: [] }),
+  update: (() => {
+    const now = ($) => read($.props, $.reads.seen);
+    const openIn = ($, { order }) =>
+      order.find(({ id }) => id === $.model.open) ?? order[0];
+    const record = ($, changes, summary) => {
+      if (!live($.props)) return [];
+      const { set } = now($);
+      const detail = {};
+      for (const key of ["places", "invites", "texts", "ready"])
+        detail[key] = { ...set[key], ...changes[key] };
+      // A cleared yes leaves the record rather than standing in it empty.
+      for (const [id, yes] of Object.entries(detail.ready))
+        if (!yes) delete detail.ready[id];
+      return [RecordAction.make({ verb: "set", detail, summary })];
+    };
+    const field = ($, of) => ({ id: $.props.id, verb: "words", unit: of });
+    const say = (text, element) =>
+      ThreadAction.make({
+        action: { kind: "start", text, ...(element && { anchor: { element } }) },
+      });
+    const go = ($, mail, how) =>
+      $.evolve({ open: mail, editing: null, reading: how !== "step" || $.model.reading })
+        .run(Show.make({ mail, how }).pipe(Command.asNoop));
+    const agree = ($, mail) =>
+      record(
+        $,
+        { ready: { [mail.id]: mail.ready ? null : mail.yes } },
+        `${mail.ready ? "Not ready" : WILL[mail.act]}: ${mail.from}`,
+      );
+    return {
+      Arrived: ($, { open }) => {
+        const next = $.evolve({ open, reading: Boolean(open && location.hash) });
+        return $.reads.seen
+          ? next
+          : next.run(Seen.set($.props, snapshot($.props.children)));
+      },
+      Opened: ($, { mail, how }) => go($, mail, how),
+      Stepped: ($, { by }) => {
+        const { order } = now($);
+        const at = order.indexOf(openIn($, { order }));
+        const next = order[Math.min(order.length - 1, Math.max(0, at + by))];
+        return next ? go($, next.id, "step") : $.model;
+      },
+      WentBack: ($) =>
+        $.evolve({ reading: false }).run(
+          FocusIn.make({ selector: `.row[data-mail="${$.model.open}"]` }).pipe(
+            Command.asNoop,
+          ),
+        ),
+      PickedRule: ($, { rule }) =>
+        $.evolve({ rule: $.model.rule === rule ? null : rule, reading: false }),
+      Said: ($, { text }) => $.evolve({ said: [...$.model.said, text] }).run(say(text)),
+      Moved: ($, { mail: id, to }) => {
+        const page = now($);
+        const mail = page.mails.find((each) => each.id === (id ?? openIn($, page)?.id));
+        if (!mail || mail.gone || mail.place.now === to) return $.model;
+        return $.run(
+          ...record(
+            $,
+            { places: { [mail.id]: { to, over: mail.authored.place } } },
+            `${mail.from} to ${placeName(to)}`,
+          ),
+          Show.make({ mail: mail.id, how: id ? "press" : "step" }).pipe(Command.asNoop),
+        );
+      },
+      Answered: ($, { mail: id, to }) => {
+        const mail = now($).mails.find((each) => each.id === id);
+        const set = { to, over: mail.authored.invite };
+        return $.run(
+          ...record($, { invites: { [id]: set } }, `${DOES[to]}: ${mail.subject}`),
+        );
+      },
+      Agreed: ($, { mail: id, next }) => {
+        const page = now($);
+        const mail = page.mails.find((each) => each.id === (id ?? openIn($, page)?.id));
+        if (!mail || mail.gone) return $.model;
+        const after = page.order[page.order.indexOf(mail) + 1];
+        // Enter goes down the list, so it never takes back a yes on its way.
+        const acts = next && mail.ready ? [] : agree($, mail);
+        return next && after ? go($, after.id, "step").run(...acts) : $.run(...acts);
+      },
+      AgreedToAll: ($, { place }) => {
+        const { mails } = now($).groups.find(({ key }) => key === place);
+        const all = mails.every(({ ready }) => ready);
+        const ready = Object.fromEntries(mails.map((m) => [m.id, all ? null : m.yes]));
+        return $.run(...record($, { ready }, `${all ? "Not ready" : "Ready"}: ${summed(mails)}`));
+      },
+      Edited: ($, { of }) => {
+        const page = now($);
+        const id = of ?? openIn($, page)?.id;
+        const found = [...page.mails, ...page.rules].find((each) => each.id === id);
+        if (!found || found.gone || !live($.props)) return $.model;
+        const words = typeof found.now === "string" ? found.now : (found.text?.now ?? "");
+        return $.evolve({ editing: id }).run(
+          Draft.set(field($, id), words),
+          FocusIn.make({ selector: "[data-editing] leaf-text" }).pipe(Command.asNoop),
+        );
+      },
+      StoppedEditing: ($) =>
+        $.evolve({ editing: null }).run(Draft.discard(field($, $.model.editing))),
+      Saved: ($, { text, attempt }) => {
+        const page = now($);
+        const of = $.model.editing;
+        const rule = page.rules.find(({ id }) => id === of);
+        const mail = page.mails.find(({ id }) => id === of);
+        const over = rule ? rule.authored : (mail.authored.text ?? "");
+        const was = rule ? rule.now : mail.text.now;
+        const words = text.trim();
+        const closed = $.evolve({ editing: null });
+        if (!words || words === was) return closed.run(Draft.set(field($, of), null));
+        return closed.run(
+          RecordAction.make({
+            verb: "words",
+            detail: { of, text: words, over, n: page.last + 1 },
+            summary: rule ? "Rewrote how you like it" : `Edited the reply to ${mail.from}`,
+            attempt,
+          }),
+          ...(rule
+            ? [say(`This one should say: “${words}” Please sort the mail again by it.`, of)]
+            : []),
+        );
+      },
+      AskedAlways: ($, { mail: id }) => {
+        const mail = now($).mails.find((each) => each.id === id);
+        return $.evolve({ said: [...$.model.said, id] }).run(
+          say(
+            `I moved this from ${placeName(mail.moved)} to ${placeName(mail.place.now)}. Always do that with mail like it.`,
+            id,
+          ),
+        );
+      },
+      LookedRight: ($) => {
+        const { changedMails, changedRules, last } = now($);
+        // What joined the person's own words with the agent's is theirs from here.
+        const texts = Object.fromEntries(
+          [
+            ...changedMails
+              .filter(({ text, changes }) => text.own && changes.includes("text"))
+              .map((mail) => [mail.id, mail.text.now, mail.authored.text]),
+            ...changedRules
+              .filter(({ own }) => own)
+              .map((rule) => [rule.id, rule.now, rule.authored]),
+          ].map(([id, text, over], at) => [id, { text, over, n: last + 1 + at }]),
+        );
+        const pick = (key) =>
+          Object.fromEntries(
+            changedMails
+              .filter(({ changes, id }) => changes.includes(key) && now($).set[`${key}s`][id])
+              .map((mail) => [
+                mail.id,
+                { to: mail[key].now, over: mail.authored[key] },
+              ]),
+          );
+        const changes = { texts, places: pick("place"), invites: pick("invite") };
+        const own = Object.values(changes).some((some) => Object.keys(some).length);
+        return $.run(
+          Seen.set($.props, snapshot($.props.children)),
+          ...(own ? record($, changes, "Kept the changes") : []),
+        );
+      },
+      PutBack: ($, { ids }) => {
+        const { changedMails, changedRules, last, rules } = now($);
+        const rule = ids && rules.find(({ id }) => ids.includes(id));
+        // A rule goes back with the mails it moved.
+        const mails = changedMails.filter(
+          (mail) => !ids || ids.includes(mail.id) || (rule && mail.rule === rule.id),
+        );
+        const some = changedRules.filter(({ id }) => !ids || ids.includes(id));
+        const back = (key) =>
+          Object.fromEntries(
+            mails
+              .filter(({ changes }) => changes.includes(key))
+              .map((mail) => [mail.id, { to: mail[key].was, over: mail.authored[key] }]),
+          );
+        const texts = [
+          ...mails
+            .filter(({ changes }) => changes.includes("text"))
+            .map((mail) => [mail.id, mail.text.was, mail.authored.text]),
+          ...some.map((each) => [each.id, each.was, each.authored]),
+        ].map(([id, text, over], at) => [id, { text, over, n: last + 1 + at }]);
+        return $.run(
+          ...record(
+            $,
+            {
+              places: back("place"),
+              invites: back("invite"),
+              texts: Object.fromEntries(texts),
+            },
+            `Put back ${plural(mails.length + some.length, "change")}`,
+          ),
+        );
+      },
+      HandedOver: ($) => {
+        const { ready, gone, handed } = now($);
+        if (!ready.length || !live($.props)) return $.model;
+        const ids = (how) => [
+          ...(handed?.[how] ?? []),
+          ...ready.filter(({ act }) => act === how).map(({ id }) => id),
+        ];
+        return $.run(
+          RecordAction.make({
+            verb: "handover",
+            detail: {
+              send: [
+                ...(handed?.send ?? []),
+                ...ready
+                  .filter(({ act }) => act === "send")
+                  .map((mail) => ({ mail: mail.id, to: mail.address, text: mail.text.now })),
+              ],
+              accept: ids("accept"),
+              decline: ids("decline"),
+              archive: ids("archive"),
+            },
+            summary: `Handed over ${summed([...gone, ...ready])}`,
+          }),
+        );
+      },
+      TookBack: ($) =>
+        $.run(
+          RecordAction.make({
+            verb: "handover",
+            detail: { value: null },
+            summary: "Took back the handover",
+          }),
+        ),
+    };
+  })(),
+  view: (h, model) => {
+    const page = read(h.props, h.reads.seen);
+    const { rules, groups, order, ready, changedRules, changedMails } = page;
+    const open = order.find(({ id }) => id === model.open) ?? order[0];
+    const can = live(h.props);
+    const changed = changedRules.length + changedMails.length;
+    const button = (role, name, message, cls) =>
+      h.button
+        .attrs(buttonAttributes(role, cls))
+        .attr("disabled", can ? undefined : "")
+        .on("click", message)
+        .children(name);
+    const marks = (runs) =>
+      runs.map(({ kind, text }, at) =>
+        (kind === "delete" ? h.del : kind === "insert" ? h.ins : h.span)
+          .key(`${at}`)
+          .children(text),
+      );
+
+    const field = (of, label) =>
+      h.div
+        .key("field")
+        .attr("data-editing", "")
+        .children(
+          WidgetField(h, {
+            key: "words",
+            props: {
+              widget: h.props.id,
+              verb: "words",
+              unit: of,
+              name: "words",
+              label,
+              hint: label,
+              sends: "save",
+              refusesMedia: "Pictures can’t go in here",
+            },
+            onEmit: {
+              RequestedSend: ({ text, attempt }) => Msg.Saved({ text, attempt }),
+            },
+          }),
+          h.p
+            .key("keep")
+            .class("field-foot")
+            .children(button("word", "Discard", Msg.StoppedEditing())),
+        );
+
+    // ---- How they like it -----------------------------------------------------------
+
+    const rule = (each) => {
+      const decided = page.mails.filter((mail) => mail.rule === each.id).length;
+      const isNew = changedRules.includes(each);
+      return renderSource(h, each.node, {
+        attrs: {
+          class: [
+            "rule",
+            model.rule === each.id && "picked",
+            isNew && "changed",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        },
+        children:
+          model.editing === each.id
+            ? [field(each.id, "How you like it")]
+            : [
+                ...(each.now === each.authored
+                  ? each.node.children.map((child) => renderSource(h, child))
+                  : [h.span.key("own").children(each.now)]),
+                h.span
+                  .key("tools")
+                  .class("rule-tools")
+                  .attr("data-lf-gen", "1")
+                  .children(
+                    decided > 0 &&
+                      h.button
+                        .key("count")
+                        .attrs(buttonAttributes("word", "count"))
+                        .attr("aria-pressed", model.rule === each.id ? "true" : "false")
+                        .attr("aria-label", `${plural(decided, "mail")} decided by this`)
+                        .on("click", Msg.PickedRule({ rule: each.id }))
+                        .children(plural(decided, "mail")),
+                    button("word", "Rewrite", Msg.Edited({ of: each.id }), "rewrite"),
+                  ),
+              ],
+      });
+    };
+    const rulesBox = h.section
+      .key("how")
+      .class("how")
+      .attr("data-lf-gen", "1")
+      .children(
+        h.h2.children("How you like it"),
+        page.list && renderSource(h, page.list, { children: rules.map(rule) }),
+      );
+
+    // ---- What the agent changed -----------------------------------------------------
+
+    const textChange = ({ text: { was, now } }) => {
+      if (was === null) return h.p.key("text").children("Reply drafted.");
+      if (now === null) return h.p.key("text").children("Reply dropped.");
+      if (!isEdit(was, now))
+        return h.p
+          .key("text")
+          .children(`Reply rewritten, ${wordCount(was)} words to ${wordCount(now)}.`);
+      return h.p.key("text").class("excerpt").children(marks(excerpt(was, now)));
+    };
+    const changeRow = (id, name, body) =>
+      h.li.key(id).children(
+        name,
+        h.div.key("what").class("what").children(body),
+        button("word", "Put back", Msg.PutBack({ ids: [id] }), "back"),
+      );
+    const swap = (key, was, now) =>
+      h.p.key(key).children(h.del.children(was), " ", h.ins.children(now));
+    const changesBox =
+      changed > 0 &&
+      h.section
+        .key("changes")
+        .class("changes")
+        .attrs({ "data-lf-gen": "1", "aria-label": "Changes to check" })
+        .children(
+          h.header.key("head").children(
+            h.h2.children(`${plural(changed, "change")} to check`),
+            button("word", "Put all back", Msg.PutBack({ ids: null })),
+            button("commit", "Looks right", Msg.LookedRight()),
+          ),
+          h.ul.key("list").children(
+            ...changedRules.map((each) =>
+              changeRow(
+                each.id,
+                h.a.key("name").attr("href", `#${each.id}`).children("How you like it"),
+                [
+                  each.was === null
+                    ? h.p.key("new").children(h.ins.children(each.now))
+                    : isEdit(each.was, each.now)
+                      ? h.p.key("edit").children(marks(runsOf(each.was, each.now)))
+                      : swap("edit", each.was, each.now),
+                ],
+              ),
+            ),
+            ...changedMails.map((mail) =>
+              changeRow(
+                mail.id,
+                h.button
+                  .key("name")
+                  .class("name")
+                  .attr("type", "button")
+                  .on("click", Msg.Opened({ mail: mail.id, how: "press" }))
+                  .children(mail.from),
+                [
+                  mail.changes.includes("place") &&
+                    swap("place", placeName(mail.place.was), placeName(mail.place.now)),
+                  mail.changes.includes("invite") &&
+                    swap(
+                      "invite",
+                      DOES[mail.invite.was] ?? "No answer",
+                      DOES[mail.invite.now] ?? "No answer",
+                    ),
+                  mail.changes.includes("text") && textChange(mail),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    // ---- The list -------------------------------------------------------------------
+
+    const row = (keys, mail) => {
+      const at = mail === open;
+      return h.li
+        .key(mail.id)
+        .attrs(itemMarks(mail.id, null, { label: mail.from, identity: mail.id }))
+        .attrs({
+          class: [
+            "row",
+            mail.changes.length && "changed",
+            (mail.ready || mail.gone) && "done",
+            model.rule && mail.rule !== model.rule && "faded",
+          ]
+            .filter(Boolean)
+            .join(" "),
+          "data-mail": mail.id,
+          tabindex: at ? "0" : "-1",
+          "aria-current": at ? "true" : undefined,
+        })
+        .on("click", Msg.Opened({ mail: mail.id, how: "press" }))
+        .children(
+          h.span.class("from").children(mail.from),
+          h.span
+            .class("state")
+            .children(
+              mail.ready || mail.gone
+                ? symbolSvg(h, "check", "tick")
+                : mail.text.now
+                  ? "Reply"
+                  : mail.invite.now
+                    ? DOES[mail.invite.now]
+                    : null,
+            ),
+          h.span.class("at").children(mail.at),
+          h.span.class("line").children(mail.gist),
+        );
+    };
+    const group = (keys) => ({ key, name, mails }) => {
+      const all = mails.length > 0 && mails.every((mail) => mail.ready);
+      return (
+        mails.length > 0 &&
+        h.section
+          .key(key)
+          .class(`group ${key}`)
+          .children(
+            h.header.key("head").children(
+              h.h2.children(name, h.span.class("number").children(`${mails.length}`)),
+              key === "archive" &&
+                button(
+                  "word",
+                  all ? "Keep them for now" : `Archive all ${mails.length}`,
+                  Msg.AgreedToAll({ place: key }),
+                ),
+            ),
+            h.ul.key("rows").children(mails.map((mail) => row(keys, mail))),
+          )
+      );
+    };
+    const tray =
+      (ready.length > 0 || page.handed) &&
+      h.footer
+        .key("tray")
+        .class("tray")
+        .attr("data-lf-gen", "1")
+        .children(
+          ready.length > 0
+            ? [
+                h.p
+                  .key("says")
+                  .children(h.strong.children("Ready: "), summed(ready)),
+                button("commit", "Hand over", Msg.HandedOver()),
+              ]
+            : h.p.key("says").children(`Handed over: ${summed(page.gone.map((m) => ({ act: m.gone })))}`),
+          page.handed && button("word", "Take it back", Msg.TookBack()),
+        );
+
+    // ---- The open mail --------------------------------------------------------------
+
+    const draft = (keys, mail, node) => {
+      const { now, was, own } = mail.text;
+      const editing = model.editing === mail.id;
+      const pending = mail.changes.includes("text");
+      const paragraphs = (text) => text.split(/\n{2,}/);
+      const body = editing
+        ? field(mail.id, `Reply to ${mail.from}`)
+        : pending && was && now
+          ? h.div.key("body").class("letter compared").children(marks(runsOf(was, now)))
+          : now &&
+            (own || !node
+              ? h.div
+                  .key("body")
+                  .class("letter")
+                  .children(paragraphs(now).map((text, i) => h.p.key(`${i}`).children(text)))
+              : renderSource(h, node, { attrs: { class: "draft letter" } }));
+      return h.section
+        .key("reply")
+        .class(`reply${pending ? " changed" : ""}`)
+        .children(
+          h.header
+            .key("head")
+            .attr("data-lf-gen", "1")
+            .children(
+              h.h4.children(
+                mail.gone === "send"
+                  ? "Your reply, handed over"
+                  : now
+                    ? own
+                      ? "Your reply, with your edits"
+                      : "Your reply"
+                    : "No reply",
+              ),
+              !editing &&
+                !mail.gone &&
+                button(
+                  "word",
+                  now ? "Edit" : "Write one",
+                  Msg.Edited({ of: mail.id }),
+                  "edit",
+                ),
+            ),
+          body,
+        );
+    };
+    const reader = (keys) => (node) => {
+      const mail = page.mails.find((each) => each.node === node);
+      const title = node.children.find(({ tag }) => /^h\d$/.test(tag));
+      const [gist, drafted] = [classed(node, "gist"), classed(node, "draft")];
+      const why = rules.find(({ id }) => id === mail.rule);
+      const rest = node.children.filter(
+        (child) => ![title, gist, drafted].includes(child),
+      );
+      return renderSource(h, node, {
+        attrs: {
+          class: "open-mail",
+          "data-lf-view": "",
+          "data-lf-scroll": "panel",
+          hidden: mail === open ? undefined : "",
+          tabindex: "-1",
+        },
+        children: [
+          h.div
+            .key("bar")
+            .class("bar")
+            .attr("data-lf-gen", "1")
+            .children(
+              button("word", "Back to the list", Msg.WentBack(), "to-list"),
+              !mail.gone &&
+                h.div
+                  .key("places")
+                  .class("places")
+                  .attrs({ role: "group", "aria-label": "Where it belongs" })
+                  .children(
+                    PLACES.map(([key, name]) =>
+                      button("word", name, Msg.Moved({ mail: mail.id, to: key }))
+                        .key(key)
+                        .attr("aria-pressed", mail.place.now === key ? "true" : "false"),
+                    ),
+                  ),
+              mail.gone
+                ? h.p.key("gone").class("gone").children(`To be ${WENT[mail.gone]}`)
+                : button(
+                    mail.ready ? "word" : "commit",
+                    mail.ready ? `${WILL[mail.act]} ✓` : DOES[mail.act],
+                    Msg.Agreed({ mail: mail.id, next: false }),
+                    "yes",
+                  ).attr("aria-pressed", mail.ready ? "true" : "false"),
+            ),
+          mail.moved &&
+            !model.said.includes(mail.id) &&
+            h.p
+              .key("moved")
+              .class("moved")
+              .attr("data-lf-gen", "1")
+              .children(
+                `You moved this from ${placeName(mail.moved)}. `,
+                button("word", "Always do this", Msg.AskedAlways({ mail: mail.id })),
+              ),
+          title && renderSource(h, title),
+          h.p
+            .key("who")
+            .class("who")
+            .attr("data-lf-gen", "1")
+            .children(h.b.children(mail.from), ` ${mail.address}`, h.span.children(mail.at)),
+          h.div
+            .key("gist")
+            .class("says")
+            .children(
+              gist && renderSource(h, gist),
+              why &&
+                h.button
+                  .key("why")
+                  .class("why")
+                  .attrs({ type: "button", "data-lf-gen": "1" })
+                  .on("click", Msg.PickedRule({ rule: why.id }))
+                  .children(why.now),
+            ),
+          mail.invite.now &&
+            !mail.gone &&
+            h.div
+              .key("invite")
+              .class("places invite")
+              .attrs({ role: "group", "aria-label": "Your answer", "data-lf-gen": "1" })
+              .children(
+                ["accept", "decline"].map((to) =>
+                  button("word", DOES[to], Msg.Answered({ mail: mail.id, to }))
+                    .key(to)
+                    .attr("aria-pressed", mail.invite.now === to ? "true" : "false"),
+                ),
+              ),
+          draft(keys, mail, drafted),
+          ...rest.map((child) => renderSource(h, child)),
+        ],
+      });
+    };
+
+    const walking = {
+      title: "In the mail",
+      at: "host",
+      rows: [
+        {
+          id: "mail.next",
+          keys: ["j", "ArrowDown"],
+          title: "Next mail",
+          repeat: true,
+          travels: true,
+          message: Msg.Stepped({ by: 1 }),
+        },
+        {
+          id: "mail.previous",
+          keys: ["k", "ArrowUp"],
+          title: "Previous mail",
+          repeat: true,
+          travels: true,
+          message: Msg.Stepped({ by: -1 }),
+        },
+        {
+          id: "mail.agree",
+          keys: ["Enter"],
+          title: open ? `${DOES[open.act]}, and go to the next` : "Agree",
+          travels: true,
+          when: can && Boolean(open && !open.gone),
+          message: Msg.Agreed({ mail: null, next: true }),
+        },
+        {
+          id: "mail.ready",
+          keys: ["x"],
+          title: open?.ready ? "Not ready after all" : "Ready, and stay here",
+          when: can && Boolean(open && !open.gone),
+          message: Msg.Agreed({ mail: null, next: false }),
+        },
+        {
+          id: "mail.edit",
+          keys: ["i"],
+          title: "Edit the reply",
+          when: can && Boolean(open && !open.gone),
+          message: Msg.Edited({ of: null }),
+        },
+        ...PLACES.map(([key, name], index) => ({
+          id: `mail.to-${key}`,
+          keys: [`${index + 1}`],
+          title: `Move to ${name}`,
+          when: can && Boolean(open && !open.gone),
+          message: Msg.Moved({ mail: null, to: key }),
+        })),
+        {
+          id: "mail.archive-all",
+          keys: ["Shift+a"],
+          title: "Archive the whole pile",
+          when: can && groups[3].mails.length > 0,
+          message: Msg.AgreedToAll({ place: "archive" }),
+        },
+        {
+          id: "mail.looks-right",
+          keys: ["y"],
+          title: "The changes look right",
+          when: can && changed > 0,
+          message: Msg.LookedRight(),
+        },
+        {
+          id: "mail.hand-over",
+          keys: ["Shift+Enter"],
+          title: "Hand over what’s ready",
+          when: can && ready.length > 0,
+          message: Msg.HandedOver(),
+        },
+      ],
+    };
+
+    const head = (h.props.children ?? []).filter(
+      (child) => !isMail(child) && child !== page.list,
+    );
+    const say = (node) => {
+      if (typeof node === "string" || node.attrs.id !== "morning")
+        return renderSource(h, node);
+      return renderSource(h, node, {
+        children: node.children.map((child) => {
+          if (typeof child === "string" || child.attrs.id !== "say")
+            return renderSource(h, child);
+          const offers = child.children.filter(({ tag }) => tag === "li");
+          return renderSource(h, child, {
+            children: offers.map((item) => {
+              const text = item.children.join("").trim();
+              return renderSource(h, item, {
+                children: [
+                  button("word", text, Msg.Said({ text })).attr(
+                    "disabled",
+                    can && !model.said.includes(text) ? undefined : "",
+                  ),
+                ],
+              });
+            }),
+          });
+        }),
+      });
+    };
+
+    return renderHost(h, (root) =>
+      root
+        .ref(HostRef)
+        .onMount(Follow())
+        .attr("data-reading", model.reading ? "" : undefined)
+        .children(
+          withKeys(h, walking, (keys) => [
+            h.aside
+              .key("side")
+              .class("side")
+              .pipe(asReadingRegion({ name: "how" }))
+              .children(...head.map(say), rulesBox),
+            h.div
+              .key("list")
+              .class("list")
+              .children(
+                changesBox,
+                h.div
+                  .key("rows")
+                  .class("rows")
+                  .pipe(asReadingRegion({ name: "mail" }))
+                  .attr("data-lf-gen", "1")
+                  .children(
+                    ...groups.map(group(keys)),
+                    page.gone.length > 0 &&
+                      h.section
+                        .key("gone")
+                        .class("group gone")
+                        .children(
+                          h.header
+                            .key("head")
+                            .children(
+                              h.h2.children(
+                                "Handed over",
+                                h.span.class("number").children(`${page.gone.length}`),
+                              ),
+                            ),
+                          h.ul.key("rows").children(page.gone.map((m) => row(keys, m))),
+                        ),
+                  ),
+                tray,
+              ),
+            ...(h.props.children ?? []).filter(isMail).map(reader(keys)),
+          ]),
+        ),
+    );
+  },
+});
+
+export default Triage;

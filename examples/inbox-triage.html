@@ -1,0 +1,1260 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Morning mail with Claude</title>
+    <meta
+      name="description"
+      content="Forty-five mails, sorted by eight sentences about how you like it done, with the replies drafted. Say “I’m away Thursday and Friday now” and check what changed."
+    />
+    <link rel="stylesheet" href="/page/inbox.css" />
+  </head>
+  <body>
+    <main id="mail">
+      <!--
+        Each <article> is one mail, and its opening tag is where it stands:
+          data-place   today | week | unsure | archive
+          data-rule    the id of the sentence in #rules that decided it
+          data-invite  accept | decline, on an invitation
+        .gist is the line in the list, .draft the reply (a mail without one gets no
+        reply), .mail the mail as it came. Edit any of them where it stands. The page
+        works out what changed, shows Tess the old and the new, and lets her refuse it.
+      -->
+      <lf-group id="hand-over" label="What can go out this morning?">
+      <lf-triage id="inbox">
+        <header id="morning">
+          <h1>Tess’s morning mail</h1>
+          <p id="lede">
+            I’ve read everything since yesterday afternoon, sorted it the way you like and
+            drafted the replies. Nothing is sent or archived until you hand it over.
+          </p>
+          <ul id="say">
+            <li>I’m away Thursday and Friday now</li>
+            <li>Always show me anything from school</li>
+            <li>What did I promise Dana?</li>
+          </ul>
+        </header>
+
+        <ol id="rules">
+          <li id="rule-team">My team, and any customer waiting on me, come first.</li>
+          <li id="rule-clash">
+            If two people want the same slot, the customer gets it. Tell the other one why.
+          </li>
+          <li id="rule-promise">
+            If I said I’d do something, remind me before they have to.
+          </li>
+          <li id="rule-school">School mail only when it wants something from me.</li>
+          <li id="rule-home">
+            Home can wait for the evening, unless money’s owed or someone has to be in.
+          </li>
+          <li id="rule-recruiters">Recruiters get a short, polite no.</li>
+          <li id="rule-noise">
+            Receipts, newsletters and alerts can go, but not while something’s still red.
+          </li>
+          <li id="rule-voice">
+            Write like me: first names, plain words, no “I hope this finds you well”.
+          </li>
+        </ol>
+
+        <!-- Today -->
+
+        <article
+          id="marcus-review"
+          data-place="today"
+          data-rule="rule-clash"
+          data-from="Marcus Bell"
+          data-address="marcus.bell@northgate-couriers.example"
+          data-at="Mon 16:48"
+        >
+          <h3>Call about last Tuesday’s duplicates</h3>
+          <p class="gist">
+            Northgate want an hour on Thursday at 3 about the duplicate scans. Priya wants
+            the same hour. I gave it to Marcus.
+          </p>
+          <div class="draft">
+            <p>Hi Marcus,</p>
+            <p>
+              Thursday at 3 works. I’ll bring the timeline and the fix, and Sam will join
+              for the detail on retries.
+            </p>
+            <p>
+              Short version until then: one of our queues redelivered about 1,900 scans
+              after a restart, and your side took each one as new. Nothing was lost. We’ve
+              since made the consumer ignore a scan it has already seen.
+            </p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Hi Tess,</p>
+            <p>
+              Following up on the duplicate scan events from last Tuesday. Our depot leads
+              are still asking me why 1,900 parcels appeared to arrive twice, and I’d rather
+              give them a proper answer than keep saying “it’s being looked at”.
+            </p>
+            <p>
+              Could we take an hour on Thursday, 3pm? It’s the one slot where I can get both
+              Ola and our ops manager in the room. If you can bring whoever fixed it, even
+              better.
+            </p>
+            <p>
+              To be clear nobody is cross. But we renew in March and it would be good to
+              have this one closed off well before then.
+            </p>
+            <p>Best,<br />Marcus</p>
+            <p>Marcus Bell · Head of Integrations · Northgate Couriers</p>
+          </div>
+        </article>
+
+        <article
+          id="priya-slot"
+          data-place="today"
+          data-rule="rule-clash"
+          data-from="Priya Raman"
+          data-address="priya.raman@ferrier.example"
+          data-at="Mon 17:20"
+        >
+          <h3>retention thing – thurs 3?</h3>
+          <p class="gist">
+            Wants Thursday at 3 to settle how long you keep scan history. That hour went to
+            Marcus, so I offered her Friday at 10.
+          </p>
+          <div class="draft">
+            <p>Hi Priya,</p>
+            <p>
+              Thursday at 3 has gone to Northgate, sorry. They’re still waiting to hear why
+              their scans doubled up. Could you do Friday at 10 instead?
+            </p>
+            <p>
+              I’ve read the doc. I’m fine with 13 months for scans. I’d like to talk about
+              photos, because they’re most of the storage bill and hardly anyone opens one
+              after the first week.
+            </p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>hey! can we grab thurs 3pm to finally close the retention proposal</p>
+            <p>
+              I’ve had three customers ask now and sales are making up their own answers,
+              which, you know. doc is where it was, I’ve put 13 months for scans and a ??
+              next to photos because I don’t know what they cost us
+            </p>
+            <p>45 min should do it. I’ll bring biscuits</p>
+            <p>p</p>
+          </div>
+        </article>
+
+        <article
+          id="lena-offer"
+          data-place="today"
+          data-rule="rule-team"
+          data-from="Lena Fischer"
+          data-address="lena.fischer@ferrier.example"
+          data-at="Mon 18:05"
+        >
+          <h3>Ibrahim – need a number by noon Tuesday</h3>
+          <p class="gist">
+            Needs the salary for Ibrahim’s offer by noon today. I haven’t drafted this one,
+            because the number is yours to pick.
+          </p>
+          <div class="mail">
+            <p>Hi Tess,</p>
+            <p>
+              Good news, everyone on the panel is a yes for Ibrahim. He has another offer
+              that runs out on Wednesday evening, so I’d like to ring him this afternoon.
+            </p>
+            <p>
+              The band is 68 to 79. The panel put him at the upper middle. Aaron thinks 74,
+              I could defend 76. It comes out of your budget, so it’s your call. Can you send
+              me a number by noon?
+            </p>
+            <p>Also, does he start on Sam’s side or Theo’s? He did ask.</p>
+            <p>Lena</p>
+          </div>
+        </article>
+
+        <article
+          id="dana-abstract"
+          data-place="today"
+          data-rule="rule-promise"
+          data-from="Dana Whitlock"
+          data-address="dana@nightshift-meetup.example"
+          data-at="Mon 19:31"
+        >
+          <h3>Re: Re: Feb speakers</h3>
+          <p class="gist">
+            You promised her a talk abstract by yesterday. The programme goes to print on
+            Wednesday.
+          </p>
+          <div class="draft">
+            <p>Hi Dana,</p>
+            <p>You’re right, I said the 11th and I missed it. Here it is:</p>
+            <p>
+              “Exactly once, more or less. Last week we delivered 1,900 parcels twice, on
+              paper. This is the story of a queue that did what it promised, the consumer
+              that believed it, and the twelve lines that fixed it.”
+            </p>
+            <p>Twenty minutes, plus questions. Shout if it’s too long for the programme.</p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Hi Tess! Gentle nudge 🙂</p>
+            <p>
+              The programme goes to the printer on Wednesday and you’re the only blank on
+              it. I can write “Tess Arkwright, something about queues” but I feel you’d do
+              it better. Two or three sentences is loads.
+            </p>
+            <p>So excited for this one. We’re at 64 sign-ups already!!</p>
+            <p>Dana</p>
+            <blockquote>
+              <p>On 9 December, Tess Arkwright wrote:</p>
+              <p>
+                Go on then, I’ll do February. I’ll get you an abstract by the 11th of
+                January, and you can hold me to that.
+              </p>
+            </blockquote>
+          </div>
+        </article>
+
+        <article
+          id="trip-slip"
+          data-place="today"
+          data-rule="rule-school"
+          data-from="Mrs Adeyemi"
+          data-address="k.adeyemi@coldharbour-primary.example"
+          data-at="Mon 15:52"
+        >
+          <h3>Year 4 tide mill visit: we still need Wren’s form</h3>
+          <p class="gist">
+            Wren’s trip form and £6 are due tomorrow. The reply gives permission. You still
+            have to pay on the school’s page.
+          </p>
+          <div class="draft">
+            <p>Dear Mrs Adeyemi,</p>
+            <p>
+              Sorry this is late. Wren has my permission to go to the tide mill on 21
+              January, and I’ll pay the £6 online today. She’ll bring a packed lunch, and
+              she has no allergies.
+            </p>
+            <p>I can’t help on the day this time, but please ask me for the next one.</p>
+            <p>Tess Arkwright (Wren’s mum)</p>
+          </div>
+          <div class="mail">
+            <p>Dear Parents and Carers,</p>
+            <p>
+              We are still waiting for permission for some children to join the Year 4 visit
+              to the tide mill on <strong>Thursday 21 January</strong>. Our records show we
+              do not yet have a form for: <strong>Wren</strong>.
+            </p>
+            <p>
+              You can reply to this email to give permission. Please tell us about any
+              allergies and whether your child will need a school packed lunch. The
+              contribution of £6 should be paid on the school payments page by
+              <strong>Wednesday 13 January</strong>.
+            </p>
+            <p>
+              Children will need wellies and a waterproof coat. We are also short of two
+              adult helpers, if anybody is free.
+            </p>
+            <p>Kind regards,<br />Mrs K. Adeyemi<br />Year 4</p>
+          </div>
+        </article>
+
+        <article
+          id="brightwater-invoice"
+          data-place="today"
+          data-rule="rule-home"
+          data-from="Brightwater Joinery"
+          data-address="accounts@brightwater-joinery.example"
+          data-at="Mon 14:37"
+        >
+          <h3>Invoice 0417 – shelves and window seat</h3>
+          <p class="gist">
+            They’ve billed £2,340. Their quote on 2 December was £1,980, with fitting
+            included. The reply asks about the £360.
+          </p>
+          <div class="draft">
+            <p>Hi Colin,</p>
+            <p>
+              Thank you for the shelves, we love them. I am writing with regard to a
+              discrepancy between invoice 0417 and your quotation of 2 December, and I would
+              be grateful if you could clarify the matter at your earliest convenience.
+            </p>
+            <p>
+              The quote was £1,980 including fitting. The invoice is £2,340, and the extra
+              £360 is down as “fitting, 1 day”. If that’s a mistake, send me a new one and
+              I’ll pay it the same day.
+            </p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Good afternoon</p>
+            <p>Please find invoice below for works completed 8th January.</p>
+            <ul>
+              <li>Alcove shelving, oak veneer, 2 no.: £1,240.00</li>
+              <li>Window seat with lid: £740.00</li>
+              <li>Fitting, 1 day: £360.00</li>
+              <li><strong>Total due: £2,340.00</strong></li>
+            </ul>
+            <p>Terms 14 days. Pleasure doing business with you</p>
+            <p>Colin</p>
+            <blockquote>
+              <p>On 2 December, Brightwater Joinery wrote:</p>
+              <p>
+                Hi Tess, for the two alcoves and the window seat I can do £1,980 all in,
+                that’s materials and a day to fit. Could start w/c 4th Jan. Colin
+              </p>
+            </blockquote>
+          </div>
+        </article>
+
+        <article
+          id="deploy-red"
+          data-place="today"
+          data-rule="rule-noise"
+          data-from="Buildbox"
+          data-address="ci@buildbox.example"
+          data-at="Mon 18:52"
+        >
+          <h3>FAILED: deploy/eu-west on main (attempt 3 of 3)</h3>
+          <p class="gist">
+            Still red this morning. Sam says it’s his migration and he’ll roll it back at 9.
+          </p>
+          <div class="mail">
+            <p>Pipeline <strong>deploy/eu-west</strong> failed on <strong>main</strong>.</p>
+            <ul>
+              <li>Commit: 7c1e09a “Add scans.seen_at” (Sam Okoro)</li>
+              <li>Step: migrate (exit 1 after 15m 00s)</li>
+              <li>Attempts: 3 of 3. No more retries will run.</li>
+            </ul>
+            <p>
+              Last lines: waiting for lock on table “scans” … canceling statement due to
+              lock timeout
+            </p>
+            <p>Main has been red since 18:21.</p>
+          </div>
+        </article>
+
+        <article
+          id="sam-review"
+          data-place="today"
+          data-rule="rule-team"
+          data-from="Sam Okoro"
+          data-address="sam.okoro@ferrier.example"
+          data-at="Mon 20:14"
+        >
+          <h3>eu-west is me, sorry</h3>
+          <p class="gist">
+            Rolling back at 9 and would like you to look at the smaller migration first. He
+            also passes on something Dana says you offered her.
+          </p>
+          <div class="draft">
+            <p>Hi Sam,</p>
+            <p>
+              No harm done, it failed before it touched anything. Roll back at 9 as you
+              planned, and I’ll read the new one before then.
+            </p>
+            <p>
+              One thing to check: does the backfill run in batches? If it’s a single update
+              it’ll take the same lock and we’ll be here again tomorrow.
+            </p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Hi Tess,</p>
+            <p>
+              The eu-west failure is my migration. It wants a lock on scans and never gets
+              one while the importers are running. I should have seen that coming after last
+              week. I’ll roll it back at 9 when Theo’s in, in case anything goes sideways.
+            </p>
+            <p>
+              I’ve split it in two: add the column, then backfill separately. Could you have
+              a look before I try again? It’s about 40 lines.
+            </p>
+            <p>
+              Oh, and I ran into Dana at the climbing wall. She says you offered to introduce
+              her to someone at Northgate for the March meetup. She wasn’t chasing, I just
+              said I’d pass it on.
+            </p>
+            <p>Sam</p>
+          </div>
+        </article>
+
+        <!-- This week -->
+
+        <article
+          id="theo-talk"
+          data-place="week"
+          data-rule="rule-team"
+          data-from="Theo Marsh"
+          data-address="theo.marsh@ferrier.example"
+          data-at="Mon 21:40"
+        >
+          <h3>Could we talk before Friday?</h3>
+          <p class="gist">
+            He’s thinking about moving to the data team and wants to talk before Friday. I
+            left this one for you to answer yourself.
+          </p>
+          <div class="mail">
+            <p>Hi Tess,</p>
+            <p>
+              Nothing’s on fire. I’ve been thinking about whether I’d rather be on the data
+              side for a while, and Aaron mentioned they’re opening a role on Friday. I
+              wanted you to hear it from me before I said anything to him.
+            </p>
+            <p>
+              I like the team. It’s more that I’ve done three years of queues. Could we have
+              half an hour before Friday, in person if you’re in?
+            </p>
+            <p>Theo</p>
+          </div>
+        </article>
+
+        <article
+          id="kettleby-boiler"
+          data-place="week"
+          data-rule="rule-home"
+          data-from="Kettleby Heating"
+          data-address="bookings@kettleby-heating.example"
+          data-at="Mon 15:10"
+        >
+          <h3>Your annual boiler service</h3>
+          <p class="gist">
+            They’ll come on Thursday between 8 and 1, and someone has to be in. You work
+            from home on Thursdays, so I said yes.
+          </p>
+          <div class="draft">
+            <p>Hello,</p>
+            <p>
+              Thursday between 8 and 1 is fine. I’ll be at home all morning. Please ring when
+              you’re on your way, because the bell doesn’t work.
+            </p>
+            <p>
+              The pressure has been dropping about once a week since November, so could the
+              engineer look at that too?
+            </p>
+            <p>Tess Arkwright, 14 Orchard Row</p>
+          </div>
+          <div class="mail">
+            <p>Dear Ms Arkwright,</p>
+            <p>
+              Your boiler is due its annual service. We have provisionally booked an engineer
+              for <strong>Thursday 14 January between 8am and 1pm</strong>. An adult must be
+              at home for the whole visit, which takes about an hour.
+            </p>
+            <p>
+              Please reply to confirm. If this date does not suit, we also have Monday 18 and
+              Tuesday 19 January, mornings only. Unconfirmed bookings are released 24 hours
+              before the visit.
+            </p>
+            <p>Kettleby Heating Bookings</p>
+          </div>
+        </article>
+
+        <article
+          id="gus-planning"
+          data-place="week"
+          data-rule="rule-team"
+          data-invite="accept"
+          data-from="Gus Holloway"
+          data-address="gus.holloway@ferrier.example"
+          data-at="Mon 16:02"
+        >
+          <h3>Invitation: Q1 planning, Friday 15 January, 14:00 to 16:00</h3>
+          <p class="gist">
+            Two hours of Q1 planning on Friday at 2. You’re free then, so I’d accept.
+          </p>
+          <div class="mail">
+            <p>
+              <strong>Q1 planning</strong><br />Friday 15 January, 14:00 to 16:00<br />Room 2
+              and video
+            </p>
+            <p>
+              Gus Holloway has invited you, Priya Raman, Aaron Lind and 3 others.
+            </p>
+            <p>
+              Agenda: what we said we’d do in Q4, what we did, what we’re dropping. Please
+              bring one thing you’d drop. If you can’t make it send someone who can say no on
+              your behalf.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="yusuf-venue"
+          data-place="week"
+          data-rule="rule-promise"
+          data-from="Yusuf Demir"
+          data-address="yusuf@tannery-hall.example"
+          data-at="Mon 13:58"
+        >
+          <h3>4 Feb at Tannery Hall, who’s bringing what</h3>
+          <p class="gist">
+            The venue’s list for the February meetup has you down for the welcome at 18:30
+            and an HDMI adapter. Dana told him so.
+          </p>
+          <div class="draft">
+            <p>Hi Yusuf,</p>
+            <p>
+              Yes to both. I’ll do the welcome at 18:30 and bring the HDMI adapter, and a
+              spare in case. I’ll come at 6 to test the projector, if the doors are open by
+              then.
+            </p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Hi both,</p>
+            <p>Just checking I have this right for Thursday 4 February:</p>
+            <ul>
+              <li>Dana: name badges, drinks, card reader</li>
+              <li>Tess: welcome at 18:30, HDMI adapter (ours walked off)</li>
+              <li>Me: chairs, mics, heating!!</li>
+            </ul>
+            <p>
+              Dana says Tess agreed to all that at the December one. Shout if not. Doors from
+              17:45.
+            </p>
+            <p>Yusuf</p>
+          </div>
+        </article>
+
+        <article
+          id="ola-agreement"
+          data-place="week"
+          data-rule="rule-team"
+          data-from="Ola Brandt"
+          data-address="ola.brandt@northgate-couriers.example"
+          data-at="Mon 15:33"
+        >
+          <h3>Data processing agreement, new version for signature</h3>
+          <p class="gist">
+            Northgate need the new data agreement signed by 22 January. One clause has
+            changed: deleted data now has to go within 30 days.
+          </p>
+          <div class="draft">
+            <p>Hi Ola,</p>
+            <p>
+              Thanks for sending this. The only change I can see is 7.2, where deletion goes
+              from 90 days to 30. We can do that for scans today. Photos take longer to clear
+              from backups, so I’m checking what we can promise there.
+            </p>
+            <p>You’ll have a signed copy, or a question about photos, by the 20th.</p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Dear Tess,</p>
+            <p>
+              Please find our updated data processing agreement for 2027. Our legal team
+              would like all suppliers to have signed by <strong>22 January</strong>.
+            </p>
+            <p>The change from last year is in clause 7.2, which now reads:</p>
+            <blockquote>
+              <p>
+                The Processor shall delete all Personal Data, including copies held in
+                backups, within 30 days of a written request (previously 90 days).
+              </p>
+            </blockquote>
+            <p>Everything else is as it was. See you on Marcus’s call, I think.</p>
+            <p>Kind regards,<br />Ola Brandt</p>
+          </div>
+        </article>
+
+        <article
+          id="mum-sunday"
+          data-place="week"
+          data-rule="rule-home"
+          data-from="Mum"
+          data-address="jean.arkwright@postbox.example"
+          data-at="Mon 20:55"
+        >
+          <h3>Sunday</h3>
+          <p class="gist">
+            Lunch on Sunday at 1. She’d like to know whether you’re bringing pudding, and
+            what Ollie eats this week.
+          </p>
+          <div class="draft">
+            <p>Hi Mum,</p>
+            <p>
+              Sunday at 1 is lovely. I’ll bring a crumble. Ollie is eating again, as long as
+              nothing on the plate touches anything else, so roast potatoes and peas in
+              separate corners will make you his favourite person.
+            </p>
+            <p>
+              Don’t go up the ladder for the loft boxes. Joel will get them down while the
+              oven’s on.
+            </p>
+            <p>Love, T x</p>
+          </div>
+          <div class="mail">
+            <p>Hello darling</p>
+            <p>
+              Are you all still coming Sunday, I thought 1 oclock. I have got a chicken. Will
+              you do a pudding or shall I. What is Ollie eating at the moment, last time he
+              only had the bread
+            </p>
+            <p>
+              Your dads boxes are still in the loft I thought I would get the ladder out
+              before you come so they are ready for you
+            </p>
+            <p>love Mum xx</p>
+          </div>
+        </article>
+
+        <article
+          id="callum-recruiter"
+          data-place="week"
+          data-rule="rule-recruiters"
+          data-from="Callum Reeve"
+          data-address="callum@brightpath-talent.example"
+          data-at="Mon 14:20"
+        >
+          <h3>Tess – Staff Engineer, Series B, fully remote 🚀</h3>
+          <p class="gist">A recruiter, for a staff job at a start-up he won’t name.</p>
+          <div class="draft">
+            <p>Hi Callum,</p>
+            <p>Thanks for thinking of me. I’m happy where I am and I’m not looking.</p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Hi Tess,</p>
+            <p>
+              I came across your profile and was blown away by your background in Logistics
+              and Queues. I’m partnering with a stealth Series B who are disrupting a space I
+              can’t name yet, and they’re looking for a Staff Engineer who “gets” events.
+            </p>
+            <p>£110–140k + meaningful equity + unlimited holiday. Worth 15 minutes?</p>
+            <p>Callum</p>
+          </div>
+        </article>
+
+        <article
+          id="saskia-recruiter"
+          data-place="week"
+          data-rule="rule-recruiters"
+          data-from="Saskia Moor"
+          data-address="s.moor@foundry-people.example"
+          data-at="Mon 16:31"
+        >
+          <h3>Head of Platform role in your area</h3>
+          <p class="gist">A recruiter, for a head of platform job 20 minutes from you.</p>
+          <div class="draft">
+            <p>Hi Saskia,</p>
+            <p>
+              Thanks for the detail, which most people leave out. I’m not looking to move this
+              year, so I’ll say no.
+            </p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Dear Tess,</p>
+            <p>
+              I’m working with a regional water company on a Head of Platform role. It is a
+              permanent post with a team of nine, three days a week on site, £98,000 and a
+              proper pension. The work is mostly moving telemetry off a system from 2009.
+            </p>
+            <p>
+              I thought of you because of your talk on queues last spring. If it isn’t for
+              you, I’d be glad of a name.
+            </p>
+            <p>Saskia Moor<br />Foundry People</p>
+          </div>
+        </article>
+
+        <article
+          id="jonty-recruiter"
+          data-place="week"
+          data-rule="rule-recruiters"
+          data-from="Jonty Pike"
+          data-address="jonty@apex-search.example"
+          data-at="07:02"
+        >
+          <h3>Re: Re: Re: quick question</h3>
+          <p class="gist">A recruiter, writing for the fourth time.</p>
+          <div class="draft">
+            <p>Hi Jonty,</p>
+            <p>No thanks, and please take me off your list.</p>
+            <p>Tess</p>
+          </div>
+          <div class="mail">
+            <p>Hey Tess, bumping this to the top of your inbox!</p>
+            <p>
+              I know you’re busy so I’ll keep it short. Are you the right person to speak to
+              about hiring, or is there somebody better? Also happy to chat about YOUR next
+              move 😉
+            </p>
+            <p>Jonty</p>
+          </div>
+        </article>
+
+        <!-- Not sure -->
+
+        <article
+          id="domain-renewal"
+          data-place="unsure"
+          data-rule="rule-noise"
+          data-from="Pennywise Domains"
+          data-address="billing@pennywise-domains.example"
+          data-at="Mon 22:00"
+        >
+          <h3>tidepool-notes.example renews in 8 days</h3>
+          <p class="gist">
+            Takes £48 on 20 January for the side project you last touched in 2024. Do you
+            still want it?
+          </p>
+          <div class="mail">
+            <p>Hi Tess Arkwright,</p>
+            <p>
+              The following domain is set to renew automatically on
+              <strong>20 January 2027</strong>:
+            </p>
+            <p>tidepool-notes.example, 2 years, £48.00 (card ending 4410)</p>
+            <p>
+              No action is needed. To cancel, turn off auto-renew in your account at least 48
+              hours before this date.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="robin-hello"
+          data-place="unsure"
+          data-from="Robin Tait"
+          data-address="robin@tait-and-co.example"
+          data-at="Mon 17:59"
+        >
+          <h3>Long time!</h3>
+          <p class="gist">
+            You worked together until 2021. It reads as a friend saying hello, and the third
+            paragraph as a sales pitch.
+          </p>
+          <div class="mail">
+            <p>Tess! How are you?</p>
+            <p>
+              I was telling somebody about the night the label printer caught fire and
+              realised we haven’t spoken since I left. How are the kids? Wren must be
+              enormous.
+            </p>
+            <p>
+              I’ve started my own thing, cost control for event pipelines, and we’re looking
+              for five teams to try it for free. I immediately thought of Ferrier. Would you
+              be up for a demo?
+            </p>
+            <p>Either way it’d be lovely to get a drink. I’m in town most Wednesdays.</p>
+            <p>Robin</p>
+          </div>
+        </article>
+
+        <article
+          id="stackyard-signing"
+          data-place="unsure"
+          data-rule="rule-noise"
+          data-from="Stackyard"
+          data-address="no-reply@stackyard.example"
+          data-at="Mon 19:00"
+        >
+          <h3>Action may be required: webhook signing v1 ends 31 March</h3>
+          <p class="gist">
+            Sent to every customer, but Ferrier does use their webhooks, and I can’t tell
+            from here which version.
+          </p>
+          <div class="mail">
+            <p>Hello,</p>
+            <p>
+              On 31 March 2027 we will stop signing webhooks with version 1 signatures.
+              Requests will carry version 2 signatures only. If your endpoint still checks
+              version 1, it will start to reject our events on that day.
+            </p>
+            <p>
+              You can see which version each endpoint uses under Settings, Webhooks. Endpoints
+              created after June 2025 already use version 2, and need no change.
+            </p>
+            <p>The Stackyard team</p>
+          </div>
+        </article>
+
+        <!-- Archive -->
+
+        <article
+          id="oncall-rota"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Rota"
+          data-address="rota@ferrier.example"
+          data-at="Mon 17:00"
+        >
+          <h3>On-call this week</h3>
+          <p class="gist">You’re on call from Thursday at 18:00 to Monday, as planned.</p>
+          <div class="mail">
+            <p>On-call, platform team:</p>
+            <ul>
+              <li>Mon 11 Jan 18:00 to Thu 14 Jan 18:00: Sam Okoro (backup Theo Marsh)</li>
+              <li>
+                Thu 14 Jan 18:00 to Mon 18 Jan 18:00: <strong>Tess Arkwright</strong> (backup
+                Sam Okoro)
+              </li>
+              <li>Mon 18 Jan 18:00 to Thu 21 Jan 18:00: Theo Marsh (backup Tess Arkwright)</li>
+            </ul>
+            <p>To swap a shift, ask the person you’d like to take it, then reply here.</p>
+          </div>
+        </article>
+
+        <article
+          id="nightly-green"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Buildbox"
+          data-address="ci@buildbox.example"
+          data-at="03:12"
+        >
+          <h3>PASSED: nightly on main</h3>
+          <p class="gist">Nightly tests passed, all 4,212.</p>
+          <div class="mail">
+            <p>Pipeline <strong>nightly</strong> passed on <strong>main</strong>.</p>
+            <p>4,212 passed, 0 failed, 31 skipped. Took 48m 09s.</p>
+          </div>
+        </article>
+
+        <article
+          id="checkout-flake"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Buildbox"
+          data-address="ci@buildbox.example"
+          data-at="Mon 15:26"
+        >
+          <h3>FIXED: label-printing tests on main</h3>
+          <p class="gist">One label test failed, then passed when it ran again.</p>
+          <div class="mail">
+            <p>Pipeline <strong>test/labels</strong> is passing again on main.</p>
+            <p>
+              Failed at 15:04 (test_reprint_keeps_order), passed at 15:26 with no new
+              commits. This test has done the same 6 times in 30 days.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="latency-resolved"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Pagebell"
+          data-address="alerts@pagebell.example"
+          data-at="Mon 23:47"
+        >
+          <h3>RESOLVED: tracking API p95 above 800 ms</h3>
+          <p class="gist">The tracking API was slow for 11 minutes, then recovered.</p>
+          <div class="mail">
+            <p>
+              Resolved: <strong>tracking-api p95 latency above 800 ms</strong>. Opened at
+              23:36, resolved at 23:47. Peak 1,140 ms.
+            </p>
+            <p>Acknowledged by Sam Okoro. Note: “importer catching up after eu-west”.</p>
+          </div>
+        </article>
+
+        <article
+          id="cert-renewed"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Certkeeper"
+          data-address="no-reply@certkeeper.example"
+          data-at="04:00"
+        >
+          <h3>Certificate renewed: *.staging.ferrier.example</h3>
+          <p class="gist">The staging certificate renewed itself until April.</p>
+          <div class="mail">
+            <p>
+              We renewed the certificate for *.staging.ferrier.example. It is now valid until
+              12 April 2027. There is nothing you need to do.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="depwatch-weekly"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Depwatch"
+          data-address="bot@depwatch.example"
+          data-at="06:00"
+        >
+          <h3>Weekly summary: 11 updates merged, 0 open</h3>
+          <p class="gist">Eleven dependency updates merged by themselves, none waiting.</p>
+          <div class="mail">
+            <p>ferrier/tracking: 7 merged. ferrier/labels: 4 merged. 0 need review.</p>
+            <p>No known vulnerabilities in either repository.</p>
+          </div>
+        </article>
+
+        <article
+          id="mailbox-scam"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Ferrier Mail Team"
+          data-address="support@ferrier-mailbox.example"
+          data-at="Mon 21:13"
+        >
+          <h3>⚠ Your mailbox is 98% full. Verify now to keep receiving mail</h3>
+          <p class="gist">
+            A scam. It isn’t from Ferrier’s address, and your mailbox is a fifth full. Don’t
+            follow the link.
+          </p>
+          <div class="mail">
+            <p>Dear User tess.arkwright,</p>
+            <p>
+              Your mailbox has exceed 98% of its quota. Incoming messages will be HELD and
+              permanently deleted after 24 hours.
+            </p>
+            <p>
+              To increase your storage for free, please verify your password in the secure
+              portal: [link removed]
+            </p>
+            <p>Ferrier Mail Team<br />This is an automatic message do not reply</p>
+          </div>
+        </article>
+
+        <article
+          id="school-herald"
+          data-place="archive"
+          data-rule="rule-school"
+          data-from="Coldharbour Primary"
+          data-address="office@coldharbour-primary.example"
+          data-at="Mon 15:30"
+        >
+          <h3>The Coldharbour Herald, 11 January</h3>
+          <p class="gist">
+            The school newsletter. Ollie’s class does assembly on the 29th, and parents can
+            come.
+          </p>
+          <div class="mail">
+            <p>Welcome back everybody, and happy new year!</p>
+            <p>
+              <strong>Dates.</strong> Reception assembly, Friday 29 January at 9:10. Parents
+              are welcome. Parents’ evening is Wednesday 27 January. Half term starts on 15
+              February.
+            </p>
+            <p>
+              <strong>Well done</strong> to the chess club, who came fourth of four but were
+              described as “very polite”.
+            </p>
+            <p>
+              <strong>Lost property</strong> is now two full boxes. Anything left on Friday
+              goes to the PTA sale.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="school-parents-evening"
+          data-place="archive"
+          data-rule="rule-school"
+          data-from="Coldharbour Primary"
+          data-address="office@coldharbour-primary.example"
+          data-at="Mon 15:41"
+        >
+          <h3>Parents’ evening: booking opens Friday at 8am</h3>
+          <p class="gist">
+            Parents’ evening booking opens on Friday at 8. Last year the early slots went in
+            ten minutes.
+          </p>
+          <div class="mail">
+            <p>Dear Parents and Carers,</p>
+            <p>
+              Booking for parents’ evening (Wednesday 27 January, 4pm to 7pm) opens on
+              <strong>Friday 15 January at 8am</strong> on the school’s booking page. You do
+              not need to do anything before then.
+            </p>
+            <p>
+              Slots are first come, first served. Last year everything before 5pm had gone by
+              ten past eight.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="school-uniform"
+          data-place="archive"
+          data-rule="rule-school"
+          data-from="Coldharbour PTA"
+          data-address="pta@coldharbour-primary.example"
+          data-at="Mon 18:40"
+        >
+          <h3>Second-hand uniform sale this Saturday</h3>
+          <p class="gist">Second-hand uniform on Saturday, 10 to 12, everything £2.</p>
+          <div class="mail">
+            <p>Hi all,</p>
+            <p>
+              Uniform sale in the small hall this Saturday, 10 to 12. Everything is £2, cash
+              or card. We have a mountain of age 5–6 jumpers and no PE shorts at all, so if
+              yours have been outgrown please drop them in the box by the office!
+            </p>
+            <p>Bex, for the PTA</p>
+          </div>
+        </article>
+
+        <article
+          id="school-meals"
+          data-place="archive"
+          data-rule="rule-school"
+          data-from="Coldharbour Primary"
+          data-address="office@coldharbour-primary.example"
+          data-at="Mon 16:15"
+        >
+          <h3>School meals from 1 February</h3>
+          <p class="gist">School lunches go from £2.75 to £2.95 in February.</p>
+          <div class="mail">
+            <p>
+              The price of a school meal for Years 3 to 6 will rise from £2.75 to £2.95 on 1
+              February. Meals for Reception to Year 2 stay free. Accounts that pay by direct
+              debit will change automatically.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="larder-order"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Larder &amp; Lane"
+          data-address="orders@larder-and-lane.example"
+          data-at="Mon 20:02"
+        >
+          <h3>Your delivery is booked for Wednesday, 7–8pm</h3>
+          <p class="gist">Groceries come on Wednesday between 7 and 8.</p>
+          <div class="mail">
+            <p>Thanks Tess! 31 items, £84.17.</p>
+            <p>
+              Wednesday 13 January, 19:00 to 20:00. You can change your order until 11pm on
+              Tuesday.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="train-receipt"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Estuary Trains"
+          data-address="tickets@estuary-trains.example"
+          data-at="Mon 18:11"
+        >
+          <h3>Your receipt (£23.60)</h3>
+          <p class="gist">Receipt for Monday’s return ticket, £23.60.</p>
+          <div class="mail">
+            <p>Anytime day return, 1 adult, 11 January 2027. Paid £23.60 by card.</p>
+            <p>Keep this email if you need to claim it back.</p>
+          </div>
+        </article>
+
+        <article
+          id="expense-approved"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Tallybook"
+          data-address="no-reply@tallybook.example"
+          data-at="Mon 17:45"
+        >
+          <h3>Approved: December expenses, £64.20</h3>
+          <p class="gist">Your December expenses were approved, £64.20 on the 29th.</p>
+          <div class="mail">
+            <p>
+              Aaron Lind approved your claim “December”, £64.20. It will be paid with your
+              salary on 29 January.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="parcel-delivered"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Northgate Couriers"
+          data-address="tracking@northgate-couriers.example"
+          data-at="Mon 14:09"
+        >
+          <h3>Delivered: your parcel from Hobbs Lane Books</h3>
+          <p class="gist">Your books arrived and were left in the porch. Once.</p>
+          <div class="mail">
+            <p>
+              Your parcel NG 4471 0926 was delivered at 14:07 and left in the porch. See the
+              photo on our website.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="bank-statement"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Saltmarsh Bank"
+          data-address="no-reply@saltmarsh-bank.example"
+          data-at="05:30"
+        >
+          <h3>Your January statement is ready</h3>
+          <p class="gist">Your statement is ready. They never say more than that.</p>
+          <div class="mail">
+            <p>
+              A new statement is ready for your account ending 4410. Sign in to the app to
+              read it. We will never ask for your password by email.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="queue-weekly"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="The Tuesday Queue"
+          data-address="hello@tuesdayqueue.example"
+          data-at="06:30"
+        >
+          <h3>#212: Your outbox is not a queue</h3>
+          <p class="gist">
+            Newsletter on distributed systems. The lead piece is about sending things twice,
+            if you want it for the talk.
+          </p>
+          <div class="mail">
+            <p>Good morning. Three things this week.</p>
+            <p>
+              <strong>1. Your outbox is not a queue.</strong> A long post on what happens when
+              a table of “things to send” meets two workers and a slow network. It ends with
+              the best diagram of a duplicate I’ve seen.
+            </p>
+            <p>
+              <strong>2. Lock timeouts for people in a hurry.</strong> Set one. Really.
+            </p>
+            <p>
+              <strong>3. Jobs.</strong> There are some. They’re at the bottom, as usual.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="loaf-letter"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Loaf"
+          data-address="letters@loaf-club.example"
+          data-at="Mon 12:30"
+        >
+          <h3>January: rye, slowly</h3>
+          <p class="gist">Baking newsletter, rye this month.</p>
+          <div class="mail">
+            <p>
+              Rye doesn’t want kneading, it wants leaving alone. This month we make a loaf
+              that takes two days and about nine minutes of work. You’ll need a tin, a warm
+              corner and something to do on Sunday.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="stackyard-changelog"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Stackyard"
+          data-address="news@stackyard.example"
+          data-at="Mon 17:30"
+        >
+          <h3>What’s new in January</h3>
+          <p class="gist">Product news from Stackyard: a new dashboard and a dark mode.</p>
+          <div class="mail">
+            <p>
+              New this month: a faster usage dashboard, dark mode (finally!), and regional
+              buckets in beta. Join our webinar on 28 January to see them all.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="allhands-recording"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Ferrier Comms"
+          data-address="comms@ferrier.example"
+          data-at="Mon 16:55"
+        >
+          <h3>All-hands: recording and slides</h3>
+          <p class="gist">The recording of yesterday’s all-hands. You were there.</p>
+          <div class="mail">
+            <p>
+              Thanks for coming, everyone! The recording and slides are on the intranet. The
+              question about parking is still being looked into.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="fridge-clearout"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Office"
+          data-address="office@ferrier.example"
+          data-at="Mon 13:15"
+        >
+          <h3>FRIDGE</h3>
+          <p class="gist">The office fridge is emptied on Friday at 4.</p>
+          <div class="mail">
+            <p>
+              The second-floor fridge will be emptied on Friday at 4pm. Everything without a
+              name on it goes. The blue tub has been in there since October and it is moving.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="aaron-accepted"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Aaron Lind"
+          data-address="aaron.lind@ferrier.example"
+          data-at="Mon 16:20"
+        >
+          <h3>Accepted: Budget catch-up, Wednesday 13 January, 11:00</h3>
+          <p class="gist">Aaron accepted your budget catch-up, tomorrow at 11.</p>
+          <div class="mail">
+            <p>Aaron Lind has accepted: Budget catch-up, Wednesday 13 January, 11:00 to 11:30.</p>
+          </div>
+        </article>
+
+        <article
+          id="gym-offer"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Harbour Climbing"
+          data-address="hello@harbour-climbing.example"
+          data-at="Mon 12:00"
+        >
+          <h3>New year, new wall: 20% off ten visits</h3>
+          <p class="gist">An offer from the climbing wall, 20% off ten visits.</p>
+          <div class="mail">
+            <p>
+              We’ve reset the whole back wall! Ten visits are 20% off until the end of
+              January. Show this email at the desk.
+            </p>
+          </div>
+        </article>
+
+        <article
+          id="webinar-pitch"
+          data-place="archive"
+          data-rule="rule-noise"
+          data-from="Gemma at Flowmetric"
+          data-address="gemma@flowmetric.example"
+          data-at="Mon 15:00"
+        >
+          <h3>Tess, did you see this?</h3>
+          <p class="gist">A sales mail for a webinar about dashboards.</p>
+          <div class="mail">
+            <p>Hi Tess, I noticed you haven’t registered yet!</p>
+            <p>
+              87% of engineering leaders say they lack visibility. Join us on Thursday to
+              learn the five metrics that matter. Can I save you a seat?
+            </p>
+            <p>Gemma</p>
+          </div>
+        </article>
+      </lf-triage>
+      </lf-group>
+      <footer id="invented">Everyone here is invented, and so is every mail.</footer>
+    </main>
+  </body>
+</html>

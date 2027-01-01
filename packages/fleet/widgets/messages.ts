@@ -75,7 +75,6 @@ const chatThreadsAtom = Atom.make((get) => {
   const drafted = get(draftedAtom);
   return {
     ready: phase === "ready",
-    /** The key of the thread Leaf has open. */
     opened: open,
     // Leaf holds a thread the user is taking back while they stand in its reply box. The
     // box that started it stands ready for them here, with its words.
@@ -108,10 +107,8 @@ const chatThreadsAtom = Atom.make((get) => {
           /** Whether it is resolved, and the user has read what the agent resolved it with. */
           settled: settled !== null,
           resolved: Boolean(resolved),
-          /** Whether the next move is the user's, and whether it holds something unread. */
           waits: asks !== null,
           unread,
-          /** Whether its box holds words the user hasn't sent. */
           drafted: drafted.includes(thread.id),
           /** Whether the next move is the agent's, and whether it says it is at work. */
           agent: doing
@@ -166,8 +163,7 @@ const inOrder = ({ threads }: Reading): Rows => {
     settled ? 3 : waits ? 0 : unread ? 1 : 2;
   return [...threads]
     .sort(
-      (a, b) =>
-        rank(a) - rank(b) || Date.parse(b.at ?? "") - Date.parse(a.at ?? "") || 0,
+      (a, b) => rank(a) - rank(b) || Date.parse(b.at ?? "") - Date.parse(a.at ?? ""),
     )
     .map(({ key, settled }) => ({ key, settled }));
 };

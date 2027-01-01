@@ -1630,11 +1630,13 @@ test.describe("the summary", () => {
       await openPage(page, withPage(served.url, "summary"));
       const { row, rows, list } = summaryOf(page);
       await expect(rows).toHaveCount(3);
-      await list.hover();
       const stood = await boxes(rows);
 
+      // It holds the rows for someone in the sidebar too, and as they cross to the chat.
+      await page.getByRole("button", { name: /^Summary/ }).hover();
       await appendAgentReply(served, "asked-1", "The wide one fits. ".repeat(12));
       await expect(row("The wide one fits.")).toHaveText(/^which bracket fits\?/);
+      await list.hover();
       expect(await boxes(rows)).toEqual(stood);
 
       await appendComment(served, "Snow on Friday.", { author: "agent" });

@@ -339,6 +339,8 @@ export const FleetKept = Kept.atom({
   }),
 });
 
+const PointerAt = Schema.NullOr(Schema.Literals(["rail", "summary"]));
+
 const FleetModel = Schema.Struct({
   // The start of the key the address named on arrival (`addressedPage`).
   addressed: Schema.NullOr(Schema.String),
@@ -355,9 +357,11 @@ const FleetModel = Schema.Struct({
   popover: Schema.NullOr(Schema.Struct({ key: Schema.String, section: Schema.String })),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
   railSeq: Schema.Number,
-  pointerInRail: Schema.Boolean,
+  // Which of the two that show the entries the pointer was last over, or null once it is
+  // over the framed page or out of Fleet. One field, so that crossing from one to the other
+  // lets go of nothing on the way.
+  pointerAt: PointerAt,
   focusInRail: Schema.Boolean,
-  pointerInSummary: Schema.Boolean,
   // Whether the reader has left the window or hidden the tab.
   away: Schema.Boolean,
   // The agent's order and goals, what waited on the user in each row, and the requests and
@@ -433,9 +437,8 @@ const FleetMessage = UiSchema.TaggedEnum({
   FocusSearch: {},
   OpenOverlayForSearch: {},
   FocusChanged: { surface: FocusSurfaceSchema },
-  PointerInRail: { inside: Schema.Boolean },
+  Pointed: { at: PointerAt },
   FocusInRail: { inside: Schema.Boolean },
-  PointerInSummary: { inside: Schema.Boolean },
   ReturnedFromPage: {},
   AddressChanged: { id: Schema.String, fromPage: Schema.Boolean },
   DismissOverlayOrSearch: {},
@@ -754,10 +757,9 @@ function railOf(
 
 type RailPresence = Pick<
   FleetModel,
-  | "pointerInRail"
+  | "pointerAt"
   | "focusInRail"
   | "railOverlayOpen"
-  | "pointerInSummary"
   | "selectedKey"
   | "focusSurface"
   | "away"
@@ -769,10 +771,9 @@ type RailPresence = Pick<
  *  the tap on it. One who has left the window aims at no row, wherever the pointer rests. */
 const inEntries = (at: RailPresence) =>
   !at.away &&
-  (at.pointerInRail ||
+  (at.pointerAt !== null ||
     at.focusInRail ||
     at.railOverlayOpen ||
-    at.pointerInSummary ||
     (at.selectedKey === SUMMARY && at.focusSurface === "page"));
 
 /** What the rows and the summary go on showing while the reader is among them. */
@@ -838,7 +839,7 @@ function showing(
     // The summary goes with the pointer in it, which isn't heard leaving, and comes with the
     // reader's focus yet to enter it.
     ...(pageKey !== SUMMARY
-      ? { pointerInSummary: false }
+      ? model.pointerAt === "summary" && { pointerAt: null }
       : pageKey !== model.selectedKey && { focusSurface: "hub" as const }),
   };
 }
@@ -1840,9 +1841,8 @@ export const Fleet = Html.component({
     popover: null,
     railOrder: {},
     railSeq: 0,
-    pointerInRail: false,
+    pointerAt: null,
     focusInRail: false,
-    pointerInSummary: false,
     away: false,
     held: null,
     glide: 0,
@@ -2088,10 +2088,8 @@ export const Fleet = Html.component({
             : $.model.entered,
       });
     },
-    PointerInRail: ($, { inside }) => $.evolve(inRail($, { pointerInRail: inside })),
+    Pointed: ($, { at }) => $.evolve(inRail($, { pointerAt: at })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
-    PointerInSummary: ($, { inside }) =>
-      $.evolve(inRail($, { pointerInSummary: inside })),
     AddressChanged: ($, { id, fromPage }) => {
       if (id === SUMMARY) return $.evolve(showing($.model, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
@@ -2464,14 +2462,7 @@ export const Fleet = Html.component({
         .class("lf-fleet-rail")
         .attr("aria-label", "Fleet pages")
         .on("pointerenter", ({ pointerType }) =>
-          pointerType === "touch"
-            ? undefined
-            : FleetMessage.PointerInRail({ inside: true }),
-        )
-        .on("pointerleave", ({ pointerType }) =>
-          pointerType === "touch"
-            ? undefined
-            : FleetMessage.PointerInRail({ inside: false }),
+          pointerType === "touch" ? undefined : FleetMessage.Pointed({ at: "rail" }),
         )
         .on("focusin", ({ within }) =>
           within ? undefined : FleetMessage.FocusInRail({ inside: true }),
@@ -2614,6 +2605,11 @@ export const Fleet = Html.component({
             h.div
               .class("lf-fleet-shell")
               .attr("data-lf-gen", "1")
+              .on("pointerleave", ({ pointerType }) =>
+                pointerType === "touch"
+                  ? undefined
+                  : FleetMessage.Pointed({ at: null }),
+              )
               .children(
                 hasSeat
                   ? h.div
@@ -2695,30 +2691,25 @@ export const Fleet = Html.component({
                     .children(
                       readonly
                         ? null
-                        : h.div.class("lf-fleet-stage").onMount(
-                            StageMount({
-                              pageKey: selectedKey,
-                              title: selected?.title ?? "",
-                              url: selected?.url ?? "",
-                              target: model.target,
-                              thread: model.thread,
-                              isGone: selected?.activity.presence === "gone",
-                              focusSeq: model.focusSeq,
-                            }),
-                          ),
+                        : h.div
+                            .class("lf-fleet-stage")
+                            .on("pointerenter", FleetMessage.Pointed({ at: null }))
+                            .onMount(
+                              StageMount({
+                                pageKey: selectedKey,
+                                title: selected?.title ?? "",
+                                url: selected?.url ?? "",
+                                target: model.target,
+                                thread: model.thread,
+                                isGone: selected?.activity.presence === "gone",
+                                focusSeq: model.focusSeq,
+                              }),
+                            ),
                       onSummary && !readonly && h.props.id
                         ? h.div
                             .key("summary")
                             .class("lf-fleet-stage")
-                            .on(
-                              "pointerenter",
-                              FleetMessage.PointerInSummary({ inside: true }),
-                            )
-                            .on("pointerleave", ({ pointerType }) =>
-                              pointerType === "touch"
-                                ? undefined
-                                : FleetMessage.PointerInSummary({ inside: false }),
-                            )
+                            .on("pointerenter", FleetMessage.Pointed({ at: "summary" }))
                             .children(
                               Summary(h, {
                                 key: "summary",

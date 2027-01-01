@@ -801,7 +801,9 @@ test("open drawer, pointer, and focus hold rows still until released, then settl
           "Draft the minutes",
           "Survey notes",
         ]);
-        s.fire(rail, "pointerleave", { pointerType: "mouse" });
+        s.fire(Locator.className("lf-fleet-stage"), "pointerenter", {
+          pointerType: "mouse",
+        });
       } else {
         s.fire(rail, "focusout", { within: false });
       }
@@ -1139,17 +1141,20 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
       .resolve(keepCmd({ railGroup: "attention" }), Component.noop);
   });
 
-  // 2. While pointer is in Summary, replaced question stays under SQUIRRELS (`left: true`),
+  // 2. While pointer is in Summary, or crosses to it from the sidebar with the change
+  //    already come, replaced question stays under SQUIRRELS (`left: true`),
   //    new question joins under "Just asked", and the reader leaving the window moves it
   //    under SQUIRRELS.
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
     assert.equal(s.model.selectedKey, SUMMARY);
-    s.send({ _tag: "PointerInSummary", inside: true }).expectNone();
+    s.send({ _tag: "Pointed", at: "rail" }).expectNone();
     assert.equal(s.model.held?.asked?.length, 2);
 
     s.shared(FleetLivePages, pages2);
+    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
+    assert.equal(s.model.glide, 0);
     const heldGoalIds = s.model.held?.asked?.map((g) => g.id);
     assert.deepEqual(heldGoalIds, ["squirrels", "survey", "_since"]);
     assert.equal(s.model.held?.asked?.[2].title, "Just asked");
@@ -1755,8 +1760,8 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "TogglePark", key: `session-${p1}` },
       { _tag: "ToggleSweep" },
       { _tag: "StepSweep", delta: 1 },
-      { _tag: "PointerInRail", inside: true },
-      { _tag: "PointerInRail", inside: false },
+      { _tag: "Pointed", at: "rail" },
+      { _tag: "Pointed", at: null },
       { _tag: "OpenComposer" },
       { _tag: "CloseComposer" },
       { _tag: "SendLaunch", prompt: PROMPT, attempt: "a1" },

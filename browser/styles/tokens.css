@@ -62,6 +62,12 @@
   inherits: true;
   initial-value: 200ms;
 }
+/* One breath of the halo on a thread, task or page the agent works on (controls.css). */
+@property --lf-motion-halo {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 1.6s;
+}
 /* Registered as a length so it computes to one, which the comment placement reads back
    to stand a thread card clear of a region's mark (comment-placement.js, `subjectGap`). */
 @property --lf-focus-region-room {
@@ -216,7 +222,7 @@
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
      with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
-     marker, the agent at work on the icon, in a thread's working dot and in the bar beside a
+     marker, the agent at work on the icon, in a thread's halo and in the bar beside a
      block, a plan's progress, an unread dot for other agent news, and active UI toggles
      and current rows (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
      comment's, from the Alt aim that previews it through its draft to its thread, so a

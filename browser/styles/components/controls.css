@@ -468,26 +468,42 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* The working dot: a thread the agent is at work in, half filled in the place of the dot
-   its reply will light (shared/symbols.js, `workingDot`). It stands still, since a mark
-   that runs on redraws the page for as long as the work lasts. Its edge falls outside
-   the unread dot's box, so a change of dot moves no name beside it. The symbol's circle
-   is half its square, so a square twice the dot's box fills the box at every size. */
-.lf-working-dot {
+/* The halo: the agent is at work here (shared/symbols.js, `halo`). A pale disc, wider
+   than a dot so a glance tells them apart, which an unread reply's dot stands on. It
+   takes the dot's box, so nothing beside it moves as work starts. */
+.lf-halo {
   position: relative;
   flex: none;
-  width: 8px;
-  height: 8px;
-  margin: -1px;
-  border-radius: 50%;
-  background: var(--lf-paper);
+  display: grid;
+  width: 6px;
+  height: 6px;
   color: var(--lf-accent);
 }
-.lf-working-symbol {
+.lf-halo > .lf-unread-dot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.lf-halo-symbol {
   position: absolute;
-  inset: -50%;
-  inline-size: 200%;
-  block-size: 200%;
+  inset: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+}
+/* It breathes once as it is drawn, as it is at each step of the work, and again as the
+   user comes back to the page (host/halo-returns.js). Between, it rests in a face that
+   reads by itself, since an animation redraws the page for as long as it runs. It holds
+   its end, where `getAnimations` finds it to play again. */
+svg[data-lf-symbol="activity"],
+.lf-stop-halo {
+  opacity: 0.7;
+  animation: lf-halo var(--lf-motion-halo) ease-in-out both;
+}
+@keyframes lf-halo {
+  50% {
+    opacity: 1;
+    scale: var(--lf-halo-swell, 1.2);
+  }
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
    a standalone margin-rail draft, or a widget's Thread button) wear it in a faint gray
@@ -571,10 +587,16 @@ input[data-lf-voice="leaf"]::placeholder {
   order: 2;
   margin: calc(-1 * var(--lf-badge-reach)) calc(-1 * var(--lf-badge-reach)) 0 0;
 }
-.lf-badges > :is(.lf-unread-dot, .lf-working-dot) {
+.lf-badges > :is(.lf-unread-dot, .lf-halo) {
   width: var(--lf-badge-dot);
   height: var(--lf-badge-dot);
-  margin: 0;
+}
+/* The halo covers what it stands over with paper, as a dot does, and reaches past the
+   dot's box, so its paper ring does too. */
+.lf-badges > .lf-halo {
+  border-radius: 50%;
+  background: var(--lf-paper);
+  box-shadow: 0 0 0 3px var(--lf-paper);
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'
@@ -2799,7 +2821,7 @@ img[data-lf-media-zoom] {
   font-variant-numeric: tabular-nums;
 }
 /* A thread's row keeps its dot's room whether or not it has news. */
-.lf-row:not([data-lf-unread]) > .lf-row-lead > .lf-unread-dot {
+.lf-row:not([data-lf-unread]) > .lf-row-lead .lf-unread-dot {
   visibility: hidden;
 }
 .lf-row-main {

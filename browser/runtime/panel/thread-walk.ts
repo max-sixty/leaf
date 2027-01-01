@@ -41,7 +41,7 @@ type ThreadStop = Stop &
 const DRAFT_MARK: StopMark = Object.freeze({
   mark: "draft",
   unread: false,
-  working: false,
+  step: null,
 });
 
 const draftStop = (key: string, place: Element | null): ThreadStop => ({
@@ -90,7 +90,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
                     ? "user"
                     : "thread",
                 unread: isNews(thread),
-                working: turn?.atWork ?? false,
+                step: turn?.step ?? null,
               },
               name: () => threadName(thread),
             };

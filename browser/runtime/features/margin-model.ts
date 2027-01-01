@@ -460,9 +460,11 @@ export const dotOf = (items: readonly AnnotationItem[]) => ({
   unreadUserTurn: items.some(
     (item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention),
   ),
-  working: items.some((item) =>
-    Boolean(item.thread && threadTurn(item.thread)?.atWork),
-  ),
+  // The newest step of the work in its threads, which the halo breathes at.
+  step: items.reduce<number | null>((newest, { thread }) => {
+    const step = thread ? (threadTurn(thread)?.step ?? null) : null;
+    return step === null ? newest : Math.max(step, newest ?? 0);
+  }, null),
   draft: hasDrafts(items),
 });
 

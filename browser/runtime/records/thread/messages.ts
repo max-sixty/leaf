@@ -110,7 +110,7 @@ import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Immutable } from "../../base/snapshot.js";
-import { workingDot } from "../../shared/symbols.js";
+import { halo } from "../../shared/symbols.js";
 import { isNews } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
@@ -466,30 +466,30 @@ export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => {
     key: thread.id,
     heading: threadHeadingWords(get, thread),
     unread: isNews(thread),
-    working: turn?.atWork ?? false,
+    step: turn?.step ?? null,
     userTurn: turn?.turn === "user",
   };
 };
 
 /** The parts of that row: its dot, for news, green on the user's turn, which the
- *  row's `data-lf-unread` shows (controls.css), or the working dot while the agent works
- *  and nothing is unread; its name; and what pointing at it says. */
+ *  row's `data-lf-unread` shows (controls.css), on the halo while the agent works there;
+ *  its name; and what pointing at it says. */
 export const threadRowParts = <Msg>(
   h: Html.H<Msg>,
-  { key, heading, unread, working, userTurn }: ReturnType<typeof threadRowWords>,
-) => ({
-  dot:
-    working && !unread
-      ? workingDot(h)
-      : h.span
-          .class("lf-unread-dot")
-          .attr("data-lf-turn", userTurn ? "user" : undefined)
-          // A screen reader reads a row's parts as one run of text, which only a space
-          // that CSS doesn't collapse keeps apart.
-          .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null),
-  name: threadHeadingNodes(h, heading),
-  says: ThreadsSay(h, { props: { threads: [key], row: true } }),
-});
+  { key, heading, unread, step, userTurn }: ReturnType<typeof threadRowWords>,
+) => {
+  const dot = h.span
+    .class("lf-unread-dot")
+    .attr("data-lf-turn", userTurn ? "user" : undefined)
+    // A screen reader reads a row's parts as one run of text, which only a space
+    // that CSS doesn't collapse keeps apart.
+    .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null);
+  return {
+    dot: step === null ? dot : halo(h, step, dot),
+    name: threadHeadingNodes(h, heading),
+    says: ThreadsSay(h, { props: { threads: [key], row: true } }),
+  };
+};
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.

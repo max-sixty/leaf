@@ -121,6 +121,8 @@ export type WorkLine = Readonly<{
   walked: boolean;
   name: ReturnType<typeof threadHeadingWords>;
   standing: StatusMark;
+  /** The newest step of work in hand, by the log's `seq`, which its halo breathes at. */
+  step: number | null;
   /** What its mark says to assistive tech, or null where it wears none: Questions draws
    *  no marks, since its open lines all wait on the user and its Done lines say how each
    *  ended in words. */
@@ -215,17 +217,19 @@ const wordOf = ({ outcome, lead }: PlanStep, standing: StatusMark, agent: string
 
 // What the agent is doing about an item on its list: the word for the stage it
 // stands at, the line its running step wrote while one runs, each said by whoever
-// says it, and since when.
+// says it, since when, and the step's place in the log.
 const workOn = (item: CurrentWorkListItem, agent: string) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
         line: item.record.start?.text ? agentText(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
+        step: item.record.start?.seq ?? null,
       }
     : {
         line: workflowStep(item.workflow),
         since: item.workflow?.ts ?? null,
+        step: item.workflow?.detail_seq ?? null,
       }),
 });
 
@@ -516,6 +520,10 @@ export const createWorkLists = Effect.gen(function* () {
       walked,
       name: nameOf(get, item),
       standing,
+      step:
+        standing === "running" && tells.kind === "task"
+          ? workOn(tells, agent).step
+          : null,
       word: inTasks ? wordOf(speaks, standing, agent) : null,
       count: goal
         ? `${steps.filter(({ outcome }) => outcome === "done").length} of ${steps.length}`

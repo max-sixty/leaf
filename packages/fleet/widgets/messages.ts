@@ -429,6 +429,7 @@ export const Messages = Html.component({
     const row = ({ thread, settled }: (typeof drawn)[number], at: number) => {
       const { key, name, waits, agent, drafted, line } = thread;
       const news = forUser(thread);
+      const dot = news ? unreadDot(h, waits, waits ? "Your turn" : "Unread") : null;
       const press = h.div
         .key(key)
         .class(!settled && "lf-fleet-open")
@@ -448,14 +449,16 @@ export const Messages = Html.component({
             )
             .children(
               h.span.class("lf-row-lead").children(
-                news
-                  ? unreadDot(h, waits, waits ? "Your turn" : "Unread")
-                  : thread.settled && !settled
-                    ? h.span
-                        .attr("role", "img")
-                        .attr("aria-label", "Resolved")
-                        .children(symbolSvg(h, "check", "lf-action-symbol"))
-                    : agent && statusMark(h, agent),
+                agent === "running"
+                  ? statusMark(h, agent, { step: line, dot })
+                  : dot
+                    ? dot
+                    : thread.settled && !settled
+                      ? h.span
+                          .attr("role", "img")
+                          .attr("aria-label", "Resolved")
+                          .children(symbolSvg(h, "check", "lf-action-symbol"))
+                      : agent && statusMark(h, agent),
               ),
               h.span.class("lf-row-main").children(name),
               drafted

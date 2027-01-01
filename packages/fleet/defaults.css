@@ -338,21 +338,25 @@ lf-fleet {
     background: var(--lf-muted);
   }
 
-  /* Half filled, as a page marks a thread or task its agent is at work in. It stands
-   * still: a dozen marks that move take Firefox a tenth of a core on an idle Fleet. */
+  /* The halo, as a page marks a thread or task its agent is at work in (Leaf's
+   * controls.css). It rests between breaths: a dozen marks that always move take Firefox
+   * a tenth of a core on an idle Fleet. */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
-    inline-size: 8px;
-    block-size: 8px;
-    margin-inline: calc((var(--lf-fleet-lead) - 8px) / 2);
     position: relative;
+    display: inline-grid;
+    place-items: center;
     background: transparent;
     color: var(--lf-accent);
 
-    > .lf-fleet-working {
+    > .lf-fleet-halo {
       position: absolute;
-      inset: -50%;
-      inline-size: 200%;
-      block-size: 200%;
+      inset: calc(50% - 8px);
+      inline-size: 16px;
+      block-size: 16px;
+    }
+
+    > .lf-fleet-unread {
+      position: relative;
     }
   }
 

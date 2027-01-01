@@ -50,12 +50,23 @@ export const symbolSvg = <Msg>(h: Html.H<Msg>, symbol: string, className: string
     .attrs(symbolAttributes(symbol, className))
     .children(symbolShapes(symbol).map((shape) => drawShape(h, shape)));
 
-/** The working dot: the symbol of work in hand on a box of its own, in the place of the
- *  unread dot a thread's reply will light (styles/components/controls.css). */
-export const workingDot = <Msg>(h: Html.H<Msg>) =>
+/** The halo of work in hand where a dot goes, with `dot` standing on it, since work and a
+ *  reply to read are separate facts. `step` is the work's newest step: each draws the
+ *  halo anew, so it breathes once (styles/components/controls.css), and names itself on
+ *  it, so the new one differs from the one it replaces. */
+export const halo = <Msg>(
+  h: Html.H<Msg>,
+  step: number,
+  dot: View.Content<Msg> | null,
+) =>
   h.span
-    .class("lf-working-dot")
-    .children(symbolSvg(h, "activity", "lf-working-symbol"));
+    .class("lf-halo")
+    .children(
+      symbolSvg(h, "activity", "lf-halo-symbol")
+        .key(`step:${step}`)
+        .attr("data-lf-step", String(step)),
+      dot,
+    );
 
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);

@@ -977,7 +977,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
       .class("lf-fleet-row-main")
       .attr("data-lf-unmarked", mark === null && !beneath ? "" : undefined)
       .children(
-        mark === null ? null : statusMark(h, mark),
+        mark === null ? null : statusMark(h, mark, { step: ts }),
         h.span.class("lf-fleet-row-title").children(title),
         beneath ? words : null,
         waitingMarks(h, unread, counters),

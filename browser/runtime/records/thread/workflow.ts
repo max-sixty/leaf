@@ -214,28 +214,30 @@ export const ownTaskWord = (
 
 // Whose turn a thread is while it isn't resolved: the user's where the record that
 // speaks for it (`leading`) waits on them, else the agent's, with the record, whose
-// `state` says how the work stands, and `atWork` whether the agent is at work on it, with
-// no dialog of its own waiting on the user. `threadLeading` gives it its words.
+// `state` says how the work stands; the workflow an update's record stands by; and, while
+// the agent is at work on it with no dialog of its own waiting on the user, its newest
+// `step`, by the log's `seq`, else null. `threadLeading` gives it its words.
 export function threadTurn(thread: ThreadRecord) {
   const record = thread.resolved ? null : thread.leading;
   if (!record) return null;
   const turn = record.next_actor === "user" ? ("user" as const) : ("agent" as const);
-  const atWork =
-    turn === "agent" && record.state === "running" && record.reason === null;
-  return { turn, record, atWork };
-}
-
-// Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
-// its `word`. `workflow` is the one an update's record stands by.
-export function threadLeading(thread: ThreadRecord, agent: string) {
-  const reading = threadTurn(thread);
-  if (!reading) return null;
-  const { turn, record } = reading;
   // Only a task stands by a workflow, which an update's task names.
   const workflow =
     "workflow" in record
       ? (thread.workflows.find((candidate) => candidate.id === record.workflow) ?? null)
       : null;
+  const atWork =
+    turn === "agent" && record.state === "running" && record.reason === null;
+  const line = "start" in record ? record.start?.seq : workflow?.detail_seq;
+  return { turn, record, workflow, step: atWork ? (line ?? 0) : null };
+}
+
+// Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
+// its `word`.
+export function threadLeading(thread: ThreadRecord, agent: string) {
+  const reading = threadTurn(thread);
+  if (!reading) return null;
+  const { turn, record, workflow } = reading;
   // The agent hands the turn over with a question, its own act; an update that never
   // reached it is Leaf's to hand back, asking the user to send it again.
   if (turn === "user")

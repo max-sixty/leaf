@@ -195,8 +195,9 @@ tooltip alone.
   the user's place measures it then (`runtime/dom/motion.js`).
 - An animation ends by itself. Only the sheen over working words and the icon's midrib
   sap pulse run on while the agent works, and both pause when the document is hidden. A
-  mark that stands once for each thing in hand, such as the working dot, stays still,
-  since a list of them would redraw the page for hours. Script plays motion through
+  mark that stands once for each thing in hand, as the halo does, rests between breaths
+  (`runtime/host/halo-returns.ts`), since a list of them in motion would redraw the page
+  for hours. Script plays motion through
   `motion` (`runtime/dom/motion.js`), which answers the reduced-motion setting.
 
 ### A region that must scroll behaves like the document

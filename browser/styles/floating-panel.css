@@ -891,7 +891,7 @@
      Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
      user, blue for an open thread whose turn isn't theirs, hollow for a draft in the
      draft's gray and for a settled thread in the muted ink, news's dot on a stop with
-     unread news, and the working dot in its place on one the agent works on now. The
+     unread news, and a halo round one the agent works on now. The
      stop the user is at is wider and at full strength in its kind's own colors, and
      the rest fade, so the side of the eye finds it; the user found a ring around it
      too faint there.
@@ -1072,17 +1072,28 @@
   .lf-fp-field .lf-stops-place {
     font-variant-numeric: tabular-nums;
   }
-  /* News's dot, or the working dot, stands off its stop's corner, and shrinks with the stop's share until a
+  /* News's dot stands off its stop's corner, and shrinks with the stop's share until a
      long walk, where it would read as noise between the stops, draws none; Threads
      and the icon still mark the news. */
-  .lf-fp-field .lf-stop > :is(.lf-unread-dot, .lf-working-dot) {
+  .lf-fp-field .lf-stop > .lf-unread-dot {
     position: absolute;
     inset-block-start: -4px;
     inset-inline-end: -4px;
     inline-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
-    margin: 0;
     box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
+  }
+  /* The halo of a stop the agent works on (controls.css, `lf-halo`) is a band round the
+     stop, which keeps its neighbors' shade, so a dot stands out more than work does (the
+     maintainer's choice). It takes at most a quarter of the gap to the next stop. */
+  .lf-fp-field .lf-stop-halo {
+    --lf-halo-band: min(2px, calc(var(--lf-stop-pitch) * 0.12));
+    --lf-halo-swell: 1.12;
+    position: absolute;
+    inset: calc(-1 * var(--lf-halo-band));
+    border-radius: calc(var(--lf-r-s) + var(--lf-halo-band));
+    border: var(--lf-halo-band) solid
+      color-mix(in srgb, var(--lf-accent) 30%, transparent);
   }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);

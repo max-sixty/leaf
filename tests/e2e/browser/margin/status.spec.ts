@@ -928,7 +928,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   );
 });
 
-test("a thread wears the working dot while the agent works, and the unread dot once it replies", async ({
+test("a thread wears a halo while the agent works, and a reply's dot on it while more is left to do", async ({
   isolatedSession,
   page,
   serve,
@@ -958,12 +958,42 @@ test("a thread wears the working dot while the agent works, and the unread dot o
     page.locator(`.lf-fp-thread[data-lf-key="${asked}"]`),
   ];
   for (const place of places) {
-    await expect(place.locator(".lf-working-dot")).toBeVisible();
-    await expect(place.locator(".lf-unread-dot")).toHaveCount(0);
+    await expect(place.locator(".lf-halo")).toBeVisible();
+    await expect(place.locator(".lf-unread-dot:visible")).toHaveCount(0);
   }
+  // It rests, since an animation redraws the page for as long as it runs, and breathes
+  // three times as the user comes back to the page.
+  const breaths = () =>
+    page.evaluate(() => [
+      ...new Set(
+        document
+          .getAnimations()
+          .filter((played) => (played as CSSAnimation).animationName === "lf-halo")
+          .map((played) => played.playState),
+      ),
+    ]);
+  await expect.poll(breaths).toEqual(["finished"]);
+  const leaveAndReturn = () =>
+    page.evaluate(() => {
+      for (const state of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => state,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      return document
+        .getAnimations()
+        .filter((played) => (played as CSSAnimation).animationName === "lf-halo")
+        .map((played) => played.effect!.getComputedTiming().iterations);
+    });
+  const returned = await leaveAndReturn();
+  expect(returned.length).toBeGreaterThan(0);
+  expect(new Set(returned)).toEqual(new Set([3]));
+  expect(await breaths()).toEqual(["running"]);
 
   // An answer that leaves more to do is still a reply, so it lights the dot.
-  await served.appendEvent({
+  const { id: answer } = await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -975,8 +1005,15 @@ test("a thread wears the working dot while the agent works, and the unread dot o
   });
   await told(page);
   for (const place of places) {
+    await expect(place.locator(".lf-halo .lf-unread-dot")).toBeVisible();
+    await expect(place.locator(".lf-halo")).toBeVisible();
+  }
+
+  await served.run(["task", "status", served.pageDir, answer, "done"]);
+  await told(page);
+  for (const place of places) {
     await expect(place.locator(".lf-unread-dot")).toBeVisible();
-    await expect(place.locator(".lf-working-dot")).toHaveCount(0);
+    await expect(place.locator(".lf-halo")).toHaveCount(0);
   }
 });
 

@@ -286,10 +286,13 @@ async function openKeepRootsDraft(page: Page, serve: ServeFixture): Promise<Loca
   return pageComment(page);
 }
 
-/** Read caret bottom, clip room, and caret/text ink inside a closed `leaf-text` shadow root. */
+/** Read caret bottom, the clip's room past the caret and past the line's end (`hang`), a
+ *  space's width, and caret/text ink inside a closed `leaf-text` shadow root. */
 function readCaretMetrics(field: Locator): Promise<{
   readonly bottom: number;
   readonly room: number;
+  readonly hang: number;
+  readonly space: number;
   readonly ink: readonly [string, string];
 }> {
   return field.evaluate((box) => {
@@ -322,9 +325,13 @@ function readCaretMetrics(field: Locator): Promise<{
       }
     }
     const holder = (at.nodeType === Node.TEXT_NODE ? at.parentElement : at) as Element;
+    const ruler = document.createElement("canvas").getContext("2d")!;
+    ruler.font = getComputedStyle(holder).font;
     return {
       bottom: rect.bottom,
       room: clip - rect.right,
+      hang: clip - holder.closest(".cm-line")!.getBoundingClientRect().right,
+      space: ruler.measureText(" ").width,
       ink: [
         getComputedStyle(holder).caretColor,
         getComputedStyle(holder.closest(".cm-content")!).color,
@@ -1377,14 +1384,11 @@ test(
       await rendered(page);
       await page.keyboard.press("Backspace");
       await rendered(page);
-      expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
-
-      await resized(page, 346, 900);
-      await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.insertText("this is a nice feature; is it in leaf, or you");
-      await pressKeys(page, "Space", "ArrowLeft");
-      await rendered(page);
-      expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
+      const { room, hang, space } = await readCaretMetrics(field);
+      expect(room).toBeGreaterThanOrEqual(1);
+      // Firefox paints the caret after a space that hangs past a full line, though a
+      // range there reads as standing at the line's end, so this reads the room itself.
+      expect(hang, "room for a space and the caret").toBeGreaterThanOrEqual(space + 1);
     });
 
     await test.step("the caret after a list bullet is drawn", async () => {
@@ -1401,6 +1405,25 @@ test(
       [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
     });
+  },
+);
+
+// A rewrite keeps the least room at its lines' end of any comment box.
+test(
+  "a table too wide for a rewrite doesn't scroll it sideways",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(leafPage("Wide table", "<p>A passage.</p>"));
+    const thread = await appendComment(served, "A few words.");
+    await openPage(page, served.url);
+    const view = await openPanelThread(page, thread);
+    await view.locator(".lf-msg-text").dblclick();
+    const rewrite = view.locator(".lf-msg-editor leaf-text");
+    await expect(rewrite).toBeFocused();
+    const row = `| ${Array(9).fill("internationalization").join(" | ")} |`;
+    await writeField(rewrite, `${row}\n${"|---".repeat(9)}|\n${row}`);
+    await rendered(page);
+    expect(await rewrite.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   },
 );
 

@@ -28,12 +28,14 @@ import { Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
 import { isLocationWithin } from "../dom/focus.js";
+import { deepFocus, typesText } from "../dom/focus-targets.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import { findThreadEntry } from "../features/margin-model.js";
 import { under } from "../lib/composed-tree.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
+import { windowHoldsCard } from "../readings/content-layout.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
@@ -529,14 +531,26 @@ export const createPanelThread = Effect.gen(function* () {
       ...(placed ? {} : { reader: "primary" }),
     });
   }
-  // The head line's Show on page, or Show in message where the thread stands for a
-  // widget in one.
+  // The head line's Show on page (features/thread-routes.ts, `reader: "page"`), or Show
+  // in message where the thread stands for a widget in one. On a phone, collapse Expand
+  // and blur a focused text field first so the passage clears.
   function showOpenOnPage() {
     const thread = panel.thread();
     if (!thread) return;
     const target = placedThread(read, thread.id)?.messageTarget;
-    if (target) void showElement(target, retainUserIntent());
-    else moveThread(thread.id, "page");
+    if (target) {
+      void showElement(target, retainUserIntent());
+      return;
+    }
+    if (!windowHoldsCard()) {
+      if (panel.expanded()) {
+        box.fitView();
+        panel.toggleExpand();
+      }
+      const active = deepFocus();
+      if (active instanceof HTMLElement && typesText(active)) active.blur();
+    }
+    moveThread(thread.id, "page");
   }
   // Enter on the open thread lands the user in its reply as a card's does.
   function enterReply() {

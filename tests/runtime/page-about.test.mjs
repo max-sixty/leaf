@@ -132,6 +132,7 @@ test("the longest diagnostics still fit the address GitHub opens", () =>
         key: 1,
         diagnostics: pageDiagnostics(get, raised(8, "價".repeat(400))),
         rows: [],
+        inspector: null,
         failed: true,
         place: null,
       },
@@ -172,7 +173,16 @@ test("a clean page folds four diagnostics lines, wires Copy and issue link, and 
   const copied = diagnosticsText(diagnostics);
   sceneTest(
     AboutPage,
-    { opening: { key: 1, diagnostics, failed: false, rows: [], place: null } },
+    {
+      opening: {
+        key: 1,
+        diagnostics,
+        failed: false,
+        rows: [],
+        inspector: null,
+        place: null,
+      },
+    },
     (s) => {
       // Opens with Close focused and Diagnostics collapsed.
       s.expectExact(HtmlCommand.Focus);
@@ -213,7 +223,16 @@ test("a clean page folds four diagnostics lines, wires Copy and issue link, and 
   // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss.
   sceneTest(
     AboutPage,
-    { opening: { key: 2, diagnostics, failed: false, rows: [], place: null } },
+    {
+      opening: {
+        key: 2,
+        diagnostics,
+        failed: false,
+        rows: [],
+        inspector: null,
+        place: null,
+      },
+    },
     (s) => {
       s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
       s.expectMount(KeepPlace({ key: 2 }));

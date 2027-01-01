@@ -12,10 +12,10 @@
    fails to type-check there: the document's context (base/document-context.js), which
    holds the document's shared `AtomRegistry`, so `UiAtom` readers and writers across
    roots and widgets share one reactive graph per document, the services the root's
-   Layers build and any optional `DevTools.layer()` context composed into them
-   (`browser/leaf.ts`). The root draws its first view as the Effect runs, and a later
-   `setProps` or `send` in Effect UI's flush, a microtask later and before the browser's
-   next frame. Each root provides:
+   Layers build and the log the inspector hears the root through (host/inspector.ts).
+   The root draws its first view as the Effect runs, and a later `setProps` or `send` in
+   Effect UI's flush, a microtask later and before the browser's next frame. Each root
+   provides:
 
    - Leaf's `Html.Host` (`Component.provide(component, leafHost)`), so `HtmlCommand.focus`
      on an `Html.ref` puts the user on the node as `focusDestination(node, "move")` does,
@@ -54,7 +54,6 @@
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
    writes a microtask later may not have. */
 import {
-  AtomRegistry,
   BrowserHost,
   Component,
   Effect,
@@ -64,7 +63,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { focusDestination } from "../dom/focus.js";
-import { move } from "../dom/dom-move.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
 // A focus never scrolls, so `preventScroll` changes nothing, and a reveal moves the
@@ -78,22 +76,6 @@ const leafHost = Layer.succeed(Html.Host, {
     if (element.checkVisibility()) scrollIntoView(element, { block });
   },
 });
-
-/** Keep the Effect UI DevTools overlay iframe outside `<body>`, the document root's
- *  container, by moving it directly under `<html>` when `devToolsLayer` builds: a pause
- *  hides the container (`display: none`) and would hide the overlay that resumes it. */
-export const withDevToolsFrame = <A>(
-  doc: Document,
-  layer: Layer.Layer<A, never, AtomRegistry.AtomRegistry>,
-): Layer.Layer<A, never, AtomRegistry.AtomRegistry> =>
-  Layer.effectDiscard(
-    Effect.sync(() => {
-      const frame = doc.body?.querySelector<HTMLElement>(
-        ":scope > iframe[data-effect-ui-devtools]",
-      );
-      if (frame) move(doc.documentElement, frame, null);
-    }),
-  ).pipe(Layer.provideMerge(layer));
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the

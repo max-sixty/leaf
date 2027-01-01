@@ -503,6 +503,19 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
+  /* A finished row's × stands level with its title, where other rows show their counts,
+   * and always shows, since ending sessions is what its band is for. */
+  .lf-fleet-end-btn {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 4px;
+    z-index: 1;
+  }
+
+  .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
+    padding-inline-end: var(--lf-target-min);
+  }
+
   /* The pages of a session holding several stand under its own row, indented on a line
    * that joins them to it, as a tree's branches do. The line spans the gap above each
    * row, so it runs unbroken. */
@@ -568,7 +581,8 @@ lf-fleet {
     inset-inline-end: var(--lf-sp-2);
   }
 
-  .lf-fleet-more-btn {
+  .lf-fleet-more-btn,
+  .lf-fleet-end-btn {
     inline-size: var(--lf-target-min);
     block-size: var(--lf-target-min);
     min-inline-size: var(--lf-target-min);
@@ -611,6 +625,21 @@ lf-fleet {
     /* So the words after a title keep no place clear of it. */
     .lf-fleet-row-main > .lf-fleet-sub-text:last-child {
       margin-inline-end: 0;
+    }
+
+    /* The × stands beside the ···, each as tall as the row. */
+    .lf-fleet-end-btn {
+      inset-block: 0;
+      inset-inline-end: var(--lf-target-min);
+      block-size: auto;
+    }
+
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row {
+      padding-inline-end: calc(2 * var(--lf-target-min) + var(--lf-sp-1));
+    }
+
+    .lf-fleet-row-shell:has(> .lf-fleet-end-btn) .lf-fleet-row-main {
+      padding-inline-end: 0;
     }
 
     /* Requests and Summary have no ··· to keep clear of. */

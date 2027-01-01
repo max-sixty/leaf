@@ -1041,7 +1041,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       text-align: start;
     }
   }
-  /* The window of the page's views (panel/page-views/dialog.ts), and its one view so far. */
+  /* The window of the page's views (panel/page-views/dialog.ts), and its views. */
   .lf-page-views {
     --lf-dialog-top: max(4dvh, calc(var(--lf-safe-top) + 12px));
     width: min(1200px, calc(100% - 48px));
@@ -1069,6 +1069,276 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-self: start;
     max-width: 100%;
     overflow-x: auto;
+  }
+  /* Time (panel/page-views/time.ts). */
+  .lf-page-views-stage:has(> .lf-time) {
+    container-type: inline-size;
+  }
+  .lf-time {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 340px;
+    gap: var(--lf-sp-2) var(--lf-sp-4);
+    height: 100%;
+    font: var(--lf-font-compact);
+    @container (width < 40rem) {
+      grid-template: auto fit-content(40%) minmax(0, 1fr) / minmax(0, 1fr);
+    }
+  }
+  .lf-time :is(p, ol) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* The rows after it go on from it. */
+  .lf-time .lf-time-first {
+    margin-bottom: calc(-1 * var(--lf-sp-2));
+  }
+  .lf-time-head {
+    grid-column: 1 / -1;
+    color: var(--lf-muted);
+  }
+  .lf-time-chart {
+    --lf-time-when: 84px;
+    --lf-time-ruler: 20px;
+    min-height: 0;
+    overflow: auto;
+    /* A line brought into view stands clear of the ruler over it. */
+    scroll-padding-top: var(--lf-time-ruler);
+    padding-inline: 4px;
+    outline-offset: var(--lf-focus-ring-inset);
+    font: var(--lf-font-small);
+    b {
+      font-weight: 600;
+    }
+  }
+  .lf-time-ruler {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: var(--lf-time-ruler);
+    margin-inline-start: var(--lf-time-when);
+    background: var(--lf-surface);
+    /* Its ground over the times too, which scroll under it. */
+    box-shadow: calc(-1 * var(--lf-time-when)) 0 var(--lf-surface);
+    .lf-axis-tick {
+      border-color: var(--lf-rule);
+    }
+  }
+  .lf-time-line {
+    --lf-time-line: 36px;
+    display: grid;
+    grid-template-columns: var(--lf-time-when) minmax(0, 1fr);
+    &:has(.lf-time-when > b) {
+      padding-top: 10px;
+    }
+    /* A line with no words above it, a day's name included, keeps no room for them. */
+    &:not(:has(.lf-time-word > span, .lf-time-when > b)) {
+      --lf-time-line: 18px;
+    }
+  }
+  .lf-time-when {
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    height: calc(var(--lf-time-line) + 8px);
+    color: var(--lf-muted);
+    font-variant-numeric: tabular-nums;
+    b {
+      color: var(--lf-ink);
+    }
+  }
+  .lf-time-track {
+    position: relative;
+    height: calc(
+      var(--lf-time-line) + 5px + var(--lf-time-lanes) * 7px + var(--lf-time-carried) *
+        3px
+    );
+    cursor: default;
+    > * {
+      position: absolute;
+    }
+  }
+  .lf-time-alone {
+    top: 10px;
+    color: var(--lf-muted);
+    &[data-lf-time-shown] {
+      color: var(--lf-ink);
+    }
+  }
+  .lf-time-page,
+  .lf-time-notch {
+    top: var(--lf-time-line);
+    height: 1px;
+    background: var(--lf-faint);
+  }
+  /* The line breaks where the page was on no screen. */
+  .lf-time-away {
+    position: absolute;
+    inset-block: 0;
+    background: var(--lf-surface);
+  }
+  .lf-time-notch {
+    margin-top: -3px;
+    width: 1px;
+    height: 7px;
+  }
+  .lf-time-word {
+    top: var(--lf-time-line);
+    color: var(--lf-ink);
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -4px auto auto -4px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lf-ok);
+    }
+    &[data-lf-time-mark="picked"]::before {
+      border-radius: 0;
+    }
+    > span {
+      position: absolute;
+      inset: auto 8px 5px -4px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      @container (width < 40rem) {
+        display: none;
+      }
+    }
+    &[data-lf-time-shown] {
+      font-weight: 600;
+    }
+  }
+  .lf-time-bar {
+    --lf-time-work: color-mix(in oklab, var(--lf-accent) 48%, var(--lf-surface));
+    --lf-time-wait: color-mix(in oklab, var(--lf-accent) 20%, var(--lf-surface));
+    top: calc(var(--lf-time-line) + 6px + var(--lf-time-lane) * 7px);
+    min-width: 2px;
+    height: 5px;
+    &[data-lf-time-carried] {
+      --lf-time-work: var(--lf-time-wait);
+      top: calc(
+        var(--lf-time-line) + 6px + var(--lf-time-lanes) * 7px + var(--lf-time-lane) *
+          3px
+      );
+      height: 1px;
+    }
+    &[data-lf-time-shown] {
+      --lf-time-work: var(--lf-accent);
+      --lf-time-wait: color-mix(in oklab, var(--lf-accent) 45%, var(--lf-surface));
+      z-index: 1;
+      height: 5px;
+    }
+  }
+  /* A wait thins where the agent could not be at work on it, green where it waited for
+     the user. */
+  .lf-time-halt {
+    position: absolute;
+    inset-block: 0;
+    background: linear-gradient(currentcolor, currentcolor) center / 100% 2px no-repeat
+      var(--lf-surface);
+    color: color-mix(in oklab, var(--lf-accent) 60%, var(--lf-surface));
+    &[data-lf-time-why="asked"] {
+      color: var(--lf-ok);
+    }
+  }
+  .lf-time-now {
+    top: calc(var(--lf-time-line) - 8px);
+    bottom: 0;
+    width: 1px;
+    background: var(--lf-ink);
+    pointer-events: none;
+  }
+  .lf-time-story {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+    min-height: 0;
+    > button {
+      align-self: start;
+      margin-inline-start: calc(-1 * var(--lf-control-pad));
+    }
+    /* A phone has no room for the rows to scroll beside the picture, so all of it does. */
+    @container (width < 40rem) {
+      overflow: auto;
+      > .lf-time-moments {
+        flex: none;
+        overflow: visible;
+      }
+      /* Last, as it goes where there is little to show. */
+      > .lf-time-frame {
+        order: 1;
+      }
+    }
+  }
+  .lf-time-caption {
+    display: flex;
+    color: var(--lf-muted);
+    justify-content: space-between;
+    a {
+      font: inherit;
+    }
+  }
+  .lf-time-frame {
+    flex: none;
+    height: min(230px, 25dvh);
+    @container (width < 40rem) {
+      height: min(230px, 18dvh);
+    }
+    overflow: hidden;
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    /* Out of sight, it is still laid out, since what it draws says whether to show it. */
+    &[data-lf-time-blank] {
+      position: absolute;
+      inset-inline: 0;
+      visibility: hidden;
+    }
+    iframe {
+      height: calc(100% / var(--lf-time-scale));
+      border: 0;
+      transform: scale(var(--lf-time-scale));
+      transform-origin: 0 0;
+      pointer-events: none;
+    }
+  }
+  .lf-time-moments {
+    flex: 1;
+    overflow: auto;
+  }
+  .lf-time-first {
+    flex: none;
+    max-height: 40%;
+    overflow: auto;
+    @container (width < 40rem) {
+      max-height: none;
+    }
+  }
+  :is(.lf-time-first, .lf-time-moments) {
+    .lf-row {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr);
+      width: 100%;
+      padding: 4px 6px;
+      > * {
+        color: var(--lf-muted);
+      }
+      b {
+        display: block;
+        font-weight: 600;
+      }
+      &:is(
+          [data-lf-time-mark="asked"],
+          [data-lf-time-mark="picked"],
+          [data-lf-time-mark="told"]
+        )
+        > :last-child {
+        color: var(--lf-ink);
+      }
+    }
   }
   /* Place (panel/page-views/place.ts). */
   .lf-place {

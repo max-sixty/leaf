@@ -7,9 +7,14 @@
         "says": "Eleven of 14 poles have their baffles. The last three are too thick for the bracket."
       },
       {
+        "id": "guide",
+        "title": "Keep the field guide current",
+        "says": "The winter pages are reworded. The feeder pages are being read."
+      },
+      {
         "id": "survey",
         "title": "Publish the winter survey",
-        "says": "The importer reads the new survey files and its tests pass. The notes are written, and the release comes next."
+        "says": "The importer reads the new survey files, and the notes are written."
       }
     ],
     "order": [
@@ -47,6 +52,20 @@
         "session": "session-docs",
         "title": "Docs sweep",
         "why": "Nothing waits on you",
+        "goal": "guide",
+        "waiting": {
+          "questions": [],
+          "unread": []
+        }
+      },
+      {
+        "session": "session-boxes",
+        "title": "Number the nest boxes",
+        "why": "All 30 numbered",
+        "goal": "survey",
+        "finished": {
+          "turn": null
+        },
         "waiting": {
           "questions": [],
           "unread": []

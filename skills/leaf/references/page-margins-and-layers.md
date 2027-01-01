@@ -42,7 +42,8 @@ rules (so utilities like `mt-0` restyle a widget's own element). Wrap universal 
 @import "tailwindcss/utilities.css" layer(utilities);
 ```
 
-Map a framework's design tokens onto Leaf's three colors so Leaf's surfaces follow it:
+Map a framework's design tokens onto Leaf's three colors so the page's widgets and
+controls follow it:
 
 ```css
 :root {
@@ -51,6 +52,9 @@ Map a framework's design tokens onto Leaf's three colors so Leaf's surfaces foll
   --lf-accent: var(--primary);
 }
 ```
+
+Where the framework turns dark by a class, set `color-scheme: dark` under that class too,
+since Leaf's panel, thread cards and dialogs follow the color scheme rather than `--lf-paper`.
 
 Every Leaf custom property starts with `--lf-`, so framework variables such as `--accent`
 or `--muted` do not collide. Set tokens on `[part~="card"]` to restyle one chrome surface

@@ -80,6 +80,18 @@ declare const Navigate_base: Command.Service<Navigate, "leaf/Navigate", {
 }, import("../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;
 export declare class Navigate extends Navigate_base {
 }
+declare const Invoke_base: Command.Service<Invoke, "leaf/Invoke", {
+    readonly to: string;
+    readonly command: string;
+    readonly value: string;
+    readonly label?: string | undefined;
+}, import("../../../../../deps/effect/dist/ui/Component.js").NoopSchema, false, Schema.Never, never>;
+/** Ask the widget whose id is `to` to change what it holds, as a button whose
+ *  `commandfor` names it does: it receives `{ _tag: "Invoke", command, value, label }`
+ *  through `Leaf`. `label` says what the user did, such as the words of a drop, and
+ *  names the change in Undo where the widget records one. */
+export declare class Invoke extends Invoke_base {
+}
 declare const Announce_base: Command.Service<Announce, "leaf/Announce", {
     readonly words: string;
     readonly keys?: boolean | undefined;
@@ -319,4 +331,4 @@ declare const SaveFile_base: Command.Service<SaveFile, "leaf/SaveFile", {
 }>]>, false, Schema.instanceOf<Error, Error>, never>;
 export declare class SaveFile extends SaveFile_base {
 }
-export type LeafServices = RecordAction | UndoAction | Navigate | Announce | OpenThread | ComposeThread | ThreadAction | Generate | FetchFromConnection | AnswerQuestion | ReadFile | SaveFile;
+export type LeafServices = RecordAction | UndoAction | Invoke | Navigate | Announce | OpenThread | ComposeThread | ThreadAction | Generate | FetchFromConnection | AnswerQuestion | ReadFile | SaveFile;

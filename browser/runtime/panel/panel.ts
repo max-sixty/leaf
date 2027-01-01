@@ -298,7 +298,7 @@ import {
 import { listPlace, PanelNav } from "./panel-nav.js";
 import { keptRest, listArrived, PanelStore, type SearchMode } from "./panel-state.js";
 import { PanelBox } from "./box-motion.js";
-import { clearedAtom, makeGestureFollower } from "./icon-gestures.js";
+import { makeClearedAtom, makeGestureFollower } from "./icon-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
@@ -384,6 +384,7 @@ const panelCore = Effect.gen(function* () {
   const thread = yield* createPanelThread;
   const workLists = yield* createWorkLists;
   const field = yield* createField(thread.showThread);
+  const clearedAtom = makeClearedAtom();
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
   // on while its box stands (`bind`). The peek must follow the icon in the tree so

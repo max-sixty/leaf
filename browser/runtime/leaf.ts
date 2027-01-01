@@ -38,11 +38,12 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { Margin } from "./annotations/overlay.js";
 import type { ThreadCards } from "./annotations/thread-widgets.js";
-import { captureDocumentEntry, getService } from "./base/document-context.js";
+import {
+  captureDocumentBoundary,
+  documentCapability,
+} from "./base/document-context.js";
 import type { SampleHost, SampleMountOptions } from "./base/sample-protocol.js";
-import { Views } from "./base/views.js";
 import { widgetAt } from "./base/widget-roots.js";
 import { focusDestination } from "./dom/focus.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
@@ -72,14 +73,12 @@ import {
   widgetProps,
 } from "./readings/widget-primitives.js";
 import type { WidgetField } from "./records/comment-field.js";
-import { History } from "./records/history.js";
 import { AnswerDigits } from "./records/questions/digits.js";
 import { growthMovesReading } from "./records/thread/deferred-updates.js";
 import { viewMembers } from "./records/views.js";
 import { runtimeAtoms } from "./state/context.js";
 import { questionScope } from "./state/work/source.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
-import { ServerClient } from "./transport/server-client.js";
 import type { ActionOf, StateOf } from "../types/domain.js";
 
 // ---------- Commands, Host Primitives, and Reactive Atoms ----------
@@ -90,6 +89,7 @@ export {
   ComposeThread,
   FetchFromConnection,
   Generate,
+  Invoke,
   Navigate,
   OpenThread,
   ReadFile,
@@ -139,7 +139,7 @@ export { langForPath } from "./state/registry.js";
 // on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
 // It waits for a navigation under way, and writes nothing where nothing would change.
 export const replaceEntry = (url?: string | URL | null | undefined, state?: unknown) =>
-  getService(History).replaceEntry(url, state);
+  documentCapability("replaceEntry")(url, state);
 
 // `elementById(get, address, from)`: the element an address names on the page as it
 // stands, including one only the page draws, which has no Source. A widget that follows
@@ -168,7 +168,7 @@ export function holdPlace(
   column: Element,
   standIn?: (node: Element) => Element | null | undefined,
 ) {
-  return holdReadingPlace(column, standIn, getService(Margin).flushLayout);
+  return holdReadingPlace(column, standIn, documentCapability("flushLayout"));
 }
 // Hearing each move of the user's current location with its cause
 // (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
@@ -223,7 +223,7 @@ export function PresentCopy({
 }
 export const highlightCode = (root: Document | DocumentFragment | Element) =>
   highlightCodeWith(root, (err, context) =>
-    getService(ServerClient).reportPageError(err, context),
+    documentCapability("reportPageError")(err, context),
   );
 export { aimedAt } from "./dom/widget-elements.js";
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module
@@ -243,8 +243,8 @@ export async function mountSample(
   options: SampleMountOptions,
 ): Promise<SampleHost> {
   options.signal.throwIfAborted();
-  const entry = captureDocumentEntry(frame.ownerDocument ?? document);
-  if (!entry) throw new Error(CLOSED);
+  const boundary = captureDocumentBoundary(frame.ownerDocument ?? document);
+  if (!boundary) throw new Error(CLOSED);
   const exit = await Effect.runPromise(
     Effect.forkIn(
       Effect.suspend(() => {
@@ -253,16 +253,15 @@ export async function mountSample(
         if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
         return Effect.gen(function* () {
           // The page counts the sample's arrival from here; the host counts it once it starts.
-          const { ensureSampleRuntime } = yield* Effect.promise(() =>
-            deferredArrival(import("./host/sample.js")),
+          const run = Effect.runPromiseWith(yield* Effect.context<never>());
+          const runtime = yield* Effect.promise(() =>
+            deferredArrival(run(boundary.sampleRuntime)),
           );
-          options.signal.throwIfAborted();
-          const runtime = yield* ensureSampleRuntime(entry);
           options.signal.throwIfAborted();
           return runtime.mountSample(frame, options, landing && landing.resolve);
         }).pipe(Effect.onError(() => Effect.sync(() => landing?.resolve())));
       }),
-      entry.scope,
+      boundary.scope,
       { startImmediately: true },
     ).pipe(Effect.flatMap(Fiber.await)),
   );
@@ -593,7 +592,7 @@ type HolderViews = {
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const views = getService(Views);
+  const views = documentCapability("views");
   return {
     get members() {
       return viewMembers(holder);

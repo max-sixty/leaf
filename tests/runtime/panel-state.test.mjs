@@ -3,7 +3,7 @@
    identity, and the thread the reading puts over the panel's lists. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { standView } from "/runtime/panel/panel-nodes.js";
@@ -13,14 +13,12 @@ import {
   createPanelStore,
   actsOn,
 } from "/runtime/panel/panel-state.js";
-import {
-  panelBox,
-  panelNav,
-  panelStore,
-  standingBox,
-  standingPanel,
-} from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { drawnNow, record } from "/runtime/records/thread/destination.js";
+
+const boot = useBoot();
+const { panelBox, panelNav, panelStore, standingBox, standingPanel } =
+  panelFixtures(boot);
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };

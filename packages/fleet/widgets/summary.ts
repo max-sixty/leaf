@@ -4,8 +4,10 @@
  * Fleet shows it in the stage in place of a page. The agent that holds Fleet writes the
  * goals and what stands in each, with the order of the sessions (`scripts/order.ts`), and
  * the questions come from the listing the sidebar draws from (`model.ts`, `summaryGoals`),
- * so the two agree. A goal and a question are each a row of data, so the user can comment
- * on one.
+ * so the two agree. The goals that ask something come first, the most pressing question's
+ * goal leading, each with its words under its title and its questions beside them. A goal
+ * with nothing to decide is one line under those, its words beside its title. A goal and a
+ * question are each a row of data, so the user can comment on one.
  *
  * Under a question stand the choices its page offers, and a press on one answers it there
  * (`AnswerQuestion`). Its name opens its page, whose title stands over the page's
@@ -85,7 +87,7 @@ const Message = UiSchema.TaggedEnum({
   PickedShows: { shows: SummaryShows },
   Narrowed: { narrow: Schema.Boolean },
   Reached: {},
-  ShowedThread: { shown: Schema.String },
+  ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
 });
 type Message = typeof Message.Type;
@@ -96,7 +98,7 @@ const Events = UiSchema.TaggedEnum({
     thread: Schema.NullOr(Schema.String),
   },
   Shows: { shows: SummaryShows },
-  ShowedThread: { shown: Schema.String },
+  ShowedThread: { shown: Schema.NullOr(Schema.String) },
   Stood: { at: Schema.Number },
   Outdated: {},
 });
@@ -145,8 +147,8 @@ export const Summary = Html.component({
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
-    // What the chat shows (`messages.ts`).
-    thread: Schema.String,
+    // The thread the chat last showed (`messages.ts`).
+    thread: Schema.NullOr(Schema.String),
     // How far the goals are scrolled.
     at: Schema.Number,
     // Whether the reader is among Fleet's rows, which hold their places meanwhile.
@@ -231,8 +233,6 @@ export const Summary = Html.component({
       const given = model.given[key];
       return given ? given.choice === null : !left;
     };
-    const waiting = (questions: readonly SummaryQuestion[]) =>
-      questions.filter(has).length;
     // A page's questions stand together, so its title stands once, over the first.
     const question = (
       one: SummaryQuestion,
@@ -302,10 +302,10 @@ export const Summary = Html.component({
     };
 
     const goal = ({ id, title, says, questions }: SummaryGoal) => {
-      const count = waiting(questions);
+      const count = questions.filter(has).length;
       return h.section
         .key(id)
-        .class("lf-fleet-goal")
+        .class("lf-fleet-goal", questions.length === 0 && "lf-fleet-goal-line")
         .children(
           h.div
             .class("lf-fleet-goal-about")
@@ -330,9 +330,7 @@ export const Summary = Html.component({
               ),
               says ? h.p.children(says) : null,
             ),
-          questions.length
-            ? h.ul.children(questions.map(question))
-            : h.p.class("lf-fleet-goal-clear").children("Nothing to decide."),
+          questions.length ? h.ul.children(questions.map(question)) : null,
         );
     };
 
@@ -347,14 +345,6 @@ export const Summary = Html.component({
           .key("head")
           .class("lf-fleet-summary-head")
           .children(
-            // The goals' own line, which the chat alone would read as its threads'.
-            h.p.children(
-              h.props.goals === null || shows === "chat"
-                ? ""
-                : waiting(asked)
-                  ? `${counted(waiting(asked), "thing")} to decide`
-                  : "Nothing to decide",
-            ),
             radioGroup(h, {
               className: "lf-fleet-shows",
               label: "Show",
@@ -406,6 +396,8 @@ export const Summary = Html.component({
                 ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
                 : [],
             hidden: shows === "goals",
+            held: h.props.held && shows !== "goals",
+            glide: h.props.glide,
           },
           onEmit: {
             Showed: ({ shown }) => Message.ShowedThread({ shown }),

@@ -1233,7 +1233,9 @@ const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({
     ["🚀 Block Heading", "First 🎉 block paragraph.", "Second block paragraph."],
   );
   assert.deepStrictEqual(facts.owed, []);
+  assert.deepStrictEqual(facts.openThreads, []);
   assert.notInclude(yield* forkPrompt([facts]), "The agent's other open tasks");
+  assert.notInclude(yield* forkPrompt([facts]), "Open threads on the page");
 
   // Open unstarted own tasks appear in `facts.owed`; started own tasks appear only in `facts.started`.
   const { heldTask, plainTask, startedTask } = yield* withPageTransaction(
@@ -1313,6 +1315,67 @@ const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({
   assert.deepStrictEqual(
     (round2Reports[0]!.basis["thread"] as Record<string, unknown>)["inputs"],
     [msg3.id],
+  );
+
+  // Open threads appear in pageFacts and forkPrompt in full past 240 chars, applying
+  // standing edits, reverting undone edits, and skipping progress, emoji-only replies,
+  // and resolved threads.
+  const undoneEdit = yield* appendEvent(pageDir, {
+    kind: "edit",
+    author: "user",
+    message: msg3.id,
+    base: msg3.id,
+    text: "Temporary edit that gets undone",
+  });
+  yield* appendEvent(pageDir, {
+    kind: "undo",
+    author: "user",
+    undoes: undoneEdit.id,
+  });
+  const openMsg = yield* say(pageDir, "user", "Update the page");
+  const replyOpen = yield* threadService.postReply(
+    pageDir,
+    { responds: openMsg.id },
+    { text: "Original reply; I will add the PR link once it is up.", done: true },
+  );
+  const longEditedReply = `Edited reply: ${"detail ".repeat(40)}I will share the PR link once it is up.`;
+  yield* appendEvent(pageDir, {
+    kind: "edit",
+    author: "agent",
+    agent: "Claude",
+    session: "sess-no45",
+    message: replyOpen.id,
+    text: longEditedReply,
+  });
+  yield* appendEvent(pageDir, {
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    session: "sess-no45",
+    parent: openMsg.id,
+    progress: true,
+    text: "Checking CI status",
+  });
+  yield* appendEvent(pageDir, {
+    kind: "reply",
+    author: "user",
+    parent: openMsg.id,
+    emoji: "👍",
+  });
+  const closedMsg = yield* say(pageDir, "user", "Already settled");
+  yield* resolveThread(pageDir, closedMsg.id, "user");
+  const threadFacts = yield* pageFacts(
+    yield* presence.readWork(pageDir, yield* readEvents(pageDir)),
+  );
+  assert.deepStrictEqual(threadFacts.openThreads, [
+    `${msg1.id} ("Round 1 first message"), latest user message ${msg3.id}: "Round 2 follow-up message"`,
+    `${openMsg.id} ("Update the page"), latest agent message ${replyOpen.id}: "${longEditedReply}"`,
+  ]);
+  assert.include(
+    yield* forkPrompt([threadFacts]),
+    "Open threads on the page, each with its latest message:\n" +
+      `- ${msg1.id} ("Round 1 first message"), latest user message ${msg3.id}: "Round 2 follow-up message"\n` +
+      `- ${openMsg.id} ("Update the page"), latest agent message ${replyOpen.id}: "${longEditedReply}"`,
   );
 
   // fixPage updates index.html containing astral-plane emoji cleanly.

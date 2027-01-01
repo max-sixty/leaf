@@ -265,6 +265,7 @@ it.layer(
             session_name: null,
             session_cwd: null,
             agent: "Agent",
+            opened: true,
             activity: {
               presence: "here",
               state: "idle",
@@ -312,6 +313,7 @@ it.layer(
             claim_session: "sess-x",
             session_cwd: "/tmp/work",
             agent: "Agent",
+            opened: true,
             activity: {
               presence: "here",
               state: "dreaming",
@@ -368,6 +370,7 @@ it.layer(
         assert.strictEqual(minimal!.raw["session_name"], null);
         assert.strictEqual(minimal!.raw["session_cwd"], null);
         assert.strictEqual(minimal!.raw["agent"], "Agent");
+        assert.strictEqual(minimal!.raw["opened"], true);
         assert.deepStrictEqual(minimal!.raw["questions"], []);
         assert.deepStrictEqual(minimal!.raw["unread_threads"], []);
         assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });

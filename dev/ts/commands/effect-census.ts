@@ -21,9 +21,9 @@
  *   or a reference to a name bound to such a `peek` itself (`readApplication`), anywhere
  *   outside `Mount.make`. A registry yielded from `AtomRegistry.AtomRegistry` inside an
  *   `Effect` is excluded.
- * - `service-lookup`: `getService(...)` (or another value reference to `getService`,
- *   including import aliases), fetching a service from the document's imperative context
- *   instead of yielding it in Effect.
+ * - `service-lookup`: `documentCapability(...)` or legacy `getService(...)` (or
+ *   another value reference to either, including import aliases), fetching a capability
+ *   from the document's synchronous boundary instead of yielding it in Effect.
  * - `draw-wait`: a wait or hold around a draw or presentation pass (`afterDraw`,
  *   `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`,
  *   `askWidget(..., null)`).
@@ -78,10 +78,19 @@ interface Node {
   readonly [field: string]: any;
 }
 type Visit = (node: Node, above: ReadonlyArray<Node>) => void;
-interface Parsed {
+/** A constant's text, or the import it arrives through. */
+type Constant = string | { readonly file: string; readonly name: string };
+/** What the census keeps of a module. A site is its `class, file, declaration`. */
+interface Scan {
   readonly source: string;
-  readonly program: Node;
-  readonly scopeManager: Scope.ScopeManager;
+  readonly sites: ReadonlyArray<string>;
+  /** Names bound to a state's `peek` method itself, such as `readApplication =
+   * applicationState.peek`, whose every reference reads the state as a `peek()` does. */
+  readonly peeks: ReadonlyArray<string>;
+  /** Each name read where an `atom-read` counts, for the names other modules bind. */
+  readonly reads: ReadonlyArray<readonly [name: string, site: string]>;
+  readonly events: ReadonlyArray<readonly [name: Constant, site: string]>;
+  readonly constants: ReadonlyMap<string, Constant>;
 }
 
 // Leaf events that cross the runtime boundary: the package interface (`lib/widget-events.ts`),
@@ -178,312 +187,304 @@ function declaration(statement: Node, node: Node): string {
   return statement.type === "ExportDefaultDeclaration" ? "default" : "<module>";
 }
 
-// Each module's latest parse, which `--check` reuses for the modules its two trees share.
-const parsed = new Map<string, Parsed>();
+/** Reads one module alone, so its syntax tree is freed before the next is parsed. */
+const scan = (file: string, source: string): Scan => {
+  const { ast: program, scopeManager } = parser.parseForESLint(source, {
+    ...options,
+    filePath: file,
+  }) as unknown as { ast: Node; scopeManager: Scope.ScopeManager };
+  const sites: Array<string> = [];
+  const peeks: Array<string> = [];
+  const reads: Array<readonly [string, string]> = [];
+  const events: Array<readonly [Constant, string]> = [];
+  const constants = new Map<string, Constant>();
+
+  walk(program, (node, above) => {
+    if (above.length > 0) node.parent = above.at(-1)!;
+    if (
+      node.type === "VariableDeclarator" &&
+      node.id.type === "Identifier" &&
+      node.init?.type === "MemberExpression" &&
+      !node.init.computed &&
+      node.init.property.type === "Identifier" &&
+      node.init.property.name === "peek"
+    )
+      peeks.push(node.id.name);
+  });
+
+  const constant = (node: Node | null | undefined): Constant | undefined =>
+    node?.type === "Literal" && typeof node.value === "string"
+      ? node.value
+      : node?.type === "TemplateLiteral" && !node.expressions.length
+        ? node.quasis[0].value.cooked
+        : node?.type === "Identifier"
+          ? constants.get(node.name)
+          : undefined;
+  for (const statement of topLevel(program)) {
+    const declared = statement.declaration ?? statement;
+    if (declared.type === "VariableDeclaration" && declared.kind === "const")
+      for (const { id, init } of declared.declarations) {
+        const value = constant(init);
+        if (id.name && value !== undefined) constants.set(id.name, value);
+      }
+    if (statement.type === "ImportDeclaration") {
+      const from = statement.source.value.replace(/^\/runtime\//, "/browser/runtime/");
+      const module = (
+        from.startsWith("/")
+          ? from.slice(1)
+          : path.posix.join(path.posix.dirname(file), from)
+      ).replace(/\.js$/, ".ts");
+      for (const { local, imported } of statement.specifiers)
+        if (imported) constants.set(local.name, { file: module, name: imported.name });
+    }
+  }
+
+  const text = (node: Node): string => source.slice(node.start, node.end);
+  const tops = new Set([program, ...bodyFunctions(program).map((fn) => fn["body"])]);
+  const site = (kind: string, node: Node): string => {
+    let statement = node;
+    while (!tops.has(statement.parent)) statement = statement.parent;
+    return [kind, file, declaration(statement, node)].join("\t");
+  };
+  const add = (kind: string, node: Node): void => {
+    sites.push(site(kind, node));
+  };
+
+  const references = new WeakMap<object, Scope.Reference>(
+    scopeManager.scopes.flatMap((scope) =>
+      scope.references.map((ref) => [ref.identifier, ref] as const),
+    ),
+  );
+  const referenceOf = (identifier: Node) => references.get(identifier);
+  const moduleScope = scopeManager.acquire(program as never, true)!;
+
+  const nameOf = (identifier: Node): string => {
+    const resolved = referenceOf(identifier)?.resolved;
+    const def = resolved?.defs[0];
+    if (def?.type === "ImportBinding" && def.node.type === "ImportSpecifier") {
+      const { imported } = def.node;
+      return imported.type === "Identifier" ? imported.name : String(imported.value);
+    }
+    const outer = moduleScope.set.get(identifier.name);
+    return resolved && resolved !== outer && outer?.defs[0]?.type === "ImportBinding"
+      ? `local ${identifier.name}`
+      : identifier.name;
+  };
+  const canonical = (node: Node): string =>
+    node.type === "Identifier"
+      ? nameOf(node)
+      : node.type === "MemberExpression" &&
+          !node.computed &&
+          node.property.type === "Identifier"
+        ? `${canonical(node.object)}.${node.property.name}`
+        : node.type === "CallExpression"
+          ? `${canonical(node.callee)}(${node.arguments.map(text).join(", ")})`
+          : text(node);
+
+  // The maintainer exempts reads in Mount.make; those in Mount.makeStream count.
+  const MOUNT_MAKE = /^Mount\.make$/;
+  const inside = (above: ReadonlyArray<Node>, pattern: RegExp): boolean =>
+    above.some(
+      (node) => node.type === "CallExpression" && pattern.test(canonical(node.callee)),
+    );
+
+  const isSelection = (node: Node): boolean =>
+    node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
+  // Registries taken from imperative runtime singletons or selections. A registry
+  // obtained from `yield* AtomRegistry.AtomRegistry` only exists inside an Effect
+  // (such as a named helper passed to `Layer.effect`), so it is excluded here.
+  const isRegistrySource = (node: Node): boolean =>
+    REGISTRY.test(canonical(node)) ||
+    isSelection(node) ||
+    (node.type === "CallExpression" && canonical(node.callee) === "AtomRegistry.make");
+
+  const registries = new Set<unknown>();
+  walk(program, (node, above) => {
+    const [bound, sourceNode] =
+      node.type === "VariableDeclarator"
+        ? [node.id, node.init]
+        : node.type === "AssignmentPattern"
+          ? [node.left, node.right]
+          : [];
+    if (bound?.type === "Identifier" && sourceNode && isRegistrySource(sourceNode))
+      registries.add(bound);
+    if (bound?.type === "ObjectPattern" && sourceNode)
+      for (const property of bound.properties)
+        if (
+          property.key?.name === "registry" &&
+          REGISTRY.test(`${canonical(sourceNode)}.registry`)
+        )
+          for (const identifier of bindings(property.value)) registries.add(identifier);
+    const annotated = node.type === "Identifier" && node.typeAnnotation?.typeAnnotation;
+    if (
+      annotated &&
+      text(annotated) === "AtomRegistry.AtomRegistry" &&
+      !(
+        node.parent.type === "VariableDeclarator" &&
+        node.parent.id === node &&
+        node.parent.init
+      ) &&
+      !inside(above, REGISTRY_OWNERS)
+    )
+      registries.add(node);
+  });
+  const isRegistry = (node: Node): boolean =>
+    REGISTRY.test(canonical(node)) ||
+    isSelection(node) ||
+    (node.type === "Identifier" &&
+      !!referenceOf(node)?.resolved?.identifiers.some((id) => registries.has(id)));
+
+  // Whether a Mount callback ignores the element it stands on (no parameter or unused
+  // first identifier parameter): a Mount parked on an unrelated node for its lifecycle.
+  const ignoresMountElement = (cb: Node | undefined): boolean => {
+    if (!cb || !FUNCTIONS.has(cb.type)) return false;
+    const first = cb.params[0];
+    if (!first) return true;
+    const firstId =
+      first.type === "Identifier"
+        ? first
+        : first.type === "AssignmentPattern" && first.left.type === "Identifier"
+          ? first.left
+          : null;
+    if (!firstId) return false;
+    const fnScope = scopeManager.acquire(cb as never, true);
+    const variable = fnScope?.variables.find((v) => v.name === firstId.name);
+    return !variable?.references.some((ref) => !ref.init);
+  };
+
+  const lets = new Set<unknown>();
+  for (const statement of topLevel(program)) {
+    const declared = statement.declaration ?? statement;
+    if (declared.type === "VariableDeclaration" && declared.kind === "let")
+      for (const declarator of declared.declarations) {
+        add("module-state", declarator);
+        for (const variable of scopeManager.getDeclaredVariables(declarator))
+          lets.add(variable);
+      }
+  }
+
+  walk(program, (node, above) => {
+    const reference = node.type === "Identifier" ? referenceOf(node) : null;
+    if (reference?.isRead() && lets.has(reference.resolved)) {
+      if (!inside(above, MOUNT_MAKE)) add("module-read", node);
+      return;
+    }
+    if (
+      reference?.isRead() &&
+      reference.resolved?.scope === moduleScope &&
+      node.parent.type !== "TSTypeQuery"
+    ) {
+      const refName = canonical(node);
+      if (refName === "getService" || refName === "documentCapability")
+        add("service-lookup", node);
+      else if (!inside(above, MOUNT_MAKE))
+        reads.push([refName, site("atom-read", node)]);
+      return;
+    }
+    const registryUse =
+      node.type === "MemberExpression" &&
+      !node.computed &&
+      // A `peek()` call reads a state's value from the document's registry as
+      // `readAtom` does: in the runtime every `peek` is a state handle's or reading's
+      // (base/state-atom.js), the application's state or a store over an atom.
+      ((node.property.name === "peek" &&
+        node.parent.type === "CallExpression" &&
+        node.parent.callee === node &&
+        "atom-read") ||
+        (isRegistry(node.object) &&
+          (node.property.name === "get"
+            ? "atom-read"
+            : node.property.name === "subscribe"
+              ? "atom-pump"
+              : null)));
+    if (registryUse) {
+      const exempt = inside(
+        above,
+        registryUse === "atom-read" ? MOUNT_MAKE : EFFECT_OWNERS,
+      );
+      if (!exempt) add(registryUse, node);
+      return;
+    }
+    if (node.type === "NewExpression") {
+      const made = canonical(node.callee).replace(/^window\./, "");
+      const name =
+        made === "CustomEvent" || made === "Event"
+          ? constant(node.arguments[0])
+          : undefined;
+      if (name !== undefined) events.push([name, site("bus", node)]);
+      return;
+    }
+    if (node.type === "MemberExpression" && canonical(node.object) === "ManagedRuntime")
+      return add("hand-runtime", node);
+    if (node.type !== "CallExpression") return;
+    const member = node.callee.type === "MemberExpression" && !node.callee.computed;
+    const calleeName = canonical(node.callee);
+    const name = member
+      ? node.callee.property.name
+      : node.callee.type === "Identifier"
+        ? calleeName
+        : null;
+    if (name === "mountChrome" && !member) add("chrome-root", node);
+    else if (
+      DRAW_WAITS.has(name) ||
+      /^when\w*Presented$/.test(name ?? "") ||
+      (name === "committed" && member && !node.arguments.length) ||
+      (name === "askWidget" &&
+        node.arguments[1]?.type === "Literal" &&
+        node.arguments[1].value === null)
+    )
+      add("draw-wait", node);
+    else if (calleeName === "Scope.makeUnsafe" || RUNS.test(calleeName))
+      add("hand-runtime", node);
+    else if (name === "attachApplicationPresentation") add("stage", node);
+    else if (
+      !member &&
+      REF_ESCAPES.has(name) &&
+      file !== "browser/runtime/lib/effect-helpers.ts"
+    )
+      add("ref-escape", node);
+    else if (MOUNTS.test(calleeName) && ignoresMountElement(node.arguments.at(-1)))
+      add("headless-mount", node);
+  });
+  return { source, sites, peeks, reads, events, constants };
+};
+
+// Each module's latest scan, which `--check` reuses for the modules its two trees share.
+const scanned = new Map<string, Scan>();
 
 /** Counts sites under `root` by `class, file, declaration`, joined by tabs and sorted. */
 export const census = (root: string): ReadonlyMap<string, number> => {
-  const modules = globSync(["browser/**/*.ts", "packages/*/widgets/**/*.ts"], {
+  const modules = new Map<string, Scan>();
+  for (const name of globSync(["browser/**/*.ts", "packages/*/widgets/**/*.ts"], {
     cwd: root,
-  })
-    .map(toPosix)
-    .filter((file) => !file.endsWith(".d.ts"))
-    .sort();
-
-  const parse = (file: string): Parsed => {
+  })) {
+    const file = toPosix(name);
+    if (file.endsWith(".d.ts")) continue;
     const source = readFileSync(path.join(root, file), "utf8");
-    const known = parsed.get(file);
-    if (known?.source === source) return known;
-    const { ast, scopeManager } = parser.parseForESLint(source, {
-      ...options,
-      filePath: file,
-    });
-    const program = ast as unknown as Node;
-    walk(program, (node, above) => {
-      if (above.length > 0) node.parent = above.at(-1)!;
-    });
-    const entry = { source, program, scopeManager: scopeManager as Scope.ScopeManager };
-    parsed.set(file, entry);
-    return entry;
-  };
+    const known = scanned.get(file);
+    const module = known?.source === source ? known : scan(file, source);
+    scanned.set(file, module);
+    modules.set(file, module);
+  }
 
-  // Resolve an event name argument from a string literal or a local/imported constant.
-  const eventName = (
-    file: string,
-    node: Node | undefined,
-    program: Node,
-  ): string | null => {
-    if (node?.type === "Literal" && typeof node.value === "string") return node.value;
-    if (node?.type === "TemplateLiteral" && !node.expressions.length)
-      return node.quasis[0].value.cooked;
-    if (node?.type !== "Identifier") return null;
-    for (const statement of topLevel(program)) {
-      const declared = statement.declaration ?? statement;
-      if (declared.type === "VariableDeclaration" && declared.kind === "const")
-        for (const { id, init } of declared.declarations)
-          if (id.name === node.name) return eventName(file, init, program);
-      if (statement.type === "ImportDeclaration")
-        for (const specifier of statement.specifiers)
-          if (specifier.local.name === node.name && specifier.imported) {
-            const source = statement.source.value.replace(
-              /^\/runtime\//,
-              "/browser/runtime/",
-            );
-            const from = (
-              source.startsWith("/")
-                ? source.slice(1)
-                : path.posix.join(path.posix.dirname(file), source)
-            ).replace(/\.js$/, ".ts");
-            return modules.includes(from)
-              ? eventName(
-                  from,
-                  { ...specifier.imported, type: "Identifier" } as Node,
-                  parse(from).program,
-                )
-              : null;
-          }
-    }
-    return null;
-  };
-
+  const text = (constant: Constant | undefined): string | undefined =>
+    typeof constant === "object"
+      ? text(modules.get(constant.file)?.constants.get(constant.name))
+      : constant;
+  const peeks = new Set([...modules.values()].flatMap((module) => module.peeks));
   const counts = new Map<string, number>();
-  // Names a module binds to a state's `peek` method itself, such as `readApplication =
-  // applicationState.peek`, whose every reference reads the state as a `peek()` does.
-  const peekNames = new Set<string>();
-  for (const file of modules) {
-    walk(parse(file).program, (node) => {
-      if (
-        node.type === "VariableDeclarator" &&
-        node.id.type === "Identifier" &&
-        node.init?.type === "MemberExpression" &&
-        !node.init.computed &&
-        node.init.property.type === "Identifier" &&
-        node.init.property.name === "peek"
-      ) {
-        peekNames.add(node.id.name);
-      }
-    });
-  }
-
-  for (const file of modules) {
-    const { source, program, scopeManager } = parse(file);
-    const text = (node: Node): string => source.slice(node.start, node.end);
-    const tops = new Set([program, ...bodyFunctions(program).map((fn) => fn["body"])]);
-    const add = (kind: string, node: Node): void => {
-      let statement = node;
-      while (!tops.has(statement.parent)) statement = statement.parent;
-      const entry = [kind, file, declaration(statement, node)].join("\t");
-      counts.set(entry, (counts.get(entry) ?? 0) + 1);
-    };
-
-    const references = new WeakMap<object, Scope.Reference>(
-      scopeManager.scopes.flatMap((scope) =>
-        scope.references.map((ref) => [ref.identifier, ref] as const),
-      ),
-    );
-    const referenceOf = (identifier: Node) => references.get(identifier);
-    const moduleScope = scopeManager.acquire(program as never, true)!;
-
-    const nameOf = (identifier: Node): string => {
-      const resolved = referenceOf(identifier)?.resolved;
-      const def = resolved?.defs[0];
-      if (def?.type === "ImportBinding" && def.node.type === "ImportSpecifier") {
-        const { imported } = def.node;
-        return imported.type === "Identifier" ? imported.name : String(imported.value);
-      }
-      const outer = moduleScope.set.get(identifier.name);
-      return resolved && resolved !== outer && outer?.defs[0]?.type === "ImportBinding"
-        ? `local ${identifier.name}`
-        : identifier.name;
-    };
-    const canonical = (node: Node): string =>
-      node.type === "Identifier"
-        ? nameOf(node)
-        : node.type === "MemberExpression" &&
-            !node.computed &&
-            node.property.type === "Identifier"
-          ? `${canonical(node.object)}.${node.property.name}`
-          : node.type === "CallExpression"
-            ? `${canonical(node.callee)}(${node.arguments.map(text).join(", ")})`
-            : text(node);
-
-    // The maintainer exempts reads in Mount.make; those in Mount.makeStream count.
-    const MOUNT_MAKE = /^Mount\.make$/;
-    const inside = (above: ReadonlyArray<Node>, pattern: RegExp): boolean =>
-      above.some(
-        (node) =>
-          node.type === "CallExpression" && pattern.test(canonical(node.callee)),
-      );
-
-    const isSelection = (node: Node): boolean =>
-      node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
-    // Registries taken from imperative runtime singletons or selections. A registry
-    // obtained from `yield* AtomRegistry.AtomRegistry` only exists inside an Effect
-    // (such as a named helper passed to `Layer.effect`), so it is excluded here.
-    const isRegistrySource = (node: Node): boolean =>
-      REGISTRY.test(canonical(node)) ||
-      isSelection(node) ||
-      (node.type === "CallExpression" &&
-        canonical(node.callee) === "AtomRegistry.make");
-
-    const registries = new Set<unknown>();
-    walk(program, (node, above) => {
-      const [bound, sourceNode] =
-        node.type === "VariableDeclarator"
-          ? [node.id, node.init]
-          : node.type === "AssignmentPattern"
-            ? [node.left, node.right]
-            : [];
-      if (bound?.type === "Identifier" && sourceNode && isRegistrySource(sourceNode))
-        registries.add(bound);
-      if (bound?.type === "ObjectPattern" && sourceNode)
-        for (const property of bound.properties)
-          if (
-            property.key?.name === "registry" &&
-            REGISTRY.test(`${canonical(sourceNode)}.registry`)
-          )
-            for (const identifier of bindings(property.value))
-              registries.add(identifier);
-      const annotated =
-        node.type === "Identifier" && node.typeAnnotation?.typeAnnotation;
-      if (
-        annotated &&
-        text(annotated) === "AtomRegistry.AtomRegistry" &&
-        !(
-          node.parent.type === "VariableDeclarator" &&
-          node.parent.id === node &&
-          node.parent.init
-        ) &&
-        !inside(above, REGISTRY_OWNERS)
-      )
-        registries.add(node);
-    });
-    const isRegistry = (node: Node): boolean =>
-      REGISTRY.test(canonical(node)) ||
-      isSelection(node) ||
-      (node.type === "Identifier" &&
-        !!referenceOf(node)?.resolved?.identifiers.some((id) => registries.has(id)));
-
-    // Whether a Mount callback ignores the element it stands on (no parameter or unused
-    // first identifier parameter): a Mount parked on an unrelated node for its lifecycle.
-    const ignoresMountElement = (cb: Node | undefined): boolean => {
-      if (!cb || !FUNCTIONS.has(cb.type)) return false;
-      const first = cb.params[0];
-      if (!first) return true;
-      const firstId =
-        first.type === "Identifier"
-          ? first
-          : first.type === "AssignmentPattern" && first.left.type === "Identifier"
-            ? first.left
-            : null;
-      if (!firstId) return false;
-      const fnScope = scopeManager.acquire(cb as never, true);
-      const variable = fnScope?.variables.find((v) => v.name === firstId.name);
-      return !variable?.references.some((ref) => !ref.init);
-    };
-
-    const lets = new Set<unknown>();
-    for (const statement of topLevel(program)) {
-      const declared = statement.declaration ?? statement;
-      if (declared.type === "VariableDeclaration" && declared.kind === "let")
-        for (const declarator of declared.declarations) {
-          add("module-state", declarator);
-          for (const variable of scopeManager.getDeclaredVariables(declarator))
-            lets.add(variable);
-        }
+  const count = (site: string): void => {
+    counts.set(site, (counts.get(site) ?? 0) + 1);
+  };
+  for (const { sites, reads, events } of modules.values()) {
+    sites.forEach(count);
+    for (const [name, site] of reads)
+      if (name === "readAtom" || peeks.has(name)) count(site);
+    for (const [name, site] of events) {
+      const event = text(name);
+      if (event?.startsWith("lf-") && !OPEN_EVENTS.has(event)) count(site);
     }
-
-    walk(program, (node, above) => {
-      const reference = node.type === "Identifier" ? referenceOf(node) : null;
-      if (reference?.isRead() && lets.has(reference.resolved)) {
-        if (!inside(above, MOUNT_MAKE)) add("module-read", node);
-        return;
-      }
-      if (
-        reference?.isRead() &&
-        reference.resolved?.scope === moduleScope &&
-        node.parent.type !== "TSTypeQuery"
-      ) {
-        const refName = canonical(node);
-        if (refName === "readAtom" || peekNames.has(refName)) {
-          if (!inside(above, MOUNT_MAKE)) add("atom-read", node);
-          return;
-        }
-        if (refName === "getService") {
-          add("service-lookup", node);
-          return;
-        }
-      }
-      const registryUse =
-        node.type === "MemberExpression" &&
-        !node.computed &&
-        // A `peek()` call reads a state's value from the document's registry as
-        // `readAtom` does: in the runtime every `peek` is a state handle's or reading's
-        // (base/state-atom.js), the application's state or a store over an atom.
-        ((node.property.name === "peek" &&
-          node.parent.type === "CallExpression" &&
-          node.parent.callee === node &&
-          "atom-read") ||
-          (isRegistry(node.object) &&
-            (node.property.name === "get"
-              ? "atom-read"
-              : node.property.name === "subscribe"
-                ? "atom-pump"
-                : null)));
-      if (registryUse) {
-        const exempt = inside(
-          above,
-          registryUse === "atom-read" ? MOUNT_MAKE : EFFECT_OWNERS,
-        );
-        if (!exempt) add(registryUse, node);
-        return;
-      }
-      if (node.type === "NewExpression") {
-        const made = canonical(node.callee).replace(/^window\./, "");
-        const name =
-          made === "CustomEvent" || made === "Event"
-            ? eventName(file, node.arguments[0], program)
-            : null;
-        if (name?.startsWith("lf-") && !OPEN_EVENTS.has(name)) add("bus", node);
-        return;
-      }
-      if (
-        node.type === "MemberExpression" &&
-        canonical(node.object) === "ManagedRuntime"
-      )
-        return add("hand-runtime", node);
-      if (node.type !== "CallExpression") return;
-      const member = node.callee.type === "MemberExpression" && !node.callee.computed;
-      const calleeName = canonical(node.callee);
-      const name = member
-        ? node.callee.property.name
-        : node.callee.type === "Identifier"
-          ? calleeName
-          : null;
-      if (name === "mountChrome" && !member) add("chrome-root", node);
-      else if (
-        DRAW_WAITS.has(name) ||
-        /^when\w*Presented$/.test(name ?? "") ||
-        (name === "committed" && member && !node.arguments.length) ||
-        (name === "askWidget" &&
-          node.arguments[1]?.type === "Literal" &&
-          node.arguments[1].value === null)
-      )
-        add("draw-wait", node);
-      else if (calleeName === "Scope.makeUnsafe" || RUNS.test(calleeName))
-        add("hand-runtime", node);
-      else if (name === "attachApplicationPresentation") add("stage", node);
-      else if (
-        !member &&
-        REF_ESCAPES.has(name) &&
-        file !== "browser/runtime/lib/effect-helpers.ts"
-      )
-        add("ref-escape", node);
-      else if (MOUNTS.test(calleeName) && ignoresMountElement(node.arguments.at(-1)))
-        add("headless-mount", node);
-    });
   }
-
   return new Map([...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 };
 
@@ -550,7 +551,7 @@ export const checkEffectCensus = (root: string, revision: string) =>
           "Fix an unported surface in its existing owner without adding a new " +
           "bridge. New work goes in an Effect UI view or a `Layer.effect` host " +
           "service, keeps its state there, and yields its services and " +
-          "`AtomRegistry.AtomRegistry` instead of calling `getService`, `readAtom` " +
+          "`AtomRegistry.AtomRegistry` instead of calling `documentCapability`, `readAtom` " +
           'or `.peek()` (`browser/AGENTS.md`, "Renderers").',
       );
     return changed ? `Total: ${signed(more)}\n${changed.trimEnd()}` : "";

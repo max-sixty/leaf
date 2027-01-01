@@ -52,7 +52,6 @@ import { randomHex, shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
-import type { ServedReading } from "../serving/served-state";
 import { pressCommand } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -680,6 +679,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const pageServices = yield* PageServices;
     const sessions = yield* Sessions;
     const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
     const delivery = yield* Delivery;
     const noteDeps = yield* Effect.context<
       | FileSystem.FileSystem
@@ -718,9 +718,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
               onFailure: (code, detail) => failed(`exit ${code}. ${detail}`.trim()),
             }),
           ),
-        ),
-        Effect.flatMap((started) =>
-          started ? Effect.void : failed(`${run.script} couldn't be started`),
         ),
         Effect.catch((error) => failed(errorMessage(error))),
         Effect.provideContext(pressDeps),
@@ -934,12 +931,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       handle.awaitShutdown.pipe(Effect.as("shutdown")),
       watchServiceLifetime(canonicalDir, handle.serverId, {
         lastRequestAt: handle.lastRequestAt,
-        sessionOpen: ({ claim, session }) => {
-          const harness = harnesses.fromClaim(claim, session);
-          return harness === null
-            ? Effect.succeed(true)
-            : harnesses.sessionOpen(harness);
-        },
+        sessionOpen: claims.sessionOpen,
       }),
     ).pipe(
       Effect.tap((reason) => end(0, reason)),
@@ -1414,7 +1406,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly host?: string | undefined;
       readonly port?: number | undefined;
       readonly token?: string | undefined;
-      readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
     },
@@ -1435,7 +1426,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
-      publication: options?.publication,
       extraHead: options?.extraHead,
     }).pipe(
       Effect.mapError((err) =>

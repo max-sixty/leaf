@@ -17,13 +17,16 @@ import {
   agentReason,
   buildPageTargetUrl,
   buildRailSections,
+  goalsByNeed,
   dedupedUnreadThreads,
   entryPlaceParts,
+  finishedAs,
   fleetRequests,
   isHeld,
   isParked,
   needsAttention,
   nextSweepStop,
+  launchedSessions,
   normalizePages,
   pageAfterPark,
   pageId,
@@ -34,7 +37,7 @@ import {
   railEntries,
   rowTooltipDetail,
   rowSubtitle,
-  sessionsWithoutPage,
+  sectionRows,
   steppingOrder,
   heldGoals,
   stillGiven,
@@ -44,7 +47,9 @@ import {
   syncRailOrder,
   unreadIn,
   waitingTitle,
+  withGone,
   railRows,
+  visiblePagesInSections,
 } from "../../packages/fleet/widgets/model.js";
 import { waitingChanged } from "../../packages/fleet/widgets/listing.js";
 import { requestTitle } from "../../packages/fleet/scripts/lib/answers.ts";
@@ -70,7 +75,9 @@ function livePage(overrides = {}) {
     claim_session: rest.page_key ?? "p1",
     session_name: null,
     session_cwd: "/Users/max/workspace/leaf.feature",
+    turn: "turn-1",
     agent: "Claude",
+    opened: true,
     questions: [],
     unread_threads: [],
     ...rest,
@@ -180,6 +187,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     railOrder: {},
     agentOrder: {},
     goals: [],
+    finishedOpen: true,
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -399,45 +407,55 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
       waiting: { questions: [], unread: [] },
     })),
   });
+  const byNeed = (asking) =>
+    goalsByNeed(railEntries(listing(asking)), {}, goals, order);
   const byGoal = (asking) =>
     buildRailSections(railEntries(listing(asking)), {
       ...OPTIONS,
       group: "goal",
-      goals,
+      goals: byNeed(asking),
       agentOrder: order,
     });
   const titles = ({ entries }) => entries.map(({ title }) => title);
-  // A session that asks stands above one at work, and one the agent hasn't placed last.
+  // The goal of the session ranked first leads, whatever order the goals came in. A
+  // session that asks stands above one at work, and one the agent hasn't placed last.
   assert.deepEqual(
     byGoal(["a", "b", "d"]).map((section) => [section.label, titles(section)]),
     [
-      ["Count the birds", ["A", "C"]],
       ["Fix the feeders", ["B"]],
+      ["Count the birds", ["A", "C"]],
       ["Everything else", ["D"]],
     ],
   );
   assert.deepEqual(
-    byGoal(["b"]).map(({ label }) => label),
-    ["Count the birds", "Fix the feeders", "Quiet"],
+    byGoal(["a"]).map(({ label }) => label),
+    ["Count the birds", "Quiet"],
   );
 
-  const asked = (asking) => summaryGoals(byGoal(asking), goals, order);
+  const asked = (asking) =>
+    summaryGoals(railEntries(listing(asking)), {}, byNeed(asking), order);
   const drawn = (summary) =>
     summary.map(({ title, questions }) => [
       title,
       questions.map(({ pageTitle, left }) => (left ? `${pageTitle}, left` : pageTitle)),
     ]);
   assert.deepEqual(drawn(asked(["a", "b", "d"])), [
-    ["Count the birds", ["A"]],
     ["Fix the feeders", ["B"]],
+    ["Count the birds", ["A"]],
     ["Everything else", ["D"]],
+  ]);
+  // Those with nothing to decide come under every question, as the agent gave them.
+  assert.deepEqual(drawn(asked(["d"])), [
+    ["Everything else", ["D"]],
+    ["Count the birds", []],
+    ["Fix the feeders", []],
   ]);
   // Under the reader, one that leaves keeps its place, and those asked since come last,
   // each after those that came before it.
   const once = heldGoals(asked(["a", "b"]), asked(["b", "d"]));
   assert.deepEqual(drawn(heldGoals(once, asked(["c", "d"]))), [
-    ["Count the birds", ["A, left"]],
     ["Fix the feeders", ["B, left"]],
+    ["Count the birds", ["A, left"]],
     ["Just asked", ["D", "C"]],
   ]);
 });
@@ -468,6 +486,7 @@ const OPTIONS = {
   railOrder: {},
   agentOrder: {},
   goals: [],
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -477,7 +496,7 @@ const OPTIONS = {
 };
 
 function sections(pages, railOrder, order = {}, search = "") {
-  return buildRailSections(railEntries(pages), {
+  return buildRailSections(railEntries(pages, {}, order), {
     ...OPTIONS,
     search,
     railOrder,
@@ -597,6 +616,112 @@ test("the agent's rank orders rows within each group, with rows it left out last
   const { order: railOrder } = syncRailOrder(railEntries(pages), {}, {}, 0);
   // `d` ranks first, and stands first though its agent is at work.
   assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["d", "c", "a", "b"]);
+});
+
+test("a session marked finished stands under Finished only while it has nothing in hand", () => {
+  const order = agentOrder({
+    goals: [],
+    order: ["a", "b", "c"].map((session) => ({
+      session,
+      title: session,
+      why: "your pick, merged",
+      ...(session !== "c" && { finished: { turn: "turn-1" } }),
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const listed = (b) =>
+    normalizePages(
+      [
+        livePage({ page_key: "a" }),
+        livePage({ page_key: "b", ...b }),
+        livePage({ page_key: "c" }),
+      ],
+      BASE,
+    );
+  const drawn = (pages, slots) =>
+    sections(pages, slots, order).map((s) => [s.id, keys(s), s.open]);
+  const idle = listed({});
+  const first = syncRailOrder(railEntries(idle, {}, order), {}, {}, 0);
+  assert.deepEqual(drawn(idle, first.order), [
+    ["finished", ["a", "b"], true],
+    ["quiet", ["c"], false],
+  ]);
+  assert.deepEqual(
+    railEntries(idle, {}, order).map((entry) => finishedAs(entry, order)),
+    ["your pick, merged", "your pick, merged", null],
+  );
+
+  // `b` takes up more work: it can't be ended from its row, though the row keeps its
+  // place until the reader leaves the sidebar.
+  const busy = listed({ turn: "turn-2", activity: { state: "running" } });
+  const entries = railEntries(busy, {}, order);
+  const b = entries.find(({ key }) => key === "b");
+  assert.equal(finishedAs(b, order), null);
+  const held = syncRailOrder(entries, {}, first.order, first.seq, true);
+  assert.deepEqual(drawn(busy, held.order)[0], ["finished", ["a", "b"], true]);
+  const released = syncRailOrder(entries, {}, held.order, held.seq);
+  assert.deepEqual(drawn(busy, released.order), [
+    ["working", ["b"], true],
+    ["finished", ["a"], true],
+    ["quiet", ["c"], false],
+  ]);
+
+  // Once it stops, the agent hasn't judged what that turn left.
+  const stopped = listed({ turn: "turn-2" });
+  const settled = syncRailOrder(railEntries(stopped, {}, order), {}, released.order, 9);
+  assert.deepEqual(drawn(stopped, settled.order), [
+    ["finished", ["a"], true],
+    ["quiet", ["b", "c"], false],
+  ]);
+});
+
+test("a session that leaves the listing keeps a row in its place, with nothing to act on", () => {
+  const pages = ["asks", "done", "next"].map((page_key) =>
+    livePage({ page_key, questions: page_key === "asks" ? [QUESTION] : [] }),
+  );
+  const order = agentOrder({
+    goals: [],
+    order: ["asks", "done", "next"].map((session) => ({
+      session,
+      title: session,
+      why: "merged",
+      ...(session !== "asks" && { finished: { turn: "turn-1" } }),
+      waiting: { questions: [], unread: [] },
+    })),
+  });
+  const held = railEntries(normalizePages(pages, BASE), {}, order);
+  const slots = syncRailOrder(held, {}, {}, 0);
+  const entries = withGone(
+    railEntries(normalizePages([pages[2]], BASE), {}, order),
+    held,
+  );
+  const railOrder = syncRailOrder(entries, {}, slots.order, slots.seq, true).order;
+  const built = (finishedOpen) =>
+    buildRailSections(entries, {
+      ...OPTIONS,
+      railOrder,
+      agentOrder: order,
+      finishedOpen,
+    });
+  const drawn = (finishedOpen) =>
+    built(finishedOpen).map((s) => [s.id, s.drawn.map(({ key }) => key)]);
+  assert.deepEqual(drawn(true), [
+    ["needs_attention", ["asks"]],
+    ["finished", ["done", "next"]],
+  ]);
+  // A folded band stays folded over it.
+  assert.deepEqual(drawn(false)[1], ["finished", []]);
+
+  const shown = (key) => entries.find((entry) => entry.key === key);
+  assert.equal(shown("done").session, null);
+  assert.equal(rowSubtitle(shown("done"), "attention", "merged").text, "Gone");
+  assert.equal(finishedAs(shown("done"), order), null);
+  assert.equal(finishedAs(shown("next"), order), "merged");
+  assert.deepEqual(shown("asks").pages[0].questions, []);
+  assert.deepEqual(
+    visiblePagesInSections(built(true)).map(({ page_key }) => page_key),
+    ["next"],
+  );
 });
 
 test("a new row places at once; another move waits while the move is held", () => {
@@ -1072,7 +1197,7 @@ test("a launch's row and its thread take one title from its prompt", () => {
   );
 });
 
-test("a request stands from its press until the thread answering it is resolved", () => {
+test("a request stands from its press until it is settled, and a launch until its session's page", () => {
   const at = (hour) => `2026-12-20T${hour}:00:00Z`;
   const unit = (detail) => ({ action: "verb", detail, value: null, undoable: true });
   const image = "![Attached image](/media/x.png)";
@@ -1083,6 +1208,7 @@ test("a request stands from its press until the thread answering it is resolved"
         r2: unit({ prompt: "Reword the docs", asked: at(11) }),
         r3: unit({ prompt: "Port the importer", asked: at(12) }),
         r4: unit({ prompt: image, asked: at(14) }),
+        r6: unit({ prompt: "Retry the upload", asked: at(9) }),
       },
     },
     end: {
@@ -1093,8 +1219,9 @@ test("a request stands from its press until the thread answering it is resolved"
   const data = {
     answers: {
       r1: answer("t1", "Couldn’t start: not trusted", true),
-      r2: answer("t2", "Started · Codex in leaf"),
-      r3: answer("t3", "Started · Claude Code in leaf"),
+      r2: { line: "Codex is starting on this", failed: false, session: "docs" },
+      r3: { failed: false, session: "importer" },
+      r6: answer("t6", "Couldn’t start: not trusted", true),
     },
   };
   const thread = (over) => ({
@@ -1105,39 +1232,37 @@ test("a request stands from its press until the thread answering it is resolved"
   });
   const threads = {
     t1: thread({ userTurn: true, unread: true }),
-    t2: thread(),
-    t3: thread({ resolved: true }),
+    t6: thread({ resolved: true }),
   };
+  const running = ["docs", "importer"].map((session) => ({
+    harness: "codex",
+    session,
+    name: "",
+    cwd: null,
+  }));
   const requests = fleetRequests(state, data, threads);
   assert.deepEqual(
     requests.map(({ title, line, thread: opens }) => [title, line, opens]),
     [
       ["New session", null, null],
       ["End Old survey", null, null],
-      ["Reword the docs", "Started · Codex in leaf", "t2"],
+      ["Reword the docs", "Codex is starting on this", null],
       ["Fix the flake", "Couldn’t start: not trusted", "t1"],
     ],
   );
 
-  // A launch that started a session stands for it, its thread resolved, until the session
-  // holds a page Fleet lists or runs no more, and the session has no second row.
-  data.answers.r3.session = "importer";
-  const running = [
-    { harness: "claude-code", session: "importer", name: "", cwd: null },
-  ];
-  const started = (unpaged) =>
-    fleetRequests(state, data, threads, unpaged).filter(({ id }) => id === "r3");
+  // A launch that started a session stands for it until the session holds a page Fleet
+  // lists. Until then the foot lists the session too, where the user can ask it for one.
+  const started = (holding) =>
+    fleetRequests(state, data, threads, holding)
+      .filter(({ session }) => session !== null)
+      .map(({ session }) => session);
+  assert.deepEqual([started(["importer"]), started(["docs"])], [["docs"], []]);
+  const foot = buildRailSections([], { ...OPTIONS, requests, sessions: running });
   assert.deepEqual(
-    started(running).map(({ title, line, thread: opens }) => [title, line, opens]),
-    [["Port the importer", "Started · Claude Code in leaf", "t3"]],
+    foot.at(-1).sessions.map(({ session }) => session),
+    ["docs", "importer"],
   );
-  assert.deepEqual(started(sessionsWithoutPage(running, ["importer"])), []);
-  assert.deepEqual(started([]), []);
-  const foot = (requests) =>
-    buildRailSections([], { ...OPTIONS, requests, sessions: running }).flatMap(
-      ({ sessions }) => sessions,
-    );
-  assert.deepEqual([foot([]).length, foot(started(running)).length], [1, 0]);
 
   const pages = normalizePages(
     [
@@ -1161,14 +1286,14 @@ test("a request stands from its press until the thread answering it is resolved"
     ["Quiet", 1, ["Codex port"]],
   ];
   assert.deepEqual(sections(), [
-    ["Requests", undefined, asked],
+    ["New", undefined, asked],
     ["Needs attention", undefined, ["Fix the flake"]],
     ...rest,
   ]);
   // While the reader is in the sidebar, a request stays where they last saw it, and a
   // launch they make then stays where it was drawn.
   assert.deepEqual(sections({ heldRequests: {} }), [
-    ["Requests", undefined, [...asked, "Fix the flake"]],
+    ["New", undefined, [...asked, "Fix the flake"]],
     ...rest,
   ]);
   // Once its answer needs the user, it has one, as they leave the sidebar.
@@ -1185,19 +1310,99 @@ test("a request stands from its press until the thread answering it is resolved"
     undefined,
     ["Fix the flake"],
   ]);
-  assert.deepEqual(sections({ group: "repo" })[0], [
-    "Requests",
-    undefined,
-    [...asked, "Fix the flake"],
+  assert.deepEqual(sections({ group: "repo" }).slice(0, 2), [
+    ["New", undefined, asked],
+    ["Requests", undefined, ["Fix the flake"]],
   ]);
   // The filter reads a request's words, and what opens from the rows is what stands in
   // them: an answered request, then the pages a band shows.
   assert.deepEqual(sections({ search: "codex" }), [
-    ["Requests", undefined, ["Reword the docs"]],
+    ["New", undefined, ["Reword the docs"]],
     ["Quiet", 1, ["Codex port"]],
   ]);
-  assert.deepEqual(railRows(drawn({ search: "codex" })), ["r2", "q"]);
-  assert.deepEqual(railRows(drawn()), ["r2", "r1", "p"]);
+  assert.deepEqual(railRows(drawn({ search: "codex" })), ["q"]);
+  assert.deepEqual(railRows(drawn()), ["r1", "p"]);
+});
+
+test("a session New session started leads the list until the user has opened a page of it", () => {
+  const launch = (session, hour) => [
+    `r-${session}`,
+    { detail: { prompt: session, asked: `2027-01-01T${hour}:00:00Z` } },
+  ];
+  const state = {
+    launch: { units: Object.fromEntries([launch("first", 10), launch("second", 11)]) },
+  };
+  const answers = Object.fromEntries(
+    ["first", "second"].map((session) => [`r-${session}`, { failed: false, session }]),
+  );
+  const launches = launchedSessions(state, { answers });
+  const page = (title, over = {}) =>
+    livePage({ page_key: title, title, claim_session: title, ...over });
+  const asks = [
+    {
+      id: "q",
+      kind: "widget",
+      title: "Which?",
+      target: "q",
+      thread: null,
+      offer: null,
+    },
+  ];
+  const entries = (...opened) =>
+    railEntries(
+      normalizePages(
+        [
+          page("waiting", { questions: asks }),
+          page("first", { opened: opened.includes("first") }),
+          page("second", { opened: opened.includes("second"), questions: asks }),
+          // One the user started elsewhere stands where it would, seen or not.
+          page("elsewhere", { opened: false, questions: asks }),
+        ],
+        BASE,
+      ),
+      launches,
+    );
+  const shown = (listed, options) =>
+    buildRailSections(listed, { ...OPTIONS, ...options }).map((section) => [
+      section.label,
+      sectionRows(section).map(({ title }) => title),
+    ]);
+  const attention = (...titles) => ["Needs attention", ["elsewhere", ...titles]];
+  assert.deepEqual(shown(entries()), [
+    ["New", ["second", "first"]],
+    attention("waiting"),
+  ]);
+  for (const group of ["goal", "repo"])
+    assert.deepEqual(shown(entries(), { group })[0], ["New", ["second", "first"]]);
+
+  // Each page takes its request's place, whichever session has its page first.
+  const starting = {
+    answers: {
+      "r-first": { line: "Codex is starting on this", failed: false, session: "first" },
+    },
+  };
+  const second = entries().filter(({ key }) => key === "second");
+  const requests = fleetRequests(state, starting, {}, ["second"]).filter(
+    ({ id }) => id === "r-first",
+  );
+  assert.deepEqual(shown(second, { requests }), [["New", ["second", "first"]]]);
+  // The keys step through the pages as they stand.
+  const keys = visiblePagesInSections(buildRailSections(entries(), OPTIONS));
+  assert.deepEqual(
+    keys.slice(0, 2).map(({ title }) => title),
+    ["second", "first"],
+  );
+
+  // Opening one moves it once the reader has left the sidebar, and no other row until then.
+  const before = syncRailOrder(entries(), {}, {}, 0);
+  const sync = (held) =>
+    syncRailOrder(entries("second"), {}, before.order, before.seq, held).order;
+  const held = { railOrder: sync(true) };
+  assert.deepEqual(shown(entries("second"), held), shown(entries()));
+  assert.deepEqual(shown(entries("second"), { railOrder: sync(false) }), [
+    ["New", ["first"]],
+    attention("waiting", "second"),
+  ]);
 });
 
 test("the address names the shown page by its key's start", () => {

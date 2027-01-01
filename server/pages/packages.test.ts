@@ -5,6 +5,7 @@ import { FileLock } from "../platform/file-lock";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   cmdReference,
+  extractAuthorDescription,
   LAYER_FILE,
   namedPackage,
   selectablePackages,
@@ -19,7 +20,6 @@ import {
   cmdPackageList,
   cmdPackageRun,
   cmdPackageTypes,
-  extractAuthorDescription,
   hasInlineScriptMetadata,
   resolveUvBinary,
   starterElementDeclaration,
@@ -636,6 +636,13 @@ describe("pages/packages (init, install, list, and run)", () => {
         if (missingErr._tag === "RefusedError") {
           assert.include(missingErr.reason, "is not a package directory");
         }
+
+        // A folder that holds nothing of a package's, as the one above a package does.
+        const parent = yield* cmdPackageCheck(pathService.join(tmp, "src")).pipe(
+          Effect.provide(envLayer),
+        );
+        assert.strictEqual(parent.status, 1);
+        assert.include(parent.findings[0]!.text, "is not a package directory");
 
         assert.isFalse(
           yield* fs.exists(storeDir),

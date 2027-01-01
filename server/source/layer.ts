@@ -21,11 +21,12 @@ import {
 } from "effect";
 import { Toml } from "effect/encoding";
 import type { ChildProcessSpawner } from "effect/process";
+import MarkdownIt from "markdown-it";
 import { readGit } from "../platform/detached";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
 import { tsToJsName } from "../platform/ts-names";
-import { getOrInsert, readEnv, shellQuote } from "../platform/util";
+import { readEnv, shellQuote } from "../platform/util";
 import {
   atomicReplaceFiles,
   expandHome,
@@ -42,7 +43,6 @@ import {
   formatFindingsMessage,
   HTML_NAME,
   HTML_NAME_RE,
-  isElementName,
   KERNEL_PROTOCOL,
   MODULES,
   type PageRegistry,
@@ -903,38 +903,77 @@ export const selectablePackages = Effect.fn("layer.selectablePackages")(
 
 const DEFAULT_PACKAGE_NAME = "default";
 
-/**
- * Map each widget tag declared by a selectable package (excluding `default`)
- * to the names of the packages declaring it.
- */
-export const loadSelectableWidgetPackages = Effect.fn(
-  "layer.loadSelectableWidgetPackages",
-)(function* (): Effect.fn.Return<
-  ReadonlyMap<string, ReadonlyArray<string>>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const available = yield* selectablePackages();
-  const providers = new Map<string, Array<string>>();
+// File-mode Markdown dialect for `instructions/author.md` summaries.
+const authorMarkdown = new MarkdownIt({ html: true, linkify: true });
 
-  for (const { name, root } of available) {
-    if (name === DEFAULT_PACKAGE_NAME) continue;
-    const registryPath = pathService.join(root, "registry.json");
-    const raw = yield* fs
-      .readFileString(registryPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    if (raw === undefined) continue;
-    const parsed = parseRegistryDeclarations(raw, registryPath);
-    if (Result.isFailure(parsed)) continue;
-    for (const key of Object.keys(parsed.success)) {
-      if (isElementName(key)) {
-        getOrInsert(providers, key, () => []).push(name);
-      }
-    }
-  }
-  return providers;
+/** First top-level paragraph of `instructions/author.md`, on one line. */
+export const extractAuthorDescription = (markdown: string): string => {
+  const tokens = authorMarkdown.parse(markdown, {});
+  const open = tokens.findIndex((t) => t.type === "paragraph_open" && t.level === 0);
+  return open < 0 ? "" : tokens[open + 1]!.content.trim().replace(/\s+/g, " ");
+};
+
+/** One unselected optional package available to add via `leaf page init --package`. */
+export const AvailablePackageSchema = Schema.Struct({
+  name: Schema.String.annotateKey({ description: "selectable package name" }),
+  installed: Schema.Boolean.annotateKey({
+    description: "true when resolved from the user's package store",
+  }),
+  description: Schema.String.annotateKey({
+    description: "first paragraph of instructions/author.md",
+  }),
+  entries: Schema.Array(Schema.String).annotateKey({
+    description: "declared registry keys",
+  }),
+  contracts: Schema.Array(Schema.String).annotateKey({
+    description: "declared $data.contracts ids",
+  }),
+}).annotate({ identifier: "AvailablePackage" });
+
+/** What a package's `registry.json` declares. */
+export const packageDeclarations = (pkg: {
+  readonly root: string;
+  readonly registryText: string | undefined;
+}) =>
+  Effect.fromResult(
+    parseRegistryDeclarations(pkg.registryText ?? "{}", `${pkg.root}/registry.json`),
+  ).pipe(Effect.mapError(findingsToRefusedError));
+
+/** What one selectable package declares, and its author's word on when to select it. */
+export const summarizePackage = Effect.fnUntraced(function* ({
+  installed,
+  name,
+  root,
+}: SelectablePackage) {
+  const pkg = yield* readPackage(root);
+  const declarations = yield* packageDeclarations(pkg);
+  const data = declarations["$data"];
+  const contracts = Predicate.isObject(data) ? data["contracts"] : undefined;
+  return {
+    name,
+    installed,
+    description: extractAuthorDescription(
+      new Map(pkg.instructions).get("author") ?? "",
+    ),
+    entries: Object.keys(declarations).filter((key) => !key.startsWith("$")),
+    contracts: Object.keys(contracts ?? {}),
+  };
+});
+
+/**
+ * Every optional package this machine can select, without those that can't be read,
+ * since a page that selects none of them must still work.
+ */
+export const optionalPackages = Effect.fn("layer.optionalPackages")(function* () {
+  const optional = (yield* selectablePackages()).filter(
+    ({ name }) => name !== DEFAULT_PACKAGE_NAME,
+  );
+  const summaries = yield* Effect.forEach(
+    optional,
+    (each) => summarizePackage(each).pipe(Effect.catch(() => Effect.undefined)),
+    { concurrency: "unbounded" },
+  );
+  return summaries.filter(Predicate.isNotUndefined);
 });
 
 /** Resolve package selection strings in order. */
@@ -1332,6 +1371,12 @@ export const PageReferenceResult = Schema.StructWithRest(
         [Schema.Record(Schema.String, Schema.Unknown)],
       ),
     ).annotateKey({ description: "data contracts available to the page" }),
+    "$available-packages": Schema.optionalKey(
+      Schema.Array(AvailablePackageSchema),
+    ).annotateKey({
+      description:
+        "unselected optional packages; name them beside the page's own packages in `leaf page init --package`",
+    }),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
@@ -1341,9 +1386,10 @@ export type PageReferenceResult = typeof PageReferenceResult.Type;
  * The candidate vocabulary (without internal `$events` and `$keys` sections)
  * with the layer's shared package instructions under `$instructions`
  * (audience -> package -> Markdown in layer precedence order), resolved from
- * one snapshot. When `names` is non-empty, returns only those exact top-level
- * keys and refuses any unknown key (hinting `leaf page init --package ...` for
- * tags provided by bundled or installed packages).
+ * one snapshot, plus unselected optional packages under `$available-packages`.
+ * When `names` is non-empty, returns only those exact top-level keys and
+ * refuses any unknown key (hinting `leaf page init --package ...` for tags
+ * provided by bundled or installed packages).
  */
 export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   pageDir: string,
@@ -1355,20 +1401,24 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
 > {
   const candidate = yield* requirePageCandidate(pageDir);
   const { $events: _events, $keys: _keys, ...rest } = candidate.registry;
+  const selected = candidate.registry.$layer.packages;
+  const available = (yield* optionalPackages()).filter(
+    ({ name }) => !selected.includes(name),
+  );
   const reference: RegistryObject = {
     ...rest,
     $instructions: candidate.instructions,
+    "$available-packages": available,
   };
   if (names.length === 0) {
     return reference as PageReferenceResult;
   }
   const unknown = names.filter((name) => !Object.hasOwn(reference, name));
   if (unknown.length > 0) {
-    const providers = yield* loadSelectableWidgetPackages();
-    const selected = candidate.registry.$layer.packages;
     const lines = unknown.map((name) => {
-      const cmds = (providers.get(name) ?? []).map((pkg) => {
-        const flags = [...selected, pkg]
+      const providers = available.filter(({ entries }) => entries.includes(name));
+      const cmds = providers.map((pkg) => {
+        const flags = [...selected, pkg.name]
           .map((each) => `--package ${shellQuote(each)}`)
           .join(" ");
         return `\`leaf page init ${flags} ${shellQuote(pageDir)}\``;

@@ -4,6 +4,7 @@
  */
 import { Database, constants } from "bun:sqlite";
 import {
+  type DateTime,
   Duration,
   Effect,
   Exit,
@@ -146,6 +147,15 @@ export interface NudgeOptions {
   readonly onUnavailable?: ((reason: string, detail: string) => void) | undefined;
 }
 
+/** How a turn came out. */
+export interface LastAnswer {
+  /** The model that last answered in it, or null where none did. */
+  readonly model: string | null;
+  /** Why the harness gave up on the turn, in its own word for it, such as Claude Code's
+   *  `rate_limit` where the account's quota ran out; null where it was answered. */
+  readonly failed: string | null;
+}
+
 export interface HarnessRuntime {
   readonly spec: HarnessSpec;
   readonly processPid?: () => Effect.Effect<number | undefined>;
@@ -169,6 +179,12 @@ export interface HarnessRuntime {
   readonly liveTurn?: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
+  /** How the turn that ran from `opened` to `closed` came out. */
+  readonly lastAnswer?: (
+    harness: HarnessInstance,
+    opened: DateTime.Utc,
+    closed: DateTime.Utc,
+  ) => Effect.Effect<LastAnswer | null>;
   readonly nudge?: (
     harness: HarnessInstance,
     line: () => string,

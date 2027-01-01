@@ -15,7 +15,6 @@ import { Command, Flag } from "effect/cli";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { ExitStatusError } from "../../../../server/platform/refusals.ts";
 import { readEnv, sortJsonValue } from "../../../../server/platform/util.ts";
-import { readEvents } from "../../../../server/records/events.ts";
 import {
   attributeReferences,
   elementAttrs,
@@ -23,21 +22,15 @@ import {
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
-import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
 import { DATA_DIR, PAGE_STATE_FILES } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
-import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
-import {
-  PAGE_ROUTES,
-  readSiteManifest,
-  siteMetadata,
-} from "../../../../worker/server/manifest.ts";
+import { publishPage } from "../../../../worker/server/live-shell.ts";
+import { PAGE_ROUTES, readSiteManifest } from "../../../../worker/server/manifest.ts";
 import {
   releaseAssetRoute,
   type SiteManifest,
-  type SitePage,
 } from "../../../../worker/server/protocol.ts";
 import { armLeafRunner } from "../../lib/arms.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
@@ -324,71 +317,25 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   const release = (yield* readEnv("LEAF_SITE_RELEASE")) ?? hasher.digest("hex");
   const assets = assetSite(out);
   fs.rmSync(assets, { recursive: true, force: true });
-  fs.mkdirSync(path.join(assets, "_leaf", "state"), { recursive: true });
 
   const storeFormat = fs.readFileSync(STORE_FORMAT, "utf8").trim();
   const entries = yield* eachPage(pages.entries(), ([pageRoot, pageDir]) =>
     Effect.gen(function* () {
-      const destination = path.join(
-        assets,
-        ...pageRoot.replace(/^\/+/, "").split("/").filter(Boolean),
-      );
-      const key =
-        pageRoot === ""
-          ? "root"
-          : pageRoot.replace(/^\/+|\/+$/g, "").replaceAll("/", "--");
-      const assetRoot = `/_leaf-release/${release}/${key}`;
       const kind = pageRoot.startsWith("/examples/") ? "example" : "product";
-
-      const events = yield* readEvents(pageDir).pipe(Effect.mapError(asUserError));
-      const revisions = [...revisionEvents(events).entries()];
-      const states: Record<string, string> = {};
-      const readings = new Map<number, unknown>();
-      let lastStatePath = "";
-      let lastLayerIdentity = "";
-
-      for (const [revision] of revisions) {
-        const statePath = `/_leaf/state/${key}--r${revision}.json`;
-        const state = yield* initialState(pageDir, revision).pipe(
-          Effect.mapError(asUserError),
-        );
-        readings.set(revision, state);
-        const stateFile = path.join(
-          assets,
-          ...statePath.replace(/^\/+/, "").split("/"),
-        );
-        fs.writeFileSync(stateFile, JSON.stringify(state), "utf8");
-        states[String(revision)] = statePath;
-        lastStatePath = statePath;
-        lastLayerIdentity = state.layer.identity;
-      }
 
       const [title, description] = yield* documentMetadata(
         path.join(pageDir, "index.html"),
       );
       const image = images[pageRoot] ?? images[""]!;
-      const entry: SitePage = {
+      const root = pageRoot || "/";
+      const entry = yield* publishPage(pageDir, assets, release, root, {
         directory: toPosix(path.relative(out, pageDir)),
-        assets: assetRoot,
         kind,
-        layer: lastLayerIdentity,
-        state: lastStatePath,
-        states,
-        revisions: revisions.map(([, ev]) => String(ev["activation"] ?? "")),
         title,
         description,
         image,
-      };
-      yield* writeLiveShell({
-        pageDir,
-        destination,
-        readings,
-        pageRoot,
-        releaseId: release,
-        assetRoot,
-        head: siteMetadata(pageRoot, { title, description, image }),
       }).pipe(Effect.mapError(asUserError));
-      return [pageRoot || "/", entry] as const;
+      return [root, entry] as const;
     }),
   );
 

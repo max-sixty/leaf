@@ -11,6 +11,7 @@ import { cmdDataSet } from "../../server/records/page-data";
 import { DraftsHost, DraftsHostError } from "../../server/serving/drafts";
 import { makeLivePageSource } from "../../server/serving/page-source";
 import { ServingRuntime } from "../../server/serving/runtime";
+import type { ServedState } from "../../server/serving/served-state";
 import { bindFile } from "../../server/source/file-bindings";
 import { LAYER_FILE } from "../../server/source/layer";
 import {
@@ -27,14 +28,13 @@ import {
 } from "./agent";
 import { SITE_ORIGIN } from "./constants";
 import { startWebsiteServer } from "./http";
-import { initialState, writeLiveShell } from "./live-shell";
+import { publishPage } from "./live-shell";
 import {
   FAULT_DETAIL_LIMIT,
   agentEventFields,
   boundedDetail,
   faultFields,
   formatAgentLogLines,
-  siteMetadata,
   terminalFault,
 } from "./manifest";
 import { AGENT_PATHS } from "./protocol";
@@ -45,6 +45,7 @@ import {
   appendUserComment,
   initPageFixture,
   makeWebsiteWebHandler,
+  pageState,
   writeTestManifest,
 } from "./test-fixtures";
 import { Publications } from "./storage";
@@ -127,88 +128,57 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
     });
   });
 
-  it.effect(
-    "produces OpenGraph link card metadata, initialState with bound files, and live shells",
-    () =>
-      Effect.gen(function* () {
-        const meta = siteMetadata("/examples/decision", {
-          title: "Decision",
-          description: "Compare options.",
-          image: "/media/card.png",
-        });
-        expect(meta).toContain(
-          `property="og:url" content="${SITE_ORIGIN}/examples/decision/"`,
-        );
-        expect(meta).toContain(
-          `property="og:image" content="${SITE_ORIGIN}/media/card.png"`,
-        );
-        expect(meta).toContain('name="twitter:card" content="summary_large_image"');
-        expect(meta).toContain("data-lf-runtime");
+  it.effect("publishes a page with its link card, and only the data it binds", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const { dir: root } = yield* Workspace;
+      const pageDir = pathService.join(root, "page");
+      const assets = pathService.join(root, "assets");
 
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { dir: root } = yield* Workspace;
-        const pageDir = pathService.join(root, "page");
-        const shellDir = pathService.join(root, "shell");
+      yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "As published" });
+      const notesPath = pathService.join(pageDir, "files", "notes.md");
+      yield* fs.makeDirectory(pathService.dirname(notesPath), { recursive: true });
+      yield* fs.writeFileString(notesPath, "Bound file notes\n");
+      yield* bindFile(pageDir, "notes", notesPath);
 
-        yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "As published" });
-        const notesPath = pathService.join(pageDir, "files", "notes.md");
-        yield* fs.makeDirectory(pathService.dirname(notesPath), { recursive: true });
-        yield* fs.writeFileString(notesPath, "Bound file notes\n");
-        yield* bindFile(pageDir, "notes", notesPath);
+      // Preserve stored revision activated_at even when revision manifest mtime changes.
+      const revEv = revisionEvents(yield* readEvents(pageDir)).get(1)!;
+      const revFile = manifestPath(pageDir, revEv.activation!, pathService);
+      yield* fs.utimes(revFile, 1_700_000_000, 1_700_000_000);
 
-        // Preserve stored revision activated_at even when revision manifest mtime changes.
-        const events = yield* readEvents(pageDir);
-        const revEv = revisionEvents(events).get(1)!;
-        const revFile = manifestPath(pageDir, revEv.activation!, pathService);
-        yield* fs.utimes(revFile, 1_700_000_000, 1_700_000_000);
+      const release = "a".repeat(64);
+      const publish = publishPage(pageDir, assets, release, "/examples/decision", {
+        directory: "examples/decision",
+        kind: "example",
+        title: "Decision",
+        description: "Compare options.",
+        image: "/media/card.png",
+      });
+      const entry = yield* publish;
+      const readAsset = (address: string) =>
+        fs.readFileString(pathService.join(assets, address));
 
-        const release = "a".repeat(64);
-        const state = yield* initialState(pageDir);
-        expect(state.publication).toEqual({ agent: "Agent" });
-        expect(state.active?.activated_at).toBe(revEv.ts);
-        expect(state.files["notes"]).toBeDefined();
-        // Unbound file grant stays out of public data sources.
-        expect(state.data.sources?.["notes"]).toBeUndefined();
+      const state = JSON.parse(yield* readAsset(entry.state)) as ServedState;
+      expect(state.publication).toEqual({ agent: "Agent" });
+      expect(state.active?.activated_at).toBe(revEv.ts);
+      expect(state.files["notes"]).toBeDefined();
+      // Unbound file grant stays out of public data sources.
+      expect(state.data.sources?.["notes"]).toBeUndefined();
 
-        yield* writeLiveShell({
-          pageDir,
-          destination: shellDir,
-          readings: new Map([[1, state]]),
-          pageRoot: "/examples/decision",
-          releaseId: release,
-          assetRoot: `/_leaf-release/${release}/examples--decision`,
-          head: meta,
-        });
+      const indexHtml = yield* readAsset("examples/decision/index.html");
+      for (const written of [
+        `data-lf-release="${release}"`,
+        `property="og:url" content="${SITE_ORIGIN}/examples/decision/"`,
+        `property="og:image" content="${SITE_ORIGIN}/media/card.png"`,
+        'name="twitter:card" content="summary_large_image"',
+      ]) {
+        expect(indexHtml).toContain(written);
+      }
 
-        const indexHtml = yield* fs.readFileString(
-          pathService.join(shellDir, "index.html"),
-        );
-        expect(indexHtml).toContain(`data-lf-release="${release}"`);
-        expect(indexHtml).toContain(`property="og:url"`);
-        expect(indexHtml).toContain("data-lf-initial-state");
-        expect(
-          yield* fs.exists(pathService.join(shellDir, "versions", "v1.html")),
-        ).toBe(true);
-        expect(
-          yield* fs.exists(
-            pathService.join(shellDir, "revisions", `${revEv.activation}.html`),
-          ),
-        ).toBe(true);
-        expect(
-          yield* fs.exists(
-            pathService.join(shellDir, "revisions", revEv.activation!, "leaf.js"),
-          ),
-        ).toBe(true);
-
-        // Writing a second time into the same destination refuses overwrite.
-        const dup = yield* writeLiveShell({
-          pageDir,
-          destination: shellDir,
-          readings: new Map([[1, state]]),
-        }).pipe(Effect.result);
-        expect(dup._tag).toBe("Failure");
-      }),
+      // No page is published over another.
+      expect((yield* Effect.result(publish))._tag).toBe("Failure");
+    }),
   );
 
   it.effect(
@@ -233,7 +203,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         const rev1Name = revisionEvents(yield* readEvents(exampleDir)).get(
           1,
         )!.activation!;
-        const init = yield* initialState(exampleDir);
+        const init = yield* pageState(exampleDir);
         const releaseLayerId = init.layer.identity;
 
         // Create revision 2 (document-only change -> shares rev1 edge tree),

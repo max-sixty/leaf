@@ -1,8 +1,8 @@
 /**
- * Revision-binding contracts for `writeLiveShell`: multi-revision `v1`/`v2`
+ * Revision-binding contracts for `publishPage`: multi-revision `v1`/`v2`
  * capture, nested JS/CSS/SVG URL rewriting, page-local widget override +
- * re-export stub, ignoring broken unactivated candidates, `(pageRoot, assetRoot)`
- * matrix, browser `registry.json` & import map, and absence of mutable root files.
+ * re-export stub, ignoring broken unactivated candidates, a page at the site's root and
+ * one beneath it, browser `registry.json` & import map, and absence of mutable root files.
  */
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
@@ -13,7 +13,6 @@ import { readEvents } from "../../server/records/events";
 import { withPageTransaction } from "../../server/records/transaction";
 import { tryPlaywright, waitUntilReady } from "../../server/render/probes";
 import { jsonScript } from "../../server/serving/document-markers";
-import { startPageServer } from "../../server/serving/page-server";
 import {
   BROWSER_DIRS,
   RENDER_PROBES_DIR,
@@ -22,7 +21,10 @@ import {
 import { REPO_ROOT, readWidgetFixture } from "../../server/source/journey-test-helpers";
 import { loadRevision } from "../../server/source/revisions";
 import { resourceType } from "../../server/source/urls";
-import { noscriptFallback, writeLiveShell } from "./live-shell";
+import { startWebsiteServer } from "./http";
+import { noscriptFallback, publishPage } from "./live-shell";
+import { PAGE_ROUTES } from "./manifest";
+import { releaseAssetRoute } from "./protocol";
 import { BASIC_PAGE_HTML, WebsiteTestLayer, initPageFixture } from "./test-fixtures";
 
 const textDecoder = new TextDecoder();
@@ -32,6 +34,15 @@ const expectedImportMap = (root: string) => ({
     [...BROWSER_DIRS, RENDER_PROBES_DIR].map((dir) => [`/${dir}/`, `${root}/${dir}/`]),
   ),
 });
+
+/** What the site build says of a page it publishes. */
+const CARD = {
+  directory: "page",
+  kind: "example",
+  title: "Study",
+  description: "What a user does here.",
+  image: "/media/card.png",
+} as const;
 
 const withWebsite = it.layer(WebsiteTestLayer, {
   excludeTestServices: true,
@@ -59,17 +70,18 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
   });
 
   it.effect.each([
-    { pageRoot: "", assetRoot: "/_leaf-release/build/root" as string | undefined },
-    { pageRoot: "/examples/study", assetRoot: undefined },
+    { root: "/", key: "root" },
+    { root: "/examples/study", key: "examples--study" },
   ])(
-    "binds documents and resources to each captured revision (pageRoot=$pageRoot, assetRoot=$assetRoot)",
-    ({ pageRoot, assetRoot }) =>
+    "binds documents and resources to each captured revision (root=$root)",
+    ({ root: publicRoot, key }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const { dir: root } = yield* Workspace;
         const pageDir = pathService.join(root, "page");
-        const destination = pathService.join(root, "published");
+        const assets = pathService.join(root, "published");
+        const destination = pathService.join(assets, publicRoot);
 
         const writePage = Effect.fnUntraced(function* (rel: string, text: string) {
           const target = pathService.join(pageDir, rel);
@@ -156,22 +168,8 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           yield* writePage(rel, "invalid candidate");
         }
 
-        const additions = '<meta name="site-owned" content="delivery">';
-        const readings = new Map<number, Record<string, unknown>>([
-          [1, { reading: "seed" }],
-          [first, { reading: "first" }],
-          [second, { reading: "second" }],
-        ]);
-
-        yield* writeLiveShell({
-          pageDir,
-          destination,
-          readings,
-          pageRoot,
-          assetRoot,
-          releaseId: "release",
-          head: additions,
-        });
+        const entry = yield* publishPage(pageDir, assets, "build", publicRoot, CARD);
+        expect(entry.assets).toBe(`/_leaf-release/build/${key}`);
 
         const events = yield* readEvents(pageDir);
 
@@ -182,7 +180,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           const loaded = yield* loadRevision(pageDir, revision, events);
           const exec = yield* runtime.executing(loaded.artifact, pageDir);
           const relative = `revisions/${loaded.name}`;
-          const assetPrefix = `${assetRoot ?? pageRoot}/${relative}`;
+          const assetPrefix = `${entry.assets}/${relative}`;
 
           const doc = yield* readOut(`versions/v${version}.html`);
           expect(yield* readOut(`${relative}.html`)).toBe(doc);
@@ -193,18 +191,22 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
             `src="${assetPrefix}/page/app.js"`,
             `href="${assetPrefix}/page/style.css"`,
             `data-lf-probe="${assetPrefix}/registry.json"`,
-            `href="${pageRoot}/" data-lf-runtime`,
-            additions,
-            jsonScript({
-              status: 200,
-              headers: {},
-              body: readings.get(revision),
-            }),
+            `href="${publicRoot.replace(/\/$/, "")}/" data-lf-runtime`,
             textDecoder.decode(exec.resources.get("/runtime/bootstrap.js")!.data),
             jsonScript(expectedImportMap(assetPrefix)),
           ]) {
             expect(doc).toContain(snippet);
           }
+          // The revision's own state, as the edge answers it, and as no server's yet.
+          const state = yield* fs.readFileString(
+            pathService.join(assets, entry.states[String(revision)]!),
+          );
+          expect(Object.keys(JSON.parse(state).browser.views)).toContain(
+            String(revision),
+          );
+          expect(doc).toContain(
+            jsonScript({ status: 200, headers: {}, body: JSON.parse(state) }),
+          );
 
           // Revision-bound browser registry (agent words stripped, per-revision `space`).
           const publishedRegistry = JSON.parse(
@@ -300,19 +302,11 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
         '<svg xmlns="http://www.w3.org/2000/svg"/>',
       );
       yield* initPageFixture(pageDir, authored);
-      const activation = yield* activateSource(pageDir);
-      expect(activation.error).toBeNull();
-      const rev = activation.revision!;
+      yield* publishPage(pageDir, destination, "build", "/docs/example", CARD);
 
-      yield* writeLiveShell({
-        pageDir,
-        destination,
-        readings: new Map([[rev, { ok: true }]]),
-        pageRoot: "/docs/example",
-        assetRoot: "/_assets",
-      });
-
-      const doc = yield* fs.readFileString(pathService.join(destination, "index.html"));
+      const doc = yield* fs.readFileString(
+        pathService.join(destination, "docs/example/index.html"),
+      );
       const marker = "<noscript data-lf-runtime>";
       const noscriptAt = doc.indexOf(marker);
       expect(noscriptAt).toBeGreaterThan(0);
@@ -326,7 +320,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
       expect(fallback).toContain("<h1>Published Heading</h1>");
       expect(fallback).toContain("Body prose with literal &lt;/noscript&gt;.");
       expect(fallback).toMatch(
-        /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
+        /src="\/_leaf-release\/build\/docs--example\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
       );
       expect(fallback).not.toContain("<script");
       expect(fallback).not.toContain("<template");
@@ -396,32 +390,26 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           }),
         );
 
-        const server = yield* startPageServer({ pageDir });
+        const entry = yield* publishPage(pageDir, destination, "build", "/", CARD);
+        const manifest = {
+          release: "build",
+          scope: "1.1",
+          routes: PAGE_ROUTES,
+          pages: { "/": entry },
+        };
+        const server = yield* startWebsiteServer({
+          siteRoot: root,
+          manifest,
+          host: "127.0.0.1",
+        });
         const { browser } = yield* launchBrowser();
         const context = yield* Effect.acquireRelease(
           tryPlaywright(() => browser.newContext()),
           (ctx) => Effect.promise(() => ctx.close()).pipe(Effect.ignore),
         );
 
-        // Authenticate the browser context via server.url and capture live /api/state reading.
-        const stateJson = yield* tryPlaywright(async () => {
-          const authResp = await context.request.get(server.url);
-          expect(authResp.ok()).toBe(true);
-          const stateResp = await context.request.get(`${server.origin}/api/state`);
-          expect(stateResp.ok()).toBe(true);
-          return (await stateResp.json()) as Record<string, unknown>;
-        });
-
-        yield* writeLiveShell({
-          pageDir,
-          destination,
-          readings: new Map([[rev, stateJson]]),
-          serverId: server.serverId,
-        });
-
-        const events = yield* readEvents(pageDir);
-        const loaded = yield* loadRevision(pageDir, rev, events);
-        const revisionRoot = `/revisions/${loaded.name}`;
+        const inside = `revisions/${entry.revisions.at(-1)!}`;
+        const revisionRoot = `${entry.assets}/${inside}`;
 
         if (bundled) {
           const bundler = pathService.join(REPO_ROOT, "worker/bundle-runtime.mjs");
@@ -432,10 +420,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
                 assetRoot: string,
               ) => Promise<unknown>;
             };
-            await bundleLayer(
-              pathService.join(destination, revisionRoot.slice(1)),
-              revisionRoot,
-            );
+            await bundleLayer(pathService.join(destination, inside), revisionRoot);
           });
         }
 
@@ -451,7 +436,10 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
               const reqPath = new URL(route.request().url()).pathname;
               if (reqPath.startsWith("/api/")) return route.continue();
               loadedPaths.push(reqPath);
-              const file = pathService.join(destination, reqPath);
+              const file = pathService.join(
+                destination,
+                releaseAssetRoute(reqPath, manifest)?.pathname ?? reqPath,
+              );
               if (await Bun.file(file).exists())
                 return route.fulfill({
                   path: file,

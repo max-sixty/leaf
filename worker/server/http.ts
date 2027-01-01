@@ -261,6 +261,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
 
         const { root } = asked;
         const pageDir = directories.get(root)!;
+        const page = { release: manifest.release, root, entry: manifest.pages[root]! };
 
         if (!isSupportedPageMethod(method)) {
           return yield* jsonError(`unsupported method ${method}`, 501, true);
@@ -279,7 +280,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           boundHolder = holder;
 
           const executeRoute = () => {
-            const ctx = hostedPageRequest(manifest, root, {
+            const ctx = hostedPageRequest(page, {
               atEdge: publications !== null,
               source: holder.source,
               liveSamples: holder.liveSamples,

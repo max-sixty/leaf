@@ -91,7 +91,7 @@ const deliverState = (
 
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
-export const SERVED_PATH_RE = new RegExp(
+const SERVED_PATH_RE = new RegExp(
   `^/(?:${[
     ...LAYER_TOP_FILES.map(RegExp.escape),
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,

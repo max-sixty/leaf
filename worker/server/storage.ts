@@ -30,8 +30,6 @@ import {
   HttpClientError,
   HttpClientRequest,
   HttpClientResponse,
-  HttpServerRequest,
-  HttpServerResponse,
 } from "effect/http";
 import type { Inference } from "../../server/agents/inference/index";
 import type { Presence } from "../../server/agents/presence";
@@ -52,20 +50,12 @@ import type {
   DraftsHostReplaces,
   DraftsStore,
 } from "../../server/records/drafts-store";
-import {
-  type PageRouteServices,
-  type PageRouterEffect,
-  makePageRouteDispatcher,
-  stampStandardHeaders,
-} from "../../server/serving/page-server";
-import { PageRoutesLayer, exactRouter } from "../../server/serving/routes";
+import { type PageRouteServices } from "../../server/serving/page-server";
 import { ServingRuntime } from "../../server/serving/runtime";
-import { makeSampleRegistry } from "../../server/serving/samples";
-import { shouldCarryDeliveryHeaders } from "../../server/serving/security";
 import { SERVICE_FILE } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
 import { RevisionCache, latestRevision } from "../../server/source/revisions";
-import { MEDIA_DIR, safeUnquote } from "../../server/source/urls";
+import { MEDIA_DIR } from "../../server/source/urls";
 import {
   DRAFTS_FILE,
   DRAFTS_LOCK,
@@ -81,16 +71,15 @@ import {
   walkDirectoryFiles,
 } from "../../server/storage/files";
 import { sha256Hex } from "../../server/storage/state-home";
-import { SITE_ORIGIN } from "./constants";
+import { type AnswerCapture, makeAnswerCapture, resourcePaths } from "./live-shell";
 import {
+  type HostedPage,
   PUBLICATION,
   faultFields,
-  hostedPageRequest,
   logAgent,
   pageDirectories,
   publishedRevisionRoot,
   readSiteManifest,
-  serverIdOf,
 } from "./manifest";
 import {
   blobPath,
@@ -105,11 +94,7 @@ import {
   type StoreRecords,
   StoreRecordsSchema,
 } from "./protocol";
-import {
-  revisionDocument,
-  revisionPath,
-  versionDocument,
-} from "../../server/source/page-paths";
+import { revisionDocument, revisionPath } from "../../server/source/page-paths";
 
 export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;
@@ -455,26 +440,18 @@ const captureRecord = Effect.fn("storage.captureRecord")(function* (
 const captureResponses = Effect.fn("storage.captureResponses")(function* (
   tx: Parameters<Parameters<typeof withActivatedPage>[1]>[0]["tx"],
   activationError: string | null,
-  manifest: SiteManifest,
-  root: string,
+  page: HostedPage,
   blobs: Map<string, Uint8Array>,
-  routerEffect: PageRouterEffect,
-  routeContext: Context.Context<PageRouteServices>,
+  capture: AnswerCapture,
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const runtime = yield* ServingRuntime;
   const revisionCache = yield* RevisionCache;
-
   const pageDir = tx.pageDir;
   const revision = latestRevision(tx.events);
   if (revision === null) {
     return yield* new RefusedError({ reason: `${pageDir} has no active revision` });
   }
   const loaded = yield* revisionCache.load(pageDir, revision, tx.events);
-  const frozenDrafts = yield* readDrafts(pageDir);
-
-  const captured = yield* capturePageSnapshot(
+  const { source, state } = yield* capturePageSnapshot(
     pageDir,
     loaded.reading.document,
     revision,
@@ -483,93 +460,29 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       tx,
       process: false,
       publication: PUBLICATION,
-      drafts: frozenDrafts,
+      drafts: yield* readDrafts(pageDir),
       sourceError: activationError,
     },
   );
-  const snapshotSource = captured.source;
-  const pageEntry = manifest.pages[root]!;
-  const pageRoot = root === "/" ? "" : root;
-  const serverId = serverIdOf(manifest);
 
-  const paths = new Set<string>(["", "api/state", "api/drafts", "registry.json"]);
-  if (captured.state.activity.answers.length === 0) paths.add("api/stream");
-  for (const [rev, name] of yield* snapshotSource.revisionNames) {
-    paths.add(`api/state?revision=${rev}`);
-    paths.add(revisionPath(name));
-    if ((yield* publishedRevisionRoot(snapshotSource, pageEntry, rev)) !== null)
-      continue;
-    const exec = yield* snapshotSource.executingFor(rev);
-    for (const logical of new Set([
-      ...exec.resources.keys(),
-      ...Object.keys(exec.widgetAliases),
-    ])) {
+  const paths = ["api/state", "api/drafts", "registry.json"];
+  if (state.activity.answers.length === 0) paths.push("api/stream");
+  for (const rev of (yield* source.revisionNames).keys()) {
+    if ((yield* publishedRevisionRoot(source, page.entry, rev)) !== null) continue;
+    const exec = yield* source.executingFor(rev);
+    for (const logical of resourcePaths(exec)) {
       if (!logical.startsWith(`/${MEDIA_DIR}/`)) {
-        paths.add(`${revisionPath(exec.identity)}${logical}`);
+        paths.push(`${revisionPath(exec.identity)}${logical}`);
       }
     }
   }
-  for (const version of (yield* snapshotSource.versionRevisionsMap).keys()) {
-    paths.add(versionDocument(version));
-  }
-  const mediaEntries = yield* fs
-    .readDirectoryEntries(pathService.join(pageDir, MEDIA_DIR))
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  for (const entry of mediaEntries) {
-    if (entry.type === "File") paths.add(`${MEDIA_DIR}/${entry.name}`);
-  }
-
-  const shutdownSignal = yield* Deferred.make<void>();
-  const emptySamples = yield* Effect.scoped(
-    makeSampleRegistry(() => Effect.succeed(snapshotSource)),
-  );
-  const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
-
-  const capturedEntries = yield* Effect.forEach([...paths].sort(), (relPath) =>
-    Effect.gen(function* () {
-      const fullUrl = new URL(`${pageRoot}/${relPath}`, SITE_ORIGIN);
-      const insidePath = `/${relPath.split("?", 1)[0]!}`;
-      const decodedInside = safeUnquote(insidePath);
-      const routedRequest = HttpServerRequest.fromWeb(
-        new Request(fullUrl.toString()),
-      ).modify({
-        url: `${insidePath}${fullUrl.search}`,
-      });
-
-      const ctx = hostedPageRequest(manifest, root, {
-        atEdge: true,
-        source: snapshotSource,
-        liveSamples: emptySamples,
-        requestUrl: fullUrl,
-        runtime,
-        shutdownSignal,
-        dispatch,
-        noteEventFindings: undefined,
-        onFault: undefined,
-      });
-
-      let response = yield* dispatch(ctx, routedRequest);
-      if (response.status !== 200) {
-        return yield* new RefusedError({
-          reason: `cannot publish saved page response ${relPath}: ${response.status}`,
-        });
-      }
-      response = stampStandardHeaders(response, {
-        "Leaf-Session": "active",
-        "Leaf-Release": manifest.release,
-        ...(shouldCarryDeliveryHeaders(decodedInside)
-          ? { "Leaf-Server": serverId }
-          : {}),
-      });
-
-      const clientRes = HttpServerResponse.toClientResponse(response);
-      const bodyBytes = new Uint8Array(yield* clientRes.arrayBuffer);
-      const headers: Record<string, string> = { ...clientRes.headers };
-      return [relPath, { headers, ...chunkBytes(bodyBytes, blobs) }] as const;
-    }),
-  );
-
-  return Object.fromEntries(capturedEntries) as PagePublication["responses"];
+  const answers = yield* capture(source, page, paths);
+  return Object.fromEntries(
+    answers.map(({ path, headers, body }) => [
+      path,
+      { headers, ...chunkBytes(body, blobs) },
+    ]),
+  ) as PagePublication["responses"];
 });
 
 const storePublication = Effect.fn("storage.storePublication")(function* (
@@ -680,7 +593,7 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
     rootsByDir.set(canonicalDir, root);
   }
 
-  const routerEffect = yield* exactRouter(PageRoutesLayer);
+  const capture = yield* makeAnswerCapture;
   const deps = yield* Effect.context<PublicationRuntimeServices>();
   const provideAll = <A, E>(
     effect: Effect.Effect<A, E, PublicationRuntimeServices>,
@@ -753,11 +666,9 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
                 const responses = yield* captureResponses(
                   ctx.tx,
                   ctx.activation.error,
-                  manifest,
-                  root,
+                  { release: manifest.release, root, entry: manifest.pages[root]! },
                   blobs,
-                  routerEffect,
-                  deps,
+                  capture,
                 );
                 const afterStamp = yield* sourceStamp(pageDir);
                 return {

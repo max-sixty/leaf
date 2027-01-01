@@ -54,7 +54,15 @@ export const readSiteManifest = Effect.fn("manifest.readSiteManifest")(function*
   );
 });
 
-export const serverIdOf = ({ release }: SiteManifest): string => `website-${release}`;
+/** One page of a release, by its public root. */
+export interface HostedPage {
+  readonly release: string;
+  readonly root: string;
+  readonly entry: SitePage;
+}
+
+export const serverIdOf = ({ release }: { readonly release: string }): string =>
+  `website-${release}`;
 
 /** A page's URL namespace, as this release's server answers it. */
 export const PAGE_ROUTES: PageRoutes = {
@@ -116,7 +124,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
 );
 
 /** Compose OpenGraph and Twitter card `<meta data-lf-runtime>` elements for one page. */
-export const siteMetadata = (
+const siteMetadata = (
   pageRoot: string,
   page: Pick<SitePage, "title" | "description" | "image">,
 ): string => {
@@ -140,8 +148,7 @@ export const siteMetadata = (
 /** The context a hosted page's own routes run in, whether to answer a visitor or to
  * capture the answers the page store keeps. */
 export const hostedPageRequest = (
-  manifest: SiteManifest,
-  publicRoot: string,
+  { release, root, entry }: HostedPage,
   {
     atEdge,
     ...request
@@ -161,8 +168,7 @@ export const hostedPageRequest = (
     readonly atEdge: boolean;
   },
 ): PageRequestContext => {
-  const page = manifest.pages[publicRoot]!;
-  const pageRoot = publicRoot === "/" ? "" : publicRoot;
+  const pageRoot = root === "/" ? "" : root;
   return {
     ...request,
     ownerSource: request.source,
@@ -171,12 +177,12 @@ export const hostedPageRequest = (
     pageScope: "",
     isSample: false,
     keyed: false,
-    release: manifest.release,
-    serverId: serverIdOf(manifest),
+    release,
+    serverId: serverIdOf({ release }),
     token: "",
-    extraHead: siteMetadata(pageRoot, page),
+    extraHead: siteMetadata(pageRoot, entry),
     ...(atEdge && {
-      assetRoot: (revision) => publishedRevisionRoot(request.source, page, revision),
+      assetRoot: (revision) => publishedRevisionRoot(request.source, entry, revision),
     }),
   };
 };

@@ -30,7 +30,6 @@ import {
   revisionEvents,
 } from "../../server/source/revisions";
 import { DRAFTS_FILE } from "../../server/storage/files";
-import { initialState } from "./live-shell";
 import {
   CHUNK_BYTES,
   Publications,
@@ -48,6 +47,7 @@ import {
   initPageFixture,
   makeGate,
   makeWebsiteWebHandler,
+  pageState,
   writeTestManifest,
 } from "./test-fixtures";
 
@@ -147,7 +147,7 @@ withStorage("worker/server/storage", (it) => {
         yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
 
         const rev1Name = revisionEvents(yield* readEvents(pageDir)).get(1)!.activation!;
-        const init = yield* initialState(pageDir);
+        const init = yield* pageState(pageDir);
         const manifest = yield* writeTestManifest(site, {
           "/example": {
             directory: "page",
@@ -543,7 +543,7 @@ withStorage("worker/server/storage", (it) => {
             directory: "page",
             kind: "example",
             revisions: [rev1Loaded.name],
-            layer: (yield* initialState(pageA)).layer.identity,
+            layer: (yield* pageState(pageA)).layer.identity,
           },
         });
         const pubsA = (yield* restorePublications(siteA, { storeUrl: store.url }))!;
@@ -577,7 +577,7 @@ withStorage("worker/server/storage", (it) => {
           );
           yield* pubsA.settle(pageA);
         }
-        const expectedActivatedAt = (yield* initialState(pageA)).active!.activated_at;
+        const expectedActivatedAt = (yield* pageState(pageA)).active!.activated_at;
         const pubA = store.state.publications.at(-1)!;
         expect(pubA.responses[shotA.replace(/^\/+/, "")]).toBeDefined();
         expect(pubA.responses[shotB.replace(/^\/+/, "")]).toBeDefined();
@@ -605,7 +605,7 @@ withStorage("worker/server/storage", (it) => {
               directory: "page",
               kind: "example",
               revisions: [republished.name],
-              layer: (yield* initialState(pageB)).layer.identity,
+              layer: (yield* pageState(pageB)).layer.identity,
             },
           },
           laterRelease,
@@ -625,7 +625,7 @@ withStorage("worker/server/storage", (it) => {
               : 0) / 1000,
           ),
         ).toBe(1_700_000_000);
-        const recovered = yield* initialState(pageB);
+        const recovered = yield* pageState(pageB);
         expect(recovered.active!.activated_at).toBe(expectedActivatedAt);
         yield* pubsB.settle(pageB);
         const pubB = store.state.publications.at(-1)!;

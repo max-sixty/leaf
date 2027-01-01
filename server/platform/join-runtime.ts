@@ -14,13 +14,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { hashKernelInputs, KERNEL_REGISTRY, kernelInputs } from "./compiled";
-import { OVERLAY, runtimeEntries } from "./runtime-entries";
+import { FIRST_PAINT, OVERLAY, runtimeEntries } from "./runtime-entries";
 import { tsToJsName } from "./ts-names";
 
 // What a page starts from, and what only Leaf's own checks import.
 const roots = [
   "leaf.js",
-  "runtime/first-paint.js",
+  FIRST_PAINT,
   OVERLAY,
   "runtime/check-api.js",
   "runtime/annotations/annotation-overlay/check-api.js",

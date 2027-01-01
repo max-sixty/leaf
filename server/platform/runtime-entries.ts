@@ -28,9 +28,12 @@ export const publicRuntimeEntries = [
 // (`browser/leaf.ts`), unless the page presents its own.
 export const OVERLAY = "runtime/annotations/annotation-overlay/index.js";
 
+// What shows a page's words while the rest of the runtime loads.
+export const FIRST_PAINT = "runtime/first-paint.js";
+
 export const runtimeEntries = [
   "leaf.js",
-  "runtime/first-paint.js",
+  FIRST_PAINT,
   OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",

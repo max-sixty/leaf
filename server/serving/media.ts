@@ -2,11 +2,12 @@
  * Content-addressed page media ingestion.
  *
  * `cmdMedia` copies author-selected files of any served media extension into
- * `<pageDir>/media/<digest16><ext>`; `storeUploadedMedia` enforces the strict
+ * `<pageDir>/media/` (`mediaName`); `storeUploadedMedia` enforces the strict
  * browser raster MIME allowlist and verifies file magic signatures before
  * writing under `withPageTransaction`.
  */
 import { Bytes, Data, Effect, FileSystem, Path, type PlatformError } from "effect";
+import { imageSize } from "image-size";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
@@ -62,9 +63,28 @@ const UPLOAD_TYPES: Readonly<
   },
 };
 
-/** Canonical content-addressed filename `<sha256[:16]><ext>`. */
-export const mediaName = (data: Uint8Array, suffix: string): string =>
-  sha256Hex(data).slice(0, MEDIA_DIGEST) + suffix.toLowerCase();
+// The pictures that have a size of their own. An SVG scales, so its page sizes it.
+const SIZED_TYPES = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+
+/** `.<width>x<height>` as a browser shows the picture, or nothing where it has no size or
+ *  isn't a picture a browser could read. */
+const pictureSize = (data: Uint8Array, suffix: string): string => {
+  if (!SIZED_TYPES.has(suffix)) return "";
+  try {
+    const { width, height, orientation = 1 } = imageSize(data);
+    return orientation >= 5 ? `.${height}x${width}` : `.${width}x${height}`;
+  } catch {
+    return "";
+  }
+};
+
+/** Canonical content-addressed filename `<sha256[:16]>[.<width>x<height>]<ext>`. A
+ *  picture's name states its size, so a page that names it holds its room before it loads
+ *  (`browser/runtime/readings/declared-marks.ts`). */
+export const mediaName = (data: Uint8Array, suffix: string): string => {
+  const ext = suffix.toLowerCase();
+  return sha256Hex(data).slice(0, MEDIA_DIGEST) + pictureSize(data, ext) + ext;
+};
 
 /**
  * Write `data` into `directory` under its content-addressed name unless

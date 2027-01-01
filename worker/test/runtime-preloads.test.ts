@@ -18,6 +18,12 @@ import { runtimeEntries } from "../../server/platform/runtime-entries";
 import { bundleSite } from "../bundle-runtime.mjs";
 import { widgetImports } from "../../browser/runtime/state/widget-imports.js";
 
+/** What a document served with its assets at `root` fetches as it is parsed. */
+const reads = (root: string) => [
+  ["chrome", `${root}/runtime/chrome.css`],
+  ["registry", `${root}/registry.json`],
+];
+
 it("an arriving widget scope requires its own upgrade while template contents stay inert", async () => {
   const window = new Window();
   try {
@@ -86,6 +92,9 @@ it("bundles each document's static graph without fetching optional modules or ch
         "runtime/transport/server-client.js": "export const client = 1;",
         "runtime/leaf.js": "export const api = 1;",
         "runtime/check-api.js": "export const checks = 1;",
+        "runtime/first-paint.js":
+          'import { marks } from "./lib/marks.js"; import { state } from "./bundle-common.js"; document.title = marks + state;',
+        "runtime/lib/marks.js": "export const marks = 1;",
         // The bundler's other entries, such as the library's modules, and no
         // document's static graph reaches one.
         ...Object.fromEntries(
@@ -94,6 +103,7 @@ it("bundles each document's static graph without fetching optional modules or ch
               (path) =>
                 path !== "leaf.js" &&
                 ![
+                  "first-paint.js",
                   "records/media.js",
                   "transport/server-client.js",
                   "leaf.js",
@@ -131,8 +141,8 @@ it("bundles each document's static graph without fetching optional modules or ch
       const annotations = revision === 1 ? ' data-annotations="page"' : "";
       const authored = `<script>const mapMarker = '<script type="importmap" data-lf-runtime>'; const hintLiteral = '<link rel="modulepreload" href="${root}/leaf.js" data-lf-runtime>';</script>`;
       const importMap = `<script type="importmap" data-lf-runtime>${JSON.stringify({ imports })}</script>`;
-      const prefix = `<!DOCTYPE html><html><!--${importMap}--><head>${authored}<link rel="stylesheet" href="${root}/leaf.css" data-lf-runtime><script type="application/json" data-lf-preload-urls data-lf-runtime>${JSON.stringify([["chrome", `${root}/runtime/chrome.css`]])}</script>${importMap}`;
-      const source = `${prefix}<script data-lf-runtime data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" src="${root}/leaf.js" data-lf-runtime></script></head><body${annotations}><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
+      const prefix = `<!DOCTYPE html><html><!--${importMap}--><head>${authored}<link rel="stylesheet" href="${root}/leaf.css" data-lf-runtime><script type="application/json" data-lf-preload-urls data-lf-runtime>${JSON.stringify(reads(root))}</script>${importMap}`;
+      const source = `${prefix}<script data-lf-runtime data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" src="${root}/runtime/first-paint.js" data-lf-first-paint data-lf-runtime></script><script type="module" src="${root}/leaf.js" data-lf-runtime></script></head><body${annotations}><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
       const insertion = prefix.length;
       const shared = join(directory, `shared-${revision}.html`);
       await writeFile(shared, source);
@@ -154,23 +164,25 @@ it("bundles each document's static graph without fetching optional modules or ch
       expect(await readFile(shared, "utf8")).toBe(source);
       for (const path of paths) {
         const document = await readFile(path, "utf8");
-        const preloadMatch = document.match(
-          /<script type="application\/json" data-lf-preload-urls data-lf-runtime>([^<]+)<\/script>/,
-        );
-        expect(preloadMatch).not.toBeNull();
-        expect(JSON.parse(preloadMatch![1]!)).toEqual([
-          ["chrome", `${root}/runtime/chrome.css`],
-          ["registry", `${root}/registry.json`],
-        ]);
-        const expectedPreloadTag = `<script type="application/json" data-lf-preload-urls data-lf-runtime>${JSON.stringify([["chrome", `${root}/runtime/chrome.css`]])}</script>`;
-        const restored = document.replace(preloadMatch![0], expectedPreloadTag);
         const suffix = source.slice(insertion);
-        expect(restored.slice(0, insertion)).toBe(source.slice(0, insertion));
-        expect(restored.endsWith(suffix)).toBe(true);
-        const hints = restored.slice(insertion, restored.length - suffix.length);
-        const preloads = [
-          ...hints.matchAll(/<link rel="modulepreload" href="([^"]+)"/g),
-        ].map((match) => match[1]!);
+        expect(document.slice(0, insertion)).toBe(source.slice(0, insertion));
+        expect(document.endsWith(suffix)).toBe(true);
+        const hints = document.slice(insertion, document.length - suffix.length);
+        const links = [
+          ...hints.matchAll(
+            /<link rel="modulepreload" href="([^"]+)" fetchpriority="(\w+)"/g,
+          ),
+        ].map((match) => [match[1]!, match[2]!] as const);
+        // What shows the page's words comes first, in files of its own.
+        const early = links.filter(([, priority]) => priority === "high");
+        expect(links.slice(0, early.length)).toEqual(early);
+        expect(early.map(([url]) => url)).toEqual([
+          `${root}/runtime/first-paint.js`,
+          expect.stringMatching(/\/runtime\/bundle-[\w-]+\.js$/),
+        ]);
+        const preloads = links
+          .filter(([, priority]) => priority === "low")
+          .map(([url]) => url);
         expect(preloads.sort()).toEqual(
           [
             `${root}/leaf.js`,
@@ -191,8 +203,6 @@ it("bundles each document's static graph without fetching optional modules or ch
               : []),
           ].sort(),
         );
-        expect(hints.match(/<link rel="preload" as="fetch"[^>]+>/g)).toBeNull();
-        expect(restored.replace(hints, "")).toBe(source);
         // What the documents ask for as they open is there compressed too, as it ships.
         const layer = `examples/study/revisions/${root.split("/").at(-1)}`;
         const compressed = join(assets, "_leaf", "br", layer);
@@ -200,7 +210,7 @@ it("bundles each document's static graph without fetching optional modules or ch
           "leaf.css",
           "runtime/chrome.css",
           "registry.json",
-          ...preloads.map((url) => url.slice(root.length + 1)),
+          ...links.map(([url]) => url.slice(root.length + 1)),
         ];
         const written = await readdir(compressed, {
           recursive: true,

@@ -54,8 +54,8 @@ import {
 // Antigravity starts a conversation that names no model on its fastest one.
 const ANTIGRAVITY_MODEL = "pro";
 // An image pasted into the prompt, as Leaf's text box writes it: a Markdown image of
-// page media, which Leaf names by the digest of its bytes.
-const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
+// page media, which Leaf names by the digest of its bytes and the picture's size.
+const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}(?:\.\d+x\d+)?\.[a-z0-9]+)\)/g;
 
 /** What a session is told beside the prompt. */
 type Notes = Readonly<{

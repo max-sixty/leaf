@@ -1,9 +1,12 @@
-/* Registry-declared attribute marks (`$marks`) and structural layout marks computed
-   purely over `Source` trees for both page content and agent thread messages.
+/* What the runtime marks an authored element with before it draws it: the registry's
+   declared marks (`$marks`), the page's layout, what scrolls, a link that leaves the page
+   and a picture's size. Computed purely over a `Source` tree, for page content and agent
+   thread messages, and over the early copy of the page (`first-paint.ts`), which stands
+   where the drawn page will because both take every mark that decides layout from here.
 
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
-   are not authored markup, plus pure `isOpaqueTag` and `scrolls` helpers safe to import
-   without a DOM lib. */
+   are not authored markup, plus the pure `isOpaqueTag`. Imports no vendor bundle, so the
+   early copy's code stays small. */
 import { opensElsewhere } from "../base/links.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
@@ -147,15 +150,12 @@ const ownMarks = (
       }
     }
   }
-  const size = mediaSize(attrs);
-  if (size && (declaration || tag === "img"))
-    [painted["data-lf-media-width"], painted["data-lf-media-height"]] = size;
-  if (size && tag === "img" && attrs.height === undefined) {
-    const [width, height] = size.map(Number) as [number, number];
-    const drawn = /^\d+$/.test(attrs.width ?? "") ? Number(attrs.width) : width;
-    painted.width = String(drawn);
-    painted.height = String(Math.round((drawn * height) / width));
-  }
+  const size = declaration || tag === "img" ? mediaSize(attrs) : null;
+  if (size)
+    [
+      painted[PAGE_PAINT_ATTRIBUTE.mediaWidth],
+      painted[PAGE_PAINT_ATTRIBUTE.mediaHeight],
+    ] = size;
   if (isReadonlySample(tag, attrs)) {
     painted[PAGE_PAINT_ATTRIBUTE.readonly] = "";
   }

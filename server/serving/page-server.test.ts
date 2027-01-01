@@ -591,7 +591,7 @@ it.layer(PageServerTestLayer, {
         const mediaJson = (yield* Effect.promise(() => goodMediaRes.json())) as {
           path: string;
         };
-        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.png$/);
+        expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.1x1\.png$/);
 
         const rangeRes = yield* server.fetch(
           `${server.origin}${server.pageRoot}${mediaJson.path}`,
@@ -2486,7 +2486,7 @@ it.layer(PageServerTestLayer, {
           `<meta name="lf-reload-digest" content="${executing.reloadDigest}" data-lf-runtime>` +
           `<meta name="lf-version" content="1" data-lf-runtime>`;
         const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
-        const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;
+        const entry = `<script type="module" src="${assetRoot}/leaf.js" fetchpriority="low" data-lf-runtime></script>`;
         expect(body.split(marker).length - 1).toBe(1);
         expect(body).toContain(`<head><meta charset="utf-8" data-lf-runtime>${marker}`);
         expect(body.indexOf(marker)).toBeLessThan(body.indexOf(entry));

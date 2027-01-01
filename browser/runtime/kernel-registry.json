@@ -138,6 +138,8 @@
       "data-lf-joined",
       "data-lf-layout-shell",
       "data-lf-media-caption",
+      "data-lf-media-height",
+      "data-lf-media-width",
       "data-lf-more-before",
       "data-lf-more-below",
       "data-lf-offer",
@@ -374,7 +376,7 @@
               }
             }
           },
-          "text": "The message links an image in Markdown, as `/media/<digest>.<ext>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
+          "text": "The message links an image in Markdown, as `/media/<file>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {
@@ -418,7 +420,7 @@
               }
             }
           },
-          "text": "The message links an image in Markdown, as `/media/<digest>.<ext>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
+          "text": "The message links an image in Markdown, as `/media/<file>` under the page directory the batch names. Open the image before answering; its alt text is only a label."
         },
         {
           "when": {

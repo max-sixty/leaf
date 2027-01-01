@@ -8,13 +8,14 @@
    The copy is `inert`, so the reader can read and scroll it and nothing else: no press,
    typing or selection starts there that the root's draw would then have to carry over.
    An arrival that has a place to land on shows no copy, since the copy would stand at the
-   page's top until the runtime took the reader there. */
+   page's top until the runtime took the reader there. Neither does a tab that has shown
+   the page before, where the runtime puts back the open tabs, the folds and the place. */
+import { PAGE_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 import {
   computeDeclaredMarks,
   isOpaqueTag,
   type MarkableElement,
 } from "./readings/declared-marks.js";
-import { isExecutableScript } from "./shared/script-kind.js";
 import type { WidgetDeclaration } from "../types/contract.js";
 
 type Declarations = Readonly<Record<string, WidgetDeclaration | undefined>> & {
@@ -24,38 +25,32 @@ type Declarations = Readonly<Record<string, WidgetDeclaration | undefined>> & {
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const LOADS = ["src", "srcset", "srcdoc", "data", "poster", "autoplay"];
+const EMPTY_PICTURE = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>";
 
-/** Keeps an element of the copy from fetching, running or playing anything, which the
+/** Keeps an element of the copy from fetching, playing or answering anything, which the
  *  root's own draw does, and from closing the disclosure the root draws in its group. A
- *  picture whose size is known keeps its room. */
+ *  picture whose size is known shows an empty one, which takes its room (base.css);
+ *  Chromium gives a picture without an address none. */
 const still = (element: Element) => {
-  if (element.localName === "script") return element.remove();
   for (const { name } of [...element.attributes])
     if (name.startsWith("on") || LOADS.includes(name)) element.removeAttribute(name);
   if (element.localName === "details") element.removeAttribute("name");
   if (!(element instanceof HTMLImageElement)) return;
-  const width = element.getAttribute("width");
-  const height = element.getAttribute("height");
   element.alt = "";
-  if (width && height)
-    element.src = `data:image/svg+xml,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
-    )}`;
+  if (element.hasAttribute(PAGE_PAINT_ATTRIBUTE.mediaWidth))
+    element.src = EMPTY_PICTURE;
 };
 
 /** `template`'s content as the root will lay it out, marked and inert. */
 const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
   const copy = template.content.cloneNode(true) as DocumentFragment;
+  for (const script of copy.querySelectorAll("script")) script.remove();
   const drawn = new Map<MarkableElement, Element>();
-  const read = (element: Element, view: boolean): MarkableElement | null => {
+  const read = (element: Element, view: boolean): MarkableElement => {
     const attrs = Object.fromEntries(
       [...element.attributes].map(({ name, value }) => [name, value]),
     );
     const tag = element.localName;
-    if (tag === "script" && isExecutableScript(attrs)) {
-      element.remove();
-      return null;
-    }
     const ns = element.namespaceURI === HTML_NS ? undefined : element.namespaceURI!;
     const node: MarkableElement = {
       tag,
@@ -73,7 +68,7 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
     return [...parent.childNodes].flatMap((child) => {
       if (child instanceof Text) return child.data;
       if (!(child instanceof Element)) return [];
-      return read(child, Boolean(members && child.matches(members))) ?? [];
+      return read(child, Boolean(members && child.matches(members)));
     });
   };
   const nodes = readChildren(copy);
@@ -103,11 +98,18 @@ const copyOf = (template: HTMLTemplateElement, declarations: Declarations) => {
 
 const source = document.getElementById("lf-source");
 const registry = window.lfPreloadReads?.find(([kind]) => kind === "registry")?.[1];
-const holdsPlace =
-  window.navigation?.currentEntry?.getState() != null ||
-  new URLSearchParams(location.search).has("thread") ||
-  Boolean(location.hash);
-if (source instanceof HTMLTemplateElement && registry && !holdsPlace)
+/** Whether the tab kept a view as it last left the page (features/version-continuity.js). */
+const shownHere = () => {
+  const scope = document.documentElement.dataset.lfPageScope ?? "";
+  try {
+    return sessionStorage.getItem(`${scope}lf-view`) !== null;
+  } catch {
+    // A tab whose storage is blocked keeps no view.
+    return false;
+  }
+};
+const named = new URLSearchParams(location.search).has("thread") || location.hash;
+if (source instanceof HTMLTemplateElement && registry && !named && !shownHere())
   void registry.then(
     (text) => {
       const shown = document.documentElement.hasAttribute("data-lf-startup-error");

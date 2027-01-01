@@ -669,6 +669,7 @@ const deliveryPreloadUrls = (
 };
 
 const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
+/** What shows a page's words while the runtime loads (`browser/runtime/first-paint.ts`). */
 const FIRST_PAINT_MODULE = "/runtime/first-paint.js";
 
 const deliveryModulePreloads = (
@@ -691,7 +692,7 @@ const deliveryModulePreloads = (
       }
     }
   };
-  // What shows the page's words comes ahead of what draws the page (first-paint.ts).
+  // What shows the page's words comes ahead of what draws the page.
   follow([FIRST_PAINT_MODULE]);
   const first = new Set(logical);
   follow(["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])]);
@@ -806,6 +807,7 @@ export const composeDocument = (options: {
     delivery,
   } = options;
   const hasRuntime = delivery.runtime !== undefined;
+  const served = hasRuntime && delivery.pageRoot !== undefined;
   const scan = scanDocument(
     doc,
     delivery.address,
@@ -923,7 +925,7 @@ export const composeDocument = (options: {
           resources,
           delivery.address,
           mode,
-          delivery.preloadModules ? delivery.address("/registry.json") : undefined,
+          served ? delivery.address("/registry.json") : undefined,
         )
       : "") +
     prepaintScript +
@@ -933,7 +935,7 @@ export const composeDocument = (options: {
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
-    (hasRuntime && delivery.preloadModules
+    (served
       ? runtimeElement("script", {
           type: "module",
           src: delivery.address(FIRST_PAINT_MODULE),

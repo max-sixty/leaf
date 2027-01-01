@@ -13,7 +13,7 @@ import {
 } from "../records/observations";
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
-import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
+import { MEDIA_DIR, MEDIA_NAME_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -97,7 +97,7 @@ export const SERVED_PATH_RE = new RegExp(
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
     `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
     `vendor/${BROWSER_FILE_PATTERN}`,
-    `${MEDIA_DIR}/[a-f0-9]{16}(?:\\.\\d+x\\d+)?(?:${MEDIA_EXT_PATTERN})`,
+    `${MEDIA_DIR}/${MEDIA_NAME_PATTERN}`,
     `versions/${VERSION_DOC_RE.source.slice(1, -1)}`,
     `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
   ].join("|")})$`,

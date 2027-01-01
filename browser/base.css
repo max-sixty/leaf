@@ -416,10 +416,13 @@ html[data-lf-layout] {
       border: 0 !important;
     }
   }
-  /* A picture the runtime gives its size (`readings/declared-marks.ts`) keeps its shape
-   * where the page narrows it. */
-  :where(img[data-lf-media-width]) {
-    height: auto;
+  /* Until a picture has loaded, it stands at the size its address states
+   * (`readings/declared-marks.ts`), under whatever size the page gives it. */
+  :where(img[data-lf-media-width]:not([data-lf-media-loaded])) {
+    contain: size;
+    contain-intrinsic-size: attr(data-lf-media-width px) attr(data-lf-media-height px);
+    aspect-ratio: attr(data-lf-media-width type(<number>)) /
+      attr(data-lf-media-height type(<number>));
   }
   @media print {
     [data-lf-view][hidden] {

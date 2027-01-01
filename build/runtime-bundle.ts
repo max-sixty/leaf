@@ -17,9 +17,10 @@ import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promi
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build, type OutputChunk, type Plugin } from "rolldown";
+import { build, type ChunkingContext, type OutputChunk, type Plugin } from "rolldown";
 import { parse, type AnyNode } from "acorn";
 
+import { FIRST_PAINT } from "../server/platform/runtime-entries.ts";
 import { isNode } from "./browser/shipped.ts";
 import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 
@@ -187,7 +188,8 @@ function effectUi(layerRoot: string): Plugin {
  * by its own URL. Left to its default, the compiler keeps each entry a
  * file of its own, so a page's boot would fetch every library module it reaches as a
  * separate file. The `lib` group puts the library in one chunk, and each library entry
- * only re-exports from it.
+ * only re-exports from it. What shows the page's words early loads ahead of that chunk, so
+ * the library modules it uses stand apart with it.
  */
 async function compile(
   layerRoot: string,
@@ -200,6 +202,12 @@ async function compile(
   const nativeEntries = await nativeRuntimeEntries(layerRoot, assetRoot);
   const allEntries = [...new Set([...entries, ...nativeEntries.entries])];
   const library = join(layerRoot, "runtime/lib/");
+  const early = new Set<string>();
+  const follow = (id: string, graph: ChunkingContext) => {
+    if (early.has(id)) return;
+    early.add(id);
+    for (const next of graph.getModuleInfo(id)?.importedIds ?? []) follow(next, graph);
+  };
   const result = await build({
     cwd: layerRoot,
     input: Object.fromEntries(
@@ -223,7 +231,17 @@ async function compile(
       minifyInternalExports: true,
       comments: false,
       codeSplitting: {
-        groups: [{ name: "lib", test: (id) => id.startsWith(library) }],
+        groups: [
+          {
+            name: (id, graph) => {
+              follow(join(layerRoot, FIRST_PAINT), graph);
+              return early.has(id) ? "first-paint" : null;
+            },
+            debugName: "first-paint",
+            priority: 1,
+          },
+          { name: "lib", test: (id) => id.startsWith(library) },
+        ],
       },
     },
     write: false,

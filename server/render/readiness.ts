@@ -416,6 +416,16 @@ export const oneFrame = async (
   );
 };
 
+/** Whether the page still draws frames, as one in motion does and a stopped one doesn't. */
+const draws = (target: ProbeTarget): Promise<boolean> =>
+  oneFrame(target, MOTION_MS).then(
+    () => true,
+    (error: unknown) => {
+      if (error instanceof ProbeTimeoutError) return false;
+      throw error;
+    },
+  );
+
 /** Wait until the runtime has rendered every update queued by input so far. By default
  *  every fact of the page's rendering state must be settled; `facts` selects some, such
  *  as `["updatesSettled"]` while a preparation is held open. */
@@ -522,6 +532,7 @@ export const waitUntilReady = async (
       if (isPlaywrightTimeout(error)) {
         if (!drawing) break;
         if (!(await answered(() => target.evaluate(preparedFn)))) continue;
+        if (!(await draws(target))) continue;
         moving.add(target);
         return;
       }

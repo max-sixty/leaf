@@ -192,7 +192,7 @@ const coveredRewrites = Effect.fnUntraced(function* (
  * where what they moved is still written where it was, so it goes back there. Writing it
  * elsewhere says where it goes now.
  */
-export const unplacedMoves = Effect.fn("warnings.unplacedMoves")(function* (
+const unplacedMoves = Effect.fn("warnings.unplacedMoves")(function* (
   pageDir: string,
   log: ReadonlyArray<EventRecord>,
   after: number,

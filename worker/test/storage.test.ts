@@ -81,30 +81,20 @@ const manifest = {
   ),
 };
 
-// The persisted shape each store format holds, as a digest of `STORE_TABLES` and
-// `DraftsStoreSchema`. A visitor's store outlives deploys, so a change to either
-// moves `STORE_FORMAT` and adds its shape here; earlier formats' entries stay so none
-// is rewritten in place.
+// The tables each store format holds, as a digest of `STORE_TABLES`. A visitor's store
+// outlives deploys, so a change to them moves `STORE_FORMAT` and adds their digest here;
+// earlier formats' entries stay so none is rewritten in place. The page protocol speaks
+// for the drafts in them (`server/source/layer-registry.md`, "Page protocol").
 const FORMATS: Record<number, string> = {
-  1: "5bf1a647f4748ee6",
-  2: "8b82439f6ccbc39f",
-  3: "840004db75d29458",
+  3: "5bf1a647f4748ee6",
 };
 
 describe("durable website page records", () => {
-  it("moves its store format with the shape of its tables and drafts schema", () => {
-    const draftsSchema = JSON.stringify(
-      Schema.toJsonSchemaDocument(DraftsStoreSchema, { onExcessProperty: "error" }),
-    );
-    const shape = createHash("sha256")
-      .update(STORE_TABLES)
-      .update("\0")
-      .update(draftsSchema)
-      .digest("hex")
-      .slice(0, 16);
+  it("moves its store format with the shape of its tables", () => {
+    const shape = createHash("sha256").update(STORE_TABLES).digest("hex").slice(0, 16);
     expect(
       FORMATS[STORE_FORMAT],
-      "the store's tables or drafts schema changed: move STORE_FORMAT and record this shape for it",
+      "the store's tables changed: move STORE_FORMAT and record their digest for it",
     ).toBe(shape);
   });
 

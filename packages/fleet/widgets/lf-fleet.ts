@@ -202,7 +202,6 @@ import {
   sectionRows,
   sessionKey,
   sessionPlace,
-  sessionsWithoutPage,
   steppingOrder,
   SUMMARY,
   heldGoals,

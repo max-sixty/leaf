@@ -72,6 +72,7 @@ const rawPage = (
   claim_session: session ?? `session-${key}`,
   session_name: name,
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+  turn: null,
   agent: "Claude",
   activity: {
     presence,
@@ -755,7 +756,7 @@ test("the × on a finished session's row ends it at once, and its row says so un
         session: key,
         title,
         why: "all 14 fitted",
-        finished: true,
+        finished: { turn: null },
         waiting: { questions: [], unread: [] },
       },
     ],
@@ -789,7 +790,7 @@ test("an ended session's row holds its place until the reader leaves the sidebar
     session: `session-${key}`,
     title,
     why: "merged",
-    finished: true,
+    finished: { turn: null },
     waiting: { questions: [], unread: [] },
   });
   const order = {

@@ -57,7 +57,9 @@
         "title": "Number the nest boxes",
         "why": "All 30 numbered",
         "goal": "survey",
-        "finished": true,
+        "finished": {
+          "turn": null
+        },
         "waiting": {
           "questions": [],
           "unread": []

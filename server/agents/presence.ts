@@ -120,6 +120,7 @@ const StoredPageListingSchema = Schema.fromJsonString(
       claim_session: fallback(Schema.NullOr(Schema.String), null),
       session_name: fallback(Schema.NullOr(Schema.String), null),
       session_cwd: fallback(Schema.NullOr(Schema.String), null),
+      turn: fallback(Schema.NullOr(Schema.String), null),
       agent: fallback(Schema.String, "Agent"),
       activity: fallback(ServedCompactActivity, DEFAULT_COMPACT_ACTIVITY),
       questions: fallback(Schema.Array(QuestionRowSchema), []),

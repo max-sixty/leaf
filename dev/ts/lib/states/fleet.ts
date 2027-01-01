@@ -17,6 +17,7 @@ export interface FleetRow {
   readonly claim_session: string;
   readonly session_name: string | null;
   readonly session_cwd: string;
+  readonly turn: string | null;
   readonly agent: string;
   readonly activity: Record<string, unknown>;
   readonly questions: Array<{
@@ -59,6 +60,7 @@ export const fleetRow = (
     claim_session: session,
     session_name: options?.name ?? null,
     session_cwd: `/Users/max/workspace/aviary.${options?.session ?? key}`,
+    turn: null,
     agent,
     activity: {
       presence: "here",

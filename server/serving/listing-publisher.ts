@@ -75,6 +75,7 @@ export interface PageListingPayload {
   readonly claim_session: string | null;
   readonly session_name: string | null;
   readonly session_cwd: string | null;
+  readonly turn: string | null;
   readonly agent: string;
   readonly activity: CompactActivity;
   readonly questions: ReadonlyArray<PageListingQuestionRow>;

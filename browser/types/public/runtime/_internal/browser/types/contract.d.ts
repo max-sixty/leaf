@@ -802,6 +802,7 @@ export type ServedPageListing = {
     "claim_session": string | null;
     "session_name": string | null;
     "session_cwd": string | null;
+    "turn": string | null;
     "agent": string;
     "activity": ServedCompactActivity;
     "questions": ReadonlyArray<{

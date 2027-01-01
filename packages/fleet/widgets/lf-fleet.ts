@@ -255,6 +255,7 @@ const RailBandSchema = Schema.Literals([
   "needs_attention",
   "unread",
   "working",
+  "finished",
   "stranded",
   "quiet",
 ]);
@@ -273,7 +274,7 @@ const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
   goal: Schema.NullOr(Schema.String),
-  finished: Schema.Boolean,
+  finished: Schema.NullOr(Schema.Struct({ turn: Schema.NullOr(Schema.String) })),
   waiting: WaitingSchema,
 });
 const GoalSchema = Schema.Struct({
@@ -701,7 +702,8 @@ function railOf(
 ) {
   const pages = reads.pages ?? NO_PAGES;
   const held = heldFor(model);
-  const listed = railEntries(pages);
+  const latest = agentOrder(props.order?.value);
+  const listed = railEntries(pages, latest);
   const entries = held ? withGone(listed, held.entries) : listed;
   const sessions = reads.pages ? runningSessions(props) : [];
   const agent = props.sessions?.value?.agent ?? null;
@@ -718,7 +720,6 @@ function railOf(
     model.railSeq,
     held !== null,
   );
-  const latest = agentOrder(props.order?.value);
   const ranks = held?.order ?? latest;
   const goals = held?.goals ?? agentGoals(props.order?.value);
   const { kept } = reads;
@@ -751,7 +752,8 @@ function railOf(
     requests,
     entries,
     ranks,
-    /** The agent's order as it stands, which says what an × may end while `ranks` hold. */
+    /** The agent's order as it stands, by which an entry's band is its own while `ranks`
+     *  hold the rows. */
     latest,
     group,
     goals,

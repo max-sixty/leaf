@@ -77,6 +77,7 @@ function listed(
     claim_session: session ?? `session-${key}`,
     session_name: name,
     session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+    turn: null,
     agent: "Claude",
     activity: {
       presence: "here",

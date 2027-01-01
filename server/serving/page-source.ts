@@ -704,6 +704,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         claim_session: base.present.claim_session,
         session_name: base.present.session_name,
         session_cwd: base.present.session_cwd,
+        turn: base.present.turn,
         agent: base.present.agent,
         activity: compactActivity(served.activity),
         questions:

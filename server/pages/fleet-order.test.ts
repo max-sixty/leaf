@@ -238,13 +238,12 @@ describe("packages/fleet/scripts/order.ts", () => {
   );
 
   inTempDir(
-    "keeps a session marked finished while each order says so and it does no more",
+    "keeps a session marked finished while each order says so, as of its turn then",
     function* ({ path, dir }) {
       const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
       const ago = yield* anHourAgoIso;
-      const rows = ["a", "b"].map((key) =>
-        makeFleetRow(ORIGIN, key, key, "Claude", 0, 0, ago),
-      );
+      const row = (key: string, turn: string | null) =>
+        makeFleetRow(ORIGIN, key, key, "Claude", 0, 0, ago, { turn });
       const marks = Effect.map(fleet.readSources, (sources) =>
         (
           sources["fleet-order"] as {
@@ -254,31 +253,23 @@ describe("packages/fleet/scripts/order.ts", () => {
           }
         ).value.order.map(({ finished }) => finished),
       );
-      yield* runOrder(fleet, "rows", [rows]);
+      yield* runOrder(fleet, "rows", [[row("a", "turn-1"), row("b", null)]]);
       const order = [
         { row: 1, why: "merged", finished: true },
         { row: 2, why: "in review" },
       ];
       yield* runOrder(fleet, "set", [], JSON.stringify({ order }));
-      assert.deepStrictEqual(yield* marks, [true, undefined]);
-      const again = yield* runOrder(fleet, "rows", [rows]);
+      assert.deepStrictEqual(yield* marks, [{ turn: "turn-1" }, undefined]);
+      const again = yield* runOrder(fleet, "rows", [
+        [row("a", "turn-1"), row("b", null)],
+      ]);
       assert.include(again, "    your last reason: merged (finished)\n");
       assert.include(again, "    your last reason: in review\n");
+      const since = yield* runOrder(fleet, "rows", [
+        [row("a", "turn-2"), row("b", null)],
+      ]);
+      assert.include(since, "merged (finished, but it has worked since)\n");
       yield* runOrder(fleet, "set", [], '{"order": [{"row": 1}, {"row": 2}]}');
-      assert.deepStrictEqual(yield* marks, [undefined, undefined]);
-
-      // One that works again loses its mark for good, though it stops once more.
-      const both = [1, 2].map((row) => ({ row, why: "merged", finished: true }));
-      yield* runOrder(fleet, "set", [], JSON.stringify({ order: both }));
-      const stepping = makeFleetRow(ORIGIN, "a", "a", "Claude", 0, 0, ago, {
-        step: { kind: "working", since: ago },
-      });
-      yield* runOrderRefused(fleet, "watch", [rows, [stepping, rows[1]], rows]);
-      assert.deepStrictEqual(yield* marks, [undefined, true]);
-      const handling = makeFleetRow(ORIGIN, "b", "b", "Codex", 0, 0, ago, {
-        state: "running",
-      });
-      yield* runOrderRefused(fleet, "watch", [[rows[0], handling], rows]);
       assert.deepStrictEqual(yield* marks, [undefined, undefined]);
     },
   );

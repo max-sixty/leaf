@@ -213,9 +213,10 @@ export const makeFleetRow = (
     readonly presence?: string;
     readonly state?: string;
     readonly step?: { readonly kind: string; readonly since: string };
+    readonly turn?: string | null;
   } = {},
 ): Record<string, unknown> => {
-  const { session, name = null, ...activityOverrides } = overrides;
+  const { session, name = null, turn = null, ...activityOverrides } = overrides;
   const resolvedSession = session ?? `session-${key}`;
   return {
     page_key: key,
@@ -224,6 +225,7 @@ export const makeFleetRow = (
     claim_session: resolvedSession,
     session_name: name,
     session_cwd: `/Users/max/workspace/aviary.${session ?? key}`,
+    turn,
     agent,
     activity: {
       presence: "here",

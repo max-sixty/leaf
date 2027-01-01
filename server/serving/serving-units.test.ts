@@ -649,6 +649,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
               claim_session: null,
               session_name: null,
               session_cwd: null,
+              turn: null,
               agent: "Agent",
               activity: {
                 presence: "away",
@@ -1141,6 +1142,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                 claim_session: "s1",
                 session_name: null,
                 session_cwd: null,
+                turn: null,
                 agent: "Agent",
                 activity: running
                   ? {

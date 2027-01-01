@@ -76,3 +76,40 @@ test("each stretch at the page records the passages shown in it, and for how lon
   expect(words(stretches()[2])).toContain(named(later));
   expect(words(stretches()[2])).not.toContain(named(TOP));
 });
+
+test("a long table read to its end is recorded whole", async ({ page, serve }) => {
+  const cell = (row: number, column: number) =>
+    `Sailing ${row} by way of pier ${column}`;
+  const numbers = (count: number) => Array.from({ length: count }, (_, i) => i);
+  const rows = numbers(90)
+    .map(
+      (row) =>
+        `<tr>${numbers(14)
+          .map((column) => `<td>${cell(row, column)}</td>`)
+          .join("")}</tr>`,
+    )
+    .join("");
+  const served = await serve(leafPage("Sailings", `<table>${rows}</table>`));
+  await page.goto(served.baseUrl);
+  await rendered(page);
+  const table = page.locator("table");
+  for (const row of [0, 10, 20, 30, 40, 50, 60, 70, 80, 89]) {
+    await table.locator("tr").nth(row).scrollIntoViewIfNeeded();
+    await rendered(page);
+    await page.waitForTimeout(300);
+  }
+  await page.goto("about:blank");
+
+  const recorded = () => readObservations(served.pageDir);
+  const shown = () =>
+    new Set(
+      recorded()
+        .filter(({ type }) => type === "on_screen")
+        .flatMap((row) => row["passages"] as { words: string }[])
+        .map(({ words }) => words),
+    );
+  await expect.poll(() => shown().has(named(cell(89, 0)))).toBe(true);
+  expect(shown()).toContain(named(cell(0, 0)));
+  expect(shown()).toContain(named(cell(60, 0)));
+  expect(recorded().filter(({ type }) => type === "interaction_omitted")).toEqual([]);
+});

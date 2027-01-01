@@ -77,6 +77,7 @@ import { DocumentConfig } from "../state/context.js";
 import { runtimeAtoms } from "../state/context.js";
 import { continuousAtom, readingIsContinuous } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { onWindowLeft } from "../dom/user-inputs.js";
 import { isUserFocused } from "../transport/user-attention.js";
 import { ServerClient } from "../transport/server-client.js";
 import { pagePresented } from "../base/page-readiness.js";
@@ -159,9 +160,6 @@ export const sinceSeenLayer = ({
         never,
         void
       >().pipe(Effect.map(unhandledRunner));
-      const runBlur = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-        Effect.map(unhandledRunner),
-      );
 
       const takesPart = (hasState: boolean) =>
         window === window.top &&
@@ -278,23 +276,11 @@ export const sinceSeenLayer = ({
         present();
       });
       const stopActive = serverClient.onSessionActive(present);
-      // Focus moving into a frame of this page blurs the window but keeps the user
-      // here, which `hasFocus` answers once the move is done.
-      const onBlur = () =>
-        runBlur(
-          Effect.yieldNow.pipe(
-            Effect.andThen(
-              Effect.sync(() => {
-                if (!document.hasFocus()) leave();
-              }),
-            ),
-          ),
-        );
       const onVisibility = () => {
         if (document.visibilityState === "hidden") leave();
       };
       addEventListener("focus", present);
-      addEventListener("blur", onBlur);
+      yield* onWindowLeft(leave);
       document.addEventListener("visibilitychange", onVisibility);
       addEventListener("pagehide", leave);
       const stopContext = registry.subscribe(seenContextAtom, () => present(), {
@@ -305,7 +291,6 @@ export const sinceSeenLayer = ({
         Effect.sync(() => {
           stopContext();
           window.removeEventListener("focus", present);
-          window.removeEventListener("blur", onBlur);
           document.removeEventListener("visibilitychange", onVisibility);
           window.removeEventListener("pagehide", leave);
           stopActive();

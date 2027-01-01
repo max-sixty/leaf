@@ -4133,6 +4133,7 @@ const SETTINGS: Record<string, string> = {
   boxes: boxes("boxes", "<legend>Parts</legend>"),
   "unnamed boxes": boxes("unnamed boxes", ""),
   button: `<button id="button" type="button">Play</button>`,
+  reset: `<button id="reset" type="reset">Start again</button>`,
 };
 // The two with a control of more than one line.
 const TALL = ["drawn", "area"];

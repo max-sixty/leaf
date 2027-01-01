@@ -1793,8 +1793,8 @@ const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 const saidBeside = (button: HTMLButtonElement) =>
   button.closest("[popover]")!.querySelector("output")!.innerText;
 
-/** An author's element as drawn, which may still take attributes and events. */
-const asElement = (drawn: ReturnType<typeof renderSource<Msg>>) =>
+/** An author's button as drawn, which may still take events. */
+const asButton = (drawn: ReturnType<typeof renderSource<Msg>>) =>
   drawn as PressButton<Msg>;
 
 // Each value reaches the live samples of the preview as it reaches the tag.
@@ -2149,14 +2149,29 @@ export const Playground = Html.component({
       "data-lf-playground-left-out": leftOut.has(node) ? "" : undefined,
     });
 
+    // An author's element, marked where it is a control with no name.
+    const drawSource = <const C = never>(
+      node: SourceElement,
+      overrides: {
+        readonly attrs: Readonly<Record<string, string | boolean | undefined>>;
+        readonly children?: C;
+      },
+    ) =>
+      renderSource<Msg, C>(h, node, {
+        ...overrides,
+        attrs: {
+          ...overrides.attrs,
+          "data-lf-playground-unnamed": unnamed.has(node) ? "" : undefined,
+        },
+      });
     const drawControl = (node: SourceElement) =>
-      renderSource(h, node, {
+      drawSource(node, {
         attrs: { ...(!interactive && { disabled: true }), ...fades(node) },
       });
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return renderSource(h, node, {
+      return drawSource(node, {
         attrs: {
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
@@ -2175,8 +2190,8 @@ export const Playground = Html.component({
     // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
-      const button = asElement(
-        renderSource(h, node, {
+      const button = asButton(
+        drawSource(node, {
           attrs: {
             class: buttonFace("symbol", node.attrs.class),
             "aria-label": name,
@@ -2231,7 +2246,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
+              drawSource(node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")
@@ -2257,8 +2272,8 @@ export const Playground = Html.component({
       const query = node.attrs.value ?? "";
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
-      const button = asElement(
-        renderSource(h, node, {
+      const button = asButton(
+        drawSource(node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
@@ -2390,10 +2405,6 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
       if (typeof node === "string") return renderSource(h, node);
-      const own = asElement(drawOwn(node));
-      return unnamed.has(node) ? own.attr("data-lf-playground-unnamed", "") : own;
-    };
-    const drawOwn = (node: SourceElement): ReturnType<typeof renderSource<Msg>> => {
       const radio = picks.get(node)?.attrs;
       const attrs = {
         ...(radio && {
@@ -2404,21 +2415,21 @@ export const Playground = Html.component({
         ...fades(node),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
-      if (!drawn.has(node)) return renderSource(h, node, { attrs });
+      if (!drawn.has(node)) return drawSource(node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
       if (laidOut && node.tag === "button" && attrOf(node, "type") === "reset")
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
-        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
+        return laidOut ? drawSaid(node) : drawSource(node, { attrs });
       if (node.tag === "button")
-        return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
+        return drawSource(node, { attrs: interactive ? {} : { disabled: true } });
       const own = laidOut && node.tag === "fieldset" ? optionsOf(node, props.id) : [];
       // One picture for each option, and one of the live settings, which shows while none
       // of them stands.
       const infos = plain.has(node) && own.length + 1 <= (model.room ?? Infinity);
-      return renderSource(h, node, {
+      return drawSource(node, {
         attrs: {
           ...attrs,
           // Its options' words stand in the line under it (`drawWords`).

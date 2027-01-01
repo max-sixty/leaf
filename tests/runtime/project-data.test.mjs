@@ -16,7 +16,7 @@ import { openLayer } from "./open-layer.mjs";
 import { itemMarks, renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import {
   drainReading,
   PageWalk,
@@ -24,7 +24,6 @@ import {
   says,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   drawNodes,
   renderSource,
@@ -32,7 +31,7 @@ import {
 } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { widgetHostLayer } from "/runtime/host/widget-host.js";
-import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { drawSettled } from "./mount-tree.mjs";
 import { settled } from "./timing.mjs";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -45,10 +44,13 @@ const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { datumAimTarget, projectedDatum, resolveAnchor } =
   await import("/runtime/readings/anchor-resolution.js");
+const boot = useBoot();
+const { mountTree } = boot;
+
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
-  void openLayer(layer, documentContextFor(document));
+  void openLayer(layer, boot.context);
 const { mountShadowRoot } = await import("/runtime/shadow-root.js");
 const { deferredArrival, markPagePresented, whenArrived } =
   await import("/runtime/readings/presentation.js");
@@ -992,7 +994,7 @@ test("a row moved into wrappers nested in one task tells the places it came from
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
-    documentContextFor(document),
+    boot.context,
   );
   const unheard = () => walkScope.close();
   adoptRegistry({
@@ -1613,7 +1615,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
   Effect.runSync(
     mountRoot(Component.provide(Copies, widgetHostLayer), {}, main, {
       key: "copies",
-    }).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
+    }).pipe(Effect.provideContext(boot.context), Scope.provide(scope)),
   );
   const failed = () =>
     [...main.querySelectorAll("lf-own-rows")].map((widget) =>

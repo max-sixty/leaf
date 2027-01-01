@@ -2,12 +2,13 @@
    nothing needs no module: a reading role's ARIA role and name, and a pane's region. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coreServicesLayer } from "/runtime/document-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
+import { useBoot } from "./boot.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
+
+const { mountTree } = useBoot();
 
 // Page documents paint from the same table (declared-marks.test.mjs).
 test("a message's element in a reading role says its ARIA role and its label", async () => {
@@ -28,7 +29,7 @@ test("a message's element in a reading role says its ARIA role and its label", a
   });
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, nodes, { layer: coreServicesLayer });
+  const tree = mountTree(host, nodes);
   try {
     await afterDraw(() => {});
     const said = (id) => {
@@ -66,7 +67,7 @@ test("a pane's body is its reading region, and so is a body a revision brings in
   );
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, initial, { layer: coreServicesLayer });
+  const tree = mountTree(host, initial);
   try {
     await afterDraw(() => {});
     const pane = host.querySelector("#queue");

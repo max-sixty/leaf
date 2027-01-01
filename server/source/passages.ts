@@ -199,6 +199,19 @@ const entryFor = (
   return Predicate.isObject(value) ? (value as RegistryEntry) : {};
 };
 
+/** A text block (`$passages.blocks`) that says anything, or another element that stands
+ *  apart from the words around it and holds some itself, as a card or a widget can. */
+export interface PassageBlock {
+  readonly tag: string;
+  /** The nearest authored id, the block's own where it has one. */
+  readonly id: string | null;
+  readonly named: boolean;
+  /** The words that stand in no block inside it. */
+  readonly words: string;
+  /** On a text block, all it says, as the browser's `says` reads the element. */
+  readonly says: string;
+}
+
 export interface Passages {
   readonly text: string;
   readonly owner: ReadonlyArray<ReadonlyArray<string>>;
@@ -213,6 +226,8 @@ export interface Passages {
   readonly spans: ReadonlyMap<string, readonly [number, number]>;
   /** Top-level closed `<details>` body spans (excluding `<summary>`), in document order. */
   readonly closedDetails: ReadonlyArray<readonly [number, number]>;
+  /** The page's blocks in reading order, one before those inside it. */
+  readonly blocks: ReadonlyArray<PassageBlock>;
   readonly said: (identity: string) => string;
 }
 
@@ -254,7 +269,7 @@ const needsWordSpace = (
 
 /** Read a `SourceDocument`'s passages, containment, fences, retired slots, and empty decided wrappers. */
 export const pagePassages = (
-  document: SourceDocument,
+  document: Pick<SourceDocument, "tree">,
   registry: ComposedRegistry | RegistryObject = {},
   options?: PagePassagesOptions,
 ): Passages => {
@@ -273,6 +288,12 @@ export const pagePassages = (
   const enclosing = new Map<string, ReadonlyArray<string>>();
   const bearing = new Set<string>();
   const closedDetails: Array<readonly [number, number]> = [];
+  const blocks: Array<{
+    readonly context: PassageContext;
+    readonly start: number;
+    end: number;
+  }> = [];
+  const ownRuns = new Map<HtmlElement, Array<string>>();
   let inClosedDetails = false;
 
   let last: PassageContext | undefined;
@@ -308,6 +329,10 @@ export const pagePassages = (
       words = ` ${words}`;
     }
     runs.push(words);
+    const own = ownRuns.get(context.block);
+    if (own === undefined) ownRuns.set(context.block, [words]);
+    else if (brk) own.push(words);
+    else own[own.length - 1] += words;
     for (let i = 0; i < words.length; i++) owner.push(context.ids);
     const end = owner.length;
     for (const wid of context.ids) {
@@ -408,6 +433,10 @@ export const pagePassages = (
       readsText: sub !== undefined || !(silenced || popover || withheld),
     };
 
+    const block =
+      context.block === node ? { context, start: owner.length, end: 0 } : undefined;
+    if (block !== undefined) blocks.push(block);
+
     const markdown = entry.content === "markdown";
     if (sub !== undefined) {
       const [, words] = sub;
@@ -437,6 +466,7 @@ export const pagePassages = (
     } else {
       for (const child of children) visit(child, context);
     }
+    if (block !== undefined) block.end = owner.length;
 
     if (fenced) fences.add(owner.length);
     if (walled) walls.add(owner.length);
@@ -467,6 +497,16 @@ export const pagePassages = (
     breaks,
     spans: finalSpans,
     closedDetails,
+    get blocks() {
+      return blocks.flatMap(({ context: { node, wid, ids }, start, end }) => {
+        const words = (ownRuns.get(node) ?? []).map((run) => run.trim()).join("\n");
+        const says = BLOCKS.has(node.tagName) ? text.slice(start, end).trim() : words;
+        const id = ids.at(-1) ?? null;
+        return says
+          ? { tag: node.tagName, id, named: wid !== undefined, words, says }
+          : [];
+      });
+    },
     said: (identity: string): string => {
       const span = finalSpans.get(identity);
       return span === undefined ? "" : text.slice(span[0], span[1]).trim();

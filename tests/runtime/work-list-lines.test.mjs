@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -14,10 +14,13 @@ import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { workListView } from "/runtime/panel/work-list-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { servedWorkListRow, servedState } from "../served.mjs";
-import { mountChrome } from "./chrome-root.mjs";
-import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { panelFixtures } from "./panel-fixtures.mjs";
 import { answering } from "./acts.mjs";
 import { settled } from "./timing.mjs";
+
+const boot = useBoot();
+const { mountChrome } = boot;
+const { panelStore, standingPanel } = panelFixtures(boot);
 
 const { registry } = documentRuntime;
 const at = (/** @type {number} */ hour) =>
@@ -125,7 +128,7 @@ async function listsOver(/** @type {any} */ t, /** @type {"user" | "agent"} */ t
   await standingPanel();
   panel.pushRoute({ view: "work-list" });
   panel.selectWorkListTab(tab);
-  const workLists = answering(createWorkLists);
+  const workLists = answering(createWorkLists, {}, boot.context);
   const stops = [workLists.bind(), registry.mount(workLists.list)];
   t.after(() => {
     for (const stop of stops) stop();
@@ -768,9 +771,13 @@ test("an answered boxless suggestion deletion in Questions' Done can be undone v
   panel.toggleUnfolded("done");
 
   const withdrawn = [];
-  const workLists = answering(createWorkLists, {
-    withdraw: (event) => withdrawn.push(event),
-  });
+  const workLists = answering(
+    createWorkLists,
+    {
+      withdraw: (event) => withdrawn.push(event),
+    },
+    boot.context,
+  );
   const stops = [workLists.bind(), registry.mount(workLists.list)];
   t.after(() => {
     for (const stop of stops) stop();

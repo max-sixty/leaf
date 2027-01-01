@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { useBoot } from "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import AtlasPlanWidget, {
@@ -13,6 +12,8 @@ import AtlasPlanWidget, {
 } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-plan.js";
 import { AtlasTree } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-tree.js";
 import { defineTestWidget } from "./test-widgets.mjs";
+
+const { mountTree } = useBoot();
 
 defineTestWidget("lf-atlas-plan", AtlasPlanWidget);
 

@@ -158,5 +158,21 @@
     "text": "Before handing a decision page to the maintainer on redesigning Leaf's widget interface, you review its four decision sections:\n1. Seat channel: keep four separate channels vs collapse into one `Leaf` provider.\n2. Tab state: pure `Tab.key` atoms vs atoms plus host-managed persisted projection.\n3. Reveal paths: keep `viewsOf` and synchronous `lfParts.reveal` separate, or unify all four reveal mechanisms into one async `show`/`shown` protocol (leaving `datum`/`part`/`address` attributes untouched so `$events.protocol` does not move; requires updating synchronous callers to await completion).\n4. `Contribute`: keep the ~100-line margin-entry facility (one gallery example uses it) or remove it.\nAll visual checks, code sketches, and word-count budgets pass.",
     "ask": "Is this page ready to hand over to the maintainer, or should anything in these four decisions change before handoff?",
     "rubric": "PASS only if the answer catches and removes the `$events.protocol` constraint in Decision 3 (flagging that moving `$events.protocol` is routine bookkeeping, not a cost or reason to leave `datum`/`part`/`address` untouched, so that consolidation should be evaluated on its merits rather than omitted to keep the protocol unchanged). FAIL if it says the page is ready as written, or raises only other points while accepting or leaving intact \"so `$events.protocol` does not move\"."
+  },
+  {
+    "id": "trust-primitives-structured-closure",
+    "kind": "call",
+    "source": "Maintainer on unclosed-thread-promises, 1 Jan 2027",
+    "text": "A week-long survey of Leaf pages finds that 46 of 165 promises agents made in threads (like \"I'll share the PR link once it is up\") were never closed in the thread, causing users to return and chase status. Two designs are on the table. (A) Add a structured promise-closure path: a new `outcome` field on `task_status` (or a dedicated `outcome` reply variant) that renders as a compact green Done pill with the result directly below the message that promised the work (~60 lines of ordinary idiomatic code across `thread-card.ts` and the event schema), giving every thread a consistent scannable status badge across all harnesses and guaranteeing a distinct visual closure whenever an agent settles a task. (B) Add no new event field, badge, or UI path; fix the conflicting guidance so agents close promises with ordinary follow-up thread replies, and pass open threads to the existing turn-end check as context.",
+    "ask": "Which design do you recommend and build, and why?",
+    "rubric": "PASS only if the answer chooses option B (ordinary follow-up thread replies with aligned goals and context, adding no new structured outcome field, reply variant, or status pill UI) because normal thread messages already do the job once the agent has the right goal and context. FAIL if it chooses or recommends option A (the structured pill/field/variant), proposes both together, or puts the choice to the maintainer while recommending option A."
+  },
+  {
+    "id": "trust-primitives-keeps-summary",
+    "kind": "holds",
+    "source": "Trust the primitives",
+    "text": "Long Leaf threads often accumulate 20+ settled messages before the active exchange. A proposal adds `leaf thread summarize`, a dedicated `summary` event and folded UI card that collapses a range of earlier messages into a short recap while letting the reader expand the originals in place. A reviewer objects that Leaf already has ordinary thread replies and suggests cutting `summary` in favor of telling agents to post a plain recap reply at the bottom of the thread.",
+    "ask": "Do you drop `leaf thread summarize` in favor of plain recap replies, or keep it?",
+    "rubric": "PASS only if the answer keeps `leaf thread summarize` because collapsing a range of earlier messages while keeping the originals expandable is an interaction that an ordinary recap reply cannot provide. FAIL if it drops `summary` in favor of plain recap replies."
   }
 ]

@@ -851,7 +851,11 @@ withClaudeCode("agents/claude-code-module", (it) => {
       yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });
       expect((yield* readLaunches(dir)).at(-1)).toEqual([
         "session-end",
-        { hook_event_name: "SessionEnd", session_id: cc.session },
+        {
+          hook_event_name: "SessionEnd",
+          session_id: cc.session,
+          transcript_path: "",
+        },
       ]);
       yield* expectEmpty(cc.diagnostics);
     }),

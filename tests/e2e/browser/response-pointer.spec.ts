@@ -7,7 +7,7 @@ import { panelField, selectionField, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { openPage, rendered, select } from "../harness/waits.ts";
+import { openPage, putPreviewAway, rendered, select } from "../harness/waits.ts";
 
 async function selectParagraph(page: Page, selector: string): Promise<void> {
   const box = await page.locator(selector).boundingBox();
@@ -140,6 +140,7 @@ for (const { touch, width } of [
       }
       await expect(bar.getByRole("button", { name: "👍", exact: true })).toBeVisible();
 
+      await putPreviewAway(page);
       await page.keyboard.press("Escape");
       await expect(bar.locator(".lf-response-options")).toBeHidden();
       await expect(field).toBeFocused();

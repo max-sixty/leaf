@@ -73,6 +73,9 @@ export const VIEWS = [
     label: "Life",
     View: Component.lazy("PageLife", () =>
       import("./life.js").then(({ PageLifeView }) => PageLifeView),
+    ),
+  },
+  {
     key: "time",
     label: "Time",
     View: Component.lazy("PageTime", () =>

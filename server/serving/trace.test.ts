@@ -57,7 +57,8 @@ it.live("answers in order with the rows a view reads, and nothing else", () =>
       const first = stretch(1, "2026-01-01T00:00:00Z");
       const second = moved("2026-01-02T00:00:00Z");
       const third = exited("2026-01-03T00:00:00Z");
-      const last = stretch(2, "2026-01-04T00:00:00Z");
+      // A full trace keeps what was nothing.
+      const last = { ...stretch(2, "2026-01-04T00:00:00Z"), last_input_ms: null };
       const click = { type: "click", source: "client", tab: "t1", sequence: 9 };
       const code = { type: "code", source: "server", worktree: "/private" };
       yield* fs.makeDirectory(`${pageDir}/observations`, { recursive: true });
@@ -82,16 +83,7 @@ it.live("answers in order with the rows a view reads, and nothing else", () =>
         read(first, ...shown),
         read(
           second,
-          ...[
-            "type",
-            "ts",
-            "presence",
-            "state",
-            "step",
-            "turn_opened",
-            "turn_closed",
-            "failed",
-          ],
+          ...["type", "ts", "presence", "state", "step", "turn_closed", "failed"],
         ),
         read(third, "type", "ts", "reason"),
         read(last, ...shown),

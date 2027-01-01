@@ -154,6 +154,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-page-views",
   }),
   makeState("page-life", "feature-gallery", panel.pageLife, {
+    region: ".lf-page-views",
+  }),
   makeState("page-unseen", "feature-gallery", panel.pageUnseen, {
     region: ".lf-page-views",
   }),

@@ -15,35 +15,42 @@
  * claims neither.
  *
  * The user points at a strand or presses it (time-history.ts), and beside the lines reads
- * its story and sees the page as it was then, at the place it is about. Everything is
- * read once, as the view opens. */
+ * its story and sees the page as it was then, at the place it is about. The log is read
+ * again as it grows, and the moment they are on stays. */
 import {
+  AsyncResult,
+  Atom,
   Command,
-  Component,
   Effect,
   Html,
   HtmlCommand,
-  HttpClientResponse,
   Mount,
+  Option,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import type { ApiContracts, ServedState } from "../../../types/contract.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { authoredDocument } from "../../features/version.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { buttonAttributes, offerAttributes } from "../../lib/controls.js";
-import { listenEvents, noop, objectRef } from "../../lib/effect-helpers.js";
+import {
+  listenEvents,
+  noop,
+  objectRef,
+  observeSize,
+} from "../../lib/effect-helpers.js";
 import { axisMarks, drawAxisMarks } from "../../lib/time-axis.js";
 import { capitalized, counted } from "../../shared/text-format.js";
 import { elementById } from "../../readings/passages.js";
 import { timeOfDay } from "../../state/clock.js";
-import { DocumentConfig, pageUrl } from "../../state/context.js";
-import { ServerClient } from "../../transport/server-client.js";
-import { ViewEvents } from "./dialog.js";
+import { pageUrl, readDocumentConfig, runtimeAtoms } from "../../state/context.js";
+import { pageSourceDrawn } from "../../state/page-source.js";
+import { ViewEvents, pageServerAtom } from "./dialog.js";
+import { logAtom } from "./page-history.js";
 import {
   type History,
   type Line,
@@ -57,23 +64,57 @@ import {
 } from "./time-history.js";
 import { inside } from "./trace-reading.js";
 
-// About how wide a line is, for the ruler's ticks.
-const TRACK = 700;
+const { interactionLog } = readDocumentConfig();
+/** What the agent was last seen doing, which the trace has a row for once it moves. */
+const agentMoves = Atom.make((get) => {
+  const { activity } = get(runtimeAtoms.state) ?? {};
+  return `${activity?.presence} ${activity?.state} ${activity?.step?.kind}`;
+});
+/** The rows of the page's private trace, or null where it has none or can't be read, as a
+ *  snapshot of a page keeps none. */
+const traceAtom = Atom.make((get) => {
+  get(runtimeAtoms.seq);
+  get(agentMoves);
+  const read = get(pageServerAtom)!.requestJson("GET /api/trace", {
+    what: "the page’s trace",
+  });
+  return interactionLog
+    ? read.pipe(Effect.orElseSucceed(() => null))
+    : Effect.succeed(null);
+}).pipe(Atom.setIdleTTL("1 minute"));
+const agentAtom = Atom.make((get) => get(runtimeAtoms.state)?.agent || "The agent");
 
-const MomentRef = objectRef<Moment>();
 /** `standing`: the elements its strands are about that the page still has. */
-type Shown = ReturnType<typeof withStanding>;
-const withStanding = (history: History) => {
-  const ids = history.strands.flatMap(({ element }) => element ?? []);
-  return { ...history, standing: new Set(ids.filter((id) => elementById(id))) };
-};
-const HistoryRef = objectRef<Shown>();
-// The moments under a pointer, the nearest first.
-const Near = Schema.Array(MomentRef);
+type Shown = History & { readonly standing: ReadonlySet<string> };
+const timeAtom = Atom.make((get): AsyncResult.AsyncResult<Shown, unknown> => {
+  const agent = get(agentAtom);
+  const trace = get(traceAtom);
+  const log = get(logAtom);
+  get(pageSourceDrawn.atom);
+  const rows = AsyncResult.value(trace);
+  if (Option.isNone(rows)) return AsyncResult.initial(true);
+  return AsyncResult.map(log, (events) => {
+    const history = readHistory(events, agent, rows.value);
+    const ids = history.strands.flatMap(({ element }) => element ?? []);
+    return { ...history, standing: new Set(ids.filter((id) => elementById(id))) };
+  });
+});
+const TimeReading = UiAtom.share(timeAtom, { name: "PageTime.reading" });
+
+/** Where on the lines the pointer is: how far along which of them, both in px, and the
+ *  strand whose bar is there or the moment whose words are. */
+const Spot = Schema.Struct({
+  line: Schema.Number,
+  x: Schema.Number,
+  width: Schema.Number,
+  bar: Schema.NullOr(Schema.Number),
+  words: Schema.NullOr(Schema.String),
+});
 const TimeMessage = UiSchema.TaggedEnum({
-  Loaded: { history: Schema.NullOr(HistoryRef) },
-  Pointed: { near: Near },
-  Picked: { near: Near },
+  Sized: { of: Schema.Literals(["ruler", "picture"]), width: Schema.Number },
+  Pointed: { at: Schema.NullOr(Spot) },
+  Pressed: { at: Schema.NullOr(Spot) },
+  Picked: { key: Schema.String },
   Stepped: { strand: Schema.Number, moment: Schema.Number },
   Travelled: {},
   Found: { to: Schema.NullOr(objectRef<Element>()) },
@@ -81,11 +122,6 @@ const TimeMessage = UiSchema.TaggedEnum({
 });
 type H = Html.H<(typeof TimeMessage)["Type"]>;
 
-/** Reads the page's history, or null where its server doesn't answer. */
-class ReadPage extends Command.Service<ReadPage>()("PageTime.read", {
-  args: {},
-  success: Schema.NullOr(HistoryRef),
-}) {}
 /** Finds the element the user is going to, which the page may have lost meanwhile. */
 const FindOnPage = Command.make(
   "PageTime.find",
@@ -93,78 +129,70 @@ const FindOnPage = Command.make(
   ({ element }) =>
     Effect.sync(() => TimeMessage.Found({ to: elementById(element) ?? null })),
 );
-const readLayer = ReadPage.toLayer(
-  Effect.gen(function* () {
-    const { http } = yield* ServerClient;
-    const { interactionLog, pageUrl } = yield* DocumentConfig;
-    const answerAt = <Path extends "events" | "state" | "trace">(path: Path) =>
-      Effect.scoped(
-        http.get(pageUrl(`api/${path}`)).pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap(({ json }) => json),
-          Effect.map(
-            (answer) => answer as ApiContracts[`GET /api/${Path}`]["response"],
-          ),
-        ),
-      );
-    return () =>
-      Effect.all(
-        [
-          answerAt("events"),
-          answerAt("state"),
-          // A snapshot keeps no trace.
-          interactionLog ? answerAt("trace") : Effect.succeed(null),
-        ],
-        { concurrency: "unbounded" },
-      ).pipe(
-        Effect.map(([events, state, rows]) =>
-          withStanding(readHistory(events, state as ServedState, rows)),
-        ),
-        Effect.catchTag("HttpClientError", () => Effect.succeed(null)),
-      );
+
+/** The moments at `spot`, the nearest first: the one whose words are there, else of the
+ *  strand whose bar is, else each the user made there, since their marks cover one
+ *  another, else any. */
+function momentsAt(history: History, spot: typeof Spot.Type | null): readonly Moment[] {
+  const line = spot && history.lines[spot.line];
+  if (!line) return [];
+  const said = history.byKey.get(spot.words ?? "");
+  if (said) return [said];
+  const pointed = line.from + (spot.x / spot.width) * line.span;
+  const off = ({ at, until = at }: Moment) => {
+    const near = Math.min(until, Math.max(at, pointed));
+    return (Math.abs(near - pointed) / line.span) * spot.width;
+  };
+  const bar = spot.bar === null ? undefined : history.strands[spot.bar];
+  const cluster = line.marks.filter((one) => byUser(one) && off(one) <= 4);
+  if (!bar && cluster.length) return cluster;
+  return (bar?.moments ?? line.marks).toSorted((a, b) => off(a) - off(b)).slice(0, 1);
+}
+
+const PointAt = Mount.makeStream("PageTime.pointAt", {}, (node: HTMLElement) =>
+  listenEvents<(typeof TimeMessage)["Type"]>((send, signal) => {
+    const spot = ({ target, clientX }: MouseEvent) => {
+      const over = (name: string) => (target as Element).closest<HTMLElement>(name);
+      const track = over("[data-lf-time-line]");
+      if (!track) return null;
+      const { left, width } = track.getBoundingClientRect();
+      const bar = over("[data-lf-time-bar]")?.dataset["lfTimeBar"];
+      return {
+        ...{ line: Number(track.dataset["line"]), x: clientX - left, width },
+        bar: bar === undefined ? null : Number(bar),
+        words: over("[data-lf-time-words]")?.dataset["lfTimeWords"] ?? null,
+      };
+    };
+    // A finger that moves here scrolls.
+    const point = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      const at = event.type === "pointerleave" ? null : spot(event);
+      send(TimeMessage.Pointed({ at }));
+    };
+    node.addEventListener("pointermove", point, { signal });
+    node.addEventListener("pointerleave", point, { signal });
+    node.addEventListener(
+      "click",
+      (event) => send(TimeMessage.Pressed({ at: spot(event) })),
+      { signal },
+    );
   }),
 );
-
-/** The moments under the pointer, the nearest first: of the strand whose bar is there,
- *  else each the user made there, since their marks cover one another, else any. */
-const PointAt = Mount.makeStream(
-  "PageTime.pointAt",
-  { args: { history: HistoryRef } },
-  (node: HTMLElement, { history }) =>
-    listenEvents<(typeof TimeMessage)["Type"]>((send, signal) => {
-      const under = ({ type, target, clientX }: MouseEvent) => {
-        const over = (name: string) => (target as Element).closest<HTMLElement>(name);
-        const track = over("[data-line]");
-        const line = history.lines[Number(track?.dataset["line"])];
-        if (!track || !line || type === "pointerleave") return [];
-        const { left, width } = track.getBoundingClientRect();
-        const off = ({ at, until = at }: Moment) => {
-          const pointed = line.from + ((clientX - left) / width) * line.span;
-          const near = Math.min(until, Math.max(at, pointed));
-          return (Math.abs(near - pointed) / line.span) * width;
-        };
-        const bar = history.strands[Number(over("[data-bar]")?.dataset["bar"])];
-        const cluster = line.marks.filter((one) => byUser(one) && off(one) <= 4);
-        if (!bar && cluster.length) return cluster;
-        return (bar?.moments ?? line.marks)
-          .toSorted((a, b) => off(a) - off(b))
-          .slice(0, 1);
-      };
-      const point = (event: MouseEvent) =>
-        send(TimeMessage.Pointed({ near: under(event) }));
-      const pick = (event: MouseEvent) =>
-        send(TimeMessage.Picked({ near: under(event) }));
-      node.addEventListener("pointermove", point, { signal });
-      node.addEventListener("pointerleave", point, { signal });
-      node.addEventListener("click", pick, { signal });
-    }),
+const ReadWidth = Mount.makeStream(
+  "PageTime.width",
+  { args: { of: Schema.Literals(["ruler", "picture"]) } },
+  (node: HTMLElement, { of }) =>
+    observeSize(node).pipe(
+      // Hidden behind another view, it keeps what it drew.
+      Stream.filter(() => node.clientWidth > 0),
+      Stream.map(() => TimeMessage.Sized({ of, width: node.clientWidth })),
+    ),
 );
-
 // What a revision's document holds that the frame runs or loads for nothing.
-const DROPPED = 'script, link[rel="modulepreload"], body style';
+const DROPPED = 'script, link[rel="modulepreload"]';
 /** Draws a revision in the frame as its author wrote it, with no script, at the element
- *  named. It says whether the words fill too little of it to show, as where widgets draw
- *  the page. A pointer crossing the lines asks for many revisions, so it waits until one
+ *  named. It says whether there is nothing to see in it, as where widgets draw the whole
+ *  page. A pointer crossing the lines asks for many revisions, so it waits until one
  *  stands, and another place in the one drawn moves the frame there alone. */
 const ShowRevision = Mount.makeStream(
   "PageTime.revision",
@@ -172,16 +200,18 @@ const ShowRevision = Mount.makeStream(
     args: { name: Schema.String, element: Schema.NullOr(Schema.String) },
   },
   (frame: HTMLIFrameElement, _args, changes) => {
-    let head = "";
+    let head: string | null = null;
     let standing = "";
     let marked: HTMLElement | null = null;
     let loaded: Promise<unknown> = Promise.resolve();
     const draw = (name: string, page: Document) => {
       standing = name;
       for (const script of page.querySelectorAll(DROPPED)) script.remove();
-      // Where the styles are the same the frame stays, and only what it holds changes.
-      const sheets = [...page.head.querySelectorAll("link, style")]
-        .map((sheet) => sheet.outerHTML)
+      // Where the page's own element and styles are the same the frame stays, and only
+      // its body changes.
+      const root = page.documentElement.cloneNode() as Element;
+      const sheets = [root, ...page.head.querySelectorAll("link, style")]
+        .map((part) => part.outerHTML)
         .join("");
       if (sheets === head) {
         frame.contentDocument!.body.replaceWith(page.body);
@@ -201,13 +231,15 @@ const ShowRevision = Mount.makeStream(
       await loaded;
       if (page) draw(name, page);
       await loaded;
-      const about = frame.contentDocument!.getElementById(element ?? "");
+      // The view closed while it loaded.
+      if (!frame.contentDocument) return false;
+      const about = frame.contentDocument.getElementById(element ?? "");
       if (about !== marked) {
         marked?.style.removeProperty("outline");
         marked = about;
         if (marked) marked.style.outline = "4px solid var(--lf-mark-ink)";
       }
-      const drawn = frame.contentDocument!;
+      const drawn = frame.contentDocument;
       const view = frame.contentWindow!;
       const at = marked?.getBoundingClientRect();
       const most = drawn.documentElement.scrollHeight - view.innerHeight;
@@ -216,28 +248,22 @@ const ShowRevision = Mount.makeStream(
         : 0;
       const top = Math.round(Math.max(0, Math.min(centred, most)));
       if (top !== Math.round(view.scrollY)) view.scrollTo({ top, behavior: "instant" });
-      const words = drawn.createRange();
-      const feet = [...drawn.body.querySelectorAll("*")]
-        .filter((one) => !one.firstElementChild && one.textContent.trim())
-        .map((one) => {
-          words.selectNodeContents(one);
-          return words.getBoundingClientRect().bottom + view.scrollY;
-        });
-      return Math.max(0, ...feet) < frame.clientHeight / 2;
+      return (
+        !drawn.body.innerText.trim() &&
+        !drawn.body.querySelector("img, svg, picture, video, canvas")
+      );
     };
     return changes.pipe(
       Stream.debounce("90 millis"),
       Stream.switchMap(({ name, element }) =>
         Stream.fromEffect(
-          (name === standing
-            ? Effect.succeed<Document | null>(null)
-            : authoredDocument(`/revisions/${name}.html`).pipe(
-                Effect.orDie,
-                Effect.map((page): Document | null => page),
-              )
-          ).pipe(
-            Effect.flatMap((page) => Effect.promise(() => show(name, page, element))),
-          ),
+          Effect.gen(function* () {
+            const page =
+              name === standing
+                ? null
+                : yield* Effect.orDie(authoredDocument(`/revisions/${name}.html`));
+            return yield* Effect.promise(() => show(name, page, element));
+          }),
         ),
       ),
     );
@@ -249,7 +275,7 @@ const LineRef = Html.ref("PageTime.line", "li");
 /** Brings a moment's row of the story into view, and with `line` its line. */
 const reach = ({ lines }: History, moment: Moment, line = true) => {
   const at = lines.findIndex(({ marks }) => marks.includes(moment));
-  const row = StoryRef.at(String(moment.strand.moments.indexOf(moment)));
+  const row = StoryRef.at(moment.key);
   const nearest = { block: "nearest" } as const;
   return [
     HtmlCommand.scrollIntoView(row, noop, nearest),
@@ -290,15 +316,18 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
     const ground = [...work, "var(--lf-time-wait)"].join(", ");
     const more = `--lf-time-lane: ${lane}; background: ${ground}`;
     return boxAt(h, "bar", left, right - left, more)
-      .key(`bar:${strand.id}`)
+      .key(`bar:${strand.moments[0]!.key}`)
       .attrs({
-        "data-bar": String(strand.id),
-        "data-carried": thin ? "" : undefined,
-        "data-shown": isShown(strand),
+        "data-lf-time-bar": String(history.strands.indexOf(strand)),
+        "data-lf-time-carried": thin ? "" : undefined,
+        "data-lf-time-shown": isShown(strand),
       })
       .children(
         inside(strand.halts, line).map(({ from, to, why }) =>
-          boxAt(h, "halt", part(from), part(to) - part(from)).attr("data-why", why),
+          boxAt(h, "halt", part(from), part(to) - part(from)).attr(
+            "data-lf-time-why",
+            why,
+          ),
         ),
       );
   };
@@ -326,14 +355,14 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
         ),
       h.div
         .class("lf-time-track")
-        .attr("data-line", String(index))
+        .attr("data-lf-time-line", String(index))
         .children(
           alone
             ? h.span
                 .class("lf-time-alone")
-                .attr("data-shown", marks.includes(shown) ? "" : undefined)
+                .attr("data-lf-time-shown", marks.includes(shown) ? "" : undefined)
                 .children(
-                  `${history.agent} alone, ${did} over ${lasted(line.to - line.from)}`,
+                  `${history.agent} alone, ${did}${line.to > line.from ? ` over ${lasted(line.to - line.from)}` : ""}`,
                 )
             : boxAt(h, "page", 0, at(line.to)).children(
                 inside(history.away, line).map(({ from, to }) =>
@@ -350,18 +379,23 @@ const lineView = (h: H, history: History, line: Line, index: number, shown: Mome
           ),
           began.flatMap((lane, row) => lane.map((strand) => barView(strand, row))),
           carried.map((strand, row) => barView(strand, row, true)),
-          marks.filter(byUser).map((moment, order) => {
+          marks.filter(byUser).map((moment) => {
             const width = labels.get(moment);
             const wait = history.slow.get(moment.strand);
             return boxAt(h, "word", at(moment.at), width)
-              .key(`word:${order}`)
-              .attrs({ "data-mark": moment.mark, "data-shown": isShown(moment.strand) })
+              .key(`word:${moment.key}`)
+              .attrs({
+                "data-lf-time-mark": moment.mark,
+                "data-lf-time-shown": isShown(moment.strand),
+              })
               .children(
                 width
-                  ? h.span.children(
-                      wait ? h.b.children(`${waitWords(wait)} `) : null,
-                      moment.words,
-                    )
+                  ? h.span
+                      .attr("data-lf-time-words", moment.key)
+                      .children(
+                        wait ? h.b.children(`${waitWords(wait)} `) : null,
+                        moment.words,
+                      )
                   : null,
               );
           }),
@@ -383,31 +417,66 @@ const waitWords = ({ took, why }: NonNullable<ReturnType<History["slow"]["get"]>
   return capitalized(words);
 };
 
-const headView = (h: H, { waits, usual, sittings, slow, agent }: History) => {
+const headView = (h: H, { waits, usual, sittings, agent }: History) => {
   if (!sittings[0]) return null;
   const together = lasted(sum(sittings.map(({ from, to }) => to - from)));
   const longest = waits.length > 1 ? waits.at(-1) : undefined;
-  const why = longest && slow.get(longest[0])?.why;
   return h.p.class("lf-time-head").children(
     `${together} in ${counted(sittings.length, "sitting")} since ${dayOf(sittings[0].from)}. `,
     longest
       ? [
-          `${agent} usually answers in ${lasted(usual)}; the longest took `,
+          `${agent} usually answers in ${lasted(usual)}. The longest wait was `,
           h.button
             .attrs(buttonAttributes("inline"))
-            .on("click", TimeMessage.Picked({ near: longest[0].moments.slice(0, 1) }))
-            .children(lasted(longest[1])),
-          why ? `, ${HALTED[why]}.` : ".",
+            .on("click", TimeMessage.Picked({ key: longest.strand.moments[0]!.key }))
+            .children(lasted(longest.took)),
+          ` from ${dayOf(longest.strand.from)}, ${timeOfDay(longest.strand.from)}`,
+          longest.why ? `, mostly ${HALTED[longest.why]}.` : ".",
         ]
       : null,
   );
 };
 
-const storyView = (h: H, history: Shown, shown: Moment, blank: boolean) => {
+/** Whether there is a place on the page to go to from `strand`. */
+const goes = ({ standing }: Shown, { thread, element }: Strand) =>
+  thread !== null || standing.has(element ?? "");
+
+const PAGE_WIDTH = 1000;
+const storyView = (
+  h: H,
+  history: Shown,
+  shown: Moment,
+  blank: boolean,
+  width: number,
+) => {
   const { strand } = shown;
   const { revisions } = history;
   const live = revisions.findLastIndex(({ at }) => at <= shown.at);
   const name = revisions[Math.max(0, live)]?.revision;
+  const scale = width / PAGE_WIDTH;
+  const row = (moment: Moment, index: number) =>
+    h.li.key(moment.key).children(
+      h.button
+        .ref(StoryRef.at(moment.key))
+        .attrs(buttonAttributes("row"))
+        .attrs({
+          "data-lf-time-mark": moment.mark,
+          "data-lf-pill": "",
+          tabindex: "-1",
+          "aria-current": moment === shown ? "true" : undefined,
+        })
+        .on("click", TimeMessage.Picked({ key: moment.key }))
+        .children(
+          h.span.children(
+            // A story over several days says each as it comes.
+            index && dayOf(moment.at) !== dayOf(strand.moments[index - 1]!.at)
+              ? h.b.children(dayOf(moment.at))
+              : null,
+            timeOfDay(moment.at),
+          ),
+          h.span.children(moment.words),
+        ),
+    );
   return h.aside.class("lf-time-story").children(
     h.p.class("lf-time-caption").children(
       `${dayOf(shown.at)}, ${timeOfDay(shown.at)}`,
@@ -418,43 +487,25 @@ const storyView = (h: H, history: Shown, shown: Moment, blank: boolean) => {
             .children(`Open r${/\d+/.exec(name)}`)
         : null,
     ),
-    h.ol.class("lf-time-moments").children(
-      strand.moments.map((moment, index) =>
-        h.li.key(String(index)).children(
-          h.button
-            .ref(StoryRef.at(String(index)))
-            .attrs(buttonAttributes("row"))
-            .attrs({
-              "data-mark": moment.mark,
-              "data-lf-pill": "",
-              tabindex: "-1",
-              "aria-current": moment === shown ? "true" : undefined,
-            })
-            .on("click", TimeMessage.Picked({ near: [moment] }))
-            .children(
-              h.span.children(
-                // A story over several days says each as it comes.
-                index && dayOf(moment.at) !== dayOf(strand.moments[index - 1]!.at)
-                  ? h.b.children(dayOf(moment.at))
-                  : null,
-                timeOfDay(moment.at),
-              ),
-              h.span.children(moment.words || "Changed something on the page"),
-            ),
-        ),
-      ),
-    ),
+    // What the story is about stays in view as the rest scrolls.
+    h.ol.class("lf-time-first").children(row(strand.moments[0]!, 0)),
+    h.ol
+      .class("lf-time-moments")
+      .attr("start", "2")
+      .children(strand.moments.slice(1).map((moment, index) => row(moment, index + 1))),
     name
       ? h.div
           .class("lf-time-frame")
-          .attr("data-blank", blank ? "" : undefined)
+          .attr("data-lf-time-blank", blank ? "" : undefined)
+          .attr("style", `--lf-time-scale: ${scale}`)
+          .onMount(ReadWidth({ of: "picture" }))
           .children(
             h.iframe
               .attrs({
                 title: "The page as it was",
                 sandbox: "allow-same-origin",
                 tabindex: "-1",
-                width: "1000",
+                width: String(PAGE_WIDTH),
               })
               .onMount(
                 ShowRevision({ name, element: strand.element }).pipe(
@@ -463,7 +514,7 @@ const storyView = (h: H, history: Shown, shown: Moment, blank: boolean) => {
               ),
           )
       : null,
-    strand.thread || history.standing.has(strand.element ?? "")
+    goes(history, strand)
       ? h.button
           .attrs(buttonAttributes("word"))
           .on("click", TimeMessage.Travelled())
@@ -481,104 +532,127 @@ const KEYS = [
   ["on", "its next moment", "ArrowDown", step(0, 1)],
   ["show", "show on page", "Enter", TimeMessage.Travelled()],
 ] as const;
-const TIME_KEYS: KeyScope = {
+const keysOf = (rows: readonly (typeof KEYS)[number][]): KeyScope => ({
   scope: "page-time",
   title: "In Time",
   stands: "around",
-  rows: KEYS.map(([name, title, key]) => ({
+  rows: rows.map(([name, title, key]) => ({
     command: `page-time.${name}`,
     title,
     keys: [key],
     does: "runs",
     repeat: name !== "show",
   })),
-};
+});
+const TIME_KEYS = keysOf(KEYS);
+// On a story with nowhere on the page to go to.
+const STORY_KEYS = keysOf(KEYS.filter(([name]) => name !== "show"));
 
-const TimeView = Html.component({
+const readingOf = (reading: AsyncResult.AsyncResult<Shown, unknown>) =>
+  Option.getOrNull(AsyncResult.value(reading));
+/** The moment the user is on, or where they have picked none the page still has, the
+ *  newest thing they asked for. */
+const standsAt = ({ byKey, strands }: History, picked: string | null) =>
+  byKey.get(picked ?? "") ??
+  (strands.findLast(({ asked }) => asked) ?? strands.at(-1))?.moments[0];
+
+export const PageTime = Html.component({
   name: "PageTime",
   props: Schema.Struct({}),
   model: Schema.Struct({
-    history: Schema.NullOr(HistoryRef),
-    /** Whether the page's server answered. */
-    answered: Schema.Boolean,
-    /** The moment pressed, and the one the pointer reads meanwhile. */
-    picked: Schema.NullOr(MomentRef),
-    pointed: Schema.NullOr(MomentRef),
-    /** Whether the page then has little to show without its scripts. */
+    /** The keys of the moment pressed, and of the one the pointer reads meanwhile. */
+    picked: Schema.NullOr(Schema.String),
+    pointed: Schema.NullOr(Schema.String),
+    /** Whether the page then has nothing to show without its scripts. */
     blank: Schema.Boolean,
+    /** How wide the ruler and the picture are. */
+    ruler: Schema.Number,
+    picture: Schema.Number,
   }),
   message: TimeMessage,
   events: ViewEvents,
+  reads: { time: { provider: TimeReading } },
 }).make({
-  init: ($) =>
-    $.set({
-      history: null,
-      answered: true,
-      picked: null,
-      pointed: null,
-      blank: false,
-    }).run(
-      ReadPage.make({}).pipe(Command.map((history) => TimeMessage.Loaded({ history }))),
-    ),
+  init: () => ({ picked: null, pointed: null, blank: false, ruler: 0, picture: 0 }),
   update: {
-    Loaded: ($, { history }) => {
-      if (!history) return $.evolve({ answered: false });
-      const newest = history.strands.findLast(({ asked }) => asked);
-      const picked = (newest ?? history.strands.at(-1))?.moments[0] ?? null;
-      return $.evolve({ history, picked }).run(
-        ...(picked ? reach(history, picked) : []),
+    Sized: ($, { of, width }) => {
+      const { picked } = $.model;
+      const history = readingOf($.reads.time);
+      const moment = history && standsAt(history, picked);
+      // The lines are drawn for the first time, so the user starts on the newest.
+      return moment && of === "ruler" && picked === null
+        ? $.evolve({ ruler: width, picked: moment.key }).run(...reach(history, moment))
+        : $.evolve({ [of]: width });
+    },
+    Pointed: ($, { at }) => {
+      const history = readingOf($.reads.time);
+      const { picked, pointed } = $.model;
+      const near = history ? momentsAt(history, at) : [];
+      const moment = near.find(({ key }) => key === picked) ?? near[0] ?? null;
+      if (!history || (moment?.key ?? null) === pointed) return $.model;
+      const shown = moment ?? standsAt(history, picked);
+      return $.evolve({ pointed: moment?.key ?? null }).run(
+        ...(shown ? reach(history, shown, false) : []),
       );
     },
-    Pointed: ($, { near }) => {
-      const { history, picked, pointed } = $.model;
-      const moment = near.find((one) => one === picked) ?? near[0] ?? null;
-      if (!history || !picked || moment === pointed) return $.model;
-      return $.evolve({ pointed: moment }).run(
-        ...reach(history, moment ?? picked, false),
-      );
-    },
-    Picked: ($, { near }) => {
-      const { history, picked } = $.model;
+    Pressed: ($, { at }) => {
+      const history = readingOf($.reads.time);
+      const near = history ? momentsAt(history, at) : [];
       // A press where marks cover one another goes on to the next of them.
-      const next = near[(near.findIndex((one) => one === picked) + 1) % near.length];
+      const on = near.findIndex(({ key }) => key === $.model.picked);
+      const next = near[(on + 1) % near.length];
       if (!history || !next) return $.model;
-      return $.evolve({ picked: next, pointed: null }).run(...reach(history, next));
+      return $.evolve({ picked: next.key, pointed: null }).run(...reach(history, next));
+    },
+    Picked: ($, { key }) => {
+      const history = readingOf($.reads.time);
+      const moment = history?.byKey.get(key);
+      if (!history || !moment) return $.model;
+      return $.evolve({ picked: key, pointed: null }).run(...reach(history, moment));
     },
     Stepped: ($, { strand, moment }) => {
-      const { history, picked } = $.model;
-      if (!history || !picked) return $.model;
+      const history = readingOf($.reads.time);
+      const on = history && standsAt(history, $.model.picked);
+      if (!on) return $.model;
       const { strands } = history;
-      const within = picked.strand.moments;
       const next = strand
-        ? strands[picked.strand.id + strand]?.moments[0]
-        : within[within.indexOf(picked) + moment];
+        ? strands[strands.indexOf(on.strand) + strand]?.moments[0]
+        : on.strand.moments[on.strand.moments.indexOf(on) + moment];
       if (!next) return $.model;
-      return $.evolve({ picked: next, pointed: null }).run(...reach(history, next));
+      return $.evolve({ picked: next.key, pointed: null }).run(...reach(history, next));
     },
     Travelled: ($) => {
-      const strand = $.model.picked?.strand;
-      if (strand?.thread) return $.emit(ViewEvents.Left({ to: strand.thread }));
-      return strand?.element
-        ? $.run(FindOnPage.make({ element: strand.element }))
-        : $.model;
+      const history = readingOf($.reads.time);
+      const on = history && standsAt(history, $.model.picked);
+      if (!on || !goes(history, on.strand)) return $.model;
+      const { thread, element } = on.strand;
+      return thread !== null
+        ? $.emit(ViewEvents.Left({ to: thread }))
+        : $.run(FindOnPage.make({ element: element! }));
     },
     Found: ($, { to }) => (to ? $.emit(ViewEvents.Left({ to })) : $.model),
     Drew: ($, { blank }) => $.evolve({ blank }),
   },
-  view: (h, { history, answered, picked, pointed, blank }) => {
-    if (!answered) return h.p.children("The page’s server didn’t answer.");
-    if (!history) return h.div;
-    const shown = pointed ?? picked;
+  view: (h, { picked, pointed, blank, ruler, picture }) => {
+    const history = readingOf(h.reads.time);
+    if (!history)
+      return h.p.children(
+        AsyncResult.isFailure(h.reads.time)
+          ? "The page’s history could not be read."
+          : "",
+      );
+    const on = standsAt(history, picked);
+    if (!on) return h.p.children("Nothing has happened here yet.");
+    const shown = history.byKey.get(pointed ?? "") ?? on;
     const { span } = history;
-    if (!shown) return h.p.children("Nothing has happened here yet.");
-    const ticks = axisMarks(0, span, span, TRACK / span).ruler;
+    const ticks = ruler ? axisMarks(0, span, span, ruler / span).ruler : [];
     return h.div
       .class("lf-time")
       .attr(KEY_SCOPE, TIME_KEYS.scope)
       .children(
         KeyScopeRows(h, {
           key: "keys",
-          props: { scope: TIME_KEYS },
+          props: { scope: goes(history, on.strand) ? TIME_KEYS : STORY_KEYS },
           onEmit: {
             Pressed: ({ command }) =>
               KEYS.find(([name]) => command === `page-time.${name}`)![3],
@@ -588,22 +662,25 @@ const TimeView = Html.component({
         h.div
           .class("lf-time-chart")
           .attrs({ tabindex: "0", role: "group", "aria-label": "The page’s history" })
-          .onMount(PointAt({ history }))
+          .onMount(PointAt({}))
           .children(
-            h.div.class("lf-time-ruler").children(
-              drawAxisMarks(
-                h,
-                ticks.filter(({ major, at }) => major && at !== "0"),
+            h.div
+              .class("lf-time-ruler")
+              .onMount(ReadWidth({ of: "ruler" }))
+              .children(
+                drawAxisMarks(
+                  h,
+                  ticks.filter(({ major, at }) => major && at !== "0"),
+                  0,
+                ),
               ),
-            ),
             h.ol.children(
               history.lines.map((line, index) =>
                 lineView(h, history, line, index, shown),
               ),
             ),
           ),
-        storyView(h, history, shown, blank),
+        storyView(h, history, shown, blank, picture),
       );
   },
 });
-export const PageTime = Component.provide(TimeView, [readLayer]);

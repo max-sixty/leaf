@@ -795,8 +795,8 @@ export const ServedTraceRow = named(
       ms: doc(Schema.Finite, "How long the stretch lasted."),
       last_input_ms: Schema.optionalKey(
         doc(
-          Schema.Finite,
-          "How far into it the user last pressed, typed or scrolled, absent where they did none.",
+          Schema.NullOr(Schema.Finite),
+          "How far into it the user last pressed, typed or scrolled, absent or null where they did none.",
         ),
       ),
       passages: Schema.optionalKey(
@@ -812,13 +812,9 @@ export const ServedTraceRow = named(
       presence: Schema.String,
       state: Schema.String,
       step: Schema.NullOr(Schema.String),
-      turn_opened: doc(
-        Schema.NullOr(Schema.String),
-        "When the session's latest turn opened.",
-      ),
       turn_closed: doc(
         Schema.NullOr(Schema.String),
-        "When that turn closed, null while it is open.",
+        "When the session's latest turn closed, null while it is open.",
       ),
       failed: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),

@@ -89,6 +89,26 @@ test(
       time.frameLocator("iframe").getByText("Six crew.", { exact: true }),
     ).toBeAttached();
 
+    // A short page is pictured too, in the box it has.
+    await expect(time.locator("iframe")).toBeVisible();
+
+    // The words above a mark are that mark's, however near another stands to them.
+    await time.getByText("waiting for you Is six enough?").click();
+    await expect(current).toContainText("Is six enough?");
+
+    // What happens meanwhile is drawn, and leaves the user where they are.
+    await ask("third", 44, "boats", "And the green one?");
+    await expect(time.getByText("And the green one?").first()).toBeVisible();
+    await expect(current).toContainText("Is six enough?");
+
+    // The ruler stands over the lines it measures.
+    const spans = await time
+      .locator(".lf-time-ruler, [data-lf-time-line]")
+      .evaluateAll((all) => all.map((one) => one.getBoundingClientRect()))
+      .then((all) => all.map(({ left, width }) => [left, width]));
+    expect(new Set(spans.map(String)).size).toBe(1);
+
+    await time.getByRole("group", { name: "The page’s history" }).focus();
     await page.keyboard.press("Enter");
     await expect(time).toHaveCount(0);
     await expect(page.getByText("Yes, with one spare.").first()).toBeVisible();
@@ -96,8 +116,18 @@ test(
     // On a phone it stays inside the window, each row in reach.
     const phone = await openTouchPage(browser, served.url);
     const small = await openTime(phone);
-    await small.getByRole("button", { name: /24 min/ }).tap();
+    await small.locator(".lf-time-halt").tap();
     await expect(small.locator("[aria-current]")).toContainText("24 min");
     expect(await small.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    // The picture of the page fills its box, no more and no less.
+    const [box, picture] = await small
+      .locator(".lf-time-frame, .lf-time-frame iframe")
+      .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width));
+    expect(Math.abs(box! - picture!)).toBeLessThanOrEqual(3);
+
+    // Closing it as it loads is no error.
+    await phone.reload();
+    await (await openTime(phone)).press("Escape");
+    await expect(small).toHaveCount(0);
   },
 );

@@ -20,6 +20,9 @@ declare global {
     /** Puts back the address's fragment, which a document Leaf reloads starts without
      *  (bootstrap.js). */
     lfNameFragment?: () => void;
+    /** Settles once the stand-in for what the address's fragment names is gone, which a
+     *  lookup by that id would find first (prepaint.js). */
+    lfStandInGone?: Promise<void>;
     /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
      *  storage (prepaint.js, records/history.js). */
     lfCheckpoint: {

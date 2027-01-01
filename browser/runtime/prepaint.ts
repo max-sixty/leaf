@@ -358,7 +358,12 @@
     const named = document.createElement("meta");
     named.id = location.hash.slice(1);
     document.head.append(named);
-    onceParsed(() => named.remove());
+    window.lfStandInGone = new Promise((gone) =>
+      onceParsed(() => {
+        named.remove();
+        gone();
+      }),
+    );
   }
 
   const preloadUrls = document.querySelector<HTMLScriptElement>(

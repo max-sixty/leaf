@@ -124,6 +124,8 @@ export function boot(annotationRenderer: typeof AnnotationOverlay | null) {
       return;
     // Start preloading widget modules as soon as `$modules` is adopted.
     warmWidgetModules(initialDocument.fragment);
+    // The entry can get here before the document has parsed.
+    yield* Effect.promise(() => Promise.resolve(window.lfStandInGone));
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render

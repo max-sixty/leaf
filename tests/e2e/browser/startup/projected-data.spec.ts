@@ -66,8 +66,8 @@ interface DataWindow extends Window {
   __leafStateRequests?: number;
   publications?: unknown[];
   dataDeliveries?: unknown[];
-  __lfRevisionRegistryBlocked?: boolean;
-  __lfReleaseRevisionRegistry?: () => void;
+  __lfStateAsked?: boolean;
+  __lfReleaseState?: () => void;
 }
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -887,14 +887,15 @@ test("a data widget draws each new value, recovers, and receives writes made dur
   // 2. Data written while a fresh revision starts shows once that revision finishes booting.
   const revPage = await browser.newPage();
   await revPage.addInitScript(`
-    window.__lfRevisionRegistryBlocked = false;
+    window.__lfStateAsked = false;
     const nativeFetch = window.fetch.bind(window);
+    const released = new Promise((resolve) => { window.__lfReleaseState = resolve; });
     window.fetch = async (...args) => {
       const url = args[0] instanceof Request ? args[0].url : String(args[0]);
       const pathname = new URL(url, location.href).pathname;
-      if (document.querySelector('meta[name="lf-revision"]')?.content === "2" && pathname.includes("/revisions/") && pathname.endsWith("/registry.json")) {
-        window.__lfRevisionRegistryBlocked = true;
-        return new Promise((resolve) => { window.__lfReleaseRevisionRegistry = () => resolve(nativeFetch(...args)); });
+      if (document.querySelector('meta[name="lf-revision"]')?.content === "2" && pathname.includes("/api/")) {
+        window.__lfStateAsked = true;
+        await released;
       }
       return nativeFetch(...args);
     };
@@ -913,9 +914,7 @@ test("a data widget draws each new value, recovers, and receives writes made dur
     ),
     "refreshed the page",
   );
-  await revPage.waitForFunction(
-    () => (window as DataWindow).__lfRevisionRegistryBlocked === true,
-  );
+  await revPage.waitForFunction(() => (window as DataWindow).__lfStateAsked === true);
   expect(await revPage.evaluate(() => performance.timeOrigin)).not.toBe(
     originalDocument,
   );
@@ -924,7 +923,7 @@ test("a data widget draws each new value, recovers, and receives writes made dur
     { key: "api", value: "Running" },
     { key: "worker", value: "Ready" },
   ]);
-  await revPage.evaluate(() => (window as DataWindow).__lfReleaseRevisionRegistry?.());
+  await revPage.evaluate(() => (window as DataWindow).__lfReleaseState?.());
   await waitUntilReady(revPage);
   served.nudge();
   await expect(revPage.locator('[data-lf-item="api"]')).toContainText("Running");

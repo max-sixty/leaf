@@ -49,23 +49,27 @@ import type {
   if (away)
     arrived.pathname =
       pageRoot + (/(?:versions|revisions)\/[^/]+$/.exec(arrived.pathname)?.[0] ?? "");
-  // The arrival takes the user to what the address's fragment names
-  // (features/version-continuity.js, `landFragment`), which Leaf draws after the document
-  // has parsed. Firefox reads the fragment as it starts laying the document out and, where
-  // nothing bears the name yet, goes there just after `load`, whatever the user has done on
-  // the page by then (browser/browser-support.md, "Firefox goes to a fragment's target
-  // again after `load`"). So the address goes without it until the entry starts, or until
-  // the document has parsed or is left, where the entry hasn't started.
+  // Firefox notes the fragment of a document the reload mark holds back as its entry
+  // starts, and goes to what it names just after `load`, whatever the user has done on the
+  // page by then (browser/browser-support.md, "Firefox goes to a fragment's target again
+  // after `load`"). So the address goes without it until the entry starts, or until the
+  // document has parsed, where the entry hasn't started. A step to another entry meanwhile
+  // leaves that one's address alone.
   const { hash } = arrived;
-  arrived.hash = "";
-  if (away || marks.length || hash) rename(arrived);
-  window.lfNameFragment = () => {
-    if (arrived.hash === hash) return;
-    arrived.hash = hash;
-    rename(arrived);
-  };
-  document.addEventListener("DOMContentLoaded", window.lfNameFragment);
-  addEventListener("pagehide", window.lfNameFragment);
+  const held = marks.includes("_leaf-reload") && hash !== "";
+  if (held) arrived.hash = "";
+  if (away || marks.length) rename(arrived);
+  if (held) {
+    const at = window.navigation?.currentEntry?.key;
+    const name = () => {
+      if (!window.lfNameFragment) return;
+      delete window.lfNameFragment;
+      arrived.hash = hash;
+      if (window.navigation?.currentEntry?.key === at) rename(arrived);
+    };
+    window.lfNameFragment = name;
+    document.addEventListener("DOMContentLoaded", name);
+  }
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.

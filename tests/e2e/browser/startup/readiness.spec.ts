@@ -246,13 +246,13 @@ async function restartUnderAnotherRuntime(page: Page, served: Served) {
 
 /** Reload into another runtime, hold the arriving document's requests that `holds`
  *  matches by path while `meanwhile` runs, then reload again: the user does, or Leaf does
- *  on hearing `again` answer the held requests. */
+ *  on hearing of another runtime still. */
 async function reloadTwice(
   page: Page,
   served: Served,
   holds: (path: string) => boolean,
   meanwhile: () => Promise<void>,
-  again: "the user" | ((route: Route) => Promise<unknown>),
+  by: "the user" | "Leaf",
 ) {
   let documents = 0;
   let released = false;
@@ -270,30 +270,36 @@ async function reloadTwice(
       held.push(route);
       return arrived.resolve();
     }
-    if (documents === 1 && again !== "the user") {
-      if (at === "/registry.json") return fromAnotherRuntime(route);
-      if (holds(at)) return again(route);
-    }
-    return passOn(route);
+    return resume(route);
+  };
+  const resume = (route: Route) => {
+    const at = pagePath(route.request().url());
+    return documents === 1 && by === "Leaf" && (at === "/registry.json" || isApi(at))
+      ? fromAnotherRuntime(route)
+      : passOn(route);
   };
   page.on("request", onRequest);
   const routes = [
     await page.route("**/api/**", answer),
     await page.route("**/registry.json", answer),
+    await page.route("**/leaf.js", answer),
   ];
   try {
     await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
     await arrived.promise;
-    await page.waitForFunction(() => document.readyState !== "loading");
+    // No frame comes while the reload holds the old page on screen.
+    await page.waitForFunction(() => document.readyState !== "loading", undefined, {
+      polling: 100,
+    });
     await meanwhile();
     released = true;
-    if (again === "the user") {
+    if (by === "the user") {
       await page.reload({ waitUntil: "commit" });
       await Promise.all(held.map(passOn));
     } else {
       await Promise.all([
         page.waitForNavigation({ waitUntil: "commit" }),
-        ...held.map(again),
+        ...held.map(resume),
       ]);
     }
     await waitUntilReady(page);
@@ -2222,7 +2228,7 @@ test("values ride two reloads by Leaf while a page script loads and the user scr
       await scrollAway(page);
       next = scripts.next().then((route) => route.continue());
     },
-    fromAnotherRuntime,
+    "Leaf",
   );
   await next;
   await scripts.release();
@@ -2246,23 +2252,20 @@ for (const by of ["Leaf", "the user"] as const)
     await reloadTwice(
       page,
       served,
-      (at) => at.endsWith("/registry.json") && at !== "/registry.json",
+      (at) => at.endsWith("/leaf.js"),
       async () => {
+        const stood = await page.evaluate(() => navigation.currentEntry!.index);
         await page.evaluate(() => history.back());
-        await page.waitForFunction(() => location.hash === "");
+        await page.waitForFunction(
+          (from) => navigation.currentEntry!.index === from - 1,
+          stood,
+          { polling: 100 },
+        );
       },
-      by === "the user"
-        ? by
-        : async (route) => {
-            const response = await route.fetch();
-            const registry = (await response.json()) as {
-              $layer: { identity: string };
-            };
-            registry.$layer.identity = "another";
-            await route.fulfill({ response, json: registry });
-          },
+      by,
     );
     await expect(page.locator("#who")).toHaveValue("Ada");
+    expect(new URL(page.url()).hash).toBe("");
   });
 
 test("a reload the user asks for after moving on returns where they went", async ({

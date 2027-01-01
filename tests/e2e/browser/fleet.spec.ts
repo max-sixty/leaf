@@ -402,7 +402,7 @@ test("new session keeps its words and picture until sent and records one launch"
   const promptText = String(detail["prompt"] ?? "");
   delete detail["prompt"];
   const imageMatch = new RegExp(
-    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.png)\\)$`,
+    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.\\d+x\\d+\\.png)\\)$`,
   ).exec(promptText);
   expect(imageMatch).not.toBeNull();
   expect(

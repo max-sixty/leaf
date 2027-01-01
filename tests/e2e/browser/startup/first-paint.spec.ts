@@ -1,16 +1,20 @@
 /** The page's words while the runtime loads (`browser/runtime/first-paint.ts`): where they
  *  stand, what the reader can do with them, and the arrivals that show none. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir } from "../../harness/session.ts";
+import { exampleMediaBytes } from "../../harness/session.ts";
 import { holdRoutes, refuse, waitUntilReady } from "../../harness/waits.ts";
+import { solidPng } from "../drafts/helpers.ts";
 
-const PICTURE = "media/051bee487bfb5d13.1800x746.png";
+const PICTURE_NAME = "051bee487bfb5d13.1800x746.png";
+const PICTURE = `media/${PICTURE_NAME}`;
+const TALLER = "media/fc1f3c2d5e6a7b80.1800x900.png";
+const BROKEN = "media/0123456789abcdef.1800x746.png";
 const files = {
-  [PICTURE]: fs.readFileSync(path.join(exampleMediaDir(), "051bee487bfb5d13.png")),
+  [PICTURE]: exampleMediaBytes(PICTURE_NAME),
+  [TALLER]: solidPng(1800, 900, [90, 120, 160]),
+  [BROKEN]: Buffer.from("not an image"),
 };
 const lines = (name: string, count: number) =>
   Array.from({ length: count }, (_, at) => `<p id="${name}${at}">Line ${at}.</p>`).join(
@@ -23,13 +27,20 @@ const PAGE = leafPage(
   <p id="under-wide">Under a picture as wide as the column.</p>
   <img id="short" src="/${PICTURE}" alt="Release notes">
   <p id="under-short">Under a picture kept to 120 pixels high.</p>
+  <img id="named" src="/${PICTURE}" data-full="/${TALLER}" width="300" alt="Release notes">
+  <p id="under-named">Under a picture that names another.</p>
   <lf-group id="pick-group" label="Which one?"><lf-options id="pick"><lf-option id="one" label="One"><strong>One</strong></lf-option><lf-option id="two" label="Two"><strong>Two</strong></lf-option></lf-options></lf-group>
   <p id="under-options">Under a question.</p>
   <lf-group id="done-group" label="Which stays?"><lf-options id="done" settled><lf-option id="kept" label="Kept" selected><strong>Kept</strong></lf-option><lf-option id="left" label="Left"><strong>Left</strong></lf-option></lf-options></lf-group>
   <p id="under-settled">Under a settled question.</p>
   <lf-tabs id="tabs"><lf-tab id="first" label="First"><p>First panel.</p></lf-tab><lf-tab id="second" label="Second"><p id="second-words">Second panel.</p></lf-tab></lf-tabs>
   <button id="press" onclick="window.pressed = true">Press</button>
-  ${lines("line", 60)}`,
+  ${lines("line", 60)}
+  <lf-shot id="pair" before="/${PICTURE}" after="/${TALLER}" alt="A pair"></lf-shot>
+  <p id="under-pair">Under a pair of captures.</p>
+  <lf-shot id="slider" view="slider" before="/${PICTURE}" after="/${PICTURE}" alt="A slider"></lf-shot>
+  <p id="under-slider">Under captures that open in Slider.</p>
+  <img id="broken" src="/${BROKEN}" alt="A picture that can't be drawn">`,
   {
     head: "<style>#wide { max-width: 100% } #short { max-width: 100%; max-height: 120px }</style>",
   },
@@ -41,10 +52,13 @@ const tops = (page: Page) =>
       [
         "under-wide",
         "under-short",
+        "under-named",
         "under-options",
         "under-settled",
         "line0",
         "line59",
+        "under-pair",
+        "under-slider",
       ].map((id) => [
         id,
         Math.round(document.getElementById(id)!.getBoundingClientRect().top),
@@ -97,6 +111,8 @@ test("the words show before the runtime and stand where it draws them", async ({
   const { width, height } = (await page.locator("#short").boundingBox())!;
   expect(height).toBe(120);
   expect(Math.abs(width - (120 * 1800) / 746)).toBeLessThanOrEqual(1);
+  // One that can't be drawn leaves only its `alt`.
+  expect((await page.locator("#broken").boundingBox())!.height).toBeLessThan(40);
 });
 
 test("an arrival with a place to land on shows no words until it is there", async ({
@@ -114,6 +130,34 @@ test("an arrival with a place to land on shows no words until it is there", asyn
     await early(page, served.url, blank);
     await expect(page.locator("#second-words")).toBeVisible();
   });
+});
+
+test("a page that can't start shows its words, whatever follows its source", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PAGE, { files });
+  // As a page published to leaf.page ends (worker/server/live-shell.ts).
+  const { pathname } = new URL(served.url);
+  const document = (url: URL) => url.pathname === pathname;
+  await page.route(document, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      "</body>",
+      "<noscript>It needs scripts.</noscript></body>",
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.route("**/leaf.js", refuse);
+  for (const arrival of ["", "#line59"])
+    await test.step(`arriving at "${arrival}"`, async () => {
+      await page.goto("about:blank");
+      await page.goto(`${served.url}${arrival}`);
+      await expect(page.locator("html")).toHaveAttribute("data-lf-startup-error", /.*/);
+      await expect(page.locator("body > main")).toHaveCount(1);
+      await expect(page.locator("body > main")).not.toHaveAttribute("inert");
+      await expect(page.locator("h1")).toBeVisible();
+    });
 });
 
 test("a page whose early words fail to load starts without them", async ({

@@ -19,7 +19,7 @@ components, state, data, and keyboard commands.
   Leaf's own code has loaded, so a placeholder as tall as what the widget draws keeps the
   words under it still. Where an attribute of the widget names a picture from `leaf page
   media`, `data-lf-media-width` and `data-lf-media-height` on the widget give the
-  picture's size in pixels, or the taller one's.
+  picture's size in pixels, or the greatest width and height of several.
 - **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
   element as it starts, and what that returns as it ends, so that no revision replaces
   what the user is holding.

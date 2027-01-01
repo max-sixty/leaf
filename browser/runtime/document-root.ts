@@ -668,17 +668,19 @@ export const mountDocument = <Provided = never>(
 ): Effect.Effect<void, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const parsed = [...document.body.childNodes];
-    // A picture that has loaded has its own size, so it stops standing at the one its
-    // address states (base.css). The page's pictures load after the draw below.
-    const loaded = ({ target }: Event) => {
+    // A picture that has loaded, or failed to, has a size of its own, so it stops standing
+    // at the one its address states (base.css). The page's pictures load after the draw
+    // below.
+    const done = ({ target }: Event) => {
       if (
         target instanceof HTMLImageElement &&
         target.hasAttribute(PAGE_PAINT_ATTRIBUTE.mediaWidth)
       )
-        target.setAttribute(PAGE_PAINT_ATTRIBUTE.mediaLoaded, "");
+        target.setAttribute(PAGE_PAINT_ATTRIBUTE.mediaDone, "");
     };
     const signal = yield* Effect.abortSignal;
-    document.addEventListener("load", loaded, { capture: true, signal });
+    for (const ended of ["load", "error"])
+      document.addEventListener(ended, done, { capture: true, signal });
     const props = {
       authored,
       sample: connection

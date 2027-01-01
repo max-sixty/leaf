@@ -98,17 +98,20 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
 };
 
-// The size of the largest picture of the page's own an element names, which the picture's
-// address states (`<digest>.<width>x<height>.png`), so its room stands before it loads.
+// The size of the page's own picture an element shows, which the picture's address states
+// (`<digest>.<width>x<height>.png`), so its room stands before it loads. A widget may name
+// several, and takes the greatest width and the greatest height among them.
 const MEDIA_SIZE = /^\/(?!\/)(?:.*\/)?media\/\w+\.(\d+)x(\d+)\.\w+$/;
-const mediaSize = (
-  attrs: Readonly<Record<string, string>>,
-): [string, string] | null => {
-  const sizes = Object.values(attrs).flatMap((value) => {
-    const found = MEDIA_SIZE.exec(value.split("?")[0]!);
-    return found ? [[found[1]!, found[2]!] as [string, string]] : [];
+const mediaSize = (addresses: readonly string[]): [string, string] | null => {
+  const sizes = addresses.flatMap((address) => {
+    const found = MEDIA_SIZE.exec(address.split("?")[0]!);
+    return found ? [[Number(found[1]), Number(found[2])] as const] : [];
   });
-  return sizes.sort((a, b) => Number(b[1]) - Number(a[1]))[0] ?? null;
+  if (!sizes.length) return null;
+  return [
+    String(Math.max(...sizes.map(([width]) => width))),
+    String(Math.max(...sizes.map(([, height]) => height))),
+  ];
 };
 
 const ownMarks = (
@@ -150,7 +153,9 @@ const ownMarks = (
       }
     }
   }
-  const size = declaration || tag === "img" ? mediaSize(attrs) : null;
+  const size = mediaSize(
+    tag === "img" ? [attrs.src ?? ""] : declaration ? Object.values(attrs) : [],
+  );
   if (size)
     [
       painted[PAGE_PAINT_ATTRIBUTE.mediaWidth],

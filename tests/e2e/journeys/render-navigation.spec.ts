@@ -212,7 +212,7 @@ test("the feature gallery exercises its core journeys", async ({ page, serve }) 
     const viewer = page.getByRole("dialog", { name: "Image viewer" });
     await expect(viewer.locator("img")).toHaveAttribute(
       "src",
-      /\/media\/051bee487bfb5d13\.png$/,
+      /\/media\/051bee487bfb5d13\.1800x746\.png$/,
     );
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();

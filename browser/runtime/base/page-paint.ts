@@ -88,7 +88,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // its own size takes over (base.css).
   mediaWidth: "data-lf-media-width",
   mediaHeight: "data-lf-media-height",
-  mediaLoaded: "data-lf-media-loaded",
+  mediaDone: "data-lf-media-done",
   // The keyboard stop a document code block's view draws (readings/block-anchors.js), or a
   // zoomable image or an arrival claims (`claimReachStop`, dom/focus-targets.js), so the
   // stop's owner takes back only what it claimed and a reader of authored working regions

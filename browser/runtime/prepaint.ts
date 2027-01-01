@@ -129,13 +129,13 @@
   // page that starts after all draws from the template and then removes the copy, which
   // would take any words typed into it along (document-root.js, `mountDocument`).
   //
-  // The page's words may already show, in the copy a page that is starting shows
+  // The page's words may already show, in the inert copy a page that is starting shows
   // (first-paint.ts). A page that can't start puts this copy in its place.
-  const revealSource = (incomplete: boolean) => {
+  const revealSource = (first: boolean, incomplete: boolean) => {
     const source = document.getElementById("lf-source");
     if (!(source instanceof HTMLTemplateElement)) return;
-    const shown = source.nextElementSibling;
-    if (shown && !(incomplete && shown.hasAttribute("inert"))) return;
+    const early = source.nextElementSibling?.hasAttribute("inert");
+    if (early ? !incomplete : !first) return;
     while (source.nextSibling) source.nextSibling.remove();
     const fragment = source.content.cloneNode(true) as DocumentFragment;
     for (const script of fragment.querySelectorAll("script")) script.remove();
@@ -162,7 +162,7 @@
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       const first = !root.hasAttribute("data-lf-startup-error");
-      if (first || incomplete) onceParsed(() => revealSource(incomplete));
+      if (first || incomplete) onceParsed(() => revealSource(first, incomplete));
       if (incomplete) {
         // The first such fault still finds the mark it takes off.
         if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);

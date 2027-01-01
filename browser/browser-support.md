@@ -609,7 +609,8 @@ padding from buttons.
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
   message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
-  block's anchor name is written into its style (`records/block-controls.ts`).
+  block's anchor name is written into its style (`records/block-controls.ts`). A picture
+  takes its room only once it loads (`base.css`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
   positioned (`packages/default/styles/options.css`).

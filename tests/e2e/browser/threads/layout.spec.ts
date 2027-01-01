@@ -28,7 +28,7 @@ import {
   LONG_PAGE,
   type ServedPage,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaBytes, REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
   expectNear,
@@ -47,7 +47,6 @@ import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   cardAtRest,
-  exampleMediaBytes,
   LANDING_WORDS,
   longDiffThread,
   marginCard,

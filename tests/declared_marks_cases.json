@@ -321,7 +321,7 @@
     },
     {
       "name": "the size a picture's address states",
-      "html": "<main><img id=\"sized\" src=\"/pages/p/media/0123456789abcdef.1800x746.png?v=1\" alt=\"\"><img id=\"unsized\" src=\"/media/0123456789abcdef.svg\" alt=\"\"><img id=\"elsewhere\" src=\"https://example.com/media/0123456789abcdef.1800x746.png\" alt=\"\"><lf-pair id=\"pair\" before=\"/media/0123456789abcdef.800x600.png\" after=\"/media/fedcba9876543210.800x900.png\"></lf-pair><a id=\"link\" href=\"/media/0123456789abcdef.1800x746.png\">Picture</a></main>",
+      "html": "<main><img id=\"sized\" src=\"/pages/p/media/0123456789abcdef.1800x746.png?v=1\" data-full=\"/media/fedcba9876543210.3600x1492.png\" alt=\"\"><img id=\"unsized\" src=\"/media/0123456789abcdef.svg\" alt=\"\"><img id=\"elsewhere\" src=\"https://example.com/media/0123456789abcdef.1800x746.png\" alt=\"\"><lf-pair id=\"pair\" before=\"/media/0123456789abcdef.800x600.png\" after=\"/media/fedcba9876543210.390x900.png\"></lf-pair><a id=\"link\" href=\"/media/0123456789abcdef.1800x746.png\">Picture</a></main>",
       "registry": {
         "lf-pair": {}
       },

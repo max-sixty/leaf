@@ -31,6 +31,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { pointerAt } from "../base/pointer.js";
+import { onLocationChange } from "../dom/focus.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
 import { opensAt, placedTip, REST } from "../shared/tooltip.js";
 import { accessibleName } from "./addressable-names.js";
@@ -115,18 +116,11 @@ const HearTitles = Subscription.make("titles", null, () =>
       clearTimeout(wait);
       if (!shown) return;
       shown = null;
-      gone.disconnect();
       send(null);
     };
-    // The tooltip goes as its element leaves the page. Firefox tells no focusout as a
-    // focused element is removed, so it watches the trees that hold the element while it
-    // stands.
-    const gone = new MutationObserver(() => shown?.isConnected || close());
     const open = (node: HTMLElement, words: string, at: typeof At.Type) => {
       close();
       shown = node;
-      for (const root of new Set([document, node.getRootNode()]))
-        gone.observe(root, { childList: true, subtree: true });
       send({ node, words, at });
     };
     const leave = () => {
@@ -177,8 +171,10 @@ const HearTitles = Subscription.make("titles", null, () =>
       if (!node || !answers || !words || !node.matches(":focus-visible")) return;
       open(node, words, ":focus");
     });
-    hear("focusout", (event) => {
-      if (event.composedPath()[0] === shown) close();
+    // Where the user is comes from its owner, which hears them leave an element that a
+    // change takes away, where Firefox tells no focusout.
+    const stopHearingFocus = onLocationChange((node, _, left) => {
+      if (left === shown && node !== shown) close();
     });
     const written = new MutationObserver((records) => {
       const node = held?.node;
@@ -191,7 +187,7 @@ const HearTitles = Subscription.make("titles", null, () =>
     written.observe(document, { subtree: true, attributeFilter: ["title"] });
     return () => {
       written.disconnect();
-      gone.disconnect();
+      stopHearingFocus();
       close();
       release();
     };

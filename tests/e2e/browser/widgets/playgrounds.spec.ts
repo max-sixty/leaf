@@ -1953,10 +1953,24 @@ test("a preset under the pointer or the keys shows each setting as a press would
         gap: "7",
       };
       await expect.poll(read, { message: "on arrival" }).toEqual(atRest);
+      // Words the user has selected in an option stay so as its marks come and go.
+      const selected = () => page.evaluate(() => getSelection()?.toString());
+      await pg
+        .locator("label", { hasText: "Large" })
+        .evaluate((label) =>
+          getSelection()?.setBaseAndExtent(
+            label.childNodes[1]!,
+            1,
+            label.childNodes[1]!,
+            6,
+          ),
+        );
       await preset.hover();
       await expect.poll(read, { message: "pointer on Loud" }).toEqual(aimed);
+      expect(await selected()).toBe("Large");
       await page.mouse.move(0, 0);
       await expect.poll(read, { message: "pointer left" }).toEqual(atRest);
+      expect(await selected()).toBe("Large");
       await tabOnto(preset);
       await expect.poll(read, { message: "Tab on Loud" }).toEqual(aimed);
       await page.keyboard.press("Tab");

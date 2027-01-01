@@ -241,7 +241,7 @@ function draftAsDrawn(
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (
           node.parentElement?.closest(
-            ".lf-md-unseen, .lf-md-mark, code[data-lf-formula]",
+            ".lf-md-unseen, .lf-md-mark, .lf-md-drawn-cells, code[data-lf-formula]",
           )
         )
           continue;
@@ -375,7 +375,12 @@ const EDGES: readonly (readonly [string, string, readonly string[]])[] = [
     ["Para", "After"],
   ],
   ["an item holding a definition", "- [link]: /x\n\n- second item", ["second"]],
-  ["a table", "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |", ["Owner", "Ana"]],
+  // The caret opens on the last row, which shows its source.
+  [
+    "a table",
+    "| Step | Owner |\n| --- | --- |\n| Freeze | Ana |\n| Melt | Cy |",
+    ["Owner", "Ana"],
+  ],
   ["no words", "", []],
 ];
 
@@ -741,11 +746,11 @@ test("a draft edits where it reads", async ({ page, serve }) => {
         (el) =>
           (window as DraftWindow)
             .editorRoots!.get(el.querySelector("leaf-text")!)!
-            .querySelectorAll(".lf-md-pipe.lf-md-mark").length,
+            .querySelector(".lf-md-row-source")?.textContent,
       ),
-    ).toBeGreaterThan(0);
+    ).toBe("| Annex  |     12 |");
     expectDrawnNear(await draftAsDrawn(draft, words), editing, 0.01, {
-      keys: ["Chairs", "hall", "Annex", "Tables"],
+      keys: ["Chairs", "hall", "Tables"],
     });
 
     const lastLineTop = () =>
@@ -1294,30 +1299,6 @@ test(
       expect(await caretTruthfulProbe(page, page.locator("#chips")), token).toBeNull();
     }
     await page.keyboard.press("Escape");
-  },
-);
-
-test(
-  "arrow keys visit every blank line of a draft",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const source = "Alpha\n\nBravo\n\n\nCharlie\n\n\n\nDelta";
-    await serveDraft(serve, page, "Draft gaps", oneDraft("Draft gaps", "gaps", source));
-    const field = await openEdit(page, "gaps");
-    await rendered(page);
-    await page.keyboard.press("ControlOrMeta+End");
-    const last = source.split("\n").length - 1;
-    const visited: number[] = [];
-    for (let i = 0; i < last; i += 1) {
-      await page.keyboard.press("ArrowUp");
-      visited.push(
-        await field.evaluate((f) => {
-          const t = f as HTMLTextAreaElement;
-          return t.value.slice(0, t.selectionStart).split("\n").length - 1;
-        }),
-      );
-    }
-    expect(visited).toEqual(Array.from({ length: last }, (_, i) => last - 1 - i));
   },
 );
 

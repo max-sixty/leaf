@@ -866,18 +866,27 @@ test("a Sweep started from a row puts the user on a loaded page's thread", async
   await expect(framed.locator(".lf-page-thread")).toBeFocused();
 });
 
-test("a row's tooltip stands beside the sidebar", async ({ page, serve }) => {
+test("a row's tooltip says what its session works on, beside the sidebar", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(FLEET, ON_FLEET);
   const titles = ["Cut the importer over", "Draft the minutes", "Survey notes"];
   await listPages(
     page,
-    titles.map((title, n) => listed("abc"[n]!.repeat(32), title)),
+    titles.map((title, n) =>
+      listed("abc"[n]!.repeat(32), title, {
+        state: "running",
+        detail: "two agents are checking it",
+        questions: ["q1"],
+      }),
+    ),
   );
   await openPage(page, served.url);
 
   const shown = page.locator(".lf-preview-face").filter({ visible: true });
   const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Draft the minutes" });
-  const card = [/^Draft the minutes/];
+  const card = [/^Draft the minutes.*two agents are checking it · 1 question/];
   await row.hover();
   await expect(shown).toHaveText(card);
   const tip = (await shown.boundingBox())!;

@@ -9,7 +9,7 @@ import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { namedSource, preparePage, readFixture } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { useTempDirs } from "../../test-helpers.ts";
-import { DEVTOOLS_CLIENT_PATH, startDevTools } from "./devtools.ts";
+import { startDevTools } from "./devtools.ts";
 import { runLeaf } from "./service.ts";
 
 const ServingLayer = LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer));
@@ -27,18 +27,17 @@ const freePort = (): Promise<number> =>
   });
 
 describe("preview --devtools", () => {
-  it("answers MCP initialize and injects meta + client bundle on preview server", async () => {
+  it("answers MCP initialize and names the server in the page ahead of its entry", async () => {
     const tmp = makeTemp();
     const port = await freePort();
     const scope = await Effect.runPromise(Scope.make());
 
     try {
       const overlay = await Effect.runPromise(
-        startDevTools(REPO_ROOT, port).pipe(Scope.provide(scope)),
+        startDevTools(port).pipe(Scope.provide(scope)),
       );
       expect(overlay.url).toBe(`http://127.0.0.1:${port}`);
       expect(overlay.mcpUrl).toBe(`http://127.0.0.1:${port}/mcp`);
-      expect(overlay.clientBytes.byteLength).toBeGreaterThan(0);
 
       const mcpRes = await fetch(overlay.mcpUrl, {
         method: "POST",
@@ -76,7 +75,6 @@ describe("preview --devtools", () => {
           yield* preparePage(pageDir, fixture, leafRunner);
           const server = yield* startTemporaryPageServer(pageDir, {
             extraHead: overlay.extraHead,
-            extraResources: overlay.extraResources,
           });
           yield* Effect.promise(async () => {
             const docRes = await fetch(server.url);
@@ -86,15 +84,6 @@ describe("preview --devtools", () => {
             const leafModuleAt = html.lastIndexOf("/leaf.js");
             expect(metaAt).toBeGreaterThan(0);
             expect(metaAt).toBeLessThan(leafModuleAt);
-            expect(html.slice(metaAt, leafModuleAt)).toContain(DEVTOOLS_CLIENT_PATH);
-
-            const clientRes = await fetch(
-              `${server.origin}${DEVTOOLS_CLIENT_PATH}?t=${server.token}`,
-            );
-            expect(clientRes.status).toBe(200);
-            expect(clientRes.headers.get("content-type")).toContain("javascript");
-            const client = new Uint8Array(await clientRes.arrayBuffer());
-            expect(Buffer.compare(client, overlay.clientBytes)).toBe(0);
           });
         }).pipe(Effect.scoped, Effect.provide(ServingLayer)),
       );

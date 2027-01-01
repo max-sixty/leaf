@@ -201,7 +201,7 @@ export const receiptAttributes = (
   { awaitsUser = false, agent = "" }: { awaitsUser?: boolean; agent?: string } = {},
 ) => receiptMarks(receipt, awaitsUser, null, receiptWork(receipt, agent));
 
-// The browser's own tooltip on an entry's control (`entryAttributes`, `titled`).
+// The `title` of an entry's control (`entryAttributes`, `titled`).
 const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) => {
   const parts = [
     ...new Set([
@@ -234,7 +234,7 @@ const entryTitle = (record: PresentedEntry, work: readonly (string | null)[]) =>
  *    open says `relation: false`;
  *  - the receipt the surface shows on it (`receiptAttributes`), its description saying
  *    the entry's own `description` first;
- *  - the browser's own tooltip (`titled`), where no Leaf tooltip names it: its label,
+ *  - its `title` (`titled`), where its view draws no tooltip: its label,
  *    unless its face is that, as a reaction's emoji is, then its context line and what
  *    its contributor and its receipt say beyond them. */
 export const entryAttributes = (

@@ -11,11 +11,7 @@ import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-chi
 import { inSample } from "./runtime/base/sample-port.js";
 import { DocumentConfig } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
-import {
-  acquireEnvironment,
-  coreServicesLayer,
-  mountDocument,
-} from "./runtime/document-root.js";
+import { coreServicesLayer, mountDocument } from "./runtime/document-root.js";
 import {
   Application,
   pageStartup,
@@ -49,7 +45,6 @@ import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
 import { renderReadiness } from "./runtime/state/semantic-state.js";
 import { AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
-import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
@@ -172,34 +167,10 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
     }
 
-    // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
-    // acquire the preview-served `@effect/ui-devtools` layer in the document scope before
-    // publishing the complete document root Layer once. Shipped pages emit no
-    // `effect-ui-devtools` meta tag and carry no DevTools library.
-    const devToolsMeta = document.querySelector<HTMLMetaElement>(
-      'meta[name="effect-ui-devtools"]',
-    );
-    const envContext = devToolsMeta
-      ? yield* acquireEnvironment(
-          Effect.gen(function* () {
-            const clientUrl = yield* Effect.sync(
-              () => JSON.parse(devToolsMeta.content).client as string,
-            );
-            const loaded = (yield* Effect.promise(() => import(clientUrl))) as {
-              devToolsLayer: Layer.Layer<never, never, AtomRegistry.AtomRegistry>;
-            };
-            return withDevToolsFrame(document, loaded.devToolsLayer);
-          }),
-          (error) =>
-            serverClient!.reportPageError(error, "Effect UI DevTools failed to start"),
-        ).pipe(Effect.provideContext(coreContext))
-      : (Context.empty() as Context.Context<never>);
-
-    const baseAndEnv = Context.merge(coreContext, envContext);
     const rootLayer = Layer.mergeAll(
       applicationLayer({ initialDocument, annotationRenderer }),
       AgeElement,
-    ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
+    ).pipe(Layer.provideMerge(Layer.succeedContext(coreContext)));
 
     yield* Effect.promise(loadSheets);
     document.adoptedStyleSheets = [

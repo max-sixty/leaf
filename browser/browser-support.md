@@ -215,6 +215,16 @@ Recheck: tag `a pin in a pane paints in the frame its target scrolls`
 `--project=webkit-main`, where it fails. Once it passes, `onPage` and `standsInDocument`
 can go, and paint, boxes and cards can be anchored everywhere.
 
+### A stretched iframe in WebKit
+
+A sample opened with Expand gets its width by stretching across a column flex box. The
+first press inside it dropped that width to an iframe's own 300px, so the release landed
+on something else and picked nothing. Stating the width ends it
+(`browser/styles/components/sample.css`, `.lf-sample-view:modal .lf-sample-frame`). Seen
+in Playwright's WebKit 2413 on January 1, 2027; a plain page with the same boxes keeps the
+width, so what sets it off isn't known. Recheck: take the width out and run
+`a press inside a full view sample leaves the sample its width` in WebKit.
+
 ### A press on a box anchored in nested scrollers, in WebKit
 
 Where a fixed box is anchored to a row in a scroller, and the fixed box holding it is

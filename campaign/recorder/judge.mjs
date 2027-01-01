@@ -128,6 +128,8 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
   }
 
   // ---------- moved ----------
+  // A dialog over the whole window is what the press asked for, and stands over all.
+  const opened = rec.floats.some((f) => f.modal && f.runs.some(([t, v]) => v && t >= go));
   const why = (a, b) => {
     const diff = (name) => {
       const [x, y] = [at(rec.facts[name], a), at(rec.facts[name], b)];
@@ -138,7 +140,7 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
   const stop = Math.min(leave, end) - 1;
   const track = rec.facts.target ?? [];
   const steps = route === "keys" ? [[down - 1, stop]] : route === "touch" ? [[down - 1, stop]] : [[go, down - 1], [down - 1, stop]];
-  for (const [a, b] of steps) {
+  for (const [a, b] of opened ? [] : steps) {
     if (!Number.isFinite(a) || b <= a) continue;
     const [was, now] = [at(track, a), at(track, b)];
     const by = moved(nums(was), nums(now));
@@ -160,13 +162,15 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
         most,
         mates: others.filter((o) => rec.mates.includes(o.c.key)).length,
         names: [...new Set(others.map((o) => o.c.name))].slice(0, 5),
+        // An answer that opens under its control pushes on what is below it.
+        below: Boolean(nums(now)) && others.every((o) => o.by[1] > 0 && o.c.place?.[1] > nums(now)[1]),
         why: why(a, b),
         box: others[0].c.place,
       });
     }
   }
   // Under a still pointer that the control didn't leave, another thing may come to stand.
-  if (route === "mouse") {
+  if (route === "mouse" && !opened) {
     const hits = (rec.facts.hit ?? []).filter(([t]) => t >= go && t < leave);
     const from = hits.findIndex(([, v]) => v === "target");
     const off = from < 0 ? -1 : hits.findIndex(([, v], i) => i > from && v !== "target" && v !== "outside");
@@ -188,12 +192,12 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
     if (rest.mates.length || rest.line.length || rest.others.length)
       add("covers", false, on[0], gone, { ...info, mates: rest.mates, line: rest.line, others: rest.others });
     if (rest.preview > 0.04) add("covers-preview", false, on[0], gone, { ...info, share: rest.preview });
-    if (route === "mouse" && gone >= end && !ctl.opens && leave < end) add("stays", true, on[0], gone, info);
+    if (route === "mouse" && gone >= end && !ctl.opens && leave < end) add("stays", ctl.kind !== "submit", on[0], gone, info);
   }
 
   // ---------- dimmed ----------
   const dim = rec.changed
-    .filter((c) => c.region === "form" && c.holds && !c.restless && c.runs.fade)
+    .filter((c) => c.region === "form" && c.holds && !own(c) && !c.restless && c.runs.fade)
     .map((c) => {
       const start = at(c.runs.fade, go - 1);
       const from = c.runs.fade.find(([t, v]) => t >= go && v < start * 0.7);
@@ -211,7 +215,7 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
     });
 
   // ---------- focus ----------
-  if (Number.isFinite(up) && after) {
+  if (Number.isFinite(up) && after && !opened) {
     const inside = rec.floats.some((f) => after.holds.startsWith(f.key)) || (after.at && after.at.key === ctl.key);
     const seenAt = (rec.facts.focus ?? []).find(([t, v]) => t >= down && v === after.holds)?.[0] ?? up;
     if (after.holds === "body" && before.holds !== "body") add("focus-lost", route === "keys" || engine !== "webkit", seenAt, end, { had: before.name });

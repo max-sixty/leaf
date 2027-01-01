@@ -30,11 +30,14 @@ const made = readdirSync(path.join(here, "../made")).map((name) => {
 });
 const pages = [...shipped("examples"), ...shipped("examples/developer").map(([n, f]) => [`developer-${n}`, f]), ...made];
 const SIZES = { desktop: "1440x900", phone: "390x844" };
-const runs = [];
-for (const route of ["mouse", "keys", "touch"])
-  for (const size of Object.keys(SIZES))
-    for (const [name, file] of pages)
-      for (const browser of ["chromium", "firefox", "webkit"]) runs.push({ tag: `${name}.${browser}.${route}.${size}`, file, browser, route, size });
+// The likeliest to differ first, so that a sweep stopped early has covered the most.
+const ORDER = [
+  "firefox mouse desktop", "firefox touch phone", "chromium mouse desktop", "chromium touch phone", "firefox keys desktop",
+  "webkit mouse desktop", "webkit touch phone", "chromium keys desktop", "webkit keys desktop",
+  "chromium mouse phone", "chromium keys phone", "firefox mouse phone", "firefox keys phone", "webkit mouse phone", "webkit keys phone",
+  "chromium touch desktop", "firefox touch desktop", "webkit touch desktop",
+].map((one) => one.split(" "));
+const runs = ORDER.flatMap(([browser, route, size]) => pages.map(([name, file]) => ({ tag: `${name}.${browser}.${route}.${size}`, file, browser, route, size })));
 
 const todo = runs.filter(({ tag }) => only.test(tag) && !existsSync(path.join(OUT, `${tag}.json`)));
 console.log(`${todo.length} of ${runs.length} runs`);

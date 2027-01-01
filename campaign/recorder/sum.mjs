@@ -27,15 +27,15 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
       }
       if (!all && standing !== "sure") continue;
       const key = `${standing} ${f.kind} [${f.phase ?? "reach"}] ${a.kind || a.type || a.tag}`;
-      const row = rows.get(key) ?? { n: 0, pages: {}, browsers: {}, routes: {}, like: f.picture };
+      const row = rows.get(key) ?? { n: 0, layouts: {}, pages: {}, browsers: {}, routes: {}, like: f.picture };
       rows.set(key, row);
       row.n++;
-      for (const [group, name] of [["pages", page], ["browsers", browser], ["routes", `${route}-${size}`]]) row[group][name] = (row[group][name] ?? 0) + 1;
+      for (const [group, name] of [["layouts", a.layout ? "controls" : "own layout"], ["pages", page], ["browsers", browser], ["routes", `${route}-${size}`]]) row[group][name] = (row[group][name] ?? 0) + 1;
     }
   }
 }
 const list = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
-for (const [key, r] of [...rows].sort((a, b) => a[0].localeCompare(b[0]))) console.log(`${key}: ${r.n}\n    ${list(r.pages)}\n    ${list(r.browsers)} · ${list(r.routes)}\n    ${r.like}`);
+for (const [key, r] of [...rows].sort((a, b) => a[0].localeCompare(b[0]))) console.log(`${key}: ${r.n}\n    ${list(r.layouts)} · ${list(r.pages)}\n    ${list(r.browsers)} · ${list(r.routes)}\n    ${r.like}`);
 const middle = (v) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)];
 console.log(`${runs} runs`);
 for (const [key, rs] of Object.entries(times)) {

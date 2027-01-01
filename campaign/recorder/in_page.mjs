@@ -45,12 +45,21 @@ export const install = () => {
     const set = e?.closest("fieldset");
     return set ? tidy(set.getAttribute("aria-label") || set.querySelector(":scope > legend")?.textContent || "") : "";
   };
+  /** Leaf's own layout for the settings, `top` or `rail`, where the page asks for it. */
+  const layoutOf = (e) => {
+    const host = e.closest(HOST);
+    return host?.hasAttribute("controls") ? host.getAttribute("controls") || "top" : "";
+  };
   const inForm = (e) => {
     const form = e.closest("form");
     return Boolean(form && form.closest(HOST) && !e.closest("lf-sample"));
   };
-  const FLOATS = ":popover-open, dialog[open], .lf-preview, .lf-tooltip";
-  const regionOf = (e) => (e.closest(FLOATS) || e.closest("[popover]") ? "float" : inForm(e) ? "form" : "preview");
+  const FLOATS = ":popover-open, dialog[open], .lf-preview, .lf-tooltip, [role=dialog], [aria-modal=true], :fullscreen";
+  // A page that lays out its own form may draw its preview in it. What belongs to a
+  // setting there is what stands in one.
+  const SETTING = "label, fieldset, button, select, output, legend, footer, input, textarea";
+  const regionOf = (e) =>
+    e.closest(FLOATS) || e.closest("[popover]") ? "float" : inForm(e) && (layoutOf(e) || e.closest(SETTING)) ? "form" : "preview";
   const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
   const round = (n) => Math.round(n * 2) / 2;
   const boxOf = (e) => {
@@ -114,6 +123,7 @@ export const install = () => {
     tag: e.localName,
     type: (pickOf(e.localName === "label" ? e : document.createElement("label")) ?? e).type ?? "",
     form: inForm(e),
+    layout: layoutOf(e),
     kind: e.matches("[command='--set']") ? "preset" : e.matches(".lf-playground-info") ? "info" : e.type === "submit" ? "submit" : "",
     worded: Boolean(e.innerText?.trim()) && !e.title,
     opens: Boolean(e.getAttribute("popovertarget") || e.getAttribute("aria-haspopup") || e.matches(".lf-playground-info") || e.localName === "summary" || e.hasAttribute("aria-expanded")),
@@ -252,7 +262,7 @@ export const install = () => {
       const key = keys.get(e) ?? pathOf(e);
       keys.set(e, key);
       on.add(key);
-      const f = act.floats.get(key) ?? { key, name: tidy(e.getAttribute("aria-label") || e.innerText || ""), face: e.className.slice(0, 60), modal: e.matches("dialog:modal"), runs: [], box: null };
+      const f = act.floats.get(key) ?? { key, name: tidy(e.getAttribute("aria-label") || e.innerText || ""), face: e.className.slice(0, 60), modal: e.matches("dialog:modal, :fullscreen") || (e.matches("[role=dialog], [aria-modal=true]") && box[2] * box[3] > innerWidth * innerHeight * 0.6), runs: [], box: null };
       act.floats.set(key, f);
       if (f.box === box.join() && f.runs.at(-1)?.[1]) continue;
       f.box = box.join();

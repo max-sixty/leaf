@@ -179,8 +179,8 @@ export async function run(page) {
       }
       f.picture = had[0];
     }
-    const { key, name, setting, tag, type, kind } = ctl;
-    report.acts.push({ key, name, setting, tag, type, kind, ms: took, frames: rec.frames, watched: rec.watched, read: rec.ms, worst: rec.worst, found });
+    const { key, name, setting, tag, type, kind, layout } = ctl;
+    report.acts.push({ key, name, setting, tag, type, kind, layout, ms: took, frames: rec.frames, watched: rec.watched, read: rec.ms, worst: rec.worst, found });
   };
 
   // A page that went elsewhere, or a dialog that won't close, starts again as it was.
@@ -199,7 +199,8 @@ export async function run(page) {
     let open = await extra();
     if (!open.length) return;
     for (let tries = 0; open.length && tries < 2; tries++) {
-      await page.keyboard.press("Escape");
+      // A person's Escape leaves full screen; a scripted one doesn't.
+      if (!(await page.evaluate(() => document.fullscreenElement && document.exitFullscreen().then(() => true)))) await page.keyboard.press("Escape");
       await page.waitForTimeout(260);
       open = await extra();
     }
@@ -293,7 +294,7 @@ export async function run(page) {
         await page.waitForTimeout(60);
         await call("quiet", 200, 1100);
         if (["text", "number", "textarea", "search", "url", "email", "tel", "password"].includes(ctl.type)) {
-          for (const letter of ctl.type === "number" ? "1" : "ab") await page.keyboard.press(letter);
+          for (const letter of ctl.type === "number" ? ["ArrowUp"] : "ab") await page.keyboard.press(letter);
           await call("quiet", 200, 900);
         }
         if (ctl.tag === "select") {

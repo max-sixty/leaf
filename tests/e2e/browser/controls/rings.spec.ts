@@ -880,6 +880,52 @@ test(
   },
 );
 
+test(
+  "a mark inside a box's edge cuts nothing out of the box",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const body = `<h1>Inside</h1>
+<label id="packed"><input type="checkbox"> Show the costs</label>
+<div style="overflow: auto"><p id="clipped">Words that fill a box that scrolls.</p></div>`;
+    const head = `<style>
+  #packed, #clipped { margin: 0; background: black; color: black; }
+</style>`;
+    const served = await serve(leafPage("Inside", body, { head }), { reading: false });
+    await openPage(page, served.url);
+    const ground = parseRgb(await tokenColor(page, "--lf-surface"));
+    for (const ident of ["packed", "clipped"]) {
+      await test.step(`#${ident}`, async () => {
+        const box = page.locator(`#${ident}`);
+        await box.hover({ position: { x: 40, y: 8 } });
+        await page.keyboard.down("Alt");
+        await expect(box).toHaveAttribute("data-lf-aimed", "");
+        await rendered(page);
+        expect((await readMark(box))!.offset).toBeLessThan(0);
+        // Down the box between its ends, where the page would show through a cut.
+        const { x, y, width, height } = (await box.boundingBox())!;
+        const top = Math.ceil(y);
+        const shot = await page.screenshot({
+          clip: {
+            x: Math.round(x + width / 2),
+            y: top,
+            width: 1,
+            height: Math.floor(y + height) - top,
+          },
+        });
+        await page.keyboard.up("Alt");
+        const { pixels } = await sampleRect(page, shot, [
+          0,
+          0,
+          1,
+          Math.floor(y + height) - top,
+        ]);
+        for (const pixel of pixels)
+          expect(cielabApart(pixel, ground)).toBeGreaterThan(SEEN_APART);
+      });
+    }
+  },
+);
+
 test("Tier 2 target aim brackets stay distinct from closed Tier 1 keyboard focus rings", async ({
   page,
   serve,

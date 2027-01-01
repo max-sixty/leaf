@@ -294,7 +294,24 @@ test("a hosted page shows a file its agent changed while keeping sibling frame i
   const server = await startWebsiteServerProcess(siteDir, isolatedSession.env);
   websiteServers.push(server);
   const root = `${server.origin}/examples/designs/`;
-  const page = await openPage(await browser.newPage(), root);
+  const visitor = await browser.newPage();
+  // The edge gives the published page, which names the release's files, and those files.
+  const { assets } = manifest.pages["/examples/designs"];
+  const own = /\/examples\/designs\/revisions\/[0-9a-f]{16}(?=\/)/g;
+  let container = "";
+  await visitor.route(root, async (route) => {
+    const response = await route.fetch();
+    const document = await response.text();
+    [container] = document.match(own)!;
+    const body = document.replace(own, `${assets}/revisions/${revName}`);
+    await route.fulfill({ response, body });
+  });
+  await visitor.route(`**${assets}/**`, (route) =>
+    route.continue({
+      url: route.request().url().replace(`${assets}/revisions/${revName}`, container),
+    }),
+  );
+  const page = await openPage(visitor, root);
   await expect(page.locator("#rows")).toHaveAttribute("src", /_leaf-release/);
   const typed = page.frameLocator("#tiles").locator("input");
   await typed.fill("typed");

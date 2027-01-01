@@ -154,14 +154,15 @@ const testPresenceAndPublication = Effect.fnUntraced(function* ({
     peerToken: "t",
   });
   yield* expireRegistry;
-  assert.strictEqual((yield* actOf(p2)).presence, "away");
+  assert.strictEqual((yield* actOf(p2)).presence, "here");
 
   const userCfg = path.join(cfgDir, "settings.json");
   const projCfg = path.join(project, ".claude", "settings.local.json");
   for (const [userVal, projVal, expected] of [
     [{ crossSessionInbound: "accept" }, undefined, "here"],
     [undefined, { crossSessionInbound: "hold" }, "away"],
-    [{}, { crossSessionInbound: "accept" }, "away"],
+    [{}, { crossSessionInbound: "accept" }, "here"],
+    [{ crossSessionInbound: "hold" }, undefined, "away"],
   ] as const) {
     if (userVal !== undefined) yield* writeJsonFile(userCfg, userVal);
     if (projVal !== undefined) yield* writeJsonFile(projCfg, projVal);

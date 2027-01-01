@@ -7,7 +7,7 @@
  * in a table's row is the row's, one part, since its cells stand side by side on one line.
  * A part's life is that of its passages (`historyAtom`): those it holds now, wherever they
  * were before, and those it held until they were cut. What happened around a rewrite is in
- * the page's log (`logAtom`). */
+ * the page's log (`pageLogAtom`). */
 import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
 import type { Box as Edges } from "../../base/box.js";
 import { type ClipCache, paintClips } from "../../dom/geometry.js";
@@ -29,21 +29,15 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { intersect } from "../../shared/rect.js";
-import { followStarts } from "../../shared/task-starts.js";
 import {
   authoredTitleAtom,
   pageSourceDrawn,
   type SourceNode,
 } from "../../state/page-source.js";
-import { historyAtom, logAtom, type PageHistory } from "./page-history.js";
-import type { ServedEvent } from "../../../types/contract.js";
+import { historyAtom, type PageHistory, pageLogAtom } from "./page-history.js";
+import type { Cause, Said } from "./page-log.js";
 import type { Anchor } from "../../../types/domain.js";
 
-/** What someone said, `thread` null where that is in no thread, as a choice or a task of
- *  the agent's isn't. */
-type Words = Readonly<{ words: string; thread: string | null }>;
-/** What a revision answered, as it says itself, or else what the agent had in hand. */
-type Cause = Words & Readonly<{ answers: boolean }>;
 /** One passage's rewrite: empty in `was` where it is new, and in `is` where it was cut.
  *  `again` is when it had said the same before. */
 type Edit = Readonly<{ was: string; is: string; again: number | null }>;
@@ -55,7 +49,6 @@ export type Writing = Readonly<{
   edits: readonly Edit[];
   cause: Cause | null;
 }>;
-export type Said = Words & Readonly<{ at: number }>;
 type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
 export type PlacePart = Readonly<{
   /** Its name from one revision to the next (`elementKey`). */
@@ -103,67 +96,6 @@ function unitsOf(root: Element): Unit[] {
     unit.words = `${unit.words}\n${words}`.trim();
   }
   return [...units.values()];
-}
-
-/** What was going on as each activation in the log went live, and what the user said. */
-export function readLog(log: readonly ServedEvent[]) {
-  const byId = new Map(log.map((event) => [event.id, event]));
-  const undone = new Set(log.map(({ undoes }) => undoes));
-  const opener = (event: ServedEvent | undefined): ServedEvent | undefined =>
-    event?.parent ? opener(byId.get(event.parent)) : event;
-  const causeOf = (id: string | undefined, answers: boolean): Cause | null => {
-    const event = id && byId.get(id);
-    if (!event) return null;
-    const words =
-      event.task?.title ?? event.text ?? event.title ?? event.summary ?? event.emoji;
-    if (!words) return null;
-    const thread = event.author === "user" && event.text ? event.id : null;
-    return { words, thread, answers };
-  };
-  // Each item in hand, with when it was last started, as its place in the log.
-  const starts = new Map<string, number>();
-  const causes = new Map<string, Cause | null>();
-  const said: (Said & { ids: string[]; anchor: Anchor | null })[] = [];
-  for (const [place, event] of log.entries()) {
-    const { activation, responds, author, kind, ts } = event;
-    followStarts(starts, event, () => place);
-    if (activation) {
-      const [latest] = [...starts].sort(([, a], [, b]) => b - a);
-      causes.set(
-        activation,
-        responds ? causeOf(responds, true) : causeOf(latest?.[0], false),
-      );
-    }
-    // An answer ends the task its update opened.
-    if (responds && !event.failure) starts.delete(responds);
-    if (event.undoes) starts.delete(event.undoes);
-    if (author !== "user" || undone.has(event.id)) continue;
-    const at = Date.parse(ts);
-    const words = event.text ?? event.emoji;
-    if ((kind === "comment" || kind === "reply") && words)
-      said.push({
-        at,
-        words,
-        thread: event.id,
-        ids: [],
-        anchor: opener(event)?.anchor ?? null,
-      });
-    else if (kind === "action" && event.widget) {
-      // It stands on the row, card or option it names, and otherwise on its widget.
-      const { widget, meaning, detail, facts, summary } = event;
-      const values = [detail?.["value"]].flat().filter((id) => typeof id === "string");
-      const named = values.flatMap((id) => facts?.excerpts?.[id] ?? []).join(", ");
-      const unit = meaning && meaning.unit !== widget ? [meaning.unit] : [];
-      said.push({
-        at,
-        words: summary ?? (named ? `Chose ${named}` : "Made a choice"),
-        thread: null,
-        ids: [...unit, ...values, widget],
-        anchor: null,
-      });
-    }
-  }
-  return { causes, said };
 }
 
 /** The writings of each of `units`, in their order, newest first. */
@@ -341,7 +273,7 @@ const pageAtom = Atom.make((get) => {
 const NONE: PageHistory = { revisions: [], whole: false };
 export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown> => {
   const past = get(historyAtom);
-  const log = get(logAtom);
+  const log = get(pageLogAtom);
   const page = get(pageAtom);
   // The three are read again apart as the page is revised, so what stands stays until all
   // of them are of the new revision: a part the old history doesn't know isn't unworked.
@@ -355,14 +287,14 @@ export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown
   )
     return standing;
   if (AsyncResult.isFailure(past)) return AsyncResult.failure(past.cause);
-  const events = Option.getOrNull(AsyncResult.value(log));
-  if (!events)
+  const account = Option.getOrNull(AsyncResult.value(log));
+  if (!account)
     return AsyncResult.isFailure(log)
       ? AsyncResult.failure(log.cause)
       : AsyncResult.initial(true);
   return AsyncResult.map(page, ({ picture, area, parts }) => {
     const history = Option.getOrElse(AsyncResult.value(past), () => NONE);
-    const { causes, said } = readLog(events);
+    const { causes, said } = account;
     const writings = writingsOf(
       parts.map(({ unit }) => unit),
       history,
@@ -370,7 +302,8 @@ export const placeAtom = Atom.make((get): AsyncResult.AsyncResult<Place, unknown
     );
     const pass = readingPass();
     const about = new Map<(typeof parts)[number], Said[]>();
-    for (const { ids, anchor, ...what } of said) {
+    for (const what of said) {
+      const { ids, anchor } = what;
       const at = parts.length > 1 ? placeOf(ids, anchor, pass) : null;
       const part = parts.length > 1 ? at && partAt(parts, at) : parts[0];
       if (part) about.set(part, [...(about.get(part) ?? []), what]);

@@ -499,8 +499,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const holderNow = Effect.fn("Wake.holderNow")(function* (pageDir: string) {
         const holder = yield* claims.holder(pageDir);
         if (holder === null) return null;
-        const harness = harnesses.fromClaim(holder.claim, holder.session);
-        const open = harness === null || (yield* harnesses.sessionOpen(harness));
+        const open = yield* claims.sessionOpen(holder);
         if (open || isTurnClosed(holder.session)) return { ...holder, open };
         yield* sessions.endHarnessInstance(holder.claim.id);
         const ended = yield* claims.holder(pageDir);

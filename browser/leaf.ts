@@ -31,7 +31,6 @@ import {
   type ServerClientService,
 } from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer } from "./runtime/base/document-context.js";
-import { annotationRenderer } from "./runtime/base/annotation-renderer.js";
 import { prepareDocument, warmWidgetModules } from "./runtime/records/widget-loader.js";
 import {
   arrivalsOutstanding,
@@ -41,6 +40,7 @@ import {
 import { renderingState, observePreparations } from "./runtime/base/rendering.js";
 import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/shared/queued-work.js";
+import type * as AnnotationOverlay from "./runtime/annotations/annotation-overlay/index.js";
 import { applicationLayer } from "./runtime/application.js";
 import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
@@ -100,7 +100,11 @@ const answerThreadCommand = Effect.gen(function* () {
 // says why). Its failure closes the scope before reporting the incomplete startup
 // through `ServerClient`'s scope-independent error runner (transport/server-client.js,
 // `runPageError`), wherever boot stopped.
-if (!document.documentElement.hasAttribute("data-lf-outdated")) {
+//
+// The document's entry calls it with what draws the page's annotations, or with null on a
+// page that presents its own (`entryModule` in server/serving/delivery.ts).
+export function boot(annotationRenderer: typeof AnnotationOverlay | null) {
+  if (document.documentElement.hasAttribute("data-lf-outdated")) return;
   let serverClient: ServerClientService | undefined;
   const startDocument = Effect.gen(function* () {
     const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
@@ -152,14 +156,13 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const renderer = annotationRenderer();
-    if (validationEntry && renderer) {
-      validationEntry.lfFloatingSelections = renderer.floatingSelections;
-      validationEntry.lfAnchorBox = renderer.anchorBox;
+    if (validationEntry && annotationRenderer) {
+      validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
+      validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
     }
 
     const rootLayer = Layer.mergeAll(
-      applicationLayer({ initialDocument, annotationRenderer: renderer }),
+      applicationLayer({ initialDocument, annotationRenderer }),
       AgeElement,
     ).pipe(Layer.provideMerge(Layer.succeedContext(coreContext)));
 
@@ -168,7 +171,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       ...document.adoptedStyleSheets,
       ...(config.offlineInteractive
         ? []
-        : [chromeSheet, ...(renderer ? [annotationSheet] : [])]),
+        : [chromeSheet, ...(annotationRenderer ? [annotationSheet] : [])]),
       marksSheet,
     ];
 

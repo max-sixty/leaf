@@ -18,6 +18,7 @@ import { Base64 } from "effect/encoding";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
+import { documentEntries } from "../platform/document-entries";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
@@ -55,6 +56,7 @@ import {
   type HtmlElement,
   type HtmlNode,
   type SourceDocument,
+  annotationMode,
   elementAttrs,
   isHtmlElement,
   isHtmlTemplate,
@@ -344,7 +346,10 @@ const moduleUrls = (
   for (const [alias, target] of Object.entries(executing.widgetAliases)) {
     if (required.has(alias)) aliases[alias] = target;
   }
-  const pending: Array<string> = ["/leaf.js", ...Object.values(aliases)];
+  const pending: Array<string> = [
+    ...documentEntries(annotationMode(document)).map((path) => `/${path}`),
+    ...Object.values(aliases),
+  ];
 
   const enqueue = (logical: string): void => {
     const resolved = executing.widgetAliases[logical] ?? logical;

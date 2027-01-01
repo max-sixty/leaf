@@ -10,6 +10,7 @@ import { Predicate, Result } from "effect";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
+import { documentEntries } from "../platform/document-entries";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -668,21 +669,24 @@ const deliveryPreloadUrls = (
   );
 };
 
-const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
-
-/** The document's entry: what draws the page's annotations, then Leaf itself. Where Leaf
- *  reloads a page (browser/runtime/transport/server-client.ts, `reloadDocument`), the
- *  browser keeps the old page on screen until the entry has run. The page draws in the task
- *  the entry runs in, since boot waits on nothing there that hasn't arrived, so the browser
- *  goes from the old page to the new one without painting an empty one between. */
-const entryModule = (address: Address, mode: string, reloads: boolean): string =>
-  runtimeElement(
+/** The document's entry, which hands boot what draws the page's annotations, if Leaf does.
+ *  Where Leaf reloads a page (browser/runtime/transport/server-client.ts, `reloadDocument`),
+ *  the browser keeps the old page on screen until the entry has run. Whatever boot then
+ *  waits for lets the browser paint an empty page, so the entry imports the overlay itself,
+ *  and boot finds the registry and stylesheets that `deliveryPreloadUrls` asked for here. */
+const entryModule = (address: Address, mode: string, reloads: boolean): string => {
+  const [leaf, overlay] = documentEntries(mode).map((path) =>
+    JSON.stringify(address(`/${path}`)),
+  );
+  return runtimeElement(
     "script",
     { type: "module", blocking: reloads ? "render" : undefined },
-    [...(mode === "overlay" ? [OVERLAY_MODULE] : []), "/leaf.js"]
-      .map((path) => `import ${JSON.stringify(address(path))};`)
-      .join("\n"),
+    `import { boot } from ${leaf};\n` +
+      (overlay === undefined
+        ? "boot(null);"
+        : `import * as overlay from ${overlay};\nboot(overlay);`),
   );
+};
 
 const deliveryModulePreloads = (
   resources: ReadonlyMap<string, ServingResource>,
@@ -692,7 +696,7 @@ const deliveryModulePreloads = (
   mode: string,
 ): string => {
   const logical = new Set<string>();
-  const queue = ["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])];
+  const queue = documentEntries(mode).map((path) => `/${path}`);
   while (queue.length > 0) {
     const path = queue.shift()!;
     if (logical.has(path) || path.startsWith("/widgets/")) continue;

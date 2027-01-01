@@ -161,7 +161,7 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   ).not.toHaveAttribute("data-lf-detached", "");
 });
 
-test("overlay and widget imports start without waiting on earlier boot fetches", async ({
+test("the overlay and a page's widgets load without waiting on each other or the registry", async ({
   page,
   serve,
 }) => {
@@ -184,12 +184,12 @@ test("overlay and widget imports start without waiting on earlier boot fetches",
   });
   await holdRoutes(page, "**/annotation-overlay/index.js", async (overlayHeld) => {
     await holdRoutes(page, "**/registry.json", async (registryHeld) => {
-      await page.goto(served.url, { waitUntil: "domcontentloaded" });
+      await page.goto(served.url, { waitUntil: "commit" });
       await registryHeld;
       await overlayAsked.promise;
+      await widgetAsked.promise;
     });
     await overlayHeld;
-    await widgetAsked.promise;
   });
   await waitUntilReady(page);
   await expect(page.locator("#c .lf-code-line")).toHaveCount(1);

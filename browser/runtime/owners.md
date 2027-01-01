@@ -47,7 +47,7 @@ where a package answers with the browser's own call instead.
 | Question                                                                                                   | Owner                                                                                     |
 | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or while a press is under way                                    | `dom/focus.js` `focused(get, tree)` (_lint_)                                              |
-| Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                       |
+| Whether a field holds a secret, such as a password or a card number, or has held one                       | `dom/user-inputs.js` `heldSecret`                                                         |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                               |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/user-attention.js` `isUserViewing`, `isUserFocused`                            |
 | Whether this document currently shows (visible tab and containing frame)                                   | `base/frame-visibility.js` `pageShows`                                                    |

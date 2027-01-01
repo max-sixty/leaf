@@ -62,6 +62,7 @@ import {
   alreadyShown,
   authoredPage,
   drawnFrom,
+  heldSecret,
   onPress,
   PresentCopy,
   says as wordsOf,
@@ -75,7 +76,6 @@ import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
-import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
   aims,
   nextTurn,
@@ -359,16 +359,10 @@ const settingsOf = (
 
 const NEVER = new Set(["button", "submit", "reset", "image", "file"]);
 
-// A field its author wrote for a secret stays one whatever a script makes of it.
-const kept = (control: Control) => {
-  const source = drawnFrom(control)?.attrs ?? {};
-  return ![
-    [control.type, control.getAttribute("autocomplete") ?? ""],
-    [source.type, source.autocomplete],
-  ].some(
-    ([type = "", autocomplete]) => NEVER.has(type) || holdsSecret(type, autocomplete),
-  );
-};
+const kept = (control: Control) =>
+  !NEVER.has(control.type) &&
+  !NEVER.has(drawnFrom(control)?.attrs.type ?? "") &&
+  !heldSecret(control);
 
 const within = (host: Element, member: Element) =>
   member.parentElement?.closest("lf-playground, [data-lf-readonly]") === host;

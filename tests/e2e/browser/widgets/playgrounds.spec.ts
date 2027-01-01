@@ -776,14 +776,21 @@ test("a secret typed in a playground stays in its field", async ({
       ["key", "card", "csc", "otp"].map(secret).join("") +
       `<label>codes ${codes}</label>`,
   );
+  // A script's own field, which its button shows.
+  const made = '<span id="slot"></span><button id="show" type="button">Show</button>';
+  const makes = `<script>
+    const made = Object.assign(document.createElement("input"), { type: "password", name: "made" });
+    document.querySelector("#slot").append(made);
+    document.querySelector("#show").onclick = () => { made.type = "text"; };
+  </script>`;
   const served = await openLiveDoc(
     serve,
     page,
     "Sign in",
-    `<h1>Sign in</h1>${account}${ask("token", "", secret("pin"))}`,
+    `<h1>Sign in</h1>${account}${ask("token", "", secret("pin") + made)}${makes}`,
   );
   const typed: Record<string, string> = Object.fromEntries(
-    [...Object.keys(kinds), "codes"].map((name) => [name, `hunter-${name}`]),
+    [...Object.keys(kinds), "codes", "made"].map((name) => [name, `hunter-${name}`]),
   );
 
   const shown = () =>
@@ -810,6 +817,7 @@ test("a secret typed in a playground stays in its field", async ({
     expect(Object.values(typed).filter((words) => held.includes(words))).toEqual([]);
   };
 
+  await page.locator("#show").click();
   await sending(page, "the settings", async () => {
     for (const [name, words] of Object.entries(typed)) {
       await page.locator(`[name=${name}]`).fill(words);

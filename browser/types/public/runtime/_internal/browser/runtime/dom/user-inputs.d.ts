@@ -4,6 +4,11 @@ import { Context, Layer } from "../../../../../vendor/effect-ui.js";
  *  reader that hears them while its own work runs. Mechanical owners may stop motion
  *  there. Hearing adds no binding and never claims the event. */
 export declare const onUserInput: (read: (event: Event) => void) => () => void;
+/** Whether `node` is a field that holds a secret, such as a password or a card number, or
+ *  has held one. The words typed in it stay out of everything Leaf carries or records
+ *  (records/form-preservation.js; transport/interaction-log.js), though a show-password
+ *  control has made it a text field since. */
+export declare const heldSecret: (node: EventTarget | null | undefined) => boolean;
 declare const UserInputs_base: Context.ServiceClass<UserInputs, "leaf/UserInputs", import("../../../../_internal-service.js").LeafInternalService>;
 export declare class UserInputs extends UserInputs_base {
     static readonly layer: Layer.Layer<UserInputs, never, never>;

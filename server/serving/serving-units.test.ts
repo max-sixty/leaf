@@ -36,6 +36,7 @@ import { activateSource } from "../records/activation";
 import type { Turn } from "../records/activity";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
+import { observeReader } from "../records/reader";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
@@ -651,6 +652,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
               session_cwd: null,
               turn: null,
               agent: "Agent",
+              opened: true,
               activity: {
                 presence: "away",
                 state: "idle",
@@ -1144,6 +1146,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                 session_cwd: null,
                 turn: null,
                 agent: "Agent",
+                opened: true,
                 activity: running
                   ? {
                       presence: "here" as const,
@@ -1306,6 +1309,34 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
         yield* TestClock.adjust(Duration.seconds(2));
         yield* Deferred.await(sentAgain);
       }),
+  );
+
+  it.effect("lists a page as opened once a browser has shown it", () =>
+    Effect.gen(function* () {
+      const { fs } = yield* Workspace;
+      const pageDir = yield* commentedPage(0);
+      const source = yield* makeLivePageSource(pageDir);
+      const parked = yield* startSteppedListingPublisher({
+        pageDir,
+        serverId: "srv",
+        url: "http://127.0.0.1:12345/abcd/",
+        readListing: source.pageListing,
+        onFileChange: Effect.succeed(Stream.never),
+      }).pipe(Effect.provide(quietWake));
+      const listed = Effect.gen(function* () {
+        yield* Queue.take(parked);
+        const file = yield* pageListingPath(pageDir);
+        return JSON.parse(yield* fs.readFileString(file)).opened as boolean;
+      });
+      expect(yield* listed).toBe(false);
+      yield* observeReader(pageDir, {
+        viewport: { width: 1280, height: 800 },
+        color_scheme: "light",
+        user_agent: "Test/1.0",
+      });
+      yield* TestClock.adjust(Duration.seconds(2));
+      expect(yield* listed).toBe(true);
+    }),
   );
 
   it.effect(

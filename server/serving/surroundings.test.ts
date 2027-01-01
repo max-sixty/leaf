@@ -23,6 +23,7 @@ const listing = (
   session_cwd: cwd,
   turn: null,
   agent: "Claude",
+  opened: true,
   activity: {
     presence: "here",
     state: "idle",

@@ -44,6 +44,7 @@ import {
 } from "../records/activation";
 import { sourceHandedOff, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
+import { viewedAt } from "../records/reader";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
@@ -704,6 +705,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         session_cwd: base.present.session_cwd,
         turn: base.present.turn,
         agent: base.present.agent,
+        opened: (yield* viewedAt(canonicalDir)) !== null,
         activity: compactActivity(served.activity),
         questions:
           preview === undefined && view !== undefined

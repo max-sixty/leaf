@@ -693,6 +693,10 @@ const ServedPageListing = named(
       "The id of the claimant session's latest turn, open or closed, or null before its first, by which a reader can tell whether the session has worked since it last looked.",
     ),
     agent: doc(Schema.String, "The agent's display name (`presence.pageAgent`)."),
+    opened: doc(
+      Schema.Boolean,
+      "Whether a person has ever had the page open in a browser (`records/reader.ts`).",
+    ),
     activity: ServedCompactActivity,
     questions: doc(
       Schema.Array(

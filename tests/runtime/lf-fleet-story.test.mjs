@@ -63,6 +63,7 @@ const rawPage = (
     detail = "",
     ts = FOUR_MIN_AGO,
     presence = "here",
+    opened = true,
   } = {},
 ) => ({
   page_key: key,
@@ -73,6 +74,7 @@ const rawPage = (
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
   turn: null,
   agent: "Claude",
+  opened,
   activity: {
     presence,
     state,
@@ -463,7 +465,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     }),
   };
 
-  // 1. Unanswered launches stand newest first with "Requested", no empty notice, and no button.
+  // 1. Unanswered launches stand newest first with "Starting", no empty notice, and no button.
   sceneTest(Fleet, fleetProps({ state: launches }), (s) => {
     setupFleetScene(s, { pages: [] });
     s.expect(Locator.className("lf-fleet-list-empty")).toHaveCount(0);
@@ -471,8 +473,8 @@ test("launch requests stand until answered/resolved, and stand for their session
       .all(Locator.className("lf-fleet-request"))
       .map((node) => Locator.textOf(node));
     assert.equal(reqRows.length, 2);
-    assert.match(reqRows[0], /^Reword the docs.*Requested/);
-    assert.match(reqRows[1], new RegExp(`^${PROMPT}.*Requested`));
+    assert.match(reqRows[0], /^Reword the docs.*Starting/);
+    assert.match(reqRows[1], new RegExp(`^${PROMPT}.*Starting`));
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
 
     // 2. Agent answers r-1 as failed with a user-turn question thread -> moves to Needs attention
@@ -512,9 +514,10 @@ test("launch requests stand until answered/resolved, and stand for their session
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
   });
 
-  // 3. Answered launch naming a running session stands as that session's row (hiding
-  //    "Sessions without a page"), shows "Ask for a page" on it, opens its thread,
-  //    and yields once the session's live page arrives.
+  // 3. A launch that started a session goes on in its row under New, with nothing to
+  //    press, and yields to the session's page, which stands there until the user has
+  //    opened it. Until the page does, the folded Sessions without a page lists the
+  //    session too, for the user to ask one that never takes its page.
   const startedState = {
     launch: unitMap({
       "r-flake": { request: "r-flake", asked: NOW, prompt: PROMPT },
@@ -525,8 +528,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     answers: {
       answers: {
         "r-flake": {
-          thread: "t-ok",
-          line: "Started · Claude Code",
+          line: "Claude Code is starting on this",
           failed: false,
           session: "flake",
         },
@@ -535,27 +537,41 @@ test("launch requests stand until answered/resolved, and stand for their session
     sessions: { agent: null, sessions: [running("flake", PROMPT)] },
   });
   sceneTest(Fleet, startedProps, (s) => {
-    setupFleetScene(s, {
-      pages: [],
-      threads: { "t-ok": { resolved: true, userTurn: false, unread: false } },
-    });
-    s.expect(Locator.text("Sessions without a page", { exact: false })).toHaveCount(0);
-    const launchBtn = rowBtn(PROMPT);
-    s.expect(launchBtn).toHaveText(/Started · Claude Code/);
-    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toExist();
-    s.click(launchBtn)
-      .expectExact(OpenThread.make({ thread: "t-ok" }))
-      .resolve(OpenThread, Component.noop);
-
-    // Once the session opens a live page, the launch row disappears and the page stands.
-    s.shared(
-      FleetLivePages,
-      fleetPages(
-        rawPage("f".repeat(32), "Bench flake", { session: "flake", name: PROMPT }),
-      ),
-    );
+    setupFleetScene(s, { pages: [] });
+    const unpaged = HtmlLocator.role("button", { name: /^Sessions without a page/ });
+    s.expect(unpaged).toHaveCount(1);
+    const starting = Locator.className("lf-fleet-request");
+    s.expect(starting).toHaveText(new RegExp(`^${PROMPT}.*Claude Code is starting`));
     s.expect(rowBtn(PROMPT)).toHaveCount(0);
-    s.expect(rowBtn("Bench flake")).toExist();
+    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toHaveCount(0);
+
+    const listed = (opened) =>
+      s.shared(
+        FleetLivePages,
+        fleetPages(
+          rawPage("f".repeat(32), "Bench flake", {
+            session: "flake",
+            state: "running",
+            detail: "Claude Code is starting on this",
+            opened,
+          }),
+        ),
+      );
+    const band = (label) =>
+      Locator.make(`${label} band`, (root) =>
+        Locator.elements(root).filter(
+          (node) =>
+            (node.attrs.class ?? "").includes("lf-fleet-band ") &&
+            Locator.textOf(node).startsWith(label),
+        ),
+      );
+    listed(false);
+    s.expect(starting).toHaveCount(0);
+    s.expect(unpaged).toHaveCount(0);
+    s.expect(band("New")).toHaveText(/Bench flake.*Claude Code is starting on this/);
+    listed(true);
+    s.expect(band("New")).toHaveCount(0);
+    s.expect(band("Running")).toHaveText(/Bench flake/);
   });
 });
 

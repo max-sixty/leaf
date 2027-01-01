@@ -804,6 +804,7 @@ export type ServedPageListing = {
     "session_cwd": string | null;
     "turn": string | null;
     "agent": string;
+    "opened": boolean;
     "activity": ServedCompactActivity;
     "questions": ReadonlyArray<{
         "id": string;

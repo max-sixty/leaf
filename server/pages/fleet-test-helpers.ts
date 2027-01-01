@@ -273,6 +273,7 @@ export const makeFleetPage = Effect.fnUntraced(function* (directory: string) {
   const sourcesPath = path.join(beside, "sources.json");
   const pagesPath = path.join(beside, "pages.json");
   const callsPath = path.join(beside, "calls.jsonl");
+  const givenPath = path.join(beside, "given.jsonl");
   const eventsPath = path.join(beside, "events.jsonl");
   const togetherPath = path.join(beside, "together");
   yield* fs.writeFileString(sourcesPath, "{}");
@@ -280,22 +281,34 @@ export const makeFleetPage = Effect.fnUntraced(function* (directory: string) {
   const leafExe = yield* writeBunExe(
     beside,
     "leaf",
-    `import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+    `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify(args) + "\\n");
-if (args[0] === "page" && args[1] === "list") {
+const calls = () =>
+  readFileSync(${JSON.stringify(callsPath)}, "utf8")
+    .split("\\n").filter(Boolean).map((l) => JSON.parse(l));
+const { CLAUDE_CODE_SESSION_ID: session, CLAUDE_JOB_DIR: job } = process.env;
+if (session)
+  appendFileSync(${JSON.stringify(givenPath)}, JSON.stringify({ session, job, cwd: process.cwd(), args }) + "\\n");
+if (args[0] === "page" && args[1] === "init") {
+  mkdirSync(args.at(-1), { recursive: true });
+} else if (args[0] === "task" && args[1] === "create") {
+  console.log(JSON.stringify({ id: "task1" }));
+} else if (args[0] === "page" && args[1] === "list") {
   process.stdout.write(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
 } else if (args[0] === "page" && args[1] === "state") {
   const { pages } = JSON.parse(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
   const { url, harness = null, session_alive = false } = pages[0];
-  console.log(JSON.stringify({ server: { url }, harness, session_alive }));
+  const made = calls().some(([group, verb]) => group === "task" && verb === "create");
+  const said = { id: "c1", subject: { kind: "thread", id: "c1" } };
+  const task = { id: "task1", subject: { kind: "page" } };
+  const work_lists = { tasks: made ? [said, task] : [] };
+  console.log(JSON.stringify({ server: { url }, harness, session_alive, work_lists }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));
 } else if (args[0] === "thread" && args[1] === "create") {
   const created = () =>
-    readFileSync(${JSON.stringify(callsPath)}, "utf8")
-      .split("\\n").filter(Boolean).map((l) => JSON.parse(l))
-      .filter((c) => c[0] === "thread" && c[1] === "create");
+    calls().filter((c) => c[0] === "thread" && c[1] === "create");
   const id = \`t\${created().length}\`;
   const deadline = performance.now() + 1000;
   while (existsSync(${JSON.stringify(togetherPath)}) && created().length < 2) {
@@ -390,6 +403,17 @@ if (args[0] === "page" && args[1] === "list") {
     calls: readJsonl<ReadonlyArray<string>>(callsPath).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
     ),
+    /** The calls made as the Claude Code session `id`, each with the job it named. */
+    callsAs: (id: string) =>
+      readJsonl<{
+        readonly session: string;
+        readonly job: string;
+        readonly cwd: string;
+        readonly args: ReadonlyArray<string>;
+      }>(givenPath).pipe(
+        Effect.map((given) => given.filter(({ session }) => session === id)),
+        Effect.provideService(FileSystem.FileSystem, fs),
+      ),
   };
 });
 

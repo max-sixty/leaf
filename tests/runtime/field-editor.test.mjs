@@ -733,7 +733,7 @@ test("a last line with no words adds nothing that only a word would make", async
     ["Alpha\n\n    ", []],
     ["Look in C:\\temp\\\nb", ["\\"]],
   ]) {
-    const { ranges, lines } = previewInfo((await draftField(draft, 0)).view.state);
+    const { ranges, lines } = previewInfo((await draftField(draft)).view.state);
     assert.deepEqual(
       ranges
         .filter(({ replace }) => replace)

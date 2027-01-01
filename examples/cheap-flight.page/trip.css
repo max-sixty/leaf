@@ -48,6 +48,11 @@
 
 /* A flight a line. The one the other parts show is tinted even before the user has
    confirmed it, when Leaf draws its mark empty. */
+/* The list and the chart take the same height, so switching tabs moves nothing below. */
+#flight,
+lf-fare-chart {
+  min-block-size: 252px;
+}
 #flight {
   gap: 6px;
 }
@@ -320,6 +325,9 @@ lf-first-day .free {
   pointer-events: none;
 }
 
+lf-fare-chart {
+  display: flow-root;
+}
 lf-fare-chart .plot {
   position: relative;
   block-size: 218px;
@@ -406,6 +414,10 @@ lf-fare-chart .unserved {
   }
   #flight lf-option p {
     font-size: 0.8125rem;
+  }
+  #flight,
+  lf-fare-chart {
+    min-block-size: 276px;
   }
   lf-fare-chart .plot {
     block-size: 240px;

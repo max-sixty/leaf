@@ -987,7 +987,7 @@ export const livePreview = StateField.define<Drawn>({
       !held ||
       button === false ||
       tr.effects.some((effect) => effect.is(formulasLoaded)) ||
-      tr.state.field(reading) !== tr.startState.field(reading)
+      tr.docChanged
     )
       return { ...decorate(tr.state, tr.state.field(reading)), pressed };
     return pressed === drawn.pressed ? drawn : { ...drawn, pressed };

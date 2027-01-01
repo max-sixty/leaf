@@ -1313,6 +1313,8 @@ test.describe("the summary", () => {
     await page.keyboard.press("c");
     await expect(box).toBeFocused();
     await page.keyboard.type("half");
+    await page.keyboard.press("Shift+Tab");
+    await expect(rows.first()).toBeFocused();
 
     await list.evaluate((node) => node.scrollTo(0, node.scrollHeight));
     const at = await scrolled();

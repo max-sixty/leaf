@@ -453,7 +453,7 @@ export const Messages = Html.component({
         h.button
           .ref(RowRef.at(key))
           .attrs(buttonAttributes("row", "lf-fleet-thread"))
-          .attr("tabindex", thread === first ? undefined : "-1")
+          .attr("tabindex", thread === first ? "0" : "-1")
           .attr("data-lf-settled", thread.settled ? "" : undefined)
           .attr("data-lf-fleet-unread", news ? "" : undefined)
           // A press puts the caret in the thread's reply, but not a finger's, which would

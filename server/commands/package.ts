@@ -11,10 +11,12 @@ import {
   cmdPackageInstall,
   cmdPackageList,
   cmdPackageRun,
+  cmdPackageTypes,
   PackageCheckResultSchema,
   PackageInitResultSchema,
   PackageInstallResultSchema,
   PackageListResultSchema,
+  PackageTypesResultSchema,
 } from "../pages/packages";
 import { passthroughArgs, printsItself } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
@@ -135,6 +137,24 @@ const packageRunCommand = Command.make(
   Command.withShortDescription("Run one of a package's scripts."),
 );
 
+const packageTypesCommand = resultCommand(
+  "types",
+  {
+    packagePath: Argument.String("package").pipe(
+      Argument.withDescription("Package directory to generate registry.d.ts for."),
+    ),
+  },
+  PackageTypesResultSchema,
+  ({ packagePath }) =>
+    cmdPackageTypes(packagePath).pipe(Effect.provide(FileLock.layer)),
+).pipe(
+  Command.withDescription(
+    "Generate registry.d.ts from a package's registry.json declarations so its TypeScript " +
+      "widgets type-check state, RecordAction, and data contracts.",
+  ),
+  Command.withShortDescription("Generate TypeScript contracts from registry.json."),
+);
+
 export const packageCommand = Command.make("package").pipe(
   Command.withDescription("Create, check, install, and run packages."),
   Command.withSubcommands([
@@ -143,5 +163,6 @@ export const packageCommand = Command.make("package").pipe(
     packageInstallCommand,
     packageListCommand,
     packageRunCommand,
+    packageTypesCommand,
   ]),
 );

@@ -17,6 +17,7 @@ import {
   cmdPackageInstall,
   cmdPackageList,
   cmdPackageRun,
+  cmdPackageTypes,
   extractAuthorDescription,
   hasInlineScriptMetadata,
   resolveUvBinary,
@@ -87,7 +88,10 @@ describe("pages/packages (pure helpers)", () => {
       example:
         '<lf-group id="risk-note-question"><h2>Go ahead?</h2><lf-risk-note id="risk-note"></lf-risk-note></lf-group>',
     });
-    assert.include(starterWidgetModule, "export default Choice;");
+    assert.include(
+      starterWidgetModule("lf-risk-note"),
+      "export default Choice satisfies WidgetComponent;",
+    );
     assert.strictEqual(
       starterWidgetStyles("lf-risk-note"),
       "lf-risk-note {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--lf-sp-2);\n}\n",
@@ -239,9 +243,14 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.deepStrictEqual(reg["lf-alpha"], starterElementDeclaration("lf-alpha"));
         assert.deepStrictEqual(reg["lf-beta"], starterElementDeclaration("lf-beta"));
         assert.strictEqual(
-          yield* fs.readFileString(pathService.join(fresh, "widgets", "lf-alpha.js")),
-          starterWidgetModule,
+          yield* fs.readFileString(pathService.join(fresh, "widgets", "lf-alpha.ts")),
+          starterWidgetModule("lf-alpha"),
         );
+        const generatedTypes = yield* fs.readFileString(
+          pathService.join(fresh, "registry.d.ts"),
+        );
+        assert.include(generatedTypes, "export type LfAlpha =");
+        assert.include(generatedTypes, "export type LfBeta =");
         const css = yield* fs.readFileString(pathService.join(fresh, "defaults.css"));
         assert.isTrue(css.startsWith(customCss.trimEnd()));
         assert.include(css, starterWidgetStyles("lf-alpha"));
@@ -335,9 +344,42 @@ describe("pages/packages (init, install, list, and run)", () => {
         // Nothing but the package's own files is left behind.
         assert.deepStrictEqual((yield* fs.readDirectory(shared)).sort(), [
           "defaults.css",
+          "registry.d.ts",
           "registry.json",
           "widgets",
         ]);
+
+        // `cmdPackageTypes` writes `registry.d.ts`, resolves layer data contracts,
+        // and tolerates typeless JSON Schema constraints (e.g. `{"minimum": 1}`).
+        const typesPkg = pathService.join(tmp, "types-pkg");
+        yield* fs.makeDirectory(typesPkg);
+        yield* fs.writeFileString(
+          pathService.join(typesPkg, "registry.json"),
+          JSON.stringify({
+            "lf-badge": {
+              description: "A badge.",
+              attributes: { properties: { tone: { enum: ["ok", "warn"] } } },
+              inputs: {
+                items: { contract: "file-list", source: "source", property: "items" },
+              },
+              question: "mark",
+              verbs: {
+                mark: { record: { attr: "tone" } },
+                score: {
+                  detail: { properties: { n: { minimum: 1 } }, required: ["n"] },
+                },
+              },
+            },
+          }),
+        );
+        const firstGen = yield* cmdPackageTypes(typesPkg);
+        assert.isTrue(firstGen.changed);
+        const secondGen = yield* cmdPackageTypes(typesPkg);
+        assert.isFalse(secondGen.changed);
+        const dts = yield* fs.readFileString(firstGen.types);
+        assert.include(dts, "export type DataFileList =");
+        assert.include(dts, "export type LfBadge =");
+        assert.include(dts, '"n": unknown;');
         const fresh2 = pathService.join(tmp, "fresh2");
         yield* Effect.all(
           [cmdPackageInit(fresh2, ["lf-a"]), cmdPackageInit(fresh2, ["lf-b"])],
@@ -464,18 +506,17 @@ describe("pages/packages (init, install, list, and run)", () => {
           pathService.join(source, "vendor", "lib", "x.js"),
           "export const x = 1;\n",
         );
-        // Replace starter .js with erasable .ts + .ts helper; non-contract files and .d.ts must NOT enter snapshot.
-        const starterJs = yield* fs.readFileString(
-          pathService.join(source, "widgets", "lf-callout.js"),
+        // Extend starter .ts with a .ts helper; non-contract files and .d.ts must NOT enter snapshot.
+        const starterTs = yield* fs.readFileString(
+          pathService.join(source, "widgets", "lf-callout.ts"),
         );
-        yield* fs.remove(pathService.join(source, "widgets", "lf-callout.js"));
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "helper.ts"),
           "export const tagLabel = (name: string): string => name;\n",
         );
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "lf-callout.ts"),
-          `import { tagLabel } from "./helper.js";\nconst kind: string = tagLabel("callout");\nvoid kind;\n${starterJs}`,
+          `import { tagLabel } from "./helper.js";\nconst kind: string = tagLabel("callout");\nvoid kind;\n${starterTs}`,
         );
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "types.d.ts"),
@@ -510,6 +551,9 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.isFalse(
           yield* fs.exists(pathService.join(first.package, "widgets", "types.d.ts")),
+        );
+        assert.isFalse(
+          yield* fs.exists(pathService.join(first.package, "registry.d.ts")),
         );
         const installedHelper = yield* fs.readFileString(
           pathService.join(first.package, "widgets", "helper.js"),

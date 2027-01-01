@@ -154,6 +154,29 @@ type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
  * standing action's event id (`event`), on each unit of a verb that holds a state for
  * each, and whether the agent has the answer that action gives. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
+type VerbStateOf<Spec> = Spec extends {
+    kind: "position";
+} ? PositionVerbState : Spec extends {
+    kind: "unit";
+    detail: infer D extends Record<string, unknown>;
+} ? UnitVerbState<D> : Spec extends {
+    detail: infer D extends Record<string, unknown>;
+} ? ActionVerbState<D extends {
+    value: infer V;
+} ? V : string | null, CompleteUnion<D>> : never;
+export type StateOf<Verbs> = {
+    readonly [Verb in keyof Verbs]?: VerbStateOf<Verbs[Verb]>;
+};
+export type ActionOf<Verbs> = {
+    [Verb in keyof Verbs]: Verbs[Verb] extends {
+        action: infer D;
+    } ? Readonly<{
+        verb: Verb;
+        detail: D;
+        summary?: string | undefined;
+        attempt?: string | undefined;
+    }> : never;
+}[keyof Verbs];
 export interface Projection {
     desired: ReadonlyMap<string, ProjectionEntry>;
     classified: ReadonlyMap<string, ProjectionEntry>;

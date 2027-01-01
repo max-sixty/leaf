@@ -143,6 +143,7 @@ describe("leaf --help", () => {
           "leaf package init",
           "leaf package install",
           "leaf package run",
+          "leaf package types",
           "leaf page export",
           "leaf page try",
         ]),

@@ -20,7 +20,8 @@ import {
   SourceFindingSchema,
 } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
-import { isShippedAssetPath, servedNames } from "../platform/ts-names";
+import { stripTypeScript } from "../platform/render-host";
+import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
 import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
@@ -28,6 +29,7 @@ import {
   layerWidgets,
   namedPackage,
   packageLayer,
+  parsePackageDeclarations,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -49,16 +51,19 @@ import {
   unsetProperties,
 } from "../source/package-lint";
 import {
+  composeRegistry,
   declarationWarnings,
   findingsToRefusedError,
   HTML_NAME,
   HTML_NAME_RE,
+  isElementName,
   parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
   type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
+import { generatePackageTypes, pascalCase } from "../source/registry-types";
 import { collectSetProperties, type PropertySet } from "../source/styles";
 import { isVendorPath } from "../source/urls";
 import {
@@ -126,6 +131,19 @@ export const PackageInitResultSchema = Schema.Struct({
   ),
 });
 export type PackageInitResult = typeof PackageInitResultSchema.Type;
+
+export const PackageTypesResultSchema = Schema.Struct({
+  package: Schema.String.annotateKey({
+    description: "canonical path to the package directory",
+  }),
+  types: Schema.String.annotateKey({
+    description: "path to the generated registry.d.ts file",
+  }),
+  changed: Schema.Boolean.annotateKey({
+    description: "true when registry.d.ts was created or updated",
+  }),
+});
+export type PackageTypesResult = typeof PackageTypesResultSchema.Type;
 
 export const PackageInstallResultSchema = Schema.Struct({
   package: Schema.String.annotateKey({
@@ -250,19 +268,28 @@ export const starterElementDeclaration = (tag: string): RegistryObject => {
 };
 
 /** Starter Effect UI widget module written by `package init --widget`. */
-export const starterWidgetModule = `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { renderHost, RecordAction, widgetProps } from "/runtime/leaf.js";
+export const starterWidgetModule = (tag: string): string => {
+  const contract = pascalCase(tag);
+  return `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  renderHost,
+  type WidgetComponent,
+  widgetContract,
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
+import type { ${contract} } from "../registry.js";
+
+const { props, RecordAction } = widgetContract<${contract}>();
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
 const Message = UiSchema.TaggedEnum({
-  Pressed: { value: Schema.String, summary: Schema.String },
+  Pressed: { value: Schema.Literals(["yes", "no"]), summary: Schema.String },
 });
 
 const Choice = Html.component({
   name: "Choice",
-  props: Schema.Struct(widgetProps),
+  props: Schema.Struct(props),
   model: Schema.Struct({}),
   message: Message,
 }).make({
@@ -273,34 +300,31 @@ const Choice = Html.component({
   },
   view: (h) => {
     const choose = h.props.state?.choose;
-    const delivered = Boolean(choose && "delivered" in choose && choose.delivered);
+    const delivered = Boolean(choose?.delivered);
+    const button = (value: "yes" | "no", label: string) => {
+      const pressed = choose?.value === value;
+      return h.button
+        .attrs(buttonAttributes("answer"))
+        .attr("aria-pressed", pressed ? "true" : "false")
+        .attr("aria-disabled", choose?.available ? "false" : "true")
+        .attr("title", pressed && delivered ? "Delivered" : undefined)
+        .on("click", Message.Pressed({ value, summary: label }))
+        .children(
+          pressed
+            ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
+            : null,
+          label,
+        );
+    };
     return renderHost(h, (root) =>
-      root.children(
-        [
-          { value: "yes", label: "Yes" },
-          { value: "no", label: "No" },
-        ].map(({ value, label }) => {
-          const pressed = choose?.value === value;
-          return h.button
-            .attrs(buttonAttributes("answer"))
-            .attr("aria-pressed", pressed ? "true" : "false")
-            .attr("aria-disabled", choose?.available ? "false" : "true")
-            .attr("title", pressed && delivered ? "Delivered" : undefined)
-            .on("click", Message.Pressed({ value, summary: label }))
-            .children(
-              pressed
-                ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
-                : null,
-              label,
-            );
-        }),
-      ),
+      root.children(button("yes", "Yes"), button("no", "No")),
     );
   },
 });
 
-export default Choice;
+export default Choice satisfies WidgetComponent;
 `;
+};
 
 /** Starter CSS rule written by `package init --widget`. */
 export const starterWidgetStyles = (tag: string): string =>
@@ -501,18 +525,19 @@ const starterWidgets = Effect.fnUntraced(function* (
         reason: `Leaf, the default package or this one already declares <${widget}>; give the widget another tag`,
       });
     }
-    const module = `widgets/${widget}.js`;
-    if (modules.includes(module)) {
+    const served = `widgets/${widget}.js`;
+    if (modules.includes(served)) {
       return yield* new RefusedError({
-        reason: `Leaf, the default package or this one already has ${module}; give the widget another tag`,
+        reason: `Leaf, the default package or this one already has ${served}; give the widget another tag`,
       });
     }
     registry[widget] = starterElementDeclaration(widget);
     styles.push(starterWidgetStyles(widget).trimEnd());
-    files.set(module, starterWidgetModule);
+    files.set(`widgets/${widget}.ts`, starterWidgetModule(widget));
   }
   return files
     .set("defaults.css", `${styles.filter(Boolean).join("\n\n")}\n`)
+    .set("registry.d.ts", generatePackageTypes(registry, composed))
     .set("registry.json", `${JSON.stringify(registry, null, 2)}\n`);
 });
 
@@ -549,11 +574,25 @@ export const cmdPackageInit = Effect.fn("packages.cmdPackageInit")(function* (
     const writes = [...files].map(
       ([rel, text]) => [rel, textEncoder.encode(text)] as const,
     );
-    const bytes = new Map([...pkg.bytes, ...writes]);
+    const bytes = new Map(pkg.bytes);
+    const sources = new Map(pkg.sources);
+    for (const [rel, text] of files) {
+      if (rel.endsWith(".d.ts")) continue;
+      if (rel.endsWith(".ts")) {
+        const served = tsToJsName(rel);
+        if (served !== undefined) {
+          bytes.set(served, textEncoder.encode(stripTypeScript(text)));
+          sources.set(served, rel);
+        }
+      } else {
+        bytes.set(rel, textEncoder.encode(text));
+      }
+    }
     if (bytes.size > writes.length || widgets.length > 0) {
       yield* checkPackageLayer({
         ...pkg,
         files: [...bytes.keys()],
+        ...(sources.size > 0 ? { sources } : {}),
         registryText: files.get("registry.json") ?? pkg.registryText,
         bytes,
       });
@@ -578,6 +617,65 @@ export const cmdPackageInit = Effect.fn("packages.cmdPackageInit")(function* (
 
   yield* fs.makeDirectory(pathService.dirname(root), { recursive: true });
   return yield* withPackageLock(root, init);
+});
+
+/**
+ * Generate `<package>/registry.d.ts` from the package's `registry.json` declarations
+ * and its composed layer's data contracts.
+ */
+export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
+  rawPath: string,
+): Effect.fn.Return<
+  PackageTypesResult,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const root = yield* canonicalPath(expandHome(rawPath, pathService));
+  if ((yield* statIfExists(root))?.type !== "Directory") {
+    return yield* new RefusedError({ reason: `${root} is not a package directory` });
+  }
+  return yield* withPackageLock(
+    root,
+    Effect.gen(function* () {
+      const pkg = yield* readPackage(root);
+      const layer = yield* packageLayer(pkg);
+      const declarations = yield* packageDeclarations(pkg);
+      // Validate the package's registry declarations against the base layer without
+      // requiring `widgets/<tag>.ts` to exist yet, so authors can generate types first.
+      const parsedLayer = yield* Effect.fromResult(
+        parsePackageDeclarations(layer),
+      ).pipe(Effect.mapError(findingsToRefusedError));
+      const declaredWidgets = Object.keys(declarations)
+        .filter(isElementName)
+        .map((tag) => `widgets/${tag}.js`);
+      const composed = yield* Effect.fromResult(
+        composeRegistry({
+          layerDeclarations: parsedLayer,
+          packageNames: [],
+          widgetPaths: [...new Set([...layerWidgets(layer), ...declaredWidgets])],
+          source: `${pkg.root}/registry.json`,
+        }),
+      ).pipe(Effect.mapError(findingsToRefusedError));
+      const generated = generatePackageTypes(declarations, composed.registry);
+      const typesPath = pathService.join(root, "registry.d.ts");
+      const existing = yield* fs
+        .readFileString(typesPath)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+      const changed = existing !== generated;
+      if (changed) {
+        yield* atomicReplaceFiles([
+          {
+            path: yield* canonicalPath(typesPath),
+            data: textEncoder.encode(generated),
+            mode: existing === undefined ? 0o644 : undefined,
+          },
+        ]);
+      }
+      return { package: root, types: typesPath, changed };
+    }),
+  );
 });
 
 // The parent, since `init` may be about to create the package itself.

@@ -334,14 +334,14 @@ describe("Plugin payload, layer, and package journeys", () => {
         const reg = JSON.parse(
           yield* c.fs.readFileString(`${src}/registry.json`),
         ) as Record<string, any>;
-        const mod = yield* c.fs.readFileString(`${src}/widgets/lf-signal.js`);
+        const mod = yield* c.fs.readFileString(`${src}/widgets/lf-signal.ts`);
         const setVerb = (v: string) =>
           Effect.gen(function* () {
             reg["lf-signal"].verbs = { [v]: Object.values(reg["lf-signal"].verbs)[0] };
             reg["lf-signal"].question = v;
             const files = {
               "registry.json": JSON.stringify(reg),
-              "widgets/lf-signal.js": mod.replaceAll("choose", v),
+              "widgets/lf-signal.ts": mod.replaceAll("choose", v),
             };
             yield* J.writeFiles(src, files);
             yield* cmdPackageInstall(src);

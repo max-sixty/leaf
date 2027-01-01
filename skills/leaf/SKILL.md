@@ -19,6 +19,7 @@ allowed-tools:
   - Bash(leaf package install --help)
   - Bash(leaf package list:*)
   - Bash(leaf package run --help)
+  - Bash(leaf package types --help)
   - Bash(leaf page --help)
   - Bash(leaf page check:*)
   - Bash(leaf page claim:*)

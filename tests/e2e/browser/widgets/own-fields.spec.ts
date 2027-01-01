@@ -186,3 +186,39 @@ for (const held of [true, false])
     await expect(row(page, "fir")).toBeVisible();
     expect(await acts(served)).toEqual([{ value: "elm" }]);
   });
+
+test("a field that shows its recorded words records a change as the user leaves it, or has left it by a reload", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await own(page, serve, isolatedSession.dir, 'source="trees" why');
+  const field = (name: string) => row(page, name).locator("leaf-text");
+  await field("oak").click();
+  await page.keyboard.type("Too tall");
+  await sending(page, "the reason", () => field("elm").click());
+  await expect(field("oak")).toHaveJSProperty("value", "Too tall");
+  await page.keyboard.type("Diseased");
+  await expect
+    .poll(() => storedDrafts(page))
+    .toHaveProperty(["widget:note:own elm", "text"], "Diseased");
+  await page.reload();
+  await waitUntilReady(page);
+  await row(page, "ash").getByRole("button", { name: "ash", exact: true }).click();
+  await expect.poll(() => acts(served)).toContainEqual({ value: "ash" });
+  expect(await acts(served)).toEqual([
+    { row: "oak", text: "Too tall" },
+    { row: "elm", text: "Diseased" },
+    { value: "ash" },
+  ]);
+  expect(await storedDrafts(page)).toEqual({});
+
+  // Cleared words are a change too, and Undo gives back what stood, not an edit to send.
+  await field("oak").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await sending(page, "the cleared reason", () => page.locator("h1").click());
+  await expect(field("oak")).toHaveJSProperty("value", "");
+  await undo(page);
+  await expect(field("oak")).toHaveJSProperty("value", "Too tall");
+});

@@ -80,6 +80,9 @@ export type DraftEditor = {
   ctx: string;
   input: DraftField | null;
   mirrored: boolean;
+  // Whether its words are recorded as the user leaves them, so those an undo takes back
+  // wait for Resume writing rather than return to the box, where leaving records them.
+  saves: boolean;
   resume: (() => EditorDestination | null) | null;
   closed: (get: AtomRead) => boolean;
   box: () => Element | null;
@@ -416,6 +419,7 @@ export function restoreDraftEditing(editing: DraftEditing, input: Element | null
 type EditorOptions = {
   input?: DraftField | null;
   mirrored?: boolean;
+  saves?: boolean;
   resume?: (() => EditorDestination | null) | null;
   closed?: (get: AtomRead) => boolean;
   box?: () => Element | null;
@@ -432,6 +436,7 @@ export function registerDraftEditor(
   {
     input = null,
     mirrored = false,
+    saves = false,
     resume = null,
     closed = () => false,
     box = () => null,
@@ -441,7 +446,7 @@ export function registerDraftEditor(
     const left = savedWritingSelection(ctx);
     if (left) input.setSelectionRange(...left);
   }
-  const editor = { ctx, input, mirrored, resume, closed, box };
+  const editor = { ctx, input, mirrored, saves, resume, closed, box };
   addEditor(editor);
   return () => removeEditor(editor);
 }

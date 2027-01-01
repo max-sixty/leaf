@@ -8,7 +8,12 @@ import { Notifications } from "../transport/notifications.js";
  *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
  *  save Command of its own. A send of a box holding only space says it holds nothing. It
  *  wears a comment box's border and ring, which `framed: false` leaves to a box the
- *  package draws round it. */
+ *  package draws round it.
+ *
+ *  With `saved`, the words its verb holds now, the field shows those until the user
+ *  changes them, draws no Send, and sends the change as they leave it. One a reload
+ *  left in the draft it sends as it stands, so words at rest in it are always recorded;
+ *  `text` is empty where the user cleared them. */
 export declare const WidgetField: Component.Component<"WidgetField", {
     readonly widget: string;
     readonly verb: string;
@@ -18,10 +23,13 @@ export declare const WidgetField: Component.Component<"WidgetField", {
     readonly label: string;
     readonly hint: string;
     readonly sends: string;
+    readonly saved?: string | undefined;
     readonly refusesMedia?: string | null | undefined;
     readonly busy?: boolean | undefined;
     readonly cornerAtRest?: boolean | undefined;
 }, null, {
+    readonly _tag: "Left";
+} | {
     readonly _tag: "Edited";
     readonly value: string;
 } | {

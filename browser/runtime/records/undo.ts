@@ -233,7 +233,7 @@ import {
   undoneFrom,
   widgetDraft,
 } from "./drafts.js";
-import { readEditorsForContext, shownIn } from "./draft-editors.js";
+import { editorsForContext, readEditorsForContext, shownIn } from "./draft-editors.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
@@ -531,8 +531,11 @@ function settleActionWords(
     declaredWords({ detail, meaning });
   const held = standing?.detail ? saidBy({ detail: standing.detail }) : [];
   const shown = standingActs(readAtom, widget, unitIn(event)).flatMap(saidBy);
-  if (!wrote.length && sent)
-    return giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
+  if (!wrote.length && sent) {
+    const saves = [...editorsForContext(sent.ctx)].some((editor) => editor.saves);
+    const back = saves ? undoneDraft(sent.ctx, event) : sent.ctx;
+    return giveBackWords(back, sent.text, sent.payload as object | undefined);
+  }
   const lost = wrote.filter((said) => !shown.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");

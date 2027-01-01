@@ -1,7 +1,8 @@
 /* A widget as an author's first try often writes it. Its `form` keeps a name, a tick and
  * the note the tick asks for in its Model. Each of its data's `rows` has a button and a
  * field (`WidgetField`), whose words it records under `note`: with `attempt`, a field drawn
- * for a verb the tag does not declare, and otherwise naming no draft. */
+ * for a verb the tag does not declare, and otherwise naming no draft. With `why`, the
+ * field shows the row's recorded note and records a change as the user leaves it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   InputReading,
@@ -49,6 +50,11 @@ const OwnFields = Html.component({
   },
   view: (h, { name, more, note }) => {
     const { id = "", attrs } = h.props;
+    const noted = h.props.state?.["note"];
+    const notes = (noted && "units" in noted ? noted.units : {}) as Record<
+      string,
+      { detail: { text?: string } }
+    >;
     const mends = attrs?.["attempt"] !== undefined;
     return renderHost(h, (root) =>
       root.children(
@@ -92,6 +98,9 @@ const OwnFields = Html.component({
                   label: `About ${row}`,
                   hint: "Say more",
                   sends: "send",
+                  ...(attrs?.["why"] !== undefined && {
+                    saved: notes[row]?.detail["text"] ?? "",
+                  }),
                 },
                 onEmit: {
                   RequestedSend: ({ text, attempt }) =>

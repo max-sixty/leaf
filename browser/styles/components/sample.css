@@ -240,8 +240,13 @@ lf-sample[window] .lf-sample-frame {
   flex: 1;
   min-height: 0;
 }
+/* The width is stated because WebKit drops a stretched one to the iframe's own 300px once
+ * the user presses in the sample (browser/browser-support.md, "A stretched iframe in
+ * WebKit"). */
 .lf-sample-view:modal .lf-sample-frame {
   flex: 1;
+  box-sizing: border-box;
+  width: 100%;
   min-height: 0;
 }
 /* Inside a block sample the viewport follows the content, so there a window takes a

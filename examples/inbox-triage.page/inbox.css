@@ -129,6 +129,9 @@ lf-triage .side {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+#morning .heard a {
+  color: var(--lf-accent);
+}
 #morning .asked {
   color: var(--soft);
 }
@@ -618,6 +621,8 @@ lf-triage .open-mail > .mail {
   lf-triage .tray {
     position: sticky;
     bottom: 0;
+    /* Leaf's button stands at the end of it. */
+    padding-inline-end: 68px;
   }
   lf-triage > .open-mail {
     display: none;

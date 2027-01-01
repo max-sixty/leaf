@@ -1823,9 +1823,13 @@ export default [
     },
   },
   {
-    // This is the boundary that loads authored/package modules, whose paths are
-    // data rather than runtime dependencies. Literal imports still enter the graph.
-    files: ["browser/runtime/records/widget-loader.ts"],
+    // The boundary that loads authored/package modules, whose paths are data rather
+    // than runtime dependencies, and the inspector, whose bundle no export or
+    // published page carries. Literal imports still enter the graph.
+    files: [
+      "browser/runtime/records/widget-loader.ts",
+      "browser/runtime/host/inspector.ts",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",

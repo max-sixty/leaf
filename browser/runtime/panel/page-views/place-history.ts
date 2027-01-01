@@ -64,7 +64,7 @@ export type PlacePart = Readonly<{
   name: string;
   heading: boolean;
   /** Where it stands on the picture, or below it where the picture doesn't show it, since
-   *  a pane of the page has it scrolled out of sight. */
+   *  a pane of the page has it scrolled out of sight or a fold is closed over it. */
   box: Box;
   seen: boolean;
   /** Newest first. */
@@ -238,9 +238,10 @@ const IN_SIGHT = 8;
 const BELOW = { row: 44, height: 38 };
 
 /** What the picture shows of `box`, which `el` or its words fill: what every pane over it
- *  lets through, or null for nothing. The window cuts nothing, since the picture holds the
- *  page whole. */
+ *  lets through, or null for nothing, as in a closed fold, whose words have boxes though
+ *  nothing draws them. The window cuts nothing, since the picture holds the page whole. */
 function pictured(el: Element, box: Edges, clips: ClipCache): Edges | null {
+  if (!el.checkVisibility()) return null;
   const { bands, window } = paintClips(el, box, clips, false);
   if (window && !hasArea(window)) return null;
   const shown = bands.reduce((rest, { band }) => intersect(rest, band), box);

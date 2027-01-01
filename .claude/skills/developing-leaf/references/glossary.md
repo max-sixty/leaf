@@ -282,6 +282,7 @@ page's own boxes.
 | **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” |
 | **Writing beacon** | The pill at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
+| **Inspector** | Effect UI's list of what ran on the page and what caused it, in a frame at the window's upper right, from the press in About this page that turns it on | `host/inspector.ts`; “Turn on inspector”, “Turn off inspector” |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
 ## The margin and Page Map

@@ -37,9 +37,10 @@ check tells you. The rest is in the code under `leaf --root`:
   `./.leaf/browser/types/tsconfig.package.json`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
-`browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
-widget module, can change or go in any Leaf update, and a check may not report the
-import.
+`browser/runtime/kernel-registry.json` lists, and the names a bundled package's
+instructions tell you to import, such as `motion`'s `MotionClock`. Anything else, such as
+another name in a bundled package's widget module, can change or go in any Leaf update,
+and a check may not report the import.
 
 ## Interface goals
 

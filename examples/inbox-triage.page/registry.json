@@ -1,24 +1,88 @@
 {
   "lf-triage": {
     "description": "A morning’s mail, sorted and answered by the agent for the person to check. Its markup is the whole of it: #likes lists the sentences the agent sorts by, and each <article> is one mail, whose data-place, data-because, data-invite, .gist and .draft the agent edits where they stand. The page shows each edit as a change from what the person last accepted, and they can put any of it back.",
-    "attributes": { "required": ["id"] },
+    "attributes": {
+      "required": ["id"]
+    },
     "content": "markup",
     "verbatim": true,
-    "views": { "members": "article" },
+    "views": {
+      "members": "article"
+    },
     "verbs": {
+      "move": {
+        "unit": "mail",
+        "task": true,
+        "detail": {
+          "properties": {
+            "mail": {
+              "description": "The mail the person moved from `from` to `to`. They are telling you something about how they like their mail: look for the preference behind it (`instructions`).",
+              "type": "string",
+              "minLength": 1
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "enum": ["today", "week", "unsure", "archive"]
+            },
+            "over": {
+              "type": "string"
+            },
+            "n": {
+              "type": "integer"
+            },
+            "because": {
+              "description": "The line in #likes that explained the mail's place as they moved it. While data-because still names it, the page offers to ask you for a sentence.",
+              "type": "string"
+            }
+          },
+          "required": ["mail", "from", "to", "over", "n"]
+        }
+      },
+      "words": {
+        "unit": "of",
+        "detail": {
+          "properties": {
+            "of": {
+              "description": "The mail whose reply the person typed in. `text` is how it reads now, and `over` how the markup read then. Keep their words, and look for the preference behind what they changed (`instructions`).",
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string"
+            },
+            "over": {
+              "type": "string"
+            },
+            "n": {
+              "type": "integer"
+            }
+          },
+          "required": ["of", "text", "over", "n"]
+        },
+        "task": true
+      },
       "set": {
         "detail": {
           "properties": {
             "places": {
-              "description": "Mails the person put somewhere themselves, or put back, by id.",
+              "description": "Mails whose place the person kept or put back, by id. A mail they moved themselves is a `move`.",
               "type": "object",
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "to": { "enum": ["today", "week", "unsure", "archive"] },
-                  "over": { "type": "string" }
+                  "to": {
+                    "enum": ["today", "week", "unsure", "archive"]
+                  },
+                  "over": {
+                    "type": "string"
+                  },
+                  "n": {
+                    "type": "integer"
+                  }
                 },
-                "required": ["to", "over"],
+                "required": ["to", "over", "n"],
                 "additionalProperties": false
               }
             },
@@ -28,8 +92,12 @@
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "to": { "type": "string" },
-                  "over": { "type": "string" }
+                  "to": {
+                    "type": "string"
+                  },
+                  "over": {
+                    "type": "string"
+                  }
                 },
                 "required": ["to", "over"],
                 "additionalProperties": false
@@ -41,9 +109,15 @@
               "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "text": { "type": ["string", "null"] },
-                  "over": { "type": ["string", "null"] },
-                  "n": { "type": "integer" }
+                  "text": {
+                    "type": ["string", "null"]
+                  },
+                  "over": {
+                    "type": ["string", "null"]
+                  },
+                  "n": {
+                    "type": "integer"
+                  }
                 },
                 "required": ["text", "over", "n"],
                 "additionalProperties": false
@@ -52,26 +126,19 @@
             "ready": {
               "description": "Mails the person has said yes to, each with exactly what they said yes to.",
               "type": "object",
-              "additionalProperties": { "type": "string" }
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "offers": {
+              "description": "The sentences you offered that they added to their list, each with its words, or null for one they turned down.",
+              "type": "object",
+              "additionalProperties": {
+                "type": ["string", "null"]
+              }
             }
           },
-          "required": ["places", "invites", "texts", "ready"]
-        }
-      },
-      "words": {
-        "unit": "of",
-        "detail": {
-          "properties": {
-            "of": {
-              "description": "The mail or rule whose words the person typed. `text` is how it reads now, and `over` how the markup read then. Keep their words.",
-              "type": "string",
-              "minLength": 1
-            },
-            "text": { "type": "string" },
-            "over": { "type": "string" },
-            "n": { "type": "integer" }
-          },
-          "required": ["of", "text", "over", "n"]
+          "required": ["places", "invites", "texts", "ready", "offers"]
         }
       },
       "handover": {
@@ -84,21 +151,43 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "mail": { "type": "string" },
-                  "to": { "type": "string" },
-                  "text": { "type": "string" }
+                  "mail": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
                 },
                 "required": ["mail", "to", "text"],
                 "additionalProperties": false
               }
             },
-            "accept": { "type": "array", "items": { "type": "string" } },
-            "decline": { "type": "array", "items": { "type": "string" } },
-            "archive": { "type": "array", "items": { "type": "string" } }
+            "accept": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "decline": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "archive": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "required": ["send", "accept", "decline", "archive"]
         }
       }
-    }
+    },
+    "instructions": "A `move` or a `words` press is the person telling you how they like their mail, without writing to you. The page already shows what they did, so leave that mail's place and draft as they are. Read the mail, and everything else they have moved or retyped (`leaf page state`), and ask what sentence would have made you do it that way in the first place. People move several mails in a row, and the reason is in all of them together, so read the state again just before you offer, and answer the moves as one.\n\nWhere you find one that says something #likes doesn't, offer it, and change nothing else. An offer goes directly inside the `lf-triage`, after #likes:\n\n```html\n<aside class=\"offer\" id=\"like-queues\" data-from=\"queue-weekly\">\n  <p>Newsletters about queues stay in This week.</p>\n  <ul>\n    <li data-mail=\"stackyard-signing\" data-place=\"week\"></li>\n    <li data-mail=\"sam-review\"><div class=\"draft\"><p>Hey Sam,</p><p>…the whole reply as it would read…</p></div></li>\n  </ul>\n</aside>\n```\n\n`data-from` names every mail of theirs that the sentence explains, which the page names beside it, so the sentence shows what it does even where nothing else moves. Each `<li>` is another mail the sentence would touch, with the place it would move to, the reply it would get, or both, and the list is left out where it would touch none. To change a sentence they have, give the aside `data-instead` with its id. Look through every mail for the ones it touches. The page shows the sentence with what it would change beside it, and they add it or turn it down with a press, which changes the page at once and doesn't wake you. Offer one sentence for several acts that share a reason, rewrite or remove an offer that a later act answers, and don't offer again what `offers` in the state says they turned down.\n\nWhere their move and the mail disagree, such as a mail that needs them by noon today put under This week, leave it where they put it and say so on the mail: `<p class=\"heads-up\" data-at=\"week\">Lena needs the number by noon today.</p>` after its .gist. It shows while the mail stands at that place, and until they say yes to it.\n\nWhere an act says nothing general, such as a fact only they knew, or a mail that is simply urgent, offer nothing. Either way end the act's task with `leaf task status … done`, and post no message: the offer says it. When you next edit the page, write a sentence they added into #likes under the same id, give the mails it explains, those they moved themselves included, that `data-because`, their new `data-place` and `.draft`, and remove the aside.\n\nThe same holds where they ask for the sentence in a comment, except that you then write it into #likes yourself, with that `data-because` on every mail it explains."
   }
 }

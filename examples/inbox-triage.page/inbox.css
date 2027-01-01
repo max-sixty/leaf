@@ -172,6 +172,44 @@ lf-triage .how {
   font-weight: 650;
   line-height: 1.4;
 }
+/* An offer comes unasked, so it stands here, where nothing she is reading moves. */
+lf-triage .offered {
+  margin: 0 -8px 20px;
+  padding: 9px 10px 10px;
+  background: color-mix(in srgb, var(--new) 30%, var(--lf-paper));
+  border: 1px solid var(--new-edge);
+  border-radius: 6px;
+  font-size: 13px;
+}
+lf-triage .did {
+  color: var(--soft);
+}
+#mail .sentence {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#mail .offered ul {
+  display: grid;
+  gap: 5px;
+  max-height: 15rem;
+  margin-top: 7px;
+  overflow: auto;
+}
+lf-triage .offered .name {
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: 600 13px/1.4 var(--says);
+  cursor: pointer;
+}
+lf-triage .answers {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
 #mail #likes {
   margin: 4px -8px 0;
 }
@@ -451,6 +489,21 @@ lf-triage .places [aria-pressed="true"] {
 lf-triage .moved,
 lf-triage .gone {
   color: var(--soft);
+}
+#mail .warning,
+lf-triage .row .line b {
+  color: var(--new-ink);
+  font-weight: 600;
+}
+#mail .warning {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: var(--new);
+  border-radius: 5px;
+}
+lf-triage .explains {
+  color: var(--soft);
+  font-size: 12.5px;
 }
 lf-triage .moved button {
   padding: 0;

@@ -6,9 +6,14 @@
  * ten things, and each can be checked and refused.
  *
  * What the person presses is recorded whole as `set`, so one undo takes back one press,
- * however many mails it touched. Their typed words are `words`, one draft or rule each.
+ * however many mails it touched, apart from a mail they move, which is a `move`. Their typed words are `words`, one draft or rule each.
  * Saying yes to a mail only marks it ready. `handover` gives the ready ones to the agent
  * together, and taking it back returns them as they were.
+ *
+ * Moving a mail and typing in a reply are messages in themselves, so each wakes the agent
+ * (`task`). It answers with an offer: the sentence that would have put the mail there, with
+ * what else the sentence would change. It stands beside the list, clear of the mail they
+ * have gone on to, and adding it needs no agent.
  *
  * A rewritten rule, and “Always do this”, go to the agent as a comment in the person's
  * name, since sorting the mail again is the agent's work. */
@@ -96,7 +101,8 @@ const Msg = UiSchema.TaggedEnum({
     text: Schema.String,
     attempt: Schema.optional(Schema.String),
   },
-  AskedAlways: { mail: Schema.String },
+  AskedAlways: {},
+  Offered: { offer: Schema.String, add: Schema.Boolean },
   LookedRight: {},
   PutBack: { ids: Schema.NullOr(Schema.Array(Schema.String)) },
   HandedOver: {},
@@ -174,6 +180,25 @@ const WENT = {
   archive: "archived",
 };
 
+const listed = (names) => new Intl.ListFormat("en-GB").format(names);
+/** Mails they moved, gathered by where they went, as “A and B from Today to This week”. */
+const movesIn = (mails, from = () => null) => {
+  const ways = Object.groupBy(
+    mails,
+    (mail) =>
+      `${from(mail) ? ` from ${from(mail)}` : ""} to ${placeName(mail.place.now)}`,
+  );
+  return listed(
+    Object.entries(ways).map(([way, all]) => listed(all.map((m) => m.from)) + way),
+  );
+};
+/** The mails they moved that no line of the list accounts for yet. */
+const unexplained = ({ mails }, said) =>
+  mails.filter(
+    ({ id, moved, explained, gone }) =>
+      moved && !explained && !gone && !said.includes(id),
+  );
+
 const summed = (mails) => {
   const count = (how) => mails.filter(({ act }) => act === how).length;
   return [
@@ -214,10 +239,11 @@ const Triage = Html.component({
       const { set } = now($);
       const detail = {};
       for (const key of ["places", "invites", "texts", "ready"])
-        // Null takes an entry away.
+        // Null takes an entry away, but an offer turned down stays so.
         detail[key] = Object.fromEntries(
           Object.entries({ ...set[key], ...changes[key] }).filter(([, each]) => each),
         );
+      detail.offers = { ...set.offers, ...changes.offers };
       return [RecordAction.make({ verb: "set", detail, summary })];
     };
     const field = ($, of) => ({ id: $.props.id, verb: "words", unit: of });
@@ -235,9 +261,9 @@ const Triage = Html.component({
         open: mail,
         reading: how !== "step" || $.model.reading,
       }).run(Show.make({ mail, how }).pipe(Command.asNoop));
-    // A closed field leaves the person on the mail, where the list's keys work.
+    // A press leaves the person on the mail's row, where the pile's keys work.
     const back = ($) =>
-      FocusIn.make({ selector: `.row[data-mail="${$.model.open}"]` }).pipe(
+      FocusIn.make({ selector: `.row[data-mail="${openIn($, now($))?.id}"]` }).pipe(
         Command.asNoop,
       );
     const agree = ($, mail) =>
@@ -288,14 +314,27 @@ const Triage = Html.component({
         const page = now($);
         const mail = page.mails.find((each) => each.id === (id ?? openIn($, page)?.id));
         if (!mail || mail.gone || mail.place.now === to) return $.model;
-        return $.run(
-          ...record(
-            $,
-            { places: { [mail.id]: { to, over: mail.authored.place } } },
-            `${mail.from} to ${placeName(to)}`,
-          ),
-          Show.make({ mail: mail.id, how: id ? "press" : "step" }).pipe(Command.asNoop),
-        );
+        const acts = live($.props)
+          ? [
+              RecordAction.make({
+                verb: "move",
+                detail: {
+                  mail: mail.id,
+                  from: mail.place.now,
+                  to,
+                  over: mail.authored.place,
+                  because: mail.rule ?? "",
+                  n: page.last + 1,
+                },
+                summary: `${mail.from} to ${placeName(to)}`,
+              }),
+            ]
+          : [];
+        // A key goes on down the pile, as Enter does. A press stays with the mail.
+        const after = page.order[page.order.indexOf(mail) + 1];
+        return !id && after
+          ? go($, after.id, "step").run(...acts)
+          : $.run(...acts, back($));
       },
       Answered: ($, { mail: id, to }) => {
         const mail = now($).mails.find((each) => each.id === id);
@@ -309,9 +348,16 @@ const Triage = Html.component({
         const mail = page.mails.find((each) => each.id === (id ?? openIn($, page)?.id));
         if (!mail || mail.gone) return $.model;
         const after = page.order[page.order.indexOf(mail) + 1];
-        // Enter goes down the list, so it never takes back a yes on its way.
-        const acts = next && mail.ready ? [] : agree($, mail);
-        return next && after ? go($, after.id, "step").run(...acts) : $.run(...acts);
+        // Enter goes down the pile, so it never takes back a yes on its way, or says one
+        // to a mail the agent left for them. After the last it's at Hand over.
+        const acts = next && (mail.ready || !mail.settled) ? [] : agree($, mail);
+        if (!next) return $.run(...acts, back($));
+        return after && !after.gone
+          ? go($, after.id, "step").run(...acts)
+          : $.run(
+              ...acts,
+              FocusIn.make({ selector: ".tray button" }).pipe(Command.asNoop),
+            );
       },
       AgreedToAll: ($, { place }) => {
         const { mails } = now($).groups.find(({ key }) => key === place);
@@ -350,33 +396,75 @@ const Triage = Html.component({
         const words = text.trim();
         if (!words || words === was)
           return $.run(Draft.set(field($, of), null), Close.make({ of }));
+        // A sentence goes to the agent as a comment, so its record needn't wake it too.
+        if (rule)
+          return $.run(
+            ...record(
+              $,
+              { texts: stamped([[of, words, over]], page.last) },
+              "Rewrote how you like it",
+            ),
+            say(
+              `This one should say: “${words}” Please sort the mail again by it.`,
+              of,
+            ),
+            Draft.set(field($, of), null),
+            Close.make({ of }),
+          );
         return $.run(
           RecordAction.make({
             verb: "words",
             detail: { of, text: words, over, n: page.last + 1 },
-            summary: rule
-              ? "Rewrote how you like it"
-              : `Edited the reply to ${mail.from}`,
+            summary: `Edited the reply to ${mail.from}`,
             attempt,
           }),
-          ...(rule
-            ? [
-                say(
-                  `This one should say: “${words}” Please sort the mail again by it.`,
-                  of,
-                ),
-              ]
-            : []),
           Close.make({ of }),
         );
       },
-      AskedAlways: ($, { mail: id }) => {
-        const mail = now($).mails.find((each) => each.id === id);
-        return $.evolve({ said: [...$.model.said, id] }).run(
+      AskedAlways: ($) => {
+        const mails = unexplained(now($), $.model.said);
+        const from = (mail) => placeName(mail.moved);
+        return $.evolve({ said: [...$.model.said, ...mails.map(({ id }) => id)] }).run(
           say(
-            `I moved this from ${placeName(mail.moved)} to ${placeName(mail.place.now)}. Add a sentence to my list for mail like it, and move the others it covers.`,
-            id,
+            `I moved ${movesIn(mails, from)}. Add the sentence to my list that explains ${mails.length > 1 ? "these together" : "this"}, and move any others it covers.`,
+            mails.length > 1 ? "likes" : mails[0].id,
           ),
+        );
+      },
+      Offered: ($, { offer: id, add }) => {
+        const { offers, mails, last } = now($);
+        const offer = offers.find((each) => each.id === id);
+        if (!offer) return $.model;
+        const would = offer.would.flatMap(({ id: of, ...to }) =>
+          mails
+            .filter((mail) => mail.id === of && !mail.gone)
+            .map((mail) => ({ mail, to })),
+        );
+        return $.run(
+          ...record(
+            $,
+            add
+              ? {
+                  offers: { [id]: offer.text },
+                  places: Object.fromEntries(
+                    would
+                      .filter(({ to }) => to.place)
+                      .map(({ mail, to }) => [
+                        mail.id,
+                        { to: to.place, over: mail.authored.place, n: last + 1 },
+                      ]),
+                  ),
+                  texts: stamped(
+                    would
+                      .filter(({ to }) => to.text)
+                      .map(({ mail, to }) => [mail.id, to.text, mail.authored.text]),
+                    last,
+                  ),
+                }
+              : { offers: { [id]: null } },
+            add ? `Added “${offer.text}”` : `Turned down “${offer.text}”`,
+          ),
+          back($),
         );
       },
       LookedRight: ($) => {
@@ -400,6 +488,7 @@ const Triage = Html.component({
         const [places, invites] = [stale("place"), stale("invite")];
         return $.run(
           Seen.set($.props, snapshot($.props.children)),
+          back($),
           ...(texts.length + places.length + invites.length
             ? record(
                 $,
@@ -418,13 +507,17 @@ const Triage = Html.component({
         // A rule goes back with the mails it moved.
         const some = ({ id, rule }) => !ids || ids.includes(id) || ids.includes(rule);
         const [mails, rules] = [changedMails.filter(some), changedRules.filter(some)];
-        const back = (key) =>
+        const undone = (key) =>
           Object.fromEntries(
             mails
               .filter(({ changes }) => changes.includes(key))
               .map((mail) => [
                 mail.id,
-                { to: mail[key].was, over: mail.authored[key] },
+                {
+                  to: mail[key].was,
+                  over: mail.authored[key],
+                  ...(key === "place" && { n: last + 1 }),
+                },
               ]),
           );
         const texts = [
@@ -437,12 +530,13 @@ const Triage = Html.component({
           ...record(
             $,
             {
-              places: back("place"),
-              invites: back("invite"),
+              places: undone("place"),
+              invites: undone("invite"),
               texts: stamped(texts, last),
             },
             `Put back ${plural(mails.length + rules.length, "change")}`,
           ),
+          back($),
         );
       },
       HandedOver: ($) => {
@@ -472,6 +566,7 @@ const Triage = Html.component({
             },
             summary: `Handed over ${summed([...gone, ...ready])}`,
           }),
+          back($),
         );
       },
       TookBack: ($) => $.run(UndoAction.make({ verb: "handover" })),
@@ -481,6 +576,8 @@ const Triage = Html.component({
     const page = read(h.props, h.reads.seen);
     const { rules, groups, order, ready, changedRules, changedMails } = page;
     const open = order.find(({ id }) => id === model.open) ?? order[0];
+    const left = order.filter((mail) => !mail.ready && !mail.gone).length;
+    const asking = unexplained(page, model.said);
     const can = live(h.props);
     const changed = changedRules.length + changedMails.length;
     const reworded = page.mails.filter((mail) => mail.reworded && !mail.changes.length);
@@ -525,12 +622,29 @@ const Triage = Html.component({
             .children(button("word", "Discard", Msg.Discarded({ of }))),
         );
 
+    // ---- Old beside new -------------------------------------------------------------
+
+    const textChange = ({ text: { was, now } }) => {
+      if (was === null) return h.p.key("text").children("Reply drafted.");
+      if (now === null) return h.p.key("text").children("Reply dropped.");
+      if (!isEdit(was, now))
+        return h.p
+          .key("text")
+          .children(`Reply rewritten, ${wordCount(was)} words to ${wordCount(now)}.`);
+      return h.p
+        .key("text")
+        .class("excerpt")
+        .children(marks(excerpt(was, now)));
+    };
+    const swap = (key, was, now) =>
+      h.p.key(key).children(h.del.children(was), " ", h.ins.children(now));
+
     // ---- How they like it -----------------------------------------------------------
 
     const rule = (each) => {
       const decided = page.mails.filter((mail) => mail.rule === each.id).length;
       const isNew = changedRules.includes(each);
-      return renderSource(h, each.node, {
+      const body = {
         attrs: {
           class: ["rule", model.rule === each.id && "picked", isNew && "changed"]
             .filter(Boolean)
@@ -539,9 +653,10 @@ const Triage = Html.component({
         children: model.editing.includes(each.id)
           ? [field(each.id, "How you like it")]
           : [
-              ...(each.now === each.authored
+              ...(each.node && each.now === each.authored
                 ? each.node.children.map((child) => renderSource(h, child))
                 : [h.span.key("own").children(each.now)]),
+              !each.node && explains(each),
               h.span
                 .key("tools")
                 .class("rule-tools")
@@ -558,31 +673,91 @@ const Triage = Html.component({
                   button("word", "Rewrite", Msg.Edited({ of: each.id }), "rewrite"),
                 ),
             ],
-      });
+      };
+      return each.node
+        ? renderSource(h, each.node, body)
+        : h.li
+            .key(each.id)
+            .attrs({ id: each.id, ...body.attrs })
+            .children(body.children);
+    };
+    /** Mails that stand where the person put them, and that `each` is the reason for. */
+    const explains = (each) => {
+      const mails = page.mails.filter((mail) => mail.moved && mail.rule === each.id);
+      return (
+        mails.length > 0 &&
+        h.p
+          .key("explains")
+          .class("explains")
+          .children(`Explains ${listed(mails.map((m) => m.from))}, where you put them.`)
+      );
+    };
+    const offerBox = (offer) => {
+      const named = (id) => page.mails.find((mail) => mail.id === id);
+      const acts = offer.from.map(named).filter(Boolean);
+      const [moved, edited] = [
+        acts.filter((m) => m.moved),
+        acts.filter((m) => !m.moved),
+      ];
+      const did = [
+        moved.length > 0 && `moved ${movesIn(moved)}`,
+        edited.length > 0 && `edited the reply to ${listed(edited.map((m) => m.from))}`,
+      ].filter(Boolean);
+      const old = rules.find(({ id }) => id === offer.instead);
+      const touched = offer.would
+        .map((to) => ({ to, mail: named(to.id) }))
+        .filter(({ mail }) => mail && !mail.gone);
+      return h.section
+        .key(offer.id)
+        .class("offered")
+        .attrs({ id: offer.id, "aria-label": "A sentence to add" })
+        .children(
+          did.length > 0 &&
+            h.p
+              .key("did")
+              .class("did")
+              .children(`You ${did.join(", and ")}. Add this?`),
+          h.p
+            .key("says")
+            .class("sentence")
+            .children(old && h.del.children(old.now), old && " ", offer.text),
+          touched.length > 0 &&
+            h.ul.key("would").children(
+              touched.map(({ to, mail }) =>
+                h.li.key(mail.id).children(
+                  h.button
+                    .class("name")
+                    .attr("type", "button")
+                    .on("click", Msg.Opened({ mail: mail.id, how: "press" }))
+                    .children(mail.from),
+                  to.place &&
+                    to.place !== mail.place.now &&
+                    swap("place", placeName(mail.place.now), placeName(to.place)),
+                  to.text && textChange({ text: { was: mail.text.now, now: to.text } }),
+                ),
+              ),
+            ),
+          h.div
+            .key("answer")
+            .class("answers")
+            .children(
+              button("commit", "Add it", Msg.Offered({ offer: offer.id, add: true })),
+              button("word", "No", Msg.Offered({ offer: offer.id, add: false })),
+            ),
+        );
     };
     const rulesBox = h.section
       .key("how")
       .class("how")
       .attr("data-lf-gen", "1")
       .children(
-        h.h2.children("How you like it"),
+        page.offers.map(offerBox),
+        h.h2.key("name").children("How you like it"),
         page.list && renderSource(h, page.list, { children: rules.map(rule) }),
       );
 
     // ---- What the agent changed -----------------------------------------------------
 
-    const textChange = ({ text: { was, now } }) => {
-      if (was === null) return h.p.key("text").children("Reply drafted.");
-      if (now === null) return h.p.key("text").children("Reply dropped.");
-      if (!isEdit(was, now))
-        return h.p
-          .key("text")
-          .children(`Reply rewritten, ${wordCount(was)} words to ${wordCount(now)}.`);
-      return h.p
-        .key("text")
-        .class("excerpt")
-        .children(marks(excerpt(was, now)));
-    };
     const changeRow = (id, name, body) =>
       h.li
         .key(id)
@@ -591,8 +766,6 @@ const Triage = Html.component({
           h.div.key("what").class("what").children(body),
           button("word", "Put back", Msg.PutBack({ ids: [id] }), "back"),
         );
-    const swap = (key, was, now) =>
-      h.p.key(key).children(h.del.children(was), " ", h.ins.children(now));
     const changesBox =
       changed + reworded.length > 0 &&
       h.section
@@ -628,6 +801,7 @@ const Triage = Html.component({
                   each.was === null
                     ? h.p.key("new").children(h.ins.children(each.now))
                     : swap("edit", each.was, each.now),
+                  explains(each),
                 ],
               ),
             ),
@@ -691,7 +865,9 @@ const Triage = Html.component({
                     ? "Reply"
                     : null,
             ),
-          h.span.class("line").children(mail.gist),
+          h.span
+            .class("line")
+            .children(mail.warning ? h.b.children(mail.warning) : mail.gist),
         );
     };
     const group =
@@ -731,7 +907,12 @@ const Triage = Html.component({
         .children(
           ready.length > 0
             ? [
-                h.p.key("says").children(h.strong.children("Ready: "), summed(ready)),
+                h.p
+                  .key("says")
+                  .children(
+                    h.strong.children("Ready: "),
+                    `${summed(ready)}. ${left ? `${left} left.` : "That’s all of them."}`,
+                  ),
                 button("commit", "Hand over", Msg.HandedOver()),
               ]
             : h.p
@@ -777,7 +958,7 @@ const Triage = Html.component({
                 mail.gone && now
                   ? "Your reply, handed over"
                   : now
-                    ? own
+                    ? own && mail.typed
                       ? "Your reply, with your edits"
                       : "Your reply"
                     : "No reply",
@@ -797,10 +978,12 @@ const Triage = Html.component({
     const reader = (keys) => (node) => {
       const mail = page.mails.find((each) => each.node === node);
       const title = node.children.find(({ tag }) => /^h\d$/.test(tag));
-      const [gist, drafted] = [classed(node, "gist"), classed(node, "draft")];
+      const [gist, drafted, warning] = ["gist", "draft", "heads-up"].map((name) =>
+        classed(node, name),
+      );
       const why = rules.find(({ id }) => id === mail.rule);
       const rest = node.children.filter(
-        (child) => ![title, gist, drafted].includes(child),
+        (child) => ![title, gist, drafted, warning].includes(child),
       );
       return renderSource(h, node, {
         attrs: {
@@ -839,18 +1022,36 @@ const Triage = Html.component({
                     mail.ready ? `${WILL[mail.act]} ✓` : DOES[mail.act],
                     Msg.Agreed({ mail: mail.id, next: false }),
                     "yes",
-                  ).attr("aria-pressed", mail.ready ? "true" : "false"),
+                  )
+                    .children(
+                      mail === open &&
+                        !mail.ready &&
+                        keys.badge(h.kbd, mail.settled ? "mail.agree" : "mail.ready"),
+                    )
+                    .attr("aria-pressed", mail.ready ? "true" : "false"),
             ),
           mail.moved &&
-            !model.said.includes(mail.id) &&
             h.p
               .key("moved")
               .class("moved")
               .attr("data-lf-gen", "1")
               .children(
                 `You moved this from ${placeName(mail.moved)}. `,
-                button("word", "Always do this", Msg.AskedAlways({ mail: mail.id })),
+                asking.includes(mail) &&
+                  button(
+                    "word",
+                    asking.length > 1
+                      ? `Always sort like these ${asking.length}`
+                      : "Always do this",
+                    Msg.AskedAlways(),
+                  ),
               ),
+          mail.warning &&
+            h.p
+              .key("warning")
+              .class("warning")
+              .attr("data-lf-gen", "1")
+              .children(mail.warning),
           title && renderSource(h, title),
           h.p
             .key("who")
@@ -916,7 +1117,9 @@ const Triage = Html.component({
         {
           id: "mail.agree",
           keys: ["Enter"],
-          title: open ? `${DOES[open.act]}, and go to the next` : "Agree",
+          title: open?.settled
+            ? `${DOES[open.act]}, and go to the next`
+            : "Go to the next",
           travels: true,
           when: can && Boolean(open && !open.gone),
           message: Msg.Agreed({ mail: null, next: true }),
@@ -957,6 +1160,20 @@ const Triage = Html.component({
           message: Msg.LookedRight(),
         },
         {
+          id: "mail.add-offer",
+          keys: ["a"],
+          title: "Add the sentence Claude offers",
+          when: can && page.offers.length > 0,
+          message: Msg.Offered({ offer: page.offers[0]?.id ?? "", add: true }),
+        },
+        {
+          id: "mail.refuse-offer",
+          keys: ["n"],
+          title: "Turn that sentence down",
+          when: can && page.offers.length > 0,
+          message: Msg.Offered({ offer: page.offers[0]?.id ?? "", add: false }),
+        },
+        {
           id: "mail.hand-over",
           keys: ["Shift+Enter"],
           title: "Hand over what’s ready",
@@ -967,7 +1184,8 @@ const Triage = Html.component({
     };
 
     const head = (h.props.children ?? []).filter(
-      (child) => !isMail(child) && child !== page.list,
+      (child) =>
+        !isMail(child) && child !== page.list && child.attrs?.class !== "offer",
     );
     const say = (node) => {
       if (typeof node === "string" || node.attrs.id !== "morning")

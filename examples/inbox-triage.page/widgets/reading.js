@@ -16,7 +16,7 @@ export const PLACES = [
 ];
 export const placeName = (place) => PLACES.find(([key]) => key === place)?.[1] ?? place;
 
-const NOTHING = { places: {}, invites: {}, texts: {}, ready: {} };
+const NOTHING = { places: {}, invites: {}, texts: {}, ready: {}, offers: {} };
 export const isMail = (node) => typeof node !== "string" && node.tag === "article";
 export const classed = (node, name) =>
   elementChildren(node.children).find(({ attrs }) =>
@@ -27,8 +27,28 @@ export const classed = (node, name) =>
 const written = (children) => {
   const nodes = elementChildren(children);
   const list = nodes.find(({ attrs }) => attrs.id === "likes");
+  // A sentence the agent would add after something the person did, with what it changes.
+  const offers = nodes
+    .filter(({ attrs }) => attrs.class === "offer")
+    .map(({ attrs, children: parts }) => {
+      const [says, would] = ["p", "ul"].map((tag) =>
+        elementChildren(parts).find((part) => part.tag === tag),
+      );
+      return {
+        id: attrs.id,
+        from: (attrs["data-from"] ?? "").split(" ").filter(Boolean),
+        instead: attrs["data-instead"],
+        text: says ? line(says) : "",
+        would: elementChildren(would?.children).map((item) => ({
+          id: item.attrs["data-mail"],
+          place: item.attrs["data-place"],
+          text: draftText(classed(item, "draft")),
+        })),
+      };
+    });
   return {
     list,
+    offers,
     rules: elementChildren(list?.children).map((node, index) => ({
       id: node.attrs.id ?? `like-${index + 1}`,
       node,
@@ -38,6 +58,7 @@ const written = (children) => {
       const { id, ...attrs } = node.attrs;
       const title = elementChildren(node.children).find(({ tag }) => /^h\d$/.test(tag));
       const gist = classed(node, "gist");
+      const warning = classed(node, "heads-up");
       return {
         id,
         node,
@@ -48,6 +69,8 @@ const written = (children) => {
         rule: attrs["data-because"],
         subject: title ? line(title) : "",
         gist: gist ? line(gist) : "",
+        // What the agent says against where the person put it, and where that holds.
+        warning: warning && { at: warning.attrs["data-at"], text: line(warning) },
         place: attrs["data-place"] ?? "today",
         invite: attrs["data-invite"] ?? "",
         text: draftText(classed(node, "draft")),
@@ -71,9 +94,11 @@ export const snapshot = (children) => {
 };
 
 export function read({ children, state }, seen) {
-  const { list, rules, mails } = written(children);
+  const { list, offers, rules, mails } = written(children);
   const set = { ...NOTHING, ...state?.set?.detail };
   const typed = state?.words?.units ?? {};
+  const moves = state?.move?.units ?? {};
+  const latest = (...acts) => acts.filter(Boolean).sort((a, b) => b.n - a.n)[0];
   const handed = state?.handover?.detail?.send ? state.handover.detail : null;
   const gone = new Map(
     handed
@@ -92,9 +117,7 @@ export function read({ children, state }, seen) {
     return { now, was: mine ? mine.to : was };
   };
   const words = (id, authored, was = authored) => {
-    const own = [set.texts[id], typed[id]?.detail]
-      .filter(Boolean)
-      .sort((a, b) => b.n - a.n)[0];
+    const own = latest(set.texts[id], typed[id]?.detail);
     if (!own) return { now: authored, was, own: false };
     if ((own.over ?? "") === (authored ?? ""))
       return { now: own.text, was: own.text, own: true };
@@ -107,20 +130,30 @@ export function read({ children, state }, seen) {
     return { now, was: own.text, own: true };
   };
 
+  const added = offers.filter(
+    ({ id }) => set.offers[id] && !rules.some((r) => r.id === id),
+  );
+  const because = new Map(
+    added.flatMap(({ id, from, would }) =>
+      [...from, ...would.map((mail) => mail.id)].map((mail) => [mail, id]),
+    ),
+  );
   const shownRules = rules.map((rule) => {
-    const was = seen ? (seen.rules[rule.id] ?? null) : rule.text;
+    // A sentence they added is theirs before the agent writes it into the list.
+    const was = seen ? (seen.rules[rule.id] ?? set.offers[rule.id] ?? null) : rule.text;
     return { ...rule, authored: rule.text, ...words(rule.id, rule.text, was) };
   });
   const shownMails = mails.map((mail) => {
     const last = seen?.mails[mail.id] ?? mail;
-    const place = choice(mail.place, set.places[mail.id], last.place);
+    const moved = moves[mail.id]?.detail;
+    const put = latest(set.places[mail.id], moved);
+    const place = choice(mail.place, put, last.place);
     const invite = choice(mail.invite, set.invites[mail.id], last.invite);
     const text = words(mail.id, mail.text, last.text);
     // An invitation's answer goes with its reply, where it has one.
     const act = (mail.invite && invite.now) || (text.now ? "send" : "archive");
     // A yes is to exactly these words and this answer, so an edit since asks again.
     const yes = `${act}: ${text.now ?? ""}`;
-    const own = set.places[mail.id];
     return {
       ...mail,
       authored: mail,
@@ -129,9 +162,22 @@ export function read({ children, state }, seen) {
       text,
       act,
       yes,
+      // Whether the agent has done what there was to do, so a yes is all it needs.
+      settled: act !== "archive" || place.now === "archive",
       ready: set.ready[mail.id] === yes,
       gone: gone.get(mail.id),
-      moved: own?.over === mail.place && own.to !== mail.place ? own.over : null,
+      rule: because.get(mail.id) ?? mail.rule,
+      typed: Boolean(typed[mail.id]),
+      moved:
+        put && put === moved && put.over === mail.place && put.to !== put.from
+          ? put.from
+          : null,
+      // A line that came after the move already says why the mail stands there.
+      explained: (because.get(mail.id) ?? mail.rule ?? "") !== (moved?.because ?? ""),
+      warning:
+        mail.warning?.at === place.now && set.ready[mail.id] !== yes
+          ? mail.warning.text
+          : null,
       reworded: mail.gist !== last.gist,
       changes: [
         place.now !== place.was && "place",
@@ -146,7 +192,15 @@ export function read({ children, state }, seen) {
   return {
     list,
     set,
-    rules: shownRules.filter(({ now }) => now !== null),
+    rules: [
+      ...shownRules.filter(
+        ({ id, now }) => now !== null && !added.some(({ instead }) => instead === id),
+      ),
+      ...added.map((offer) => ({ ...offer, now: offer.text, authored: offer.text })),
+    ],
+    offers: offers.filter(
+      ({ id }) => !(id in set.offers) && !rules.some((r) => r.id === id),
+    ),
     mails: shownMails,
     groups,
     handed,
@@ -162,8 +216,10 @@ export function read({ children, state }, seen) {
       .filter(({ changes }) => changes.length),
     last: Math.max(
       0,
-      ...Object.values(set.texts).map(({ n }) => n),
-      ...Object.values(typed).map(({ detail }) => detail?.n ?? 0),
+      ...[...Object.values(set.texts), ...Object.values(set.places)].map(({ n }) => n),
+      ...[...Object.values(typed), ...Object.values(moves)].map(
+        ({ detail }) => detail?.n ?? 0,
+      ),
     ),
   };
 }

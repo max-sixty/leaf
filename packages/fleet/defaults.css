@@ -235,6 +235,12 @@ lf-fleet {
     margin-block-start: 10px;
   }
 
+  /* A folded band that ends the list takes up the list's foot padding, so it meets the
+   * rail's bottom edge once the list is scrolled to its end. */
+  .lf-fleet-band:last-child > .lf-rows-head:last-child {
+    margin-block-end: calc(-1 * var(--lf-sp-2));
+  }
+
   .lf-fleet-band > .lf-rows-head,
   .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
     padding-inline: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead))
@@ -306,9 +312,7 @@ lf-fleet {
   .lf-fleet-row {
     flex: 1 1 0;
     min-inline-size: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
     gap: 4px;
     padding: 6px var(--lf-sp-2);
     text-align: start;
@@ -509,10 +513,8 @@ lf-fleet {
     border-inline-start: 1px solid var(--lf-rule);
   }
 
-  /* A page's one line stands in the middle of a row a touch target makes taller. */
   .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-row {
     padding-block: 4px;
-    justify-content: center;
   }
 
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear; on a
@@ -1039,10 +1041,6 @@ lf-fleet {
     }
   }
 
-  .lf-fleet-thread {
-    align-content: center;
-  }
-
   .lf-fleet-thread > .lf-row-main {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1250,7 +1248,10 @@ lf-fleet {
 
   .lf-fleet-pop-item {
     inline-size: 100%;
-    display: flex;
+    display: grid;
+    /* The kind at the end makes a column of its own, so a row without one has no gap there. */
+    grid-auto-flow: column;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
     gap: var(--lf-sp-1);
     padding: var(--lf-sp-1) var(--lf-sp-2);
@@ -1259,19 +1260,15 @@ lf-fleet {
   }
 
   .lf-fleet-pop-glyph {
-    flex: none;
     color: var(--lf-muted);
   }
 
   .lf-fleet-pop-text {
-    flex: 1 1 0;
-    min-inline-size: 0;
     overflow-wrap: anywhere;
     color: var(--lf-ink);
   }
 
   .lf-fleet-pop-kind {
-    flex: none;
     color: var(--lf-muted);
   }
 

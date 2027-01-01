@@ -853,6 +853,14 @@ update. `test_back_to_a_fragment_the_page_has_hidden_since_lands_on_it` covers i
 Chromium and Firefox. Recheck: intercept a traversal, scroll in the handler, and read
 the offset after `popstate`.
 
+### The kind of an arrival in WebKit
+
+After Back or Forward from `about:blank`, WebKit 27.2 gives the arriving document's
+`navigation.activation.navigationType` as `replace`, where other browsers say `traverse`.
+Every engine's `performance.getEntriesByType("navigation")[0].type` says `back_forward`,
+so `records/document-arrival.ts` takes a restored arrival from either. Recheck: open a page, go to `about:blank`, go
+Back, and read both.
+
 ### Firefox restores a reload's offset after a press
 
 Firefox 162 keeps trying to put a reloaded document at the offset its entry saved,

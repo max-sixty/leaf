@@ -921,7 +921,9 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
 };
 
 for (const arrives of ["live", "live after a reload", "while away"] as const) {
-  test(`only words the agent lacks outlive their form (${arrives})`, async ({
+  // WebKit says otherwise than the rest how a document came Back from `about:blank`.
+  const engines = arrives === "while away" ? " @webkit" : "";
+  test(`only words the agent lacks outlive their form (${arrives})${engines}`, async ({
     page,
     serve,
   }) => {

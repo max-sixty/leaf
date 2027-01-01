@@ -14,10 +14,10 @@ export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 
-/** Where a release keeps its files once another is deployed: its version of the Worker in
- * `releases.toml`, which Cloudflare serves at an address of its own for 30 days
- * (`wrangler-deploy.sh` names it). Null for what isn't a release's name, since a request
- * says it and leaf.page serves what the address answers. */
+/** Where a release's files stand once this version isn't the one that holds them: its
+ * version of the Worker in `releases.toml`, by the name `wrangler-deploy.sh` gives it. Null
+ * for what isn't a release's name, since a request says it, and leaf.page serves as its
+ * own whatever the address answers. */
 export function releaseOrigin(release: string): string | null {
   if (!/^[0-9a-f]{40,64}$/.test(release)) return null;
   return `https://r${release.slice(0, 32)}-leaf-website-releases.maxsixty.workers.dev`;

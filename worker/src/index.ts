@@ -875,7 +875,7 @@ const recordPageFault = (
   manifest: SiteManifest,
   route: PageRoute,
   reference: string,
-): Effect.Effect<Response> =>
+): Effect.Effect<Response, SiteManifestError, WorkerEnv> =>
   Effect.gen(function* () {
     yield* Console.log({
       component: "leaf-page-error",
@@ -885,7 +885,7 @@ const recordPageFault = (
       // The document's release, which a tab not yet reloaded past a deploy still names,
       // beside the edge's.
       release: request.headers.get("Leaf-Release"),
-      currentRelease: manifest.release,
+      currentRelease: (yield* ownRelease).release,
       revision: fault.revision ?? null,
       reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),
     });
@@ -1028,7 +1028,7 @@ const releases = Effect.gen(function* () {
 const ownRelease = Effect.map(releases, ({ own }) => own);
 
 /** The release of this name, from the address it keeps its files at where it isn't this
- * version's own. Null where nothing there can be read, as 30 days after its upload. */
+ * version's own. Null where none can be read there, as weeks after its upload. */
 const releaseNamed = (
   name: string | null,
 ): Effect.Effect<Release | null, SiteManifestError, WorkerEnv> =>
@@ -1420,10 +1420,12 @@ const handleEdgeFetch = (
       let publisher = manifest;
       if (response.status === 404 && route.resource === "session") {
         const given = (yield* lastGiven) ?? manifest;
-        const found = yield* releaseAsset(request, given, pathname);
-        if (found.status !== 404) {
-          response = found;
-          publisher = given;
+        if (given !== manifest) {
+          const found = yield* releaseAsset(request, given, pathname);
+          if (found.status !== 404) {
+            response = found;
+            publisher = given;
+          }
         }
       }
       const published = publisher.pages[route.root]!;
@@ -1463,7 +1465,6 @@ const handleEdgeFetch = (
         document.headers.delete("ETag");
         document.headers.set("Cache-Control", CACHE_CONTROL);
         document.headers.set("Leaf-Session-Reference", reference);
-        document.headers.append("Set-Cookie", releaseCookie(publisher.release, secure));
         document.headers.set(
           "Server-Timing",
           `leaf;dur=${(yield* Clock.currentTimeMillis) - requestStarted}`,
@@ -1471,6 +1472,7 @@ const handleEdgeFetch = (
         if (existing === null) {
           document.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
         }
+        document.headers.append("Set-Cookie", releaseCookie(publisher.release, secure));
         return document;
       }
     }

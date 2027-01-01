@@ -302,7 +302,8 @@ what was refused.
 
 One process owns a conversation's turn. While a printed run is at its turn, the hooks of
 a terminal that opens the conversation do nothing, so it takes none of the run's
-deliveries and the page's comments reach it once the run has ended. A run stands aside
+deliveries and the page's comments reach it once the run has ended. Its start hook only
+tells Claude that the comment is being answered. A run stands aside
 in the same way for a terminal at its turn, and takes up nothing once the user has ended
 the conversation (`standsAside` in `harnesses/claude-code.ts`).
 

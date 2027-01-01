@@ -368,7 +368,8 @@ describe("agents/session-lifecycle contracts", () => {
       const answering = yield* life;
       assert.deepStrictEqual(answering?.owner, { kind: "conversation", pid: run });
       assert.isTrue(isTurnOpen(answering, "r1"));
-      yield* told(terminal, "SessionStart", undefined, "resume");
+      const opened = yield* told(terminal, "SessionStart", undefined, "resume");
+      assert.include(opened.join(""), "answered by another process");
       assert.deepStrictEqual(yield* told(terminal, "UserPromptSubmit", "t1"), []);
       assert.deepStrictEqual(yield* told(terminal, "PostToolUse", "t1"), []);
       yield* told(terminal, "Stop", "t1");

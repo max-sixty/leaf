@@ -52,7 +52,6 @@ import {
   uncapturedErrors,
 } from "../source/revisions";
 import { MEDIA_DIR } from "../source/urls";
-import { EVENTS_FILE } from "../storage/files";
 import {
   AdmissionReadings,
   admitEvent,
@@ -72,7 +71,6 @@ import {
 import {
   type EventRecord,
   type ServedAnchor,
-  linesWithoutEvent,
   loggedIds,
   toEventRecord,
 } from "./events";
@@ -1060,15 +1058,3 @@ export const loggedId = (
   if (owed === null) return `${held}, and nothing is owed for it`;
   return `${held} \u2014 ${answerCommand(owed, pageDir, mayReceive)} answers it`;
 };
-
-/** What a check or a reading of the log says of lines past `after` that hold no event. */
-export const lostLogLines = Effect.fn("sourceChecks.lostLogLines")(function* (
-  pageDir: string,
-  after = 0,
-) {
-  const lines = (yield* linesWithoutEvent(pageDir)).filter((line) => line > after);
-  const path = (yield* Path.Path).join(pageDir, EVENTS_FILE);
-  return lines.length > 0
-    ? [makeCheckFinding("lost-log-lines", "", { path, lines })]
-    : [];
-});

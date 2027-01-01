@@ -319,6 +319,8 @@ export type TailAdvanceResult =
       readonly _tag: "ok";
       readonly state: TailState;
       readonly events: ReadonlyArray<EventRecord>;
+      /** The lines among those read that hold no event. */
+      readonly skipped: ReadonlyArray<number>;
     }
   | {
       readonly _tag: "gone";
@@ -352,6 +354,15 @@ export const advanceTail = (
   const skippedLines = countNewlines(complete, unread);
   const events = parseEvents(complete.subarray(unread), state.lines + skippedLines);
 
+  const lines = state.lines + countNewlines(complete);
+  const skipped: Array<number> = [];
+  let line = state.lines + skippedLines + 1;
+  for (const { seq } of events) {
+    for (; line < seq; line++) skipped.push(line);
+    line = seq + 1;
+  }
+  for (; line <= lines; line++) skipped.push(line);
+
   let nextLastLine = state.lastLine;
   if (complete.byteLength > 0) {
     const prevLf = complete.subarray(0, complete.byteLength - 1).lastIndexOf(0x0a);
@@ -363,10 +374,11 @@ export const advanceTail = (
     state: {
       inode: state.inode ?? chunk.inode,
       offset: state.offset + complete.byteLength,
-      lines: state.lines + countNewlines(complete),
+      lines,
       lastLine: nextLastLine,
     },
     events,
+    skipped,
   };
 };
 
@@ -398,7 +410,7 @@ export const readTail = Effect.fn("events.readTail")(function* (
   state: TailState,
   after = 0,
 ): Effect.fn.Return<
-  { readonly state: TailState; readonly events: ReadonlyArray<EventRecord> },
+  Omit<Extract<TailAdvanceResult, { readonly _tag: "ok" }>, "_tag">,
   LogGoneError | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
@@ -446,7 +458,7 @@ export const readTail = Effect.fn("events.readTail")(function* (
       message: `${logPath} is gone`,
     });
   }
-  return { state: advanced.state, events: advanced.events };
+  return advanced;
 });
 
 interface EventLogSnapshot {
@@ -572,25 +584,6 @@ export const readEvents = Effect.fn("events.readEvents")(function* (
 > {
   const cached = yield* readCachedLog(pageDir);
   return cached !== undefined ? [...cached.events] : [];
-});
-
-/**
- * The lines of a page's log that hold no event, which every reading passes over: what a
- * writer that died left of one, or a line something other than Leaf wrote.
- */
-export const linesWithoutEvent = Effect.fn("events.linesWithoutEvent")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<number>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const log = yield* readCachedLog(pageDir);
-  if (log === undefined || log.events.length === log.tail.lines) return [];
-  const read = new Set(log.events.map(({ seq }) => seq));
-  return Array.from({ length: log.tail.lines }, (_, i) => i + 1).filter(
-    (line) => !read.has(line),
-  );
 });
 
 export interface PageLog {

@@ -19,8 +19,13 @@ import { linesCommand, noteFindings, resultCommand } from "../platform/command-r
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { NonNegativeInt } from "../platform/util";
-import { EventRecord, initialTailState, readTail } from "../records/events";
-import { lostLogLines } from "../records/source-checks";
+import {
+  EventRecord,
+  initialTailState,
+  readTail,
+  type TailState,
+} from "../records/events";
+import { makeCheckFinding } from "../records/findings";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
 import {
@@ -42,6 +47,22 @@ const logGoneRefusal = (logPath: string): RefusedError =>
     reason: `${logPath} is gone`,
     exitCode: 1,
   });
+
+/** Read the events past `state`, naming on stderr each line there that holds none. */
+const readNoting = Effect.fnUntraced(function* (
+  logPath: string,
+  state: TailState,
+  after: number,
+) {
+  const read = yield* readTail(logPath, state, after).pipe(
+    Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
+  );
+  if (read.skipped.length > 0)
+    yield* noteFindings(
+      makeCheckFinding("skipped-log-lines", "", { path: logPath, lines: read.skipped }),
+    );
+  return read;
+});
 
 /**
  * Stream events after `after` and follow live appends until stopped (`SIGINT`,
@@ -78,9 +99,8 @@ const followEvents = Effect.fnUntraced(function* (logPath: string, after: number
     Stream.mapAccumEffect(
       () => initialTailState(),
       (state) =>
-        readTail(logPath, state, after).pipe(
+        readNoting(logPath, state, after).pipe(
           Effect.map(({ events, state: next }) => [next, [...events]] as const),
-          Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
         ),
     ),
   );
@@ -113,11 +133,8 @@ const pageEventsCommand = linesCommand(
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
         const logPath = (yield* Path.Path).join(pageDir, EVENTS_FILE);
-        yield* noteFindings(...(yield* lostLogLines(pageDir, after)));
         if (follow) return yield* followEvents(logPath, after);
-        const { events } = yield* readTail(logPath, initialTailState(), after).pipe(
-          Effect.catchTag("LogGoneError", () => Effect.fail(logGoneRefusal(logPath))),
-        );
+        const { events } = yield* readNoting(logPath, initialTailState(), after);
         return Stream.fromIterable(events);
       }),
     ),

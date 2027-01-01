@@ -47,7 +47,7 @@
  * ends it (`finishedAs`). The mark is the agent's, since a session with nothing in hand
  * may still have a pull request in review. The user presses × themselves (their pick,
  * 30 Dec 2026, over closing each session as it finishes), and a session at work again
- * leaves the band at once.
+ * loses its × at once.
  *
  * An entry in Needs attention or Unread shows the agent's reason for its place as its
  * second line

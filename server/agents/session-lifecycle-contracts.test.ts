@@ -771,8 +771,9 @@ describe("agents/session-lifecycle contracts", () => {
           );
           assert.deepStrictEqual(
             untaken.map(({ code }) => code),
-            ["server-down"],
+            ["not-taken-up"],
           );
+          assert.include(untaken[0]!.text, "up again: Permission denied");
           assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
           yield* endInst("s1");
         },

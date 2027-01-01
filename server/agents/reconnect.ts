@@ -398,8 +398,10 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             Effect.flatMap((claim) =>
               claimFrom({ ...harness, session: id }, page, claim),
             ),
-            Effect.catch(() =>
-              Effect.sync(() => untaken.push(agentFindings.serverDown(page))),
+            Effect.catch((err) =>
+              Effect.sync(() =>
+                untaken.push(agentFindings.notTakenUp(page, errorMessage(err))),
+              ),
             ),
           );
         }

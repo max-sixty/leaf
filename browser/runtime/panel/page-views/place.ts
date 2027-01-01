@@ -28,20 +28,19 @@ import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { noop, observeSize } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../shared/keys.js";
-import { alignInlineText, type TextRun } from "../../shared/text-alignment.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { counted, excerptWords } from "../../shared/text-format.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { messageLink } from "../../records/thread/address.js";
-import { pageUrl } from "../../state/context.js";
 import { Destination, ViewEvents } from "./dialog.js";
 import {
   placeAtom,
   type Place,
   type PlacePart,
-  type Said,
   type Writing,
 } from "./place-history.js";
+import type { Said } from "./page-log.js";
+import { DAY, redline, revisionUrl, times } from "./story.js";
 
 const PlaceReading = UiAtom.share(placeAtom, { name: "PagePlace.reading" });
 const PartRef = Html.ref("PagePlace.part", "button");
@@ -112,7 +111,6 @@ function axisOf(moments: readonly number[]) {
 // Kept, since making a format costs far more than using one.
 const format = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, options);
-const DAY = format({ weekday: "short", day: "numeric", month: "short" });
 const TIME = format({ hour: "numeric", minute: "2-digit" });
 const WEEKDAY = {
   narrow: format({ weekday: "narrow" }),
@@ -151,7 +149,7 @@ const laneOf = (
     for (const { at } of rewrites) written += `M${x(at)} ${middle}v${-TICK}`;
     return said.map(({ at, thread }) =>
       h.circle.attrs({
-        class: thread ? "lf-place-said" : "lf-place-chose",
+        class: thread ? "lf-page-view-said" : "lf-page-view-chose",
         cx: `${x(at)}`,
         cy: `${middle + 3}`,
         r: "2",
@@ -247,27 +245,13 @@ const mapOf = (
   );
 };
 
-/** A rewrite's unchanged stretches cut to the words beside what changed. */
-const KEPT = 36;
-const trimmed = (runs: readonly TextRun[]) =>
-  runs.map((run, i) => {
-    if (run.kind !== "same" || run.text.length < KEPT * 2) return run;
-    const head = i ? run.text.slice(0, KEPT).replace(/\S*$/, "") : "";
-    const tail = i < runs.length - 1 ? run.text.slice(-KEPT).replace(/^\S*/, "") : "";
-    return { ...run, text: `${head}…${tail}` };
-  });
-
 /** What a writing did: the words it changed, or when it had said the same before. */
 const wrote = (h: H, { at, edits }: Writing) => {
   const line = h.p.class("lf-redline");
   if (!edits.length) return [line.children("Written")];
   return edits.map(({ was, is, again }) =>
     again === null
-      ? line.children(
-          trimmed(alignInlineText(was, is)).map(({ kind, text }) =>
-            kind === "same" ? text : (kind === "delete" ? h.del : h.ins).children(text),
-          ),
-        )
+      ? line.children(redline(h, was, is))
       : line.children(
           `Back to its words of ${DAY.format(again) === DAY.format(at) ? "" : `${DAY.format(again)}, `}${TIME.format(again)}`,
         ),
@@ -319,7 +303,7 @@ export function storyOf({ writings, said }: Pick<PlacePart, "writings" | "said">
 }
 
 const toldView = (h: H, { at, first, times, what }: Told) => {
-  const time = h.a.class("lf-place-time").children(TIME.formatRange(first, at));
+  const time = h.a.class("lf-page-view-time").children(TIME.formatRange(first, at));
   const count = times > 1 ? `, ${times} times` : null;
   if ("said" in what)
     return [
@@ -328,21 +312,19 @@ const toldView = (h: H, { at, first, times, what }: Told) => {
     ];
   const { activation, cause } = what.writing;
   return [
-    tooltip(h, time.attr("href", pageUrl(`revisions/${activation}.html?pin`)), {
+    tooltip(h, time.attr("href", revisionUrl(activation)), {
       key: `${at}`,
       name: "Open the page as it was",
     }),
     ...wrote(h, what.writing),
     cause
       ? h.p
-          .class("lf-place-quiet")
+          .class("lf-page-view-quiet")
           .children(cause.answers ? "Answering " : "During ", quoted(h, cause))
       : null,
   ];
 };
 
-const times = (count: number) =>
-  count === 1 ? "once" : count === 2 ? "twice" : `${count} times`;
 const storyView = (h: H, part: PlacePart) => {
   const rewrites = part.writings.length - 1;
   const returns = part.writings.filter(
@@ -353,17 +335,17 @@ const storyView = (h: H, part: PlacePart) => {
     h.section
       // Another part's story starts at its top.
       .key(`story:${part.key}`)
-      .class("lf-place-story")
+      .class("lf-page-view-story")
       .attr("aria-label", "Its story")
       .children(
-        h.p.class("lf-place-name").children(nameOf(part)),
+        h.p.class("lf-page-view-name").children(nameOf(part)),
         h.p
-          .class("lf-place-quiet")
+          .class("lf-page-view-quiet")
           .children(
             rewrites > 0 ? `Rewritten ${times(rewrites)}` : "Never rewritten",
             returns ? `, ${times(returns)} back to earlier words` : null,
           ),
-        actionPress(h, "word", "lf-place-show", undefined, {}, (press) =>
+        actionPress(h, "word", "lf-page-view-show", undefined, {}, (press) =>
           press.on("click", Message.Went({ to: part.live })).children("Show on page"),
         ),
         h.ol.children(
@@ -456,14 +438,14 @@ export const PagePlace = Html.component({
   view: (h, { width, height, picked }) => {
     const place = Option.getOrNull(AsyncResult.value(h.reads.place));
     const shown = place && shownPart(place, picked);
-    return h.div.class("lf-place").children(
+    return h.div.class("lf-page-view").children(
       KeyScopeRows(h, {
         key: "keys",
         props: { scope: KEYS },
         onEmit: { Pressed: ({ binding }) => Message.Pressed({ binding }) },
       }),
       h.p
-        .class("lf-place-quiet")
+        .class("lf-page-view-quiet")
         .children(
           place
             ? summaryOf(place)
@@ -475,7 +457,7 @@ export const PagePlace = Html.component({
         ? null
         : h.div
             .key("map")
-            .class("lf-place-map")
+            .class("lf-page-view-picture lf-place-map")
             .attr(KEY_SCOPE, KEYS.scope)
             .onMount(ReadSize({}))
             .children(

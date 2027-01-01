@@ -1618,29 +1618,18 @@
     white-space: nowrap;
   }
   /* Every row keeps the same final column for its submenu arrow, so its shortcut ends at
-     the same edge even when that column is empty. Keys and symbols stand centered on the
-     name's first line, and a value on its baseline. The keys take no height, so they
-     never make a row with a value taller than the rest. */
+     the same edge even when that column is empty. */
   .lf-fp-end {
     display: grid;
     grid-template-columns: auto auto 16px;
-    align-self: start;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
-    min-height: 1lh;
-    font: inherit;
-  }
-  .lf-fp-end:has(> .lf-fp-value) {
-    align-self: baseline;
-    min-height: 0;
   }
   .lf-fp-end > .lf-fp-value {
     grid-area: 1 / 1;
-    align-self: baseline;
   }
   .lf-fp-end > .lf-binding-sequence {
     grid-area: 1 / 2;
-    block-size: 0;
   }
   .lf-fp-end > .lf-fp-chevron {
     grid-area: 1 / 3;

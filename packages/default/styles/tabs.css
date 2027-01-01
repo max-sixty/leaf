@@ -374,10 +374,10 @@ lf-tabs[data-lf-views] > lf-tab {
       min-inline-size: 0;
       margin-inline-end: 2px;
       display: inline-flex;
-      align-items: center;
+      align-items: baseline;
       gap: 6px;
-      min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-target-min));
-      padding: 4px 8px;
+      padding: calc((max(var(--lf-tabstrip-h) - 10px, var(--lf-target-min)) - 1lh) / 2)
+        8px;
       font: var(--lf-font-ui);
       & > :is(.lf-tabbar-group, .lf-tabbar-label) {
         min-inline-size: 0;

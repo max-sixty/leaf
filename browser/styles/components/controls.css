@@ -278,6 +278,15 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
+/* A mark has no words to stand on a row's baseline, so it centers itself on the line.
+   A row of words and marks then needs only `align-items: baseline`, which stands words
+   of any size on one line (browser/AGENTS.md, "Words read together share a baseline"). */
+:where(svg[data-lf-symbol]),
+:where(.lf-symbol-action),
+:where(.lf-unread-dot),
+:where(.lf-badge-count) {
+  align-self: center;
+}
 /* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
    tick (`check`) until the agent has the answer and a messenger's two (`delivered`) from
    then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are

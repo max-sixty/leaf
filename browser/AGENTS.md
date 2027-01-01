@@ -227,11 +227,13 @@ Each message says what to write. The rest is yours to weigh:
   another, the one that changes sets a token describing the box, and the one that reacts
   matches the token with a style query. A widget reads only its own box and the theme's
   tokens, so it behaves the same on a page with no Layout.
-- **Words read together share a baseline.** Align a row's words by baseline, as the
-  shared row does (`controls.css`, `.lf-row-main`), and center only its symbols and
-  badges. Centering words of two sizes leaves the larger about a pixel lower. Close no gap
-  with a strut or an offset, which stays right only for the sizes it was measured at.
-  `leaf-dev stills` lists each pair of words that a change leaves apart.
+- **Words read together share a baseline.** A row that holds words in more than one size
+  sets `align-items: baseline`, as the shared row does (`controls.css`, `.lf-row-main`),
+  since centering leaves the larger about a pixel lower. Leaf's symbols, dots and counts
+  center themselves in such a row. One taller than its words takes the difference as
+  padding, `(height - 1lh) / 2`. Close no gap with a strut or an offset, which stays right
+  only for the sizes it was measured at. `leaf-dev stills` lists each pair of words that a
+  change leaves apart.
 - An explicit `inherit` of a property registered with `inherits: false` makes any style
   change on the parent restyle all its children. Register the property to inherit, and
   reset it where it shouldn't reach (`layouts.css`, `--lf-prose-measure`).

@@ -619,6 +619,70 @@ test("time spent handling input cannot settle a scroll before its first draw", a
   assert.equal(readerScrolls(box), false);
 });
 
+test("a key's sequence waits for the move the browser owes it, unless a listener took the key", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  let top = 0;
+  const box = document.createElement("div");
+  Object.defineProperty(box, "scrollTop", { get: () => top });
+  const key = new window.KeyboardEvent("keydown", { key: " ", cancelable: true });
+  startReaderScroll(box, undefined, key);
+  await renderFrame();
+  now += 500;
+  await renderFrame();
+  await renderFrame();
+  assert.equal(readerScrolls(box), true);
+  // The late move is the reader's, and the spell counts from it.
+  top = 240;
+  box.dispatchEvent(new window.Event("scroll"));
+  await renderFrame();
+  now += 100;
+  await renderFrame();
+  await renderFrame();
+  assert.equal(readerScrolls(box), false);
+  // A key a listener took owes no move, so the spell ends its sequence.
+  const taken = new window.KeyboardEvent("keydown", { key: " ", cancelable: true });
+  taken.preventDefault();
+  startReaderScroll(box, undefined, taken);
+  await renderFrame();
+  now += 100;
+  await renderFrame();
+  await renderFrame();
+  assert.equal(readerScrolls(box), false);
+  // Past OWED_MS, a move that never came ends the sequence too.
+  startReaderScroll(box, undefined, key);
+  await renderFrame();
+  now += 2000;
+  await renderFrame();
+  await renderFrame();
+  assert.equal(readerScrolls(box), false);
+});
+
+test("a key at the edge it heads for owes no move, so the spell ends its sequence", async (t) => {
+  const { aimScroll } = await import("/runtime/dom/scrolling.js");
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  let top = 900;
+  const box = document.createElement("div");
+  Object.defineProperties(box, {
+    scrollTop: { get: () => top },
+    scrollHeight: { get: () => 1000 },
+    clientHeight: { get: () => 100 },
+  });
+  for (const [key, at] of [
+    ["End", 900],
+    ["Home", 0],
+  ]) {
+    top = at;
+    aimScroll(box, new window.KeyboardEvent("keydown", { key }));
+    await renderFrame();
+    now += 100;
+    await renderFrame();
+    await renderFrame();
+    assert.equal(readerScrolls(box), false, `${key} waited for a move`);
+  }
+});
+
 test("an instant write reaches a box only where it moves it, and a stop writes where it stands", () => {
   /** @param {number} low @param {number} high @param {number} at */
   const scroller = (low, high, at) => {

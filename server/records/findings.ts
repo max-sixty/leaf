@@ -853,7 +853,7 @@ const CHECK_TEMPLATES = {
   ),
   "no-data": defineTemplate(
     (at, v: { readonly line: number; readonly source: string }) =>
-      `${lineAt(at, v.line)} was drawn without data, since ${formatQuoted(v.source)} holds no value; \`leaf data set PAGE ${v.source}\` stores one`,
+      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`leaf data set PAGE ${v.source}\` stores one`,
   ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>

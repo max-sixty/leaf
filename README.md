@@ -14,7 +14,7 @@
 Explorable plans, reviews and designs, composed by your agent and revised live as you
 think them through. Leaf works with Claude Code, Codex and Antigravity.
 
-<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f1d386f115aacd72ecc63ed38226f31666bcd5f3/demo/demo.gif"></p>
+<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/04c6aef8e01b83cc20f45e3185d8941b31e87163/demo/demo.gif"></p>
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your own copy in about 15 seconds.
@@ -77,15 +77,15 @@ Agents built these pages, and you can use each one, or any in the
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/course-page/"><img alt="A course page for a print studio beside presets and choices for its layout, inks, type and picture" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f1d386f115aacd72ecc63ed38226f31666bcd5f3/examples/example-course-page.jpg"></a><br>
+      <a href="https://leaf.page/examples/course-page/"><img alt="A course page for a print studio beside presets and choices for its layout, inks, type and picture" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/04c6aef8e01b83cc20f45e3185d8941b31e87163/examples/example-course-page.jpg"></a><br>
       Try each layout, ink and typeface on a course page, and send the agent the design you chose
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f1d386f115aacd72ecc63ed38226f31666bcd5f3/examples/example-wt-merge.jpg"></a><br>
+      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/04c6aef8e01b83cc20f45e3185d8941b31e87163/examples/example-wt-merge.jpg"></a><br>
       Flip the flags of a merge command and replay each step it runs
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f1d386f115aacd72ecc63ed38226f31666bcd5f3/examples/example-pr-walkthrough.jpg"></a><br>
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/04c6aef8e01b83cc20f45e3185d8941b31e87163/examples/example-pr-walkthrough.jpg"></a><br>
       Review a pull request with the findings, the diff and the approval on one page
     </td>
   </tr>

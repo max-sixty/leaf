@@ -13,6 +13,9 @@
 
    Each stop is arrived at by its item's owner: a widget's question by the question view,
    a thread by the opening `t` uses, and an action handed back, which has none, by travel.
+   A step to a thread lands as `openingPart` (records/thread/focus.ts) says: in its reply
+   for a mouse's press, and for `q` or a finger on the message that asks, where a card's
+   Show lands too, since Reply stands beside it.
 
    A walk can also keep to one region of the page, as a tally's Next question does
    (`nextWithin`). Pressed from outside the region, it goes on from the seat the user last
@@ -42,6 +45,7 @@ import { History } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import { showHeld } from "../records/thread/deferred-updates.js";
+import { openingPart } from "../records/thread/focus.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { StopMark } from "../records/walk-pips.js";
 import { retireWalk } from "../records/walk-position.js";
@@ -217,13 +221,17 @@ export const pageNavigationLayer = Layer.effect(
       );
     }
     // An answered question is arrived at the same way, to review or revise it.
-    async function arriveAt(stop: QuestionStop, from: Element | null = null) {
+    async function arriveAt(
+      stop: QuestionStop,
+      opens: ReturnType<typeof openingPart>,
+      from: Element | null = null,
+    ) {
       if (stop.kind === "question")
         return Boolean(await arriveAtRecord(stop.question, from));
       if (stop.kind === "subject")
         return arriveAtElement(() => stopElement(readAtom, stop));
       if (stop.message) showHeld(stop.id);
-      const part = stop.message ? "message" : "thread";
+      const part = opens === "thread" && stop.message ? "message" : opens;
       const focus = stop.message ? "visible" : true;
       return Boolean(await openPageThread(stop.message ?? stop.id, { part, focus }));
     }
@@ -243,7 +251,7 @@ export const pageNavigationLayer = Layer.effect(
       arrive: (stop) =>
         Effect.promise(() => {
           if (panel.peek().workListTab === "user") panel.setOpenItems(stop.holds);
-          return arriveAt(stop);
+          return arriveAt(stop, openingPart());
         }),
     });
     const questions = arriving(QUESTION_WALK);
@@ -257,7 +265,7 @@ export const pageNavigationLayer = Layer.effect(
       const record = readWork(readAtom).byId.get(id);
       if (!record) return false;
       const stop = questionStop(record);
-      const arrived = await arriveAt(stop, from && drawnWidget(from));
+      const arrived = await arriveAt(stop, "thread", from && drawnWidget(from));
       if (
         arrived &&
         !walks.join(questions, stop.key) &&

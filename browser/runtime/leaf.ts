@@ -132,7 +132,7 @@ export { frameFor } from "./dom/arrivals.js";
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
 export { mountShadowRoot } from "./shadow-root.js";
-export { onUserInput } from "./dom/user-inputs.js";
+export { heldSecret, onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were

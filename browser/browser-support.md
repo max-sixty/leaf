@@ -436,6 +436,15 @@ once the outline's corners are round.
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on
 one word. Left as it is, and it needs no change once Firefox supports the value.
 
+### A long formula in WebKit
+
+WebKit keeps a `<math>` on one line whatever its CSS says, so a long formula among words
+ran past the column and the page scrolled sideways. There Leaf gives each row that Temml
+ends at a place to break a `<math>` of its own (`browser/runtime/shared/formulas.ts`,
+`formulaElement`), and a screen reader meets a formula in those parts. Recheck: in a
+200px box, put a `<math>` with `display: inline-flex; flex-wrap: wrap` and twenty
+`<mrow>`s, and read its width.
+
 ### A stroked line's box in Chromium and WebKit
 
 Chromium and WebKit measure an SVG shape without its stroke, so a part drawn as one
@@ -756,6 +765,13 @@ WebKit starts no text selection inside a form control under a mouse. So a contro
 page's own words is a span with a role (`browser/runtime/lib/controls.ts`,
 `selectableAttributes`). Recheck by double-clicking a word in a `<button>` styled
 `user-select: text` and reading the selection.
+
+### A drag that ends in a formula in WebKit
+
+A formula's `<math>` stands in a shadow tree, and WebKit ends a selection dragged into
+one at the words before it, on the page as in what Leaf quotes. A drag past the formula
+takes it whole, as in every browser. Left as it is. Recheck: drag from a word into the
+middle of a formula and read what is highlighted.
 
 ### A focused field inside `:has()` in WebKit
 

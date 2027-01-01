@@ -494,6 +494,9 @@ function workListWords({ questions, tasks }: WorkLists, agent: string) {
   ]);
 }
 const WITHOUT_WORK_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);
+// The kinds that say what the user does isn't reaching the agent, whether or not
+// anything they did waits on it yet.
+const CUT_OFF = new Set(["away", "faulted", "unreachable"]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
 // since a change of name is what the status announces (panel/page-status.js): the agent at
@@ -516,7 +519,9 @@ const statusKind = (
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
 // beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
-// summary, and whether the status `asks` the user to act. The explanation names each open
+// summary, whether the status `asks` the user to act, and whether it `mustShow`, where
+// the user would otherwise wait on an agent that waits on them or can't hear them
+// (panel/field.ts, `unsaidStatus`). The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of
 // a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
@@ -538,6 +543,7 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     },
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
+    mustShow: asks || CUT_OFF.has(kind),
     adds,
     age,
   });

@@ -2253,6 +2253,9 @@
   .lf-fp-peek[data-lf-kind="error"] {
     color: var(--lf-danger-ink);
   }
+  .lf-floating-panel[data-lf-asks] .lf-fp-peek[data-lf-kind="status"] {
+    color: var(--lf-fp-asks);
+  }
   /* The press filling it where the notice opens something (transport/notifications.ts,
      `opens`). */
   .lf-fp-peek > .lf-fp-peek-press {
@@ -2467,7 +2470,11 @@
     .lf-floating-panel {
       --lf-fp-peek-room: 0px;
     }
-    .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    .lf-fp-peek:is(
+      [data-lf-kind="ready"],
+      [data-lf-kind="error"],
+      [data-lf-kind="status"]
+    ) {
       display: none;
     }
   }

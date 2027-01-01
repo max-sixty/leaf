@@ -265,6 +265,18 @@ test("each reading the user acts on differently has a kind of its own", () => {
   ]);
 });
 
+test("a status that waits on the user or reaches no agent is shown wherever they are", () => {
+  const shown = (activity, options) =>
+    statusModel(pageStatus(readAtom, state(activity), options), NO_WORK_LISTS, "Claude")
+      .mustShow;
+  for (const activity of [TERMINAL, STOPPED, AWAY, STRANDED, RECLAIM])
+    assert.equal(shown(activity), true, JSON.stringify(activity));
+  for (const reach of ["unreachable", "refused", "broken"])
+    assert.equal(shown(READY, { reach }), true, reach);
+  for (const activity of [WORKING, READY, QUIET, GONE])
+    assert.equal(shown(activity), false, JSON.stringify(activity));
+});
+
 test("a page nobody holds says so without the agent", () => {
   const idle = pageStatus(
     readAtom,

@@ -79,7 +79,7 @@ import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
 import { type RenderedThread, panelDrawnAtom } from "../records/thread/card.js";
-import { datedWords, RESOLVED } from "../records/thread/workflow.js";
+import { datedWords, RESOLVED, threadTurn } from "../records/thread/workflow.js";
 import { walkStops, type WalkStops } from "../records/walk-pips.js";
 import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
 import { walkLeads, type Stop, type Walk } from "../records/walks.js";
@@ -329,8 +329,8 @@ export const createField = Effect.fnUntraced(function* (
   // Whether the user can see what the field reads (`reading`): it holds no words, the
   // panel stands unfolded, and neither a search nor the seated comment box, which an open
   // view keeps out (floating-panel.css, `.lf-fp-response`), has its place. What the field
-  // doesn't say is said elsewhere: an error by the icon's dot, and a staying error or a
-  // waiting page by the peek (panel.ts, `peekProps`).
+  // doesn't say is said elsewhere: an error by the icon's dot, and a staying error, a
+  // status the user must see or a waiting page by the peek (panel.ts, `peekProps`).
   const shows = (get: AtomRead) => {
     const { folded, response } = panel.row(get);
     const seated = response && !panel.top(get);
@@ -416,16 +416,37 @@ export const createField = Effect.fnUntraced(function* (
   // The page that waits while the field doesn't lead with it (`standing`), for the peek
   // once that has lasted `NOTICE_MS` (panel.ts, `peekProps`); it then stays across further
   // revisions until the field says it or the hold ends.
-  const readyUnsaidAtom = Atom.make(
+  const lasting = (unsaid: (get: AtomRead) => boolean) => {
+    const unsaidAtom = Atom.make(unsaid);
+    return Atom.make((get): boolean => {
+      if (!get(unsaidAtom)) return false;
+      const timer = setTimeout(() => get.setSelf(true), NOTICE_MS);
+      get.addFinalizer(() => clearTimeout(timer));
+      return false;
+    });
+  };
+  const readyShownAtom = lasting(
     (get) => pageWaits(get) !== null && !(shows(get) && get(reading).lead.length),
   );
-  const readyShownAtom = Atom.make((get): boolean => {
-    if (!get(readyUnsaidAtom)) return false;
-    const timer = setTimeout(() => get.setSelf(true), NOTICE_MS);
-    get.addFinalizer(() => clearTimeout(timer));
-    return false;
-  });
   const unsaidReady = (get: AtomRead) => (get(readyShownAtom) ? pageWaits(get) : null);
+  // The agent's status where the user must see it (state/status-copy.ts, `mustShow`) and
+  // the page's field has said something else, or nothing, for `NOTICE_MS`, as while folded
+  // or under a draft. The wait lets a notice pass, and a lost connection come back. An open
+  // thread that waits on the agent says how its own work stands, so nothing peeks over it;
+  // one that is answered says nothing of the agent.
+  const openThreadWaitsOnAgent = (get: AtomRead) => {
+    const key = panel.top(get)?.thread;
+    const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
+    return thread !== null && threadTurn(thread)?.turn === "agent";
+  };
+  const statusShownAtom = lasting(
+    (get) =>
+      panelStatus(get).mustShow &&
+      !openThreadWaitsOnAgent(get) &&
+      !(shows(get) && get(reading).says === "status" && pageWaits(get) === null),
+  );
+  const unsaidStatus = (get: AtomRead) =>
+    get(statusShownAtom) ? panelStatus(get).summaryParts : null;
   // A staying error whenever the empty field isn't already showing it (panel.ts,
   // `peekProps`).
   function unsaidError(get: AtomRead) {
@@ -996,6 +1017,7 @@ export const createField = Effect.fnUntraced(function* (
     pageWaits,
     unsaidReady,
     unsaidError,
+    unsaidStatus,
     reading,
     said,
     face,

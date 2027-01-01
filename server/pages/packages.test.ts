@@ -110,6 +110,25 @@ describe("package check on TypeScript widgets", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("says when registry.json has changed since its types were generated", () =>
+    Effect.gen(function* () {
+      const declaration = starterElementDeclaration("lf-kit");
+      const edited = JSON.stringify({
+        "lf-kit": { ...declaration, description: "Ship it, or hold it." },
+        "lf-note": starterElementDeclaration("lf-note"),
+      });
+      const { found, status } = yield* checkWidget({
+        "registry.json": edited,
+        "widgets/lf-note.js": "export default {};\n",
+      });
+      assert.strictEqual(status, 0);
+      assert.deepStrictEqual(
+        found.map(([code]) => code),
+        ["stale-types"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("leaves a package's JavaScript unchecked", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -710,9 +710,15 @@ const UNTYPED_IMPORT = "TS7016";
 
 /**
  * Type-check a package's `.ts` widgets against the declarations Leaf ships, with the
- * checker in the Bun that runs Leaf.
+ * checker in the Bun that runs Leaf. An out-of-date `registry.d.ts` is named first, since
+ * it can refuse a correct widget and pass a faulty one.
  */
-const typeErrors = Effect.fnUntraced(function* (pkg: PackageBytes) {
+const typeFindings = Effect.fnUntraced(function* (
+  pkg: PackageBytes,
+  declarations: RegistryObject,
+  registry: RegistryObject,
+) {
+  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const leafRoot = yield* pluginRoot();
   if (
@@ -721,6 +727,21 @@ const typeErrors = Effect.fnUntraced(function* (pkg: PackageBytes) {
     isWithinDir(pkg.root, pathService.join(leafRoot, "packages"))
   ) {
     return [];
+  }
+  const findings: Array<SourceFinding> = [];
+  const typesPath = pathService.join(pkg.root, "registry.d.ts");
+  const types = yield* fs
+    .readFileString(typesPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (types !== undefined && types !== generatePackageTypes(declarations, registry)) {
+    findings.push({
+      code: "stale-types",
+      severity: "warning",
+      values: { file: typesPath },
+      text:
+        `${typesPath} isn't what registry.json generates, so the widgets are checked ` +
+        `against other types than it declares; run \`leaf package types ${pkg.root}\``,
+    });
   }
   const checked = yield* runCommandCapture(
     process.execPath,
@@ -741,20 +762,17 @@ const typeErrors = Effect.fnUntraced(function* (pkg: PackageBytes) {
       reason: `\`bun check\` failed on ${pkg.root}: ${(checked.stderr || checked.stdout).trim()}`,
     });
   }
-  return errors.flatMap(
-    ([, rel, line, column, rule, message]): Array<SourceFinding> => {
-      if (rule === UNTYPED_IMPORT) return [];
-      const file = pathService.join(pkg.root, rel!);
-      return [
-        {
-          code: TYPE_ERROR,
-          severity: "error",
-          values: { file, line: Number(line), column: Number(column), rule, message },
-          text: `${file}:${line}: ${rule}: ${message}`,
-        },
-      ];
-    },
-  );
+  for (const [, rel, line, column, rule, message] of errors) {
+    if (rule === UNTYPED_IMPORT) continue;
+    const file = pathService.join(pkg.root, rel!);
+    findings.push({
+      code: TYPE_ERROR,
+      severity: "error",
+      values: { file, line: Number(line), column: Number(column), rule, message },
+      text: `${file}:${line}: ${rule}: ${message}`,
+    });
+  }
+  return findings;
 });
 
 /**
@@ -795,7 +813,9 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       ...lintPackage(pkg, browserFacts, declarations),
     ];
     const parses = !findings.some((f) => f.severity === "error");
-    if (parses) findings.push(...(yield* typeErrors(pkg)));
+    if (parses) {
+      findings.push(...(yield* typeFindings(pkg, declarations, composition.registry)));
+    }
     const status = findings.some((f) => f.severity === "error") ? 1 : 0;
     return { status, findings, browser: null };
   }).pipe(

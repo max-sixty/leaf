@@ -1761,8 +1761,8 @@ test("page search marks matching tabs without moving them", async ({ page, serve
     `2px solid ${warn}`,
   );
   await expect(innerTabs.nth(2).locator(".lf-tab-name")).toHaveCSS(
-    "border-top",
-    `2px solid ${warn}`,
+    "background-image",
+    `linear-gradient(${warn}, ${warn})`,
   );
 
   await page.keyboard.press("Tab");

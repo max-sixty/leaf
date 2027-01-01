@@ -12,6 +12,7 @@
  * a page that closes or a revision, shows its mark in place, since the user did not aim
  * at the set. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
+import { nextRender } from "../shared/frame-pass.js";
 import { motionTime } from "../shared/motion-timing.js";
 import { motion, motionPlays } from "./motion.js";
 
@@ -72,10 +73,10 @@ export const chosenMarkLayer = Layer.effectDiscard(
       const ms = motionTime("--lf-motion-mark", to);
       if (!motionPlays() || !(ms > 0)) return;
       // A key can have moved the choice off this one while its mark was still on its way.
-      rest(to);
+      const earlier = traveling.get(to);
       const { top, right, bottom, left } = paddingBox(to);
       const { backgroundColor, borderColor, borderStyle, borderWidth } =
-        getComputedStyle(to);
+        getComputedStyle(to, earlier && "::before");
       const at = (drawn: DOMRect) => ({
         inset: [
           drawn.top - top,
@@ -92,10 +93,11 @@ export const chosenMarkLayer = Layer.effectDiscard(
       });
       const keyframes = [at(from), at(to.getBoundingClientRect())];
       // First, since Chrome draws no animation begun on a box that isn't there yet.
-      to.setAttribute("data-lf-mark-travels", "");
+      if (!earlier) to.setAttribute("data-lf-mark-travels", "");
       const moving = motion(to, keyframes, ms, { pseudoElement: "::before" });
       if (!moving) return;
       traveling.set(to, moving);
+      earlier?.cancel();
       const arrived = () => {
         if (traveling.get(to) === moving) rest(to);
       };
@@ -115,7 +117,7 @@ export const chosenMarkLayer = Layer.effectDiscard(
         // Read before the press is answered, which takes a mark in flight off its choice.
         const from = drawnAt(left);
         if (!(from.width > 0)) return;
-        requestAnimationFrame(() => {
+        nextRender(() => {
           const reached = markIn(set);
           if (!reached || reached === left) return;
           rest(left);

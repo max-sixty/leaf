@@ -14,8 +14,14 @@ import { renderHost, widgetProps } from "/runtime/leaf.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
-const LEAF_PATH =
-  "M27.4 3.4 C13.0 1.6, 3.6 11.5, 6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 C18.4 30.2, 30.2 15.6, 27.4 3.4 Z M7.22 26.60 C10.62 21.0, 17.62 9.0, 28.02 3.40 L26.78 3.40 C16.38 9.0, 9.38 21.0, 5.98 26.60 Z M21.56 8.58 H24.54 A1.02 1.02 0 0 1 24.54 10.62 H21.56 A1.02 1.02 0 0 1 21.56 8.58 Z M17.76 12.73 H23.55 A1.02 1.02 0 0 1 23.55 14.77 H17.76 A1.02 1.02 0 0 1 17.76 12.73 Z M14.57 16.88 H21.63 A1.02 1.02 0 0 1 21.63 18.92 H14.57 A1.02 1.02 0 0 1 14.57 16.88 Z M11.77 21.03 H15.18 A1.02 1.02 0 0 1 15.18 23.07 H11.77 A1.02 1.02 0 0 1 11.77 21.03 Z";
+const LEAF_STEM =
+  "M5.99 25.01 Q4.74 27.05, 3.64 28.84 A0.72 0.72 0 0 0 4.84 29.63 Q6.04 27.9, 7.59 26.06 Q6.31 26.06, 5.99 25.01 Z";
+const LEAF_LOBE_LEFT =
+  "M5.61 25.42 C9.4 18.83, 16.27 8.86, 29.4 2.2 C16.5 2.4, 3.4 10.6, 5.8 25.3 Z";
+const LEAF_LOBE_RIGHT =
+  "M7.29 26.28 C10.3 19.57, 16.43 9.24, 29.4 2.2 C29.35 16.4, 19.9 30.2, 7.4 26.35 Z";
+// The text lines, painted in the paper under the leaf rather than cut out of it.
+const LEAF_LINES = "M18.82 10.36h6.07M13.4 16.3h9.06M9.35 22.24h3.78";
 
 const clamp = (value) => Math.max(0, Math.min(1, value));
 
@@ -77,10 +83,14 @@ function foldFigure(h, alternative, time, width) {
             .attr("transform", `translate(${leafX} 43) scale(.625)`)
             .attr("opacity", String(opacity))
             .children(
+              h.path.attr("d", LEAF_STEM).attr("fill", "var(--lf-accent)"),
+              h.path.attr("d", LEAF_LOBE_RIGHT).attr("fill", "var(--lf-accent)"),
               h.path
-                .attr("d", LEAF_PATH)
-                .attr("fill", "var(--lf-accent)")
-                .attr("fill-rule", "evenodd"),
+                .attr("d", LEAF_LINES)
+                .attr("stroke", "var(--lf-paper)")
+                .attr("stroke-width", "2.52")
+                .attr("stroke-linecap", "round"),
+              h.path.attr("d", LEAF_LOBE_LEFT).attr("fill", "var(--lf-accent)"),
             ),
           h.svgText
             .class("quiet")

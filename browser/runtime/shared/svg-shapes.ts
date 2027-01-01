@@ -32,17 +32,16 @@ const mask = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
 
 // Leaf's mark: a leaf whose midrib is a page's left margin, with the text hanging off
 // it. Its 32×32 geometry is scaled into the shared 16×16 symbol viewBox: stem, blade,
-// left/right lobes, midrib glint, and four paragraph lines masked out of the right lobe.
+// left/right lobes, midrib glint, and three paragraph lines masked out of the right lobe.
 // Each pivoting part sits inside a wrapper translated to its pivot so CSS uses `(0, 0)`
 // with no hardcoded coordinates. The glints only catch light while the icon moves
 // (`panel/icon-gestures.ts`), so the still mark leaves them out.
 const LINE_GLINT = "lf-line-glint";
 const MIDRIB_GLINT = "lf-midrib-glint";
 const LEAF_LINES = [
-  { id: "line-1", x: "20.54", y: "8.58", width: "5.02" },
-  { id: "line-2", x: "16.74", y: "12.73", width: "7.83" },
-  { id: "line-3", x: "13.55", y: "16.88", width: "9.10" },
-  { id: "line-4", x: "10.75", y: "21.03", width: "5.45" },
+  { id: "line-1", x: "17.56", cy: "10.36", width: "8.59" },
+  { id: "line-2", x: "12.14", cy: "16.3", width: "11.58" },
+  { id: "line-3", x: "8.09", cy: "22.24", width: "6.3" },
 ] as const;
 const LEAF_SHAPES: readonly SvgShape[] = [
   defs([
@@ -57,61 +56,65 @@ const LEAF_SHAPES: readonly SvgShape[] = [
       },
       [
         rect({ x: "-10", y: "-10", width: "52", height: "52", fill: "#fff" }),
-        ...LEAF_LINES.map(({ id, x, y, width }) =>
-          rect({
-            "data-lf-part": id,
-            x,
-            y,
-            width,
-            height: "2.04",
-            rx: "1.02",
-            fill: "#000",
-          }),
+        ...LEAF_LINES.map(({ id, x, cy, width }) =>
+          group({ transform: `translate(${x} ${cy})` }, [
+            rect({
+              "data-lf-part": id,
+              x: "0",
+              y: "-1.26",
+              width,
+              height: "2.52",
+              rx: "1.26",
+              fill: "#000",
+            }),
+          ]),
         ),
       ],
     ),
   ]),
   group({ transform: "scale(0.5)" }, [
-    group({ transform: "translate(4.55 29.05)" }, [
+    group({ transform: "translate(4.24 29.24)" }, [
       group({ "data-lf-part": "leaf" }, [
-        group({ transform: "translate(-4.55 -29.05)" }, [
+        group({ transform: "translate(-4.24 -29.24)" }, [
           path(
-            "M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z",
+            "M5.99 25.01 Q4.74 27.05, 3.64 28.84 A0.72 0.72 0 0 0 4.84 29.63 Q6.04 27.9, 7.59 26.06 Q6.31 26.06, 5.99 25.01 Z",
             { class: "lf-tone", "data-lf-part": "stem" },
           ),
-          group({ transform: "translate(6.6 26.6)" }, [
+          group({ transform: "translate(6.45 25.85)" }, [
             group({ "data-lf-part": "blade" }, [
-              group({ transform: "rotate(41.7)" }, [
+              group({ transform: "rotate(44)" }, [
                 group({ "data-lf-part": "lobe-left" }, [
-                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
+                  group({ transform: "rotate(-44) translate(-6.45 -25.85)" }, [
                     path(
-                      "M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z",
+                      "M5.61 25.42 C9.4 18.83, 16.27 8.86, 29.4 2.2 C16.5 2.4, 3.4 10.6, 5.8 25.3 Z",
                       { class: "lf-tone" },
                     ),
                   ]),
                 ]),
                 group({ "data-lf-part": "lobe-right" }, [
-                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
+                  group({ transform: "rotate(-44) translate(-6.45 -25.85)" }, [
                     path(
-                      "M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z",
+                      "M7.29 26.28 C10.3 19.57, 16.43 9.24, 29.4 2.2 C29.35 16.4, 19.9 30.2, 7.4 26.35 Z",
                       { class: "lf-tone", mask: "url(#lf-icon-lines)" },
                     ),
-                    ...LEAF_LINES.map(({ id, x, y, width }) =>
-                      rect({
-                        class: LINE_GLINT,
-                        "data-lf-part": `glint-${id}`,
-                        x,
-                        y,
-                        width,
-                        height: "2.04",
-                        rx: "1.02",
-                      }),
+                    ...LEAF_LINES.map(({ id, x, cy, width }) =>
+                      group({ transform: `translate(${x} ${cy})` }, [
+                        rect({
+                          class: LINE_GLINT,
+                          "data-lf-part": `glint-${id}`,
+                          x: "0",
+                          y: "-1.26",
+                          width,
+                          height: "2.52",
+                          rx: "1.26",
+                        }),
+                      ]),
                     ),
                   ]),
                 ]),
               ]),
-              group({ transform: "translate(-6.6 -26.6)" }, [
-                path("M7.15 25.70 C10.40 20.30, 17.05 9.15, 26.45 4.00", {
+              group({ transform: "translate(-6.45 -25.85)" }, [
+                path("M6.98 24.83 C10.14 18.89, 15.67 10.67, 25.68 4.35", {
                   class: MIDRIB_GLINT,
                   "data-lf-part": "midrib-glint",
                   pathLength: "100",

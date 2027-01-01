@@ -673,7 +673,7 @@ const make = Effect.gen(function* () {
   };
   /** Every explicit target gesture ends here: the box opens on the target's own draft with
    *  the user in its field. Any visible part of the subject is enough, since the box owns
-   *  its attachment; one wholly out of view, as from a stale location, is travelled to
+   *  its attachment; one wholly out of view, as from a stale location, is traveled to
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);

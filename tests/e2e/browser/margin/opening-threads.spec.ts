@@ -463,7 +463,7 @@ test("opening a thread reveals its closed tab", async ({ browser, serve }) => {
   });
   for (const [label, route] of [
     ["where-the-user-stands", "stay"],
-    ["travelling", "travel"],
+    ["traveling", "travel"],
   ] as const) {
     await test.step(label, async () => {
       const page = await openNewPage(browser, served.url);

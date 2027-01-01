@@ -30,10 +30,10 @@ check tells you. The rest is in the code under `leaf --root`:
   Run `leaf package types <package>` after editing `registry.json` to update
   `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`).
   An import with no types, such as one by URL, is `any`: for a library in your package's
-  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For editor
-  diagnostics and completions, point an uncommitted `.leaf` symlink at `leaf --root`
-  (`ln -sfn "$(leaf --root)" .leaf`) and add a `tsconfig.json` that extends
-  `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`.
+  `vendor/` to be checked too, import it as `../vendor/lib.js` beside a `lib.d.ts`. For
+  editor diagnostics and completions, point an uncommitted `.leaf` symlink at
+  `leaf --root` (`ln -sfn "$(leaf --root)" .leaf`) and add a `tsconfig.json` that extends
+  `./.leaf/browser/types/tsconfig.package.json`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's

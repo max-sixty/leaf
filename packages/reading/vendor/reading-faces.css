@@ -92,14 +92,13 @@
 /* Region "Face: Choice" */
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
-  padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-target-min);
+  padding: max(var(--lf-choice-pad), (var(--lf-target-min) - 1lh) / 2)
+    var(--lf-choice-pad);
   min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;
   font: var(--lf-font-ui);
   --lf-ring-at: var(--lf-focus-ring-inset);
-  align-content: center;
   display: inline-block;
 }
 

@@ -263,7 +263,6 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       compilerOptions: {
         skipLibCheck: false,
       },
-      include: ["widgets/**/*.ts"],
     };
     const configs: readonly [string, Record<string, unknown>][] = [
       ["default strict", baseConfig],
@@ -282,7 +281,14 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       );
       const run = spawnSync(
         process.execPath,
-        [tscBin, "--project", path.join(pkgDir, "tsconfig.json"), "--pretty", "false"],
+        [
+          tscBin,
+          "--project",
+          path.join(pkgDir, "tsconfig.json"),
+          "--pretty",
+          "false",
+          "--listFiles",
+        ],
         { cwd: pkgDir, encoding: "utf8" },
       );
       assert.equal(
@@ -290,6 +296,7 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
         0,
         `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
       );
+      assert.ok(run.stdout.includes(path.join(pkgDir, "widgets/lf-signoff.ts")), label);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

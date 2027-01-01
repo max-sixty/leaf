@@ -80,9 +80,10 @@ const packageCheckCommand = resultCommand(
 ).pipe(
   Command.withDescription(
     "Check a package on the layer a page would compose it into, and the types of its " +
-      "TypeScript widgets. Prints what `leaf page check` prints and exits 1 on an error. With --render, " +
-      "a finding is a warning for the widgets' author unless a widget fails, as where a " +
-      "press throws, and `browser.screenshots` names the screenshots saved of each widget.",
+      "TypeScript widgets. Prints what `leaf page check` prints and exits 1 on an error. " +
+      "What --render adds is a warning for the widgets' author unless a widget fails, as " +
+      "where a press throws, and `browser.screenshots` names the screenshots saved of each " +
+      "widget.",
   ),
   Command.withShortDescription("Check a package as one unit."),
 );

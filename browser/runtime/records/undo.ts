@@ -42,7 +42,7 @@
    when its thread is visible or a closed disclosure leaves the widget a layout box.
    Undo reveals the widget itself, opening its message if needed, as Show in message
    does (features/thread-routes.js, `showElement`). Rejected:
-   travelling to the element as a link to its fragment does, with a Back step. That
+   traveling to the element as a link to its fragment does, with a Back step. That
    landing puts the element's start at the window's top even where it already shows, so
    undoing an answer in a deck scrolled the card coming back where it stood up by most
    of a window. ⌘Z's notice says what was taken and how long ago. Visibility decides
@@ -1192,7 +1192,7 @@ export const makeUndo = Effect.gen(function* () {
       : null);
 
   // Go to what the gesture changed, under the intent of the press that asked for it,
-  // travelling there where `travel` says the place stood out of view. Neither route
+  // traveling there where `travel` says the place stood out of view. Neither route
   // adds a Back step, and an element is arrived at where it stands (the header).
   function show(event: UndoEvent, intent: UserIntent, travel: boolean = true) {
     const place = placeOf(event);
@@ -1225,7 +1225,7 @@ export const makeUndo = Effect.gen(function* () {
   // withdrawal: for a resolution this page made, its thread, else the place where it stood
   // out of view when they pressed. Both are read before the withdrawal, which takes the
   // resolution's mark with it. What it changed is tinted once the user is there. Only a
-  // place out of view is travelled to; a thread in view opens where the user stands.
+  // place out of view is traveled to; a thread in view opens where the user stands.
   const walkTo = Effect.fnUntraced(function* (event: UndoEvent) {
     const resolved = resolvedHere(event);
     const inSight = !outOfView(event);

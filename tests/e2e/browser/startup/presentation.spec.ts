@@ -236,7 +236,7 @@ test("a sample starts without its host's saved chrome", async ({ browser, serve 
       "Folded host",
       '<lf-sample id="practice" label="Practice">' +
         '<template id="practice-source" data-sample>' +
-        "<h1>Practice</h1><p>A sentence to practise on.</p>" +
+        "<h1>Practice</h1><p>A sentence to practice on.</p>" +
         "</template></lf-sample>",
     ),
   );

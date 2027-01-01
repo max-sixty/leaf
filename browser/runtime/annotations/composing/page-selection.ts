@@ -389,7 +389,7 @@ function keyReleased(comment: Comment, ev: KeyboardEvent) {
  *
  *  A press that ends holding words it did not begin with took them, and is that
  *  selection's mouseup rather than a click on whatever lies under it. Asked of what this
- *  press changed rather than of how far the pointer travelled, since a double-click's
+ *  press changed rather than of how far the pointer traveled, since a double-click's
  *  second press and a shift-click's extension take words without moving it; and rather
  *  than of the selection alone, since a press inside words already selected, which opens
  *  the very mark the user just picked out, keeps them through its own mousedown. */

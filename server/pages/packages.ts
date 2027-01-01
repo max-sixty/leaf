@@ -23,10 +23,11 @@ import {
 import { readShipped } from "../platform/shipped-js";
 import { stripTypeScript } from "../platform/render-host";
 import { isShippedAssetPath, servedNames, tsToJsName } from "../platform/ts-names";
-import { readEnv } from "../platform/util";
+import { readEnv, shellQuote } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
+  isShippedPackage,
   layerWidgets,
   namedPackage,
   packageLayer,
@@ -620,6 +621,25 @@ export const cmdPackageInit = Effect.fn("packages.cmdPackageInit")(function* (
   return yield* withPackageLock(root, init);
 });
 
+/** A package's `registry.d.ts` as it stands and as `registry.json` generates it. */
+const packageTypes = Effect.fnUntraced(function* (
+  root: string,
+  declarations: RegistryObject,
+  registry: RegistryObject,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const typesPath = pathService.join(root, "registry.d.ts");
+  const existing = yield* fs
+    .readFileString(typesPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  return {
+    typesPath,
+    existing,
+    generated: generatePackageTypes(declarations, registry),
+  };
+});
+
 /**
  * Generate `<package>/registry.d.ts` from the package's `registry.json` declarations
  * and its composed layer's data contracts.
@@ -631,7 +651,6 @@ export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const root = yield* canonicalPath(expandHome(rawPath, pathService));
   if ((yield* statIfExists(root))?.type !== "Directory") {
@@ -659,11 +678,11 @@ export const cmdPackageTypes = Effect.fn("packages.cmdPackageTypes")(function* (
           source: `${pkg.root}/registry.json`,
         }),
       ).pipe(Effect.mapError(findingsToRefusedError));
-      const generated = generatePackageTypes(declarations, composed.registry);
-      const typesPath = pathService.join(root, "registry.d.ts");
-      const existing = yield* fs
-        .readFileString(typesPath)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+      const { existing, generated, typesPath } = yield* packageTypes(
+        root,
+        declarations,
+        composed.registry,
+      );
       const changed = existing !== generated;
       if (changed) {
         yield* atomicReplaceFiles([
@@ -696,8 +715,11 @@ const withPackageLock = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
-/** A type error, the one error finding of a package that a browser can still draw. */
-export const TYPE_ERROR = "type-error";
+/** The errors of a package that a browser can still draw. */
+export const TYPE_FINDINGS: ReadonlySet<string> = new Set([
+  "type-error",
+  "stale-types",
+]);
 
 /** One error of `bun check --no-pretty`. The lines that explain it are indented. */
 const TYPE_ERROR_RE = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*(?:\n .*)*)/gm;
@@ -710,39 +732,35 @@ const UNTYPED_IMPORT = "TS7016";
 
 /**
  * Type-check a package's `.ts` widgets against the declarations Leaf ships, with the
- * checker in the Bun that runs Leaf. An out-of-date `registry.d.ts` is named first, since
- * it can refuse a correct widget and pass a faulty one.
+ * checker in the Bun that runs Leaf. An out-of-date `registry.d.ts` is the one finding,
+ * since checking against it can refuse a correct widget and pass a faulty one.
  */
 const typeFindings = Effect.fnUntraced(function* (
   pkg: PackageBytes,
   declarations: RegistryObject,
   registry: RegistryObject,
 ) {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  // Leaf's own typecheck reads its packages with their libraries' types, which don't ship.
+  if (pkg.sources === undefined || (yield* isShippedPackage(pkg.root))) return [];
+  const { existing, generated, typesPath } = yield* packageTypes(
+    pkg.root,
+    declarations,
+    registry,
+  );
+  if (existing !== undefined && existing !== generated) {
+    return [
+      {
+        code: "stale-types",
+        severity: "error",
+        values: { file: typesPath },
+        text:
+          `${typesPath} isn't what registry.json generates, so the widgets can't be ` +
+          `checked against it; run \`leaf package types ${shellQuote(pkg.root)}\``,
+      },
+    ] satisfies ReadonlyArray<SourceFinding>;
+  }
   const leafRoot = yield* pluginRoot();
-  if (
-    pkg.sources === undefined ||
-    // Leaf's own typecheck reads these with their libraries' types, which don't ship.
-    isWithinDir(pkg.root, pathService.join(leafRoot, "packages"))
-  ) {
-    return [];
-  }
-  const findings: Array<SourceFinding> = [];
-  const typesPath = pathService.join(pkg.root, "registry.d.ts");
-  const types = yield* fs
-    .readFileString(typesPath)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (types !== undefined && types !== generatePackageTypes(declarations, registry)) {
-    findings.push({
-      code: "stale-types",
-      severity: "warning",
-      values: { file: typesPath },
-      text:
-        `${typesPath} isn't what registry.json generates, so the widgets are checked ` +
-        `against other types than it declares; run \`leaf package types ${pkg.root}\``,
-    });
-  }
   const checked = yield* runCommandCapture(
     process.execPath,
     [
@@ -762,17 +780,20 @@ const typeFindings = Effect.fnUntraced(function* (
       reason: `\`bun check\` failed on ${pkg.root}: ${(checked.stderr || checked.stdout).trim()}`,
     });
   }
-  for (const [, rel, line, column, rule, message] of errors) {
-    if (rule === UNTYPED_IMPORT) continue;
-    const file = pathService.join(pkg.root, rel!);
-    findings.push({
-      code: TYPE_ERROR,
-      severity: "error",
-      values: { file, line: Number(line), column: Number(column), rule, message },
-      text: `${file}:${line}: ${rule}: ${message}`,
-    });
-  }
-  return findings;
+  return errors.flatMap(
+    ([, rel, line, column, rule, message]): Array<SourceFinding> => {
+      if (rule === UNTYPED_IMPORT) return [];
+      const file = pathService.join(pkg.root, rel!);
+      return [
+        {
+          code: "type-error",
+          severity: "error",
+          values: { file, line: Number(line), column: Number(column), rule, message },
+          text: `${file}:${line}: ${rule}: ${message}`,
+        },
+      ];
+    },
+  );
 });
 
 /**
@@ -811,11 +832,8 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       ),
       ...unsetProperties(pkg, composition.files, browserFacts.runtimeProperties),
       ...lintPackage(pkg, browserFacts, declarations),
+      ...(yield* typeFindings(pkg, declarations, composition.registry)),
     ];
-    const parses = !findings.some((f) => f.severity === "error");
-    if (parses) {
-      findings.push(...(yield* typeFindings(pkg, declarations, composition.registry)));
-    }
     const status = findings.some((f) => f.severity === "error") ? 1 : 0;
     return { status, findings, browser: null };
   }).pipe(

@@ -5,6 +5,7 @@
    types, and a wrong name under `/runtime/` is still an error. */
 declare module "https://*";
 declare module "http://*";
+declare module "data:*";
 // @ts-ignore TypeScript reads a leading `/` as a file's path and refuses the declaration,
 // but matches imports with it all the same.
 declare module "/vendor/*";

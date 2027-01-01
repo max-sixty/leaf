@@ -42,7 +42,7 @@ export type Shown = string | null | undefined;
 
 /** A widget as travel names it: its id in its scope, and the drawing a message's scope
  *  names. */
-export type TravelledWidget = Pick<WidgetIdentity, "id" | "scope">;
+export type TraveledWidget = Pick<WidgetIdentity, "id" | "scope">;
 
 type Settle = (shown: Shown) => void;
 
@@ -113,7 +113,7 @@ export const TripsFamily = UiAtom.family(tripsAtom, { name: "leaf/Trips" });
 /** Ask `widget` to draw the place `key` names, or with null to draw at all, and wait for
  *  what the trip comes to. */
 export const askWidget = (
-  widget: TravelledWidget,
+  widget: TraveledWidget,
   key: string | null,
 ): Promise<Shown> => {
   const { promise, resolve } = Promise.withResolvers<Shown>();
@@ -125,14 +125,14 @@ export const askWidget = (
 };
 
 /** Hand `widget` an invoker command its element took. */
-export const invokeWidget = (widget: TravelledWidget, invoke: Press) =>
+export const invokeWidget = (widget: TraveledWidget, invoke: Press) =>
   documentRuntime.registry.set(tripsAtom(widgetKey(widget.scope, widget.id)), {
     invoke,
   });
 
 /** What a seat provides: it stands at the trips made to `widget` for as long as the
  *  seat does. */
-export const widgetRevealLayer = ({ id, scope }: TravelledWidget) =>
+export const widgetRevealLayer = ({ id, scope }: TraveledWidget) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       if (!id) return;

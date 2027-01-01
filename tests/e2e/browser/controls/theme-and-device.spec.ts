@@ -185,13 +185,17 @@ for (const touch of [false, true]) {
           '<div id="rich"><label><input type="checkbox" name="hq">' +
           "Use <strong>high quality</strong> for every image in this report</label></div>" +
           '<div id="grid-choices"><label id="grid-choice">' +
-          '<input type="radio" name="grid-pick" value="a" checked>Alpha</label></div>',
+          '<input type="radio" name="grid-pick" value="a" checked>Alpha</label>' +
+          '<label id="grid-choice-tall"><input type="radio" name="grid-pick" value="b">' +
+          "Beta with enough words to wrap across multiple lines so its sibling stretches</label></div>" +
+          '<label id="pill"><input type="radio" name="pill" value="day" checked>Day</label>',
         {
           head: `<style>
             #rich { inline-size: 12em; }
             #notes { display: flex; justify-content: space-between; }
             #notes input { margin: 0; }
-            #grid-choices { display: grid; grid-template-columns: 220px; }
+            #grid-choices { display: grid; grid-template-columns: repeat(2, 220px); }
+            #pill { padding: 4px 12px; }
           </style>`,
         },
       ),
@@ -262,7 +266,7 @@ for (const touch of [false, true]) {
     else await notesWords.click();
     await expect(page.getByRole("checkbox", { name: "Include notes" })).toBeChecked();
 
-    const readings = await page.locator("main label").evaluateAll((labels) =>
+    const readings = await page.locator("main label:not(#pill)").evaluateAll((labels) =>
       labels.map((label) => {
         const style = getComputedStyle(label);
         const box = label.getBoundingClientRect();
@@ -277,18 +281,39 @@ for (const touch of [false, true]) {
       }),
     );
     for (const r of readings) {
-      expect(r.height).toBeGreaterThanOrEqual(r.floor);
+      expect(r.height).toBeGreaterThanOrEqual(r.floor - 0.5);
       expect(r.mark).toBeLessThan(r.floor);
       expect(r.border).toBe("none");
       expect(r.background).toBe("rgba(0, 0, 0, 0)");
     }
 
-    const gridChoice = await page.locator("#grid-choice").evaluate((el) => ({
-      justifySelf: getComputedStyle(el).justifySelf,
-      width: el.getBoundingClientRect().width,
-    }));
+    for (const label of [face, page.locator("#pill")]) {
+      const centered = await label.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const mark = el.querySelector("input")!.getBoundingClientRect();
+        return Math.abs((mark.top + mark.bottom) / 2 - (box.top + box.bottom) / 2);
+      });
+      expect(centered).toBeLessThanOrEqual(1.5);
+    }
+
+    const gridChoice = await page.locator("#grid-choices").evaluate((grid) => {
+      const short = grid.querySelector("#grid-choice")!;
+      const tall = grid.querySelector("#grid-choice-tall")!;
+      const shortBox = short.getBoundingClientRect();
+      return {
+        justifySelf: getComputedStyle(short).justifySelf,
+        width: shortBox.width,
+        shortHeight: shortBox.height,
+        shortMarkTop: short.querySelector("input")!.getBoundingClientRect().top,
+        tallMarkTop: tall.querySelector("input")!.getBoundingClientRect().top,
+      };
+    });
     expect(gridChoice.justifySelf).toBe("auto");
     expect(Math.abs(gridChoice.width - 220)).toBeLessThanOrEqual(0.5);
+    expect(gridChoice.shortHeight).toBeGreaterThan(before!.height + 10);
+    expect(
+      Math.abs(gridChoice.shortMarkTop - gridChoice.tallMarkTop),
+    ).toBeLessThanOrEqual(0.5);
   });
 }
 

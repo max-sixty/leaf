@@ -135,7 +135,7 @@ function threadSubject(id: string) {
 
 // Travel reads the passage or semantic element from canonical placement, independently of
 // whether the selected presentation paints a mark. A thread pointed into its target is
-// travelled to at the row its own margin row stands by (readings/anchor-line.js), which a
+// traveled to at the row its own margin row stands by (readings/anchor-line.js), which a
 // target taller than the window would otherwise leave off screen. A landing takes all of a
 // passage where its height and width both fit, and otherwise its first line, as it does for
 // a passage running into a shadow tree, whose range is collapsed.

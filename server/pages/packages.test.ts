@@ -55,9 +55,10 @@ describe("package check on TypeScript widgets", () => {
     const { findings, status } = yield* cmdPackageCheck(root);
     return {
       status,
-      found: findings.map(({ code, text }) => [
+      found: findings.map(({ code, values }) => [
         code,
-        text.split("\n")[0]!.replaceAll(`${root}/`, ""),
+        pathService.relative(root, String(values?.["file"])),
+        ...(values?.["rule"] ? [values["line"], values["rule"]] : []),
       ]),
     };
   });
@@ -76,18 +77,9 @@ describe("package check on TypeScript widgets", () => {
       assert.deepStrictEqual(yield* checkWidget({ "widgets/words.ts": faulty }), {
         status: 1,
         found: [
-          [
-            "type-error",
-            "widgets/words.ts:1: TS2305: Module '\"/runtime/leaf.js\"' has no exported member 'noSuchName'.",
-          ],
-          [
-            "type-error",
-            "widgets/words.ts:2: TS2307: Cannot find module '/runtime/lib/gone.js' or its corresponding type declarations.",
-          ],
-          [
-            "type-error",
-            "widgets/words.ts:5: TS2339: Property 'text' does not exist on type 'false | Readonly<{ attempt: string; text: string; payload?: object | undefined; sending: boolean; ahead?: string | undefined; }>'.",
-          ],
+          ["type-error", "widgets/words.ts", 1, "TS2305"],
+          ["type-error", "widgets/words.ts", 2, "TS2307"],
+          ["type-error", "widgets/words.ts", 5, "TS2339"],
         ],
       });
 
@@ -110,21 +102,18 @@ describe("package check on TypeScript widgets", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("says when registry.json has changed since its types were generated", () =>
+  it.live("refuses widgets whose types are older than registry.json", () =>
     Effect.gen(function* () {
       const declaration = starterElementDeclaration("lf-kit");
-      const edited = JSON.stringify({
-        "lf-kit": { ...declaration, description: "Ship it, or hold it." },
-        "lf-note": starterElementDeclaration("lf-note"),
-      });
-      const { found, status } = yield* checkWidget({
-        "registry.json": edited,
-        "widgets/lf-note.js": "export default {};\n",
-      });
-      assert.strictEqual(status, 0);
       assert.deepStrictEqual(
-        found.map(([code]) => code),
-        ["stale-types"],
+        yield* checkWidget({
+          "registry.json": JSON.stringify({
+            "lf-kit": declaration,
+            "lf-note": starterElementDeclaration("lf-note"),
+          }),
+          "widgets/lf-note.js": "export default {};\n",
+        }),
+        { status: 1, found: [["stale-types", "registry.d.ts"]] },
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

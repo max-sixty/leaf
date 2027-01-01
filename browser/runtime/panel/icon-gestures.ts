@@ -1,5 +1,5 @@
 /* The icon's gestures: Living Folio anatomical choreography across the stem,
-   blade, left/right lobes, midrib glint, and four masked paragraph lines drawn
+   blade, left/right lobes, midrib glint, and three masked paragraph lines drawn
    directly by `lib/symbols.ts` (`SYMBOLS.leaf`, `shared/svg-shapes.ts`). */
 import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
@@ -15,7 +15,7 @@ import { documentContextFor } from "../base/document-context.js";
 const INK_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const LEAF_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const SOFT_EASE = "cubic-bezier(0.42, 0, 0.2, 1)";
-const LINE_IDS = ["line-1", "line-2", "line-3", "line-4"] as const;
+const LINE_IDS = ["line-1", "line-2", "line-3"] as const;
 
 const part = (svg: Element, name: string) =>
   svg.querySelector<SVGElement>(`[data-lf-part="${name}"]`);
@@ -219,7 +219,7 @@ function playAnatomical(
         { delay: 20 },
       );
       run(
-        lines[2] ?? null,
+        lines[1] ?? null,
         [
           { transform: "scaleX(0.05)", easing: INK_EASE },
           { transform: "scaleX(1.1)", offset: 0.72, easing: SOFT_EASE },
@@ -227,8 +227,8 @@ function playAnatomical(
         ],
         { duration: 350, delay: 70 },
       );
-      pulseGlint(2, 90, 330);
-      [0, 1, 3].forEach((idx, k) => {
+      pulseGlint(1, 90, 330);
+      [0, 2].forEach((idx, k) => {
         run(
           lines[idx] ?? null,
           [
@@ -255,15 +255,15 @@ function playAnatomical(
         { transform: "scaleX(1.08)", offset: 0.7, easing: SOFT_EASE },
         { transform: "scaleX(1)" },
       ]);
-      run(lines[3] ?? null, [
+      run(lines[2] ?? null, [
         { transform: "scaleX(1) scaleY(1)", easing: LEAF_EASE },
         { transform: "scaleX(1.24) scaleY(1.25)", offset: 0.2, easing: SOFT_EASE },
         { transform: "scaleX(1) scaleY(1)", offset: 0.44, easing: LEAF_EASE },
         { transform: "scaleX(1.24) scaleY(1.25)", offset: 0.68, easing: SOFT_EASE },
         { transform: "scaleX(1) scaleY(1)" },
       ]);
-      pulseGlint(3, 40, 230, "var(--lf-ok)");
-      pulseGlint(3, 290, 230, "var(--lf-ok)");
+      pulseGlint(2, 40, 230, "var(--lf-ok)");
+      pulseGlint(2, 290, 230, "var(--lf-ok)");
       shootMidrib(0, 420, "var(--lf-ok)");
       break;
     case "questions-empty":
@@ -284,7 +284,7 @@ function playAnatomical(
           { duration: 580 },
         );
       }
-      [3, 2, 1, 0].forEach((idx, step) => {
+      [2, 1, 0].forEach((idx, step) => {
         run(
           lines[idx] ?? null,
           [
@@ -318,7 +318,7 @@ function playAnatomical(
       );
       break;
     case "walk": {
-      const idx = walkStep % 4;
+      const idx = walkStep % LINE_IDS.length;
       run(leaf, [
         { transform: "rotate(0deg)", easing: LEAF_EASE },
         { transform: "rotate(2.8deg)", offset: 0.4, easing: LEAF_EASE },
@@ -342,7 +342,7 @@ function playAnatomical(
         },
         { transform: "translate(0px, 0px) rotate(0deg)" },
       ]);
-      [2, 3].forEach((idx, k) => {
+      [1, 2].forEach((idx, k) => {
         run(
           lines[idx] ?? null,
           [
@@ -372,7 +372,7 @@ function playAnatomical(
         { transform: "rotate(4.8deg)", offset: 0.42, easing: LEAF_EASE },
         { transform: "rotate(0deg)" },
       ]);
-      run(lines[2] ?? null, [
+      run(lines[1] ?? null, [
         { transform: "scaleX(1)", opacity: 1, easing: "ease-in" },
         { transform: "scaleX(0.08)", opacity: 0.3, offset: 0.44, easing: INK_EASE },
         { transform: "scaleX(1)", opacity: 1 },
@@ -413,7 +413,7 @@ function playAnatomical(
           { duration: 360 },
         );
       }
-      const offsets = [-2.6, 2.8, -2.3, 1.9];
+      const offsets = [-2.6, 2.8, -2.3];
       lines.forEach((line, i) => {
         const dx = offsets[i]!;
         run(

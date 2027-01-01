@@ -923,7 +923,7 @@ export function createAnnotationInventory({
           : {}),
         // What a Change reading holds, where the comparison kept the words the change
         // replaced or edited: pressing it opens the change's card over the change, so
-        // the user learns what changed without travelling to the other version and back
+        // the user learns what changed without traveling to the other version and back
         // and without the page moving. Where it kept none, the press is the travel it
         // always was, and the change's card answering null is what says so
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the

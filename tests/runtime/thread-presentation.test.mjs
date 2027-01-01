@@ -237,13 +237,13 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
       ownsDestination: () => false,
     },
   };
-  let travelled = 0;
+  let traveled = 0;
   const destinations = threadRouter(
     { placedAt: () => ({ place: host }) },
     {
       scrollToThread: () =>
         Effect.sync(() => {
-          travelled += 1;
+          traveled += 1;
           // A later gesture supersedes the walk while travel waits, before `open` runs.
           live = false;
           return false;
@@ -261,7 +261,7 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
     intent,
   });
   assert.equal(landed, null);
-  assert.equal(travelled, 1);
+  assert.equal(traveled, 1);
   assert.deepEqual(primaryRequests, []);
 });
 

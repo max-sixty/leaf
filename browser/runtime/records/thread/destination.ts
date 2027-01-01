@@ -19,7 +19,7 @@
 
    The thread opening is state (`opening`): the open thread and the reader the user
    asked for, which a route records as it commits to a reader, so a route still
-   travelling, or one that lands nowhere, leaves the open thread as it was. A route
+   traveling, or one that lands nowhere, leaves the open thread as it was. A route
    that names none asks for the primary where the primary takes the thread by its own
    choice (`takes`), as the floating panel takes every thread once the user has chosen
    it, and otherwise for no reader. A route asking for the primary or for no reader, to
@@ -343,7 +343,7 @@ export const openMarkOutlet = (get: AtomRead) =>
  *  one's ends. */
 export const reportTravel = (intent: UserIntent | null) => travel.set(intent);
 /** Whether a navigation is under way, read through `get`. */
-export const travelling = (get: AtomRead) => get(travel.atom) !== null;
+export const traveling = (get: AtomRead) => get(travel.atom) !== null;
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get: AtomRead) => get(primary)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating

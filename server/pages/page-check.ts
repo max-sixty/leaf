@@ -66,7 +66,7 @@ import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
-  TYPE_ERROR,
+  TYPE_FINDINGS,
   type PackageCheckResult,
 } from "./packages";
 import { type CapturedPageSnapshot, capturePageSnapshot } from "./snapshot";
@@ -707,7 +707,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
     const pathService = yield* Path.Path;
     const staticReport = yield* cmdPackageCheck(rawPath);
     const drawable = staticReport.findings.every(
-      (f) => f.severity !== "error" || f.code === TYPE_ERROR,
+      (f) => f.severity !== "error" || TYPE_FINDINGS.has(f.code),
     );
     if (!drawable) return staticReport;
 

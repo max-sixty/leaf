@@ -2016,9 +2016,12 @@ export const Playground = Html.component({
         }),
       );
     },
+    // Leaf puts focus on the field that needs an answer, where the user aims at no option.
     HeldBack: ($, { held }) =>
       held
-        ? $.evolve({ heldBack: held }).run(Announce.make({ words: held.says }))
+        ? $.evolve({ heldBack: held, near: null }).run(
+            Announce.make({ words: held.says }),
+          )
         : $.model.heldBack
           ? $.evolve({ heldBack: null })
           : $,
@@ -2297,9 +2300,7 @@ export const Playground = Html.component({
       return asButton(draw(node))
         .on("pointermove", points)
         .on("pointerdown", points)
-        .on("focusin", () =>
-          document.activeElement?.matches(":focus-visible") ? here : undefined,
-        )
+        .on("focusin", here)
         .on("focusout", () => (model.near === node.key ? AWAY : undefined));
     };
     // One line under a setting, with the words of the option the user aims at, or else of

@@ -65,6 +65,7 @@ export {
   RadioGroup,
   Slider,
   Sortable,
+  Tabs,
   Tooltip,
 } from "../deps/effect/dist/ui/kit/index.js";
 

@@ -112,7 +112,7 @@ function readingOf(passages: PastRevision["passages"]) {
     };
   });
   const raw = passages.map(({ words }) => words).join(EDGE);
-  return { raw, segments, positions: new WeakMap(), fences: [], walls: [] };
+  return { raw, segments, positions: new WeakMap<Text, number>(), fences: [], walls: [] };
 }
 
 /** The passage of `revision` that something said stands on, by what the anchor says of the

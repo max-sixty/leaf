@@ -94,8 +94,15 @@ lists the custom properties for colors, type and spacing. Set them on `.cm-edito
 - The parser and the paste conversion come inside the package, 70 KB compressed. Formulas
   add 75 KB, loaded when a document first holds one.
 
+## What it holds to
+
+[The editor's principles](https://github.com/max-sixty/leaf/blob/main/npm/markdown-editor/PRINCIPLES.md)
+say what a person writing in it can count on, such as which lines stay still as the caret
+moves, with every exception.
+
 ## Where it comes from
 
 This is the editor in [Leaf](https://github.com/max-sixty/leaf), where people comment on
 an agent's work. It is developed there, and issues go to
-[Leaf's tracker](https://github.com/max-sixty/leaf/issues).
+[Leaf's tracker](https://github.com/max-sixty/leaf/issues). It isn't made by the
+CodeMirror team.

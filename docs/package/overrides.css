@@ -132,7 +132,7 @@ body.site-page footer.site-footer p + p {
 }
 
 /* Comparison matrices (harness support, survival, container wake): uniform geometric
-   marks instead of mismatched Unicode glyphs, and quiet hairline micro-pills with a
+   marks instead of mismatched Unicode glyphs, and quiet hairline micro-chips with a
    circled-i cue for cells carrying a hover/tap note. */
 .site-matrix :is(th, td):not(:first-child) {
   text-align: center;
@@ -187,7 +187,7 @@ body.site-page footer.site-footer p + p {
 .site-matrix .m-partial {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: calc(var(--lf-r) / 2);
   background: var(--lf-warn-tint);
   color: var(--lf-warn-ink);
   font: var(--lf-font-tip);
@@ -209,8 +209,8 @@ body.site-page footer.site-footer p + p {
   color: var(--lf-ink);
 }
 
-/* In interactive docs tables, style matrix glosses and explicit note-cue pills with a
-   quiet hairline pill and trailing circled-i icon instead of a link-like underline.
+/* In interactive docs tables, style matrix glosses and explicit note-cue chips with a
+   quiet hairline chip and trailing circled-i icon instead of a link-like underline.
    Plain prose lf-gloss elements in table cells keep Leaf's default inline underline,
    and non-interactive renders keep the inline parenthetical fallback untouched. */
 @media screen {
@@ -220,7 +220,7 @@ body.site-page footer.site-footer p + p {
     align-items: center;
     gap: 4px;
     padding: 2px 6px 2px 7px;
-    border-radius: 999px;
+    border-radius: calc(var(--lf-r) / 2);
     border: 1px solid var(--lf-rule);
     background: color-mix(in srgb, var(--lf-rule) 24%, transparent);
     text-decoration-line: none;

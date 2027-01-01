@@ -93,13 +93,6 @@ lf-activity .lf-activity-time {
 lf-activity .lf-activity-time::before {
   content: "· ";
 }
-lf-activity .lf-activity-withdrawn {
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-  border: 1px solid var(--lf-rule);
-  border-radius: calc(var(--lf-r) / 2);
-  padding: 0 8px;
-}
 lf-activity
   [data-lf-withdrawn]
   :is(.lf-activity-what, .lf-activity-target, .lf-activity-excerpt) {

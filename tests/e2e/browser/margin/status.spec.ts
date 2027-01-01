@@ -447,7 +447,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
         .locator(".lf-msg-sending")
         .filter({ hasText: "On it" });
       await expect(workflow).toHaveText("On it");
-      await expect(workflow).toHaveAttribute("title", `On it · ${detail}`);
+      await expect(workflow).toHaveAttribute("title", detail);
     });
   }
 });

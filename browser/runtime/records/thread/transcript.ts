@@ -102,7 +102,7 @@ import { pageLinks } from "../page-markdown.js";
 import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
 import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { SaidTime } from "../../state/clock-tooltip.js";
+import { SaidTime } from "../../state/said-time.js";
 import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";
@@ -1284,7 +1284,7 @@ const ThreadMessageNoDeps = Html.component({
           ? h.span
               .key("receipt")
               .class("lf-msg-sending")
-              .attr("title", message.workflowTitle || undefined)
+              .attr("title", message.workflow?.detail || undefined)
               .children(voicedNodes(h, message.workflowWord))
           : null,
         leavesView(h, message),

@@ -1056,6 +1056,10 @@ input[data-lf-voice="leaf"]::placeholder {
   }
   @media (forced-colors: active) {
     appearance: auto;
+    /* Chromium paints this over the mark the platform draws. */
+    &::after {
+      content: none;
+    }
   }
 }
 .lf-choice input:where([type="checkbox"], [type="radio"]):focus-visible {
@@ -1806,6 +1810,24 @@ img[data-lf-media-zoom] {
 .lf-margin-face[aria-pressed="true"] {
   border-color: var(--lf-ok);
   --lf-entry-tint: var(--lf-ok-tint);
+}
+/* A face framed at rest, or never framed, shows it is on by its tint alone, which a
+   forced palette drops, so there it inverts, as a picked option's mark does. It opts out
+   of the palette, since Chromium paints the canvas behind words that don't. */
+@media (forced-colors: active) {
+  .lf-btn.lf-commit[aria-pressed="true"],
+  .lf-reaction[aria-pressed="true"],
+  .lf-response-face[aria-pressed="true"],
+  .lf-margin-face[aria-pressed="true"],
+  .lf-symbol-action[data-lf-disc][aria-pressed="true"] {
+    forced-color-adjust: none;
+    --lf-ink: Canvas;
+    --lf-accent: Canvas;
+    --lf-ok: CanvasText;
+    --lf-ok-tint: CanvasText;
+    --lf-disc-tint: CanvasText;
+    color: Canvas;
+  }
 }
 /* A field that draws its own frame (`data-lf-focus-face`, records/field-frame.js), on
    its edge or, where it meets a card's edge, over it, and the anchored comment box's

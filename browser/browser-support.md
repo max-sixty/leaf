@@ -832,7 +832,10 @@ scroll, select or type, and undid it. `runtime/prepaint.ts` has an empty element
 name while the document parses, so Firefox's first look ends its search. Firefox takes no
 first look in a document held back by `blocking="render"`, so a revision's reload holds
 the old page only where the address has no fragment (`runtime/features/version.ts`,
-`reloadInto`). A text fragment (`#:~:text=`) isn't covered: Firefox still scrolls to its
+`reloadInto`). Without the second look, no element matches `:target` after a reload, as in
+Chromium and WebKit, so a popup that only `:target` shows closes. Aiming it again there
+(`records/history.ts`, `retarget`) scrolled a tab panel away from the reader's place in
+WebKit, and a pane in Firefox. A text fragment (`#:~:text=`) isn't covered: Firefox still scrolls to its
 words after `load`. Recheck: on a page whose script draws `#panel`, with `tabindex="0"`,
 after `DOMContentLoaded`, scroll while an image holds `load`, and log `focusin`, `scroll`
 and `load`.

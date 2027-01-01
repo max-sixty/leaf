@@ -1166,12 +1166,9 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const first = aimedAt === null;
       aimedAt ??= arrival.aimsFragment && (address?.element ?? null);
       if (!intent()) return;
-      // The root has drawn the element since the browser looked for its target
-      // (`:target`), which a popup may show by. A return to a record aims it too, and then
-      // puts the page and focus back (`landArrival`).
-      const places = aimedAt || restoration?.record;
-      if (first && places && address?.element && location.hash === arrivedAt)
-        history.retarget();
+      // The browser aimed its target (`:target`) at the element as it parsed, which
+      // the root has since drawn anew (document-root.ts).
+      if (first && aimedAt && location.hash === arrivedAt) history.retarget();
       if (
         address?.key != null &&
         !drawing &&

@@ -1094,47 +1094,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
   );
 
   test(
-    "a reload keeps what the address targets, the place and focus",
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const served = await serve(TARGET_PAGE);
-      // Where the page stood in each frame the user saw.
-      await page.addInitScript(() => {
-        const stood: number[] = [];
-        Reflect.set(window, "stood", stood);
-        const look = () => {
-          if (document.querySelector("[data-lf-presented]")) stood.push(scrollY);
-          requestAnimationFrame(look);
-        };
-        requestAnimationFrame(look);
-      });
-      await openPage(page, `${served.baseUrl}#login`);
-      await expect(page.locator("#login")).toBeVisible();
-      await page.reload();
-      await waitUntilReady(page);
-      await expect(page.locator("#login")).toBeVisible();
-
-      await page.locator("#to-section").click();
-      await expect(page.locator("#section")).toBeFocused();
-      await scrollSettled(page);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.locator("#to-help").focus();
-      await rendered(page);
-      await page.reload();
-      await waitUntilReady(page);
-      await scrollSettled(page);
-      await expect(page.locator("#section h2")).toHaveCSS(
-        "text-decoration-line",
-        "underline",
-      );
-      await expect(page.locator("#to-help")).toBeFocused();
-      expect(
-        await page.evaluate(() => [...new Set(Reflect.get(window, "stood") as number[])]),
-      ).toEqual([0]);
-    },
-  );
-
-  test(
     "a link the page cancels lands nothing",
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {

@@ -3884,7 +3884,9 @@ test("a rail keeps its settings even and its scene above them", async ({
   });
   const option = page.locator("#design > label").nth(1);
   const tip = page.locator(PREVIEW);
-  const words = page.locator("#design .lf-playground-words > [data-lf-shown]");
+  const words = page.locator(
+    "#design .lf-playground-words > [data-lf-playground-shown]",
+  );
   await expect(words).toHaveText("One question at a time");
   await option.hover();
   await dwelt(page);
@@ -4211,7 +4213,8 @@ const DRAWS = `
 const infoOf = (page: Page, option: string) =>
   page.locator(`#${option} + .lf-playground-info`);
 // The one line of words under a setting, as it stands.
-const wordsOf = (at: Locator) => at.locator(".lf-playground-words > [data-lf-shown]");
+const wordsOf = (at: Locator) =>
+  at.locator(".lf-playground-words > [data-lf-playground-shown]");
 const SHOWN = ".lf-playground-pictures[data-lf-playground-drawn]";
 
 test("an option's ⓘ pictures it alone, a press keeps it open, and neither changes the page", async ({
@@ -4472,7 +4475,7 @@ test("a playground in a live sample says an option's words under its setting, wi
 </template></lf-sample>`,
   );
   const sample = page.frameLocator("#look-sample iframe");
-  const words = sample.locator(".lf-playground-words > [data-lf-shown]");
+  const words = sample.locator(".lf-playground-words > [data-lf-playground-shown]");
   await expect(words).toHaveText("Quiet words");
   await sample.locator("#loud").hover();
   await expect(words).toHaveText("Gold words");

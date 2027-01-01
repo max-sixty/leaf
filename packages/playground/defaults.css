@@ -469,6 +469,7 @@ lf-playground[controls="rail"] {
    * lf-playground.ts), and in its label only for the option's accessible name. */
   :where(fieldset:has(> .lf-playground-info)) {
     --lf-playground-info: 1.5rem;
+    --lf-playground-info-pad: 1em;
     --lf-playground-gap: var(--lf-sp-1);
     column-gap: var(--lf-playground-gap);
   }
@@ -498,7 +499,7 @@ lf-playground[controls="rail"] {
     & > * {
       grid-area: 1 / 1;
     }
-    & > :not([data-lf-shown]) {
+    & > :not([data-lf-playground-shown]) {
       visibility: hidden;
     }
   }
@@ -511,7 +512,7 @@ lf-playground[controls="rail"] {
    * option, which keeps the room for it. */
   :where(fieldset > label:has(+ .lf-playground-info)),
   :where(fieldset > button:has(+ .lf-playground-info)) {
-    padding-inline-end: calc(var(--lf-control-pad) + var(--lf-playground-info));
+    padding-inline-end: calc(var(--lf-playground-info-pad) + var(--lf-playground-info));
   }
   .lf-playground-info {
     z-index: 1;
@@ -524,13 +525,12 @@ lf-playground[controls="rail"] {
     margin-inline-start: calc(
       -1 *
         (
-          var(--lf-playground-info) + var(--lf-control-pad) / 2 +
+          var(--lf-playground-info) + var(--lf-playground-info-pad) / 2 +
             var(--lf-playground-gap)
         )
     );
-    margin-inline-end: calc(var(--lf-control-pad) / 2);
+    margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
     padding: 0;
-    color: var(--lf-muted);
   }
   /* The buttons. */
   :where(footer) {

@@ -2222,7 +2222,7 @@ export const Playground = Html.component({
             worded.map(({ node, small }) =>
               h.span
                 .key(node.key)
-                .attr("data-lf-shown", node.key === shown ? "" : undefined)
+                .attr("data-lf-playground-shown", node.key === shown ? "" : undefined)
                 .children(renderInline(h, sourceInline(small!))),
             ),
           )

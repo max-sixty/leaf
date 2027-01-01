@@ -156,6 +156,13 @@ export function judge(rec, ctl, { route, engine, before, after, drag }) {
       // An arrow brought an option into view that wasn't.
     } else if (far(by) >= NEAR) {
       const hit = at(rec.facts.hit, b);
+      const causes = why(a, b);
+      // An arrow's option near an edge is brought clear of it, and a form sent unfinished
+      // takes the person to what is missing.
+      if ((ctl.moves && !causes.forms && !causes.rest) || (ctl.kind === "submit" && after?.holds !== before.holds && causes.scroll)) {
+        add("scrolls", false, first, end, { by: by[1], why: causes, box: nums(now) });
+        continue;
+      }
       const lost = route === "mouse" && b > down && hit !== "target";
       add(lost ? "aim-lost" : "aim-moves", ctl.tag !== "summary", first, end, { by, on: lost ? hit : undefined, others: others.length, most, why: why(a, b), box: nums(now) });
     } else if (others.length) {

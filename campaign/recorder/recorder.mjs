@@ -387,7 +387,7 @@ export async function run(page) {
         if (!ctl.clear || !ctl.inView) found.push({ kind: "focus-hidden", sure: true, ...span, inView: ctl.inView, over: ctl.over });
         const start = rec.start[ctl.key];
         const scrolls = rec.facts.scroll.length > 1;
-        if (start && scrolls && start[1] >= 0 && start[1] + start[3] <= view.height && ctl.clear && Math.abs(start[1] - ctl.place[1]) > 12)
+        if (start && scrolls && start[1] >= 60 && start[1] + start[3] <= view.height - 110 && ctl.clear && Math.abs(start[1] - ctl.place[1]) > 12)
           found.push({ kind: "scrolls", sure: false, ...span, by: start[1] - ctl.place[1] });
         if (!ONLY || ONLY.test(ctl.name)) record({ ...ctl, kind: ctl.kind || "", stop: true }, rec, found, took);
         const act = { radio: "ArrowDown", range: "ArrowRight", number: "ArrowUp", "select-one": "ArrowDown", text: "a", textarea: "a", search: "a" }[ctl.type] ?? (["BUTTON", "SUMMARY"].includes(ctl.tag.toUpperCase()) || ctl.type === "checkbox" ? "Space" : null);
@@ -403,7 +403,7 @@ export async function run(page) {
           const of = { ...(moves && lands ? lands : on), box: (moves && lands ? lands : on).place, moves };
           const marks = judge(one.rec, of, { route: "keys", engine, before: one.before, after: one.after });
           const closed = await putAway(on, one.stood);
-          if (closed && !closed.back) marks.push({ kind: "focus-back", sure: true, phase: "closed", from: 0, until: 0, had: on.name, to: closed.holds });
+          if (closed && !closed.back && on.kind !== "submit") marks.push({ kind: "focus-back", sure: true, phase: "closed", from: 0, until: 0, had: on.name, to: closed.holds });
           if (!ONLY || ONLY.test(of.name)) record(of, one.rec, marks, one.took);
           if (!moves || !lands || lands.key === ctl.key || used.has(`arrow ${lands.key}`)) break;
           used.add(`arrow ${lands.key}`);

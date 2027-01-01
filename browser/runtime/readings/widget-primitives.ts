@@ -289,7 +289,7 @@ const isWidgetState = (value: unknown): value is WidgetState =>
  *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
-  attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
+  attrs: strictRef<Readonly<Record<string, string>>>(isStringRecord),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
   readonly: Schema.optional(Schema.Boolean),

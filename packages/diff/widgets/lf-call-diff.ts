@@ -508,7 +508,9 @@ export const CallDiff = Html.component({
 });
 
 // Every call of a capture is drawn, so one that isn't has gone from it.
-export const standIn: WidgetMeta["standIn"] = (key, { value }: CallDiffProps) =>
-  value?.value ? [] : [key];
+export const standIn: WidgetMeta["standIn"] = (
+  key,
+  { value }: Pick<CallDiffProps, "value">,
+) => (value?.value ? [] : [key]);
 
 export default CallDiff satisfies WidgetComponent;

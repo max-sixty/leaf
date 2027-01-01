@@ -76,7 +76,7 @@ export declare const InputReading: <T = unknown>() => Schema.declare<Reading<T>,
 export declare const widgetContract: <Verbs>() => {
     props: {
         id: Schema.optional<Schema.String>;
-        attrs: Schema.optional<Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>>;
+        attrs: Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>;
         children: Schema.optional<Schema.declare<readonly import("./leaf.js").SourceNode[], readonly import("./leaf.js").SourceNode[]>>;
         readonly: Schema.optional<Schema.Boolean>;
         surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;

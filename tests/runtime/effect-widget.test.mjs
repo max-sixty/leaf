@@ -4054,7 +4054,8 @@ test("Tell busy holds presentation per key and releases when its key disappears 
 
 test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
   const Props = Schema.Struct({ ...widgetProps });
-  const isProps = Schema.is(Props);
+  const accepts = Schema.is(Props);
+  const isProps = (/** @type {object} */ props) => accepts({ attrs: {}, ...props });
   assert.equal(isProps({}), true);
   assert.equal(isProps({ state: undefined }), true);
   assert.equal(

@@ -534,6 +534,20 @@ test(
       });
 
     await test.step("a tap on another setting goes on typing there", async () => {
+      // The settings show one setting over the buttons, so the user scrolls the next into
+      // sight first, here by wheel. Until the user's next input, Leaf brings the field the
+      // keyboard rose for back after every scroll (off-flow.ts, `revealOnShrink`), so it
+      // undoes the scroll a tap would make to reach a field behind the buttons.
+      const next = await box("[name=s5]");
+      const buttons = await box("footer");
+      await page.mouse.move(next.x + next.width / 2, buttons.y - 1);
+      await page.mouse.wheel(0, next.y + next.height - buttons.y + 1);
+      await expect
+        .poll(async () => {
+          const shown = await box("[name=s5]");
+          return shown.y + shown.height <= (await box("footer")).y;
+        })
+        .toBe(true);
       await page.locator("#many [name=s5]").tap();
       await expect(page.locator("#many [name=s5]")).toBeFocused();
     });
@@ -2981,7 +2995,53 @@ test(
   },
 );
 
-test("a page's own check holds the form back as the browser does", async ({
+test("a form held back goes to the first setting without an answer and says so", async ({
+  page,
+  serve,
+}) => {
+  const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
+  <label>Yes <input type="radio" name="${id}" value="yes" required></label>
+  <label>No <input type="radio" name="${id}" value="no" required></label></fieldset>`;
+  const served = await openServed(
+    serve,
+    page,
+    leafPage(
+      "Two stalls",
+      `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
+  ${group("Prints")}${group("Maps")}<div style="height: 200vh"></div>
+  <button>Send it</button></form></lf-playground>
+<script>
+  // Asks whether the form is complete as the reader goes, which is no press.
+  const form = document.querySelector("form");
+  form.addEventListener("input", () => (form.dataset.complete = form.checkValidity()));
+</script>`,
+    ),
+  );
+  const send = btn(page, "Send it");
+  const tip = page.locator(".lf-preview");
+  for (const id of ["Prints", "Maps"]) {
+    await send.click();
+    await expect(tip).toHaveText("Needs an answer");
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(`#${id} input`).first()).toBeFocused();
+    await scrollSettled(page);
+    await page.locator(`#${id}`).getByLabel("Yes").check();
+    await expect(page.locator("form")).toHaveAttribute(
+      "data-complete",
+      String(id === "Maps"),
+    );
+    await expect(tip).toHaveCount(0);
+  }
+  expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
+  await sending(page, "the form", () => send.click());
+  expect((await lastAction(served)).detail.values).toEqual({
+    Prints: "yes",
+    Maps: "yes",
+  });
+});
+
+test("a page's own check holds the form back in its own words", async ({
   page,
   serve,
 }) => {
@@ -3000,7 +3060,7 @@ test("a page's own check holds the form back as the browser does", async ({
   const note = page.getByLabel("Note");
   await send.click();
   await expect(note).toBeFocused();
-  await expect(note).toHaveJSProperty("validationMessage", "Say why");
+  await expect(page.locator(".lf-preview")).toHaveText("Say why");
   await roundTrip(page);
   expect(await actions(served)).toEqual([]);
   await note.fill("It rains");

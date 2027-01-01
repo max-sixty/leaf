@@ -14,7 +14,9 @@
  *   later `watch PAGE` takes over. It includes the session running the script, named as
  *   `agent`, since that session can hold other pages. A session's changes are the
  *   worktrees and branches its agent named with `leaf session set`, or else the worktree
- *   it works in. It exits with the error where a harness or Leaf fails.
+ *   it works in. Where a harness or Leaf fails, PAGE keeps the list it has until a later
+ *   reading works. It exits with the error where its first reading fails, or `RETRIES`
+ *   more in a row after one that failed.
  * - `send HARNESS SESSION` sends the message on standard input into a running session. It
  *   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
  *   exiting 1.
@@ -89,6 +91,10 @@ List the machine's running agent sessions for Fleet, or message one.
 // How many milliseconds `watch` waits between readings. Each reading starts `claude` and
 // the Codex App Server, which costs processor time.
 const POLL = 60_000;
+// How many more readings in a row `watch` makes after one that failed. An app too busy to
+// answer once usually answers within minutes, when a list that old costs the user little,
+// and exiting costs Fleet's agent a reading of its whole conversation.
+const RETRIES = 5;
 // A Codex chat without a name is listed by the first line of its first message.
 const NAME_LIMIT = 120;
 
@@ -267,13 +273,12 @@ export async function watch(
   let acted = new Map<string, Session["acted"]>();
   let named = new Map<string, Named>();
   const changes = new Changes();
-  while (readFileSync(keeper, "utf8") === mine) {
+  const update = async () => {
     const sessions = await runningSessions();
     const moved = sessions.filter(
       ({ session, acted: at }) =>
         at === "busy" || !acted.has(session) || at !== acted.get(session),
     );
-    acted = new Map(sessions.map(({ session, acted: at }) => [session, at]));
     if (moved.length) {
       const listed: readonly Named[] = JSON.parse(leaf(["session", "list"])).sessions;
       named = new Map(listed.map((entry) => [entry.session, entry]));
@@ -298,6 +303,18 @@ export async function watch(
     // `new-session.ts` lists the session it starts, so compare with what the page holds.
     const held = await pageData<DataFleetSessions>(fleetServer(page).url, SESSIONS);
     if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
+    // Last, so that the reading after a failed one still finds what moved before it.
+    acted = new Map(sessions.map(({ session, acted: at }) => [session, at]));
+  };
+  // None until a reading works, so that a wrong page or a harness signed out shows at once.
+  let retries = 0;
+  while (readFileSync(keeper, "utf8") === mine) {
+    try {
+      await update();
+      retries = RETRIES;
+    } catch (error) {
+      if (!(error instanceof FleetError) || retries-- === 0) throw error;
+    }
     await pause();
   }
   console.log("A later `sessions.ts watch` keeps this page's list now.");

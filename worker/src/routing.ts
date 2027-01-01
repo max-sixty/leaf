@@ -29,8 +29,7 @@ export function givenRelease(cookie: string | null): string | null {
 }
 
 export function releaseCookie(release: string, secure: boolean): string {
-  const security = secure ? "; Secure" : "";
-  return `leaf-release=${release}; Path=/${security}; HttpOnly; SameSite=Lax`;
+  return siteCookie(`leaf-release=${release}`, secure);
 }
 
 export function needsPageSlash(pathname: string, route: PageRoute): boolean {
@@ -41,9 +40,13 @@ export function isPrivatePageRequest(pathname: string): boolean {
   return pathname === "/_leaf" || pathname.includes("/_leaf/");
 }
 
-/** Durable Object ID carried in a hosted live-sample route, or null. */
-export function sampleObjectId(inside: string): string | null {
-  return SAMPLE_OBJECT_ROUTE_RE.exec(inside)?.[1] ?? null;
+/** What a hosted live sample's address says: the root of the page it stands on, the path
+ * beneath that, and the id of the session object that serves it. Null for any other. */
+export function sampleTarget(
+  pathname: string,
+): { root: string; inside: string; objectId: string } | null {
+  const match = SAMPLE_OBJECT_ROUTE_RE.exec(pathname);
+  return match && { root: match[1] || "/", inside: match[2]!, objectId: match[3]! };
 }
 
 const SAMPLE_ANSWER = new Set([
@@ -143,10 +146,12 @@ export function sessionReference(sessionId: string): string {
   return (BigInt(`0x${sessionId}`) % 1_000_000_000_000n).toString().padStart(12, "0");
 }
 
+const siteCookie = (pair: string, secure: boolean): string =>
+  `${pair}; Path=/${secure ? "; Secure" : ""}; HttpOnly; SameSite=Lax`;
+
 export function sessionCookie(sessionId: string, secure: boolean): string {
   const name = secure ? SESSION_COOKIE : HTTP_SESSION_COOKIE;
-  const security = secure ? "; Secure" : "";
-  return `${name}=${sessionId}; Path=/${security}; HttpOnly; SameSite=Lax`;
+  return siteCookie(`${name}=${sessionId}`, secure);
 }
 
 /** How long a visitor's copy is kept after their last visit, in seconds. */
@@ -165,7 +170,6 @@ export function copyCookies(
   held: string | null,
 ): string[] {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
-  const security = secure ? "; Secure" : "";
   const marks = (held ?? "")
     .split(";")
     .map((item) => item.trim())
@@ -173,7 +177,7 @@ export function copyCookies(
   const own = new Set([`${pageCookieName(prefix, pageRoot)}=${scope}`, ...marks]);
   return [
     sessionCookie(sessionId, secure),
-    ...[...own].map((mark) => `${mark}; Path=/${security}; HttpOnly; SameSite=Lax`),
+    ...[...own].map((mark) => siteCookie(mark, secure)),
   ].map((cookie) => `${cookie}; Max-Age=${COPY_KEPT}`);
 }
 

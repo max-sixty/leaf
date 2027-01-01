@@ -422,13 +422,7 @@ describe("site verify", () => {
     fs.mkdirSync(path.join(dir, path.dirname(SITE_MANIFEST)), { recursive: true });
     fs.writeFileSync(
       path.join(dir, SITE_MANIFEST),
-      JSON.stringify({
-        release: "abc123",
-        scope: "1.1",
-        routes: { layer: [], session: [], files: [] },
-        pages: {},
-      }),
-      "utf8",
+      JSON.stringify({ release: "abc123" }),
     );
     expect(await Effect.runPromise(builtRelease(dir))).toBe("abc123");
 

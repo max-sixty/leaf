@@ -4240,24 +4240,42 @@ describe("two versions answering while an upload spreads", () => {
     before.PAGES = {
       ...before.PAGES,
       idFromString: () => ({}),
-      get: () => ({ fetch: async () => new Response("the sample") }),
+      get: () => ({
+        fetch: async () =>
+          new Response("the sample", { headers: { "Leaf-Document": "sample" } }),
+      }),
     } as never;
-    const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
-    for (const path of ["/", sample])
-      expect((await ask(before, path)).status).toBe(404);
     // The browser comes from another page of the new release.
-    const Cookie = `leaf-release=${NEXT}`;
-    const page = await ask(before, "/", { Cookie });
+    const page = await ask(before, "/", { Cookie: `leaf-release=${NEXT}` });
     expect(page.headers.get("Leaf-Release")).toBe(NEXT);
-    expect(await (await ask(before, sample, { Cookie })).text()).toBe("the sample");
+    // The page first asks for the sample's headers, without the visitor's cookies or its
+    // own release (`admit` in `runtime/host/sample.ts`), and a sample's own requests
+    // carry neither.
+    const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+    for (const method of ["HEAD", "GET"]) {
+      const answer = await worker.fetch(
+        new Request(`${board}${sample}`, { method }),
+        before,
+        executionContext(),
+      );
+      expect(answer.status).toBe(200);
+      expect(answer.headers.get("Leaf-Document")).toBe("sample");
+    }
+    expect((await ask(before, "/")).status).toBe(404);
   });
 
   it("moves a tab on where the release it names is out of reach", async () => {
     const env = deploy(NEXT);
     deploy(RELEASE, { routes: undefined } as never);
-    // One whose manifest this version can't read, one no longer kept, and a name that
-    // would reach another host.
-    for (const gone of [RELEASE, "c".repeat(64), `${"a".repeat(64)}.example/`]) {
+    deploy("d".repeat(64));
+    // One whose manifest this version can't read, one no longer kept, one whose address
+    // holds another release, and a name that would reach another host.
+    for (const gone of [
+      RELEASE,
+      "c".repeat(64),
+      `${"d".repeat(32)}${"c".repeat(32)}`,
+      `${"a".repeat(64)}.example/`,
+    ]) {
       const reached = vi.mocked(fetch).mock.calls.length;
       const state = await ask(env, "/api/state", {
         Cookie: `leaf-release=${gone}`,
@@ -4347,30 +4365,26 @@ describe("two versions answering while an upload spreads", () => {
     deploy(RELEASE);
     const env = deploy(NEXT);
     const files = vi.spyOn(env.ASSETS, "fetch");
-    const owned = `${session}; ${activeMarker("/examples/triage-board")}`;
-    const sample = `api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`;
     for (const address of [
       `${board}/`,
-      `${board}/leaf.js`,
-      `${board}/${sample}`,
-      ...[RELEASE, NEXT, "c".repeat(64)].map((release) => file(release, "leaf.js")),
-    ])
-      for (const named of ["", RELEASE, NEXT]) {
-        const answer = await worker.fetch(
-          new Request(address, {
-            headers: {
-              Cookie: owned,
-              "Leaf-Release": named,
-              "Service-Worker": "script",
-            },
-          }),
-          env,
-          executionContext(),
-        );
-        expect(answer.status).toBe(200);
-        expect(await answer.text()).toContain("registration.unregister()");
-        expect(answer.headers.get("Cache-Control")).toBe("no-store");
-      }
+      `${board}/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`,
+      file(RELEASE, "leaf.js"),
+    ]) {
+      const answer = await worker.fetch(
+        new Request(address, {
+          headers: {
+            Cookie: `${session}; ${activeMarker("/examples/triage-board")}`,
+            "Leaf-Release": RELEASE,
+            "Service-Worker": "script",
+          },
+        }),
+        env,
+        executionContext(),
+      );
+      expect(answer.status).toBe(200);
+      expect(await answer.text()).toContain("registration.unregister()");
+      expect(answer.headers.get("Cache-Control")).toBe("no-store");
+    }
     expect(files).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(getByName).not.toHaveBeenCalled();

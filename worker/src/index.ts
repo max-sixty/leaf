@@ -109,7 +109,7 @@ import {
   releaseCookie,
   releaseOrigin,
   sampleHeaders,
-  sampleObjectId,
+  sampleTarget,
   sessionCookie,
   sessionFromCookie,
   sessionReference,
@@ -687,13 +687,13 @@ export class VisitorSession extends DurableObject<Env> {
         );
       }
       if (!self.ctx.container?.running) {
+        // Live samples exist only inside a running container, so a stopped one
+        // holds none and answers 404 instead of waking.
+        if (sampleTarget(url.pathname) !== null) {
+          return new Response("not found", { status: 404 });
+        }
         const route = pageRoute(url.pathname, manifest);
         if (route !== null) {
-          // Live samples exist only inside a running container, so a stopped one
-          // holds none and answers 404 instead of waking.
-          if (sampleObjectId(route.inside) !== null) {
-            return new Response("not found", { status: 404 });
-          }
           // Optional reader snapshots are useful only to a running agent.
           // Like captured previews, a dormant page acknowledges them without work.
           if (request.method === "POST" && route.inside === "api/reader") {
@@ -900,7 +900,7 @@ type InteractionIdentity =
 
 const recordInteractions = (
   request: Request,
-  route: PageRoute,
+  root: string,
   identity: InteractionIdentity,
   release: string,
   admitted: (batch: InteractionProjection) => void = () => undefined,
@@ -918,7 +918,7 @@ const recordInteractions = (
       component: "leaf-interaction",
       event: "client_batch",
       ...identity,
-      route: route.root,
+      route: root,
       release,
       ...batch,
     });
@@ -1045,7 +1045,9 @@ const releaseNamed = (
       asked.headers.delete("Cookie");
       return fetch(asked);
     }).pipe(Effect.orElseSucceed(() => null));
-    if (found !== null) named.set(name, found);
+    // The address holds only part of the name.
+    if (found?.release !== name) return null;
+    named.set(name, found);
     return found;
   });
 
@@ -1260,11 +1262,68 @@ const handleEdgeFetch = (
         });
       return yield* releasedFile(request, released[1]!);
     }
+    let manifest = (yield* releaseNamed(request.headers.get("Leaf-Release"))) ?? own;
+    // An opaque sample has no session cookie, and the page showing it asks for it without
+    // naming its release, which can have a page this version lacks. So its address alone
+    // says where it goes: the first sample segment carries a namespace object ID for
+    // routing, and the server admits only the independent random sample capability.
+    // Nested samples retain this first routing reference.
+    const sample = sampleTarget(pathname);
+    if (sample !== null) {
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: sampleCorsHeaders(request.headers),
+        });
+      }
+      const maybeId = yield* Effect.option(
+        Effect.try(() => env.PAGES.idFromString(sample.objectId)),
+      );
+      if (Option.isNone(maybeId)) {
+        return new Response("not found", {
+          status: 404,
+          headers: sampleCorsHeaders(request.headers),
+        });
+      }
+      const id = maybeId.value;
+      const sampleReference =
+        request.method === "POST" && sample.inside.endsWith("/api/interaction")
+          ? sampleInteractionReference(
+              sample.inside.slice(0, -"/api/interaction".length),
+            )
+          : null;
+      const interaction =
+        sampleReference === null ? null : { request: request.clone(), sampleReference };
+      const forwarded = new Request(request);
+      forwarded.headers.delete("Cookie");
+      const fetched = yield* Effect.promise(() => env.PAGES.get(id).fetch(forwarded));
+      // Every answer reaches the opaque frame readable, including one the session
+      // object gives for its stopped or lost container rather than the Leaf server.
+      const headers = sampleHeaders(request.headers, fetched.headers);
+      if (sample.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
+      // The page showing the sample can be on another release (`showing`, below), and
+      // would reload at an answer that names the container's.
+      headers.delete("Leaf-Release");
+      headers.delete("Leaf-Layer");
+      const { status, statusText } = fetched;
+      const response = new Response(fetched.body, { status, statusText, headers });
+      // Only the container can admit this capability. After admission, retain the
+      // same bounded, redacted cloud evidence as a parent batch; the clone lets
+      // the native request also keep its full local trace.
+      if (interaction !== null && response.status === 204)
+        yield* recordInteractions(
+          interaction.request,
+          sample.root,
+          { sampleReference: interaction.sampleReference },
+          manifest.release,
+        );
+      return response;
+    }
+
     // A picture or a link names no release. Where this version lacks what one asks for, as
     // while edges that have yet to take an upload answer for a page it adds, the release
     // whose document the browser was last given has it.
     const lastGiven = releaseNamed(givenRelease(cookie));
-    let manifest = (yield* releaseNamed(request.headers.get("Leaf-Release"))) ?? own;
     let route = pageRoute(pathname, manifest);
     if (route === null) {
       manifest = (yield* lastGiven) ?? own;
@@ -1286,61 +1345,6 @@ const handleEdgeFetch = (
       return Response.redirect(canonical.toString(), 308);
     }
 
-    // An opaque sample has no session cookie. The first sample segment carries a
-    // namespace object ID for routing; the server admits only the independent random
-    // sample capability. Nested samples retain this first routing reference.
-    const sampleTarget = sampleObjectId(route.inside);
-    if (sampleTarget !== null) {
-      if (request.method === "OPTIONS") {
-        return new Response(null, {
-          status: 204,
-          headers: sampleCorsHeaders(request.headers),
-        });
-      }
-      const maybeId = yield* Effect.option(
-        Effect.try(() => env.PAGES.idFromString(sampleTarget)),
-      );
-      if (Option.isNone(maybeId)) {
-        return new Response("not found", {
-          status: 404,
-          headers: sampleCorsHeaders(request.headers),
-        });
-      }
-      const id = maybeId.value;
-      const sampleReference =
-        request.method === "POST" && route.inside.endsWith("/api/interaction")
-          ? sampleInteractionReference(
-              `/${route.inside.slice(0, -"/api/interaction".length)}`,
-            )
-          : null;
-      const interaction =
-        sampleReference === null ? null : { request: request.clone(), sampleReference };
-      const forwarded = new Request(request);
-      forwarded.headers.delete("Cookie");
-      const fetched = yield* Effect.promise(() => env.PAGES.get(id).fetch(forwarded));
-      // Every answer reaches the opaque frame readable, including one the session
-      // object gives for its stopped or lost container rather than the Leaf server.
-      const headers = sampleHeaders(request.headers, fetched.headers);
-      if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
-      // The page showing the sample can be on another release (`showing`, below), and
-      // would reload at an answer that names the container's.
-      headers.delete("Leaf-Release");
-      headers.delete("Leaf-Layer");
-      const { status, statusText } = fetched;
-      const response = new Response(fetched.body, { status, statusText, headers });
-      // Only the container can admit this capability. After admission, retain the
-      // same bounded, redacted cloud evidence as a parent batch; the clone lets
-      // the native request also keep its full local trace.
-      if (interaction !== null && response.status === 204)
-        yield* recordInteractions(
-          interaction.request,
-          route,
-          { sampleReference: interaction.sampleReference },
-          manifest.release,
-        );
-      return response;
-    }
-
     // Leaf's pages post only from the site itself, and a live sample's posts are answered
     // above.
     if (
@@ -1359,7 +1363,7 @@ const handleEdgeFetch = (
       }
       return yield* recordInteractions(
         request,
-        route,
+        route.root,
         { reference },
         manifest.release,
         (batch) => {

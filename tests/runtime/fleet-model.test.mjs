@@ -1130,17 +1130,17 @@ test("a request stands from its press until it is settled, and a launch until it
   );
 
   // A launch that started a session stands for it until the session holds a page Fleet
-  // lists, and the session has no second row.
+  // lists. Until then the foot lists the session too, where the user can ask it for one.
   const started = (holding) =>
     fleetRequests(state, data, threads, holding)
       .filter(({ session }) => session !== null)
       .map(({ session }) => session);
   assert.deepEqual([started(["importer"]), started(["docs"])], [["docs"], []]);
-  const foot = (requests) =>
-    buildRailSections([], { ...OPTIONS, requests, sessions: running }).flatMap(
-      ({ sessions }) => sessions.map(({ session }) => session),
-    );
-  assert.deepEqual([foot([]), foot(requests)], [["docs", "importer"], ["importer"]]);
+  const foot = buildRailSections([], { ...OPTIONS, requests, sessions: running });
+  assert.deepEqual(
+    foot.at(-1).sessions.map(({ session }) => session),
+    ["docs", "importer"],
+  );
 
   const pages = normalizePages(
     [

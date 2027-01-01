@@ -51,7 +51,11 @@ const pressed = ({ fs, path, dir }: TempDirCtx, holder: Record<string, unknown> 
     const { pages } = JSON.parse(yield* fs.readFileString(listing));
     const held = { pages: [{ ...pages[0], ...holder }] };
     yield* fs.writeFileString(listing, JSON.stringify(held));
-    const env = { HOME: home, PATH: `${binDir}:/usr/bin:/bin` };
+    const env = {
+      HOME: home,
+      CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+      PATH: `${binDir}:/usr/bin:/bin`,
+    };
     return {
       ...fleet,
       home,

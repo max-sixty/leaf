@@ -844,11 +844,7 @@ export function buildRailSections(
   });
   const unpaged = sessionsWithoutPage(
     options.sessions,
-    [
-      options.agent,
-      ...entries.map((entry) => entry.session),
-      ...options.requests.map((request) => request.session),
-    ],
+    [options.agent, ...entries.map((entry) => entry.session)],
     options.search,
   );
   add("sessions", "Sessions without a page", {

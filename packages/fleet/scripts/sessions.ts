@@ -15,9 +15,9 @@
  *   `agent`, since that session can hold other pages. A session's changes are the
  *   worktrees and branches its agent named with `leaf session set`, or else the worktree
  *   it works in. It also takes a launch off its row once the session it started has held
- *   a page or ended (`lib/answers.ts`, `dropRows`). Where a harness or Leaf fails, PAGE keeps the list it has until a later
- *   reading works. It exits with the error where its first reading fails, or `RETRIES`
- *   more in a row after one that failed.
+ *   a page or ended (`lib/answers.ts`, `dropRows`). Where a harness or Leaf fails, PAGE
+ *   keeps the list it has until a later reading works. It exits with the error where its
+ *   first reading fails, or `RETRIES` more in a row after one that failed.
  * - `send HARNESS SESSION` sends the message on standard input into a running session. It
  *   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
  *   exiting 1.

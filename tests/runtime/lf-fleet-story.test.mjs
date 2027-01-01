@@ -512,9 +512,10 @@ test("launch requests stand until answered/resolved, and stand for their session
     s.expect(HtmlLocator.role("button", { name: new RegExp(PROMPT) })).toHaveCount(0);
   });
 
-  // 3. A launch that started a session goes on in its row under New (hiding "Sessions
-  //    without a page"), with nothing to press, and yields to the session's page, which
-  //    stands there until the user has opened it.
+  // 3. A launch that started a session goes on in its row under New, with nothing to
+  //    press, and yields to the session's page, which stands there until the user has
+  //    opened it. Until the page does, the folded Sessions without a page lists the
+  //    session too, for the user to ask one that never takes its page.
   const startedState = {
     launch: unitMap({
       "r-flake": { request: "r-flake", asked: NOW, prompt: PROMPT },
@@ -535,7 +536,8 @@ test("launch requests stand until answered/resolved, and stand for their session
   });
   sceneTest(Fleet, startedProps, (s) => {
     setupFleetScene(s, { pages: [] });
-    s.expect(Locator.text("Sessions without a page", { exact: false })).toHaveCount(0);
+    const unpaged = HtmlLocator.role("button", { name: /^Sessions without a page/ });
+    s.expect(unpaged).toHaveCount(1);
     const starting = Locator.className("lf-fleet-request");
     s.expect(starting).toHaveText(new RegExp(`^${PROMPT}.*Claude Code is starting`));
     s.expect(rowBtn(PROMPT)).toHaveCount(0);
@@ -563,6 +565,7 @@ test("launch requests stand until answered/resolved, and stand for their session
       );
     listed(false);
     s.expect(starting).toHaveCount(0);
+    s.expect(unpaged).toHaveCount(0);
     s.expect(band("New")).toHaveText(/Bench flake.*Claude Code is starting on this/);
     listed(true);
     s.expect(band("New")).toHaveCount(0);

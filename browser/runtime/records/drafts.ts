@@ -798,10 +798,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       };
 
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
-      // page a reading of them. So the drafts that changed (`due`) are written together and
-      // then none for `SAVE_GAP`, unless a draft is sent or ends (`now`). Together, since
-      // one gesture can change several, as a move puts one draft's words in another, and the
-      // server should never hold the end of the first without the words in the second.
+      // page a reading of them. So the drafts that changed (`due`) are written together,
+      // once every write before them is answered, and then none for `SAVE_GAP`, unless a
+      // draft is sent or ends (`now`). Together, since one gesture can change several, as a
+      // move puts one draft's words in another, and the server should never hold the end of
+      // the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);
@@ -811,18 +812,18 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         // The rest of the gesture's changes come first.
         yield* Effect.promise(() => Promise.resolve());
         while (due.size) {
+          yield* FiberMap.awaitEmpty(writeMap);
           const drafts = [...due];
           due.clear();
           if (drafts.filter(writeDraftInLayer).length) yield* Effect.sleep(SAVE_GAP);
         }
       });
 
-      // The writes of each draft go to the server one at a time: words typed while one is
-      // out wait behind it, the latest in place of any that waited before them. An exported
-      // page has no server, so its drafts last as long as its tab.
+      // Words typed while a draft's write is out wait behind it, the latest in place of any
+      // that waited before them. An exported page has no server, so its drafts last as long
+      // as its tab.
       const writeDraftInLayer = (ctx: string) => {
         if (config.offlineInteractive || !nextWaiting(ctx)) return false;
-        if (FiberMap.hasUnsafe(writeMap, ctx)) return false;
         runWrite(
           ctx,
           Effect.gen(function* () {
@@ -848,8 +849,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
               Atom.batch(() => applyDraftWriteResponse(ctx, sent, answer));
-              // What changed since waits its turn in `saves`. Words whose turn came while
-              // this write was out go on now, as do any that met another tab's.
+              // What changed since waits its turn in `saves`. Words that met another tab's,
+              // or that the browser kept, go on now.
               const waits = answer.written && due.has(ctx);
               copy = nextWaiting(ctx);
               if (waits) return;

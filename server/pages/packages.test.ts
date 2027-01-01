@@ -130,7 +130,9 @@ describe("package check on TypeScript widgets", () => {
       const publish = (field: string) => {
         const schema = { type: "object", properties: { [field]: {} } };
         const builds = { description: "The newest build.", schema };
-        return writeJsonFile(pathService.join(ci, "registry.json"), { $data: { contracts: { builds } } });
+        return writeJsonFile(pathService.join(ci, "registry.json"), {
+          $data: { contracts: { builds } },
+        });
       };
       const read = (...contracts: ReadonlyArray<string>) =>
         writeJsonFile(pathService.join(gate, "registry.json"), {

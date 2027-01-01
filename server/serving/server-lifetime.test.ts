@@ -1324,6 +1324,7 @@ it.layer(LifetimeWorkspaceLayer, {
             claim_session: null,
             session_name: null,
             session_cwd: null,
+            turn: null,
             agent: "Agent",
             opened: true,
             activity: {

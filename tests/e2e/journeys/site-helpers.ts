@@ -52,7 +52,7 @@ export async function startServerProcess(
   throw new Error(`${command} ended before serving:\n${said.join("\n")}`);
 }
 
-/** Start `worker/server/main.ts serve` on an ephemeral port against `siteRoot`. */
+/** Start `worker/server/main.ts` on an ephemeral port against `siteRoot`. */
 export const startWebsiteServerProcess = (siteRoot: string, env: NodeJS.ProcessEnv) =>
   startServerProcess(
     "bun",
@@ -62,7 +62,6 @@ export const startWebsiteServerProcess = (siteRoot: string, env: NodeJS.ProcessE
       "--config=/dev/null",
       `--tsconfig-override=${path.join(REPO_ROOT, "server", "vendor", "tsconfig.json")}`,
       path.join(REPO_ROOT, "worker", "server", "main.ts"),
-      "serve",
       "--port",
       "0",
       "--site-root",

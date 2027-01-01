@@ -62,13 +62,14 @@ import { acceptEvent, type RunScript } from "../serving/event-endpoint";
 import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
+import { surroundingsNoter } from "../serving/surroundings";
 import {
   type PageRouteServices,
   type PageServerHandle,
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime, type ServingResource } from "../serving/runtime";
+import { ServingRuntime } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -680,6 +681,12 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const sessions = yield* Sessions;
     const harnesses = yield* Harnesses;
     const delivery = yield* Delivery;
+    const noteDeps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | ChildProcessSpawner.ChildProcessSpawner
+    >();
     const watchDeps = yield* Effect.context<
       Scope.Scope | FileSystem.FileSystem | Path.Path | FileLock | PageServices | Claims
     >();
@@ -875,11 +882,16 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       const handoff = yield* startHandoffPass({ pageDir: canonicalDir }).pipe(
         Scope.provide(serverScope),
       );
+      const note = yield* surroundingsNoter(canonicalDir);
       yield* startListingPublisher({
         pageDir: canonicalDir,
         serverId: bound.serverId,
         url: bound.url,
-        readListing: bound.source.pageListing,
+        // Noted beside the publisher, so that neighbors never wait on Git.
+        readListing: bound.source.pageListing.pipe(
+          Effect.tap((read) => Effect.forkIn(note(read), serverScope)),
+          Effect.provideContext(noteDeps),
+        ),
         onMoved: handoff.notifyMoved,
         onFileChange: bound.source.watchChanges,
       }).pipe(Scope.provide(serverScope));
@@ -1405,7 +1417,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
-      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1426,7 +1437,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       token: options?.token,
       publication: options?.publication,
       extraHead: options?.extraHead,
-      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

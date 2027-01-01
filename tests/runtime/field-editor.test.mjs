@@ -216,6 +216,8 @@ test("Return continues a list or quote, and ends it on an empty line", async () 
   }
   const split = await draftField("- one two", "- one ".length);
   assert.equal(split.type("⏎"), "- one \n- two", "splitting an item");
+  const below = await draftField("> - a\n> \nb", "> - a\n> ".length);
+  assert.equal(below.type("⏎"), "> - a\n\nb", "an empty quoted line under an item");
 });
 
 test("a paste keeps its containers", async () => {

@@ -136,9 +136,6 @@ export const ownTaskSince = (task: {
 export const datedWords = (word: Said, since: string | null): Words =>
   since ? [word, ageSince(since)] : word;
 
-export const workflowTitle = (workflow: Workflow | null | undefined, agent: string) =>
-  [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");
-
 // Whether the agent has a record or a workflow in hand: at work on it (including while
 // held by a dialog in its own window, which the user's answer there frees).
 export const inHand = ({ state }: { readonly state: ServedRecordState }) =>

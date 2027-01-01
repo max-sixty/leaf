@@ -70,8 +70,8 @@ export {
   Tabs,
   Tooltip,
 } from "effect/ui/kit";
-// Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in
-// developer previews receives entries; wire schema, encoder and socket stay out of the
-// shipped bundle.
+// Importing `MessageLog` registers Effect UI's recorder, so the inspector receives
+// entries (runtime/host/inspector.ts). The wire schema, encoder and socket ship in the
+// inspector's own bundle.
 export { MessageLog } from "effect/ui/MessageLog";
 export * as Fiber from "effect/Fiber";

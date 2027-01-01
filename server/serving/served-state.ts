@@ -804,6 +804,13 @@ export const ServedTraceRow = named(
           "How far into it the user last pressed, typed or scrolled, absent or null where they did none.",
         ),
       ),
+      focused: doc(Schema.Boolean, "Whether the page had the focus."),
+      passages: Schema.optionalKey(
+        doc(
+          Schema.Array(Schema.Struct({ words: Schema.String, ms: Schema.Finite })),
+          "Each passage shown in it, by the digest of its words, and for how long, which Unseen reads.",
+        ),
+      ),
     }),
     Schema.Struct({
       type: Schema.Literal("activity"),

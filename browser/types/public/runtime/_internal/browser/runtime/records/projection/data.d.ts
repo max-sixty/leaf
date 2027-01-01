@@ -7,11 +7,12 @@ import { View } from "../../../../../../vendor/effect-ui.js";
  *  `identity`, the key unless the widget gives another, or null for none. An `origin` of
  *  `{ source, value }`, whose `value` is the digest of the part the item shows
  *  (lib/digest.js), holds a comment to that value, so its item has no identity unless the
- *  widget gives one. The element is keyed by the item, so a list that reorders takes the user's
- *  focus and typing with the row; a later `.key()` replaces that, as does an
- *  `aria-description` the label's. It takes the element rather than returning attributes
+ *  widget gives one. An element with no key of its own is keyed by the item, so a list that
+ *  reorders takes the user's focus and typing with the row. An `aria-description` set
+ *  after replaces the label's. It takes the element rather than returning attributes
  *  so that no call can mark a row without keying it. */
 export declare function itemMarks<E extends View.ElementBuilder<any, any, any, any, any>>(element: {
+    readonly elementKey: string | undefined;
     key(key: string): E;
 }, key: string, origin: (Pick<DataOrigin, "source"> & Partial<DataOrigin>) | null, { label, identity, }?: {
     readonly label?: string | undefined;

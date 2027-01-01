@@ -110,8 +110,7 @@ the input's reading, or is `null` for data the page didn't bind. Then:
   and the row's `valueDigest` from `/runtime/lib/digest.js`, worked out as the data
   arrives rather than in `view`.
 - An element that shows one item after another, such as a card with a Next button, needs
-  a `.key("card")` of its own after `itemMarks`, or each item draws a new one and Next
-  loses focus.
+  a `.key("card")` of its own, or each item draws a new one and Next loses focus.
 - Each part of a row whose words change, such as its count or its note, needs marks of
   its own, with a key such as `room-3/count`. A comment on a few words of a row loses
   its place once new data rewrites those words, while one on a whole part keeps it.

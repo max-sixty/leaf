@@ -186,7 +186,7 @@ const BLOCKS =
 // marked while they still stand, and stays with the file it was made on. The marks name
 // where the text came from (`origin`).
 const marks = <E extends View.ElementBuilder<any, any, any, any, any>>(
-  element: { key(key: string): E },
+  element: { readonly elementKey: string | undefined; key(key: string): E },
   key: string,
   file: string | null,
   origin: DataOrigin | null,

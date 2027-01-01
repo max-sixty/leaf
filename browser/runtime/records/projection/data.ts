@@ -114,23 +114,25 @@ import { afterArrival } from "../../readings/presentation.js";
  *  `identity`, the key unless the widget gives another, or null for none. An `origin` of
  *  `{ source, value }`, whose `value` is the digest of the part the item shows
  *  (lib/digest.js), holds a comment to that value, so its item has no identity unless the
- *  widget gives one. The element is keyed by the item, so a list that reorders takes the user's
- *  focus and typing with the row; a later `.key()` replaces that, as does an
- *  `aria-description` the label's. It takes the element rather than returning attributes
+ *  widget gives one. An element with no key of its own is keyed by the item, so a list that
+ *  reorders takes the user's focus and typing with the row. An `aria-description` set
+ *  after replaces the label's. It takes the element rather than returning attributes
  *  so that no call can mark a row without keying it. */
 export function itemMarks<E extends View.ElementBuilder<any, any, any, any, any>>(
-  element: { key(key: string): E },
+  element: { readonly elementKey: string | undefined; key(key: string): E },
   key: string,
   origin: (Pick<DataOrigin, "source"> & Partial<DataOrigin>) | null,
   {
     label,
-    identity = origin && origin.revision === undefined ? null : key,
+    identity = origin?.value !== undefined && origin.revision === undefined
+      ? null
+      : key,
   }: {
     readonly label?: string | undefined;
     readonly identity?: string | null | undefined;
   } = {},
 ): E {
-  return element.key(key).attrs({
+  return element.key(element.elementKey ?? key).attrs({
     "data-lf-item": key,
     "data-lf-projection": "",
     "data-lf-item-label": label,

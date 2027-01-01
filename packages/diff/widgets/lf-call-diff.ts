@@ -174,7 +174,7 @@ function labelOf(record: CallRecord) {
 // What makes a drawn row a datum on a Leaf page (`extending-verbs.md`). `source` is the
 // page source the capture came from.
 const marks = <E extends View.ElementBuilder<any, any, any, any, any>>(
-  element: { key(key: string): E },
+  element: { readonly elementKey: string | undefined; key(key: string): E },
   record: CallRecord,
   source: string | null,
 ) =>

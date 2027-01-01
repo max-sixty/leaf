@@ -29,7 +29,6 @@ import {
   waitUntilReady,
 } from "./probes";
 import { type HeldServerState } from "./readiness";
-import { elementDeclarations } from "./readings";
 import {
   type SavedScreens,
   saveExampleScreens,
@@ -129,14 +128,9 @@ const readExamplePage = (
         });
       }
       const outputs = [...(yield* outputValues(page))];
-      const registry = yield* servedJson<Readonly<Record<string, unknown>>>(
-        page,
-        url,
-        "/registry.json",
-      );
       const parts = yield* evaluateProbe<
         ReadonlyArray<Readonly<Record<string, unknown>>>
-      >(page, "invalidVisualProviders", elementDeclarations(registry));
+      >(page, "invalidVisualProviders");
       const threw = yield* pressControls(page, tags, code);
       return { outputs, parts, threw };
     }).pipe(

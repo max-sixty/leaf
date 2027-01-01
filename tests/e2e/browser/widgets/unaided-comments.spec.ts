@@ -192,5 +192,24 @@ test(
     expect(await commented(page, served, "On the next cell")).toMatchObject({
       part: "cell:3",
     });
+
+    // The keys' return to the part they stood on as the press landed is a step there.
+    const cell = (n: number) =>
+      page.locator("canvas").click({ position: { x: n * 100 + 50, y: 50 } });
+    await page.keyboard.press("Escape");
+    await cell(1);
+    await page.locator("#caption").click();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
+    expect(await commented(page, served, "Back on the cell")).toMatchObject({
+      part: "cell:1",
+    });
+    await page.keyboard.press("Escape");
+    await cell(0);
+    await cell(1);
+    await page.keyboard.press("ArrowLeft");
+    expect(await commented(page, served, "Left of the press")).toMatchObject({
+      part: "cell:0",
+    });
   },
 );

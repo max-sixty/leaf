@@ -17,7 +17,7 @@ import { rendered, tryPlaywright, waitUntilReady } from "./probes";
 import { formatScreensJson } from "./screens";
 
 describe("render/findings", () => {
-  it("names an open thread whose part id the visual now gives another part", () => {
+  it("names an open thread whose part's label has moved to another part", () => {
     const thread = (part: string, label?: string) => ({
       id: "t1",
       resolved: null,
@@ -39,7 +39,7 @@ describe("render/findings", () => {
 
     assert.deepStrictEqual(values("bar:1", "Floor", bars("Roof", "Loft", "Floor")), [
       [
-        "renamed-part",
+        "label-moved",
         {
           thread: "t1",
           element: "bars",

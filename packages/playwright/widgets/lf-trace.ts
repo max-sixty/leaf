@@ -727,7 +727,7 @@ function TreeRows(
   );
 }
 const marks = <E extends View.ElementBuilder<any, any, any, any, any>>(
-  element: { key(key: string): E },
+  element: { readonly elementKey: string | undefined; key(key: string): E },
   reading: Reading,
   part: "point" | "image" | "node",
   datum: string,

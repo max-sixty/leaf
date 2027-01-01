@@ -110,6 +110,12 @@ test("a datum's marks name its key, its label and its source, with the revision 
     undefined,
     "v1",
   ]);
+  // A source named alone gives no value to hold a comment to, so the key is the subject.
+  assert.equal(marked("api", { source: "rows" })["data-lf-identity"], "api");
+  // The widget's own key for the element stands, as on a card that shows each item in turn.
+  const element = new Html.Element("p");
+  assert.equal(itemMarks(element, "api", null).elementKey, "api");
+  assert.equal(itemMarks(element.key("card"), "api", null).elementKey, "card");
   // Words no page source supplied carry no source.
   assert.deepEqual(provenance(marked("api", null)), [undefined, undefined, undefined]);
 

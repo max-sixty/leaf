@@ -316,17 +316,17 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
         : `it drew no part at all. ${move} --text TEXT\`, for the whole visual`)
     );
   }),
-  "renamed-part": advice((_at, v) => {
+  "label-moved": advice((_at, v) => {
     const element = str(v, "element");
     const thread = str(v, "thread");
+    const was = formatQuoted(str(v, "was"));
     return (
-      `open thread ${thread} was made on ${formatQuoted(str(v, "was"))} in #${element}` +
-      ` and now stands on ${formatQuoted(str(v, "now"))}: the visual gives` +
-      ` ${formatQuoted(str(v, "was"))} the part id ${str(v, "to")}, and its earlier id,` +
-      ` ${str(v, "part")}, to another part. Name each part for what it shows rather than` +
-      " for its place among the others, so that adding one moves no comment. Move this" +
-      ` thread with \`leaf thread reply PAGE ${thread} --element ${element}` +
-      ` --part ${str(v, "to")} --text TEXT\``
+      `open thread ${thread} was made on part ${str(v, "part")} of #${element}, labeled` +
+      ` ${was}. That label is now on part ${str(v, "to")}, and ${str(v, "part")} is` +
+      ` ${formatQuoted(str(v, "now"))}. Is the comment about ${str(v, "part")}, where it` +
+      ` still stands, or about ${was}? If it is about ${was}, move it with` +
+      ` \`leaf thread reply PAGE ${thread} --element ${element} --part ${str(v, "to")}` +
+      " --text TEXT\`"
     );
   }),
 };
@@ -373,8 +373,7 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
 
 /**
  * Report open threads standing on a visual part that the drawn visual omitted, or whose
- * id it now gives another part: one under another label, while one other part has the
- * label the user saw.
+ * label has moved: it has another now, while one other part has the one the user saw.
  */
 export const threadPartFindings = (
   threads: ReadonlyArray<{
@@ -420,7 +419,7 @@ export const threadPartFindings = (
     const now = visual.parts.find(({ id }) => id === anchor.part)?.label;
     if (now !== undefined && named.length === 1 && named[0]!.id !== anchor.part) {
       findings.push(
-        makeFinding("renamed-part", {
+        makeFinding("label-moved", {
           values: {
             thread: thread.id,
             element: anchor.element,

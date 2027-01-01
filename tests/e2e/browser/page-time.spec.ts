@@ -67,6 +67,10 @@ test(
     );
 
     await openPage(page, served.url);
+    let traceReads = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/trace")) traceReads++;
+    });
     const time = await openTime(page);
     // At a glance, beside the words that waited.
     await expect(time.getByText("waiting for you Is six enough?")).toBeVisible();
@@ -97,8 +101,23 @@ test(
     await expect(current).toContainText("Is six enough?");
 
     // What happens meanwhile is drawn, and leaves the user where they are.
+    const story = await time.locator(".lf-time-story").evaluateHandle((node) => {
+      const changes: MutationRecord[] = [];
+      new MutationObserver((records) => changes.push(...records)).observe(node, {
+        ...{ attributes: true, characterData: true, childList: true, subtree: true },
+      });
+      return changes;
+    });
     await ask("third", 44, "boats", "And the green one?");
     await expect(time.getByText("And the green one?").first()).toBeVisible();
+    await expect(current).toContainText("Is six enough?");
+    expect(await story.evaluate((changes) => changes.length)).toBe(0);
+
+    // The trace is read as the user comes to Time, and not for what happens meanwhile.
+    expect(traceReads).toBe(1);
+    await time.getByRole("tab", { name: "Place", exact: true }).click();
+    await time.getByRole("tab", { name: "Time", exact: true }).click();
+    await expect.poll(() => traceReads).toBe(2);
     await expect(current).toContainText("Is six enough?");
 
     // The ruler stands over the lines it measures.

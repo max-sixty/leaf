@@ -35,8 +35,7 @@ import {
   type SourceNode,
 } from "../../state/page-source.js";
 import { historyAtom, logAtom, type PageHistory } from "./page-history.js";
-import { readPageLog } from "./page-log.js";
-import type { ServedEvent } from "../../../types/contract.js";
+import { type PageLog, readPageLog } from "./page-log.js";
 import type { Anchor } from "../../../types/domain.js";
 
 /** What someone said, `thread` null where that is in no thread, as a choice or a task of
@@ -106,7 +105,7 @@ function unitsOf(root: Element): Unit[] {
 }
 
 /** What was going on as each activation in the log went live, and what the user said. */
-export function readLog(log: readonly ServedEvent[]) {
+export function readLog(log: PageLog) {
   const { steps, byId, wordsOf } = readPageLog(log);
   const causes = new Map<string, Cause | null>();
   const said: (Said & { ids: string[]; anchor: Anchor | null })[] = [];

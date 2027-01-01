@@ -140,7 +140,24 @@ const live = (revision, minute) =>
   event("activation", "page", `v${revision}`, minute, {
     ...{ revision, activation: `r${revision}-0` },
   });
-const read = (log, rows = null) => readHistory(log, "Claude", rows);
+/** The server's reading of `log` (server/records/turns.ts), where `asks` says which events
+ *  waited together and what ended the wait. */
+const turnsOf = (log, asks) => ({
+  events: Object.fromEntries(
+    log.flatMap(({ id, kind, parent }) =>
+      kind === "comment" || kind === "reply" ? [[id, { thread: parent ?? id }]] : [],
+    ),
+  ),
+  asks: asks.map(([events, settled = null, stopped = null]) => ({
+    ...{ events: [events].flat(), settled, stopped },
+  })),
+});
+const read = (log, asks, rows = null, readAt = 1e6) =>
+  readHistory(
+    { events: log, turns: turnsOf(log, asks) },
+    "Claude",
+    rows && { rows, at: START + readAt * MINUTE },
+  );
 const storyOf = (strand) => strand.moments.map(({ words }) => words);
 const work = (strand) => minutes(strand.work);
 
@@ -153,9 +170,10 @@ const log = [
   reply("c1", "q3", 60),
   comment("q4", 65),
 ];
+const asked = [["q1", "a1"], ["q2", "b1"], ["q3", "c1"], ["q4"]];
 
 test("a long wait names what most of it went on, and its story says for how long", () => {
-  const history = read(log, [
+  const history = read(log, asked, [
     onScreen(0, 29),
     activity(0, "working"),
     activity(21, "awaiting_user"),
@@ -182,7 +200,7 @@ test("a long wait names what most of it went on, and its story says for how long
 });
 
 test("without a trace, the log alone is drawn, and a wait over a night is as long as it was", () => {
-  const history = read(log);
+  const history = read(log, asked);
   assert.deepEqual(history.away, []);
   assert.ok(history.strands.every(({ halts }) => halts.length === 0));
   assert.deepEqual(minutes(history.sittings), [
@@ -190,11 +208,14 @@ test("without a trace, the log alone is drawn, and a wait over a night is as lon
     [60, 65],
   ]);
 
-  const night = read([
-    comment("n", 1),
-    event("delivery", "page", "d", 900, { events: ["n"], phase: "opened" }),
-    reply("n1", "n", 905),
-  ]);
+  const night = read(
+    [
+      comment("n", 1),
+      event("delivery", "page", "d", 900, { events: ["n"], phase: "opened" }),
+      reply("n1", "n", 905),
+    ],
+    [["n", "n1"]],
+  );
   assert.deepEqual(minutes(night.sittings), [
     [1, 1],
     [905, 905],
@@ -206,13 +227,16 @@ test("without a trace, the log alone is drawn, and a wait over a night is as lon
 });
 
 test("an answer ends its work, so a later revision isn't drawn as part of it", () => {
-  const { strands } = read([
-    comment("q", 1),
-    status("s", "q", 2, "running"),
-    live(2, 3),
-    reply("a", "q", 5, { activation: "r3-0", revision: 3 }),
-    live(4, 9),
-  ]);
+  const { strands } = read(
+    [
+      comment("q", 1),
+      status("s", "q", 2, "running"),
+      live(2, 3),
+      reply("a", "q", 5, { activation: "r3-0", revision: 3 }),
+      live(4, 9),
+    ],
+    [["q", "a"]],
+  );
   assert.deepEqual(strands.map(storyOf), [
     ["Question q", "At work", "Page changed, r2", "Page changed, r3", "An answer"],
     ["Page changed, r4"],
@@ -221,13 +245,16 @@ test("an answer ends its work, so a later revision isn't drawn as part of it", (
 });
 
 test("work starts as a task opens running, or as a reply says so", () => {
-  const { strands } = read([
-    event("task", "agent", "t", 1, { title: "Check it", state: "running" }),
-    comment("q", 2),
-    reply("p", "q", 3, { responds: undefined, progress: true, start: { item: "q" } }),
-    status("s", "t", 6, "done"),
-    event("handoff", "agent", "h", 8),
-  ]);
+  const { strands } = read(
+    [
+      event("task", "agent", "t", 1, { title: "Check it", state: "running" }),
+      comment("q", 2),
+      reply("p", "q", 3, { responds: undefined, progress: true, start: { item: "q" } }),
+      status("s", "t", 6, "done"),
+      event("handoff", "agent", "h", 8),
+    ],
+    [["q"]],
+  );
   assert.deepEqual(strands.map(work), [[[1, 6]], [[3, 8]]]);
   assert.deepEqual(minutes(strands), [
     [1, 6],
@@ -235,54 +262,48 @@ test("work starts as a task opens running, or as a reply says so", () => {
   ]);
 });
 
-test("a pick the agent settled was asked for, and one pressed over stops waiting", () => {
-  const pick = (id, minute, value) =>
-    event("action", "user", id, minute, {
-      ...{ widget: "fare", verb: "choose", detail: { value }, revision: 1 },
-      meaning: { scope: "page", unit: "fare", depends: [], answer: null },
-      facts: { excerpts: { [value]: value }, names: { fare: "Which fare?" } },
-    });
-  const { strands, waits } = read([
-    pick("p1", 1, "Nine"),
-    pick("p2", 4, "Ten"),
-    status("s", "p2", 9, "done"),
-  ]);
-  assert.deepEqual(storyOf(strands[0]), ["Which fare? Chose Nine"]);
-  assert.equal(strands[0].closed, START + 4 * MINUTE);
+test("what waited together is one strand, and a resolve ends its wait unanswered", () => {
+  const { strands, waits } = read(
+    [
+      comment("q", 1),
+      reply("more", "q", 2, { author: "user", responds: undefined, text: "And this" }),
+      event("resolve", "user", "r", 8, { thread: "q" }),
+    ],
+    [[["q", "more"], null, "r"]],
+  );
+  assert.deepEqual(strands.map(storyOf), [["Question q", "And this"]]);
+  assert.deepEqual(minutes(strands), [[1, 8]]);
+  assert.deepEqual(waits, []);
+});
+
+test("a halt that stood as the trace was read is claimed no later than that", () => {
+  const { strands } = read(
+    [comment("before", 1), reply("a", "before", 30), comment("after", 31)],
+    [["before", "a"], ["after"]],
+    [activity(0, null)],
+    20,
+  );
   assert.deepEqual(
-    waits.map(({ strand, took }) => [strand, took / MINUTE]),
-    [[strands[1], 5]],
+    strands.map(({ halts }) => minutes(halts)),
+    [[[1, 20, "stopped"]], []],
   );
 });
 
-test("a thread's messages read as they stand, and its end moves as it reopens", () => {
-  const resolve = (id, minute) => event("resolve", "user", id, minute, { thread: "q" });
-  const { strands } = read([
-    comment("q", 1),
-    event("edit", "user", "e", 2, { message: "q", text: "Shorter" }),
-    resolve("r1", 3),
-    event("reopen", "user", "o", 5, { thread: "q" }),
-    resolve("r2", 8),
-    comment("gone", 9),
-    event("undo", "user", "u", 10, { undoes: "gone" }),
-  ]);
-  assert.equal(strands.length, 1);
-  assert.equal(storyOf(strands[0])[0], "Shorter");
-  assert.equal(strands[0].closed, START + 8 * MINUTE);
-});
-
 test("a comment of no words is a moment too", () => {
-  const { strands } = read([
-    comment("d", 1, { text: "", drawing: { strokes: [] } }),
-    comment("i", 2, { text: "![](/media/a.png)" }),
-  ]);
+  const { strands } = read(
+    [
+      comment("d", 1, { text: "", drawing: { strokes: [] } }),
+      comment("i", 2, { text: "![](/media/a.png)" }),
+    ],
+    [["d"], ["i"]],
+  );
   assert.deepEqual(strands.map(storyOf), [["Drawing"], ["Image"]]);
 });
 
 test("the last words of a short history have room, and revisions alone draw a line", () => {
-  const { lines } = read([comment("a", 0), comment("b", 20)]);
+  const { lines } = read([comment("a", 0), comment("b", 20)], [["a"], ["b"]]);
   assert.equal(lines[0].labels.size, 2);
-  const alone = read([live(1, 0), live(2, 5)]);
+  const alone = read([live(1, 0), live(2, 5)], []);
   assert.deepEqual(
     alone.lines.map((line) => [line.alone, line.marks.length]),
     [[true, 2]],

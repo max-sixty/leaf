@@ -23,7 +23,9 @@ import {
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
 import { readPageHistory } from "../source/page-history";
-import type { RevisionCache } from "../source/revisions";
+import { readTurns } from "../records/turns";
+import { pageWork } from "../records/workflows";
+import { RevisionCache, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
@@ -364,6 +366,26 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           jsonFor(API_ENDPOINTS["GET /api/events"].response, events),
         ),
       ),
+    );
+
+    yield* router.add(
+      "GET",
+      "/api/turns",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage("Only a live page reads back its turns.");
+        const events = yield* ctx.source.events;
+        const revision = latestRevision(events);
+        if (revision === null) return yield* notFound;
+        const { reading } = yield* (yield* RevisionCache).load(
+          ctx.source.pageDir,
+          revision,
+          events,
+        );
+        return jsonFor(
+          API_ENDPOINTS["GET /api/turns"].response,
+          readTurns(pageWork(events, reading, revision)),
+        );
+      }),
     );
 
     // What the page's views read of its private trace. Only the page's own server holds

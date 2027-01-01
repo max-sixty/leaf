@@ -5470,6 +5470,7 @@ test(
 
     // A press takes focus from one setting as the pointer is on another.
     await infoOf(page, "plain").click();
+    await expect(page.locator(SHOWN)).toBeVisible();
     await page.locator("#high").hover();
     await page.mouse.down();
     await rendered(page);

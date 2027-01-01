@@ -1,6 +1,5 @@
 /**
  * End the agent session holding a page Fleet lists, for a row's End session request.
- * `finish.ts` ends a finished one the same way (`endSession`).
  *
  * Run as `leaf package run fleet end.ts PAGE_KEY`, with the `page_key` the request's
  * detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
@@ -125,9 +124,7 @@ async function endAntigravity(session: string): Promise<string> {
   return "Archived the conversation, which the Antigravity app keeps among its archived ones.";
 }
 
-/** End the live session holding `page`, and say what that did and how its conversation
- *  comes back. */
-export async function endSession(page: ListedPage): Promise<string> {
+async function endSession(page: ListedPage): Promise<string> {
   const { harness, claim_session: session } = page;
   if (!session || !page.session_alive)
     return "Nothing to end: no live session holds the page.";

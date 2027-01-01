@@ -45,7 +45,8 @@
  *
  * Finished, below those at work, is the band of quiet sessions the agent marked `finished`
  * in its order, each with its reason, which says what came of the session, and an × that
- * ends it (`finishedAs`). The mark is the agent's, since a session with nothing in hand
+ * asks Fleet's agent to end it (`finishedAs`), as End session does (their pick, 1 Jan 2027,
+ * over ending it on the press: the agent checks first, by the same path). The mark is the agent's, since a session with nothing in hand
  * may still have a pull request in review, and it lapses once the session takes another
  * turn (`stillFinished`). The user presses × themselves (their pick, 30 Dec 2026, over
  * closing each session as it finishes).
@@ -1004,12 +1005,10 @@ export function fleetRequests(
       title: promptTitle(prompt),
       about: null,
     })),
-    ...(["end", "finish"] as const).flatMap((verb) =>
-      collect(verb, state?.[verb], ({ title, page_key }) => ({
-        title: `End ${title}`,
-        about: page_key,
-      })),
-    ),
+    ...collect("end", state?.end, ({ title, page_key }) => ({
+      title: `End ${title}`,
+      about: page_key,
+    })),
     ...collect("close", state?.close, ({ title, page_key }) => ({
       title: `Close ${title}`,
       about: page_key,

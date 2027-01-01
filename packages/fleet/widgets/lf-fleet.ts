@@ -59,7 +59,8 @@
  * (`scripts/launch.ts`). The verb `runs` `scripts/new-session.ts`, so the session starts
  * on the press, whatever Fleet's agent is doing, and the request's row stands for it until
  * its own page takes its place (`fleetRequests`). End session, beside Park in a session's `···`, saying how
- * many pages it takes where the session holds several, records the `end` action
+ * many pages it takes where the session holds several, and the × on a finished session's
+ * row record the `end` action
  * naming one of the session's pages, which gives Fleet's agent a task
  * (`instructions/author.md`): it ends that session in its harness, or asks the user first where
  * ending it would lose work. Close page, in the `···` of each page beneath its
@@ -67,10 +68,6 @@
  * session holding it to close it. No confirmation precedes either press, since the
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
  * harness keeps an ended session's conversation.
- *
- * A session the agent has marked finished needs no such check, so the × on its row, and
- * End session in its `···`, record the `finish` action instead, which `runs`
- * `scripts/finish.ts`: the session ends on the press, whatever Fleet's agent is doing.
  *
  * Sessions without a page, a band folded at the foot of the sidebar, lists the
  * machine's running agent sessions that hold no page Fleet lists, from the
@@ -285,10 +282,10 @@ const GoalSchema = Schema.Struct({
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
-// A request about one page or session, made from a press.
+// A request of Fleet's agent about one page or session, made from a press.
 const RequestSpec = Schema.Union([
   Schema.Struct({
-    verb: Schema.Literals(["end", "finish", "close"]),
+    verb: Schema.Literals(["end", "close"]),
     detail: Schema.Struct({ page_key: Schema.String, title: Schema.String }),
   }),
   Schema.Struct({
@@ -1112,16 +1109,9 @@ const menuAct = (
     .on("click", () => (pending ? undefined : message))
     .children(words);
 
-// The verbs that end a session: `end` asks the agent to, and `finish` ends one it has
-// marked finished.
-const ENDS: readonly string[] = ["end", "finish"];
-
-const unanswered = (request: FleetRequest | undefined, verbs: readonly string[]) =>
-  request !== undefined && verbs.includes(request.verb) && request.line === null;
-
 /** The press of a menu that makes a request of Fleet's agent, and before it one that opens
  *  the agent's answer to the `request` the row speaks for. The press waits only on a
- *  request of its own `verbs`: the row of a page left alone in its session can speak for
+ *  request of its own `verb`: the row of a page left alone in its session can speak for
  *  the page's close, while its menu ends the session. */
 const requestActs = (
   h: Html.H<FleetMessage>,
@@ -1130,11 +1120,11 @@ const requestActs = (
   message: FleetMessage,
   {
     readonly,
-    verbs,
+    verb,
     request,
   }: {
     readonly readonly: boolean;
-    readonly verbs: readonly string[];
+    readonly verb: string;
     readonly request: FleetRequest | undefined;
   },
 ) => [
@@ -1149,7 +1139,7 @@ const requestActs = (
     : null,
   menuAct(h, popId, words, message, {
     readonly,
-    pending: unanswered(request, verbs),
+    pending: request?.verb === verb && request.line === null,
   }),
 ];
 
@@ -1171,7 +1161,7 @@ const entryActs = (
         popId,
         pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
         FleetMessage.EndSession({ key }),
-        { readonly, verbs: ENDS, request },
+        { readonly, verb: "end", request },
       )),
 ];
 
@@ -1227,8 +1217,8 @@ const rowPress = (
     .on("click", message)
     .children(lines);
 
-/** The × that ends a finished session from its row, which waits while the `ending` it
- *  asked for does. */
+/** The × that asks to end a finished session from its row, and waits while that request,
+ *  `ending`, does. */
 function endPress(
   h: Html.H<FleetMessage>,
   { key, title }: RailEntry,
@@ -1236,7 +1226,7 @@ function endPress(
   ending: FleetRequest | undefined,
 ) {
   if (!finished) return null;
-  const pending = unanswered(ending, ENDS);
+  const pending = ending?.line === null;
   return actionPress(
     h,
     "symbol",
@@ -1365,12 +1355,8 @@ function drawRow(
 const endingOf = (entry: RailEntry, requests: readonly FleetRequest[]) =>
   requests.find(
     ({ verb, about }) =>
-      ENDS.includes(verb) && entry.pages.some((page) => page.page_key === about),
+      verb === "end" && entry.pages.some((page) => page.page_key === about),
   );
-
-/** What the entry's row says of that request: asked of the agent, or under way. */
-const endingLine = (request: FleetRequest) =>
-  requestLine(request, request.verb === "finish" ? "Ending" : "End requested");
 
 /** What the session holding the entry has changed, as the machine's list says of the id
  *  its pages' listings name, since they name no harness. */
@@ -1394,9 +1380,8 @@ function renderPageRow(
     ({ verb, about }) => verb === "close" && about === page.page_key,
   );
   const request = ending ?? closing;
-  const asked = ending
-    ? endingLine(ending)
-    : closing && requestLine(closing, "Close requested");
+  const asked =
+    request && requestLine(request, ending ? "End requested" : "Close requested");
   const { standing } = entry?.entry ?? page;
   return drawRow(
     h,
@@ -1434,7 +1419,7 @@ function renderPageRow(
               popId,
               "Close page",
               FleetMessage.ClosePage({ pageKey: page.page_key }),
-              { readonly, verbs: ["close"], request },
+              { readonly, verb: "close", request },
             )),
         openTab(h, page),
       ],
@@ -1465,7 +1450,7 @@ function renderSession(
           title: entry.title,
           counters: priorityCounters([], entry),
           subtitle: ending
-            ? endingLine(ending)
+            ? requestLine(ending, "End requested")
             : rowSubtitle(entry, options.group, options.reason),
           ts: ending?.asked ?? standing.ts,
           changes: changesOf(entry, options.running),
@@ -2046,15 +2031,13 @@ export const Fleet = Html.component({
     // End session names one of the session's pages, by which `scripts/end.ts` finds the
     // session.
     EndSession: ($, { key }) => {
-      const { entries, latest } = railOf($);
-      const entry = entries.find((each) => each.key === key);
+      const entry = railOf($).entries.find((each) => each.key === key);
       if (!entry) return $.model;
       const { title, pages } = entry;
-      const verb = finishedAs(entry, latest) === null ? "end" : "finish";
       return $.run(
         DateRequest.make({
           subject: key,
-          spec: { verb, detail: { page_key: pages[0].page_key, title } },
+          spec: { verb: "end", detail: { page_key: pages[0].page_key, title } },
           says:
             pages.length > 1
               ? `Asked to end ${title} and its ${pages.length} pages`

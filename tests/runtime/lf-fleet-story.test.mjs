@@ -145,7 +145,6 @@ const fleetProps = ({
     park: unitMap(),
     launch: unitMap(),
     end: unitMap(),
-    finish: unitMap(),
     close: unitMap(),
     ask: unitMap(),
     ...state,
@@ -745,7 +744,7 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
   });
 });
 
-test("the × on a finished session's row ends it at once, and its row says so until it goes", () => {
+test("the × on a finished session's row asks to end it, as End session does", () => {
   const baffles = "b".repeat(32);
   const key = `session-${baffles}`;
   const title = "Fit the baffles";
@@ -770,14 +769,14 @@ test("the × on a finished session's row ends it at once, and its row says so un
     setupFleetScene(s, { pages });
     s.expect(rowBtn(title)).toHaveText(/all 14 fitted/);
     s.click(cross);
-    resolveDateRequest(s, { subject: key, spec: { verb: "finish", detail }, says });
+    resolveDateRequest(s, { subject: key, spec: { verb: "end", detail }, says });
     s.expectExact(
-      RecordAction.make({ verb: "finish", detail: ending, summary: says }),
+      RecordAction.make({ verb: "end", detail: ending, summary: says }),
     ).resolve(RecordAction, Component.noop);
 
-    const state = { finish: unitMap({ [ending.request]: ending }) };
+    const state = { end: unitMap({ [ending.request]: ending }) };
     s.props(fleetProps({ order, state }));
-    s.expect(rowBtn(title)).toHaveText(/Ending/);
+    s.expect(rowBtn(title)).toHaveText(/End requested/);
     s.expect(cross).toHaveAttribute("aria-disabled", "true");
     s.expect(popAct(title, "End session")).toHaveAttribute("aria-disabled", "true");
   });

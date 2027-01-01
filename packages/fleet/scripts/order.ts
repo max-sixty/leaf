@@ -90,11 +90,11 @@ working now, which the row shows and which changes without a new order.
 
 Mark a session "finished": true once it has done what the user asked of it and nothing it
 started is still going: its changes are merged or dropped, and it waits on no review, check
-or other session. The sidebar gathers these under Finished, each with your "why", where the
-user ends one with a single press and nobody checks it again. So go by how the session left
-its work, since one with nothing in hand may still have a pull request in review, and look
-at its page where this listing doesn't say. The "why" of a finished session says what came
-of it, such as "your pick, merged". An order that leaves the mark out takes it away.
+or other session. The sidebar gathers these under Finished, each with your "why" and a press
+that asks for the session to be ended. So go by how the session left its work, since one with
+nothing in hand may still have a pull request in review, and look at its page where this
+listing doesn't say. The "why" of a finished session says what came of it, such as "your
+pick, merged". An order that leaves the mark out takes it away.
 
 Group the sessions under "goals", which the sidebar and Fleet's summary show them by: a
 few broad things the user is working towards, that someone who has forgotten the sessions

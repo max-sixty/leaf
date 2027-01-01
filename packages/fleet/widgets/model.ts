@@ -928,9 +928,7 @@ export const railRows = (sections: readonly RailSection[]): readonly string[] =>
 export const visiblePagesInSections = (
   sections: readonly RailSection[],
 ): readonly FleetPage[] =>
-  sections
-    .flatMap(sectionRows)
-    .flatMap((row) => ("pages" in row ? row.pages : []));
+  sections.flatMap(sectionRows).flatMap((row) => ("pages" in row ? row.pages : []));
 
 export function dedupedUnreadThreads(
   page: Pick<ServedLivePage, "questions" | "unread_threads">,

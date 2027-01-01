@@ -1266,7 +1266,10 @@ test("a session New session started leads the list until the user has opened a p
   assert.deepEqual(shown(second, { requests }), [["New", ["second", "first"]]]);
   // The keys step through the pages as they stand.
   const keys = visiblePagesInSections(buildRailSections(entries(), OPTIONS));
-  assert.deepEqual(keys.slice(0, 2).map(({ title }) => title), ["second", "first"]);
+  assert.deepEqual(
+    keys.slice(0, 2).map(({ title }) => title),
+    ["second", "first"],
+  );
 
   // Opening one moves it once the reader has left the sidebar, and no other row until then.
   const before = syncRailOrder(entries(), {}, {}, 0);

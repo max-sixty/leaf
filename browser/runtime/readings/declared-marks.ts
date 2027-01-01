@@ -42,7 +42,7 @@ export const isOpaqueTag = (
 /** Whether an element is drawn as a scroll surface (`data-lf-scroll`): a sideways block
  *  (`pre`, non-presentation `table`), a non-verbatim `content: data` element, or a
  *  bounded scrollable block. */
-export const scrolls = (
+const scrolls = (
   node: Readonly<{
     tag: string;
     ns?: string | undefined;

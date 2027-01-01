@@ -3,120 +3,260 @@
     {
       "name": "page declared marks, authored overrides, roles, and inert templates",
       "registry": {
-        "lf-zone": { "reading-role": "pane" },
-        "lf-set": { "reading-role": "group" },
-        "lf-board": { "space": "wide" },
-        "lf-label": { "inline": true },
-        "lf-feed": { "scrollable": "end" },
-        "lf-tabs": {
-          "views": { "members": "lf-tab" },
-          "flow": { "when": { "flow": ["page"] } }
+        "lf-zone": {
+          "reading-role": "pane"
         },
-        "lf-tab": { "flow": true },
+        "lf-set": {
+          "reading-role": "group"
+        },
+        "lf-board": {
+          "space": "wide"
+        },
+        "lf-label": {
+          "inline": true
+        },
+        "lf-feed": {
+          "scrollable": "end"
+        },
+        "lf-tabs": {
+          "views": {
+            "members": "lf-tab"
+          },
+          "flow": {
+            "when": {
+              "flow": ["page"]
+            }
+          }
+        },
+        "lf-tab": {
+          "flow": true
+        },
         "lf-sample": {},
-        "lf-source": { "content": "data", "question": "choose" },
-        "lf-literal": { "content": "data", "verbatim": true }
+        "lf-source": {
+          "content": "data",
+          "question": "choose"
+        },
+        "lf-literal": {
+          "content": "data",
+          "verbatim": true
+        }
       },
       "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-scrollable=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-set id=\"headed\"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set><lf-set id=\"bare\"><p>No heading.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
       "expected": {
-        "banner": { "data-lf-space": "wide" },
+        "banner": {
+          "data-lf-space": "wide"
+        },
         "note": {},
-        "chart-note": { "data-lf-space": "wide" },
+        "chart-note": {
+          "data-lf-space": "wide"
+        },
         "queue": {
           "data-lf-reading-role": "pane",
           "role": "region",
-          "aria-label": "Queue"
+          "aria-label": "Queue",
+          "data-lf-scroll-host": "body"
         },
-        "lbl": { "data-lf-inline": "" },
-        "kit": { "data-lf-reading-role": "group", "role": "group" },
+        "lbl": {
+          "data-lf-inline": ""
+        },
+        "kit": {
+          "data-lf-reading-role": "group",
+          "role": "group"
+        },
         "headed": {
           "data-lf-reading-role": "group",
           "role": "group",
           "aria-label": "Cache choice"
         },
-        "bare": { "data-lf-reading-role": "group", "role": "group" },
-        "board": { "data-lf-space": "available" },
-        "feed": { "data-lf-scrollable": "end" },
-        "wide": { "data-lf-space": "wide" },
-        "table": { "data-lf-space": "wide" },
-        "quote": { "data-lf-readonly": "" },
+        "bare": {
+          "data-lf-reading-role": "group",
+          "role": "group"
+        },
+        "board": {
+          "data-lf-space": "available"
+        },
+        "feed": {
+          "data-lf-scrollable": "end",
+          "data-lf-scroll": ""
+        },
+        "wide": {
+          "data-lf-space": "wide"
+        },
+        "table": {
+          "data-lf-space": "wide",
+          "data-lf-scroll": ""
+        },
+        "quote": {
+          "data-lf-readonly": ""
+        },
         "working": {},
-        "src": { "data-lf-content": "data", "data-lf-question": "" },
-        "lit": { "data-lf-content": "data", "data-lf-verbatim": "" },
-        "tabs": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
-        "t1": { "data-lf-flow": "" }
+        "src": {
+          "data-lf-content": "data",
+          "data-lf-question": "",
+          "data-lf-scroll": ""
+        },
+        "lit": {
+          "data-lf-content": "data",
+          "data-lf-verbatim": ""
+        },
+        "tabs": {
+          "data-lf-views": "",
+          "data-lf-view-members": "lf-tab"
+        },
+        "t1": {
+          "data-lf-flow": ""
+        }
       }
     },
     {
       "name": "native flows and pane grouping",
       "registry": {
-        "lf-pane": { "reading-role": "pane" },
-        "lf-tabs": { "flow": { "when": { "flow": ["page"] } } },
-        "lf-tab": { "flow": true },
-        "lf-listing": { "space": "content" }
+        "lf-pane": {
+          "reading-role": "pane"
+        },
+        "lf-tabs": {
+          "flow": {
+            "when": {
+              "flow": ["page"]
+            }
+          }
+        },
+        "lf-tab": {
+          "flow": true
+        },
+        "lf-listing": {
+          "space": "content"
+        }
       },
       "html": "<main class=\"layout-column\"><section id=\"listed\"><lf-listing id=\"listing\"></lf-listing></section><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"pictured\"><figure id=\"figure\"><div data-width=\"wide\"></div><figcaption id=\"caption\">c</figcaption></figure></section><section id=\"coded\"><pre>a</pre></section><section id=\"tabled\"><table><tr><td>a</td></tr></table></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
       "expected": {
-        "listed": { "data-lf-flow": "" },
-        "listing": { "data-lf-space": "content" },
-        "own": { "data-lf-flow": "" },
-        "outer": { "data-lf-flow": "" },
-        "inner": { "data-lf-flow": "" },
-        "both": { "data-lf-flow": "" },
+        "listed": {
+          "data-lf-flow": ""
+        },
+        "listing": {
+          "data-lf-space": "content"
+        },
+        "own": {
+          "data-lf-flow": ""
+        },
+        "outer": {
+          "data-lf-flow": ""
+        },
+        "inner": {
+          "data-lf-flow": ""
+        },
+        "both": {
+          "data-lf-flow": ""
+        },
         "laid": {},
-        "wrapped": { "data-lf-flow": "" },
-        "kept": { "data-lf-flow": "" },
-        "pictured": { "data-lf-flow": "" },
-        "figure": { "data-lf-flow": "" },
+        "wrapped": {
+          "data-lf-flow": ""
+        },
+        "kept": {
+          "data-lf-flow": ""
+        },
+        "pictured": {
+          "data-lf-flow": ""
+        },
+        "figure": {
+          "data-lf-flow": ""
+        },
         "caption": {},
-        "coded": { "data-lf-flow": "" },
-        "tabled": { "data-lf-flow": "" },
-        "boxed": { "data-lf-flow": "" },
-        "tab": { "data-lf-flow": "" },
-        "grid": { "data-lf-panes": "only" },
-        "mixed": { "data-lf-panes": "some" },
-        "row": { "data-lf-panes": "only" }
+        "coded": {
+          "data-lf-flow": ""
+        },
+        "tabled": {
+          "data-lf-flow": ""
+        },
+        "boxed": {
+          "data-lf-flow": ""
+        },
+        "tab": {
+          "data-lf-flow": ""
+        },
+        "grid": {
+          "data-lf-panes": "only"
+        },
+        "mixed": {
+          "data-lf-panes": "some"
+        },
+        "row": {
+          "data-lf-panes": "only"
+        }
       }
     },
     {
       "name": "layout boxes and shells on main, direct children, and views",
       "registry": {
-        "lf-tabs": { "views": { "members": "lf-tab" } }
+        "lf-tabs": {
+          "views": {
+            "members": "lf-tab"
+          }
+        }
       },
       "html": "<main id=\"shell\"><section id=\"direct\" class=\"layout-workspace\"></section><lf-tabs id=\"views\"><lf-tab id=\"view-col\"><div id=\"col-box\" class=\"layout-column\"></div></lf-tab><lf-tab id=\"view-plain\"></lf-tab></lf-tabs><lf-tabs id=\"boxed\"><lf-tab id=\"tab-plain\"><p>Plain</p></lf-tab></lf-tabs></main>",
       "expected": {
-        "shell": { "data-lf-layout-shell": "views" },
-        "direct": { "data-lf-layout-box": "" },
-        "views": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
-        "view-col": { "data-lf-layout-shell": "" },
-        "col-box": { "data-lf-layout-box": "" },
+        "shell": {
+          "data-lf-layout-shell": "views"
+        },
+        "direct": {
+          "data-lf-layout-box": ""
+        },
+        "views": {
+          "data-lf-views": "",
+          "data-lf-view-members": "lf-tab"
+        },
+        "view-col": {
+          "data-lf-layout-shell": ""
+        },
+        "col-box": {
+          "data-lf-layout-box": ""
+        },
         "view-plain": {},
-        "boxed": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
+        "boxed": {
+          "data-lf-views": "",
+          "data-lf-view-members": "lf-tab"
+        },
         "tab-plain": {}
       }
     },
     {
       "name": "a holder's child its views don't take is no layout shell",
       "registry": {
-        "lf-steps": { "views": { "members": "section" } }
+        "lf-steps": {
+          "views": {
+            "members": "section"
+          }
+        }
       },
       "html": "<main id=\"aside-shell\"><lf-steps id=\"steps\"><aside id=\"steps-aside\"><div id=\"aside-box\" class=\"layout-column\"></div></aside><section id=\"step\"><p>Step</p></section></lf-steps></main>",
       "expected": {
         "aside-shell": {},
-        "steps": { "data-lf-views": "", "data-lf-view-members": "section" },
+        "steps": {
+          "data-lf-views": "",
+          "data-lf-view-members": "section"
+        },
         "steps-aside": {},
         "aside-box": {},
-        "step": { "data-lf-flow": "" }
+        "step": {
+          "data-lf-flow": ""
+        }
       }
     },
     {
       "name": "layout box directly on main suppresses shell and inner layout box marks",
       "registry": {
-        "lf-tabs": { "views": { "members": "lf-tab" } }
+        "lf-tabs": {
+          "views": {
+            "members": "lf-tab"
+          }
+        }
       },
       "html": "<main id=\"root-col\" class=\"layout-column\"><section id=\"inner-ws\" class=\"layout-workspace\"></section><lf-tabs id=\"nested-tabs\"><lf-tab id=\"nested-tab\"><div id=\"nested-ws\" class=\"layout-workspace\"></div></lf-tab></lf-tabs></main>",
       "expected": {
-        "root-col": { "data-lf-layout-box": "" },
+        "root-col": {
+          "data-lf-layout-box": ""
+        },
         "inner-ws": {},
         "nested-tab": {},
         "nested-ws": {}
@@ -125,20 +265,58 @@
     {
       "name": "layout scroll regions on non-pane workspace bodies",
       "registry": {
-        "lf-pane": { "reading-role": "pane" }
+        "lf-pane": {
+          "reading-role": "pane"
+        }
       },
       "html": "<main id=\"ws\" class=\"layout-workspace\"><header id=\"ws-head\"><h1>W</h1></header><div id=\"ws-body\"></div><lf-pane id=\"ws-pane\" label=\"Pane\"></lf-pane><div id=\"ws-bound\" data-scrollable=\"start\"></div><footer id=\"ws-foot\"></footer></main>",
       "expected": {
-        "ws": { "data-lf-layout-box": "", "data-lf-panes": "some" },
+        "ws": {
+          "data-lf-layout-box": "",
+          "data-lf-panes": "some"
+        },
         "ws-head": {},
-        "ws-body": { "data-lf-scroll": "layout" },
+        "ws-body": {
+          "data-lf-scroll": "layout"
+        },
         "ws-pane": {
           "data-lf-reading-role": "pane",
           "role": "region",
-          "aria-label": "Pane"
+          "aria-label": "Pane",
+          "data-lf-scroll-host": "body"
         },
-        "ws-bound": { "data-lf-scrollable": "start" },
+        "ws-bound": {
+          "data-lf-scrollable": "start",
+          "data-lf-scroll": ""
+        },
         "ws-foot": {}
+      }
+    },
+    {
+      "name": "links that leave the page, and a pane's body",
+      "html": "<main><a id=\"out\" href=\"https://example.com/\">Example</a><a id=\"picture\" href=\"https://example.com/\"><img alt=\"Example\"></a><a id=\"kept\" href=\"https://example.com/\" target=\"_self\">Example</a><a id=\"in\" href=\"#kit\">Kit</a><lf-zone id=\"zone\" label=\"Zone\"><header id=\"zone-head\">Zone</header><div id=\"zone-body\"></div></lf-zone></main>",
+      "registry": {
+        "lf-zone": {
+          "reading-role": "pane"
+        }
+      },
+      "expected": {
+        "out": {
+          "target": "_blank",
+          "data-lf-external": ""
+        },
+        "picture": {
+          "target": "_blank"
+        },
+        "kept": {
+          "target": "_blank",
+          "data-lf-external": ""
+        },
+        "in": {},
+        "zone-head": {},
+        "zone-body": {
+          "data-lf-scroll": "body"
+        }
       }
     }
   ]

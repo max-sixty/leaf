@@ -82,9 +82,13 @@ test("declared marks on message surface omit space and flow while keeping inline
   for (const node of nodes) collect(node);
   assert.deepEqual(byId.get("s"), {});
   assert.deepEqual(byId.get("b"), {});
-  assert.deepEqual(byId.get("f"), { "data-lf-scrollable": "end" });
+  assert.deepEqual(byId.get("f"), {
+    "data-lf-scrollable": "end",
+    "data-lf-scroll": "",
+  });
   assert.deepEqual(byId.get("z"), {
     "data-lf-reading-role": "pane",
+    "data-lf-scroll-host": "body",
     role: "region",
     "aria-label": "Pane",
   });

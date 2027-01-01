@@ -131,16 +131,39 @@ interface CaseFile extends EvalCase {
   readonly variants?: Cases | null;
 }
 
+/** The scenarios that `executor`'s workflow defines. */
+const workflow = (executor: string): Cases => {
+  executorNamed(executor);
+  return definition<{ readonly cases: Cases }>(`${executor}_eval`).cases;
+};
+
+/** Each scenario of `executor` as a case's variant, with its fixed answer if it has one. */
+const scenarios = (executor: string): Cases =>
+  Object.fromEntries(
+    Object.entries(workflow(executor)).map(([scenario, { providerOutput }]) => [
+      scenario,
+      {
+        metadata: { scenario },
+        ...(providerOutput === undefined ? {} : { providerOutput }),
+      },
+    ]),
+  );
+
 /** Expand one case file under its task's name: its primary case, where the top level
  *  defines a prompt or scenario or has no variants, and each named variant, which
- *  overrides the primary and inherits its metadata and vars. */
+ *  overrides the primary and inherits its metadata and vars. A complete task that names
+ *  no scenario has each of its executor's as a variant. */
 export const loadCase = (file: string): Cases => {
   const { variants, ...primary } = Bun.YAML.parse(
     fs.readFileSync(file, "utf8"),
   ) as CaseFile;
   const { name, dir } = path.parse(file);
   const task = name === "case" ? path.basename(path.resolve(dir)) : name;
-  const named = Object.entries(variants ?? {});
+  const { executor: every } =
+    variants || primary.metadata?.scenario ? {} : (primary.metadata ?? {});
+  const named = Object.entries(
+    variants ?? (every === undefined ? {} : scenarios(every)),
+  );
   const alone =
     named.length === 0 ||
     Boolean(primary.vars?.["prompt"]) ||
@@ -167,9 +190,7 @@ export const loadCase = (file: string): Cases => {
         );
       }
       if (!executor) return [address, test];
-      executorNamed(executor);
-      const workflow = definition<{ readonly cases: Cases }>(`${executor}_eval`);
-      const defined = workflow.cases[scenario ?? ""];
+      const defined = workflow(executor)[scenario ?? ""];
       if (defined === undefined) {
         throw userError(
           `eval case ${address}: ${executor}_eval.yaml defines no scenario '${scenario}'`,

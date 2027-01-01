@@ -1035,6 +1035,11 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: flex;
     flex-wrap: wrap;
     gap: var(--lf-sp-1) var(--lf-sp-3);
+    /* Each stands as tall as a finger's reach, so no name's reach covers the next line's. */
+    & > button {
+      min-block-size: var(--lf-target-min);
+      text-align: start;
+    }
   }
   /* The window of the page's views (panel/page-views/dialog.ts), and its views. */
   .lf-page-views {
@@ -1044,10 +1049,20 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     max-height: none;
     gap: var(--lf-sp-2);
   }
+  .lf-page-views-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-2);
+  }
   .lf-page-views-stage {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    &[hidden] {
+      display: none;
+    }
   }
   .lf-page-views-tabs {
     flex: none;
@@ -1055,8 +1070,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     max-width: 100%;
     overflow-x: auto;
   }
-  /* Place (panel/page-views/place.ts). */
-  .lf-place {
+  /* A view that pictures the page, with what it says of the part picked in it beside. */
+  .lf-page-view {
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 300px;
     gap: var(--lf-sp-2) var(--lf-sp-4);
@@ -1066,8 +1081,59 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       margin: 0;
     }
   }
-  .lf-place-map {
+  .lf-page-view-picture {
     grid-area: 2 / 1;
+  }
+  .lf-page-view-story {
+    grid-area: 1 / 2 / 3;
+    overflow: auto;
+    & ol {
+      display: grid;
+      gap: var(--lf-sp-3);
+      margin: var(--lf-sp-3) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    & a {
+      color: inherit;
+      text-decoration-color: var(--lf-link-underline);
+      text-underline-offset: var(--lf-link-underline-offset);
+    }
+    & .lf-page-view-time {
+      float: inline-end;
+      margin-inline-start: var(--lf-sp-2);
+      color: var(--lf-muted);
+      font: var(--lf-font-small);
+      text-decoration: none;
+    }
+  }
+  .lf-page-view-name {
+    font: var(--lf-font-name);
+  }
+  .lf-page-view-show {
+    margin-inline-start: calc(-1 * var(--lf-control-pad));
+  }
+  .lf-page-view-quiet {
+    color: var(--lf-muted);
+  }
+  .lf-page-view-said {
+    fill: var(--lf-mark-ink);
+  }
+  .lf-page-view-chose {
+    fill: var(--lf-ok);
+  }
+  @media (width <= 52.5rem) {
+    .lf-page-view {
+      grid-template: auto minmax(0, 1fr) minmax(0, 40%) / minmax(0, 1fr);
+    }
+    .lf-page-view-picture + .lf-page-view-story {
+      grid-area: 3 / 1;
+      padding-top: var(--lf-sp-2);
+      border-top: 1px solid var(--lf-rule);
+    }
+  }
+  /* Place (panel/page-views/place.ts). */
+  .lf-place-map {
     display: flex;
     gap: 28px;
     padding-top: 16px;
@@ -1094,12 +1160,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     stroke: var(--lf-ink);
     stroke-width: 1.5;
   }
-  .lf-place-said {
-    fill: var(--lf-mark-ink);
-  }
-  .lf-place-chose {
-    fill: var(--lf-ok);
-  }
   .lf-place-part {
     position: absolute;
     inset-inline-end: 0;
@@ -1118,59 +1178,32 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       background: color-mix(in srgb, var(--lf-accent) 16%, transparent);
     }
   }
-  .lf-place-story {
-    grid-area: 1 / 2 / 3;
-    overflow: auto;
-    & ol {
-      display: grid;
-      gap: var(--lf-sp-3);
-      margin: var(--lf-sp-3) 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    & a {
-      color: inherit;
-      text-decoration-color: var(--lf-link-underline);
-      text-underline-offset: var(--lf-link-underline-offset);
-    }
-    & del:has(+ ins) {
-      margin-inline-end: 0.28em;
-    }
-    & .lf-place-time {
-      float: inline-end;
-      margin-inline-start: var(--lf-sp-2);
-      color: var(--lf-muted);
-      font: var(--lf-font-small);
-      text-decoration: none;
-    }
+  /* The name of a part the picture doesn't show, where the picture would show it. */
+  .lf-place-unseen {
+    display: block;
+    overflow: hidden;
+    color: var(--lf-ink);
+    font: var(--lf-font-fine);
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* A page of one part has no map, so its story takes the map's place. */
-  .lf-place:not(:has(> .lf-place-map)) > .lf-place-story {
+  .lf-page-view:not(:has(> .lf-page-view-picture)) > .lf-page-view-story {
     grid-area: 2 / 1;
     max-width: 60ch;
-  }
-  .lf-place-name {
-    font: var(--lf-font-name);
-  }
-  .lf-place-show {
-    margin-inline-start: calc(-1 * var(--lf-control-pad));
   }
   .lf-place-date {
     font: var(--lf-font-name);
   }
-  .lf-place-quiet {
-    color: var(--lf-muted);
-  }
-  /* Life (panel/page-views/life.ts), which stands in Place's arrangement. */
+  /* Life (panel/page-views/life.ts). */
   .lf-life {
     --lf-life-kept: color-mix(in oklab, var(--lf-ink) 38%, var(--lf-paper));
     --lf-life-cut: color-mix(in oklab, var(--lf-ink) 13%, var(--lf-paper));
     --lf-life-fresh: var(--lf-accent);
   }
   .lf-life-chart {
-    display: block;
     position: relative;
-    padding: 0;
     overflow: clip;
     cursor: crosshair;
     touch-action: pan-y;
@@ -1198,8 +1231,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       fill: var(--lf-muted);
       font: var(--lf-font-small);
     }
-    & .lf-life-said,
-    & .lf-life-chose {
+    & .lf-page-view-said,
+    & .lf-page-view-chose {
       stroke: var(--lf-paper);
       stroke-width: 1.5;
     }
@@ -1216,17 +1249,11 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     stroke: var(--lf-ink);
     opacity: 0.35;
   }
-  .lf-life-said {
-    fill: var(--lf-mark-ink);
-  }
-  .lf-life-chose {
-    fill: var(--lf-ok);
-  }
   .lf-life-cursor {
     position: absolute;
     pointer-events: none;
   }
-  .lf-place-quiet + .lf-life-words {
+  .lf-page-view-quiet + .lf-life-words {
     margin-top: var(--lf-sp-2);
   }
   .lf-life-words {
@@ -1242,6 +1269,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       text-decoration: none;
     }
   }
+  /* `--lf-life-key` is the color a line of it explains. */
   .lf-life-key {
     margin: 0;
     padding: 0;
@@ -1255,35 +1283,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       margin-inline-end: var(--lf-sp-2);
       background: var(--lf-life-key);
     }
-    & .lf-life-fresh {
-      --lf-life-key: var(--lf-life-fresh);
-    }
-    & .lf-life-kept {
-      --lf-life-key: var(--lf-life-kept);
-    }
-    & .lf-life-cut {
-      --lf-life-key: var(--lf-life-cut);
-    }
-    & .lf-life-said {
-      --lf-life-key: var(--lf-mark-ink);
-      &::before {
-        border-radius: 50%;
-      }
-    }
-    & .lf-life-chose {
-      --lf-life-key: var(--lf-ok);
-    }
-  }
-  @media (width <= 52.5rem) {
-    .lf-place {
-      grid-template: auto minmax(0, 1fr) minmax(0, 40%) / minmax(0, 1fr);
-    }
-    .lf-place-map + .lf-place-story {
-      grid-area: 3 / 1;
-      border-top: 1px solid var(--lf-rule);
-    }
-    .lf-life-chart + .lf-place-story {
-      padding-top: var(--lf-sp-2);
+    & .lf-life-round::before {
+      border-radius: 50%;
     }
   }
   .lf-page-map-search {
@@ -1485,9 +1486,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     pointer-events: auto;
     & p {
       margin: 0;
-    }
-    & del:has(+ ins) {
-      margin-inline-end: 0.28em;
     }
   }
   .lf-change-card-head {

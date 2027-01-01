@@ -7,9 +7,12 @@
 import { AsyncResult, Atom, Option } from "/vendor/effect-ui.js";
 import { elementById } from "../../readings/passages.js";
 import { sentenceUnits } from "../../shared/text-alignment.js";
-import { runtimeAtoms } from "../../state/context.js";
-import { pageServerAtom } from "./dialog.js";
-import { historyAtom, type PageHistory, type PastRevision } from "./page-history.js";
+import {
+  historyAtom,
+  logAtom,
+  type PageHistory,
+  type PastRevision,
+} from "./page-history.js";
 import { readLog } from "./place-history.js";
 import type { ServedHistoryPassage } from "../../../types/contract.js";
 
@@ -24,9 +27,9 @@ type Wording = Readonly<{
 }>;
 export type PassageLife = Readonly<{
   passage: number;
-  /** The places in `revisions` of the first and last that hold it. */
+  /** The places in `revisions` of the one that wrote it, and the one that cut it. */
   born: number;
-  last: number;
+  cut: number | null;
   /** Oldest first. */
   wordings: readonly Wording[];
 }>;
@@ -63,10 +66,12 @@ export type PageLife = Readonly<{
   due: number;
   whole: boolean;
   lives: ReadonlyMap<number, PassageLife>;
-  /** The words of the revision that holds the most. */
-  most: number;
-  /** The words of the last revision, and all those ever written. */
-  now: number;
+  /** How many words each passage holds of its own. */
+  sizes: ReadonlyMap<ServedHistoryPassage, number>;
+  /** How many words the columns have room for: those of the longest revision, or while
+   *  more may come, somewhat more, so that the scale seldom changes. */
+  room: number;
+  /** All the words ever written. */
   ever: number;
   marks: readonly Mark[];
 }>;
@@ -113,6 +118,8 @@ const columnOf = (
 
 type Said = Readonly<{
   at: number;
+  /** The revision they saw as they said it, where the log says. */
+  revision: number | null;
   words: string;
   thread: string | null;
   ids: readonly string[];
@@ -129,58 +136,15 @@ function standing({ passages }: PastRevision, { ids, quote }: Said) {
   const middle = all(found).indexOf(quote) + quote.length / 2;
   return { passage: found.passage, depth: middle / all(found).length };
 }
-
-/** The life of every passage in what has been read of `history`, out of `due` revisions.
- *  `before` is the last reading of the same history, whose wordings this one takes as they
- *  are, so a history that comes in many pieces has each of its sentences read once. */
-export function lifeOf(
-  { revisions, whole }: PageHistory,
-  due: number,
-  said: readonly Said[],
-  before?: PageLife,
-): PageLife {
-  const lives = new Map<number, { born: number; last: number; wordings: Wording[] }>();
-  const sizes = new Map<ServedHistoryPassage, number>();
-  const columns: Column[] = [];
-  const days: number[] = [];
-  let day = "";
-  let ever = 0;
-  for (const [column, revision] of revisions.entries()) {
-    const { changes } = revision;
-    const read = before?.revisions[column] === revision;
-    for (const { passage, was, is } of changes) {
-      if (!is) {
-        lives.get(passage)!.last = column - 1;
-        continue;
-      }
-      const size = was?.words === is.words ? sizes.get(was)! : countWords(is.words);
-      sizes.set(is, size);
-      if (was && was.words === is.words) continue;
-      const wording = (read &&
-        before.lives.get(passage)?.wordings.find(({ from }) => from === column)) || {
-        from: column,
-        words: is.words,
-        was: was?.words ?? "",
-        fresh: freshIn(was?.words ?? "", is.words),
-      };
-      for (const [from, to] of wording.fresh) ever += size * (to - from);
-      const life = lives.get(passage);
-      if (life) life.wordings.push(wording);
-      else lives.set(passage, { born: column, last: Infinity, wordings: [wording] });
-    }
-    columns.push((read && before.columns[column]) || columnOf(revision, sizes));
-    const date = new Date(revision.at).toDateString();
-    if (date !== day) days.push(column);
-    day = date;
-  }
-  const totals = columns.map(({ tops }) => tops.at(-1)!);
-  const end = revisions.length - 1;
+function marksOf({ revisions, whole }: PageHistory, said: readonly Said[]): Mark[] {
   const stood = new Map<string, number>();
-  const marks = said.flatMap((one) => {
-    const { at, words, thread } = one;
-    const seen = revisions.findLastIndex((revision) => revision.at <= at);
+  return said.flatMap((one) => {
+    const { at, revision, words, thread } = one;
+    const seen = revisions.findLastIndex((past) =>
+      revision === null ? past.at <= at : past.revision <= revision,
+    );
     // Until the next revision is read, the last one may not be the one they saw.
-    if (!revisions.length || (!whole && seen === end)) return [];
+    if (!revisions.length || (!whole && seen === revisions.length - 1)) return [];
     const column = Math.max(0, seen);
     const place = standing(revisions[column]!, one);
     const key = `${column} ${place.passage} ${place.depth}`;
@@ -188,62 +152,107 @@ export function lifeOf(
     stood.set(key, beside + 1);
     return [{ at, words, thread, column, ...place, beside }];
   });
+}
+
+/** The life of every passage in what has been read of `history`, out of `due` revisions.
+ *  It goes on from `before`, the last reading, where that is the start of this one, so a
+ *  history that comes in many pieces has each of its revisions read once. */
+export function lifeOf(
+  history: PageHistory,
+  due: number,
+  said: readonly Said[],
+  before?: PageLife,
+): PageLife {
+  const { revisions, whole } = history;
+  const read = before?.revisions.length ?? 0;
+  const start =
+    read && before?.revisions.at(-1) === revisions[read - 1] ? before : undefined;
+  const lives = new Map(start?.lives);
+  const sizes = new Map(start?.sizes);
+  const columns = [...(start?.columns ?? [])];
+  const days = [...(start?.days ?? [])];
+  let ever = start?.ever ?? 0;
+  for (const revision of revisions.slice(columns.length)) {
+    const column = columns.length;
+    for (const { passage, was, is } of revision.changes) {
+      const life = lives.get(passage);
+      if (!is) {
+        lives.set(passage, { ...life!, cut: column });
+        continue;
+      }
+      const same = was?.words === is.words;
+      const size = same ? sizes.get(was)! : countWords(is.words);
+      sizes.set(is, size);
+      if (same) continue;
+      const fresh = freshIn(was?.words ?? "", is.words);
+      for (const [from, to] of fresh) ever += size * (to - from);
+      const wording = { from: column, words: is.words, was: was?.words ?? "", fresh };
+      lives.set(
+        passage,
+        life
+          ? { ...life, wordings: [...life.wordings, wording] }
+          : { passage, born: column, cut: null, wordings: [wording] },
+      );
+    }
+    const day = (at: number) => new Date(at).toDateString();
+    if (!column || day(revisions[column - 1]!.at) !== day(revision.at))
+      days.push(column);
+    columns.push(columnOf(revision, sizes));
+  }
+  const most = columns.reduce((top, { tops }) => Math.max(top, tops.at(-1)!), 1);
   return {
     revisions,
     columns,
     days,
     due: whole ? revisions.length : Math.max(due, revisions.length),
     whole,
-    lives: new Map(
-      Array.from(lives, ([passage, life]) => [
-        passage,
-        { passage, ...life, last: Math.min(life.last, end) },
-      ]),
-    ),
-    most: totals.reduce((a, b) => Math.max(a, b), 1),
-    now: totals.at(-1) ?? 0,
-    ever: Math.round(ever),
-    marks,
+    lives,
+    sizes,
+    room: whole ? most : 2 ** (Math.ceil(Math.log2(most) * 2) / 2),
+    ever,
+    marks: marksOf(history, said),
   };
 }
 
 /** What the user said, and how many revisions the log tells of. */
-const logAtom = Atom.make((get) => {
-  get(runtimeAtoms.revision);
-  return get(pageServerAtom)!.requestJson("GET /api/events", {
-    what: "the page’s log",
-  });
-});
+const saidAtom = Atom.make((get) =>
+  AsyncResult.map(get(logAtom), (events) => {
+    const { causes, said } = readLog(events);
+    // What is said of a widget or a section stands with the first thing inside it.
+    const inside = (id: string) => [
+      id,
+      ...Array.from(elementById(id)?.querySelectorAll("[id]") ?? [], (el) => el.id),
+    ];
+    return {
+      due: causes.size,
+      said: said.map(({ ids, anchor, ...one }) => ({
+        ...one,
+        ids: [...ids, anchor?.element ?? []].flat().flatMap(inside),
+        quote: anchor?.quote ?? "",
+      })),
+    };
+  }),
+);
 
+/** Whether the view is on show, which it says itself. */
+export const lifeShownAtom = Atom.make(false);
+
+/** The page's life. Hidden behind another view it stays as it was, and hears nothing. */
 export const lifeAtom = Atom.make((get): AsyncResult.AsyncResult<PageLife, unknown> => {
-  const log = get(logAtom);
-  const before = Option.getOrUndefined(
-    Option.flatMap(
-      get.self<AsyncResult.AsyncResult<PageLife, unknown>>(),
-      AsyncResult.value,
-    ),
+  const standing = Option.getOrElse(
+    get.self<AsyncResult.AsyncResult<PageLife, unknown>>(),
+    () => AsyncResult.initial<PageLife, unknown>(true),
   );
+  if (!get(lifeShownAtom)) return standing;
+  const log = get(saidAtom);
   const past = get(historyAtom);
   if (AsyncResult.isFailure(past)) return AsyncResult.failure(past.cause);
   const history = Option.getOrElse(AsyncResult.value(past), (): PageHistory => ({
     revisions: [],
     whole: false,
   }));
-  return AsyncResult.map(log, (events) => {
-    // A drawing costs as much as all that has been read, so one waits until it would add
-    // a twentieth, which keeps a long history's drawings from holding up the page.
-    const { length } = history.revisions;
-    if (before && !history.whole && length < before.revisions.length * 1.05)
-      return before;
-    const { causes, said } = readLog(events);
-    // What is said of a widget or a section stands with the first thing inside it.
-    const inside = (id: string) =>
-      Array.from(elementById(id)?.querySelectorAll("[id]") ?? [], (el) => el.id);
-    return lifeOf(
-      history,
-      causes.size,
-      said.map((one) => ({ ...one, ids: [...one.ids, ...one.ids.flatMap(inside)] })),
-      before,
-    );
-  });
+  const before = Option.getOrUndefined(AsyncResult.value(standing));
+  // A history let go of while the view was hidden is read from its start again.
+  if (before?.whole && !history.whole) return standing;
+  return AsyncResult.map(log, ({ due, said }) => lifeOf(history, due, said, before));
 });

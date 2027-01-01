@@ -33,6 +33,7 @@ import { canvas2D } from "../../lib/canvas.js";
 import { actionPress, buttonAttributes, buttonFace } from "../../lib/controls.js";
 import {
   listenEvents,
+  nextPass,
   noop,
   objectRef,
   observeSize,
@@ -41,19 +42,20 @@ import {
 import { tooltip } from "../../lib/tooltip.js";
 import { elementById, inPage, says } from "../../readings/passages.js";
 import { messageLink } from "../../records/thread/address.js";
-import { alignInlineText, type TextRun } from "../../shared/text-alignment.js";
 import { excerptWords } from "../../shared/text-format.js";
-import { pageUrl } from "../../state/context.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { Destination, ViewEvents } from "./dialog.js";
 import {
   lifeAtom,
+  lifeShownAtom,
   type Mark,
   type PageLife,
   type PassageLife,
 } from "./life-history.js";
+import { redline, revisionUrl, times } from "./story.js";
 
 const LifeReading = UiAtom.share(lifeAtom, { name: "PageLife.reading" });
+const Shown = UiAtom.share(lifeShownAtom, { name: "PageLife.shown" });
 
 // What is pointed at or held: a passage in one revision's column, or one of the user's
 // marks, by its number.
@@ -96,14 +98,14 @@ const columnWidth = ({ due }: PageLife, { width }: Size) =>
   Math.min(COLUMN, width / due);
 /** Where a passage's stripe stands in a column, or null where the column has none. */
 function stripeOf(
-  { columns, most }: PageLife,
+  { columns, room }: PageLife,
   height: number,
   { column, passage }: Spot,
 ) {
   const { passages, tops } = columns[column]!;
   const i = passage === null ? -1 : passages.indexOf(passage);
   if (i < 0) return null;
-  const word = height / most;
+  const word = height / room;
   return { top: tops[i]! * word, height: (tops[i + 1]! - tops[i]!) * word };
 }
 /** The passage of a column that the word `at` of it stands in. */
@@ -142,7 +144,7 @@ function spotAt(life: PageLife, size: Size, x: number, y: number): Spot | null {
     return { column: near.mark.column, passage: near.mark.passage, mark: near.i };
   const column = Math.floor(x / columnWidth(life, size));
   if (column < 0 || column >= life.revisions.length) return null;
-  const passage = passageAt(life, column, (y / size.height) * life.most);
+  const passage = passageAt(life, column, (y / size.height) * life.room);
   return passage === null ? null : { column, passage, mark: null };
 }
 
@@ -189,51 +191,63 @@ const FLASH = 8;
  *  on the page today, `stroke` for one cut later and `color` for new words. It is a Mount
  *  rather than a `Canvas` view, which would hold a shape for each passage of each revision,
  *  a million on a long history. Where columns are finer than a pixel, each pixel shows
- *  one of them. */
+ *  one of them.
+ *
+ *  While a history comes, what each passage became isn't known, so all are in one shade,
+ *  and only the columns that have come since the last painting are painted. */
 const Paint = Mount.make(
   "PageLife.paint",
   { args: { life: objectRef<PageLife>(), size: Size } },
   (canvas: HTMLCanvasElement, first, changes) =>
     Effect.gen(function* () {
-      let { life, size } = first;
-      const paint = () => {
+      const paint = ({ life, size }: typeof first, was?: typeof first) => {
         const { width, height } = size;
+        const { columns, lives, room, whole } = life;
         const ratio = window.devicePixelRatio;
         const across = Math.round(width * ratio);
         const down = Math.round(height * ratio);
+        const wide = columnWidth(life, size);
+        const more =
+          !whole &&
+          was !== undefined &&
+          was.size === size &&
+          was.life.due === life.due &&
+          was.life.room === room &&
+          was.life.columns[0] === columns[0];
+        const edge = (column: number) =>
+          wide < 1
+            ? Math.floor(column * wide)
+            : Math.round(column * wide * ratio) / ratio;
         if (canvas.width !== across) canvas.width = across;
         if (canvas.height !== down) canvas.height = down;
         const ink = canvas2D(canvas);
         ink.setTransform(ratio, 0, 0, ratio, 0, 0);
         ink.globalAlpha = 1;
-        ink.clearRect(0, 0, width, height);
         const { fill: kept, stroke: cut, color: fresh } = getComputedStyle(canvas);
-        const wide = columnWidth(life, size);
-        const { columns, lives, most } = life;
-        const end = columns.length - 1;
-        const word = height / most;
+        const word = height / room;
         // Painted a color at a time, since setting a context's color costs more than
         // filling with it.
         const lasting: Rectangle[] = [];
         const leaving: Rectangle[] = [];
         const news: (Rectangle & { age: number })[] = [];
-        let x = 0;
+        let x = more ? edge(was.life.columns.length) : 0;
+        ink.clearRect(x, 0, width, height);
         while (x < width) {
           const column = Math.floor(x / wide + 1e-6);
-          if (column > end) break;
-          const next = Math.max(x + 1, Math.round((column + 1) * wide * ratio) / ratio);
+          if (column >= columns.length) break;
+          const next = Math.max(x + 1, edge(column + 1));
           let run = {
             into: null as Rectangle[] | null,
             box: { x, y: 0, width: 0, height: 0 },
           };
           const { passages, tops, opens } = columns[column]!;
           for (const [i, passage] of passages.entries()) {
-            const { last, wordings } = lives.get(passage)!;
+            const life = lives.get(passage)!;
             const top = tops[i]! * word;
             const tall = tops[i + 1]! * word - top;
             const from = top + (opens[i] ? Math.min(1.5, tall / 2) : 0);
             const to = top + tall - (tall > 2.5 ? 0.5 : 0);
-            const into = last === end ? lasting : leaving;
+            const into = whole && life.cut !== null ? leaving : lasting;
             // Stripes of one color that touch are one box, as most are on a long page.
             if (run.into === into && run.box.y + run.box.height === from)
               run.box.height = to - run.box.y;
@@ -241,7 +255,7 @@ const Paint = Mount.make(
               run = { into, box: { x, y: from, width: next - x, height: to - from } };
               into.push(run.box);
             }
-            const wording = wordings.findLast((one) => one.from <= column)!;
+            const wording = life.wordings.findLast((one) => one.from <= column)!;
             const age = ((column - wording.from) * wide) / FLASH;
             if (!wording.from || age >= 1) continue;
             for (const [start, stop] of wording.fresh)
@@ -267,14 +281,16 @@ const Paint = Mount.make(
           fill(box);
         }
       };
+      let drawn: typeof first | undefined;
       yield* registered(() => {
-        darkPreference.addEventListener("change", paint);
-        return () => darkPreference.removeEventListener("change", paint);
+        const again = () => drawn && paint(drawn);
+        darkPreference.addEventListener("change", again);
+        return () => darkPreference.removeEventListener("change", again);
       });
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          ({ life, size } = next);
-          paint();
+          paint(next, drawn);
+          drawn = next;
         }),
       );
       return Component.noop;
@@ -285,11 +301,13 @@ const Paint = Mount.make(
 const Reach = Mount.makeStream("PageLife.reach", {}, (chart: Element) =>
   Stream.merge(
     observeSize(chart).pipe(
+      // What Life then says can take another line, which resizes the chart.
+      Stream.tap(() => nextPass),
       Stream.map(() =>
         Message.Sized({
           size: {
             width: chart.clientWidth,
-            height: Math.max(0, chart.clientHeight - HEAD - FOOT),
+            height: chart.clientHeight - HEAD - FOOT,
           },
         }),
       ),
@@ -347,13 +365,13 @@ const daysOf = (h: H, life: PageLife, size: Size) => {
 
 /** A passage's stripe in every column, as one shape, and its new words, as another. */
 const bandOf = (life: PageLife, size: Size, one: PassageLife) => {
-  const { passage, born, last, wordings } = one;
+  const { passage, born, cut, wordings } = one;
   const wide = columnWidth(life, size);
   const box = (x: number, y: number, width: number, height: number) =>
     `M${x} ${y}h${width}v${Math.max(1, height)}h${-width}z`;
   let band = "";
   let news = "";
-  for (let column = born; column <= last; column++) {
+  for (let column = born; column < (cut ?? life.columns.length); column++) {
     const stripe = stripeOf(life, size.height, { column, passage, mark: null });
     if (!stripe) continue;
     const { top, height } = stripe;
@@ -375,9 +393,14 @@ const marksOf = (h: H, life: PageLife, size: Size, shown: Spot | null) =>
     const { x, y } = markPlace(life, size, mark);
     const r = i === shown?.mark ? MARK + 2 : MARK;
     const shape = mark.thread
-      ? h.circle.attrs({ class: "lf-life-said", cx: `${x}`, cy: `${y}`, r: `${r}` })
+      ? h.circle.attrs({
+          class: "lf-page-view-said",
+          cx: `${x}`,
+          cy: `${y}`,
+          r: `${r}`,
+        })
       : h.rect.attrs({
-          class: "lf-life-chose",
+          class: "lf-page-view-chose",
           x: `${x - r}`,
           y: `${y - r}`,
           width: `${2 * r}`,
@@ -446,19 +469,17 @@ const chartOf = (h: H, life: PageLife, size: Size, shown: Spot | null, at: Spot)
 
 const revisionsOf = (count: number) =>
   count === 1 ? "1 revision" : `${count.toLocaleString()} revisions`;
-const times = (count: number) =>
-  count === 1 ? "once" : count === 2 ? "twice" : `${count} times`;
 /** When a passage was written and cut, how long it lasted and how often it changed. */
 function lifeWords({ revisions, whole }: PageLife, life: PassageLife) {
-  const { born, last, wordings } = life;
+  const { born, cut, wordings } = life;
   const when = (column: number) => MOMENT.format(revisions[column]!.at);
   const written = born ? `Written ${when(born)}` : "There from the start";
-  const cut =
-    last < revisions.length - 1 ? `cut ${when(last + 1)}` : "still on the page";
+  const since = whole ? "still on the page" : "not cut so far";
+  const lasted = ((cut ?? revisions.length) - born).toLocaleString();
   const rewrites = wordings.length - 1;
   return [
-    `${written}, ${whole || last < revisions.length - 1 ? cut : "not cut so far"}.`,
-    `Lasted ${(last - born + 1).toLocaleString()} of ${revisionsOf(revisions.length)}${
+    `${written}, ${cut === null ? since : `cut ${when(cut)}`}.`,
+    `Lasted ${lasted} of ${revisionsOf(revisions.length)}${
       rewrites ? `, rewritten ${times(rewrites)}` : ""
     }.`,
   ].join(" ");
@@ -477,58 +498,50 @@ const spoken = (life: PageLife, at: Spot) => {
   return [
     `Revision ${revision}: ${excerptWords(wordsAt(life, at), 200)}`,
     passage ? lifeWords(life, passage) : "",
-    ...saidOf(life, at.passage).map(
-      ({ words, thread }) =>
-        `You ${thread ? "said" : "chose"} “${excerptWords(words, 90)}”`,
+    ...saidOf(life, at.passage).map(({ words, thread }) =>
+      thread ? `You said “${excerptWords(words, 90)}”` : words,
     ),
   ]
     .filter(Boolean)
     .join("\n");
 };
 
-const summaryOf = ({ revisions, due, whole, ever, now }: PageLife) => {
+const summaryOf = ({ revisions, columns, due, whole, ever }: PageLife) => {
   if (!whole) return `Read ${revisions.length.toLocaleString()} of ${revisionsOf(due)}`;
+  const now = columns.at(-1)?.tops.at(-1) ?? 0;
+  const wrote = Math.round(ever).toLocaleString();
   return ever === now
     ? `${revisionsOf(due)}, ${now.toLocaleString()} words`
-    : `${revisionsOf(due)}. The agent wrote ${ever.toLocaleString()} words to end with ${now.toLocaleString()}.`;
+    : `${revisionsOf(due)}. The agent wrote ${wrote} words to end with ${now.toLocaleString()}.`;
 };
 
-const KEY = [
-  ["fresh", "New words"],
-  ["kept", "On the page today"],
-  ["cut", "Cut later"],
-  ["said", "You commented"],
-  ["chose", "You chose"],
-] as const;
 const keyOf = (h: H, { marks }: PageLife) =>
-  h.ul
-    .class("lf-life-key")
-    .children(
-      KEY.filter(
-        ([kind]) =>
-          (kind !== "said" || marks.some(({ thread }) => thread)) &&
-          (kind !== "chose" || marks.some(({ thread }) => !thread)),
-      ).map(([kind, name]) => h.li.key(kind).class(`lf-life-${kind}`).children(name)),
-    );
+  h.ul.class("lf-life-key").children(
+    [
+      { name: "New words", color: "--lf-life-fresh" },
+      { name: "On the page today", color: "--lf-life-kept" },
+      { name: "Cut later", color: "--lf-life-cut" },
+      ...(marks.some(({ thread }) => thread)
+        ? [{ name: "You commented", color: "--lf-mark-ink", round: true }]
+        : []),
+      ...(marks.some(({ thread }) => !thread)
+        ? [{ name: "You chose", color: "--lf-ok" }]
+        : []),
+    ].map(({ name, color, round = false }) =>
+      h.li
+        .key(name)
+        .class(round ? "lf-life-round" : "")
+        .style({ "--lf-life-key": `var(${color})` })
+        .children(name),
+    ),
+  );
 
-/** A rewrite's unchanged stretches cut to the words beside what changed. */
-const KEPT = 36;
-const trimmed = (runs: readonly TextRun[]) =>
-  runs.map((run, i) => {
-    if (run.kind !== "same" || run.text.length < KEPT * 2) return run;
-    const head = i ? run.text.slice(0, KEPT).replace(/\S*$/, "") : "";
-    const tail = i < runs.length - 1 ? run.text.slice(-KEPT).replace(/^\S*/, "") : "";
-    return { ...run, text: `${head}…${tail}` };
-  });
-
-const revisionUrl = ({ revisions }: PageLife, column: number) =>
-  pageUrl(`revisions/${revisions[column]!.activation}.html?pin`);
 const revisionLink = (h: H, life: PageLife, column: number) =>
   tooltip(
     h,
     h.a
-      .class("lf-place-time")
-      .attr("href", revisionUrl(life, column))
+      .class("lf-page-view-time")
+      .attr("href", revisionUrl(life.revisions[column]!.activation))
       .children(MOMENT.format(life.revisions[column]!.at)),
     { key: `revision ${column}`, name: "Open the page as it was" },
   );
@@ -538,7 +551,7 @@ const threadLink = (h: H, { words, thread }: Mark) =>
         .attr("href", messageLink(thread))
         .on("click", Message.Went({ to: thread }), { preventDefault: "always" })
         .children(`“${excerptWords(words, 90)}”`)
-    : `Chose ${excerptWords(words, 90)}`;
+    : words;
 
 /** Each wording a passage has had and what the user said of it, newest first. */
 const pastOf = (h: H, life: PageLife, { passage, wordings }: PassageLife) =>
@@ -550,22 +563,13 @@ const pastOf = (h: H, life: PageLife, { passage, wordings }: PassageLife) =>
           revisionLink(h, life, wording.from),
           h.p
             .class("lf-redline")
-            .children(
-              wording.was
-                ? trimmed(alignInlineText(wording.was, wording.words)).map(
-                    ({ kind, text }) =>
-                      kind === "same"
-                        ? text
-                        : (kind === "delete" ? h.del : h.ins).children(text),
-                  )
-                : "Written",
-            ),
+            .children(wording.was ? redline(h, wording.was, wording.words) : "Written"),
         ],
       })),
       ...saidOf(life, passage).map((mark) => ({
         at: mark.at,
         line: [
-          h.span.class("lf-place-time").children(MOMENT.format(mark.at)),
+          h.span.class("lf-page-view-time").children(MOMENT.format(mark.at)),
           h.p.children(threadLink(h, mark)),
         ],
       })),
@@ -578,16 +582,16 @@ const storyView = (h: H, life: PageLife, shown: Spot, held: boolean) => {
   const passage = shown.passage === null ? undefined : life.lives.get(shown.passage);
   const mark = shown.mark === null ? undefined : life.marks[shown.mark];
   const press = (label: string, message: typeof Message.Type) =>
-    actionPress(h, "word", "lf-place-show", undefined, {}, (button) =>
+    actionPress(h, "word", "lf-page-view-show", undefined, {}, (button) =>
       button.key(label).on("click", message).children(label),
     );
   return [
-    mark ? h.p.class("lf-place-name").children(mark.words || "A choice") : null,
+    mark ? h.p.class("lf-page-view-name").children(mark.words) : null,
     h.p
-      .class("lf-place-quiet")
+      .class("lf-page-view-quiet")
       .children(
         mark
-          ? `You ${mark.thread ? "said" : "chose"} this ${MOMENT.format(mark.at)}`
+          ? `${mark.thread ? "You said this " : ""}${MOMENT.format(mark.at)}`
           : passage
             ? lifeWords(life, passage)
             : null,
@@ -599,15 +603,15 @@ const storyView = (h: H, life: PageLife, shown: Spot, held: boolean) => {
             mark?.thread
               ? press("Show thread", Message.Went({ to: mark.thread }))
               : null,
-            passage && life.whole && passage.last === life.revisions.length - 1
+            passage?.cut === null && life.whole
               ? press(
                   "Show on page",
                   Message.AskedForPage({ passage: passage.passage }),
                 )
               : null,
             h.a
-              .class(buttonFace("word", "lf-place-show"))
-              .attr("href", revisionUrl(life, shown.column))
+              .class(buttonFace("word", "lf-page-view-show"))
+              .attr("href", revisionUrl(life.revisions[shown.column]!.activation))
               .children(`Open revision ${life.revisions[shown.column]!.revision}`),
           )
       : null,
@@ -684,7 +688,9 @@ export const PageLifeView = Html.component({
 }).make({
   init: () => ({ size: { width: 0, height: 0 }, pointed: null, at: null, held: false }),
   update: {
-    Sized: ($, { size }) => $.evolve({ size }),
+    // Hidden behind another view, it keeps what it drew, and its scroll.
+    Sized: ($, { size }) =>
+      (size.width ? $.evolve({ size }) : $).run(Shown.set(size.width > 0)),
     Pointed: ($, { x, y }) => {
       const life = Option.getOrNull(AsyncResult.value($.reads.life));
       const pointed = life && spotAt(life, $.model.size, x, y);
@@ -729,14 +735,14 @@ export const PageLifeView = Html.component({
     const drawn = life?.revisions.length && size.width ? life : null;
     const cursor = drawn && (at ?? startOf(drawn));
     const shown = held ? cursor : pointed;
-    return h.div.class("lf-place lf-life").children(
+    return h.div.class("lf-page-view lf-life").children(
       KeyScopeRows(h, {
         key: "keys",
         props: { scope: KEYS },
         onEmit: { Pressed: ({ binding }) => Message.Walked({ binding }) },
       }),
       h.p
-        .class("lf-place-quiet")
+        .class("lf-page-view-quiet")
         .children(
           life
             ? summaryOf(life)
@@ -746,14 +752,16 @@ export const PageLifeView = Html.component({
         ),
       h.div
         .key("chart")
-        .class("lf-place-map lf-life-chart")
+        .class("lf-page-view-picture lf-life-chart")
         .attr(KEY_SCOPE, KEYS.scope)
         .on("pointerleave", Message.PointedAway())
         .onMount(Reach({}))
         .children(drawn && cursor ? chartOf(h, drawn, size, shown, cursor) : null),
       life
         ? h.section
-            .class("lf-place-story")
+            // What another passage has been through starts at its top.
+            .key(`story ${(held && cursor?.passage) ?? ""}`)
+            .class("lf-page-view-story")
             .attr("aria-label", "What stands there")
             .children(
               drawn && shown ? storyView(h, drawn, shown, held) : keyOf(h, life),

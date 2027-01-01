@@ -37,8 +37,8 @@ async function openView(
 }
 
 const CUT = "Dogs travel free on the open deck.";
-/** Where the middle of the stripe that `words` begin stands in the window, by its share of
- *  the page's words in the last of `columns` revisions. */
+/** A point of the window that stands on a stripe of Life, `depth` of the way down the chart
+ *  in one of its `columns`. */
 async function stripePoint(
   window: Locator,
   { column, columns, depth }: { column: number; columns: number; depth: number },
@@ -51,7 +51,7 @@ async function stripePoint(
   };
 }
 
-/** A page rewritten once, in answer to a comment. */
+/** A page rewritten once, with a comment in hand. */
 async function rewritten(served: ServedPage) {
   const { id } = await served.postEvent({
     kind: "comment",
@@ -86,7 +86,7 @@ test(
       await expect(part(EIGHT)).toHaveAttribute("aria-pressed", "true");
       await expect(story.locator("del")).toHaveText("seven");
       await expect(story.locator("ins")).toHaveText("eight");
-      await expect(story).toContainText("Answering “Nobody is up at seven”");
+      await expect(story).toContainText("During “Nobody is up at seven”");
       await expect(story.getByRole("link").first()).toHaveAttribute(
         "href",
         /revisions\/r2-[0-9a-f]{16}\.html\?pin$/,
@@ -104,7 +104,7 @@ test(
       await expect(page.locator(".lf-fp-icon")).toBeFocused();
     });
 
-    await test.step("the comment it answered opens its thread", async () => {
+    await test.step("the comment in hand opens its thread", async () => {
       await openView(page);
       await story.getByRole("link", { name: "Nobody is up at seven" }).click();
       await expect(window).toHaveCount(0);
@@ -130,7 +130,7 @@ test(
         "<h1>Words <em>and</em> spaces</h1><p>One<br>two<span>three</span><span>four</span>  five</p>" +
           "<ul><li>Outer <ul><li>inner</li></ul> again</li></ul><blockquote><p>Quoted</p></blockquote>" +
           "<table><tbody><tr><th>Boat</th><td><code>x</code>, y</td></tr></tbody></table>" +
-          "<details><summary>More</summary><p>Folded <b>words</b>.</p></details>" +
+          "<p>Folded <b>words</b>.</p>" +
           '<lf-draft id="note"><pre>Some *marked* text\n\n- a\n- b</pre></lf-draft>',
       ),
     );
@@ -164,6 +164,146 @@ test("a history that can't be read says so, and a new revision joins an open win
   await expect(window).toContainText("1 of 3 parts rewritten, in 2 revisions");
 });
 
+test.describe("as the page is revised under an open window", () => {
+  // The map is the page's picture, so what a revision moves on the page moves there.
+  test.use({ watchShifts: false });
+
+  test(
+    "a part the user picked stays picked as the page is revised around it",
+    ENGINES,
+    async ({ page, serve }) => {
+      const body = (...blocks: string[]) => leafPage("Ferry", blocks.join(""));
+      const [title, boats, fares, dogs] = [
+        '<h1 id="title">Ferry</h1>',
+        `<p>${SEVEN}</p>`,
+        "<p>A return ticket costs nine pounds.</p>",
+        '<p id="dogs">Dogs travel free.</p>',
+      ] as const;
+      const served = await serve(body(title, boats, fares, dogs));
+      await served.postEvent({
+        kind: "comment",
+        text: "Is that each way?",
+        revision: 1,
+        anchor: { quote: "nine pounds", prefix: "", suffix: "." },
+      });
+      await openPage(page, served.baseUrl);
+      const window = await openView(page);
+      const parts = window.locator(".lf-place-part");
+      const story = window.getByRole("region", { name: "Its story" });
+      await expect(window).toContainText("None of 4 parts rewritten");
+
+      await test.step("a comment on words with no id stands with them", async () => {
+        await parts.nth(2).click();
+        await expect(story).toContainText("“Is that each way?”");
+      });
+      await test.step("one from elsewhere joins them while the window is open", async () => {
+        await served.postEvent({
+          kind: "comment",
+          text: "And for a child?",
+          revision: 1,
+          anchor: { quote: "nine pounds", prefix: "", suffix: "." },
+        });
+        await expect(story).toContainText("“And for a child?”");
+      });
+      await test.step("a part put in before it leaves it picked", async () => {
+        await served.publish(
+          2,
+          body(title, "<p>Buy on board.</p>", boats, fares, dogs),
+          "Say where to buy",
+        );
+        await expect(window).toContainText("None of 5 parts rewritten, in 2 revisions");
+        await expect(parts).toHaveCount(5);
+        await expect(story).toContainText("A return ticket costs nine pounds.");
+        await expect(parts.nth(3)).toHaveAttribute("aria-pressed", "true");
+      });
+      await test.step("where it is cut, the most worked over part takes its place", async () => {
+        await served.publish(3, body(title, `<p>${EIGHT}</p>`), "Keep the boats");
+        await expect(window).toContainText("1 of 2 parts rewritten, in 3 revisions");
+        await expect(story.locator("ins")).toHaveText("eight");
+      });
+      await test.step("a page with nothing to show says so", async () => {
+        await served.publish(4, body("<div></div>"), "Clear the page");
+        await expect(window).toContainText(
+          "This page has nothing to show. 4 revisions",
+        );
+      });
+    },
+  );
+
+  test(
+    "Life turned away from keeps the user's place, and waits until they turn back",
+    ENGINES,
+    async ({ page, serve }) => {
+      await page.setViewportSize({ width: 1000, height: 460 });
+      const long = Array.from({ length: 60 }, (_, i) => `Boat ${i} leaves late.`);
+      const served = await serve(ferry(long.join(" ")));
+      await rewritten(served);
+      await openPage(page, served.baseUrl);
+      const window = await openView(page, "click", "Life");
+      const story = window.getByRole("region", { name: "What stands there" });
+      const cursor = window.locator(".lf-life-cursor");
+      const marks = window.locator(".lf-life-marks .lf-page-view-said");
+      await expect(window).toContainText("2 revisions. The agent wrote");
+      await cursor.press("ArrowDown");
+      await expect(marks).toHaveCount(1);
+      await story.evaluate((box) => box.scrollTo({ top: 90, behavior: "instant" }));
+
+      const turn = (name: string) =>
+        window.getByRole("tab", { name, exact: true }).click();
+      await turn("Place");
+      const map = window.getByRole("region", { name: "Its story" });
+      await expect(map).toContainText("Nobody is up at seven");
+      await served.postEvent({
+        kind: "comment",
+        text: "And on Sundays?",
+        revision: 2,
+        anchor: { element: "boats", quote: "", prefix: "", suffix: "" },
+      });
+      await expect(map).toContainText("And on Sundays?");
+      await expect(marks).toHaveCount(1);
+
+      await turn("Life");
+      await expect(marks).toHaveCount(2);
+      await expect(cursor).toHaveAttribute("aria-pressed", "true");
+      expect(await story.evaluate((box) => box.scrollTop)).toBe(90);
+    },
+  );
+});
+
+test(
+  "a table's row is one part, and a part scrolled out of a pane is named",
+  ENGINES,
+  async ({ page, serve }) => {
+    const rows = ["Boat", "Bus"].map(
+      (by, i) =>
+        `<tr><td id="by${i}">${by}</td><td id="at${i}">Runs from ${i + 6}</td></tr>`,
+    );
+    const lines = Array.from(
+      { length: 12 },
+      (_, i) => `<p id="line${i}">Line ${i}.</p>`,
+    );
+    const served = await serve(
+      leafPage(
+        "Times",
+        `<table><tbody>${rows.join("")}</tbody></table>` +
+          `<div style="height: 8rem; overflow: auto">${lines.join("")}</div>`,
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    const window = await openView(page);
+    const parts = window.locator(".lf-place-part");
+    await expect(parts).toHaveCount(14);
+    await expect(parts.nth(0)).toHaveAccessibleName("Boat Runs from 6");
+    await expect(window.getByText("Line 0.", { exact: true })).toHaveCount(0);
+    await expect(window.getByText("Line 11.", { exact: true })).toBeVisible();
+    const boxes = await parts.evaluateAll((all) =>
+      all.map((part) => part.getBoundingClientRect().toJSON()),
+    );
+    for (const [i, box] of boxes.entries())
+      if (i) expect(box.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 1);
+  },
+);
+
 test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const served = await serve(ferry(SEVEN));
@@ -175,12 +315,12 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
     await window.evaluate((el) =>
       [
         el,
-        ...el.querySelectorAll(".lf-page-views-stage, .lf-place, .lf-place-map"),
+        ...el.querySelectorAll(".lf-page-views-stage, .lf-page-view, .lf-place-map"),
       ].map((box) => box.scrollWidth - box.clientWidth),
     ),
   ).toEqual([0, 0, 0, 0]);
 
-  await window.getByRole("radio", { name: "Life", exact: true }).click();
+  await window.getByRole("tab", { name: "Life", exact: true }).click();
   await expect(window).toContainText("2 revisions. The agent wrote");
   await window.locator(".lf-life-cursor").press("ArrowDown");
   await expect(window.getByRole("button", { name: "Show on page" })).toBeInViewport();
@@ -188,7 +328,9 @@ test("the window fits a phone", { tag: "@webkit" }, async ({ page, serve }) => {
     await window.evaluate((el) =>
       [
         el,
-        ...el.querySelectorAll(".lf-page-views-stage, .lf-life, .lf-place-story"),
+        ...el.querySelectorAll(
+          ".lf-page-views-stage:not([hidden]), .lf-life, .lf-life .lf-page-view-story",
+        ),
       ].map((box) => box.scrollWidth - box.clientWidth),
     ),
   ).toEqual([0, 0, 0, 0]);
@@ -251,7 +393,9 @@ test(
     });
 
     await test.step("the user's comment stands where they made it, and opens its thread", async () => {
-      const mark = await window.locator(".lf-life-marks .lf-life-said").boundingBox();
+      const mark = await window
+        .locator(".lf-life-marks .lf-page-view-said")
+        .boundingBox();
       await page.mouse.click(mark!.x + mark!.width / 2, mark!.y + mark!.height / 2);
       await expect(story).toContainText("Nobody is up at seven");
       await story.getByRole("button", { name: "Show thread", exact: true }).click();

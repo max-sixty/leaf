@@ -6,8 +6,12 @@
  * of its own here, with no props, which loads as the user first opens it, so a page nobody
  * inspects loads none. It fills the window's stage, and scrolls inside itself. To
  * send the user to a thread or a place on the page it emits `Left`, and the window closes
- * and takes them there. What the page's past revisions said is `historyAtom`
- * (page-history.ts), which the views share.
+ * and takes them there. What the page's past revisions said is `historyAtom`, and what
+ * happened around them `logAtom` (page-history.ts), which the views share.
+ *
+ * A view stays as the user left it, its model and its scroll, until the window closes: one
+ * they have opened is kept drawn and hidden while another shows. So a view hears its box
+ * shrink to nothing, and one that runs, as a playhead does, stops while it is hidden.
  *
  * Only the page's own server can read its history back, so a page published on leaf.page,
  * exported to a file or framed as a sample has no views (`VIEWS_STAND`). */
@@ -20,6 +24,7 @@ import {
   Html,
   HtmlCommand,
   Schema,
+  Tabs,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
@@ -28,7 +33,7 @@ import type { AtomRead } from "../../base/state-atom.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { radioGroup } from "../../lib/controls.js";
+import { buttonAttributes } from "../../lib/controls.js";
 import { contents, noop, objectRef } from "../../lib/effect-helpers.js";
 import { returnFocus } from "../../readings/focus-return.js";
 import { AnchorTravel } from "../../records/app-services.js";
@@ -151,14 +156,21 @@ export const pageViewsLayer = Dismiss.toLayer(
 const PageViews = Html.component({
   name: "PageViews",
   props: Schema.Struct({ opening: OpeningSchema }),
-  model: Schema.Struct({ closing: Schema.Boolean, view: Schema.String }),
+  model: Schema.Struct({
+    closing: Schema.Boolean,
+    view: Schema.String,
+    /** The views opened so far. */
+    opened: Schema.Array(Schema.String),
+  }),
   message: ViewsMessage,
   events: DialogEvents,
 }).make({
   init: ($) =>
-    $.set({ closing: false, view: $.props.opening.view }).run(
-      HtmlCommand.focus(CloseRef, noop),
-    ),
+    $.set({
+      closing: false,
+      view: $.props.opening.view,
+      opened: [$.props.opening.view],
+    }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
     Dismissed: ($, { to }) =>
       $.model.closing
@@ -167,9 +179,10 @@ const PageViews = Html.component({
             Dismiss.make({ returnTo: $.props.opening.returnTo, to }),
           ),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
-    Turned: ($, { view }) => $.evolve({ view }),
+    Turned: ($, { view }) =>
+      $.evolve({ view, opened: [...new Set([...$.model.opened, view])] }),
   },
-  view: (h, { closing, view }) =>
+  view: (h, { closing, view, opened }) =>
     modalDialog(h, {
       ref: DialogRef,
       className: "lf-page-views",
@@ -188,26 +201,53 @@ const PageViews = Html.component({
       dialogHead(h, "This page", (press) =>
         press.ref(CloseRef).on("click", ViewsMessage.Dismissed({ to: null })),
       ),
-      radioGroup(h, {
-        className: "lf-page-views-tabs",
-        label: "View",
-        items: VIEWS,
-        value: ({ key }) => key,
-        checked: ({ key }) => key === view,
-        onPick: ({ key }) => ViewsMessage.Turned({ view: key }),
-        render: (button, { key, label }) => button.key(key).children(label),
+      Tabs(h, {
+        key: "views",
+        props: {
+          value: view,
+          tabs: VIEWS.map(({ key }) => ({
+            value: key,
+            keepMounted: opened.includes(key),
+          })),
+          activateOnFocus: true,
+        },
+        onEmit: { Selected: ({ value }) => ViewsMessage.Turned({ view: value }) },
+        view: (tabs) =>
+          tabs.root(h.div.class("lf-page-views-body")).children(
+            tabs
+              .list(h.div.class("lf-radio-group lf-page-views-tabs"))
+              .attr("aria-label", "Views")
+              .children(
+                VIEWS.map(({ key, label }) =>
+                  tabs
+                    .tab({
+                      element: h.button.attrs(buttonAttributes("word")),
+                      value: key,
+                    })
+                    .key(key)
+                    .children(label),
+                ),
+              ),
+            VIEWS.map(({ key, View }) =>
+              tabs
+                .panel({ element: h.div.class("lf-page-views-stage"), value: key })
+                ?.key(`view:${key}`)
+                // What it holds takes the keys.
+                .attr("tabindex", undefined)
+                .children(
+                  View(h, {
+                    props: {},
+                    onEmit: { Left: ({ to }) => ViewsMessage.Dismissed({ to }) },
+                    fallback: ({ _tag }) =>
+                      contents(
+                        h,
+                        _tag === "Failure" ? ["This view could not load."] : [],
+                      ),
+                  }),
+                ),
+            ),
+          ),
       }),
-      h.div.class("lf-page-views-stage").children(
-        VIEWS.filter(({ key }) => key === view).map(({ key, View }) =>
-          View(h, {
-            key,
-            props: {},
-            onEmit: { Left: ({ to }) => ViewsMessage.Dismissed({ to }) },
-            fallback: ({ _tag }) =>
-              contents(h, _tag === "Failure" ? ["This view could not load."] : []),
-          }),
-        ),
-      ),
     ),
 });
 

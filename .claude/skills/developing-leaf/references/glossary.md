@@ -272,7 +272,7 @@ page's own boxes.
 | **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
 | **Page views** | The window of ways to look at the page as a whole, a tab for each, opened from About this page; not a floating panel's **view** | `panel/page-views/dialog.ts` (`VIEWS`); “This page”, “Views” |
 | **Place** | The page view that shows the page in miniature, with the life of each part beside it | `panel/page-views/place.ts`; “Place” |
-| **Part** (of the page) | In Place, an element the author named with an id, or a block in none, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
+| **Part** (of the page) | In Place, an element the author named with an id, a block in none, or a table's row, with its **story**: each rewrite, and what the user said of it | `PlacePart` |
 | **Life** | The page view that shows every passage through all the page's revisions: a **column** for each revision and in it a **stripe** for each passage, with the user's comments and choices as **marks** | `panel/page-views/life.ts`; “Life” |
 | **Wording** | What a passage said from one revision until it was next rewritten | `PassageLife.wordings` |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |

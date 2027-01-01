@@ -5,6 +5,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { lifeOf } from "/runtime/panel/page-views/life-history.js";
 import { nextRevision } from "/runtime/panel/page-views/page-history.js";
+import { storyOf } from "/runtime/panel/page-views/place.js";
 import { readLog, writingsOf } from "/runtime/panel/page-views/place-history.js";
 
 /** @param {number} passage @param {string | null} id @param {string} words */
@@ -44,11 +45,11 @@ test("a part's story follows its passages through rewrites, a move between parts
   );
   const [boats, fares] = writingsOf(
     [
-      { id: "boats", words: "Seven." },
-      { id: "fares", words: "£9" },
+      { ids: new Set(["boats"]), unnamed: [] },
+      { ids: new Set(["fares"]), unnamed: [] },
     ],
     history,
-    new Map([["r2-0", { words: "Later, please", thread: "c1" }]]),
+    new Map([["r2-0", { words: "Later, please", thread: "c1", answers: true }]]),
   );
   assert.deepEqual(
     boats?.map(({ at, edits, cause }) => [at, edits, cause?.words]),
@@ -71,12 +72,12 @@ test("a part's story follows its passages through rewrites, a move between parts
 test("a passage in no named part is found by the words it says now", () => {
   const history = historyOf(
     line(1, [0, 0, says(1, null, "One"), says(2, null, "Two")]),
-    line(2, [1, 1, says(2, null, "Three")]),
+    line(2, [1, 1, says(2, null, "Three\nfour")]),
   );
   const writings = writingsOf(
     [
-      { id: null, words: "One" },
-      { id: null, words: "Three" },
+      { ids: new Set(), unnamed: ["One"] },
+      { ids: new Set(), unnamed: ["Three four"] },
     ],
     history,
     new Map(),
@@ -87,53 +88,80 @@ test("a passage in no named part is found by the words it says now", () => {
   );
 });
 
-test("a revision's cause is what it answers, or else the task in hand", () => {
+test("a revision answers only what it says it does, and any other is made during what is in hand", () => {
   const ts = "2027-01-01T09:00:00Z";
+  const agent = { author: "agent", ts };
+  /** @param {number} revision */
+  const live = (revision) => ({
+    id: `a${revision}`,
+    kind: "activation",
+    author: "page",
+    activation: `r${revision}-0`,
+    ts,
+  });
+  const running = { kind: "task_status", state: "running", ...agent };
   const log = /** @type {any[]} */ ([
     { id: "c1", kind: "comment", author: "user", text: "Shorter", ts },
-    { id: "t1", kind: "task", author: "agent", title: "Check the fares", ts },
-    {
-      id: "s1",
-      kind: "task_status",
-      author: "agent",
-      item: "t1",
-      state: "running",
-      ts,
-    },
-    { id: "a1", kind: "activation", author: "page", activation: "r1-0", ts },
-    {
-      id: "s2",
-      kind: "task_status",
-      author: "agent",
-      item: "c1",
-      state: "running",
-      ts,
-    },
-    { id: "a2", kind: "activation", author: "page", activation: "r2-0", ts },
+    { id: "t1", kind: "task", title: "Check the fares", state: "running", ...agent },
+    live(1),
+    { id: "s2", item: "c1", ...running },
+    live(2),
     {
       id: "r1",
       kind: "reply",
-      author: "agent",
       parent: "c1",
       responds: "c1",
       text: "Cut",
-      ts,
+      activation: "r3-0",
+      ...agent,
     },
-    { id: "s3", kind: "task_status", author: "agent", item: "t1", state: "done", ts },
-    { id: "a3", kind: "activation", author: "page", activation: "r3-0", ts },
+    live(4),
+    { id: "s3", kind: "task_status", item: "t1", state: "done", ...agent },
+    live(5),
+    { id: "s4", item: "t1", ...running },
+    { id: "h1", kind: "handoff", ...agent },
+    live(6),
   ]);
-  const { causes, said } = readLog(log);
+  const task = { words: "Check the fares", thread: null, answers: false };
+  const comment = { words: "Shorter", thread: "c1" };
   assert.deepEqual(
-    [...causes],
+    [...readLog(log).causes],
     [
-      ["r1-0", { words: "Check the fares", thread: null }],
-      ["r2-0", { words: "Shorter", thread: "c1" }],
-      ["r3-0", null],
+      ["r1-0", task],
+      ["r2-0", { ...comment, answers: false }],
+      ["r3-0", { ...comment, answers: true }],
+      ["r4-0", task],
+      ["r5-0", null],
+      ["r6-0", null],
     ],
   );
+});
+
+test("a choice says its own sentence, and a run of the same one ends with the day", () => {
+  /** @param {string} ts @param {object} rest */
+  const act = (ts, rest) => ({
+    id: ts,
+    kind: "action",
+    author: "user",
+    widget: "w",
+    detail: { value: "a" },
+    ts,
+    ...rest,
+  });
+  const words = (/** @type {object} */ rest) =>
+    readLog(/** @type {any[]} */ ([act("2027-01-01T09:00:00Z", rest)])).said[0]?.words;
+  assert.equal(words({ summary: "Chose Ship it" }), "Chose Ship it");
+  assert.equal(words({ facts: { excerpts: { a: "Ship it" } } }), "Chose Ship it");
+  assert.equal(words({}), "Made a choice");
+
+  const said = [
+    "2026-12-31T12:00:00",
+    "2026-12-31T13:00:00",
+    "2027-01-01T12:00:00",
+  ].map((at) => ({ at: Date.parse(at), words: "Chose Ship it", thread: null }));
   assert.deepEqual(
-    said.map(({ words, thread }) => [words, thread]),
-    [["Shorter", "c1"]],
+    storyOf({ writings: [], said }).map(({ times }) => times),
+    [1, 2],
   );
 });
 
@@ -143,26 +171,33 @@ test("a passage's life holds each wording and the sentences each rewrite changed
     line(2, [0, 2, says(2, "dogs", "Free."), says(1, "boats", "One two. Three five.")]),
     line(3, [0, 1]),
   );
-  const said = (/** @type {number} */ at, /** @type {string[]} */ ids, quote = "") => ({
-    at,
+  const said = (
+    /** @type {number | null} */ revision,
+    /** @type {string[]} */ ids,
+    quote = "",
+  ) => ({
+    // Revision 2 went live at 2000.
+    at: 2500,
+    revision,
     words: "Why?",
     thread: "c1",
     ids,
     quote,
   });
   const life = lifeOf(history, 0, [
-    said(1500, ["dogs"]),
-    said(2500, ["boats"], "five"),
-    said(3500, []),
+    said(1, ["dogs"]),
+    said(null, ["boats"], "five"),
+    said(3, []),
   ]);
   const [boats, dogs] = [1, 2].map((passage) => life.lives.get(passage));
   // A move is no rewrite, and only the changed sentence is new.
-  assert.deepEqual([dogs?.born, dogs?.last, dogs?.wordings.length], [0, 1, 1]);
-  assert.deepEqual([boats?.born, boats?.last, boats?.wordings.length], [0, 2, 2]);
+  assert.deepEqual([dogs?.born, dogs?.cut, dogs?.wordings.length], [0, 2, 1]);
+  assert.deepEqual([boats?.born, boats?.cut, boats?.wordings.length], [0, null, 2]);
   assert.deepEqual(boats?.wordings[1]?.fresh, [[9 / 20, 1]]);
-  assert.deepEqual([life.most, life.now, life.ever], [5, 4, 7]);
-  // Each of the user's words stands in the revision they saw, and on the passage they
-  // named there, or on none where they spoke of the whole page.
+  assert.deepEqual([life.room, life.ever], [5, 7.2]);
+  // Each of the user's words stands in the revision the log names, or else in the one of
+  // that time, and on the passage they named there, or on none where they spoke of the whole
+  // page.
   assert.deepEqual(
     life.marks.map(({ column, passage }) => [column, passage]),
     [

@@ -197,11 +197,15 @@ const movesIn = (mails, from = () => null) => {
     Object.entries(ways).map(([way, all]) => listed(all.map((m) => m.from)) + way),
   );
 };
-/** The mails they moved that no line of the list accounts for yet. */
-const unexplained = ({ mails }, said) =>
+/** The mails they moved that no line of the list, or offer of one, accounts for yet. */
+const unexplained = ({ mails, offers }, said) =>
   mails.filter(
     ({ id, moved, explained, gone }) =>
-      moved && !explained && !gone && !said.includes(id),
+      moved &&
+      !explained &&
+      !gone &&
+      !said.includes(id) &&
+      !offers.some(({ from }) => from.includes(id)),
   );
 
 const summed = (mails) => {

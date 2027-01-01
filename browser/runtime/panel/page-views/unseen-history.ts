@@ -301,19 +301,13 @@ export const unseenAtom = Atom.make((get) => {
     log: get(pageLogAtom),
   });
   if (AsyncResult.isFailure(read)) return Effect.failCause(read.cause);
-  const { shown, history, place, log } = Option.getOrElse(
-    AsyncResult.value(read),
-    () => ({
-      shown: null,
-      history: null,
-      place: null,
-      log: null,
-    }),
-  );
-  if (shown && !shown.recorded) return Effect.succeed(null);
+  const value = Option.getOrNull(AsyncResult.value(read));
+  if (!value) return Effect.never;
+  const { shown, history, place, log } = value;
+  if (!shown.recorded) return Effect.succeed(null);
   // The picture and the history are read again apart as the page is revised, so what
   // stands stays until both are of the new revision.
-  if (!place?.whole || !history.whole || place.revisions !== history.revisions.length)
+  if (!place.whole || !history.whole || place.revisions !== history.revisions.length)
     return Effect.never;
   return Effect.gen(function* () {
     const { blocks, holding } = blocksOnPage();

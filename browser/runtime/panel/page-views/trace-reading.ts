@@ -83,16 +83,17 @@ function shownIn(row: OnScreen): Shown {
 /** The stretches the page was on a screen, as visits. One ends where the page left the
  *  screen, and at the last thing anybody did in it once it is left alone for `PAUSE`.
  *  A stretch with no touch in it that follows on from another starts none, since only
- *  the page changed. */
+ *  the page changed, unless the user came back to the window as it began. */
 function visitsOf(rows: readonly Shown[]) {
   const visits: { from: number; to: number; touched: number; rows: Shown[] }[] = [];
   for (const row of rows.toSorted((a, b) => a.from - b.from)) {
     const { from, to, touched } = row;
     const last = visits.at(-1);
+    const came = row.row.focused && !last?.rows.at(-1)!.row.focused;
     if (
       last &&
       from - last.to < ROUNDING &&
-      (touched === null || from - last.touched < PAUSE)
+      ((touched === null && !came) || from - last.touched < PAUSE)
     ) {
       last.to = Math.max(last.to, to);
       last.touched = Math.max(last.touched, touched ?? 0);

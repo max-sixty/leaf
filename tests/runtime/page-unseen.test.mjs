@@ -44,6 +44,7 @@ const row = (minute, ...words) => ({
   observed_at: at(minute),
   ms: 10_000,
   last_input_ms: 10_000,
+  focused: true,
   passages: words.map((each) => ({ words: valueDigest(each), ms: 10_000 })),
 });
 /** @param {string} says */
@@ -135,13 +136,14 @@ test("a first look too short to record leaves a new page's passages new", () => 
 test("a page left open counts as on screen only while somebody was at it", () => {
   const HOUR = 60 * MINUTE;
   /** @param {number} from @param {number} ms @param {number | null} touched
-   *  @param {Record<string, number>} passages */
-  const open = (from, ms, touched, passages) => ({
+   *  @param {Record<string, number>} passages @param {boolean} focused */
+  const open = (from, ms, touched, passages, focused = true) => ({
     type: /** @type {const} */ ("on_screen"),
     ts: new Date(from + ms).toISOString(),
     observed_at: new Date(from + ms).toISOString(),
     ms,
     ...(touched === null ? {} : { last_input_ms: touched }),
+    focused,
     passages: Object.entries(passages).map(([words, shown]) => ({
       words: valueDigest(words),
       ms: shown,
@@ -162,6 +164,14 @@ test("a page left open counts as on screen only while somebody was at it", () =>
     ),
     [9 * MINUTE, MINUTE, 0, 0, 2 * MINUTE],
   );
+  // Left beside a terminal, and read without a touch as they came back to it.
+  const back = readPassages([
+    open(0, HOUR, 5 * MINUTE, { top: HOUR }, false),
+    open(HOUR, MINUTE, null, { behind: MINUTE }, false),
+    open(HOUR + MINUTE, 2 * MINUTE, null, { news: 2 * MINUTE }),
+  ]);
+  assert.equal(back.get(valueDigest("behind")), undefined);
+  assert.equal(back.get(valueDigest("news")), 2 * MINUTE);
   // Opened and never touched, its first screen was still shown to somebody.
   const once = readPassages([open(0, HOUR, null, { top: HOUR })]);
   assert.ok((once.get(valueDigest("top")) ?? 0) > 0);

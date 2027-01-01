@@ -91,6 +91,10 @@ test(
     await page.keyboard.press(nextControl(browserName));
     await expect(first).toBeFocused();
     await expect(reading).toContainText("The crossing takes an hour.");
+    // Past Previous and Next, the way to the passage it reads.
+    for (let i = 0; i < 3; i++) await page.keyboard.press(nextControl(browserName));
+    await expect(window.getByRole("button", { name: "Show on page" })).toBeFocused();
+    await first.focus();
 
     await page.keyboard.press("ArrowLeft");
     await expect(reading).toContainText(SEVEN);

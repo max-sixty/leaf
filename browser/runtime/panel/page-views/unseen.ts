@@ -64,7 +64,7 @@ const KEYS: KeyScope = {
 const Message = UiSchema.TaggedEnum({
   Sized: { width: Schema.Number, height: Schema.Number },
   Pointed: { key: Schema.NullOr(Schema.String) },
-  Focused: { key: Schema.NullOr(Schema.String) },
+  Focused: { key: Schema.String },
   Pressed: { key: Schema.String },
   /** A key of the map's. */
   Walked: { binding: Schema.NullOr(Schema.String) },
@@ -184,7 +184,6 @@ const mapOf = (
             .style({ ...stands(box), left: `${left(box.x)}px`, width: px(box.width) })
             .on("pointerenter", Message.Pointed({ key }))
             .on("focus", Message.Focused({ key }))
-            .on("blur", Message.Focused({ key: null }))
             .on("click", Message.Pressed({ key }))
             .children(h.span.class("lf-page-view-wash").attr("data-lf-standing", kind));
         }),
@@ -296,7 +295,8 @@ export const PageUnseen = Html.component({
     width: Schema.Number,
     height: Schema.Number,
     /** The keys of the passage pressed or walked to, of the one the pointer reads
-     *  meanwhile, and of the one that has focus. */
+     *  meanwhile, and of the one that last had focus, which stays as the user goes on
+     *  from it to what stands beside it. */
     held: Schema.NullOr(Schema.String),
     pointed: Schema.NullOr(Schema.String),
     focused: Schema.NullOr(Schema.String),

@@ -24,6 +24,8 @@ import { providing } from "../platform/util";
 import {
   type CanonicalActivity,
   type ServedAnswer,
+  type WorkState,
+  blockingAnswers,
   dueOwnTasks as dueOwnTasksOf,
   turnAnswers,
 } from "../records/activity";
@@ -227,6 +229,10 @@ export class HookTransport extends Context.Service<
         return yield* newInput(sessionId);
       }, provide);
 
+      /** The answers the agent owes before its turn ends. */
+      const answersDue = (work: WorkState, { name }: HarnessInstance) =>
+        harnesses.specFor(name).endsWithTurn ? blockingAnswers(work) : turnAnswers(work);
+
       const readPlans: HookTransportService["readPlans"] = Effect.fn(
         "HookTransport.readPlans",
       )(function* (sessionId, options) {
@@ -291,7 +297,7 @@ export class HookTransport extends Context.Service<
             const listening = work.presence.listening;
             const watched = yield* harnesses.watcherLive(harness, listening);
             const redelivered = new Set(pending.map((e) => e.id));
-            const owed = turnAnswers(work).filter(
+            const owed = answersDue(work, harness).filter(
               (item) => !redelivered.has(item.input),
             );
             const batch =
@@ -446,7 +452,9 @@ export class HookTransport extends Context.Service<
                 return;
               }
               const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-              const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
+              const stillOwed = new Set(
+                answersDue(work, plan.harness).map((a) => a.input),
+              );
               const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
               const byId = new Map(txn.events.map((e) => [e.id, e]));
               const eventsToRemind: Array<EventRecord> = [];

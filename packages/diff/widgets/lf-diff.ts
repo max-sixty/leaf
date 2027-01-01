@@ -2188,13 +2188,13 @@ function lineRow(
     .attr("aria-details", noteIds)
     .children(
       gutter(h, row, coordinate, opener, columns),
-      h.div
+      itemMarks(h.div, row.key, source === null ? null : { source }, {
+        label: lineLabel(coordinate),
+        identity: null,
+      })
         .attrs({
           ...row.attrs,
           style: `--lf-diff-hang: ${row.hang}`,
-          ...itemMarks(row.key, source === null ? null : { source }, {
-            label: lineLabel(coordinate),
-          }),
           ...(row.head && { "data-lf-hunk-head": "" }),
           ...(headId && { id: headId }),
           tabindex: "-1",
@@ -2450,10 +2450,12 @@ function fileEntry(h: H, props: FileProps) {
   } = props;
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
-  const head = itemMarks(fileKey(path), after === null ? null : { source: after }, {
-    label: fileLabel({ path }),
-  });
   const fileSeat = fileKey(path);
+  const head = [
+    fileSeat,
+    after === null ? null : { source: after },
+    { label: fileLabel({ path }), identity: null },
+  ] as const;
   const words = error === null ? evidenceWords(summary) : "";
   const noted = lineNotes.length + footNotes.length;
   const textual = error !== null || summary.hunkCount !== 0;
@@ -2466,10 +2468,8 @@ function fileEntry(h: H, props: FileProps) {
           now === open ? undefined : DiffMessage.ToggledFile({ path, open: now }),
         )
         .children(
-          h.summary
-            .key("head")
+          itemMarks(h.summary, ...head)
             .class("lf-diff-head lf-disclosure-marker")
-            .attrs(head)
             .children(
               filePath(h, error === null ? summary : { path }),
               noted > 0 ? fileNoted(h, noted) : null,
@@ -2507,11 +2507,9 @@ function fileEntry(h: H, props: FileProps) {
               : null,
           footNotes.map(({ node, unmatched }) => drawNote(h, node, unmatched)),
         )
-    : h.div
-        .key("metadata")
+    : itemMarks(h.div, ...head)
         .class("lf-diff-metadata")
         .attr("data-lf-gen", "1")
-        .attrs(head)
         .children(
           filePath(h, summary),
           h.span.class("lf-diff-stat").children(metadataWords(summary)),

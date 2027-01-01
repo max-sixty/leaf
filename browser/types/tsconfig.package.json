@@ -16,5 +16,6 @@
       "/runtime/leaf.js": ["./public/runtime/leaf.d.ts"],
       "/runtime/lib/*.js": ["./public/runtime/lib/*.d.ts"]
     }
-  }
+  },
+  "files": ["./package-imports.d.ts"]
 }

@@ -12,6 +12,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import MarkdownIt from "markdown-it";
 import { FileLock } from "../platform/file-lock";
+import { runCommandCapture } from "../platform/detached";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import {
   ExitStatusError,
@@ -695,19 +696,79 @@ const withPackageLock = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+/** A type error, the one error finding of a package that a browser can still draw. */
+export const TYPE_ERROR = "type-error";
+
+/** One error of `bun check --no-pretty`. The lines that explain it are indented. */
+const TYPE_ERROR_RE = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*(?:\n .*)*)/gm;
+
+/** TypeScript's "could not find a declaration file", for an import of plain JavaScript.
+ *  A `.ts` widget may use an untyped helper or library, which is then `any`. No compiler
+ *  option says so and nothing else: `allowJs` infers types that refuse ordinary
+ *  JavaScript, and `noImplicitAny: false` refuses a `push` to `const rows = []`. */
+const UNTYPED_IMPORT = "TS7016";
+
+/**
+ * Type-check a package's `.ts` widgets against the declarations Leaf ships, with the
+ * checker in the Bun that runs Leaf.
+ */
+const typeErrors = Effect.fnUntraced(function* (pkg: PackageBytes) {
+  const pathService = yield* Path.Path;
+  const leafRoot = yield* pluginRoot();
+  if (
+    pkg.sources === undefined ||
+    // Leaf's own typecheck reads these with their libraries' types, which don't ship.
+    isWithinDir(pkg.root, pathService.join(leafRoot, "packages"))
+  ) {
+    return [];
+  }
+  const checked = yield* runCommandCapture(
+    process.execPath,
+    [
+      "check",
+      "--no-script",
+      "--no-pretty",
+      "--all",
+      `--project=${pathService.join(leafRoot, "browser/types/tsconfig.package.json")}`,
+      "widgets",
+    ],
+    // So that Leaf compiled into one executable runs as Bun here.
+    { cwd: pkg.root, env: { BUN_BE_BUN: "1" } },
+  );
+  const errors = [...checked.stdout.matchAll(TYPE_ERROR_RE)];
+  if (checked.exitCode !== 0 && errors.length === 0) {
+    return yield* new RefusedError({
+      reason: `\`bun check\` failed on ${pkg.root}: ${(checked.stderr || checked.stdout).trim()}`,
+    });
+  }
+  return errors.flatMap(([, rel, line, column, rule, message]): Array<SourceFinding> => {
+    if (rule === UNTYPED_IMPORT) return [];
+    const file = pathService.join(pkg.root, rel!);
+    return [
+      {
+        code: TYPE_ERROR,
+        severity: "error",
+        values: { file, line: Number(line), column: Number(column), rule, message },
+        text: `${file}:${line}: ${rule}: ${message}`,
+      },
+    ];
+  });
+});
+
 /**
  * Validate a package statically on the layer a page selecting it alone composes.
  *
- * Refusals become `status: 1` with structured findings; valid packages return
- * `status: 0` with declaration advice, unset CSS custom property advice, CSS
- * drops, and canonical CSS/JS lint findings.
+ * Refusals become `status: 1` with structured findings, and so do the type errors of a
+ * package whose modules parse. Valid packages return `status: 0` with declaration
+ * advice, unset CSS custom property advice, CSS drops, and canonical CSS/JS lint
+ * findings.
  */
 export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
   rawPath: string,
 ): Effect.fn.Return<
   PackageCheckResult,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > {
   const pathService = yield* Path.Path;
   const root = yield* canonicalPath(expandHome(rawPath, pathService));
@@ -731,6 +792,8 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       ...unsetProperties(pkg, composition.files, browserFacts.runtimeProperties),
       ...lintPackage(pkg, browserFacts, declarations),
     ];
+    const parses = !findings.some((f) => f.severity === "error");
+    if (parses) findings.push(...(yield* typeErrors(pkg)));
     const status = findings.some((f) => f.severity === "error") ? 1 : 0;
     return { status, findings, browser: null };
   }).pipe(

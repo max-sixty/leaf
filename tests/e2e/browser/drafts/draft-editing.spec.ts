@@ -1079,10 +1079,10 @@ test(
           stops.push(await caretPos(field));
           expect(stops.at(-1)!).toBeGreaterThan(stops.at(-2)!);
         }
-        await pressKeys(page, "ArrowUp", "End");
+        await pressKeys(page, "ArrowUp", "Home", "End");
         await page.keyboard.type("by then");
         await stands("| Cy |  |", "| Cy | by then |");
-        await pressKeys(page, "ArrowUp", "End");
+        await pressKeys(page, "ArrowUp", "Home", "End");
         await page.keyboard.type(" or so");
         await stands("noon \\| |", "noon \\| or so |");
 

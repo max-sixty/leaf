@@ -100,14 +100,12 @@ const markerRun = Decoration.mark({
   class: "lf-md-markers",
   inclusiveEnd: true,
 });
-// The `|` opening a table's cell, and the spaces after it, taking no room: unseen in a
-// drawn row, which keeps an empty cell in the grid, and shown at the start of a row's
-// source, where it stands in the padding, so the first cell's words stay still.
+// The `|` opening a drawn cell, and the spaces after it: unseen and taking no room, they
+// keep an empty cell in the grid.
 const unseenPipe = Decoration.mark({
   class: "lf-md-pipe lf-md-unseen",
   attributes: { "aria-hidden": "true" },
 });
-const firstPipe = Decoration.mark({ class: "lf-md-pipe lf-md-mark" });
 // A table's cell, a grid item of its row (`decorate`), aligned as its column's
 // delimiter says. It holds every character of its stretch of the row, and the hidden
 // spaces at its ends, since anything outside every cell would stand in the grid as a
@@ -683,17 +681,11 @@ function decorate(state: EditorState, { placed, items }: Reading) {
         );
         runs.push(rowSource.range(row.from, row.to));
         for (const [a, b] of spans) {
-          if (pipe(a - 1) && a - 1 > words) add(a - 1, a, dim);
+          if (pipe(a - 1)) add(a - 1, a, dim);
           if (b === spans.at(-1)?.[1] && pipe(b)) add(b, b + 1, dim);
           for (const { index } of state.sliceDoc(a, b).matchAll(/\\\|/g))
             add(a + index, a + index + 1, dim);
         }
-        if (pipe(words))
-          add(
-            words,
-            words + 1 + indentation(state.sliceDoc(words + 1, row.to)),
-            firstPipe,
-          );
         continue;
       }
       // A row short of cells has none in the last column, whose cells end at the
@@ -938,9 +930,17 @@ const previewPlugin = ViewPlugin.define(
         release?.abort();
         release = new AbortController();
         if (count === 1) view.dispatch({ effects: press.of(true) });
-        addEventListener("mouseup", (event) => view.dispatch(released(view, event)), {
-          once: true,
-          signal: release.signal,
+        const { signal } = release;
+        const letGo = (spec: TransactionSpec) => {
+          release?.abort();
+          view.dispatch(spec);
+        };
+        addEventListener("mouseup", (event) => letGo(released(view, event)), { signal });
+        // Words dragged to another place and a context menu take the release with them,
+        // so the next key lets go too.
+        addEventListener("keydown", () => letGo({ effects: press.of(false) }), {
+          capture: true,
+          signal,
         });
       },
       update(update) {
@@ -966,20 +966,21 @@ export const livePreview = StateField.define<Drawn>({
     pressed: false,
   }),
   update(drawn, tr) {
-    const button = tr.effects.find((effect) => effect.is(press));
-    const pressed = button?.value ?? drawn.pressed;
-    const still = tr.state.field(reading) === tr.startState.field(reading);
-    if (still && pressed)
-      return pressed === drawn.pressed ? drawn : { ...drawn, pressed };
+    const button = tr.effects.find((effect) => effect.is(press))?.value;
+    const pressed = button ?? drawn.pressed;
+    const { selection } = tr.state;
+    const held =
+      pressed ||
+      selection.eq(tr.startState.selection) ||
+      (tr.isUserEvent("select.pointer") && !selection.main.empty);
     if (
-      still &&
-      !button &&
-      !tr.effects.some((effect) => effect.is(formulasLoaded)) &&
-      (tr.state.selection.eq(tr.startState.selection) ||
-        (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
+      !held ||
+      button === false ||
+      tr.effects.some((effect) => effect.is(formulasLoaded)) ||
+      tr.state.field(reading) !== tr.startState.field(reading)
     )
-      return drawn;
-    return { ...decorate(tr.state, tr.state.field(reading)), pressed };
+      return { ...decorate(tr.state, tr.state.field(reading)), pressed };
+    return pressed === drawn.pressed ? drawn : { ...drawn, pressed };
   },
   // Inline decorations are provided as view functions, as a ViewPlugin's are, so they
   // never shape CodeMirror's height map (a direct set would leave a replaced picture's

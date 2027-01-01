@@ -362,7 +362,7 @@ sheet.replaceSync(`
     grid-area: 1 / 1 / auto / -2; align-self: end; margin-block-end: -1px;
     border-block-end: 1px solid var(--lf-rule); }
   .lf-md-row-source { grid-area: 1 / 1 / auto / -1; min-inline-size: 0;
-    padding: 8px 0 8px var(--lf-table-edge); }
+    padding-block: 8px; }
   .lf-md-drawn-cells { display: contents; visibility: hidden; }
   .lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; border: 0; }

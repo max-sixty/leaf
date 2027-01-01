@@ -27,7 +27,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import { random } from "../../../runtime/seeded.mjs";
 import { EDITOR_ROOTS, type EditorRootsWindow } from "../../harness/actions.ts";
-import { readCaret } from "../../browser/drafts/helpers.ts";
+import { readCaret, setCaret } from "../../browser/drafts/helpers.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { escapeHtml } from "../../harness/pages.ts";
@@ -228,6 +228,11 @@ async function play(
 
     const laid = await draftDrawing.call("laidLines", draft);
     if (gesture === "click" || gesture === "dblclick" || gesture === "drag") {
+      // Dragging words already selected would move them.
+      if (gesture === "drag") {
+        await setCaret(editor, 0);
+        await rendered(page);
+      }
       const point = await draftDrawing.call("drawnPoint", draft, rng.next());
       if (!point) continue;
       const { x, y } = point;

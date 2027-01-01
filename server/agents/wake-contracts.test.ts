@@ -871,7 +871,29 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
           );
 
+          yield* withPageTransaction(page, {}, (t) =>
+            t.appendAdmitted({
+              kind: "task_status",
+              author: "agent",
+              session: sid,
+              item: taken.id,
+              state: "running",
+              detail: "Looking",
+            }),
+          );
+          const inHand = Effect.gen(function* () {
+            const reading = yield* (yield* Presence).readWork(
+              page,
+              yield* readEvents(page),
+            );
+            return reading.work.answers.map(({ state, reason }) => [state, reason]);
+          });
+          assert.deepStrictEqual(yield* inHand, [["running", null]]);
+
+          yield* TestClock.adjust("1 second");
           yield* sessions.endHarnessInstance(sid);
+          // What the process had in hand stopped with it.
+          assert.deepStrictEqual(yield* inHand, [["stalled", "stopped"]]);
           const holder = yield* claims.holder(page);
           assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
           // Another conversation may serve the page now, which takes it.

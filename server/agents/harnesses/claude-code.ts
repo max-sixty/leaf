@@ -701,7 +701,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           "--",
           `${text} The user has closed the terminal, so nobody can approve what you run. ` +
             "If something you need is refused, say so in your reply, and that " +
-            "`claude -c` opens this conversation, where they can approve it.",
+            "`claude -c` opens this conversation, where they can approve it. This run " +
+            "ends when your turn does, so hold any long command yourself rather than " +
+            "leaving it with a subagent.",
         ];
       });
 

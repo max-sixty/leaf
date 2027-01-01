@@ -119,8 +119,10 @@ is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handoff` follows it, or a newer start on the item replaces it;
-- the generation of the session that wrote it ends. Neither a later generation under the
-  same session id nor a resume that takes this one up again revives it;
+- the generation of the session that wrote it ends, or the process that ran a Claude Code
+  conversation does, as when the user closes the terminal or a run that answered a
+  comment is over. Neither a later generation under the same session id nor a resume
+  that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.

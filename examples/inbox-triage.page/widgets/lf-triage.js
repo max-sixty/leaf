@@ -16,6 +16,7 @@ import {
   Atom,
   Command,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -31,6 +32,7 @@ import {
   Focus,
   itemMarks,
   Kept,
+  markdownSource,
   readThreads,
   RecordAction,
   renderHost,
@@ -57,11 +59,20 @@ const Seen = Kept.atom({
 });
 
 /** The thread about the whole morning, which stands on nothing: what the person tells the
- *  agent beside the heading carries on one conversation. */
+ *  agent beside the heading carries on one conversation, and what they last said there
+ *  shows with its answer. */
 const Talk = UiAtom.share(
-  Atom.make(
-    (get) => readThreads(get).threads.find(({ anchor }) => !anchor)?.id ?? null,
-  ),
+  Atom.make((get) => {
+    const thread = readThreads(get).threads.find(({ anchor }) => !anchor);
+    const turns = thread?.turns ?? [];
+    const at = turns.findLastIndex(({ author }) => author === "user");
+    const { id, text, progress } = turns.slice(at + 1).at(-1) ?? {};
+    return {
+      thread: thread?.id ?? null,
+      asked: turns[at]?.text ?? null,
+      answer: text ? { id, text, progress: Boolean(progress) } : null,
+    };
+  }).pipe(Atom.withEquality(Equal.equals)),
   { name: "Triage.talk" },
 );
 
@@ -250,11 +261,11 @@ const Triage = Html.component({
       Said: ($, { text, attempt }) =>
         text.trim()
           ? $.evolve({ said: [...$.model.said, text] }).run(
-              $.reads.talk
+              $.reads.talk.thread
                 ? ThreadAction.make({
                     action: {
                       kind: "reply",
-                      thread: $.reads.talk,
+                      thread: $.reads.talk.thread,
                       text,
                       ...(attempt && { attempt }),
                     },
@@ -311,8 +322,7 @@ const Triage = Html.component({
           FocusIn.make({ selector: "[data-editing] leaf-text" }).pipe(Command.asNoop),
         );
       },
-      Discarded: ($) =>
-        $.run(Draft.discard(field($, $.model.editing)), Close.make()),
+      Discarded: ($) => $.run(Draft.discard(field($, $.model.editing)), Close.make()),
       Closed: ($) => $.evolve({ editing: null }).run(back($)),
       Saved: ($, { text, attempt }) => {
         const page = now($);
@@ -322,7 +332,8 @@ const Triage = Html.component({
         const over = rule ? rule.authored : (mail.authored.text ?? "");
         const was = rule ? rule.now : mail.text.now;
         const words = text.trim();
-        if (!words || words === was) return $.run(Draft.set(field($, of), null), Close.make());
+        if (!words || words === was)
+          return $.run(Draft.set(field($, of), null), Close.make());
         return $.run(
           RecordAction.make({
             verb: "words",
@@ -962,15 +973,39 @@ const Triage = Html.component({
             `${plural(drafted, "reply", "replies")} drafted`,
           ].join(" · "),
         );
+      const { thread, asked, answer } = h.reads.talk;
+      // A choice the answer offers is the thread's to draw, so it's a link away.
+      const [words, choice] = (answer?.text ?? "").split(/\n\s*(?=<lf-)/, 2);
+      const heard = h.div
+        .key("heard")
+        .class("heard")
+        .attrs({ "data-lf-gen": "1", "aria-live": "polite" })
+        .children(
+          h.p.key("asked").class("asked").children(asked),
+          answer && !answer.progress
+            ? h.div
+                .key("answer")
+                .class("answer")
+                .children(
+                  renderSource(h, markdownSource(words, answer.id)),
+                  choice &&
+                    h.p
+                      .key("choice")
+                      .children(
+                        h.a
+                          .attr("href", `#thread=${thread}`)
+                          .children("Choose in the thread"),
+                      ),
+                )
+            : h.p
+                .key("working")
+                .class("working")
+                .children(answer?.text ?? "Sent to Claude"),
+        );
       const offer = (item) => {
         const text = item.children.join("").trim();
         return renderSource(h, item, {
-          children: [
-            button("word", text, Msg.Said({ text })).attr(
-              "disabled",
-              can && !model.said.includes(text) ? undefined : "",
-            ),
-          ],
+          children: [button("word", text, Msg.Said({ text }))],
         });
       };
       return renderSource(h, node, {
@@ -978,7 +1013,10 @@ const Triage = Html.component({
           if (child.attrs?.id === "lede") return [tally, renderSource(h, child)];
           if (typeof child === "string" || child.attrs.id !== "suggestions")
             return [renderSource(h, child)];
-          const offers = child.children.filter(({ tag }) => tag === "li");
+          const offers = child.children.filter(
+            (item) =>
+              item.tag === "li" && !model.said.includes(item.children.join("").trim()),
+          );
           return [
             h.div
               .key("tell")
@@ -1001,6 +1039,7 @@ const Triage = Html.component({
                   },
                 }),
               ),
+            asked !== null && heard,
             renderSource(h, child, { children: offers.map(offer) }),
           ];
         }),

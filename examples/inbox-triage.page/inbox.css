@@ -119,6 +119,31 @@ lf-triage .side {
 #morning .tell {
   margin-top: 12px;
 }
+#morning .heard {
+  margin-top: 10px;
+  padding: 9px 11px 10px;
+  background: var(--lf-paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#morning .asked {
+  color: var(--soft);
+}
+#mail .heard :is(.answer, .working) {
+  margin-top: 5px;
+}
+#mail .heard .answer > * + * {
+  margin-top: 0.6em;
+}
+#mail .heard .answer :is(ul, ol) {
+  padding-inline-start: 1.1em;
+  list-style: disc;
+}
+#morning .working {
+  font-style: italic;
+}
 #mail #suggestions {
   display: grid;
   justify-items: start;
@@ -134,10 +159,6 @@ lf-triage .side {
   font: 500 13px/1.35 var(--says);
   text-align: start;
   white-space: normal;
-}
-#suggestions button:disabled {
-  color: var(--soft);
-  background: none;
 }
 lf-triage .how {
   margin-top: 24px;
@@ -563,6 +584,23 @@ lf-triage .open-mail > .mail {
   lf-triage .side {
     padding: 16px 16px 18px;
   }
+  lf-triage .how {
+    margin-top: 16px;
+  }
+  /* One row, so the mail starts on the first screen. */
+  #mail #likes {
+    display: flex;
+    gap: 8px;
+    margin: 6px -16px 0;
+    padding-inline: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #likes .rule {
+    flex: 0 0 64vw;
+    padding-inline: 10px 26px;
+    background: var(--lf-paper);
+  }
   lf-triage .list {
     border: 0;
   }
@@ -584,7 +622,7 @@ lf-triage .open-mail > .mail {
     display: none;
     padding: 0 16px 90px;
   }
-  lf-triage[data-reading] > :is(.side, .list) {
+  lf-triage[data-reading] > :is(.side, .changes, .list) {
     display: none;
   }
   lf-triage[data-reading] > .open-mail:not([hidden]) {
@@ -600,6 +638,9 @@ lf-triage .open-mail > .mail {
   lf-triage .places {
     order: 3;
     width: 100%;
+  }
+  #leaf-seat {
+    inset: auto 12px 12px auto;
   }
   #invented {
     position: static;

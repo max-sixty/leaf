@@ -134,10 +134,15 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
       let found: Block | null = null;
       let nearest = Infinity;
       for (const candidate of others) {
-        // Content arrives only where the other image changed, so a block that stayed
-        // where it was, such as one of a row of like icons, is never where this went.
-        if (!candidate.changed.length) continue;
         if (candidate.width !== block.width || candidate.height !== block.height)
+          continue;
+        // Content arrives only where the other image changed, so a block that stayed
+        // where it was, such as one of a row of like icons, is never where this went. A
+        // card's faint border that arrives changes no pixel by SLIGHT.
+        if (
+          !candidate.changed.length &&
+          alike(otherImage, candidate, image, candidate, STEP + 1)
+        )
           continue;
         const away = Math.abs(candidate.x - block.x) + Math.abs(candidate.y - block.y);
         if (away < nearest && alike(image, block, otherImage, candidate))
@@ -369,12 +374,19 @@ function blocksOf({ width, height, words }: Raster, columns: number): Block[] {
   return joined();
 }
 
-// Whether `block` of `image` holds what `other` does at `candidate`, no pixel SLIGHT apart.
-function alike(image: Raster, block: Rectangle, other: Raster, candidate: Rectangle) {
+// Whether `block` of `image` holds what `other` does at `candidate`, no pixel `apart`
+// levels from its match.
+function alike(
+  image: Raster,
+  block: Rectangle,
+  other: Raster,
+  candidate: Rectangle,
+  apart: number = SLIGHT,
+) {
   for (let j = 0; j < block.height; j += 1)
     for (let i = 0; i < block.width; i += 1) {
       const p = at(image, block.x + i, block.y + j);
-      if (distance(p, at(other, candidate.x + i, candidate.y + j)) >= SLIGHT)
+      if (distance(p, at(other, candidate.x + i, candidate.y + j)) >= apart)
         return false;
     }
   return true;
@@ -458,11 +470,12 @@ function commonest(values: Iterable<number>) {
   return best;
 }
 
-const raster = ({ width, height, data }: PixelImage): Raster => ({
-  width,
-  height,
-  words: new Uint32Array(data.buffer, data.byteOffset, width * height),
-});
+const raster = ({ width, height, data }: PixelImage): Raster => {
+  // Four bytes read as one number have to start at a multiple of four in their buffer,
+  // where a view that Node shares a buffer among may not.
+  const { buffer, byteOffset } = data.byteOffset % 4 ? Uint8Array.from(data) : data;
+  return { width, height, words: new Uint32Array(buffer, byteOffset, width * height) };
+};
 
 // The pixel at `x`, `y`, or undefined outside the image.
 const at = ({ width, height, words }: Raster, x: number, y: number) =>

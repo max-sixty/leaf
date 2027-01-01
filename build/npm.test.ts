@@ -12,7 +12,7 @@ interface Manifest {
   readonly peerDependencies?: Readonly<Record<string, string>>;
 }
 
-for (const directory of ["markdown-editor"])
+for (const directory of ["markdown-editor", "screenshot-difference"])
   test(`npm/${directory} holds every file it names, and imports only what it declares`, async () => {
     const scratch = await mkdtemp(path.join(tmpdir(), "leaf-npm-"));
     try {

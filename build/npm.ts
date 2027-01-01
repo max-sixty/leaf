@@ -29,6 +29,7 @@ import { build } from "./esbuild.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = path.join(root, "npm");
 const runtime = path.join(root, "browser/runtime");
+const widgets = path.join(root, "packages/default/widgets");
 const ADMITTED =
   /^(?:(?:shared|lib)\/|annotations\/composing\/(?:markdown-editor|field-editor-)[^/]*$)/;
 /** Chromium 120, Firefox 128 and Safari 17.4, as `lightningcss` writes versions. */
@@ -74,6 +75,11 @@ export async function buildPackage(directory: string, out: string): Promise<stri
           }));
           builder.onResolve({ filter: /^\/vendor\// }, (module) => ({
             path: path.join(root, "browser", module.path),
+          }));
+          builder.onResolve({ filter: /^\/widgets\// }, (module) => ({
+            path: path
+              .join(widgets, path.basename(module.path))
+              .replace(/\.js$/, ".ts"),
           }));
           builder.onResolve({ filter: /^\/runtime\// }, (module) => ({
             path: path.join(root, "browser", module.path).replace(/\.js$/, ".ts"),

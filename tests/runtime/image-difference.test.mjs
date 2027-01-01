@@ -58,6 +58,39 @@ test("identical images differ nowhere", () => {
   });
 });
 
+test("a Node buffer that starts off a multiple of four reads as any other", () => {
+  const image = painted(page(200, 100), [10, 10, 20, 10]);
+  const shared = new Uint8Array(image.data.length + 1);
+  shared.set(image.data, 1);
+  assert.equal(
+    differingRegions(image, { ...image, data: shared.subarray(1) }).changed,
+    0,
+  );
+});
+
+test("a card with a faint border that moves over its old place only moved", () => {
+  // The border differs from the page by fewer levels than a change is outlined at, and the
+  // words land where its lower edge was.
+  const card = (y) => {
+    const at = [20, y, 112, 60];
+    const [x, , width, height] = at;
+    return painted(
+      page(300, 260),
+      [x, y, width, 1, undefined, 217],
+      [x, y + height - 1, width, 1, undefined, 217],
+      [x, y, 1, height, undefined, 217],
+      [x + width - 1, y, 1, height, undefined, 217],
+      // The mark a rounded corner makes, which keeps a border from reading as lines alone.
+      [x + 1, y + 1, 2, 2, undefined, 190],
+      [x + 12, y + 14, 24, 9],
+    );
+  };
+  assert.equal(
+    describeDifference(differingRegions(card(100), card(141))),
+    "1 area moved",
+  );
+});
+
 test("one level in any one channel, alpha included, is a change", () => {
   const image = blank(40, 40);
   for (const channel of [0, 1, 2, 3])

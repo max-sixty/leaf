@@ -1,0 +1,27 @@
+{
+  "name": "screenshot-difference",
+  "version": "0.1.0",
+  "description": "Compares two screenshots and tells what moved from what changed",
+  "keywords": [
+    "image-diff",
+    "regression",
+    "screenshot",
+    "visual-regression",
+    "visual-testing"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/max-sixty/leaf.git",
+    "directory": "npm/screenshot-difference"
+  },
+  "bugs": "https://github.com/max-sixty/leaf/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  }
+}

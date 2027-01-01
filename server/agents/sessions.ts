@@ -296,6 +296,8 @@ export interface SessionsService {
     options?: {
       readonly endedAt?: DateTime.Utc | undefined;
       readonly owner?: SessionOwner | undefined;
+      /** Where the harness has its saved conversation as it ends. */
+      readonly transcriptPath?: string | undefined;
     },
   ) => Effect.Effect<void, LockedRecordError>;
   readonly takeUp: (
@@ -780,6 +782,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         options?: {
           readonly endedAt?: DateTime.Utc | undefined;
           readonly owner?: SessionOwner | undefined;
+          readonly transcriptPath?: string | undefined;
         },
       ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
@@ -811,6 +814,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                   record.owner.kind === "conversation"
                     ? { kind: "conversation" }
                     : record.owner,
+                ...(options?.transcriptPath
+                  ? { transcriptPath: options.transcriptPath }
+                  : {}),
                 turn: closedTurnFor(record.turn, yield* DateTime.now),
               });
               yield* pruneStateForRestartLocked(sessionId);

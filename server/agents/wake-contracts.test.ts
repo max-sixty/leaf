@@ -37,6 +37,8 @@ import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
+  agentWorkspaceLayer,
+  Workspace,
   claimSession,
   envFor,
   fakeServing,
@@ -904,14 +906,14 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* wake.wakeSession(sid);
           assert.strictEqual(nudges.length, 2);
 
-          // Claude Code moves the file as the user quits in a worktree.
-          const project = path.join(dir, "claude", "projects", "-project");
-          yield* fs.makeDirectory(project, { recursive: true });
-          yield* fs.rename(saved, path.join(project, `${sid}.jsonl`));
+          // Claude Code has moved the file by the time it ends a session in a worktree.
+          const moved = path.join(dir, "moved.jsonl");
+          yield* fs.rename(saved, moved);
+          yield* sessions.endHarnessInstance(sid, { transcriptPath: moved });
           assert.isNotNull(yield* claims.holder(page));
 
           // Once its saved conversation is gone, nothing can reopen it.
-          yield* fs.remove(path.join(project, `${sid}.jsonl`));
+          yield* fs.remove(moved);
           assert.isNull(yield* claims.holder(page));
         }).pipe(
           Effect.provide(
@@ -932,80 +934,78 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
 
   it.live(
     "a closed terminal reopens in its own folder, and the page says when that fails",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-folder-" });
-        const sid = "cc-folder";
-        const project = path.join(dir, "project");
-        const config = path.join(dir, "claude");
-        const saved = path.join(dir, `${sid}.jsonl`);
-        const startedIn: Array<string | undefined> = [];
-        const cannotStart = ChildProcessSpawner.make((command) =>
-          Effect.suspend(() => {
-            if (command._tag === "StandardCommand") startedIn.push(command.options.cwd);
-            return Effect.fail(
-              PlatformError.systemError({
-                _tag: "NotFound",
-                module: "ChildProcess",
-                method: "spawn",
-              }),
-            );
-          }),
-        );
-        yield* Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const harnesses = yield* Harnesses;
-          const page = yield* initPage(path.join(dir, "page"));
-          yield* fs.makeDirectory(project);
-          yield* fs.writeFileString(saved, "{}\n");
-          yield* writeJsonFile(path.join(config, "sessions", "1.json"), {
-            sessionId: sid,
-            pid: process.pid,
-            cwd: project,
-          });
-          // Its last command on the page ran in another folder.
-          yield* claimSession(page, { id: sid, cwd: path.join(dir, "elsewhere") });
-          yield* harnesses.reconcileTurn(
-            (yield* harnesses.fromEnv)!,
-            { hook_event_name: "UserPromptSubmit", transcript_path: saved },
-            yield* sessions.promptTurn(sid),
+    () => {
+      const sid = "cc-folder";
+      const startedIn: Array<string | undefined> = [];
+      const cannotStart = ChildProcessSpawner.make((command) =>
+        Effect.suspend(() => {
+          if (command._tag === "StandardCommand") startedIn.push(command.options.cwd);
+          return Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
+            }),
           );
-          yield* sessions.endHarnessInstance(sid);
-          yield* fs.remove(path.join(config, "sessions", "1.json"));
+        }),
+      );
+      return Effect.gen(function* () {
+        const { fs, at } = yield* Workspace;
+        const project = at("project");
+        const running = at("claude/sessions/1.json");
+        const saved = at(`${sid}.jsonl`);
+        const sessions = yield* Sessions;
+        const harnesses = yield* Harnesses;
+        const page = yield* initPage(at("page"));
+        yield* fs.makeDirectory(project);
+        yield* fs.writeFileString(saved, "{}\n");
+        yield* writeJsonFile(running, {
+          sessionId: sid,
+          pid: process.pid,
+          cwd: project,
+        });
+        // Its last command on the page ran in another folder.
+        yield* claimSession(page, { id: sid, cwd: at("elsewhere") });
+        yield* harnesses.reconcileTurn(
+          (yield* harnesses.fromEnv)!,
+          { hook_event_name: "UserPromptSubmit", transcript_path: saved },
+          yield* sessions.promptTurn(sid),
+        );
+        yield* sessions.endHarnessInstance(sid);
+        yield* fs.remove(running);
 
-          const reading = Effect.gen(function* () {
-            const { activity } = (yield* (yield* Presence).readWork(
-              page,
-              yield* readEvents(page),
-            )).work;
-            return [activity.presence, activity.intervention];
-          });
-          yield* appendComment(page, "Ship on Monday?");
-          assert.deepStrictEqual(yield* reading, ["here", null]);
-          yield* (yield* Wake).wakeSession(sid);
-          assert.deepStrictEqual(startedIn, [project]);
-          yield* reading.pipe(
-            Effect.repeat({ until: ([presence]) => presence === "away" }),
-          );
-          assert.deepStrictEqual(yield* reading, ["away", "nudge"]);
-        }).pipe(
-          Effect.provide(
-            makeAgentTestLayer(
-              envFor("claude-code", path.join(dir, "state"), sid, {
-                CLAUDE_CONFIG_DIR: config,
-              }),
-              {
-                spawner: Layer.succeed(
-                  ChildProcessSpawner.ChildProcessSpawner,
-                  cannotStart,
-                ),
-              },
-            ),
-          ),
+        const reading = Effect.gen(function* () {
+          const { activity } = (yield* (yield* Presence).readWork(
+            page,
+            yield* readEvents(page),
+          )).work;
+          return [activity.presence, activity.intervention];
+        });
+        yield* appendComment(page, "Ship on Monday?");
+        assert.deepStrictEqual(yield* reading, ["here", null]);
+        yield* (yield* Wake).wakeSession(sid);
+        assert.deepStrictEqual(startedIn, [project]);
+        yield* reading.pipe(
+          Effect.repeat({ until: ([presence]) => presence === "away" }),
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        assert.deepStrictEqual(yield* reading, ["away", "nudge"]);
+      }).pipe(
+        Effect.provide(
+          agentWorkspaceLayer({
+            prefix: "leaf-wake-folder-",
+            harness: "claude-code",
+            sid,
+            extraEnv: (dir, path) => ({ CLAUDE_CONFIG_DIR: path.join(dir, "claude") }),
+            agentOpts: {
+              spawner: Layer.succeed(
+                ChildProcessSpawner.ChildProcessSpawner,
+                cannotStart,
+              ),
+            },
+          }),
+        ),
+      );
+    },
   );
 
   it.effect(

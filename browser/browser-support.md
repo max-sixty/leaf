@@ -421,6 +421,14 @@ Playwright's screenshot leaves Firefox's caret out, so neither shows the gap. Re
 Firefox itself: fill a line of a `pre-wrap` editable box whose parent has
 `overflow: clip`, then type two spaces. The gap closes once the caret shows.
 
+### A slider's focus ring in Firefox
+
+Firefox gives a control it draws itself no corners, whatever its `border-radius`, so a
+slider's focus ring is square there and rounded in Chromium and WebKit (`controls.css`,
+"Face: Field"). Left as it is, since rounding it takes drawing the whole slider. Recheck:
+focus an `<input type="range">` with an outline and a 6px `border-radius`; the gap closes
+once the outline's corners are round.
+
 ### Pretty line breaking in Firefox
 
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on

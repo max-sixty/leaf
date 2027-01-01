@@ -381,8 +381,9 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
    the page (`--lf-raise-2`, tokens.css). A popover takes the face with the `lf-popover`
    class, as does the popup a kit's popover shows inside the box it opens, and its own
    rule sets only its place, size and padding. The rule has no specificity, so the
-   popover's own rules win. */
-:where(.lf-popover:popover-open),
+   popover's own rules win. A page's own dialogs and popovers take it from their theme. */
+/* #region Face: Popover */
+:where(.lf-popover:is(:popover-open, [open])),
 :where(:popover-open .lf-popover) {
   --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
@@ -391,6 +392,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
 }
+/* #endregion */
 /* The list is the kit's popover (records/thread/reaction-strips.ts), in the top layer:
    open, it stands over everything in the thread, the sticky title and reply row
    included, so its message is never raised among the rows to carry it. The kit hangs it
@@ -2064,6 +2066,11 @@ img[data-lf-media-zoom] {
 }
 :where(select.lf-ui[multiple]) {
   height: auto;
+}
+/* A slider keeps the browser's track and thumb, in the accent its theme gives the page.
+   The corners are its focus ring's. */
+:where(input.lf-ui[type="range"]) {
+  border-radius: var(--lf-r);
 }
 /* A page's own text box: a frame of lines, as many as its `rows`. */
 :where(textarea.lf-ui) {

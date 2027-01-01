@@ -711,6 +711,19 @@ export async function themeHierarchy(page: Playwright.Page): Promise<void> {
   });
 }
 
+export async function themeElements(page: Playwright.Page): Promise<void> {
+  await page
+    .locator('#bg-gallery-tabs [role="tab"]')
+    .getByText("Page & layout", { exact: true })
+    .click();
+  await page.locator("#bg-theme-elements").evaluate((el) => {
+    el.scrollIntoView({ block: "start" });
+  });
+  await page.locator('[popovertarget="bg-theme-popup"]').press("Enter");
+  await page.locator("#bg-theme-slider input").focus();
+  await settle(page);
+}
+
 export async function wideSchedule(page: Playwright.Page): Promise<void> {
   await page
     .locator('#bg-gallery-tabs [role="tab"]')

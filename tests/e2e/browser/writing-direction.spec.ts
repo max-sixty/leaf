@@ -422,7 +422,7 @@ test(
       // The day, then the time, read from the right.
       expect(
         await thread
-          .locator("time[data-lf-clock]")
+          .locator("time[title]")
           .first()
           .evaluate((node) => {
             const [day, time] = [...node.children].map((each) =>

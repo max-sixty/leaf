@@ -222,7 +222,6 @@ const makeContainers = Effect.fnUntraced(function* (options: {
           "--config=/dev/null",
           `--tsconfig-override=${tsconfigOverride}`,
           mainEntry,
-          "serve",
           "--host",
           "127.0.0.1",
           "--port",

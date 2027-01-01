@@ -153,6 +153,19 @@ lf-checkout-chart .minute.in > i {
   opacity: 1;
 }
 
+/* Room for each part until its module draws it */
+@media screen {
+  lf-checkout-chart[inert][aria-busy] {
+    block-size: calc(var(--plot-height) * 1.5 + 6rem);
+  }
+  lf-went-out[inert][aria-busy] {
+    block-size: 5.625rem;
+  }
+  lf-log-messages[inert][aria-busy] {
+    block-size: 17rem;
+  }
+}
+
 /* The stretch, over the chart and on through the changes */
 :is(lf-checkout-chart, lf-went-out) .band {
   position: absolute;
@@ -371,6 +384,16 @@ lf-who-failed li > small {
 }
 
 @container (width < 44rem) {
+  /* The total on one row, and three for each change, whichever stretch they tell of. */
+  #total {
+    font-size: 1rem;
+  }
+  lf-went-out .change {
+    min-block-size: 4.125rem;
+  }
+  lf-went-out[inert][aria-busy] {
+    block-size: 12.375rem;
+  }
   lf-log-messages li {
     grid-template-columns: 2.75rem minmax(0, 1fr) 4.5rem;
     gap: 0.125rem 0.625rem;

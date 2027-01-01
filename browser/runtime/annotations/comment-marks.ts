@@ -55,7 +55,7 @@ import {
 import { onPress } from "../dom/press.js";
 import { markedParts, overCharacter, readMarkRoom } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { syncAttrMap, trackSingleAttr } from "../lib/dom-diff.js";
+import { syncAttrMap, trackSingleAttr } from "../shared/dom-diff.js";
 import {
   readingOrder,
   readingPlace,

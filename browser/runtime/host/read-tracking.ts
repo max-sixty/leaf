@@ -56,7 +56,8 @@ import { PageModes } from "../dom/page-modes.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { hasArea, intersect } from "../lib/rect.js";
+import { hasArea } from "../lib/rect.js";
+import { intersect } from "../shared/rect.js";
 import { scrollerFor } from "../readings/reading-regions.js";
 import {
   OpenFirstUnread,

@@ -71,7 +71,7 @@ import type { View } from "effect/ui";
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered, type VersionsReading } from "../features/version-picker.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
-import { overlaps } from "../lib/rect.js";
+import { overlaps } from "../shared/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
 import { focusDestination, keysStartAt, lastPlace } from "../dom/focus.js";
@@ -89,7 +89,7 @@ import {
   Press,
   registered,
 } from "../lib/effect-helpers.js";
-import { plainKey } from "../lib/keys.js";
+import { plainKey } from "../shared/keys.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";

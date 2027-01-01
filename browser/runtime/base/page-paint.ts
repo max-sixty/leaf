@@ -76,7 +76,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // name (annotations/comment-marks.js, `paintHolders`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
-  // rules name (lib/dom-diff.js, `syncAttrMap`; marks.css).
+  // rules name (shared/dom-diff.js, `syncAttrMap`; marks.css).
   searchWords: "data-lf-search-words",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
   // draws it, so no transition answers the restore (records/native-content.js,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carriedBy, nearestScrollBy } from "../../browser/runtime/lib/rect.js";
+import { carriedBy, nearestScrollBy } from "../../browser/runtime/shared/rect.js";
 
 test("nearest alignment keeps the visible end of an oversized destination", () => {
   assert.equal(nearestScrollBy(-400, 800, 52, 844), -44);

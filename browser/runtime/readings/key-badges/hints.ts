@@ -74,7 +74,8 @@ import {
   keySequenceModel,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { clamp, contains, overlaps, overlapsAcross } from "../../lib/rect.js";
+import { clamp, overlapsAcross } from "../../lib/rect.js";
+import { contains, overlaps } from "../../shared/rect.js";
 import { chipBox, chipItem, badgeSlots, homed } from "./badge-slots.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";

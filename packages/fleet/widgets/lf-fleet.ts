@@ -470,7 +470,7 @@ const focusHost = (cause: "move" | "return" | "press") =>
   Focus.make({ ref: HostRef, cause });
 
 const focusRow = (key: string) => [
-  Focus.make({ ref: RowRef.at(key), cause: "move" }),
+  HtmlCommand.focus(RowRef.at(key), noop),
   HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),
 ];
 

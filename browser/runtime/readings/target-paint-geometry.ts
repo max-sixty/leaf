@@ -31,7 +31,8 @@ import {
   scrollsContent,
   shownBox,
 } from "../dom/geometry.js";
-import { contains, hasArea, intersect, union } from "../lib/rect.js";
+import { hasArea, union } from "../lib/rect.js";
+import { contains, intersect } from "../shared/rect.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { objectIds } from "../base/ids.js";
 import { afterScript } from "../base/rendering.js";

@@ -29,7 +29,8 @@ import {
   shownRect,
   startsAt,
 } from "../../dom/geometry.js";
-import { clamp, intersect, overlaps } from "../../lib/rect.js";
+import { clamp } from "../../lib/rect.js";
+import { intersect, overlaps } from "../../shared/rect.js";
 import { renderedUnder } from "../../shared/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { Box } from "../../base/box.js";

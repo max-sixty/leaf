@@ -69,7 +69,7 @@ import {
   drawsText,
 } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { holds, intersect } from "../lib/rect.js";
+import { holds, intersect } from "../shared/rect.js";
 import { userScrollsDown } from "../lib/scroll-range.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import { under, upFrom } from "../lib/composed-tree.js";

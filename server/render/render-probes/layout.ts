@@ -14,6 +14,7 @@ import {
   TEXT_BOX,
   uiInside,
   builtIn,
+  clippingAxes,
   closings,
   isSVG,
   openRoot,
@@ -21,7 +22,6 @@ import {
   renderedUnder,
   skipped,
 } from "/runtime/check-api.js";
-import { clippingAxes } from "/runtime/lib/rect.js";
 import { overflowStyle, userScrollport } from "/runtime/lib/scroll-range.js";
 import { contentsRects, DRAWING } from "/runtime/lib/shown-box.js";
 import { at as element, place, type Place } from "./locate.js";

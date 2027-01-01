@@ -46,13 +46,6 @@ function originOf(url: string): string | null {
   return parsed && parsed.origin !== "null" ? parsed.origin : null;
 }
 
-export function stripToken(url: string): string {
-  const parsed = URL.parse(url);
-  if (!parsed) return url;
-  parsed.searchParams.delete("t");
-  return parsed.href;
-}
-
 type EmbedStagePoolOptions = Readonly<{
   readonly container: HTMLElement;
   readonly frameClass: string;

@@ -1652,6 +1652,7 @@ export default [
             ...inPageEntries,
             "dom/control-selectors.js",
             "dom/element-axes.js",
+            "shared/rect.js",
             "shared/shadow-tree.js",
           ]),
         ),

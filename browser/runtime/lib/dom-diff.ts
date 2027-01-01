@@ -33,8 +33,6 @@
    property keeps its text verbatim instead, so the same drift there is a write of
    different text; a measured length written to one goes through `layoutPx` too. */
 
-import { builtIn } from "../shared/shadow-tree.js";
-
 // Set attribute `name` on `node` to `value` as a string, or remove it for null or
 // undefined, writing only where the attribute would read back differently. Pass a
 // boolean or a count as it is. A missing node writes nothing.
@@ -49,52 +47,11 @@ export const setAttrIfChanged = (
   else node.setAttribute(name, next);
 };
 
-// Give `node` the attributes a record names, as it moves from `last` to `next`: each
-// that `next` names as `next` has it, and none that only `last` named, writing only what
-// changes. A missing node writes nothing.
-export function syncAttrsIfChanged(
-  node: Element | null | undefined,
-  last: Readonly<Record<string, string>>,
-  next: Readonly<Record<string, string>>,
-) {
-  for (const name of new Set([...Object.keys(last), ...Object.keys(next)]))
-    setAttrIfChanged(node, name, next[name]);
-}
-
 // Set the words of `node` to `text` as a string, writing only where they differ. Null
 // clears the words, as the `textContent` setter reads it.
 export function setTextIfChanged(node: Node | null | undefined, text: unknown) {
   const said = String(text ?? "");
   if (node && node.textContent !== said) node.textContent = said;
-}
-
-// A flag one element wears at a time, as a cursor's paint stands on the element under
-// the pointer: the returned call moves it to `element`, or takes it off with null,
-// writing only when that changes. An element can arrive wearing it already, as a copy
-// of the one that wore it does.
-export function trackSingleAttr(name: string) {
-  let on: Element | null = null;
-  return (element: Element | null) => {
-    if (element === on) return;
-    on?.removeAttribute(name);
-    element?.toggleAttribute(name, true);
-    on = element;
-  };
-}
-
-// An attribute a set of elements wears, as a mark stands on each box an element shows
-// through: the returned call gives it to each element `next` names, with the value it
-// names, and takes it off every other element an earlier call gave it to, writing only
-// what changes. It must be the attribute's only writer: it finds what to take the
-// attribute off by what it gave it to, not by a query of the page.
-export function syncAttrMap(name: string) {
-  let on: ReadonlyMap<Element, unknown> = new Map();
-  return (next: ReadonlyMap<Element, unknown>) => {
-    for (const element of on.keys())
-      if (!next.has(element)) setAttrIfChanged(element, name, null);
-    for (const [element, value] of next) setAttrIfChanged(element, name, value);
-    on = next;
-  };
 }
 
 let unit: number | undefined;
@@ -128,18 +85,3 @@ export const layoutPx = (length: number) => `${atLayoutPrecision(length)}px`;
 // up would leave its box a fraction too large for the space it was measured from.
 export const roomPx = (length: number) =>
   `${Math.floor(length * layoutUnit()) / layoutUnit()}px`;
-
-/** Native inline style belongs to HTML, SVG and MathML elements, in any window. */
-const isStyledElement = (
-  node: Element,
-): node is HTMLElement | SVGElement | MathMLElement =>
-  node.namespaceURI === "http://www.w3.org/1999/xhtml" ||
-  node.namespaceURI === "http://www.w3.org/2000/svg" ||
-  node.namespaceURI === "http://www.w3.org/1998/Math/MathML";
-
-// The inline style of `element`, or a TypeError where it has none, as an element in
-// another namespace has none.
-export function inlineStyle(element: Element) {
-  if (isStyledElement(element)) return builtIn(element, "style");
-  throw new TypeError("This element has no native inline style");
-}

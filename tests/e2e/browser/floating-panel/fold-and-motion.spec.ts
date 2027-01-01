@@ -1699,7 +1699,9 @@ test("a thread widens from its head without its reply growing, and stays wide as
   await openFirst();
   await expectWide(true);
   await resized(page, 390, 800);
-  await expect(head).toBeHidden();
+  await expect(head).toBeVisible();
+  await head.click();
+  await expectWide(false);
 });
 
 test("a thread opens narrow after the panel closes, apart from a draft's own room", async ({

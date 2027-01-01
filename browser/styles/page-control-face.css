@@ -2,7 +2,9 @@
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
  * 13.33px Arial, as Leaf's own controls take it (control-face.css). A control keeps the
  * browser's ink, which goes with the browser's ground for it, until its theme gives it
- * a face of Leaf's (controls.css, "The faces of Leaf's control roles").
+ * a face of Leaf's (controls.css, "The faces of Leaf's control roles"). What the browser
+ * draws itself, such as a slider or a progress bar, takes the page's accent from the
+ * root, so a page can set another on any part of itself.
  *
  * The control is the author's, so the face is a theme's default for it and stands at the
  * head of `lf-theme`, below the page's `base` layer: a framework's own rule
@@ -34,4 +36,15 @@
   :where(:root body textarea:not(.lf-chrome *)) {
     font-size: max(var(--lf-input-text-min), var(--lf-text-sm));
   }
+}
+:where(:root) {
+  accent-color: var(--lf-accent);
+}
+/* A page's dialog or popover wears the popover face (controls.css, `.lf-popover`), which
+   leaves the room inside to the popover. A dialog keeps the browser's. */
+:where(:root body :is(dialog, [popover]):not(.lf-chrome *, [data-lf-runtime])) {
+  --lf-block-frame: 1;
+}
+:where(:root body [popover]:not(.lf-chrome *, [data-lf-runtime])) {
+  padding: var(--lf-sp-3);
 }

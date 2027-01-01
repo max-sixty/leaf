@@ -21,6 +21,7 @@
 
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
+import { windowHoldsCard } from "./readings/content-layout.js";
 import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { deriveEventId } from "./shared/event-id.js";
@@ -422,6 +423,7 @@ export function applicationLayer({
           void acts.open(deriveEventId(attempt), {
             part: "thread",
             travel: false,
+            scroll: windowHoldsCard(),
             focus: !keepsWriter(get, focused(get)),
             intent,
           });

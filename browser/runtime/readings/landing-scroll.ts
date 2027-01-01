@@ -744,7 +744,7 @@ function* innerMoves(
 // before it is none, and every one is asked rather than their sum: a pane bringing in
 // more of a box while the page carries the pane back leaves the box where it stood,
 // and still shows more of it.
-function landsStill(target: LandingTarget, block: ScrollLogicalPosition) {
+export function landsStill(target: LandingTarget, block: ScrollLogicalPosition) {
   const where = landingNode(target);
   const targetScroller = scrollersOf(shownFor(where)).next().value;
   for (const { box, by } of innerMoves(target, targetScroller, null, true))

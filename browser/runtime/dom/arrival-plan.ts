@@ -46,6 +46,7 @@ export type NavigationStep = {
 export type ArrivalOptions = {
   intent: UserIntent;
   departure?: NavigationStep | null;
+  thread?: string | null;
 };
 export type Arrive = (
   resolve: () => Arrival | null | undefined,

@@ -156,6 +156,46 @@ describe("render/widget-quality (`package check --render`)", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live(
+    "fails a widget whose parts take no comment, since its prefixes leave them out",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wq-parts-" });
+        const pkg = pathService.join(tmp, "package");
+        yield* addTestWidget(pkg, "lf-room", true);
+        yield* fs.writeFileString(
+          pathService.join(pkg, "widgets", "lf-room.js"),
+          yield* readWidgetFixture("picked-part"),
+        );
+        const registryPath = pathService.join(pkg, "registry.json");
+        const registry = JSON.parse(yield* fs.readFileString(registryPath)) as Record<
+          string,
+          Record<string, unknown>
+        >;
+        registry["lf-room"]!["visual"] = { prefixes: ["seat:"] };
+        yield* fs.writeFileString(registryPath, JSON.stringify(registry));
+
+        const findings = yield* widgetFindings(pkg, {
+          XDG_STATE_HOME: pathService.join(tmp, "state"),
+          LEAF_BROWSER_EXECUTABLE: yield* chromiumExecutable,
+        });
+        assert.deepStrictEqual(
+          findings
+            .filter(({ code }) => code === "visual-parts")
+            .map(({ severity, values }) => [severity, values["problems"]]),
+          [
+            [
+              "error",
+              [{ kind: "unadmitted-parts", parts: ["thing:sofa", "thing:table"] }],
+            ],
+          ],
+          JSON.stringify(findings),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live("fails controls that throw when pressed without leaving the page", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

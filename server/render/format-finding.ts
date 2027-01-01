@@ -1,9 +1,10 @@
 /**
- * Structured finding formatting and undrawn-part thread checks for browser
+ * Structured finding formatting and checks of the parts threads stand on for browser
  * render checks. Kept free of `server/storage/`, `server/source/`, and `bun:*`
  * imports so Node Playwright tests can load it directly.
  */
 import { Predicate } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { ServedAnchor } from "../../browser/types/contract";
 import {
   formatQuoted,
@@ -315,6 +316,19 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
         : `it drew no part at all. ${move} --text TEXT\`, for the whole visual`)
     );
   }),
+  "renamed-part": advice((_at, v) => {
+    const element = str(v, "element");
+    const thread = str(v, "thread");
+    return (
+      `open thread ${thread} was made on ${formatQuoted(str(v, "was"))} in #${element}` +
+      ` and now stands on ${formatQuoted(str(v, "now"))}: the visual gives` +
+      ` ${formatQuoted(str(v, "was"))} the part id ${str(v, "to")}, and its earlier id,` +
+      ` ${str(v, "part")}, to another part. Name each part for what it shows rather than` +
+      " for its place among the others, so that adding one moves no comment. Move this" +
+      ` thread with \`leaf thread reply PAGE ${thread} --element ${element}` +
+      ` --part ${str(v, "to")} --text TEXT\``
+    );
+  }),
 };
 
 export interface FormattedRenderFinding extends SourceFinding {
@@ -357,8 +371,12 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
   };
 };
 
-/** Report open threads standing on a visual part that the drawn visual omitted. */
-export const undrawnThreadFindings = (
+/**
+ * Report open threads standing on a visual part that the drawn visual omitted, or whose
+ * id it now gives another part: one under another label, while one other part has the
+ * label the user saw.
+ */
+export const threadPartFindings = (
   threads: ReadonlyArray<{
     readonly id: string;
     readonly resolved: unknown;
@@ -388,6 +406,28 @@ export const undrawnThreadFindings = (
             element: anchor.element,
             part: anchor.part,
             drew,
+          },
+        }),
+      );
+      continue;
+    }
+    const was = anchor.shown?.label;
+    if (was === undefined) continue;
+    // The comment keeps the label cut to a length.
+    const named = visual.parts.filter(
+      ({ label }) => excerptWords(label, [...was].length) === was,
+    );
+    const now = visual.parts.find(({ id }) => id === anchor.part)?.label;
+    if (now !== undefined && named.length === 1 && named[0]!.id !== anchor.part) {
+      findings.push(
+        makeFinding("renamed-part", {
+          values: {
+            thread: thread.id,
+            element: anchor.element,
+            part: anchor.part,
+            was,
+            now,
+            to: named[0]!.id,
           },
         }),
       );

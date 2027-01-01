@@ -11,6 +11,7 @@ import {
   formatConsoleFinding,
   makeFinding,
   type OutputReading,
+  readProbeFinding,
   type RenderFinding,
 } from "./findings";
 import { attachPageCode, type PageCodeCollector } from "./page-code";
@@ -28,6 +29,7 @@ import {
   waitUntilReady,
 } from "./probes";
 import { type HeldServerState } from "./readiness";
+import { elementDeclarations } from "./readings";
 import {
   type SavedScreens,
   saveExampleScreens,
@@ -127,8 +129,16 @@ const readExamplePage = (
         });
       }
       const outputs = [...(yield* outputValues(page))];
+      const registry = yield* servedJson<Readonly<Record<string, unknown>>>(
+        page,
+        url,
+        "/registry.json",
+      );
+      const parts = yield* evaluateProbe<
+        ReadonlyArray<Readonly<Record<string, unknown>>>
+      >(page, "invalidVisualProviders", elementDeclarations(registry));
       const threw = yield* pressControls(page, tags, code);
-      return { outputs, threw };
+      return { outputs, parts, threw };
     }).pipe(
       Effect.catchTags({
         PageNotReadyError: (err) =>
@@ -187,7 +197,7 @@ const evaluateExamples = (
     for (let index = 0; index < options.examples.length; index++) {
       const example = options.examples[index]!;
       if (example.layout !== "column") continue;
-      const { outputs, threw } = yield* readExamplePage(
+      const { outputs, parts, threw } = yield* readExamplePage(
         browser,
         example.url,
         options.tags,
@@ -195,6 +205,7 @@ const evaluateExamples = (
       if (outputs.length > 0) {
         exampleOutputs.push({ index, readings: outputs });
       }
+      findings.push(...parts.map((part) => readProbeFinding(part)));
       for (const press of threw) {
         findings.push(
           widgetFinding("press-threw", press.tag, press.id, {

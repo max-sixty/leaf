@@ -11,12 +11,56 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import { formatRenderFinding } from "./format-finding";
+import { formatRenderFinding, threadPartFindings } from "./format-finding";
 import { outputFindings } from "./output-findings";
 import { rendered, tryPlaywright, waitUntilReady } from "./probes";
 import { formatScreensJson } from "./screens";
 
 describe("render/findings", () => {
+  it("names an open thread whose part id the visual now gives another part", () => {
+    const thread = (part: string, label?: string) => ({
+      id: "t1",
+      resolved: null,
+      anchor: { element: "bars", part, ...(label && { shown: { label } }) },
+    });
+    const bars = (...labels: ReadonlyArray<string>) => ({
+      bars: {
+        whole: false,
+        items: [],
+        parts: labels.map((label, at) => ({ id: `bar:${at}`, label })),
+      },
+    });
+    const values = (
+      part: string,
+      label: string | undefined,
+      drawn: ReturnType<typeof bars>,
+    ) =>
+      threadPartFindings([thread(part, label)], drawn).map((f) => [f.code, f.values]);
+
+    assert.deepStrictEqual(values("bar:1", "Floor", bars("Roof", "Loft", "Floor")), [
+      [
+        "renamed-part",
+        {
+          thread: "t1",
+          element: "bars",
+          part: "bar:1",
+          was: "Floor",
+          now: "Loft",
+          to: "bar:2",
+        },
+      ],
+    ]);
+    // The same part, one whose own words changed, words several parts have, and a part an
+    // agent named without having seen it.
+    assert.deepStrictEqual(values("bar:1", "Floor", bars("Loft", "Floor")), []);
+    assert.deepStrictEqual(values("bar:1", "Floor", bars("Loft", "Floor, 240 W")), []);
+    assert.deepStrictEqual(
+      values("bar:1", "Floor", bars("Floor", "Loft", "Floor")),
+      [],
+    );
+    assert.deepStrictEqual(values("bar:1", undefined, bars("Floor", "Loft")), []);
+  });
+
   it("constructs, deduplicates order-independently via Effect Equal, and formats console summaries", () => {
     assert.strictEqual(elementAt("lf-callout", "note"), "<lf-callout id=note>");
     assert.strictEqual(elementAt("lf-callout"), "<lf-callout>");

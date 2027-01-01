@@ -44,7 +44,7 @@ import {
   Work,
 } from "/runtime/leaf.js";
 import type { LfOpenItems } from "../registry.js";
-import { buttonAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
   renderInline,
@@ -471,10 +471,7 @@ const OpenItems = Html.component({
   update: {
     SetFilter: ($, { filter }) => {
       if ($.props.readonly) return $;
-      const next: FilterValue =
-        !isFilter(filter) || (filter !== "all" && filter === $.reads.filter)
-          ? "all"
-          : filter;
+      const next: FilterValue = isFilter(filter) ? filter : "all";
       return next === $.reads.filter ? $ : $.run(OpenItemsKept.set($.props, next));
     },
     OpenWork: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
@@ -908,41 +905,36 @@ const OpenItems = Html.component({
             ),
           ),
           nonEmptyCategories.length > 1
-            ? h.div
-                .class("lf-oi-filters")
-                .attr("role", "group")
-                .attr("aria-label", "Filter open items")
-                .children([
-                  h.button
-                    .key("filter-all")
-                    .attrs(buttonAttributes("word", "lf-oi-filter"))
-                    .attr("aria-pressed", activeFilter === "all" ? "true" : "false")
-                    .attr("disabled", readonly ? "" : undefined)
-                    .on("click", Message.SetFilter({ filter: "all" }))
-                    .children(
-                      "All",
-                      h.span.class("lf-oi-filter-count").children(String(totalActive)),
-                    ),
-                  ...nonEmptyCategories.map((cat) =>
-                    h.button
-                      .key(`filter-${cat}`)
-                      .attrs(buttonAttributes("word", "lf-oi-filter"))
-                      .attr("aria-pressed", activeFilter === cat ? "true" : "false")
-                      .attr("disabled", readonly ? "" : undefined)
-                      .on("click", Message.SetFilter({ filter: cat }))
-                      .children(
-                        h.span
-                          .class("lf-oi-mark")
-                          .attr("data-lf-oi-kind", cat)
-                          .attr("aria-hidden", "true")
-                          .children(categoryMark(h, cat)),
-                        FILTER_LABEL[cat],
+            ? radioGroup(h, {
+                key: "filters",
+                className: "lf-oi-filters",
+                optionClass: "lf-oi-filter",
+                label: "Filter open items",
+                items: ["all" as const, ...nonEmptyCategories],
+                value: (item) => item,
+                checked: (item) => activeFilter === item,
+                disabled: readonly,
+                onPick: (item) => Message.SetFilter({ filter: item }),
+                render: (button, item) =>
+                  item === "all"
+                    ? button.children(
+                        "All",
                         h.span
                           .class("lf-oi-filter-count")
-                          .children(String(counts[cat])),
+                          .children(String(totalActive)),
+                      )
+                    : button.children(
+                        h.span
+                          .class("lf-oi-mark")
+                          .attr("data-lf-oi-kind", item)
+                          .attr("aria-hidden", "true")
+                          .children(categoryMark(h, item)),
+                        FILTER_LABEL[item],
+                        h.span
+                          .class("lf-oi-filter-count")
+                          .children(String(counts[item])),
                       ),
-                  ),
-                ])
+              })
             : null,
           totalActive === 0
             ? h.p
@@ -972,6 +964,7 @@ const OpenItems = Html.component({
                 h.span.class("lf-oi-meta").children(
                   h.span
                     .class("lf-tag lf-oi-act-tag")
+                    .attr("data-lf-tone", "accent")
                     .attr("data-lf-oi-act", action)
                     .children(action === "take" ? "Taken up" : "Reversing"),
                   task?.status

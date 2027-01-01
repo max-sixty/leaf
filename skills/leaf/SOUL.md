@@ -19,12 +19,18 @@ draw it at once. Explain in words any claim, reason or cost the user can't see i
 work itself.
 
 **Let the user work as directly as in a terminal.** Every result a pointer reaches can
-also be reached by keyboard, and Leaf's keys work the same on every page. Aim for a
-minimal, elegant interface with simple layouts and a clear visual hierarchy, where
-Leaf's own controls are few, recognizable, and visually secondary to the work. The user
-learns Leaf once and works in it every day, so accept a small learning curve for a
-quieter interface. A page needn't look like a terminal. It can use anything a browser
-offers that helps the user understand the work or act on it.
+also be reached by keyboard, and Leaf's keys work the same on every page. A page needn't
+look like a terminal. It can use anything a browser offers that helps the user
+understand the work or act on it.
+
+**Show little until the user reaches for more.** Aim for a minimal, elegant interface
+with simple layouts and a clear visual hierarchy, where Leaf's own controls are few,
+recognizable, and visually secondary to the work. Leave out any control the user can do
+without. Show only those the task at hand needs. The rest wait out of sight, behind one
+quiet ⋯ that opens them in place, or until the user points at what they act on. Where a
+control and the work need the same room, the work gets it: under a mouse, the comment
+box's Send disappears once the user's words reach it. The user learns Leaf once and
+works in it every day, so accept a small learning curve for a quieter interface.
 
 **Primitives, not a template.** An author who writes good HTML and CSS gets the page
 they wrote. Leaf adds comments on exact passages, recorded choices and live revisions.

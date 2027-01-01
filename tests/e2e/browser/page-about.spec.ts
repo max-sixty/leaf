@@ -376,6 +376,8 @@ test("about in a sample keeps the words a refused copy leaves", async ({
     page,
     "Permissions policy violation: The Clipboard API has been blocked",
   );
+  // A sample has no history of its own to look back on.
+  await expect(dialog.getByText("Views", { exact: true })).toHaveCount(0);
   const diagnostics = await unfoldDiagnostics(dialog);
   await diagnostics.getByText(/, protocol \d+$/).click({ clickCount: 3 });
   expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(

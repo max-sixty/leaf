@@ -41,11 +41,6 @@ lf-open-items {
 }
 
 .lf-oi-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
-    var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
 
@@ -53,19 +48,14 @@ lf-open-items .lf-oi-filter {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-block-size: var(--lf-target-min);
-  padding-block: 0;
-  padding-inline: 6px;
-  font: var(--lf-font-small);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  padding-inline: var(--lf-sp-2);
 }
 
 .lf-oi-filter-count {
   color: var(--lf-muted);
 }
 
-.lf-oi-filter[aria-pressed="true"] .lf-oi-filter-count {
+.lf-oi-filter[aria-checked="true"] .lf-oi-filter-count {
   color: inherit;
 }
 
@@ -270,12 +260,6 @@ lf-open-item > :not([data-lf-gen]) + :not([data-lf-gen]) {
 lf-open-item > details > summary {
   font: var(--lf-font-small);
   color: var(--lf-muted);
-}
-
-.lf-oi-act-tag {
-  align-self: center;
-  color: var(--lf-accent);
-  background: var(--lf-accent-tint);
 }
 
 .lf-oi-meta {

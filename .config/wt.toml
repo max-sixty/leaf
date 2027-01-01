@@ -19,7 +19,7 @@
 setup = "dev/leaf-dev setup"
 
 [[pre-merge]]
-checks = "wt lint"
+checks = "uv run pre-commit run -a --hook-stage manual"
 
 # The local gate stays quick, adding only the browser, journey and server integration
 # tests the branch edits, as a pull request's gate does. CI runs the rest
@@ -61,7 +61,8 @@ setup = "dev/leaf-dev setup"
 setup = "dev/leaf-dev setup"
 # Every pre-commit hook, the `manual` stage's linters and analyses included, on the files
 # this branch changes, committed or not. A new worktree has no ESLint cache, so linting
-# every file here would repeat in each one what CI does for the pull request.
+# every file here would repeat in each one what the gate does before the change lands: a
+# pull request's CI, or `checks` above.
 lint = '''
 { git diff -z --name-only --diff-filter=d --merge-base origin/main; git ls-files -z --others --exclude-standard; } |
   xargs -0 uv run pre-commit run --hook-stage manual --files

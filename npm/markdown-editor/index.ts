@@ -10,6 +10,7 @@ import {
   markdownKeys,
   newLine,
 } from "/runtime/annotations/composing/markdown-editor.js";
+import { arrived } from "/runtime/annotations/composing/field-editor-reading.js";
 import { renderMarkdown as render } from "/runtime/shared/markdown.js";
 
 export type MarkdownEditorOptions = {
@@ -36,6 +37,7 @@ export function markdownEditor(options: MarkdownEditorOptions = {}): Extension {
   const { markdown = "github", imageUrl } = options;
   return [
     editor({ markdown, ...(imageUrl && { picture: imageUrl }) }),
+    arrived,
     // Ahead of the editor's other keymaps, wherever this extension stands among them.
     Prec.high(keymap.of([{ key: "Enter", run: newLine }, ...markdownKeys])),
     EditorView.editorAttributes.of({ class: "lf-markdown" }),

@@ -10,7 +10,7 @@ import {
   newLine,
 } from "/runtime/annotations/composing/markdown-editor.js";
 import { lineParts } from "/runtime/annotations/composing/field-editor-reading.js";
-import { EditorState, EditorView } from "/vendor/codemirror.esm.js";
+import { Compartment, EditorState, EditorView } from "/vendor/codemirror.esm.js";
 
 import { random } from "./seeded.mjs";
 
@@ -95,6 +95,45 @@ test("indented code shows its indent while the caret is in it", () => {
   assert.ok(!drawn(github(source, source.indexOf("one"))).includes("hide:     "));
 });
 
+test("the spaces that lead a line show while the caret is among them", () => {
+  const hides = (state) => drawn(state).filter((part) => /^hide: +$/.test(part)).length;
+  assert.equal(hides(github("   ")), 0);
+  assert.equal(hides(github("   a\n\nz")), 1);
+});
+
+test("lines between two rules are no front matter unless they hold a key", () => {
+  assert.ok(drawn(github("---\n**a**\n\n---\n\nz")).includes("strong: **a**"));
+});
+
+test("a change of options draws the draft again", () => {
+  const reading = new Compartment();
+  let state = EditorState.create({
+    doc: "__a__ ![](b.png)\n\nz",
+    selection: { anchor: 18 },
+    extensions: [reading.of(markdownEditor({ markdown: "github" }))],
+  });
+  const change = (options) =>
+    (state = state.update({
+      effects: reading.reconfigure(markdownEditor(options)),
+    }).state);
+  const pictures = () => {
+    const found = [];
+    for (const provider of state.facet(EditorView.decorations)) {
+      const set = typeof provider === "function" ? provider({ state }) : provider;
+      set.between(0, state.doc.length, (_from, _to, { spec }) => {
+        if (spec.widget?.src) found.push(spec.widget.src);
+      });
+    }
+    return found;
+  };
+  assert.deepEqual(pictures(), ["b.png"]);
+  change({ markdown: "github", picture: (src) => `/files/${src}` });
+  assert.deepEqual(pictures(), ["/files/b.png"]);
+  assert.ok(drawn(state).includes("strong: __a__"));
+  change({ markdown: "message" });
+  assert.ok(!drawn(state).includes("strong: __a__"));
+});
+
 test("an underlined heading's words start at its line's start", () => {
   const state = github("Two\nlines\n===");
   assert.deepEqual(
@@ -103,13 +142,15 @@ test("an underlined heading's words start at its line's start", () => {
   );
 });
 
-test("Return on an empty quoted line or item parts the next words from it", () => {
+test("Return ends an empty item or quoted line, and keeps code in its block", () => {
   for (const [source, expected] of [
     ["> a\n> ", "> a\n\n"],
     ["- a\n- ", "- a\n\n"],
     ["> - a\n> - ", "> - a\n>\n> "],
     ["1. a\n   - b\n   - ", "1. a\n   - b\n2. "],
     ["- a\n", "- a\n\n"],
+    ["a\n\n-", "a\n\n\n"],
+    ["a\n\n    code", "a\n\n    code\n    "],
   ]) {
     const view = {
       state: github(source),

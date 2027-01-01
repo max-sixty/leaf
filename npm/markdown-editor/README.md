@@ -31,14 +31,17 @@ new EditorView({
 });
 ```
 
-## Keys and pastes
+## Keys, presses and pastes
 
 - Return in a list or quote starts the next line with its marker. On a line that holds
   only a marker, it ends the list or quote.
-- Home and End stop at the words a line shows, then at the line's start.
-- A formatted paste, such as a list from a web page, arrives as Markdown.
+- Home and End stop at the words a line shows, and Home then goes to the line's start.
+- A press on a link, an image or a task's box puts the caret in its source.
+- Formatted text pasted from a page arrives as Markdown, with its links, emphasis, code and
+  headings. So does a list pasted on an empty line. A table arrives as its plain text.
 
-Every other key edits the source, as in a plain text box.
+Every other key edits the source, as in a plain text box. CodeMirror's `defaultKeymap`
+indents a line with Ctrl+] (Cmd+] on a Mac), which nests a bulleted item.
 
 An app that gives Return a job of its own, such as sending a message, binds it at
 `Prec.highest`. Shift+Return still starts a new line.
@@ -52,16 +55,28 @@ An app that gives Return a job of its own, such as sending a message, binds it a
     code, and HTML stays as typed.
   - `"message"` reads it as a person types into a chat box or a comment. Return breaks the
     line, and `__init__`, four leading spaces and a `---` under a line stay as typed.
-    `renderMarkdown(text)` gives the same reading as HTML, to show the message once it is
-    sent. It shows a tag in the text as its words, and keeps only web and mail links, so
-    its HTML is safe to put in a page.
 - `imageUrl(src)` gives the address to draw an image from, for one the page can't load as
   written, such as a path in a repository.
+
+A formula is written as GitHub's ``$`x^2`$`` or a fenced block of `math`. `$x^2$` stays
+as typed, since a dollar sign is as often a price.
+
+## Showing a message once it is sent
+
+`renderMarkdown(text)` gives the HTML for a text that the editor reads as `"message"`, so
+the two agree on every construct. It runs in the browser.
+
+The HTML is safe to put in a page: a tag in the text comes out as its words, and a link or
+image whose address isn't a web or mail one comes out as its words too. It carries no
+styles, so the app gives it its own. A formula comes out as
+`<code class="language-math">`, and each block's `data-lf-gap` counts the blank lines typed
+above it.
 
 ## Styles
 
 Colors come from the color of the text around the editor, so it fits light and dark
-pages. [`style.css`](https://github.com/max-sixty/leaf/blob/main/npm/markdown-editor/style.css)
+pages. Set `color-scheme: dark` on a dark page, so that the browser draws task boxes to
+match. [`style.css`](https://github.com/max-sixty/leaf/blob/main/npm/markdown-editor/style.css)
 lists the custom properties for colors, type and spacing. Set them on `.cm-editor`:
 
 ```css

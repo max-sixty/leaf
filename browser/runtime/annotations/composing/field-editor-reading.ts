@@ -7,7 +7,8 @@
  * live preview and the editing commands share this reading through CodeMirror's
  * `reading` StateField.
  */
-import { Facet, StateField } from "/vendor/codemirror.esm.js";
+import { EditorView, Facet, StateEffect, StateField } from "/vendor/codemirror.esm.js";
+import { leadingColumns } from "../../shared/code-hang.js";
 import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../shared/markdown.js";
 import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
@@ -52,6 +53,19 @@ export const indentation = (text: string) =>
   text.length - text.replace(/^[ \t]*/, "").length;
 export const trailingIndentation = (text: string) =>
   text.length - text.replace(/[ \t]*$/, "").length;
+const arrive = StateEffect.define<null>();
+/** Whether the user has been in the editor yet. An editor that holds this shows no syntax
+ * until they have, since its caret starts at the source's start. The text field holds none,
+ * as it builds its editor when the user arrives. */
+export const arrived = StateField.define({
+  create: () => false,
+  update: (was, tr) => was || tr.effects.some((effect) => effect.is(arrive)),
+  provide: () =>
+    EditorView.focusChangeEffect.of((_state, focusing) =>
+      focusing ? arrive.of(null) : null,
+    ),
+});
+
 // Whether a selection range reveals [from, to]: a collapsed caret touching the
 // construct (including just after its closing delimiter when `inclusiveEnd` is set, so
 // the user can delete what they see), or a non-empty highlight overlapping it without
@@ -62,6 +76,7 @@ export const reveals = (
   to: number,
   inclusiveEnd: boolean = true,
 ) =>
+  state.field(arrived, false) !== false &&
   state.selection.ranges.some((range) =>
     range.empty
       ? (inclusiveEnd ? range.from <= to : range.from < to) && range.to >= from
@@ -89,14 +104,6 @@ const read = (source: string, file: null | undefined) => {
   return placedMarkdownTokens(`${source}x`, file).filter(
     ({ token, to }) => token.block || to <= source.length,
   );
-};
-
-// Columns of leading whitespace, a tab reaching the next multiple of four, as the
-// renderer counts them.
-const columns = (text: string) => {
-  let col = 0;
-  for (const ch of text) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
-  return col;
 };
 
 const LIST = /^(bullet|ordered)_list_open$/;
@@ -127,8 +134,8 @@ function readItems(placed: PlacedTokens, doc: Text) {
       0,
     );
     eachLine(doc, reading.end, Math.min(block.to, doc.length), (line) => {
-      const rest = doc.sliceString(opened(line, quotes), line.to);
-      if (columns(rest.slice(0, indentation(rest))) >= indent)
+      // The renderer counts a tab as reaching the next multiple of four.
+      if (leadingColumns(doc.sliceString(opened(line, quotes), line.to), 4) >= indent)
         reading.end = Math.min(block.to, line.to + 1);
     });
   };
@@ -263,7 +270,10 @@ const readField = (state: EditorState) => {
 export type Reading = ReturnType<typeof readField>;
 export const reading = StateField.define({
   create: readField,
-  update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
+  update: (value, tr) =>
+    tr.docChanged || readsFile(tr.state) !== readsFile(tr.startState)
+      ? readField(tr.state)
+      : value,
 });
 
 // Whether a paragraph shows the spaces its source holds, those starting a line

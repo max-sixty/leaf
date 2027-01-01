@@ -37,7 +37,7 @@ import {
 import { loadArm } from "../../lib/arm-records.ts";
 import { armEnvironment, runArmLeaf, scrubApiKeys } from "../../lib/arms.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";
-import { copyTree, walkFiles } from "../../lib/fixtures.ts";
+import { copyTree, PAGE_FILES_DIR, walkFiles } from "../../lib/fixtures.ts";
 import { holdsWithin, type JsonRecord } from "../../lib/harnesses/child.ts";
 import { priceUsage } from "../../lib/harnesses/models.ts";
 import {
@@ -226,7 +226,7 @@ const startTurn = (origin: string, event: string) =>
 /** Copy the files `page`'s agent may change, each data source with a value to a line. */
 const keepAuthored = (page: string, to: string): void => {
   fs.mkdirSync(to, { recursive: true });
-  for (const name of ["index.html", "page", DATA_DIR]) {
+  for (const name of ["index.html", "page", DATA_DIR, PAGE_FILES_DIR]) {
     const from = path.join(page, name);
     if (fs.existsSync(from)) copyTree(from, path.join(to, name));
   }

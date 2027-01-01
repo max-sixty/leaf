@@ -14,7 +14,12 @@ import {
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
 import { errorCode, fileStamp, fsyncDirectories, homeDir } from "../platform/fs-ops";
-import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
+import {
+  KERNEL_PROTOCOL,
+  SERVER_LOCK,
+  VIEWER_LOCK,
+  WAITER_LOCK,
+} from "../platform/leases";
 import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
@@ -33,7 +38,7 @@ export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
 export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
-export { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK };
+export { KERNEL_PROTOCOL, SERVER_LOCK, VIEWER_LOCK, WAITER_LOCK };
 
 const KernelProtocolSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -94,6 +99,7 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "drafts.lock",
   "service.json",
   "server.lock",
+  VIEWER_LOCK,
   "preview.json",
 ]);
 

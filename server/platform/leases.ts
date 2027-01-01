@@ -24,6 +24,7 @@ import { FileLock, FileLockError, type HeldLock } from "./file-lock";
 
 export const SERVER_LOCK = "server.lock";
 export const WAITER_LOCK = "waiter.lock";
+export const VIEWER_LOCK = "viewer.lock";
 
 /** Default budget for cross-process lifecycle waits (detached startup answers, bridge address discovery). */
 export const LIFECYCLE_WAIT_TIMEOUT = Duration.seconds(30);

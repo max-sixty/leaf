@@ -59,7 +59,7 @@ import {
   stampedVersion,
   versionRevisions,
 } from "../source/revisions";
-import { canonicalPath } from "../storage/files";
+import { VIEWER_LOCK, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   type LiveFacts,
@@ -319,6 +319,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const runtime = yield* ServingRuntime;
   const revisionCache = yield* RevisionCache;
   const presence = yield* Presence;
+  const fileLock = yield* FileLock;
   const provideAll = Effect.provideContext(
     Context.omit(
       Scope.Scope,
@@ -427,6 +428,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   // by `RcRef` when the last disconnects (zero idle I/O or `page-listings` watch).
   const freshnessPump = yield* RcRef.make({
     acquire: Effect.gen(function* () {
+      // A tab holds a stream only while it shows the page (`host/state-feed.ts`), so this
+      // lease stands exactly while someone may be looking (`Reconnect.toMove`).
+      yield* fileLock.takeLease(pathService.join(canonicalDir, VIEWER_LOCK));
       const pageSub = yield* PubSub.subscribe(pageChangeBus);
       const draftsSub = yield* PubSub.subscribe(draftsBus);
 

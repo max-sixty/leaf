@@ -39,7 +39,7 @@ import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
-import { SERVER_LOCK, canonicalPath } from "../storage/files";
+import { SERVER_LOCK, VIEWER_LOCK, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { handOn } from "./answers";
 import { bindConnection, ConnectionHttpClient, fetchConnection } from "./connections";
@@ -850,6 +850,9 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
         yield* activateSource(pageDir);
 
         const source = yield* makeLivePageSource(pageDir);
+        const viewed = FileLock.use((locks) =>
+          locks.probeHeld(pathService.join(pageDir, VIEWER_LOCK)),
+        );
         const draftsOf = (frame: StreamFrame) =>
           (
             JSON.parse(frame.data) as {
@@ -886,8 +889,10 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
             expect((yield* Queue.take(received)).event).toBe("freshness");
             yield* source.notifyDrafts({ store: "s1", version: 1 });
             yield* waitForDrafts(received, { store: "s1", version: 1 });
+            expect(yield* viewed).toBe(true);
           }),
         );
+        expect(yield* viewed).toBe(false);
 
         // While idle, notifyDrafts updates the ref cheaply without any running pump or watch,
         // and the next subscriber still refreshes from disk and re-acquires cleanly.

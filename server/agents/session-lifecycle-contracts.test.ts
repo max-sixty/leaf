@@ -20,6 +20,7 @@ import {
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
+import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
@@ -28,7 +29,7 @@ import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { installProvenance } from "../source/layer";
-import { canonicalPath, pluginRoot } from "../storage/files";
+import { VIEWER_LOCK, canonicalPath, pluginRoot } from "../storage/files";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -1008,6 +1009,7 @@ describe("agents/session-lifecycle contracts", () => {
         ["another installed copy", true],
         ["another installed copy, before a resume", true],
         ["another installed copy, at a compaction first", true],
+        ["another installed copy, once the user looks away", true],
         ["in-place git update, after session shape change", true],
         ["this copy", false],
         ["a checkout", false],
@@ -1068,6 +1070,17 @@ describe("agents/session-lifecycle contracts", () => {
             } else if (name.endsWith("at an older protocol")) {
               const h = (yield* Harnesses.use((hs) => hs.fromEnv))!;
               yield* Reconnect.use((r) => r.serveAgain(h, 0, undefined));
+            } else if (name.endsWith("once the user looks away")) {
+              yield* Effect.scoped(
+                Effect.gen(function* () {
+                  const locks = yield* FileLock;
+                  yield* locks.takeLease(p.join(page, VIEWER_LOCK));
+                  yield* hook("claude-code", "UserPromptSubmit", "s1");
+                  yield* hook("claude-code", "Stop", "s1");
+                  assert.deepStrictEqual(moved, [], name);
+                }),
+              );
+              yield* hook("claude-code", "Stop", "s1");
             } else {
               yield* hook("claude-code", "UserPromptSubmit", "s1");
             }

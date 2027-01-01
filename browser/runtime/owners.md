@@ -192,7 +192,7 @@ where a package answers with the browser's own call instead.
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                                 |
 | What a thread says when pointed at, on its commented words and its rows                                    | `records/thread/messages.js` `ThreadsSay`                                                 |
 | The clock time behind an age                                                                               | `lib/clock-time.js` `clockTime`                                                           |
-| A time whose tooltip says its clock time                                                                   | `state/clock-tooltip.js` `clockTooltip`                                                   |
+| The tooltip of anything with a `title`, and its hold on the attribute meanwhile                            | `readings/title-tips.js` `TitleTip`                                                       |
 | An age kept current in a page, a message or a widget's template: the `lf-age` element                      | `age.js`                                                                                  |
 | When a message was said: how long ago within the hour, then its time and day                               | `state/clock.js` `Said`                                                                   |
 | A time of day as the reader's platform writes it                                                           | `state/clock.js` `timeOfDay`                                                              |

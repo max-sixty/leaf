@@ -70,7 +70,7 @@ import {
   withoutImages,
 } from "./session.ts";
 import { buildFixture } from "./usability-fixtures.ts";
-import { executeScenario, expectedChecks, grade, turnTimings } from "./website.ts";
+import { executeScenario, expectedChecks, grade } from "./website.ts";
 
 vi.mock("../../lib/harnesses/sessions.ts", { spy: true });
 vi.mock("../../lib/website.ts", { spy: true });
@@ -583,8 +583,9 @@ const server = Bun.serve({
     append("events.jsonl", {
       ...reply, id: "answered", text: "19 November.", responds: body.event,
     });
-    log("turn_stream_completed", { turnId: "t1", durationMs: 1200 });
-    observe("turn_stream_completed", { eventId: body.event, status: "completed" });
+    observe("turn_stream_completed", {
+      eventId: body.event, status: "completed", durationMs: 1200,
+    });
     observe("turn_following_ended", { eventId: body.event, completed: true });
     return Response.json({ status: "started" });
   },
@@ -594,32 +595,6 @@ log("container_http_ready", { port: server.port });
 `;
 
 describe("website", () => {
-  it("reads each completed turn's time from the server's log", () => {
-    const log = path.join(fresh("log"), "adapter.log");
-    expect(turnTimings(log)).toEqual([]);
-    const line = (
-      turnId: string,
-      durationMs: number,
-      event = "turn_stream_completed",
-    ) => JSON.stringify({ component: "leaf-agent", event, turnId, durationMs });
-    fs.writeFileSync(
-      log,
-      [
-        "Listening",
-        line("t1", 5, "turn_started"),
-        line("t1", 1200),
-        line("t2", 900),
-        JSON.stringify({ component: "other", event: "turn_stream_completed" }),
-        line("t1", 1300),
-        '{"component":"leaf-agent","ev',
-      ].join("\n"),
-    );
-    expect(turnTimings(log)).toEqual([
-      { turn: "t1", completed_ms: 1300 },
-      { turn: "t2", completed_ms: 900 },
-    ]);
-  });
-
   it("holds each move to the one answer its kind is due", () => {
     expect(expectedChecks("follow-up")).toEqual([
       ...["completed", "answered", "install-line", "page-changed"],
@@ -713,10 +688,10 @@ describe("website", () => {
         {
           move: { on: { element: "plan-backups" } },
           answers: ["19 November."],
+          page_diff: "",
         },
       ],
       shown_while_waiting: ["Reading."],
-      page_diff: "",
     });
     const said = fs.readFileSync(path.join(work, "adapter.log"), "utf8");
     const names = /^env (.*)$/m.exec(said)![1]!.split(" ");

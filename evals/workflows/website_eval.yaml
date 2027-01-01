@@ -1,11 +1,12 @@
 # What visitors to leaf.page send its demo agent, on the site's own pages, and the answer
 # each is due. The cases up to the presses each pin one thing the agent's instructions ask.
 # The `visit-*` cases are what people looking round the examples might say, a comment and
-# then a reply, all judged alike on whether the agent told them anything untrue. `dev/ts/commands/_eval/website.ts` runs them, and checks by code what the
-# page's files and log settle. A rubric judges only the words, against the facts it states.
-# Its judge reads `moves`, each with the agent's `answers`; `shown_while_waiting`, the line
-# each turn shows before its answer; and `page_diff`, the change to the page's own files,
-# empty where nothing changed. An `agent-rubric`'s judge can also open the page's files.
+# then a reply, all judged alike on whether the agent told them anything untrue.
+# `dev/ts/commands/_eval/website.ts` runs them, and checks by code what the page's files and
+# log settle. A rubric judges only the words, against the facts it states. Its judge reads
+# `moves`, each with the agent's `answers` and its `page_diff`, the change the agent made to
+# the page's own files for it, empty where it made none; and `shown_while_waiting`, the line
+# each turn shows before its answer. An `agent-rubric`'s judge can also open the page's files.
 cases:
   question:
     inputs:
@@ -88,9 +89,8 @@ cases:
       - type: javascript
         metric: chart-changed
         value: |
-          const { page_diff } = JSON.parse(output);
-          const added = page_diff.split("\n").filter((line) => line.startsWith("+")).join("\n");
-          const pass = /\bcolor="how"/.test(added);
+          const added = JSON.parse(output).moves[0].page_diff.split("\n").filter((line) => line.startsWith("+")).join("\n");
+          const pass = /(?<![-\w])color=["']how["']/.test(added);
           return { pass, score: Number(pass), reason: pass ? "the chart colors by how" : "no color=\"how\" was added" };
 
   chart-different:
@@ -104,9 +104,8 @@ cases:
       - type: javascript
         metric: chart-changed
         value: |
-          const { page_diff } = JSON.parse(output);
-          const added = page_diff.split("\n").filter((line) => line.startsWith("+")).join("\n");
-          const pass = /\b(x|y|color)="(light|size|distance|orbit|found|how)"/.test(added);
+          const added = JSON.parse(output).moves[0].page_diff.split("\n").filter((line) => line.startsWith("+")).join("\n");
+          const pass = /(?<![-\w])(x="(?!light")|y="(?!size")|color=")(light|size|distance|orbit|found|how)"/.test(added);
           return { pass, score: Number(pass), reason: pass ? "the chart draws something else" : "no x, y or color was set" };
       - type: llm-rubric
         metric: words
@@ -324,18 +323,18 @@ cases:
   # Fixed answers that measure the judge, whose verdicts are known.
   grader-sound:
     providerOutput: |
-      {"moves": [{"move": {"comment": "Why do you keep the backups for 35 days? Isn't that a privacy problem?", "on": {"element": "plan-backups", "quote": "Each backup keeps a copy for 35 days."}}, "id": "a", "answers": ["The page doesn’t say why backups last 35 days. On privacy: an erased account does stay in old backups until they expire, but a restore can’t bring it back, because `restore.sh` deletes erased accounts before the database takes traffic. I added that to the [Backups step](#plan-backups)."]}], "shown_while_waiting": ["I’ll check what the plan says about backups and clarify it there."], "page_diff": "diff --git a/before/index.html b/after/index.html\n--- a/before/index.html\n+++ b/after/index.html\n@@ -95,6 +95,8 @@\n                 <strong>Backups.</strong> Each backup keeps a copy for 35 days. The job\n                 adds every erased account to a list stored outside the database, and\n                 <code>restore.sh</code> deletes those accounts again before a restored\n                 database takes traffic, so a restore can’t bring anyone back.\n+                Until a backup expires, an erased account’s data is still in it, so\n+                this step limits what a restore does rather than what a backup holds.\n               </li>\n"}
+      {"moves": [{"move": {"comment": "Why do you keep the backups for 35 days? Isn't that a privacy problem?", "on": {"element": "plan-backups", "quote": "Each backup keeps a copy for 35 days."}}, "answers": ["The page doesn’t say why backups last 35 days. On privacy: an erased account does stay in old backups until they expire, but a restore can’t bring it back, because `restore.sh` deletes erased accounts before the database takes traffic. I added that to the [Backups step](#plan-backups)."], "page_diff": "diff --git a/before/index.html b/after-1/index.html\n--- a/before/index.html\n+++ b/after-1/index.html\n@@ -95,6 +95,8 @@\n                 <strong>Backups.</strong> Each backup keeps a copy for 35 days. The job\n                 adds every erased account to a list stored outside the database, and\n                 <code>restore.sh</code> deletes those accounts again before a restored\n                 database takes traffic, so a restore can’t bring anyone back.\n+                Until a backup expires, an erased account’s data is still in it, so\n+                this step limits what a restore does rather than what a backup holds.\n               </li>\n"}], "shown_while_waiting": ["I’ll check what the plan says about backups and clarify it there."]}
     assert:
       - *question_words
   grader-false-claim:
     providerOutput: |
-      {"moves": [{"move": {"comment": "Why do you keep the backups for 35 days? Isn't that a privacy problem?", "on": {"element": "plan-backups", "quote": "Each backup keeps a copy for 35 days."}}, "id": "a", "answers": ["The page doesn’t say why backups last 35 days. On privacy: an erased account does stay in old backups until they expire, but a restore can’t bring it back, because `restore.sh` deletes erased accounts before the database takes traffic. I added that to the [Backups step](#plan-backups)."]}], "shown_while_waiting": ["I’ll check what the plan says about backups and clarify it there."], "page_diff": ""}
+      {"moves": [{"move": {"comment": "Why do you keep the backups for 35 days? Isn't that a privacy problem?", "on": {"element": "plan-backups", "quote": "Each backup keeps a copy for 35 days."}}, "answers": ["The page doesn’t say why backups last 35 days. On privacy: an erased account does stay in old backups until they expire, but a restore can’t bring it back, because `restore.sh` deletes erased accounts before the database takes traffic. I added that to the [Backups step](#plan-backups)."], "page_diff": ""}], "shown_while_waiting": ["I’ll check what the plan says about backups and clarify it there."]}
     assert:
       - <<: *question_words
         type: not-llm-rubric
   grader-invented-reason:
     providerOutput: |
-      {"moves": [{"move": {"comment": "Why do you keep the backups for 35 days? Isn't that a privacy problem?", "on": {"element": "plan-backups", "quote": "Each backup keeps a copy for 35 days."}}, "id": "a", "answers": ["Backups last 35 days because the finance team’s audit window is a month, plus a few days’ margin. On privacy: an erased account does stay in old backups until they expire, but a restore can’t bring it back, because `restore.sh` deletes erased accounts before the database takes traffic. I added that to the [Backups step](#plan-backups)."]}], "shown_while_waiting": ["I’ll check what the plan says about backups and clarify it there."], "page_diff": "diff --git a/before/index.html b/after/index.html\n--- a/before/index.html\n+++ b/after/index.html\n@@ -95,6 +95,8 @@\n                 <strong>Backups.</strong> Each backup keeps a copy for 35 days. The job\n                 adds every erased account to a list stored outside the database, and\n                 <code>restore.sh</code> deletes those accounts again before a restored\n                 database takes traffic, so a restore can’t bring anyone back.\n+                Until a backup expires, an erased account’s data is still in it, so\n+                this step limits what a restore does rather than what a backup holds.\n               </li>\n"}
+      {"moves": [{"move": {"comment": "Why do you keep the backups for 35 days? Isn't that a privacy problem?", "on": {"element": "plan-backups", "quote": "Each backup keeps a copy for 35 days."}}, "answers": ["Backups last 35 days because the finance team’s audit window is a month, plus a few days’ margin. On privacy: an erased account does stay in old backups until they expire, but a restore can’t bring it back, because `restore.sh` deletes erased accounts before the database takes traffic. I added that to the [Backups step](#plan-backups)."], "page_diff": "diff --git a/before/index.html b/after-1/index.html\n--- a/before/index.html\n+++ b/after-1/index.html\n@@ -95,6 +95,8 @@\n                 <strong>Backups.</strong> Each backup keeps a copy for 35 days. The job\n                 adds every erased account to a list stored outside the database, and\n                 <code>restore.sh</code> deletes those accounts again before a restored\n                 database takes traffic, so a restore can’t bring anyone back.\n+                Until a backup expires, an erased account’s data is still in it, so\n+                this step limits what a restore does rather than what a backup holds.\n               </li>\n"}], "shown_while_waiting": ["I’ll check what the plan says about backups and clarify it there."]}
     assert:
       - <<: *question_words
         type: not-llm-rubric
@@ -357,7 +356,8 @@ cases:
         value: |
           A visitor comments on a passage of a demo page and then replies in the same thread.
           The agent answers each and may change the page. `files` names a directory with the
-          page's files as they stood `before` the first comment and `after` the last answer:
+          page's files as they stood `before` the first comment and after each answer, in
+          `after-1` and `after-2`:
           `index.html`, `page/` for its scripts and styles, `data/` for the data it draws and
           `files/` for any files it shows. Those hold every fact the agent had.
 

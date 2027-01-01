@@ -10,20 +10,17 @@
  * The checks here settle what the files settle: that every turn completed, that each move
  * got the one answer its kind is due, whether the page changed where the scenario says it
  * should, and that only the first reply carries the site's line about installing Leaf.
- * Promptfoo's judge reads the words and the page's diff for the rest, and can open the
- * page's files as they stood `before` and `after`, which the sample's screenshot directory
- * holds. Both the agent and
- * a Codex judge run on this machine's ChatGPT login.
+ * Promptfoo's judge reads the words and the change each move made to the page for the
+ * rest, and can open the page's files as they stood `before` the moves and after each
+ * (`after-1`), which the sample's screenshot directory holds. Both the agent and a Codex
+ * judge run on this machine's ChatGPT login.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { Duration, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import type * as CodexModelMod from "../../../../server/agents/inference/codex-model.ts";
-import {
-  type EventRecord,
-  parseJsonlObjects,
-} from "../../../../server/records/events.ts";
+import type { EventRecord } from "../../../../server/records/events.ts";
 import type { ObservationRecord } from "../../../../server/records/observations.ts";
 import {
   elementAttrs,
@@ -118,7 +115,7 @@ export interface AnsweredMove {
 /** The site's line about installing Leaf, which a session's first reply ends with. The
  *  judge reads the replies without it, since `install-line` has checked it. */
 const INSTALL_LINE =
-  /\s*This is a demo\. \[Get Leaf[^\]]*\]\(\S*leaf\.page\/#install\)\.?\s*$/;
+  /\s*This is a demo\. \[Get Leaf[^\]]*\]\((?:https:\/\/leaf\.page)?\/#install\)\.?\s*$/;
 
 const pageCheck = ({ page_changes }: Inputs): ReadonlyArray<string> =>
   page_changes === undefined ? [] : [page_changes ? "page-changed" : "page-kept"];
@@ -170,19 +167,6 @@ export const grade = (
     checks[name] = (changes !== "") === (name === "page-changed");
   }
   return checks;
-};
-
-/** Each hosted turn's time from its start to completion, from the server's own log. */
-export const turnTimings = (log: string) => {
-  if (!fs.existsSync(log)) return [];
-  const completed = parseJsonlObjects(fs.readFileSync(log))
-    .map(({ record }) => record)
-    .filter(
-      ({ component, event }) =>
-        component === "leaf-agent" && event === HOSTED_TURN_RECORDS.terminal,
-    );
-  const turns = new Map(completed.map((turn) => [turn["turnId"], turn["durationMs"]]));
-  return [...turns].map(([turn, completed_ms]) => ({ turn, completed_ms }));
 };
 
 /** A site of one page, served at the root from `page` beside it. */
@@ -242,6 +226,10 @@ const keepAuthored = (page: string, to: string): void => {
   }
 };
 
+/** The directory that holds a page's files after so many of a scenario's moves. */
+const stateAfter = (moves: number): string =>
+  moves === 0 ? "before" : `after-${moves}`;
+
 /** The words of each answer `html` holds to the press `id` (`answer-choice`). */
 const pressAnswers = (html: string, id: string): ReadonlyArray<string> =>
   [...htmlElements(parseSourceDocument(html).tree)]
@@ -279,10 +267,11 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
     page,
     path.relative(REPO_ROOT, path.join(payload, HOSTED_PACKAGE)),
   );
-  yield* tryUser(() => {
-    singlePageSite(site);
-    keepAuthored(page, path.join(shots, "before"));
-  });
+  yield* tryUser(() => singlePageSite(site));
+  /** Keep the page as it stands after `moves` of the scenario's moves. */
+  const keepState = (moves: number) =>
+    tryUser(() => keepAuthored(page, path.join(shots, stateAfter(moves))));
+  yield* keepState(0);
 
   const home = childHome(cwd);
   const config = yield* tryUser(() =>
@@ -362,10 +351,10 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
       // A turn that never ends leaves the scenario incomplete, for the checks to say.
       const patience = Duration.toSeconds(TURN_LIMIT);
       if (!(yield* holdsWithin(ended, patience, Effect.sleep("100 millis")))) break;
+      yield* keepState(ids.length);
     }
   });
   const evidence = tryUser(() => {
-    keepAuthored(page, path.join(shots, "after"));
     const sessions = path.join(login, "sessions");
     if (fs.existsSync(sessions)) copyTree(sessions, path.join(work, "sessions"));
   }).pipe(Effect.andThen(copyPageLogs(page, work)), Effect.ignore);
@@ -398,12 +387,14 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
   const statuses = ended
     .filter((turn) => completed.get(turn["turnId"]) === true)
     .map((turn) => turn["status"]);
-  const diff = yield* runProcess(
-    "git",
-    ["diff", "--no-index", "--no-color", "--unified=8", "before", "after"],
-    { cwd: shots },
-  );
-  const changes = diff.stdout;
+  const diffs = yield* Effect.forEach(ids, (_, index) => {
+    const states = [stateAfter(index), stateAfter(index + 1)];
+    return runProcess(
+      "git",
+      ["diff", "--no-index", "--no-color", "--unified=8", ...states],
+      { cwd: shots },
+    ).pipe(Effect.map(({ stdout }) => stdout));
+  });
   const progress = events
     .filter(
       (event) =>
@@ -413,25 +404,26 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
     )
     .map(({ text }) => text);
 
-  const usage = ended.map((turn) => {
-    const count = (name: string) => Number(turn[name] ?? 0);
-    const cached = count("cachedInputTokens");
-    return {
-      input_tokens: count("inputTokens") - cached,
-      cache_read_input_tokens: cached,
-      cache_creation_input_tokens: null,
-      output_tokens: count("outputTokens"),
-    };
-  });
-  const cost = usage.reduce((sum, each) => sum + (priceUsage(each, model) ?? 0), 0);
+  const count = (turn: ObservationRecord, name: string) => Number(turn[name] ?? 0);
+  const usage = ended.map((turn) => ({
+    input_tokens: count(turn, "inputTokens"),
+    cache_read_input_tokens: count(turn, "cachedInputTokens"),
+    cache_creation_input_tokens: null,
+    output_tokens: count(turn, "outputTokens"),
+  }));
+  // A price counts the tokens read from the cache apart from the rest.
+  const cost = usage.reduce((sum, turn) => {
+    const fresh = turn.input_tokens - turn.cache_read_input_tokens;
+    return sum + (priceUsage({ ...turn, input_tokens: fresh }, model) ?? 0);
+  }, 0);
   const response = {
     output: JSON.stringify({
-      moves: answered.map(({ move, answers }) => ({
+      moves: answered.map(({ move, answers }, index) => ({
         move,
         answers: answers.map((text) => text.replace(INSTALL_LINE, "")),
+        page_diff: diffs[index],
       })),
       shown_while_waiting: progress,
-      page_diff: changes,
       files: shots,
     }),
     ...spent(cost, tokenUsage(usage)),
@@ -441,9 +433,12 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
         answered,
         statuses,
         siteWrote: of("press_answered_by_site").length,
-        changes,
+        changes: diffs.join(""),
       }),
-      timings: turnTimings(log),
+      timings: ended.map(({ turnId, durationMs }) => ({
+        turn: turnId,
+        completed_ms: durationMs,
+      })),
       failed_commands: of("turn_item_completed").filter(
         ({ exitCode }) => typeof exitCode === "number" && exitCode !== 0,
       ).length,

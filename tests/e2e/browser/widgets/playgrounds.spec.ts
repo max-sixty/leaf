@@ -3491,18 +3491,22 @@ test("one act of the user's is one step of Undo, however soon it is pressed", as
   page,
   serve,
 }) => {
-  await openDoc(
+  await page.clock.install();
+  const served = await openDoc(
     serve,
     page,
     "Floor plan",
     `<h1>Floor plan</h1><lf-playground id="plan" label="Which plan?"><form>
 <label>Tables <input type="range" name="tables" min="0" max="20" value="4"></label>
+<label>Guests <input type="number" name="guests" value="1"></label>
+<label>Note <input name="note"></label>
 <input type="hidden" name="seats" value="16"><input type="hidden" name="desk" value="0">
 <button id="large" commandfor="plan" command="--set" value="tables=12">Large</button>
-<button type="button" id="walk">Walk it over</button><button>Use it</button></form>
+<button type="button" id="walk">Walk it over</button>
+<button type="button" id="why">Move it and say why</button><button>Use it</button></form>
 <p id="desk" tabindex="0" style="inline-size: 200px; user-select: none">Desk at 0</p></lf-playground>
 <script>
-  const { tables, seats, desk: field } = document.querySelector("#plan form").elements;
+  const { tables, seats, note, desk: field } = document.querySelector("#plan form").elements;
   const desk = document.getElementById("desk");
   const put = (at) => {
     field.value = String(at);
@@ -3524,58 +3528,68 @@ test("one act of the user's is one step of Undo, however soon it is pressed", as
     };
     step();
   });
+  document.getElementById("why").addEventListener("click", () => {
+    put(Number(field.value) + 1);
+    note.focus();
+  });
 </script>`,
   );
   const desk = page.locator("#desk");
-  const held = () =>
-    page
-      .locator("#plan form")
-      .evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form)));
+  const plan = page.locator("#plan");
   const slider = page.getByLabel("Tables");
-  // Long enough that settings left waiting for a pause would be recorded.
-  const rest = () => page.waitForTimeout(1_200);
+  const note = page.getByLabel("Note");
+  // As a key held down repeats, after a pause longer than an act takes to end.
+  const holdKey = async (control: Locator, key: string) => {
+    await control.focus();
+    await page.keyboard.down(key);
+    await page.clock.runFor(500);
+    for (let i = 0; i < 3; i += 1) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+  };
+  // With a rest longer than the pause that records typed words.
   const drag = async (on: Locator) => {
     const { x, y, height } = await boxOf(on);
     await page.mouse.move(x + 20, y + height / 2);
     await page.mouse.down();
     await page.mouse.move(x + 60, y + height / 2);
-    await rest();
+    await page.clock.runFor(1_200);
     await page.mouse.move(x + 90, y + height / 2);
     await page.mouse.up();
   };
-  const walked = async () => {
-    const { desk: at } = await held();
-    await btn(page, "Walk it over").click();
-    await expect(desk).toHaveText(`Desk at ${Number(at) + 5}`);
-  };
   const acts: Readonly<Record<string, () => Promise<unknown>>> = {
     "a key": () => desk.press("ArrowRight"),
-    "a held key": async () => {
-      await desk.focus();
-      for (let i = 0; i < 4; i += 1) await page.keyboard.down("ArrowRight");
-      await page.keyboard.up("ArrowRight");
-    },
-    "a held key on a slider": async () => {
-      await slider.focus();
-      for (let i = 0; i < 4; i += 1) await page.keyboard.down("ArrowRight");
-      await page.keyboard.up("ArrowRight");
-    },
+    "a held key": () => holdKey(desk, "ArrowRight"),
+    "a held key on a slider": () => holdKey(slider, "ArrowRight"),
+    "a held key on a number": () => holdKey(page.getByLabel("Guests"), "ArrowUp"),
     "a drag that rests": () => drag(desk),
-    "a slider's drag that rests": () => drag(slider),
-    "a press a script animates": walked,
+    words: () => note.pressSequentially("By the door"),
+    "a slider's drag, as the words lose focus": () => drag(slider),
+    "a key whose button goes to a field": async () => {
+      const at = Number((await fieldValues(plan)).desk) + 1;
+      await page.locator("#why").press("Enter");
+      await expect(note).toBeFocused();
+      await expect
+        .poll(async () => (await lastAction(served)).detail.values.desk)
+        .toBe(String(at));
+    },
+    "a press a script animates": async () => {
+      const to = Number((await fieldValues(plan)).desk) + 5;
+      await btn(page, "Walk it over").click();
+      await expect(desk).toHaveText(`Desk at ${to}`);
+    },
     "a preset a script answers": () => btn(page, "Large").click(),
   };
-  const stood = [await held()];
+  const stood = [await fieldValues(plan)];
   for (const [name, act] of Object.entries(acts))
     await test.step(name, async () => {
       await act();
-      stood.push(await held());
+      stood.push(await fieldValues(plan));
       expect(stood.at(-1)).not.toEqual(stood.at(-2));
     });
   // The last is taken back at once, and each press after it takes back one act.
   for (const before of stood.slice(0, -1).reverse()) {
     await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(held).toEqual(before);
+    await expect.poll(() => fieldValues(plan)).toEqual(before);
   }
 });
 

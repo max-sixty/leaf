@@ -532,50 +532,54 @@ const reading = (
         }
       };
 
-      // One act of the user's, which Undo takes back whole: from a press or a key going
-      // down until it is up and a whole frame has passed in which nothing set a field, so
-      // that what a script goes on to draw from it is in it. The next act ends it too,
-      // as the first key of Undo's chord does. Words are typed in no act, and wait for a
-      // pause instead (`Pause`).
+      // One act of the user's, which Undo takes back whole, with what a script goes on to
+      // draw from it: from the press, key or drag that begins it (`held`) until that one's
+      // own release, and a whole frame then in which nothing set a field. The next act ends
+      // it too, as the first key of Undo's chord does. Words are typed in no act, and wait
+      // for a pause instead (`Pause`).
       let acted = false;
-      let held: "press" | "key" | "drag" | null = null;
+      let held: Event | null = null;
       let frame = 0;
       // Whether anything has been set since the last was recorded.
       let owed = false;
       const record = () => {
         cancelRender(frame);
         acted = false;
+        held = null;
         if (owed) send(Message.Paused());
         owed = false;
       };
-      const settle = (seen: number | null = null) => {
-        cancelRender(frame);
-        if (!acted || held) return;
-        frame = nextFrame(() => (seen === count ? record() : settle(count)));
-      };
-      const follow = (event: Event) => {
-        const { type, target } = event;
-        const typed =
-          type !== "change" &&
-          target instanceof Element &&
-          target.matches(":read-write");
-        const begins =
-          type === "pointerdown" ||
-          (type === "keydown" &&
-            !(event as KeyboardEvent).repeat &&
-            (!held || held === "key"));
-        if (begins && (acted || !typed)) record();
-        if (typed) return;
+      const begin = (start: Event) => {
+        record();
         acted = true;
-        if (type === "pointerdown") held = "press";
-        // macOS sends no `keyup` for a key let go while ⌘ is down.
-        else if (begins && !(event as KeyboardEvent).metaKey) held = "key";
-        else if (type === "dragstart") held = "drag";
-        else if (type === "drop" || type === "dragend") held = null;
-        // The list a `<select>` opens takes the release of the press that opened it.
-        else if (held === ({ keyup: "key", change: "press" } as const)[type])
-          held = null;
-        settle();
+        held = start;
+      };
+      const release = (seen: number | null = null) => {
+        held = null;
+        cancelRender(frame);
+        frame = nextFrame(() => (seen === count ? record() : release(count)));
+      };
+      // An up or down arrow in an input steps its number or date.
+      const writes = ({ key, target }: KeyboardEvent) =>
+        (target as Element).matches(":read-write") &&
+        !(/^Arrow(Up|Down)$/.test(key) && (target as Element).matches("input"));
+      const follow = (event: Event, asks: boolean) => {
+        if (event instanceof KeyboardEvent) {
+          if (event.type === "keyup") {
+            if (held instanceof KeyboardEvent && held.code === event.code) release();
+          } else if (writes(event)) {
+            if (acted) record();
+          } else if (!event.repeat) {
+            begin(event);
+            // macOS sends no `keyup` for a key let go while ⌘ is down.
+            if (event.metaKey) release();
+          }
+        } else if (event.type === "dragstart") held = event;
+        // A press is released in `onPress`, unless it became a drag of the browser's.
+        else if (asks && (!held || held.type === "dragstart")) {
+          acted = true;
+          release();
+        }
       };
 
       const report = (by: "user" | "script" | "page", hand: string | null = null) => {
@@ -787,7 +791,7 @@ const reading = (
             type,
             (event) => {
               if (!event.isTrusted || act?.eventPhase) return;
-              follow(event);
+              follow(event, asks);
               act = event;
               // What a script wrote before this, without an event, is no answer to it.
               if (answering && args.seen === count) giveBack(setBy(event));
@@ -840,13 +844,12 @@ const reading = (
           },
           { capture: true, signal },
         );
-        // A press ends as Leaf says, which hears of a release the window missed. The browser
-        // cancels it as a drag of its own begins, and not where the page prevented that.
         yield* registered(() =>
-          onPress(() => ({ type }) => {
-            if (held === "press" || (held === "drag" && type !== "pointercancel"))
-              held = null;
-            settle();
+          onPress((start) => {
+            begin(start);
+            return () => {
+              if (held === start) release();
+            };
           }),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));

@@ -32,7 +32,7 @@ export default Html.component({
     },
   },
   view: (h) => {
-    const walk = h.props.walk?.value ?? null;
+    const { value: walk = null, origin = null } = h.props.walk ?? {};
     if (!walk) return renderHost(h, (root) => root);
     const place = h.props.place?.value ?? null;
     const { value: picked, options: starts } = h.props.starts?.value ?? { options: [] };
@@ -60,7 +60,7 @@ export default Html.component({
               h.tr
                 .key(stop.id)
                 .attrs(
-                  itemMarks(stop.id, null, {
+                  itemMarks(stop.id, origin, {
                     identity: stop.id,
                     label: named(walk, stop),
                   }),

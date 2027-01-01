@@ -19,9 +19,19 @@ const Msg = UiSchema.TaggedEnum({
 });
 
 const walkOf = (props) => props.walk?.value ?? null;
-const FLOOR = 3500;
-const CEILING = 9100;
-const up = (feet) => (100 * (CEILING - feet)) / (CEILING - FLOOR);
+// How far down the drawing a height stands, as a percentage, with room under the lowest
+// place on the walk and over the highest, and the round heights to rule across it.
+const scaleOf = ({ trail }) => {
+  const heights = trail.map(([, , , feet]) => feet);
+  const [low, high] = [Math.min(...heights), Math.max(...heights)];
+  const floor = low - (high - low) * 0.11;
+  const ceiling = high + (high - low) * 0.055;
+  const step = [200, 500, 1000, 2000].find((feet) => (ceiling - floor) / feet <= 4) ?? 5000;
+  const levels = [];
+  for (let feet = Math.ceil(floor / step) * step; feet < ceiling; feet += step)
+    levels.push(feet);
+  return { up: (feet) => (100 * (ceiling - feet)) / (ceiling - floor), levels };
+};
 const STEP = 0.1;
 
 const go = ($, mi) => {
@@ -65,6 +75,7 @@ export default Html.component({
     if (!walk) return renderHost(h, (root) => root);
     const total = length(walk);
     const across = (miles) => `${(100 * miles) / total}%`;
+    const { up, levels } = scaleOf(walk);
     const here = at(walk, mi);
     const line = walk.trail.map(
       ([miles, , , feet]) =>
@@ -140,7 +151,7 @@ export default Html.component({
                 .key("mi-end")
                 .class("miles end")
                 .children(`${total.toFixed(1)} mi`),
-              [4000, 6000, 8000].map((feet) =>
+              levels.map((feet) =>
                 h.span
                   .key(`ft-${feet}`)
                   .class("level")

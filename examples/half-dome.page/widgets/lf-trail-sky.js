@@ -97,7 +97,7 @@ export default Html.component({
       ),
   },
   view: (h) => {
-    const walk = h.props.walk?.value ?? null;
+    const { value: walk = null, origin = null } = h.props.walk ?? {};
     const sky = h.props.sky?.value ?? null;
     if (!walk || !sky) return renderHost(h, (root) => root);
     const { value: picked = "", disabled = true } = h.props.starts?.value ?? {};
@@ -121,7 +121,7 @@ export default Html.component({
         .attr("data-followed", value === followed(h.props, walk, sky) ? "" : undefined)
         .style({ "grid-row": String(n + 2) })
         .attrs(
-          itemMarks(`start-${value}`, null, {
+          itemMarks(`start-${value}`, origin, {
             identity: value,
             label: `Leave ${label}`,
           }),

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jump tuning</title>
+<meta name="description" content="Tune gravity, jump speed, hang time, coyote time and early release while playing.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/game.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <h1>Tune the jump while you play</h1>
+  <p>I haven’t seen your game’s numbers, so this starts with a floaty stand-in. Type yours in, press “Set Before to these numbers”, then tune.</p>
+</header>
+<lf-playground id="jump-tuning" label="Which jump numbers feel right?">
+<div class="bench">
+  <form id="settings" class="settings" aria-label="Jump settings">
+      <div class="presets" id="presets">
+        <span>Same height, less time in the air:</span>
+        <div>
+        <button type="button" class="btn" id="preset-floaty" commandfor="jump-tuning" command="--set" value="gravity=900&amp;jump=480&amp;hang=120&amp;coyote=80&amp;cut=20">Floaty</button>
+        <button type="button" class="btn" id="preset-snappy" commandfor="jump-tuning" command="--set" value="gravity=2600&amp;jump=815&amp;hang=30&amp;coyote=90&amp;cut=55">Snappy</button>
+        <button type="button" class="btn" id="preset-heavy" commandfor="jump-tuning" command="--set" value="gravity=3600&amp;jump=960&amp;hang=0&amp;coyote=80&amp;cut=70">Heavy</button>
+        </div>
+      </div>
+        <div class="setting" id="set-gravity">
+          <label for="gravity">Gravity</label>
+          <span class="num"><input type="number" id="gravity" name="gravity" min="300" max="6000" step="any" value="900" required> px/s²</span>
+          <input type="range" class="slide" id="gravity-slider" form="" data-for="gravity" min="300" max="6000" step="50" value="900" aria-label="Gravity, px/s²">
+          <small>Higher means a lower, quicker jump.</small>
+        </div>
+        <div class="setting" id="set-jump">
+          <label for="jump">Jump speed</label>
+          <span class="num"><input type="number" id="jump" name="jump" min="200" max="1500" step="any" value="480" required> px/s</span>
+          <input type="range" class="slide" id="jump-slider" form="" data-for="jump" min="200" max="1500" step="10" value="480" aria-label="Jump speed, px/s">
+          <small>Upward speed as you leave the ground.</small>
+        </div>
+        <div class="setting" id="set-hang">
+          <label for="hang">Hang time at the top</label>
+          <span class="num"><input type="number" id="hang" name="hang" min="0" max="300" step="any" value="120" required> ms</span>
+          <input type="range" class="slide" id="hang-slider" form="" data-for="hang" min="0" max="300" step="5" value="120" aria-label="Hang time at the top, ms">
+          <small>How long the character holds still at the top.</small>
+        </div>
+        <div class="setting" id="set-coyote">
+          <label for="coyote">Coyote time</label>
+          <span class="num"><input type="number" id="coyote" name="coyote" min="0" max="300" step="any" value="80" required> ms</span>
+          <input type="range" class="slide" id="coyote-slider" form="" data-for="coyote" min="0" max="300" step="5" value="80" aria-label="Coyote time, ms">
+          <small>How late you can still jump after running off an edge.</small>
+        </div>
+        <div class="setting" id="set-cut">
+          <label for="cut">Early-release cut</label>
+          <span class="num"><input type="number" id="cut" name="cut" min="0" max="100" step="any" value="20" required> %</span>
+          <input type="range" class="slide" id="cut-slider" form="" data-for="cut" min="0" max="100" step="5" value="20" aria-label="Early-release cut, %">
+          <small>Share of upward speed lost when you let go.</small>
+        </div>
+      <div class="send">
+        <output name="summary" id="summary"></output>
+        <button class="btn primary" id="send">Send these numbers</button>
+      </div>
+  </form>
+
+  <div class="stage-side">
+    <div id="stage" class="stage" tabindex="0" role="application" aria-label="Platform level. Arrow keys or A and D run, Space, Up or W jumps, X swaps Now and Before, R restarts. Tab leaves.">
+      <svg viewBox="0 0 960 448" aria-hidden="true">
+        <defs><pattern id="tiles" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" class="grid"/></pattern></defs>
+        <rect width="960" height="448" fill="url(#tiles)"/>
+        <g id="trails"></g>
+        <rect id="ground-left" class="solid" x="0" y="384" width="288" height="64"><title>Left ground</title></rect>
+        <rect id="ground-right" class="solid" x="416" y="384" width="544" height="64"><title>Right ground</title></rect>
+        <rect id="block" class="solid" x="544" y="320" width="64" height="64"><title>Block, 2 tiles high</title></rect>
+        <rect id="platform-low" class="ledge" x="96" y="288" width="128" height="12" rx="3"><title>Low platform</title></rect>
+        <rect id="platform-middle" class="ledge" x="288" y="192" width="128" height="12" rx="3"><title>Middle platform</title></rect>
+        <rect id="platform-high" class="ledge" x="544" y="160" width="96" height="12" rx="3"><title>High platform</title></rect>
+        <rect id="platform-right" class="ledge" x="768" y="256" width="128" height="12" rx="3"><title>Right platform</title></rect>
+        <g id="hero"></g>
+      </svg>
+      <p class="start-hint" id="start-hint"></p>
+    </div>
+    <div class="touch" id="touch">
+      <button type="button" class="btn" data-hold="left" aria-label="Run left">◀</button>
+      <button type="button" class="btn" data-hold="right" aria-label="Run right">▶</button>
+      <button type="button" class="btn" data-hold="jump">Jump</button>
+    </div>
+    <p class="last" id="last-jump" role="status"></p>
+    <p class="keys"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> run · <kbd>Space</kbd> jump · <kbd>X</kbd> swap Now and Before · <kbd>R</kbd> restart.<br>On a slider, arrows change it while <kbd>A</kbd> <kbd>D</kbd> <kbd>Space</kbd> still play.</p>
+
+    <div class="compare">
+      <figure id="curve">
+        <figcaption>Jump height over time</figcaption>
+        <div id="curve-plot"></div>
+      </figure>
+      <div>
+        <div class="lf-scroll">
+        <table id="jump-facts">
+          <thead><tr><th>Jump</th><th>Height</th><th>In the air</th></tr></thead>
+          <tbody id="facts"></tbody>
+        </table></div>
+        <form id="scene" aria-label="Which numbers the character uses">
+          <span class="seg"><span>Play with</span>
+            <label><input type="radio" name="play" value="now" checked> Now</label>
+            <label><input type="radio" name="play" value="before"> Before</label></span>
+          <input type="hidden" id="before" name="before" value='{"gravity":900,"jump":480,"hang":120,"coyote":80,"cut":20}'>
+          <button type="button" class="btn" id="keep">Set Before to these numbers</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+</lf-playground>
+<details id="rules">
+  <summary>How this character moves, for matching it in your game</summary>
+  <ul>
+    <li id="rule-scale">One grid square is a 32 px tile, and the character is 28 × 40 px. If your tiles are another size, scale gravity and jump speed by your tile size ÷ 32. The times and the cut stay as they are.</li>
+    <li id="rule-hang">At the top of a jump, vertical speed stays at 0 for the hang time, then gravity starts again. Running off an edge has no hang.</li>
+    <li id="rule-cut">Letting go while still rising multiplies upward speed by (100 − cut) ÷ 100, once per jump.</li>
+    <li id="rule-run">Run speed is fixed at 260 px/s, reached in about a tenth of a second, on the ground and in the air.</li>
+    <li id="rule-none">There is no fall-speed limit, and a jump pressed just before landing is ignored. If your game has either, it will feel different there.</li>
+  </ul>
+</details>
+</main>
+</body>
+</html>

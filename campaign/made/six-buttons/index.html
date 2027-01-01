@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>“Get started” ×6</title>
+<meta name="description" content="Pick the German, French, Spanish, Polish, Japanese and Finnish wording for the Get started button.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/picks.js"></script>
+</head>
+<body>
+<main>
+  <h1>What should “Get started” say in each language?</h1>
+  <p id="intro">Pick one wording per language or type your own, and the header above it changes to match. Then send the set from the foot of the page, and I’ll return the six strings by language code, ready to paste.</p>
+  <p id="caveat" class="aside">I haven’t seen your app, so this header is a stand-in, menu words included. Set the text size and padding to your button’s for a closer width; your font will still shift it a little. I wrote the wordings myself and no native speaker has checked them.</p>
+
+  <lf-playground id="wordings" label="What should “Get started” say in each language?">
+  <form id="scene">
+    <fieldset id="scene-width"><legend>Header</legend>
+      <label><input type="radio" name="width" value="1200" checked> Desktop</label>
+      <label><input type="radio" name="width" value="768"> Tablet, 768 px</label>
+      <label><input type="radio" name="width" value="375"> Phone, 375 px</label>
+    </fieldset>
+    <fieldset id="scene-show"><legend>Show</legend>
+      <label><input type="radio" name="show" value="all" checked> Headers and wordings</label>
+      <label><input type="radio" name="show" value="headers"> Headers only</label>
+    </fieldset>
+    <label id="scene-size" for="size">Text <output for="size">16</output> px <input type="range" id="size" name="size" min="12" max="20" value="16"></label>
+    <label id="scene-pad" for="pad">Side padding <output for="pad">20</output> px <input type="range" id="pad" name="pad" min="8" max="32" value="20"></label>
+  </form>
+  <form id="choices">
+    <section class="lang" id="en-row">
+      <div class="head"><h2>English, today</h2><p class="status" id="en-status"></p></div>
+      <div class="bar" id="en-header" lang="en"><span class="logo" lang="en">Your app</span><span class="nav"><span>Product</span><span>Pricing</span><span>Help</span></span><span class="login">Log in</span><span class="cta" id="en-button">Get started</span><span class="menu" aria-hidden="true"></span></div>
+      <p class="preset"><button type="button" class="plain" id="suggested" commandfor="wordings" command="--set" value="de=Jetzt+starten&amp;fr=Commencer&amp;es=Empezar&amp;pl=Rozpocznij&amp;ja=%E3%81%AF%E3%81%98%E3%82%81%E3%82%8B&amp;fi=Aloita">Pick the recommended wording in all six</button></p>
+    </section>
+    <section class="lang" id="de-row" data-code="de">
+      <div class="head"><h2>German</h2><p class="status" id="de-status"></p></div>
+      <div class="bar" id="de-header" lang="de"><span class="logo" lang="en">Your app</span><span class="nav"><span>Produkt</span><span>Preise</span><span>Hilfe</span></span><span class="login">Anmelden</span><span class="cta" id="de-button"></span><span class="menu" aria-hidden="true"></span></div>
+      <fieldset class="opts"><legend>German wording</legend>
+        <label class="opt" id="de-1"><input type="radio" name="de" value="Loslegen" required><span class="name"><span class="cta" lang="de">Loslegen</span></span><small>“Get going”. Short and relaxed.</small></label>
+        <label class="opt" id="de-2"><input type="radio" name="de" value="Jetzt starten" required data-suggested><span class="name lf-recommended"><span class="cta" lang="de">Jetzt starten</span></span><small>“Start now”. The usual choice, fits any tone.</small></label>
+        <label class="opt" id="de-3"><input type="radio" name="de" value="Los geht’s" required><span class="name"><span class="cta" lang="de">Los geht’s</span></span><small>“Here we go”. Chatty, spoken German.</small></label>
+        <div class="opt own" id="de-4"><label><input type="radio" name="de" value="own"> Your own</label><input type="text" name="de-own" lang="de" aria-label="Your own German wording" placeholder="Type it here" autocomplete="off"></div>
+      </fieldset>
+    </section>
+    <section class="lang" id="fr-row" data-code="fr">
+      <div class="head"><h2>French</h2><p class="status" id="fr-status"></p></div>
+      <div class="bar" id="fr-header" lang="fr"><span class="logo" lang="en">Your app</span><span class="nav"><span>Produit</span><span>Tarifs</span><span>Aide</span></span><span class="login">Connexion</span><span class="cta" id="fr-button"></span><span class="menu" aria-hidden="true"></span></div>
+      <fieldset class="opts"><legend>French wording</legend>
+        <label class="opt" id="fr-1"><input type="radio" name="fr" value="Commencer" required data-suggested><span class="name lf-recommended"><span class="cta" lang="fr">Commencer</span></span><small>“Begin”. Standard, avoids tu or vous.</small></label>
+        <label class="opt" id="fr-2"><input type="radio" name="fr" value="Démarrer" required><span class="name"><span class="cta" lang="fr">Démarrer</span></span><small>“Start up”. More technical, like launching software.</small></label>
+        <label class="opt" id="fr-3"><input type="radio" name="fr" value="C’est parti" required><span class="name"><span class="cta" lang="fr">C’est parti</span></span><small>“Off we go”. Playful.</small></label>
+        <div class="opt own" id="fr-4"><label><input type="radio" name="fr" value="own"> Your own</label><input type="text" name="fr-own" lang="fr" aria-label="Your own French wording" placeholder="Type it here" autocomplete="off"></div>
+      </fieldset>
+    </section>
+    <section class="lang" id="es-row" data-code="es">
+      <div class="head"><h2>Spanish</h2><p class="status" id="es-status"></p></div>
+      <div class="bar" id="es-header" lang="es"><span class="logo" lang="en">Your app</span><span class="nav"><span>Producto</span><span>Precios</span><span>Ayuda</span></span><span class="login">Iniciar sesión</span><span class="cta" id="es-button"></span><span class="menu" aria-hidden="true"></span></div>
+      <fieldset class="opts"><legend>Spanish wording</legend>
+        <label class="opt" id="es-1"><input type="radio" name="es" value="Empezar" required data-suggested><span class="name lf-recommended"><span class="cta" lang="es">Empezar</span></span><small>“Start”. Neutral in Spain and Latin America.</small></label>
+        <label class="opt" id="es-2"><input type="radio" name="es" value="Comenzar" required><span class="name"><span class="cta" lang="es">Comenzar</span></span><small>“Begin”. A touch more formal.</small></label>
+        <label class="opt" id="es-3"><input type="radio" name="es" value="Empieza ahora" required><span class="name"><span class="cta" lang="es">Empieza ahora</span></span><small>“Start now”. Addresses the user as tú.</small></label>
+        <div class="opt own" id="es-4"><label><input type="radio" name="es" value="own"> Your own</label><input type="text" name="es-own" lang="es" aria-label="Your own Spanish wording" placeholder="Type it here" autocomplete="off"></div>
+      </fieldset>
+    </section>
+    <section class="lang" id="pl-row" data-code="pl">
+      <div class="head"><h2>Polish</h2><p class="status" id="pl-status"></p></div>
+      <div class="bar" id="pl-header" lang="pl"><span class="logo" lang="en">Your app</span><span class="nav"><span>Produkt</span><span>Cennik</span><span>Pomoc</span></span><span class="login">Zaloguj się</span><span class="cta" id="pl-button"></span><span class="menu" aria-hidden="true"></span></div>
+      <fieldset class="opts"><legend>Polish wording</legend>
+        <label class="opt" id="pl-1"><input type="radio" name="pl" value="Rozpocznij" required data-suggested><span class="name lf-recommended"><span class="cta" lang="pl">Rozpocznij</span></span><small>“Begin”. Standard in software, slightly formal.</small></label>
+        <label class="opt" id="pl-2"><input type="radio" name="pl" value="Zacznij teraz" required><span class="name"><span class="cta" lang="pl">Zacznij teraz</span></span><small>“Start now”. Warmer and more direct.</small></label>
+        <label class="opt" id="pl-3"><input type="radio" name="pl" value="Zaczynamy" required><span class="name"><span class="cta" lang="pl">Zaczynamy</span></span><small>“We’re starting”. Chatty, includes the user.</small></label>
+        <div class="opt own" id="pl-4"><label><input type="radio" name="pl" value="own"> Your own</label><input type="text" name="pl-own" lang="pl" aria-label="Your own Polish wording" placeholder="Type it here" autocomplete="off"></div>
+      </fieldset>
+    </section>
+    <section class="lang" id="ja-row" data-code="ja">
+      <div class="head"><h2>Japanese</h2><p class="status" id="ja-status"></p></div>
+      <div class="bar" id="ja-header" lang="ja"><span class="logo" lang="en">Your app</span><span class="nav"><span>製品</span><span>料金</span><span>ヘルプ</span></span><span class="login">ログイン</span><span class="cta" id="ja-button"></span><span class="menu" aria-hidden="true"></span></div>
+      <fieldset class="opts"><legend>Japanese wording</legend>
+        <label class="opt" id="ja-1"><input type="radio" name="ja" value="はじめる" required data-suggested><span class="name lf-recommended"><span class="cta" lang="ja">はじめる</span></span><small>“Begin”. Short, soft and neutral.</small></label>
+        <label class="opt" id="ja-2"><input type="radio" name="ja" value="今すぐ始める" required><span class="name"><span class="cta" lang="ja">今すぐ始める</span></span><small>“Start right now”. Stronger sales tone.</small></label>
+        <label class="opt" id="ja-3"><input type="radio" name="ja" value="利用を開始する" required><span class="name"><span class="cta" lang="ja">利用を開始する</span></span><small>“Start using the service”. Formal and explicit.</small></label>
+        <div class="opt own" id="ja-4"><label><input type="radio" name="ja" value="own"> Your own</label><input type="text" name="ja-own" lang="ja" aria-label="Your own Japanese wording" placeholder="Type it here" autocomplete="off"></div>
+      </fieldset>
+    </section>
+    <section class="lang" id="fi-row" data-code="fi">
+      <div class="head"><h2>Finnish</h2><p class="status" id="fi-status"></p></div>
+      <div class="bar" id="fi-header" lang="fi"><span class="logo" lang="en">Your app</span><span class="nav"><span>Tuote</span><span>Hinnat</span><span>Ohje</span></span><span class="login">Kirjaudu</span><span class="cta" id="fi-button"></span><span class="menu" aria-hidden="true"></span></div>
+      <fieldset class="opts"><legend>Finnish wording</legend>
+        <label class="opt" id="fi-1"><input type="radio" name="fi" value="Aloita" required data-suggested><span class="name lf-recommended"><span class="cta" lang="fi">Aloita</span></span><small>“Start”. The standard button form.</small></label>
+        <label class="opt" id="fi-2"><input type="radio" name="fi" value="Aloita käyttö" required><span class="name"><span class="cta" lang="fi">Aloita käyttö</span></span><small>“Start using it”. Says what is starting.</small></label>
+        <label class="opt" id="fi-3"><input type="radio" name="fi" value="Aloitetaan" required><span class="name"><span class="cta" lang="fi">Aloitetaan</span></span><small>“Let’s start”. Relaxed and inclusive.</small></label>
+        <div class="opt own" id="fi-4"><label><input type="radio" name="fi" value="own"> Your own</label><input type="text" name="fi-own" lang="fi" aria-label="Your own Finnish wording" placeholder="Type it here" autocomplete="off"></div>
+      </fieldset>
+    </section>
+    <footer id="send">
+      <button class="primary">Send the six wordings</button>
+      <p id="progress"></p>
+    </footer>
+  </form>
+  </lf-playground>
+</main>
+</body>
+</html>

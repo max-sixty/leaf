@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low Tide cover</title>
+<meta name="description" content="Adjust the Low Tide podcast cover and see it at the three sizes listeners see.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/cover.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>Low Tide podcast cover</h1>
+  <p>Change anything and all three sizes follow. When it looks right, press Export this cover, and I’ll make it a 3000 × 3000 px PNG, the largest Apple Podcasts takes.</p>
+</header>
+<lf-playground id="cover" label="Which Low Tide cover should I export?">
+  <div class="bench">
+  <div class="sizes">
+    <figure id="size-show"><figcaption><strong>Show page</strong> <span>340 px</span></figcaption><svg class="cover" viewBox="0 0 1000 1000" role="img" aria-label="Low Tide cover at show page size"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg></figure>
+    <div class="small">
+    <figure id="size-library"><figcaption><strong>Library</strong> <span>170 px</span></figcaption><svg class="cover" viewBox="0 0 1000 1000" role="img" aria-label="Low Tide cover at library size"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg></figure>
+    <figure id="size-search"><figcaption><strong>Search result</strong> <span>56 px</span></figcaption><div class="result"><svg class="cover" viewBox="0 0 1000 1000" role="img" aria-label="Low Tide cover at search result size"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg><p>Low Tide<span>Podcast</span></p></div></figure>
+    </div>
+  </div>
+  <form>
+    <fieldset>
+      <fieldset id="set-type" class="picks">
+        <legend>Typeface</legend>
+        <div class="row">
+        <label id="type-gloock"><input type="radio" name="type" value="gloock" checked><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Gloock</span> <small>Elegant serif; its thin strokes are the first thing lost when small</small></label>
+        <label id="type-bricolage"><input type="radio" name="type" value="bricolage"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Bricolage</span> <small>Sturdy sans; stays clear at every size</small></label>
+        <label id="type-caprasimo"><input type="radio" name="type" value="caprasimo"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Caprasimo</span> <small>Soft and heavy; the friendliest of the four</small></label>
+        <label id="type-anton"><input type="radio" name="type" value="anton"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Anton</span> <small>Tall and tight; the biggest letters, and the most drawing covered</small></label>
+        </div>
+      </fieldset>
+      <fieldset id="set-color" class="picks">
+        <legend>Color</legend>
+        <div class="row">
+        <label id="color-silt"><input type="radio" name="color" value="silt" checked><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Silt</span> <small>Wet sand and green water</small></label>
+        <label id="color-sun"><input type="radio" name="color" value="sun"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Low sun</span> <small>Orange flats with the light in the channels</small></label>
+        <label id="color-samphire"><input type="radio" name="color" value="samphire"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Samphire</span> <small>Saltmarsh red in autumn</small></label>
+        <label id="color-night"><input type="radio" name="color" value="night"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Night</span> <small>Dark blue; the quietest drawing under the brightest title</small></label>
+        </div>
+      </fieldset>
+      <fieldset id="set-crop" class="picks">
+        <legend>Crop</legend>
+        <div class="row">
+        <label id="crop-whole"><input type="radio" name="crop" value="whole" checked><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Estuary</span> <small>River to sea; the creeks turn to texture when small</small></label>
+        <label id="crop-bend"><input type="radio" name="crop" value="bend"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Bend</span> <small>Where the river opens out</small></label>
+        <label id="crop-creeks"><input type="radio" name="crop" value="creeks"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Creeks</span> <small>Close on the branching creeks; the busiest behind the title</small></label>
+        <label id="crop-bars"><input type="radio" name="crop" value="bars"><svg class="cover" viewBox="0 0 1000 1000" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Sandbars</span> <small>Broad streaks at the mouth; holds its shape when small</small></label>
+        </div>
+      </fieldset>
+      <fieldset id="set-name" class="picks strips">
+        <legend>Presenter’s name</legend>
+        <div class="row">
+        <label id="name-off"><input type="radio" name="name" value="off" checked><svg class="cover strip" viewBox="0 800 1000 200" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>Off</span> <small>The title stands alone; apps list the presenter beside the cover</small></label>
+        <label id="name-on"><input type="radio" name="name" value="on"><svg class="cover strip" viewBox="0 800 1000 200" aria-hidden="true"><rect class="ground" width="1000" height="1000"/><g class="crop"><use href="/page/estuary.svg#estuary"/></g><text class="title low">Low</text><text class="title tide">Tide</text><text class="who" x="62" y="936"></text></svg> <span>On</span> <small>Reads on the show page; too small to read in search results</small></label>
+        </div>
+      </fieldset>
+      <label id="presenter-field" for="presenter">Name to print
+        <input type="text" id="presenter" name="presenter" maxlength="40" autocomplete="off" placeholder="Your name"></label>
+    </fieldset>
+    <footer><button class="go">Export this cover</button> <button type="reset" class="again">Start over</button></footer>
+  </form>
+  </div>
+</lf-playground>
+<p id="sizes-note">Sizes are typical of a phone’s podcast app. They vary a little between apps.</p>
+</main>
+</body>
+</html>

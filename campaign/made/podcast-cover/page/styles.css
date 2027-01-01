@@ -1,0 +1,141 @@
+@font-face { font-family: "Gloock"; src: url(/page/fonts/gloock-latin-400.woff2); }
+@font-face { font-family: "Caprasimo"; src: url(/page/fonts/caprasimo-latin-400.woff2); }
+@font-face { font-family: "Anton"; src: url(/page/fonts/anton-latin-400.woff2); }
+@font-face { font-family: "Bricolage"; src: url(/page/fonts/bricolage-grotesque-latin-800.woff2); }
+/* Accented letters a presenter's name may need */
+@font-face { font-family: "Gloock"; src: url(/page/fonts/gloock-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: "Caprasimo"; src: url(/page/fonts/caprasimo-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: "Anton"; src: url(/page/fonts/anton-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: "Bricolage"; src: url(/page/fonts/bricolage-grotesque-ext.woff2); unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: "Instrument Sans"; font-weight: 400; src: url(/page/fonts/instrument-sans-latin-400.woff2); }
+@font-face { font-family: "Instrument Sans"; font-weight: 600; src: url(/page/fonts/instrument-sans-latin-600.woff2); }
+
+:root {
+  color-scheme: light dark;
+  --lf-sans: "Instrument Sans", system-ui, sans-serif;
+  --lf-paper: light-dark(#f3f4f3, #16191a);
+  --lf-ink: light-dark(#1b2224, #e6e9e8);
+  --lf-accent: light-dark(#1f6468, #7fc0bd);
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 400 1rem/1.5 var(--lf-sans); }
+main { max-width: 1230px; margin: 0 auto; padding: 1rem 1.25rem 5rem; }
+#top { margin-block: 0 1.25rem; }
+h1 { font-size: 1.6rem; line-height: 1.2; font-weight: 600; margin: 0 0 .35rem; }
+#top p { margin: 0; }
+#sizes-note { color: var(--lf-muted); font-size: .875rem; }
+
+/* The cover: one drawing, set by the values nearest to it */
+.cover { display: block; flex: none; text-rendering: geometricPrecision; }
+.cover .ground { fill: var(--flat); }
+.cover .title, .cover .who { fill: var(--letter); }
+.cover .who { font-size: 66px; display: none; }
+.cover .crop { transform: scale(1.0417) translate(-20px, -20px); }
+.cover {
+  --flat: #dcc39a; --sand: #cfae7d; --wet: #bf9d72; --shallow: #9dbcae; --channel: #7ba7a1; --deep: #669999; --letter: #16282b;
+}
+@container style(--lf-playground-field-color: sun) {
+  .cover { --flat: #f2a154; --sand: #ee8a45; --wet: #e5733c; --shallow: #f4c9a0; --channel: #f7dcbc; --deep: #fbe9d2; --letter: #3a1420; }
+}
+@container style(--lf-playground-field-color: samphire) {
+  .cover { --flat: #96303a; --sand: #7f2432; --wet: #67192a; --shallow: #43142a; --channel: #301022; --deep: #200818; --letter: #ffdcb8; }
+}
+@container style(--lf-playground-field-color: night) {
+  .cover { --flat: #37637e; --sand: #2b5169; --wet: #1f3f55; --shallow: #122a3d; --channel: #0a1c2c; --deep: #051220; --letter: #f6e27f; }
+}
+@container style(--lf-playground-field-crop: bend) {
+  .cover .crop { transform: scale(1.7857) translate(-430px, -230px); }
+}
+@container style(--lf-playground-field-crop: creeks) {
+  .cover .crop { transform: scale(3.3333) translate(-560px, -90px); }
+}
+@container style(--lf-playground-field-crop: bars) {
+  .cover .crop { transform: scale(2.5) translate(-150px, -590px); }
+}
+.cover text { font-family: Gloock; }
+.cover .title { font-size: 405px; }
+.cover .low { transform: translate(55px, 390px); }
+.cover .tide { transform: translate(55px, 735px); }
+@container style(--lf-playground-field-type: bricolage) {
+  .cover text { font-family: Bricolage; }
+  .cover .title { font-size: 405px; letter-spacing: -.02em; }
+  .cover .low { transform: translate(48px, 372px); }
+  .cover .tide { transform: translate(52px, 722px); }
+}
+@container style(--lf-playground-field-type: caprasimo) {
+  .cover text { font-family: Caprasimo; }
+  .cover .title { font-size: 385px; letter-spacing: -.01em; }
+  .cover .low { transform: translate(55px, 375px); }
+  .cover .tide { transform: translate(52px, 710px); }
+}
+@container style(--lf-playground-field-type: anton) {
+  .cover text { font-family: Anton; }
+  .cover .title { font-size: 405px; }
+  .cover .low { transform: translate(52px, 412px); }
+  .cover .tide { transform: translate(56px, 808px); }
+}
+@container style(--lf-playground-field-name: on) {
+  .cover .who { display: inline; }
+}
+
+/* The three sizes, each at its real size, beside the options */
+.bench { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem 3rem; align-items: start; }
+.sizes { display: flex; gap: 2rem; position: sticky; top: calc(var(--lf-top, 0px) + 1rem); }
+.small { display: grid; gap: 1.5rem; align-content: start; }
+.sizes figure { margin: 0; }
+.sizes figcaption { margin: 0 0 .5rem; font-size: .9rem; white-space: nowrap; }
+.sizes figcaption span { color: var(--lf-muted); }
+#size-show .cover { width: 340px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; }
+#size-library .cover { width: 170px; height: 170px; border-radius: 8px; }
+#size-search .cover { width: 56px; height: 56px; border-radius: 5px; }
+.result { display: flex; gap: .75rem; align-items: center; }
+.result p { margin: 0; line-height: 1.35; font-weight: 600; }
+.result p span { display: block; font-weight: 400; font-size: .875rem; color: var(--lf-muted); }
+
+/* The options, each drawn on the cover as it stands */
+#cover form, #cover form > fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.picks { border: 0; margin: 0 0 .5rem; padding: 0 0 1.45rem; position: relative; min-width: 0; }
+.picks legend { padding: 0; margin-bottom: .25rem; font-weight: 600; font-size: .9rem; }
+.row { display: grid; grid-template-columns: repeat(4, 5.6rem); gap: .5rem; }
+.picks label { display: flex; align-items: center; gap: .5rem; cursor: pointer; font-size: .9rem; border-radius: 6px; padding: 4px; }
+.picks:not(.strips) label { flex-direction: column; align-items: flex-start; gap: .15rem; }
+.picks .cover { width: 64px; height: 64px; border-radius: 4px; }
+.picks .cover.strip { width: 130px; height: 26px; }
+.strips .row { grid-template-columns: repeat(2, 11.7rem); }
+.picks input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.picks label:hover { background: color-mix(in oklab, var(--lf-ink) 7%, transparent); }
+.picks label:has(:checked) { box-shadow: 0 0 0 2px var(--lf-accent); font-weight: 600; }
+.picks label:has(:focus-visible) { outline: 2px solid var(--lf-ink); outline-offset: 3px; }
+.picks small { display: none; position: absolute; left: 0; bottom: 0; font-weight: 400; font-size: .82rem; line-height: 1.3; color: var(--lf-muted); }
+.picks label:has(:checked) small { display: block; }
+#presenter-field { display: flex; align-items: center; gap: .6rem; font-size: .9rem; margin: .25rem 0 1rem; }
+#presenter { font: inherit; flex: 1; max-width: 18rem; min-width: 0; padding: .4rem .6rem; color: inherit; background: light-dark(#fff, #0f1213); border: 1px solid color-mix(in oklab, var(--lf-ink) 45%, transparent); border-radius: 6px; }
+#cover footer { display: flex; gap: .75rem; }
+.go, .again { font: inherit; padding: .55rem 1.1rem; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.go { background: var(--lf-accent); color: var(--lf-paper); font-weight: 600; }
+.go[aria-pressed="true"] { background: transparent; color: var(--lf-accent); border-color: var(--lf-accent); }
+.again { background: none; color: inherit; border-color: color-mix(in oklab, var(--lf-ink) 35%, transparent); }
+
+/* Setting names stand left of their options where there is room */
+@media (min-width: 621px) {
+  .picks legend { float: left; width: 6.5rem; padding-top: 4px; }
+  .row { margin-left: 6.5rem; }
+  .picks small { left: 6.75rem; }
+  #presenter-field { margin-left: 6.75rem; }
+  #cover footer { margin-left: 6.5rem; }
+}
+@media (max-width: 1160px) {
+  .bench { display: block; }
+  .sizes { position: static; margin-bottom: 1.5rem; }
+}
+/* On a phone the two smaller sizes stay in view above the options */
+@media (max-width: 620px) {
+  main { padding-inline: 1rem; }
+  .sizes { display: contents; }
+  .small { display: flex; gap: 1.5rem; position: sticky; top: var(--lf-top, 0px); z-index: 1; background: var(--lf-paper); padding: .75rem 0; margin: .5rem 0 .75rem; }
+  #size-library .cover { width: 170px; height: 170px; }
+  .row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+  .strips .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picks { padding-bottom: 2.5rem; }
+  .picks small { top: calc(100% - 2.3rem); bottom: auto; }
+  .strips label { flex-direction: column; align-items: flex-start; gap: .15rem; }
+}

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Health check error</title>
+<meta name="description" content="Try the deploy tool's health check error in an 80-column terminal and a CI log, and pick the one to ship.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/message.js"></script>
+</head>
+<body>
+<main class="layout-column">
+<h1 id="title">What should a failed health check print?</h1>
+<p id="intro">The app and its failures are made up, because I haven’t seen your tool’s code or its current error. It opens on the version I’d ship.</p>
+
+<lf-playground id="message" label="Which health check error should the deploy tool print?" controls="rail" data-width="available">
+  <form>
+    <fieldset>
+      <button id="preset-brief" commandfor="message" command="--set" value="detail=short&amp;order=fix&amp;color=headline&amp;log=0">Brief <small>The log is one command away</small></button>
+      <button id="preset-suggested" commandfor="message" command="--set" value="detail=standard&amp;order=cause&amp;color=parts&amp;log=10">Suggested <small>Ends on the fix, with enough log to show a crash</small></button>
+      <button id="preset-everything" commandfor="message" command="--set" value="detail=full&amp;order=cause&amp;color=parts&amp;log=10">Everything <small>For when nobody can rerun the deploy</small></button>
+    </fieldset>
+    <fieldset>
+      <fieldset id="detail">
+        <legend>Detail</legend>
+        <label id="detail-short"><input type="radio" name="detail" value="short"> Short <small>What failed, what is live, the cause and the fix</small></label>
+        <label id="detail-standard"><input type="radio" name="detail" value="standard" checked> Standard <small>Adds the request it made and the retry command</small></label>
+        <label id="detail-full"><input type="radio" name="detail" value="full"> Full <small>Adds each instance, the settings used and the image</small></label>
+      </fieldset>
+      <fieldset id="order">
+        <legend>Comes first</legend>
+        <label id="order-cause"><input type="radio" name="order" value="cause" checked> Cause <small>The fix lands last, just above the prompt</small></label>
+        <label id="order-fix"><input type="radio" name="order" value="fix"> Fix <small>A long log can push it off the screen</small></label>
+      </fieldset>
+      <fieldset id="color">
+        <legend>Color in a terminal</legend>
+        <label id="color-none"><input type="radio" name="color" value="none"> None <small>The same plain text as the CI log</small></label>
+        <label id="color-headline"><input type="radio" name="color" value="headline"> Headline <small>Only the first line is red</small></label>
+        <label id="color-parts"><input type="radio" name="color" value="parts" checked> By part <small>Red failure, cyan commands, dimmed log</small></label>
+      </fieldset>
+      <fieldset id="log">
+        <legend>Last log lines</legend>
+        <label id="log-0"><input type="radio" name="log" value="0"> None <small>Prints the command that shows the log</small></label>
+        <label id="log-5"><input type="radio" name="log" value="5"> 5 <small>Misses the reason for the crash</small></label>
+        <label id="log-10"><input type="radio" name="log" value="10" checked> 10 <small>Reaches the reason for the crash</small></label>
+      </fieldset>
+    </fieldset>
+    <footer>
+      <button>Ship this message</button>
+      <button type="reset">Reset</button>
+    </footer>
+  </form>
+  <form>
+    <fieldset>
+      <fieldset id="failure">
+        <legend>What went wrong</legend>
+        <label id="failure-crash"><input type="radio" name="failure" value="crash" checked> App crashed</label>
+        <label id="failure-slow"><input type="radio" name="failure" value="slow"> Slow to start</label>
+        <label id="failure-database"><input type="radio" name="failure" value="database"> Database unreachable</label>
+      </fieldset>
+      <fieldset id="background">
+        <legend>Terminal</legend>
+        <label id="background-dark"><input type="radio" name="background" value="dark" checked> Dark</label>
+        <label id="background-light"><input type="radio" name="background" value="light"> Light</label>
+      </fieldset>
+    </fieldset>
+  </form>
+  <div class="lf-compare" id="views">
+    <figure id="terminal">
+      <figcaption><strong>Terminal</strong> <span class="lf-tag">80 columns</span> <span class="lf-tag" id="terminal-size"></span></figcaption>
+      <div class="lf-scroll screen term"><div id="terminal-text"></div></div>
+    </figure>
+    <figure id="ci">
+      <figcaption><strong>CI log</strong> <span class="lf-tag">no color</span> <span class="lf-tag" id="ci-size"></span></figcaption>
+      <div class="screen ci"><div id="ci-text"></div></div>
+    </figure>
+  </div>
+</lf-playground>
+
+<section id="rules">
+<h2>The same in every version</h2>
+<ul>
+  <li id="rule-live">The second line says which version is still live.</li>
+  <li id="rule-color">Color turns off when the output isn’t a terminal, or when <code>NO_COLOR</code> is set. No meaning depends on color alone.</li>
+  <li id="rule-wrap">In a terminal the tool wraps its text to the window’s width. In CI it prints each line whole, and the log viewer wraps it.</li>
+  <li id="rule-fix">The fix names only what the tool can know: the check’s result, its settings and whether the app is running. The reason for a crash has to come from the app’s log.</li>
+</ul>
+<p id="next">When you press “Ship this message”, I get your settings. To build it I’ll also need the path to the deploy tool’s code, so leave that in a comment or tell me in chat.</p>
+</section>
+</main>
+</body>
+</html>

@@ -13,6 +13,7 @@ import {
   BROWSER_COMMANDS,
   BROWSER_EXECUTABLE_VAR,
   BROWSER_EXECUTABLE_VARS,
+  FIREFOX_INSTALL,
   type PlaywrightModule,
   browserHint,
   launchBrowser,
@@ -136,7 +137,7 @@ describe("platform/playwright", () => {
   );
 
   it.live(
-    "asks PATH only after Chrome channel, and launches Firefox with update processing disabled before falling back to Chrome",
+    "asks PATH only after Chrome channel, and launches Playwright's own Firefox before falling back to Chrome",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -198,7 +199,7 @@ describe("platform/playwright", () => {
         assert.include(emptyHint, "chromium");
         assert.include(emptyHint, "LEAF_BROWSER_EXECUTABLE");
 
-        // 2. Firefox engine tries moz-firefox with MOZ_DISABLE_UPDATE_PROCESSING=1, falling back to Chrome.
+        // 2. Firefox engine names no installed browser, and its fallback says how to get Firefox.
         const engineCalls: Array<readonly [string, Record<string, unknown>]> = [];
         const makeDualStub = (firefoxAnswers: boolean) =>
           ({
@@ -226,15 +227,7 @@ describe("platform/playwright", () => {
           ),
         );
         assert.strictEqual(ffOk.name, "Firefox");
-        assert.strictEqual(engineCalls.length, 1);
-        assert.strictEqual(engineCalls[0]![0], "firefox");
-        assert.strictEqual(engineCalls[0]![1]["channel"], "moz-firefox");
-        assert.strictEqual(
-          (engineCalls[0]![1]["env"] as Record<string, string>)[
-            "MOZ_DISABLE_UPDATE_PROCESSING"
-          ],
-          "1",
-        );
+        assert.deepStrictEqual(engineCalls, [["firefox", {}]]);
 
         engineCalls.length = 0;
         const ffFallback = yield* withEnv(
@@ -243,17 +236,12 @@ describe("platform/playwright", () => {
             launchBrowser({ engine: "firefox", playwright: makeDualStub(false) }),
           ),
         );
-        assert.strictEqual(
-          ffFallback.name,
-          "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no firefox",
-        );
-        assert.deepStrictEqual(
-          engineCalls.map(([name, opts]) => [name, opts["channel"]]),
-          [
-            ["firefox", "moz-firefox"],
-            ["chromium", "chrome"],
-          ],
-        );
+        assert.match(ffFallback.name, /^Chrome, .*BrowserType\.launch: no firefox\./);
+        assert.include(ffFallback.name, FIREFOX_INSTALL);
+        assert.deepStrictEqual(engineCalls, [
+          ["firefox", {}],
+          ["chromium", { channel: "chrome" }],
+        ]);
 
         engineCalls.length = 0;
         const defaultEngine = yield* withEnv(

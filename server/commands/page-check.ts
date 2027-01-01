@@ -34,7 +34,7 @@ export const pageCheckCommand = resultCommand(
   Command.withDescription(
     "Check PAGE/index.html without making it live.\n\n" +
       "Prints `findings`, each an `error`, which exits 1, or `warning`. Reads the markup, then draws the page in a browser, which runs its code and saves pictures of it as it opens, up to eight screens down, in the user's window and at a phone's width, named in `browser.screenshots`. " +
-      `The browser is Firefox where the user last viewed the page in it and this host has it, else the executable ${BROWSER_EXECUTABLE_VARS.join(" or ")} names, else the installed Chrome, else the first browser on PATH. ` +
-      "`browser` says what ran there, and is null where an error left nothing to draw.",
+      `The browser is Playwright's Firefox where the user last viewed the page in Firefox and this host has that build, else the executable ${BROWSER_EXECUTABLE_VARS.join(" or ")} names, else the installed Chrome, else the first browser on PATH. ` +
+      "`browser` says what ran there, with the command that installs that Firefox where a Firefox user lacks it. It is null where an error left nothing to draw.",
   ),
 );

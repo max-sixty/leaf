@@ -23,9 +23,10 @@ export const isOn = ({ from, to }: Range) => from !== null || to !== null;
 const same = (a: Range, b: Range) => a.from === b.from && a.to === b.to;
 export const within = ({ from, to }: Range, value: number) =>
   (from === null || value >= from) && (to === null || value <= to);
-/** How `lang` writes numbers, or English where the browser doesn't know `lang`. */
+/** How `lang` writes numbers, or English where the browser doesn't know `lang`. A page
+ *  may write `de_DE`, as other programs do, which `Intl` refuses. */
 const inLang = (lang: string, options?: Intl.NumberFormatOptions) =>
-  new Intl.NumberFormat([lang, "en"], { numberingSystem: "latn", ...options });
+  new Intl.NumberFormat([lang.replaceAll("_", "-"), "en"], { numberingSystem: "latn", ...options });
 /** A number's words in `lang` as `1200.5K`, without its field's unit or the marks people
  *  add to one. A mark that parts no thousands stays, so `12,50` is no number in English. */
 export const numerals = (lang: string) => {

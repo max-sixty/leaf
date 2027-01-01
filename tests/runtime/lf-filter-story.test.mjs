@@ -669,6 +669,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
       },
     ],
     ["fr", "1,50", { "1\u202f200,50": 1200.5, "1 200": 1200 }],
+    ["de_DE", "1,50", { "1.200,50": 1200.5 }],
     // A language the browser doesn't know writes as English does.
     ["qaa", "1.50", { "1,200.50": 1200.5 }],
   ])

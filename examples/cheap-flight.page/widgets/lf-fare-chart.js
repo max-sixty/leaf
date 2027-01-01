@@ -14,12 +14,34 @@ const Message = UiSchema.TaggedEnum({
   Picked: { id: Schema.String, name: Schema.String },
 });
 
-const OPENS = 4 * 60;
-const CLOSES = 22 * 60;
-const LEAST = 75;
-const MOST = 335;
-const across = (at) => `${((at - OPENS) / (CLOSES - OPENS)) * 100}%`;
-const up = (fare) => `${((fare - LEAST) / (MOST - LEAST)) * 100}%`;
+const part = (value, from, to) => `${((value - from) / (to - from)) * 100}%`;
+/** The multiples of `step` between `from` and `to`. */
+const marks = (from, to, step) => {
+  const first = Math.ceil(from / step);
+  return Array.from(
+    { length: Math.floor(to / step) - first + 1 },
+    (_, i) => (first + i) * step,
+  );
+};
+
+/* The hours and fares the flights cover, with room for the words round each dot. */
+const plotOf = (flights) => {
+  const departures = flights.map(leaves);
+  const opens = Math.min(...departures) - 120;
+  const closes = Math.max(...departures) + 135;
+  const fares = flights.map(ticket);
+  const [cheapest, dearest] = [Math.min(...fares), Math.max(...fares)];
+  const spread = dearest - cheapest || dearest;
+  const least = cheapest - spread * 0.4;
+  const most = dearest + spread * 0.25;
+  const step = [25, 50, 100, 250].find((each) => (most - least) / each <= 4) ?? 500;
+  return {
+    across: (at) => part(at, opens, closes),
+    up: (fare) => part(fare, least, most),
+    hours: marks(opens, closes, 180),
+    fares: marks(least, most, step),
+  };
+};
 
 const FareChart = Html.component({
   name: "FareChart",
@@ -50,23 +72,24 @@ const FareChart = Html.component({
     if (!plans) return renderHost(h, (root) => root.children());
 
     const flight = picked(plans, choice);
+    const { across, up, hours, fares } = plotOf(plans.flights);
     const served = minutes(plans.firstTrain.reaches) + plans.airportBy;
     return renderHost(h, (root) =>
       root.children(
         h.div.class("plot").children(
-          [100, 200, 300].map((fare) =>
+          fares.map((fare) =>
             h.span
               .key(`fare-${fare}`)
               .class("fare")
               .style({ bottom: up(fare) })
               .children(h.span.children(dollars(fare))),
           ),
-          [6, 9, 12, 15, 18, 21].map((hour) =>
+          hours.map((at) =>
             h.span
-              .key(`hour-${hour}`)
+              .key(`hour-${at}`)
               .class("tick")
-              .style({ left: across(hour * 60) })
-              .children(hour === 12 ? "noon" : clock(hour * 60).replace(":00", "")),
+              .style({ left: across(at) })
+              .children(at === 720 ? "noon" : clock(at).replace(":00", "")),
           ),
           h.span
             .key("unserved")

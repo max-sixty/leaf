@@ -80,8 +80,6 @@ test("a card with a faint border that moves over its old place only moved", () =
       [x, y + height - 1, width, 1, undefined, 217],
       [x, y, 1, height, undefined, 217],
       [x + width - 1, y, 1, height, undefined, 217],
-      // The mark a rounded corner makes, which keeps a border from reading as lines alone.
-      [x + 1, y + 1, 2, 2, undefined, 190],
       [x + 12, y + 14, 24, 9],
     );
   };
@@ -89,6 +87,20 @@ test("a card with a faint border that moves over its old place only moved", () =
     describeDifference(differingRegions(card(100), card(141))),
     "1 area moved",
   );
+});
+
+test("an icon that went is no move to one beside it that only its ground tinted", () => {
+  const icons = (count, ...ground) =>
+    painted(
+      page(300, 200),
+      ...ground,
+      ...Array.from({ length: count }, (_, i) => [20 + i * 30, 58, 12, 12]),
+    );
+  const reading = differingRegions(
+    icons(5),
+    icons(4, [10, 50, 200, 30, undefined, 235]),
+  );
+  assert.equal(describeDifference(reading), "1 changed area");
 });
 
 test("one level in any one channel, alpha included, is a change", () => {

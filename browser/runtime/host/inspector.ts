@@ -12,7 +12,6 @@ import {
   BrowserHost,
   Context,
   Effect,
-  FiberHandle,
   Layer,
   MessageLog,
   Stream,
@@ -62,12 +61,10 @@ export const inspectorLayer = Layer.effectContext(
     const errors = yield* Errors;
     const registry = yield* AtomRegistry.AtomRegistry;
     registry.set(inspectorAtom, false);
-    const running = yield* FiberHandle.make();
     yield* Atom.toStream(inspectorAtom).pipe(
-      Stream.runForEach((on) =>
+      Stream.switchMap((on) =>
         on
-          ? FiberHandle.run(
-              running,
+          ? Stream.fromEffectDrain(
               inspect.pipe(
                 Effect.ignoreCause({ log: "Unhandled", message: "inspector" }),
                 Effect.andThen(
@@ -78,8 +75,9 @@ export const inspectorLayer = Layer.effectContext(
                 ),
               ),
             )
-          : FiberHandle.clear(running),
+          : Stream.empty,
       ),
+      Stream.runDrain,
       Effect.forkScoped,
     );
 

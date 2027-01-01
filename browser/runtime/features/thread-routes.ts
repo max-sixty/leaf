@@ -118,7 +118,6 @@ import { windowHoldsCard } from "../readings/content-layout.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import {
   partLanding,
-  phoneNeedsStart,
   threadDestination,
   threadRunsPast,
 } from "../records/thread/placement.js";
@@ -470,11 +469,7 @@ export function createThreadRoutes(
                   focus: false,
                   intent: arriving,
                   departure,
-                  block:
-                    (navigationStep && !windowHoldsCard()) ||
-                    phoneNeedsStart(threadDestination(thread.id))
-                      ? "start"
-                      : "nearest",
+                  block: windowHoldsCard() ? "nearest" : "start",
                   drawn: !navigationStep,
                 }),
               );

@@ -6,14 +6,15 @@
    move the page, and each lands the subject by the room the thread leaves it. And it is
    taken again as the window's height changes: a keyboard up for words typed in the panel
    leaves about half of it, and so does a phone turned on its side. While the user edits a
-   message under a keyboard, or when a keyboard leaves a short viewport (under 340px, as
-   in Fleet's embedded frame), the thread takes all available height over the subject
-   (standing at the foot on a short viewport so it never jumps ends while typing) until
-   the keyboard goes. Expanding the thread (`panel.expanded`) clears placement so the
-   panel stands at the foot with full viewport headroom. floating-panel.css gives the
-   panel its edge and its room (`data-lf-flipped`, `--lf-thread-reach`). A wider window
-   opens a thread beside its words, and one the user chose to read in the panel there
-   stands at the window's foot. */
+   message under a keyboard, the thread takes all available height over the subject until
+   the keyboard goes; when a keyboard leaves less room clear of the subject than CSS's
+   minimum thread height (`--lf-thread-min`, floating-panel.css), CSS already overlaps the
+   subject, so the thread stands at the foot with full height instead of clamping or
+   flipping ends. Expanding the thread (`panel.expanded`) clears placement so the panel
+   stands at the foot with full viewport headroom. floating-panel.css gives the panel its
+   edge and its room (`data-lf-flipped`, `--lf-thread-reach`). A wider window opens a
+   thread beside its words, and one the user chose to read in the panel there stands at
+   the window's foot. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 import { glideGoal } from "../dom/arrivals.js";
@@ -32,7 +33,15 @@ import { panelAnchoredAtom } from "./icon.js";
 import { inPanel } from "./panel-nodes.js";
 import type { PanelStoreService } from "./panel-state.js";
 
-const SHORT_KEYBOARD_HEIGHT = 340;
+/** The least distance from an edge to the subject that still leaves the panel at least
+ *  CSS's `--lf-thread-min` floor plus its clearance (`--lf-fp-clear`, floating-panel.css). */
+function threadMinClearRoom() {
+  const root = getComputedStyle(document.documentElement);
+  const min = Number.parseFloat(root.getPropertyValue("--lf-thread-min")) || 0;
+  const foot = Number.parseFloat(root.getPropertyValue("--lf-landing-foot")) || 0;
+  const gap = Number.parseFloat(root.getPropertyValue("--lf-floating-gap")) || 0;
+  return min + foot + gap;
+}
 
 type ThreadPlace = {
   readonly opening: string;
@@ -40,9 +49,10 @@ type ThreadPlace = {
   readonly height: number;
   /** Whether a route opening or locating the thread had yet to land. */
   readonly landing: boolean;
-  /** Whether it took the full window height (editing under a keyboard, or a short
-   *  keyboard viewport). */
-  readonly full: boolean;
+  /** Whether it was taken for a message being edited under a keyboard. */
+  readonly editing: boolean;
+  /** Whether a keyboard was up for words typed in the panel. */
+  readonly keyboard: boolean;
   /** Whether the thread stands at the window's top. */
   readonly atTop: boolean;
   /** The line, down from the window's top, that the thread reaches to from its end. */
@@ -51,18 +61,17 @@ type ThreadPlace = {
 
 /** The end a thread about `subject` stands at, and its reach, in the `height` that shows
  *  of the window from `start`: before the route opening or locating it has landed
- *  (`landing`) or after, while taking full height under a keyboard (`full`), and on a
- *  short keyboard viewport (`shortKeyboard`). Lengths count down from the top of the
- *  window the page is laid out in, as those of what is fixed there do. */
+ *  (`landing`) or after, while editing under a keyboard (`editing`), and with a keyboard
+ *  up (`keyboard`). Lengths count down from the top of the window the page is laid out
+ *  in, as those of what is fixed there do. */
 function placeFor(
   subject: Element | Range,
   start: number,
   height: number,
   landing: boolean,
-  full: boolean,
-  shortKeyboard: boolean,
+  editing: boolean,
+  keyboard: boolean,
 ) {
-  if (shortKeyboard) return { atTop: false, reach: layoutPx(start) };
   const box = placeBox(subject);
   // Safari counts boxes from the corner of what shows of that window (dom/geometry.ts,
   // `visibleWindow`). As a keyboard goes, the window comes to stand at that corner.
@@ -84,8 +93,16 @@ function placeFor(
     phoneCramped(top, bottom, start, height, landing ? undefined : 0.44) ||
     (landing && (top < start || top >= start + height));
   const atTop = !above && (top + bottom) / 2 > middle;
-  if (full) return { atTop, reach: layoutPx(atTop ? start + height : start) };
+  if (editing) return { atTop, reach: layoutPx(atTop ? start + height : start) };
   const edge = above ? middle : atTop ? top : bottom;
+  // Under a keyboard, when clearing the subject leaves less than CSS's `--lf-thread-min`
+  // floor (floating-panel.css), CSS already overlaps the subject; stay at the foot at
+  // full height instead of clamping to `--lf-thread-min` or flipping ends over it.
+  if (keyboard) {
+    const clearSpace = atTop ? edge - start : start + height - edge;
+    if (clearSpace < threadMinClearRoom())
+      return { atTop: false, reach: layoutPx(start) };
+  }
   return { atTop, reach: layoutPx(edge) };
 }
 
@@ -107,20 +124,23 @@ export const makeThreadPlace = (panel: PanelStoreService, read: AtomRead) => {
     const thread = panel.thread(read);
     const landing = Boolean(thread && traveling(get, thread.id));
     const kept = last?.opening === opening ? last : null;
-    // A keyboard covers part of the window, or shortens it, as in Fleet, whose frame ends
-    // above the keyboard.
+    // A keyboard covers part of the window, or shortens it while the user types in the
+    // panel, as in Fleet, whose frame ends above the keyboard.
     const keyboardUp =
       above !== null ||
-      (kept !== null &&
-        (height < kept.height || (height === kept.height && kept.full)));
-    const shortKeyboard =
-      height < SHORT_KEYBOARD_HEIGHT && (keyboardUp || (inside && get(typingAtom)));
-    const full = shortKeyboard || (get(editingAtom) && keyboardUp);
+      (inside &&
+        get(typingAtom) &&
+        kept !== null &&
+        (height < kept.height || (height === kept.height && kept.keyboard)));
+    const editing = get(editingAtom) && keyboardUp;
     // A press moves focus before its click, which has to find the thread where it was.
     if (
       kept &&
       (clickOwed(get) ||
-        (kept.height === height && (landing || !kept.landing) && kept.full === full))
+        (kept.height === height &&
+          (landing || !kept.landing) &&
+          kept.editing === editing &&
+          kept.keyboard === keyboardUp))
     )
       return landing && !kept.landing ? { ...kept, landing: true } : kept;
     const subject = thread && threadAnchorTarget(thread.id);
@@ -135,8 +155,9 @@ export const makeThreadPlace = (panel: PanelStoreService, read: AtomRead) => {
       opening,
       height,
       landing,
-      full,
-      ...placeFor(subject, start, height, landing, full, shortKeyboard),
+      editing,
+      keyboard: keyboardUp,
+      ...placeFor(subject, start, height, landing, editing, keyboardUp),
     };
   });
 };

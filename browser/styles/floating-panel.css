@@ -129,13 +129,13 @@
     );
     --lf-thread-room: max(
       100dvh - var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-safe-bottom),
-      10rem
+      var(--lf-thread-min)
     );
   }
   .lf-floating-panel[data-lf-flipped]:not([data-lf-anchored]) {
     --lf-thread-room: max(
       var(--lf-thread-reach) - var(--lf-fp-clear) - var(--lf-fp-top),
-      10rem
+      var(--lf-thread-min)
     );
     top: calc(var(--lf-fp-gap) + var(--lf-fp-top));
     bottom: auto;

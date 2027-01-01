@@ -126,10 +126,10 @@ import {
 import type { UserIntent } from "../dom/user-intent.js";
 import type { Caret } from "../base/saved-position.js";
 import {
-  phoneNeedsStart,
   placedThread,
   threadDestination,
   threadLanding,
+  threadPlaceShown,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
 import { PageModes } from "../dom/page-modes.js";
@@ -842,9 +842,7 @@ function createAnchorTravel({
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
-    const needsStart = asked === "start" && phoneNeedsStart(destination);
-    const stays =
-      asked === "start" && destination && alreadyShown(destination) && !needsStart;
+    const stays = asked === "start" && threadPlaceShown(destination, "start");
     const block = stays ? "nearest" : asked;
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
@@ -864,8 +862,7 @@ function createAnchorTravel({
     // judges the placement the scroll makes (`threadLanding`).
     if (destination || anchor?.part || anchor?.item)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
-        there: () =>
-          destination !== null && alreadyShown(destination, { block }) && !needsStart,
+        there: () => threadPlaceShown(destination, block),
       });
     if (!(yield* drawThread(id, mayArrive))) return false;
 

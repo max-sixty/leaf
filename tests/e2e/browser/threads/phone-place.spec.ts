@@ -849,6 +849,19 @@ test(
   },
 );
 
+const quoteEdges = (about: Locator, quote: string) =>
+  about.evaluate((node, text) => {
+    const first = node.firstChild;
+    const start = first instanceof Text ? first.data.indexOf(text) : -1;
+    if (!(first instanceof Text) || start < 0)
+      throw new Error(`Quote not found in #${node.id}`);
+    const range = document.createRange();
+    range.setStart(first, start);
+    range.setEnd(first, start + text.length);
+    const { top, bottom } = range.getBoundingClientRect();
+    return { top, bottom };
+  }, quote);
+
 test(
   "a short phone viewport shifts mid-window taps up and keeps the thread at the foot under a short keyboard",
   { tag: "@webkit" },
@@ -889,9 +902,25 @@ test(
       await page.setViewportSize({ width: 402, height: FLEET_HEIGHT });
       await rendered(page);
       const after = await standing(about);
-      const wholeQuote = await about.boundingBox();
+      const quoted = await quoteEdges(about, quote);
       expectStands(after, "foot", shown);
-      expect(wholeQuote!.y + wholeQuote!.height).toBeLessThanOrEqual(after.card.top);
+      expect(quoted.bottom - quoted.top).toBeGreaterThan(40);
+      expect(quoted.bottom).toBeLessThanOrEqual(after.card.top);
+    });
+
+    await test.step("typing in a static short window without a keyboard does not resize the thread to full keyboard height", async () => {
+      await page.locator(CLOSE).tap();
+      await panelSettled(page, false);
+      await page.setViewportSize({ width: 402, height: FLEET_KEYBOARD_HEIGHT });
+      await rendered(page);
+      const { x, y } = (await about.boundingBox())!;
+      await page.touchscreen.tap(x + 30, y + 12);
+      await threadOpens(page, root);
+      const opened = await standing(about);
+      await page.locator(REPLY).tap();
+      await rendered(page);
+      const typing = await standing(about);
+      expect(typing.card).toEqual(opened.card);
     });
 
     await test.step("replying under an overlaid keyboard clears a quote near quarter-height instead of covering it", async () => {
@@ -908,10 +937,10 @@ test(
       await safari.locator(REPLY).tap();
       await cover(safari, KEYBOARD);
       const typing = await standing(target);
-      const wholeQuote = (await target.boundingBox())!;
+      const quoted = await quoteEdges(target, quote);
       const left = { top: 0, bottom: HEIGHT - KEYBOARD };
       expectStands(typing, "top", left);
-      expect(typing.card.bottom).toBeLessThanOrEqual(wholeQuote.y);
+      expect(typing.card.bottom).toBeLessThanOrEqual(quoted.top);
       await safari.close();
     });
   },

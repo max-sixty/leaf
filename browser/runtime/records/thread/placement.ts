@@ -171,12 +171,26 @@ export const phoneCramped = (
 
 /** Whether `where` sits in a phone window's mid-window band and scrolling it to `start`
  *  would move it there. */
-export function phoneNeedsStart(where: Element | Range | null) {
+function phoneNeedsStart(where: Element | Range | null) {
   if (!where || windowHoldsCard()) return false;
   const box = placeBox(where);
   return (
     phoneCramped(box.top, box.bottom, 0, layoutWindow().bottom) &&
     !landsStill(where, "start")
+  );
+}
+
+/** Whether a thread's place `where` already stands where a `block` landing would keep
+ *  it: shown in view, and on a phone not trapped in the mid-window band that a `start`
+ *  landing shifts up. */
+export function threadPlaceShown(
+  where: Element | Range | null,
+  block: "center" | "nearest" | "start" = "nearest",
+) {
+  return (
+    where !== null &&
+    alreadyShown(where, { block }) &&
+    !(block === "start" && phoneNeedsStart(where))
   );
 }
 
@@ -228,8 +242,7 @@ export function threadLanding(
     at: where,
     block: beside,
     when: () =>
-      (!alreadyShown(where, { block: beside }) ||
-        (beside === "start" && phoneNeedsStart(where))) &&
+      !threadPlaceShown(where, beside) &&
       !(inside && !fitsWhole(where)) &&
       !(late && !fitsRun(where, at)),
   });

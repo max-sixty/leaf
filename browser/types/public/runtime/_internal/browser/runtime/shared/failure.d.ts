@@ -5,10 +5,8 @@ import { Html } from "../../../../../vendor/effect-ui.js";
  * document. */
 export declare function reportFailure(el: Element, err: unknown): void;
 /** Declarative `.lf-error` view for a failure of `<tag>`, matching `failureBox`, with
- *  optional `source` and trailing view `below` inside the box. The words `instead`, where
- *  given, stand for the failure, in Leaf's voice and without the danger tone. */
-export declare const failureView: <Msg, R = never>(h: Html.H<Msg>, tag: string, reason: unknown, { source, below, instead, }?: {
+ *  optional `source` and trailing view `below` inside the box. */
+export declare const failureView: <Msg, R = never>(h: Html.H<Msg>, tag: string, reason: unknown, { source, below, }?: {
     source?: string | undefined;
     below?: View.Input<Msg, R> | undefined;
-    instead?: string | null | undefined;
 }) => Html.Element<Msg, R, Html.Events, HTMLDivElement, "div">;

@@ -156,7 +156,7 @@ where a package answers with the browser's own call instead.
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws      | `shared/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |
 | The closed boxes travel opens (a disclosure, popover, fold or unchosen view), and which hides a node       | `shared/shadow-tree.js` `closings`, `closedOver`                                          |
 | The holder a view member belongs to                                                                        | `shared/shadow-tree.js` `viewHolder`                                                      |
-| The elements an `aria-labelledby` names, in its element's own tree                                         | `lib/composed-tree.js` `labelledBy`                                                       |
+| The elements an `aria-labelledby` names, in its element's own tree                                         | `shared/shadow-tree.js` `labelledBy`                                                      |
 | Which native layers are open, in opening order, and whether a modal admits a node                          | `dom/layer-stack.js` `nativeLayers`, `nativeModalAdmits`                                  |
 | The element a URL fragment names, or the part of a widget its key names; a package's address too           | `readings/anchor-resolution.js` `fragmentTarget`, `fragmentAddress`, `elementNamed`       |
 | The element an id names, read from the element that gives it: its message first, then the page             | `readings/references.js` `authoredElement`                                                |

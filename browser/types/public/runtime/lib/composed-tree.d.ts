@@ -9,9 +9,3 @@ export declare const upFrom: (node: Node | null | undefined) => Element | null;
 export declare const hostIn: <N extends Node>(node: N | null | undefined, root: Node) => N | Element | null;
 /** Whether `node` is inside `root`, or `root` itself, climbing across shadow boundaries. */
 export declare const isWithin: (node: Node | null | undefined, root: Node | null | undefined) => boolean;
-/** The elements an element's `aria-labelledby` names, found by id in its tree: a
- *  control's label, or the tab that names a tab panel. Not its `ariaLabelledByElements`:
- *  Firefox's content process crashes once the page and an isolated world, such as
- *  Playwright's role locator, have both read that property
- *  (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055). */
-export declare function labelledBy(element: Element): Element[];

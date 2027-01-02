@@ -63,7 +63,6 @@ import {
   nativeLayerKind,
   renderedParent,
   renderedUnder,
-  viewHolder,
 } from "../../shared/shadow-tree.js";
 import type { KeyLocation } from "./key-reading.js";
 import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
@@ -108,9 +107,11 @@ const VIEWS = "[data-lf-views], [data-lf-view-members]";
 function viewsAround(from: Element | null) {
   const holder = from?.closest(`${VIEWS}, [data-lf-view]`);
   if (!holder?.matches(VIEWS)) return null;
-  const views = [...holder.querySelectorAll("[data-lf-view]")].filter(
-    (view) => viewHolder(view) === holder,
-  );
+  const views = [
+    ...holder.querySelectorAll(
+      ":scope > [data-lf-view], :scope > [data-lf-authored] > [data-lf-view]",
+    ),
+  ];
   return { holder, views };
 }
 

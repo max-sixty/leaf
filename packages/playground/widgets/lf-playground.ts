@@ -61,7 +61,6 @@ import {
 import type { LfPlayground } from "../registry.js";
 import { buttonView, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
-import { labelledBy } from "/runtime/lib/composed-tree.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { answerDigits } from "/runtime/lib/keys.js";
@@ -344,7 +343,11 @@ function namingOf(get: typeof readAtom, element: Element, caption?: Element | nu
   const label = (drawnFrom(element)?.attrs ?? { "aria-label": element.ariaLabel })[
     "aria-label"
   ]?.trim();
-  const labels = labelledBy(element);
+  // Not `ariaLabelledByElements`, which crashes Firefox's content process where an isolated
+  // world reads it too (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055).
+  const labels = (element.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .flatMap((id) => (id && document.getElementById(id)) || []);
   const by = labels.length ? labels : !label && caption ? [caption] : [];
   const called = by.map((each) => calledBy(get, each)).join(" ");
   return { by, name: called.replace(/\s+/g, " ").trim() || label || "" };

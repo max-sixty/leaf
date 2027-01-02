@@ -1,4 +1,4 @@
-import { labelledBy } from "../lib/composed-tree.js";
+import { labelledBy } from "../shared/shadow-tree.js";
 import { labelWords } from "../lib/text-format.js";
 
 // The elements labeling a form control: its `<label>`s, and what `aria-labelledby`

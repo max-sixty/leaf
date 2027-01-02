@@ -29,16 +29,3 @@ export const isWithin = (
     if (at === root) return true;
   return false;
 };
-
-/** The elements an element's `aria-labelledby` names, found by id in its tree: a
- *  control's label, or the tab that names a tab panel. Not its `ariaLabelledByElements`:
- *  Firefox's content process crashes once the page and an isolated world, such as
- *  Playwright's role locator, have both read that property
- *  (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055). */
-export function labelledBy(element: Element): Element[] {
-  const root = element.getRootNode() as Document | ShadowRoot;
-  if (!("getElementById" in root)) return [];
-  return (element.getAttribute("aria-labelledby") ?? "")
-    .split(/\s+/)
-    .flatMap((id) => (id && root.getElementById(id)) || []);
-}

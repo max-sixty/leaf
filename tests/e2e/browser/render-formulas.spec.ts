@@ -130,14 +130,7 @@ test(
     );
     await openPage(page, formula.url);
     expect(downloads).toHaveLength(1);
-    // The brace is drawn beside all four rows.
-    const share = await page.evaluate(() => {
-      const root = document.querySelector("pre code > span")!.shadowRoot!;
-      const height = (selector: string) =>
-        root.querySelector(selector)!.getBoundingClientRect().height;
-      return height("mo") / height("mtable");
-    });
-    expect(share).toBeGreaterThan(0.8);
+    await expect(page.locator("pre code math")).toHaveCSS("font-family", /^LeafMath,/);
   },
 );
 

@@ -70,7 +70,7 @@ export const pressesOn = ({
       // What each press does; one left out is a type error.
       const act = PanelEvents.match({
         PressedBack: () => nav.goBack(),
-        PressedClose: nav.closePanel,
+        PressedClose: nav.putPanelAway,
         PressedShowOnPage: thread.showOpenOnPage,
         EnteredReply: thread.enterReply,
         PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
@@ -141,7 +141,7 @@ export const pressesOn = ({
         PressedCompare: ({ revision }) => versions.pressComparison(revision),
         PressedError: ({ id }) => {
           const press = get(errorsAtom).find((error) => error.id === id)?.press;
-          if (press) nav.putAwayThen(() => pressReading(press, get).run());
+          if (press) nav.putAwayThen(() => pressReading(press, get)?.run());
         },
         // A dismissed error the list stands without from then on; all of them where `id` is
         // null.

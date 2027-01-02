@@ -729,6 +729,8 @@ export const ServedPageListing = named(
 );
 export type ServedPageListing = typeof ServedPageListing.Type;
 
+export type ServedPageListing = typeof ServedPageListing.Type;
+
 const ServedLivePage = named(
   "LivePage",
   Schema.Struct({

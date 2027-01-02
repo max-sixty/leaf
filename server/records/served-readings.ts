@@ -367,24 +367,12 @@ export const ServedActivity = named(
 );
 export type ServedActivity = typeof ServedActivity.Type;
 
-const WorkflowLinePresent = {
-  detail: Schema.String,
-  detail_seq: doc(
-    Schema.Int,
-    "The log position of the start whose line `detail` is, which places the thread's working message among its messages.",
-  ),
-};
-const WorkflowLineAbsent = { detail: Schema.Null, detail_seq: Schema.Null };
-
-export const ServedWorkflowLine = named(
-  "WorkflowLine",
-  Schema.Union([Schema.Struct(WorkflowLinePresent), Schema.Struct(WorkflowLineAbsent)]),
-  "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.ts`); a failed delivery has neither.",
-);
-export type ServedWorkflowLine = typeof ServedWorkflowLine.Type;
-
 const WorkflowBase = {
   id: Schema.String,
+  detail: doc(
+    NullableString,
+    "The line the agent last gave for the work, from its start record (`workflows.ts`); a failed delivery has none.",
+  ),
   input: Schema.String,
   message: doc(
     NullableString,
@@ -449,10 +437,8 @@ const ThreadSubjectFields = {
 export const ServedWorkflow = named(
   "Workflow",
   Schema.Union([
-    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields, ...WorkflowLinePresent }),
-    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields, ...WorkflowLineAbsent }),
-    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLinePresent }),
-    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLineAbsent }),
+    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields }),
+    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields }),
   ]),
   "One update the user handed over that has not settled, as its delivery (`workflows.ts`), standing where `activity.ts` reads it.",
 );

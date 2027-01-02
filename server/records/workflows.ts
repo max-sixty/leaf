@@ -30,12 +30,7 @@ import {
   pageQuestions,
   threadQuestionReadings,
 } from "./questions";
-import type {
-  ServedAsk,
-  ServedStart,
-  ServedWorkflow,
-  ServedWorkflowLine,
-} from "./served-readings";
+import type { ServedAsk, ServedStart, ServedWorkflow } from "./served-readings";
 import {
   type Actor,
   type DistributiveOmit,
@@ -266,12 +261,8 @@ const handedOver = (params: {
     const authorRec = failure ?? start;
     const tsSource = failure ?? pickup ?? source;
 
-    const line: ServedWorkflowLine =
-      start !== null && start.text !== null
-        ? { detail: start.text, detail_seq: start.seq }
-        : { detail: null, detail_seq: null };
     const common = {
-      ...line,
+      detail: start?.text ?? null,
       id: source.id,
       input: source.id,
       message: target.kind === "thread" ? turnMessage(source) : null,

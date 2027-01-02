@@ -951,6 +951,7 @@ export interface DeliveryService {
   readonly receivePassed: (
     txn: PageTransactionHandle,
     passed: ReadonlySet<string>,
+    received?: number,
   ) => Effect.Effect<void, DeliveryWriteError>;
   readonly awaitingAck: (
     pageDir: string,
@@ -1407,8 +1408,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
       const receivePassed: DeliveryService["receivePassed"] = Effect.fn(
         "Delivery.receivePassed",
-      )(function* (txn, passed) {
-        let through = txn.cursor;
+      )(function* (txn, passed, received = txn.cursor) {
+        let through = Math.max(txn.cursor, received);
         const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
@@ -1672,7 +1673,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           txn,
           { events: batchRefs },
           sessionId,
-          confirm,
+          confirm && !reads,
           (matchedEvents) =>
             Effect.gen(function* () {
               let outBatch: DeliveryBatch | DeliveryBatchRecord = batch;
@@ -1725,7 +1726,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         );
 
         if (reads) {
-          yield* receivePassed(txn, passedIds);
+          // One ack for the delivery and for what the read found beyond it.
+          yield* receivePassed(
+            txn,
+            passedIds,
+            Math.max(...batchRefs.map(({ seq }) => seq)),
+          );
         }
         return resultBatch;
       });

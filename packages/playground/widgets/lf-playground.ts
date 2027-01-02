@@ -1706,16 +1706,18 @@ const rebased = (logged: Settings, mine: Settings, now: Settings): Settings => (
   ...only(mine, (name, setting) => !same(setting, logged[name])),
 });
 
-const record = (props: Props, settings: Settings) => {
+/** Give the log the settings that are the user's. */
+const record = ($: Step) => {
+  const { mine: settings, sent } = $.model;
   const scripted = scriptedIn(settings);
-  return [
+  return $.evolve({ unsent: false, sent: [...sent, settings] }).run(
     Command.interrupt(Pause),
     RecordAction.withAdmission({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
-      summary: `Changed ${named(props)}`,
+      summary: `Changed ${named($.props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
-  ];
+  );
 };
 
 /** The picture of `tip`'s option, over what stood. Frames stay open across the options of
@@ -1912,11 +1914,9 @@ export const Playground = Html.component({
     Paused: ($) => {
       const { props, model } = $;
       if (!model.unsent || !props.state?.tune?.available) return $;
-      if (same(model.mine, tunedIn(props.state)))
-        return $.evolve({ unsent: false }).run(...hold(props, undefined));
-      return $.evolve({ unsent: false, sent: [...model.sent, model.mine] }).run(
-        ...record(props, model.mine),
-      );
+      return same(model.mine, tunedIn(props.state))
+        ? $.evolve({ unsent: false }).run(...hold(props, undefined))
+        : record($);
     },
     // The log moved: another tab, an undo, or the page can record at last.
     ReadLog: ($) => {
@@ -2033,25 +2033,21 @@ export const Playground = Html.component({
       const button = (entered && sender) || submits[at]!;
       if (matchesSubmitted && button === sender) return $;
       const { name } = button.attrs;
-      const values = sending(model);
       const { says: said = "", value = "" } =
         model.buttons[submits.indexOf(button)] ?? {};
+      const values = { ...sending(model), ...(name && { [name]: value }) };
       const says = { ...(name && { [name]: said }), ...spoken };
-      return $.evolve({
-        ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
-      }).run(
-        ...(model.unsent ? record(props, model.mine) : []),
+      return (model.unsent ? record($) : $).run(
         RecordAction.make({
           verb: "choose",
           detail: {
-            values: { ...values, ...(name && { [name]: value }) },
+            values,
             changed: model.fields.flatMap(({ name, start }) =>
               name in values && !same(values[name], start) ? [name] : [],
             ),
             ...(Object.keys(says).length && { says }),
           },
-          summary:
-            answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
+          summary: answerIn(values, says) || said,
         }),
       );
     },

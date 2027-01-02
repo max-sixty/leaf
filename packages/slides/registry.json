@@ -1,0 +1,14 @@
+{
+  "lf-slides": {
+    "description": "A talk's slides, shown one at a time and in full screen, and printed one to a page.",
+    "attributes": {
+      "properties": {
+        "autofocus": {}
+      },
+      "required": ["id"]
+    },
+    "views": { "members": "section" },
+    "instructions": "Write each slide as a `<section id=\"…\">` directly inside, in HTML and CSS of your own, and its speaker's notes in an `<aside>` directly inside that section. A section is drawn 1280 by 720 CSS pixels and scaled to the room it has.",
+    "example": "<lf-slides id=\"talk\">\n  <section id=\"slide-why\">\n    <h2>Parcels wait longest on Mondays</h2>\n    <p>Half of the week's late parcels arrive before noon on Monday.</p>\n    <aside>Ask who has waited in on a Monday.</aside>\n  </section>\n  <section id=\"slide-ask\">\n    <h2>Open the desk an hour earlier</h2>\n    <p>One more person, Mondays only.</p>\n  </section>\n</lf-slides>"
+  }
+}

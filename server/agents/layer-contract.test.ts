@@ -386,6 +386,11 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         ...owes("reply"),
       },
       reply: { kind: "reply", ...titled, ...owes("reply") },
+      "reply in a user-resolved thread": {
+        kind: "reply",
+        thread: { title: "Tuesday backfill", resolved: "user" },
+        ...owes("reply"),
+      },
       "reply in an untitled thread": { kind: "reply", ...untitled, ...owes("reply") },
       "reply with a pasted image": {
         kind: "reply",

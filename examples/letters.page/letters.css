@@ -1175,13 +1175,13 @@ lf-correspondence .bring.on {
     z-index: 2;
     display: flex;
     align-items: center;
-    height: 48px;
+    height: 56px;
     margin-inline: -16px;
     padding-inline: 16px 8px;
     background: var(--lf-paper);
   }
   lf-correspondence .sheet > :not(.bar) {
-    --lf-top: calc(var(--top-outer) + 48px);
+    --lf-top: calc(var(--top-outer) + 56px);
     isolation: isolate;
   }
   lf-correspondence .bar .all {

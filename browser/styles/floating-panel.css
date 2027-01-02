@@ -392,23 +392,22 @@
     inset: -1px -1px 50% calc(50% - var(--lf-icon-at));
     --lf-badge-reach: 0px;
   }
-  :is(
-      .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon,
-      .lf-fp-icon[data-lf-anchored]
-    )
-    > .lf-badges
-    > :not(.lf-fp-badge) {
-    align-self: end;
-    margin-block-end: calc(var(--lf-icon-at) - var(--lf-badge-dot));
+  @container not style(--lf-badge-corner) {
+    .lf-fp-icon > .lf-badges > :not(.lf-fp-badge) {
+      align-self: end;
+      margin-block-end: calc(var(--lf-icon-at) - var(--lf-badge-dot));
+    }
+    /* An error's dot stands beside news's, outside the leaf, so news keeps its corner. */
+    .lf-fp-icon > .lf-badges > .lf-fp-error-dot:has(+ [data-lf-shown]) {
+      margin-inline-start: -9px;
+    }
   }
-  /* An error's dot stands beside news's, outside the leaf, so news keeps its corner. */
-  :is(
-      .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon,
-      .lf-fp-icon[data-lf-anchored]
-    )
-    > .lf-badges
-    > .lf-fp-error-dot:has(+ [data-lf-shown]) {
-    margin-inline-start: -9px;
+  /* On a box, an error and news together: the dot beside the corner's stands centered on
+     the box's top edge. */
+  @container style(--lf-badge-corner) {
+    .lf-fp-icon > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
+      margin-block-start: calc(-1 * var(--lf-badge-arc));
+    }
   }
   /* On a right-to-left page the row's icon stands at the panel's left edge, so badges
      wider than the icon run past its right end, into the panel, rather than its left. */
@@ -1169,6 +1168,7 @@
 
   /* ---------- folded to the icon, in the window's corner ---------- */
   .lf-floating-panel[data-lf-rest="mark"] {
+    --lf-badge-corner: var(--lf-r-l);
     --lf-fp-fold-pad-inline: calc((var(--lf-fp-folded) - var(--lf-fp-aim)) / 2);
     --lf-fp-width: var(--lf-fp-folded);
     --lf-fp-left: calc(
@@ -1193,14 +1193,8 @@
     /* The card is the icon's tile, and its badges stand on the tile's corners, as on any
        symbol's (`.lf-badges`, controls.css). */
     .lf-fp-icon > .lf-badges {
-      --lf-badge-corner: var(--lf-r-l);
       inset: calc(-1 * (var(--lf-thread-pad) + var(--lf-badge-seat) + 1px))
         calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px)) auto;
-    }
-    /* An error and news together: the dot beside the corner's stands centered on the
-       tile's top edge. */
-    .lf-fp-icon > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
-      margin-block-start: calc(-1 * var(--lf-badge-arc));
     }
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
@@ -2333,8 +2327,16 @@
     inset: 0;
   }
   .lf-fp-icon[data-lf-anchored] > .lf-badges {
-    inset: var(--lf-clear) var(--lf-clear) 50% calc(50% - var(--lf-icon-at));
-    --lf-badge-reach: 0px;
+    inset: calc(-1 * (var(--lf-badge-seat) + 1px))
+      calc(-1 * (var(--lf-badge-seat) + 1px)) auto;
+  }
+  /* A seat its page draws without the box, as one that fills a bar's corner, keeps them
+     clear inside it. */
+  @container not style(--lf-badge-corner) {
+    .lf-fp-icon[data-lf-anchored] > .lf-badges {
+      inset: var(--lf-clear) var(--lf-clear) 50% calc(50% - var(--lf-icon-at));
+      --lf-badge-reach: 0px;
+    }
   }
   .lf-fp-icon[data-lf-anchored] > .lf-badges > * {
     box-shadow: none;

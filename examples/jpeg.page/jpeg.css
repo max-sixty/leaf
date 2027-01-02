@@ -195,7 +195,24 @@ lf-blocks {
     flex: 1 1 calc(100% - 20rem);
   }
 }
-@media (width <= 44rem) {
+/* Where the page scrolls (layouts.css holds it still in larger windows), only the slider
+   stays at the top. */
+@media (width < 44rem) or (height < 30rem) {
+  .layout-workspace > header {
+    display: contents;
+  }
+  .layout-workspace > header > * {
+    padding-inline: 1rem;
+  }
+  .layout-workspace > header > h1 {
+    padding-block-start: 0.4rem;
+  }
+  .quality {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    background: var(--lf-surface);
+  }
   .totals {
     min-width: 0;
   }

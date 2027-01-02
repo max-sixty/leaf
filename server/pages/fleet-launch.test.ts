@@ -18,7 +18,7 @@ const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 
 /** A Fleet page the user pressed New session on (action `a1`), with what they picked in its
  *  box and the sessions its data lists, and a `claude` that starts background jobs unless a
- *  file named `refuse` is beside it. */
+ *  file named `refuse` is beside it, which names the one folder refused or none for all. */
 const pressed = (
   { fs, path, dir }: TempDirCtx,
   {
@@ -35,7 +35,8 @@ const pressed = (
     yield* writeFakeExe(
       binDir,
       "claude",
-      `if (existsSync(${JSON.stringify(path.join(binDir, "refuse"))})) {
+      `const refuse = ${JSON.stringify(path.join(binDir, "refuse"))};
+if (existsSync(refuse) && ["", process.cwd()].includes(readFileSync(refuse, "utf8"))) {
   console.error(${JSON.stringify(REFUSAL)});
   process.exit(1);
 } else {
@@ -143,7 +144,6 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const [bg, option, note, ...rest] = started!.argv;
       assert.deepStrictEqual([bg, option], ["--bg", "--append-system-prompt"]);
       assert.deepStrictEqual(rest, ["--", PROMPT]);
-      assert.include(note!, "home folder");
       assert.include(note!, `a Leaf page made for it: \`${own}\``);
       const page = yield* fs
         .realPath(fleet.directory)
@@ -184,7 +184,6 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const argv = started!.argv;
       assert.strictEqual(argv[argv.indexOf("--model") + 1], "sonnet");
       const note = argv[argv.indexOf("--append-system-prompt") + 1]!;
-      assert.include(note, "home folder");
       assert.notInclude(note, "launch.ts");
       assert.deepStrictEqual(yield* fleet.answer, STARTED);
     },
@@ -203,6 +202,58 @@ describe("packages/fleet/scripts/new-session.ts", () => {
   );
 
   inTempDir(
+    "starts where Fleet's agent works when Claude Code refuses the home folder, on the press or its replay",
+    function* (ctx) {
+      const { fs, path } = ctx;
+      const shop = path.join(yield* fs.realPath(ctx.dir), "shop");
+      yield* fs.makeDirectory(shop);
+      // The page keeps its last agent's folder once that agent is gone.
+      const fleet = yield* pressed(ctx, {
+        holder: { session_cwd: shop, session_alive: false },
+      });
+      const refuse = path.join(fleet.binDir, "refuse");
+      const press = fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      yield* fs.writeFileString(refuse, "");
+      const refused = yield* press;
+      assert.strictEqual(refused.exitCode, 0, refused.stderr);
+      // Its thread stands, so a replay that fails says so to the agent that ran it.
+      const again = yield* press;
+      assert.strictEqual(again.exitCode, 1);
+      assert.include(again.stderr, REFUSAL);
+
+      yield* fs.writeFileString(refuse, fleet.home);
+      const ran = yield* press;
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      const starts = yield* readExeRuns(fleet.binDir, "claude");
+      assert.deepStrictEqual(
+        starts.map(({ cwd }) => cwd),
+        [fleet.home, shop, fleet.home, shop, fleet.home, shop],
+      );
+      assert.strictEqual(starts.at(-1)!.argv.at(-1), PROMPT);
+      assert.deepStrictEqual(yield* fleet.answer, STARTED);
+      const [, ...settled] = yield* fleet.threads;
+      assert.deepStrictEqual(settled, [["resolve", fleet.directory, "t1"]]);
+    },
+  );
+
+  inTempDir(
+    "tries the home folder once where Fleet's agent works there, which reads the reply",
+    function* (ctx) {
+      const home = yield* ctx.fs.realPath(ctx.dir);
+      const fleet = yield* pressed(ctx, {
+        holder: { session_cwd: home, session_alive: true },
+      });
+      yield* ctx.fs.writeFileString(ctx.path.join(fleet.binDir, "refuse"), "");
+      const ran = yield* fleet.run("new-session.ts", [fleet.directory, "a1"]);
+      assert.strictEqual(ran.exitCode, 0, ran.stderr);
+      assert.lengthOf(yield* readExeRuns(fleet.binDir, "claude"), 1);
+      const [asked] = yield* fleet.threads;
+      assert.include(asked!.join(" "), "Once you've seen to that, reply here");
+      assert.notInclude(asked!.join(" "), "start.ts");
+    },
+  );
+
+  inTempDir(
     "asks the user to see to what refused the session, which launch.ts then starts",
     function* (ctx) {
       const fleet = yield* pressed(ctx);
@@ -217,6 +268,8 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       });
       const [asked, ...more] = yield* fleet.threads;
       assert.include(asked!.join(" "), REFUSAL);
+      // No agent holds Fleet to read a reply, so the thread says how to start one.
+      assert.include(asked!.join(" "), "'fleet' 'start.ts' '--page'");
       assert.include(asked!, "--question");
       assert.deepStrictEqual(more, []);
       assert.deepStrictEqual(yield* fleet.callsAs(SESSION), []);

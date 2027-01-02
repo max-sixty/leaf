@@ -33,7 +33,7 @@ import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
 import { findThreadEntry } from "../features/margin-model.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -82,16 +82,13 @@ type ThreadLanding =
 const REPLY = ".lf-fp-reply-outlet";
 const MESSAGE = ".lf-msg[data-lf-message]";
 
-// A thread's reply and Resolve stand outside its view, in the field and on the view's
-// head line, so the view declares them
-// as its thread's own (records/thread/selectors.js,
-// `threadPart`): while it is the thread open, the reply box in the field where the
-// thread takes a reply, and Resolve; and the view itself as the thread whole. The
-// head line is the thread's own, as a card's head is, and the field's outlet holds its
-// reply, so both are drawings of the thread too, declaring the same parts: `r` on
-// Resolve there resolves the thread as on a card's, `e` there finds the messages in the
-// view above it, and Escape from the reply returns to the view, as a card's reply
-// returns to the card. The view, the head line and the outlet each declare them as they
+// A thread's reply and controls stand outside its view, in the field and on the view's
+// head line, so the view declares them as its thread's own (records/thread/selectors.js,
+// `threadPart`) while it is the thread open, and itself as the thread whole. The head
+// line is the thread's own, as a card's head is, and the field's outlet holds its reply,
+// so both are drawings of the thread too, declaring the same parts: `e` on the head line
+// finds the messages in the view under it, and Escape from the reply returns to the
+// view, as a card's reply returns to the card. The view, the head line and the outlet each declare them as they
 // stand (panel-view.js, `PresentView`; `bind`).
 const openIn = (view: Element) => {
   const id = panelNodes()?.openThreadId() ?? null;
@@ -99,14 +96,6 @@ const openIn = (view: Element) => {
 };
 const viewParts: ThreadParts = Object.freeze({
   reply: (view) => (openIn(view) ? fieldEditor(REPLY) : null),
-  resolution: (view) =>
-    openIn(view)
-      ? (panelNodes()?.head.querySelector(
-          ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-        ) ?? null)
-      : null,
-  move: (view) =>
-    openIn(view) ? (panelNodes()?.head.querySelector(".lf-thread-move") ?? null) : null,
   whole: (view) => (openIn(view) ? threadView() : null),
   controls: (view) => (openIn(view) ? (panelNodes()?.head ?? null) : null),
 });
@@ -432,12 +421,12 @@ export const createPanelThread = Effect.gen(function* () {
     const unside = declareSide(
       (get, node) => {
         const part = [threadView(), head, host.querySelector(REPLY)].find(
-          (at) => at && under(node, at),
+          (at) => at && isWithin(node, at),
         );
         const thread = panel.thread(get);
         if (part && thread && drawnThreadId(part) === thread.id)
           return placedThread(get, thread.id)?.place ?? null;
-        const card = under(node, stage) ? closestAcross(node, QUESTION_CARD) : null;
+        const card = isWithin(node, stage) ? closestAcross(node, QUESTION_CARD) : null;
         const id = card?.getAttribute("data-lf-question-id");
         const record = id ? readWork(get).byId.get(id) : null;
         return record ? questionPlace(record, get(workAtom), card).node : null;

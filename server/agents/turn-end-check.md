@@ -42,16 +42,17 @@ conversation or page, to post the thread in the agent's voice. For each ask, ret
 Leaf queues each finding for the agent's next step and repairs stale passages first. Skip
 anything an earlier turn-end check message in the conversation already reported. Report:
 
-- `stale`: anything in a page's own content, not a reply or task line, that no longer fits
-  the work as it now stands. That covers changed results, captures, or questions still
-  asking for finished work, and finished or dropped work still presented as current—such
-  as a title or opening telling finished work as news, or a section the user dropped in
-  chat. Leave out a title, opening, question, or advice overtaken only by an answer on the
-  page until the user finishes or moves on, unless the work it asks for is already done,
-  and leave out omissions the page never mentioned. Quote the exact page words. If a small
-  local word swap fixes it cleanly, set `edit` to `{words, replacement}` using an exact,
-  unique snippet from the page text below, with `replacement` written as the page writes;
-  otherwise leave `edit` null so Leaf runs a repair fork.
+- `stale`: anything in a page's own content, not a reply, a task line or the user's
+  answer, that no longer fits the work as it now stands. That covers changed results,
+  captures, or questions still asking for finished work, and finished or dropped work
+  still presented as current—such as a title or opening telling finished work as news, or
+  a section the user dropped in chat. Leave out a title, opening, question, or advice
+  overtaken only by an answer on the page until the user finishes or moves on, unless the
+  work it asks for is already done, and leave out omissions the page never mentioned.
+  Quote the exact page words. If a small local word swap fixes it cleanly, set `edit` to
+  `{words, replacement}` using an exact, unique snippet from the page text below, with
+  `replacement` written as the page writes; otherwise leave `edit` null so Leaf runs a
+  repair fork.
 - `task`: a started item or open task listed below that no longer matches the work—
   finished, dropped, or with an out-of-date line or hold reason.
 - `settled`: a question already answered elsewhere, such as in chat, or made moot by the

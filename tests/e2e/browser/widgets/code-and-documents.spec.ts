@@ -264,7 +264,7 @@ test("a markdown document switches between rendered content and exact source", a
     ),
   );
   // JSON-encode so stdin doesn't normalize `\r\n` / `\r` under `--raw`.
-  await served.run(["data", "set", served.pageDir, "document-text", "--file", "-"], {
+  await served.run(["data", "set", served.pageDir, "document-text"], {
     input: JSON.stringify(text),
   });
   await openPage(page, served.url);
@@ -307,7 +307,8 @@ test("a markdown document switches between rendered content and exact source", a
 
   await source.click();
   await expect(source).toHaveAttribute("aria-selected", "true");
-  expect(await readUnderlined()).toEqual([false, true]);
+  // The line slides over from the tab it leaves.
+  await expect.poll(readUnderlined).toEqual([false, true]);
   await expect(doc.locator("pre")).toBeVisible();
   expect(await doc.locator("code").textContent()).toBe(text);
 

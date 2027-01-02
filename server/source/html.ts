@@ -132,7 +132,7 @@ const PAGE_ALLOCATIONS: ReadonlySet<string> = new Set(
   Object.keys(kernelRegistry.$authored.allocations),
 );
 
-const OPENS: ReadonlySet<string> = new Set([
+export const OPENS: ReadonlySet<string> = new Set([
   "a:href",
   "a:xlink:href",
   "area:href",

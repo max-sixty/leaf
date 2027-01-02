@@ -22,7 +22,7 @@ import {
   type AgentFail,
   type AgentStart,
 } from "../server/protocol";
-import { askSession } from "./routing";
+import { askSession, sourceOf } from "./routing";
 import { WorkerEnv } from "./services";
 
 interface AgentTaskParams {
@@ -30,7 +30,8 @@ interface AgentTaskParams {
   reference: string;
   route: string;
   eventId: string;
-  sourceId: string;
+  /** The visitor's `CF-Connecting-IP`. */
+  address: string | null;
 }
 
 const decodeAgentAnswer = Schema.decodeUnknownSync(AgentAnswerSchema);
@@ -63,7 +64,7 @@ class RateLimiterError extends Schema.TaggedError<
 type AgentTaskError = AgentRequestLostError | AgentAnswerError | RateLimiterError;
 
 // Every leaf-agent record. Callers project the fields they log, and never spread an
-// AgentTaskParams, whose sourceId is the client's IP.
+// AgentTaskParams, whose address is the client's IP.
 export const leafAgentLog = (
   event: string,
   fields: Record<string, unknown>,
@@ -107,8 +108,11 @@ const measuredAgentOperation = <A, R>(
 
 /** The container's answer to `ask` about the page at `route`, where it took it. */
 const agentAnswer = (
-  containerId: string,
-  route: string,
+  {
+    containerId,
+    route,
+    address,
+  }: Pick<AgentTaskParams, "containerId" | "route" | "address">,
   { action, ...body }: AgentAsk,
 ): Effect.Effect<Response, AgentRequestLostError | AgentAnswerError, WorkerEnv> =>
   Effect.gen(function* () {
@@ -121,7 +125,10 @@ const agentAnswer = (
           containerId,
           new Request(`http://container${root}${AGENT_PATHS[action]}`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(address !== null && { "CF-Connecting-IP": address }),
+            },
             body: JSON.stringify(body),
           }),
         ),
@@ -149,7 +156,7 @@ const askContainer = (
   AgentRequestLostError | AgentAnswerError,
   WorkerEnv
 > =>
-  agentAnswer(params.containerId, params.route, ask).pipe(
+  agentAnswer(params, ask).pipe(
     Effect.tapErrorTag("AgentRequestLostError", ({ cause }) =>
       agentLog("container_request_lost", params, {
         action: ask.action,
@@ -181,7 +188,7 @@ const runAgentTask = (
         try: async () =>
           (
             await env.SOURCE_AGENT_RATE_LIMITER.limit({
-              key: params.sourceId,
+              key: sourceOf(params.address),
             })
           ).success,
         catch: (cause) => new RateLimiterError({ cause }),
@@ -210,16 +217,14 @@ const runAgentTask = (
 // A page's first write waits while its container boots, restores the session's record,
 // starts the App Server and composes the page's layer. A visitor who focuses a text box
 // is about to write, so the edge asks the container to compose that page's layer then,
-// which starts it too, and all of it overlaps their typing. Reads alone still start
-// nothing.
+// which starts it too, and all of it overlaps their typing.
 export const prewarmContainer = (
-  containerId: string,
-  reference: string,
-  route: string,
+  params: Omit<AgentTaskParams, "eventId">,
 ): Effect.Effect<void, never, WorkerEnv> =>
   Effect.gen(function* () {
+    const { reference, route } = params;
     const [elapsed, outcome] = yield* Effect.timed(
-      Effect.result(agentAnswer(containerId, route, { action: "prewarm" })),
+      Effect.result(agentAnswer(params, { action: "prewarm" })),
     );
     const durationMs = Math.round(Duration.toMillis(elapsed));
     if (Result.isFailure(outcome)) {

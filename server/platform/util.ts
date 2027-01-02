@@ -21,7 +21,7 @@ import {
   Stream,
 } from "effect";
 import { Base64Url, Hex } from "effect/encoding";
-import { NetAddress } from "effect/net";
+import { IpNetwork, NetAddress } from "effect/net";
 
 const textEncoder = new TextEncoder();
 
@@ -84,6 +84,20 @@ export const isLoopbackIp = (host: string): boolean => {
     : false;
 };
 
+// Carrier-grade NAT's addresses, from which Tailscale numbers machines.
+const SHARED = IpNetwork.fromStringUnsafe("100.64.0.0/10");
+
+/** Whether `address` is an IP address that only machines on its own network can reach. */
+export const isPrivateIp = (address: string): boolean => {
+  const parsed = NetAddress.ipFromString(address);
+  if (Result.isFailure(parsed)) return false;
+  const ip = NetAddress.toCanonical(parsed.success);
+  if (NetAddress.isLinkLocal(ip) || IpNetwork.contains(SHARED, ip)) return true;
+  return NetAddress.isIpv4Address(ip)
+    ? NetAddress.isPrivate(ip)
+    : NetAddress.isUniqueLocal(ip);
+};
+
 /** Constant-time UTF-8 string comparison for bearer/bridge/key verification. */
 export const timingSafeEqualString = (left: string, right: string): boolean => {
   const leftBuf = textEncoder.encode(left);
@@ -102,6 +116,10 @@ export const shellQuote = (value: string): string => {
   if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;
   return `'${value.replaceAll("'", "'\"'\"'")}'`;
 };
+
+/** A command to run in a shell, from its words. */
+export const shellJoin = (...words: ReadonlyArray<string>): string =>
+  words.map(shellQuote).join(" ");
 
 /** Exponential backoff ladder: 1s, 2s, 4s, 8s, 16s, capped at 30s. */
 export const retryDelaySeconds = (attempt: number): number =>
@@ -165,4 +183,4 @@ export const parseJsonObject = (
 
 /** Guidance appended when a command requires a text or JSON body that was omitted. */
 export const NO_BODY =
-  "pass --text, --file PATH or a pipe on stdin; --file - reads any stdin";
+  "pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket";

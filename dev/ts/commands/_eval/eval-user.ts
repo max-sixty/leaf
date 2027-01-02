@@ -28,7 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Duration, Effect, FileSystem } from "effect";
 import type { ElementHandle, Locator, Page } from "playwright-core";
-import { shellQuote } from "../../../../server/platform/util.ts";
+import { shellJoin } from "../../../../server/platform/util.ts";
 import type * as DrawnQuotesMod from "../../../in_page/drawn_quotes.ts";
 import { armEnvironment, MODELS } from "../../lib/arms.ts";
 import {
@@ -372,7 +372,7 @@ export const decide = Effect.fn("evalUser.decide")(function* (
   }
   yield* Effect.addFinalizer(() => run(`-s=${session}`, "detach").pipe(Effect.ignore));
   const prompt = fill(USER.prompt, {
-    cli: command.map(shellQuote).join(" "),
+    cli: shellJoin(...command),
     session,
     task,
   });

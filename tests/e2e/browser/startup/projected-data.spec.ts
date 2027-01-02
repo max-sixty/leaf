@@ -1104,11 +1104,8 @@ test("data readiness settles across failed drawings, keeps exception evidence, a
   });
   await set([{ key: "api", value: "Broken" }]);
   await told(recoveryPage);
-  await expect(recoveryPage.locator("lf-feed .lf-error-head")).toHaveText(
-    "<lf-feed> failed",
-  );
   await expect(recoveryPage.locator("lf-feed .lf-error-reason")).toHaveText(
-    "projection rejected",
+    "<lf-feed> failed: projection rejected",
   );
   const rejectedErrors = await consumeBrowserErrors(
     recoveryPage,

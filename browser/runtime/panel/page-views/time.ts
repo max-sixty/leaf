@@ -38,7 +38,7 @@ import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { authoredDocument } from "../../features/version.js";
 import { actionClass } from "../../shared/control-faces.js";
-import { buttonAttributes, offerAttributes } from "../../lib/controls.js";
+import { buttonAttributes, controlAttributes } from "../../lib/controls.js";
 import {
   listenEvents,
   noop,
@@ -490,14 +490,14 @@ const storyView = (
         })
         .on("click", TimeMessage.Picked({ key: moment.key }))
         .children(
-          h.span.children(
+          h.span.class("lf-row-lead").children(
             // A story over several days says each as it comes.
             index && dayOf(moment.at) !== dayOf(strand.moments[index - 1]!.at)
               ? h.b.children(dayOf(moment.at))
               : null,
             timeOfDay(moment.at),
           ),
-          h.span.children(moment.words),
+          h.span.class("lf-row-main").children(moment.words),
         ),
     );
   return h.aside.class("lf-time-story").children(
@@ -506,7 +506,7 @@ const storyView = (
       name
         ? h.a
             .attr("href", pageUrl(`revisions/${name}.html?pin`))
-            .attrs(offerAttributes("a", actionClass("inline")))
+            .attrs(controlAttributes("a", actionClass("inline")))
             .children(`Open r${/\d+/.exec(name)}`)
         : null,
     ),

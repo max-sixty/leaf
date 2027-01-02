@@ -268,7 +268,7 @@ import {
 import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -580,7 +580,7 @@ const panelCore = Effect.gen(function* () {
     const error = field.unsaidError(get);
     if (error) return { kind: "error" as const, ...error };
     const status = field.unsaidStatus(get);
-    if (status) return { kind: "status" as const, words: status };
+    if (status) return { kind: "status" as const, ...status };
     const ready = folded ? field.pageWaits(get) : field.unsaidReady(get);
     return ready ? { kind: "ready" as const, words: ready } : null;
   }
@@ -596,7 +596,7 @@ const panelCore = Effect.gen(function* () {
         panel.expandRow();
         nav.clearPanelRow();
       } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
-      if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();
+      if (panel.top(read)?.thread && isWithin(node, boxElement(read))) nav.closePanel();
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
@@ -650,7 +650,8 @@ const panelCore = Effect.gen(function* () {
     // leaves the user where they are, such as in a half-typed reply.
     const keepFocus = (event: MouseEvent) => {
       const pressed = event.target instanceof Node ? event.target : null;
-      if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
+      if (!isWithin(closestAcross(pressed, PRESS_FOCUSES), host))
+        event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     const standing = box.standBox(at);
@@ -695,7 +696,7 @@ const panelCore = Effect.gen(function* () {
         const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
-        void keep?.(
+        keep?.(
           () => (panel.peek().opening === drawnOpening ? shownView() : null),
           () =>
             leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")

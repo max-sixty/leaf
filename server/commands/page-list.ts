@@ -48,8 +48,12 @@ export const PageListEntry = Schema.Struct({
   page: Schema.String.annotateKey({ description: "the page's directory" }),
   page_key: Schema.String.annotateKey({ description: "the id other pages know it by" }),
   title: Schema.String,
-  url: Schema.NullOr(Schema.String).annotateKey({
-    description: "its address, or null where no server is up",
+  user_url: Schema.NullOr(Schema.String).annotateKey({
+    description: "the link to give the user, or null where no server is up",
+  }),
+  local_url: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "its address for a program on this machine, or null where no server is up",
   }),
   lifetime: Schema.NullOr(ServiceLifetimeSchema).annotateKey({
     description:
@@ -122,7 +126,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     if (status === undefined) continue;
     if (status.listing !== undefined) {
       listings.set(page, status.listing);
-    } else if (status.url !== null || isClaimed) {
+    } else if (status.server !== undefined || isClaimed) {
       unlisted.set(page, status);
     }
   }
@@ -135,7 +139,8 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const resolved = claims.get(page);
     const claim = resolved?.claim;
     const session = resolved?.session ?? null;
-    let url: string | null = unlisted.get(page)?.url ?? null;
+    const server = unlisted.get(page)?.server;
+    const url = listing?.url ?? server?.url;
 
     let title: string;
     let questions: number | null;
@@ -147,7 +152,6 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       threads = null;
     } else {
       title = listing.title;
-      url = listing.url;
       questions = listing.questions;
       threads = listing.threads;
     }
@@ -164,17 +168,22 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
 
     // Another Leaf may have written a record that this one can't read.
     const service =
-      url !== null
-        ? yield* pageServices
+      listing === undefined
+        ? server?.service
+        : yield* pageServices
             .readService(page)
-            .pipe(Effect.orElseSucceed(() => undefined))
+            .pipe(Effect.orElseSucceed(() => undefined));
+    const links =
+      url !== undefined && service !== undefined
+        ? yield* pageServices.pageLinks(url, service)
         : undefined;
 
     listed.push({
       page,
       page_key: pageKeyOfCanonical(page),
       title,
-      url,
+      user_url: links?.userUrl ?? url ?? null,
+      local_url: links?.localUrl ?? url ?? null,
       lifetime: service?.lifetime ?? null,
       questions,
       threads,

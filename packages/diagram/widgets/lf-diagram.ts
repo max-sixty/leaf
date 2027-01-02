@@ -275,7 +275,12 @@ const Paint = Mount.makeStream(
               Effect.sync(() => {
                 const spoken = spokenWords(source);
                 const normal = pele.parse(spoken.drawn);
-                const natural = pele.render(normal, options);
+                // A sequence is read from its messages, which Pele sets at 7/8 of this
+                // size, so where it fits they take the size of other diagrams' boxes.
+                const natural = pele.render(
+                  normal,
+                  normal.type === "sequence" ? { ...options, fontSize: 16 } : options,
+                );
                 let compact: typeof normal | undefined;
                 let drawn: Drawn | null = null;
                 let reported = false;

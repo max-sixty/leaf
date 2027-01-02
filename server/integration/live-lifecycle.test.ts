@@ -1522,13 +1522,13 @@ describe("integration/live-lifecycle", () => {
         const stateServer = (
           JSON.parse(stateOut.stdout) as {
             readonly server: {
-              readonly url: string;
+              readonly user_url: string;
               readonly runtime: { readonly path: string };
             };
           }
         ).server;
         assert.strictEqual(stateServer.runtime.path, yield* fs.realPath(rootDir));
-        assert.strictEqual(stateServer.url, reading.url);
+        assert.strictEqual(stateServer.user_url, reading.url);
 
         // Detached `_serve` runs in stateHome, NOT the ephemeral caller cwd or page dir!
         const expectedStateRoot = yield* fs.realPath(

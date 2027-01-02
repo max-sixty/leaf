@@ -16,11 +16,7 @@
  * Tab, Enter and Space their native route, and its description is the card. A press on
  * the phrase or the card is the gloss's alone, inside a `<label>` too, so it ticks no
  * field. In a label with no `for`, a gloss stands after its field, since the label names
- * the first control inside it; one written before reports so as the page's error.
- *
- * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
- * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and
- * `data-lf-away` on the card declaratively via `renderSource`. */
+ * the first control inside it; one written before reports so as the page's error. */
 import {
   Command,
   Component,

@@ -858,6 +858,7 @@ describe("pages/packages (init, install, list, and run)", () => {
           description: "Select callout for highlighted notices.",
           entries: ["lf-callout"],
           contracts: [],
+          path: second.package,
         });
         assert.isFalse(byName.has("ghost"));
 

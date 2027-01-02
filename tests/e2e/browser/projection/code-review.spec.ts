@@ -1675,6 +1675,8 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
     await served.setData("review-patch", makeManifest('+return "newer"\n'));
     await told(page);
     await summaries.nth(1).click();
+    // Its rows move the next file as they draw.
+    await expect(diff.locator("[data-line]")).toHaveCount(2);
     await summaries.nth(2).click();
     await expect(diff.locator("[data-line]")).toHaveCount(4);
 

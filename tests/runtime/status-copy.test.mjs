@@ -235,7 +235,7 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   ]);
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped" }), [
     "Stopped — ask Claude to go on",
-    "Stopped 5m ago. Answers and comments are saved. Claude’s own window may say why. Ask Claude to go on.",
+    "Stopped 5m ago. Answers and comments are saved. A comment here starts Claude again. Its own window may say why it stopped. Ask Claude to go on.",
   ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
     "Not heard from Claude yet",
@@ -425,19 +425,38 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 // A tab can't tell a session that ended while it was hidden from a dropped network, so
 // one sentence is true of both. A hosted copy has no session the user could start.
-test("an unreachable local page asks the user to get it back, without work lists", () => {
+test("an unreachable page asks for what the user can do, without work lists", (t) => {
+  const url = location.href;
+  t.after(() => window.happyDOM.setURL(url));
+  window.happyDOM.setURL("http://127.0.0.1/");
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
-  const adds = "If Claude has quit, start it first.";
+  // At this computer's own address the page may be local or come through an ssh tunnel.
+  const adds =
+    "If you opened it with an ssh command, run that again. Otherwise ask Claude to bring it back, and if Claude has quit, start it first.";
   const offline = {
     kind: "unreachable",
-    summary: "Page offline — ask Claude to bring it back",
-    explanation: `Page offline — ask Claude to bring it back. ${adds}`,
+    summary: "Page offline — Claude or your connection stopped",
+    explanation: `Page offline — Claude or your connection stopped. ${adds}`,
     adds,
     asks: true,
   };
   assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
   assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
+  // A page on another network has a connection to lose, which the user can mend.
+  window.happyDOM.setURL("http://devbox/");
+  const networked = unreachable(state(READY));
+  assert.equal(networked.summary, "Page offline — check your connection");
+  assert.ok(networked.adds.startsWith("No answer from devbox."));
+  assert.ok(networked.adds.includes("ask Claude to bring the page back"));
+  // With the tab itself off the network, an answer waits on the user's own connection.
+  t.mock.getter(navigator, "onLine", () => false);
+  const cutOff = (sending) =>
+    pageStatus(readAtom, state(READY), { reach: "unreachable" }, sending);
+  assert.equal(cutOff(false).summary, "You’re offline");
+  assert.equal(cutOff(false).asks, false);
+  assert.equal(cutOff(true).asks, true);
+  t.mock.restoreAll();
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
   const lost = "Lost the connection — reconnecting";
   assert.deepEqual(unreachable(hosted), {

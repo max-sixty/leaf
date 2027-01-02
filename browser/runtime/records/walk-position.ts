@@ -8,8 +8,9 @@
    comes and goes. An open comparison's walk shows while no other applies (`restWalk`).
 
    A stop that is finished, as a thread is once resolved and a question once answered,
-   leaves the walk, and its pip drops out from where it stood (`left`), so the user sees
-   which one went. The strip closes up at once, as a step redraws it.
+   leaves the walk, and its pip drops out from where it stood (`left`) as the rest slide
+   into its place, so the user sees which one went and which they are on now. The walk's
+   last stop drops out too, and the strip closes after it.
 
    A widget says its walk's position by applying `WalkStop` to the stop it landed on. That
    lasts a step's notice (four seconds) at most, and ends sooner with another step, with
@@ -137,11 +138,10 @@ export function listWalkPosition<T>(
   return { target, position: index + 1, total: items.length, noun, qualifier };
 }
 
-/** Read a walk live: the one a step began, unless `walk` names another. */
-export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom)) {
-  if (!walk) return null;
-  const position = walk.read(get);
-  if (!position || position.total <= 0) return null;
+// Where a walk stands, with no stop left in it included.
+function readWalk(get: AtomRead, walk: Walking | null) {
+  const position = walk?.read(get);
+  if (!walk || !position) return null;
   // A press names what the user saw. The browser cancels a release on a
   // different button. A click before the next draw resolves in the live list.
   // Long walks draw a track, so they need no keys even for a large search.
@@ -170,7 +170,12 @@ export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom))
     mode: walk.mode,
   };
 }
-export type WalkReading = NonNullable<ReturnType<typeof walkPosition>>;
+export type WalkReading = NonNullable<ReturnType<typeof readWalk>>;
+/** Read a walk live: the one a step began, unless `walk` names another. */
+export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom)) {
+  const reading = readWalk(get, walk);
+  return reading?.total ? reading : null;
+}
 
 // The walk the field shows while no other applies.
 const resting = createStateAtom<Walking | null>(null);
@@ -223,10 +228,11 @@ function stopsLeft(was: ShownWalk | null, now: WalkReading): readonly LeftStop[]
     const current = index === was.position - 1;
     return [{ key, stop, current, before: all[index + 1] ?? null }];
   });
-  return [...was.left, ...stops].filter(({ key }) => !stand.has(key));
+  // Of two that stood ahead of the same stop, the one that left first stood nearer to it.
+  return [...stops, ...was.left].filter(({ key }) => !stand.has(key));
 }
 // Where the walk stands now, which its publication follows.
-const liveWalk = Atom.make((get) => walkPosition(get));
+const liveWalk = Atom.make((get) => readWalk(get, get(walking.atom)));
 
 /** The walk's publication, for as long as a live page stands: it follows where the walk
  *  stands (`liveWalk`) and, in the frame's pass after the reading moves, publishes its
@@ -250,15 +256,18 @@ export const walkPublication = Layer.effectDiscard(
     let frame = 0;
     const dropped = () => {
       const walk = registry.get(shown.atom);
-      if (walk) shown.set(Object.freeze({ ...walk, left: [] }));
+      shown.set(walk?.total ? Object.freeze({ ...walk, left: [] }) : null);
     };
     const publish = () => {
       try {
         registry.refresh(liveWalk);
         const walk = registry.get(liveWalk);
-        if (!walk) retireWalk();
+        if (!walk?.total) retireWalk();
         const left = walk ? stopsLeft(registry.get(shown.atom), walk) : [];
-        shown.set(walk && Object.freeze({ ...walk, left }));
+        // With its last stop finished, it shows only while that one drops out.
+        shown.set(
+          walk && (walk.total || left.length) ? Object.freeze({ ...walk, left }) : null,
+        );
         // Their pips take this long to drop out (floating-panel.css), and a field drawn
         // later would drop them again.
         if (left.length)

@@ -8,11 +8,12 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Scheduler from "effect/Scheduler";
-import type { VisitorSession } from "./index";
+import type { ContainerSlots, VisitorSession } from "./index";
 
 export interface Env {
   ASSETS: Fetcher;
   PAGES: DurableObjectNamespace<VisitorSession>;
+  SLOTS: DurableObjectNamespace<ContainerSlots>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
   MODEL_RATE_LIMITER: RateLimit;

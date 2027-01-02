@@ -346,11 +346,10 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
           '<h1 id="t">Trace</h1><lf-trace id="run" source="journey"></lf-trace>' +
           "</main></body></html>",
       );
-      const stored = yield* runProcess(
-        launcher,
-        ["data", "set", page, "journey", "--file", "-"],
-        { stdin: JSON.stringify(value) },
-      );
+      const stored = yield* runProcess(launcher, ["data", "set", page, "journey"], {
+        env: { LEAF_STDIN_PIPED: "1" },
+        stdin: JSON.stringify(value),
+      });
       assert.strictEqual(stored.exitCode, 0, stored.stderr || stored.stdout);
     },
   );

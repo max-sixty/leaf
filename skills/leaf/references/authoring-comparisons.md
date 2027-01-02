@@ -13,9 +13,11 @@ they never read as part of what is shown.
 
 Build screen mockups in page HTML scoped with `@scope (#its-id)` so the user can select
 words and comment on any part. Words inside an `<iframe>` or custom shadow root take no
-comment in place, so frame only previews that genuinely need an isolated document. For a
-phone's width, put the mockup in a phone-width box with `container-type: inline-size` and
-use container queries.
+comment in place, so frame only previews that genuinely need an isolated document. `c`
+pressed in a frame comments on the whole of it, but only where the frame shows a file
+under `page/` or a `srcdoc`, without `sandbox`: Leaf hears no key in any other, or in a
+frame inside a frame. For a phone's width, put the mockup in a phone-width box with
+`container-type: inline-size` and use container queries.
 
 - **Take-or-keep change**: lead above the options with one before-and-after capture pair,
   or a current capture beside a sketch if unbuilt. Keep secondary variants, diagnostic
@@ -33,11 +35,12 @@ use container queries.
 ## Options the user tries
 
 When the user tests options by operating them—stepping through states, replaying motion,
-or dragging widths—let the control that tries an option also record the pick. Ask with a
-playground (`leaf package list`) whose choice form records the pick and whose view form
-holds local scene controls. A separate choice widget beside preview controls makes the
-user select each option twice and lets the preview and recorded pick diverge. When making
-an existing question interactive, move it into the playground under the same `id`.
+or dragging widths—let the control that tries an option also record the pick. Where a
+form fits, ask with a playground (`leaf package list`) whose choice form records the
+pick and whose view form holds local scene controls. A separate choice widget beside
+preview controls makes the user select each option twice and lets the preview and
+recorded pick diverge. When making an existing question interactive, move it into the
+playground under the same `id`.
 
 ## Asked blind
 

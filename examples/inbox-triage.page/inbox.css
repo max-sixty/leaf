@@ -1080,7 +1080,11 @@ lf-triage .words :is(pre, table) {
   overflow-x: auto;
 }
 lf-triage .words pre {
-  font: 13px/20px ui-monospace, Menlo, Consolas, monospace;
+  font:
+    13px/20px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
 }
 lf-triage .words :is(td, th) {
   padding: 3px 18px 3px 0;

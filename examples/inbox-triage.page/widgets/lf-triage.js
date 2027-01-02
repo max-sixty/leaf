@@ -166,22 +166,25 @@ const write = command("write", { draft: Schema.String }, (root, { draft }) => {
 });
 /** A letter with a blank in it doesn't go. It opens with the blank selected, for what is
  *  typed next to fill. */
-const check = Command.make("Triage.check", { args: { mail: Schema.String } }, ({ mail }) =>
-  Effect.gen(function* () {
-    const root = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(HostRef));
-    const draft = root?.querySelector(`#${mail} .reply lf-draft`);
-    const body = draft?.querySelector(".lf-draft-body");
-    const texts = body && document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-    while (texts?.nextNode()) {
-      const { currentNode: node } = texts;
-      const { 0: blank, index } = BLANK.exec(node.data) ?? {};
-      if (!blank) continue;
-      getSelection().setBaseAndExtent(node, index, node, index + blank.length);
-      draft.querySelector('[data-lf-draft-action="edit"]')?.click();
-      return Msg.Checked({ blank: true });
-    }
-    return Msg.Checked({ blank: false });
-  }),
+const check = Command.make(
+  "Triage.check",
+  { args: { mail: Schema.String } },
+  ({ mail }) =>
+    Effect.gen(function* () {
+      const root = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(HostRef));
+      const draft = root?.querySelector(`#${mail} .reply lf-draft`);
+      const body = draft?.querySelector(".lf-draft-body");
+      const texts = body && document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      while (texts?.nextNode()) {
+        const { currentNode: node } = texts;
+        const { 0: blank, index } = BLANK.exec(node.data) ?? {};
+        if (!blank) continue;
+        getSelection().setBaseAndExtent(node, index, node, index + blank.length);
+        draft.querySelector('[data-lf-draft-action="edit"]')?.click();
+        return Msg.Checked({ blank: true });
+      }
+      return Msg.Checked({ blank: false });
+    }),
 );
 /** A click anywhere in a reply or the principles that is no control types there, as in any
  *  mail program, where the letters would else be the list's keys.
@@ -698,7 +701,9 @@ const Triage = Html.component({
             textOf("subject", "subject", subject || "(no subject)"),
             nodeOf("p", "from", { class: "from" }, [
               nodeOf("b", "b", {}, [capital(names(from))]),
-              [to && ` to ${names(to)}`, cc && ` cc ${names(cc)}`].filter(Boolean).join(","),
+              [to && ` to ${names(to)}`, cc && ` cc ${names(cc)}`]
+                .filter(Boolean)
+                .join(","),
             ]),
             textOf("date", "date", date ? when(date) : ""),
           ]),
@@ -817,7 +822,9 @@ const Triage = Html.component({
             email(`found-${mail.id}`, mail, [
               nodeOf("b", "subject", {}, [mail.subject || "(no subject)"]),
               " ",
-              ...why.map((text, at) => (at % 2 ? nodeOf("mark", `m${at}`, {}, [text]) : text)),
+              ...why.map((text, at) =>
+                at % 2 ? nodeOf("mark", `m${at}`, {}, [text]) : text,
+              ),
             ]),
           ),
         );
@@ -883,17 +890,21 @@ const Triage = Html.component({
       ? [
           section("found", "Found", found.mails.map(row)),
           section("before", "Earlier", found.earlier.map(old)),
-          ...[...new Set(found.events.map(({ on: at }) => at.slice(0, 10)))].map((day) =>
-            agenda(
-              day,
-              found.events.filter(({ on: at }) => at.startsWith(day)),
-            ),
+          ...[...new Set(found.events.map(({ on: at }) => at.slice(0, 10)))].map(
+            (day) =>
+              agenda(
+                day,
+                found.events.filter(({ on: at }) => at.startsWith(day)),
+              ),
           ),
           !Object.values(found).flat().length &&
             box("p", "none", "Nothing here says that"),
           press(
             `Have ${agent} look through the rest`,
-            Msg.Said({ text: `Find “${model.search}” in the rest of the email`, mail: null }),
+            Msg.Said({
+              text: `Find “${model.search}” in the rest of the email`,
+              mail: null,
+            }),
             "ask-all",
           ),
         ]
@@ -1282,7 +1293,11 @@ const Triage = Html.component({
         "bar",
         press("Back", Msg.Left(), "act to-list"),
         open.archived
-          ? press("Bring back", Msg.Undone({ verb: "archive", units: [open.id] }), "act")
+          ? press(
+              "Bring back",
+              Msg.Undone({ verb: "archive", units: [open.id] }),
+              "act",
+            )
           : [press("Archive", Msg.Filed({ verb: "archive" }), "act"), putOff()],
         box("span", "gap"),
         kinds(open),

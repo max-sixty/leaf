@@ -55,10 +55,12 @@ async function expectPlan(page: Page) {
   const stage = stageOf(page);
   const time = page.getByLabel("Time");
   let at = Number(await time.getAttribute("max"));
+  // A slow machine takes longer over the gestures, and as many steps back.
+  const step = 100 * Math.ceil(at / 10_000);
   await time.fill(String(at));
   await expect(stage.locator("#tuesday")).toHaveAttribute("selected", "");
   const backTo = async (shown: Locator) => {
-    while (at > 0 && !(await shown.isVisible())) await time.fill(String((at -= 100)));
+    while (at > 0 && !(await shown.isVisible())) await time.fill(String((at -= step)));
     expect(at).toBeGreaterThan(0);
   };
   // Opening the menu closed it.

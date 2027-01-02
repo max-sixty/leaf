@@ -332,7 +332,7 @@ test("decideCardTransition yields a detached thread while the user is in the car
   );
 });
 
-test("the opening steps on with the card, stays while the next thread's row is folded, and closes with it", () => {
+test("the opening steps on with the card, whose next row opens the options folded over its thread, and closes with it", () => {
   const leaving = (overrides) =>
     decide({
       prev: intentFor("e1", "t1", 0),
@@ -355,8 +355,10 @@ test("the opening steps on with the card, stays while the next thread's row is f
   assert.equal(leaving({ standing: null }).kind, "advance");
   assert.equal(openThread().key, "t2");
 
-  assert.equal(leaving(controlled("needs-unfold")).kind, "unfold");
-  assert.equal(openThread().key, "t1");
+  const unfolds = leaving(controlled("folded"));
+  assert.equal(unfolds.kind, "advance");
+  assert.equal(unfolds.intent.disclosed, true);
+  assert.equal(openThread().key, "t2");
 
   assert.deepEqual(leaving(controlled("unavailable")), {
     kind: "close",
@@ -384,11 +386,38 @@ test("the opening steps on with the card, stays while the next thread's row is f
   assert.equal(openThread().key, "t1");
 });
 
-test("decideCardTransition closes the card of a thread whose own row has no control to hang from", () => {
-  assert.deepEqual(
+test("decideCardTransition keeps the card of a thread whose new row folds its control", () => {
+  const folding = (over) =>
+    decide({
+      prev: intentFor("id:p1@quote", "t1", 0),
+      posture: "in-card",
+      inventory: [entryWithThreads("id:sug", "sug", [threadItem("t1")])],
+      targetThreadIds: ["t1"],
+      seated: new Set(),
+      standing: { id: "t1", resolved: false },
+      room: true,
+      accompaniesOnMove: () => true,
+      controlFor: () => ({ state: "folded", changed: true }),
+      ...over,
+    });
+  const moved = folding({});
+  assert.equal(moved.kind, "stay");
+  assert.equal(moved.intent.entryKey, "id:sug");
+  assert.equal(moved.intent.disclosed, true);
+
+  // The row folds over the thread the card already hangs there for, and over the control
+  // the user stands on.
+  const stood = folding({ prev: intentFor("id:sug", "t1", 0), posture: "on-opener" });
+  assert.equal(stood.intent.disclosed, true);
+  assert.equal(stood.landing, "opener");
+});
+
+test("a thread whose own row has no control to hang from goes to the panel with the user in its card, else closes", () => {
+  const unheld = (posture, editing) =>
     decide({
       prev: intentFor("e1", "t1", 0),
-      posture: "in-card",
+      posture,
+      editing,
       inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
       targetThreadIds: ["t1"],
       seated: new Set(),
@@ -396,7 +425,11 @@ test("decideCardTransition closes the card of a thread whose own row has no cont
       room: true,
       accompaniesOnMove: () => false,
       controlFor: () => ({ state: "unavailable", changed: false }),
-    }),
-    { kind: "close", landing: "target" },
-  );
+    });
+  assert.deepEqual(unheld("in-card", false), { kind: "yield" });
+  assert.deepEqual(unheld("elsewhere", true), { kind: "yield" });
+  assert.deepEqual(unheld("elsewhere", false), {
+    kind: "close",
+    landing: "none",
+  });
 });

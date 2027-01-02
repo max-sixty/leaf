@@ -943,16 +943,19 @@ test(
     const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
     const at = () => left.locator("html").evaluate(() => location.hash);
     await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(page).toHaveTitle("Cut the film · Fleet");
     await left.getByRole("link", { name: "To the end" }).click();
     await expect(left.locator("#end")).toBeInViewport();
     await page
       .locator("lf-fleet .lf-fleet-row", { hasText: "Fit the baffles" })
       .click();
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
+    await expect(page).toHaveTitle("Fit the baffles · Fleet");
     await expect(shown).toBeFocused();
 
     await page.evaluate(() => history.back());
     await expect(shown).toHaveAttribute("title", "Cut the film");
+    await expect(page).toHaveTitle("Cut the film · Fleet");
     await expect(shown).toBeFocused();
     await expect(left.locator("#end")).toBeInViewport();
     expect(await at()).toBe("#end");
@@ -1979,6 +1982,7 @@ test.describe("the summary", () => {
 
       // So does one a key takes the user to.
       await page.getByRole("button", { name: "Summary" }).click();
+      await expect(page).toHaveTitle("Fleet");
       await page.keyboard.press("t");
       await expect(inThread).toContainText("is the sweep on?");
       // The key's move to the thread is a step of its own.

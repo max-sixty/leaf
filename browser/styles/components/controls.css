@@ -2090,17 +2090,9 @@ img[data-lf-media-zoom] {
 .lf-mark-action[data-lf-corner] {
   position: absolute;
   z-index: 1;
+  border: 1px solid var(--lf-ring, var(--lf-rule));
   background: var(--lf-surface);
-  box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-rule)),
-    var(--lf-raise-1);
-}
-/* A forced palette drops the ground's ring and lift, so it takes a system edge. A
-   toolbar's ground keeps its real border. */
-@media (forced-colors: active) {
-  .lf-mark-action[data-lf-corner] {
-    border: 1px solid ButtonText;
-  }
+  box-shadow: var(--lf-raise-1);
 }
 
 /* The general leaf text box, in one rule. It is stated page-side like the rest of the

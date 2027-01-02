@@ -895,6 +895,18 @@ describe("Event admission refusal classes & enrichment", () => {
       ),
     ).toBe(true);
 
+    expect(
+      Result.isSuccess(
+        admit(view, [], {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "held, pressed on its picture",
+          holds: "chart1",
+          anchor: { element: "chart1", shown: { excerpt: "Pressed here" } },
+        }),
+      ),
+    ).toBe(true);
     expectRefused(
       admit(view, [], {
         kind: "comment",
@@ -1410,9 +1422,9 @@ describe("Event admission refusal classes & enrichment", () => {
             path.join(resolvedPageDir, "files.json"),
             JSON.stringify({
               bindings: {
-                notes: "notes.md",
-                outside: grantedFile,
-                denied: ungrantedFile,
+                notes: { path: "notes.md", text: true },
+                outside: { path: grantedFile, text: true },
+                denied: { path: ungrantedFile, text: true },
               },
             }),
           );
@@ -1422,7 +1434,7 @@ describe("Event admission refusal classes & enrichment", () => {
           yield* fs.writeFileString(
             path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}.json`),
             JSON.stringify({
-              bindings: { outside: grantedFile },
+              bindings: { outside: { path: grantedFile, text: true } },
             }),
           );
 

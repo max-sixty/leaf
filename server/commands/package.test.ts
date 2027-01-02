@@ -608,7 +608,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         );
         yield* write(
           "demo-page/page/widgets/lf-local.ts",
-          'window.addEventListener("keydown", (_e: KeyboardEvent) => {});\n',
+          'window.addEventListener("keydown", (_e: KeyboardEvent) => {});\nexport default null;\n',
         );
         yield* write(
           "demo-page/page/helper.js",

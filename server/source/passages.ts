@@ -9,6 +9,7 @@
 import { Predicate } from "effect";
 import { FAILSAFE_SCHEMA, load } from "js-yaml";
 import MarkdownIt from "markdown-it";
+import cjkFriendly from "markdown-it-cjk-friendly";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
@@ -94,6 +95,7 @@ const renderedWords = (markup: string, imageAlt = false): string => {
 
 const md = createMarkdownDialect({
   Parser: MarkdownIt,
+  cjkFriendly,
   taskLists,
   baseUrl: "https://page.invalid/",
   renderedWords,
@@ -101,6 +103,7 @@ const md = createMarkdownDialect({
 
 const fileMd = createMarkdownDialect({
   Parser: MarkdownIt,
+  cjkFriendly,
   taskLists,
   file: { FAILSAFE_SCHEMA, load },
   baseUrl: "https://page.invalid/",
@@ -110,6 +113,7 @@ const fileMd = createMarkdownDialect({
 const messageMd = (() => {
   const parser = createMarkdownDialect({
     Parser: MarkdownIt,
+    cjkFriendly,
     taskLists,
     html: true,
     baseUrl: "https://page.invalid/",

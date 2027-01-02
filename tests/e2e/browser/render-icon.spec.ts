@@ -528,6 +528,9 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
   await expect(seatB).not.toHaveAttribute("data-lf-panel-anchor", "");
   await expect(iconA).toHaveCount(1);
   await expect(seatB.locator(".lf-fp-icon")).toHaveCount(0);
+  // The seat the icon isn't at draws no box of its own.
+  await expect(seatA).toHaveCSS("opacity", "1");
+  await expect(seatB).toHaveCSS("opacity", "0");
   await expect(panel.locator(".lf-fp-icon")).toHaveCount(0);
 
   const styles = await iconA.evaluate((el) => {

@@ -376,4 +376,9 @@
   lf-icon[data-lf-panel-anchor] {
     anchor-name: --lf-icon;
   }
+  /* A seat without the icon draws nothing, whatever box its page gave it. Hiding it by
+     `visibility` would also keep it from taking the icon (`registerIcon`). */
+  lf-icon:not([data-lf-panel-anchor]) {
+    opacity: 0;
+  }
 }

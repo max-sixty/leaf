@@ -418,12 +418,10 @@ const DrawFormula = Mount.make(
     Effect.gen(function* () {
       yield* Stream.runForEach(changes, () =>
         Effect.sync(() => {
-          if (formulasReady()) {
-            typesetFormula(element, false);
-            return;
-          }
+          const draw = () => typesetFormula(element, false, undefined, true);
+          if (formulasReady()) return draw();
           const done = loadFormulas().then((ok) => {
-            if (ok) typesetFormula(element, false);
+            if (ok) draw();
           });
           element.dispatchEvent(new PendingTaskEvent(done));
         }),

@@ -366,6 +366,13 @@ export function releaseLabels(releases) {
       </lf-tabs>
     </main>
     <script type="module">
+      // The width is how the code is seen and no part of the answer, so it stands in a
+      // form of its own, which Reset puts back too.
+      const [view, answer] = document.querySelectorAll(
+        "#code-comparison-playground > form",
+      );
+      answer.addEventListener("reset", () => view.reset());
+
       // Each candidate's caption says how tall its code stands and how much of it is hidden.
       const sizes = new ResizeObserver(() => {
         for (const candidate of document.querySelectorAll(

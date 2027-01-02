@@ -14,7 +14,7 @@ const HOW = slide("how", "One more person");
 const ASK = slide("ask", "Open at seven");
 const talk = (...slides: string[]) =>
   leafPage("Talk", `<lf-slides id="talk" autofocus>${slides.join("")}</lf-slides>`);
-const SHOWN = "lf-slides > section:not([inert])";
+const SHOWN = "lf-slides > section:not([hidden], [inert])";
 
 test("the speaker's slide, keys and links hold through comments and revisions", async ({
   page,

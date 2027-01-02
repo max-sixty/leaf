@@ -282,7 +282,7 @@ test("Suggestion draws proposed quiet labels while pending and clears them once 
 });
 
 // ---------- 3. Mounted Suggestion: word emphasis, focus handoff, authored-only naming,
-//               deletion target fallback, reduced motion, margin digit keys ----------
+//               deletion target, reduced motion, margin digit keys ----------
 
 test("word-level emphasis highlights partial rewrites, clears on settlement, restores on undo, and paints nothing for a whole swap", async (t) => {
   const partialMarkup =
@@ -376,7 +376,7 @@ test("a pointer decision without button focus hands focus to Undo, and a remote 
   assert.equal(afterAsk?.cause, "return");
 });
 
-test("Suggestion names its own authored words ignoring runtime DOM chrome, falls back target for deletions, honors reduced motion, and answers digits from margin controls", async (t) => {
+test("Suggestion names its own authored words ignoring runtime DOM chrome, keeps its own target for deletions, honors reduced motion, and answers digits from margin controls", async (t) => {
   const recorded = [];
   const undos = [];
   reducedMotion = true;
@@ -466,17 +466,17 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, falls
   const accepted = await mounted.decide("sug-named", "accept");
   assert.deepEqual(animated, ["lf-old"]);
 
-  // 3. Deletion-only suggestion falls back its margin target to parentElement once accepted,
-  //    and withdraws entries when undoable becomes false.
+  // 3. An accepted deletion offers Undo on the suggestion itself, and withdraws it when
+  //    undoable becomes false.
   await mounted.undoEvent(accepted);
   await mounted.revise(
     '<lf-suggestion id="sug-named"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion>',
   );
   const deletionOffer = contributionFor("sug-named");
   assert.ok(deletionOffer);
-  assert.equal(deletionOffer.target(), mounted.element());
+  assert.equal(deletionOffer.target, mounted.element());
   await mounted.decide("sug-named", "accept");
-  assert.equal(deletionOffer.target(), mounted.container);
+  assert.equal(deletionOffer.target, mounted.element());
   assert.equal(
     deletionOffer.reading.entries[0]?.accessibleLabel,
     "Undo accepting the suggested deletion: Check the thermostat every Sunday.",

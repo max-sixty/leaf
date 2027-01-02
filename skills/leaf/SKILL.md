@@ -99,7 +99,7 @@ than a widget bent to it.
 ### A conversation the user can rely on
 
 Give the user's questions and changes of direction priority, and keep the page current.
-[SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
+[SOUL.md](SOUL.md) says what they can count on, for a choice that the guides leave open.
 
 The user looks to their Questions list for what needs them, so everything waiting on
 them is a question there, whether or not your next step depends on it. A widget that

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# mkpage DIR TITLE [QUESTION]: write a page with a title and, given one, a question, and
+# serve it for the session that runs this. Run again, it revises the page.
+set -euo pipefail
+dir=$1 title=$2 question=${3:-}
+[ -e "$dir/index.html" ] || { mkdir -p "$(dirname "$dir")"; leaf page init --package ui "$dir" >/dev/null; }
+ask=""
+[ -z "$question" ] || ask="<lf-group id=\"ask\"><h3>$question</h3><lf-options id=\"pick\"><lf-option id=\"pick-alpha\" label=\"Alpha\"><strong>Alpha</strong></lf-option><lf-option id=\"pick-beta\" label=\"Beta\"><strong>Beta</strong></lf-option></lf-options></lf-group>"
+cat > "$dir/index.html" <<H
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>$title</title>
+    <meta name="description" content="A page of the fleet-truth lab." />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1 id="top">$title</h1>
+      <p id="words">Some words to comment on.</p>
+      $ask
+    </main>
+  </body>
+</html>
+H
+leaf server start "$dir"

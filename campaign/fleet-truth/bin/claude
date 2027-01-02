@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The lab's `claude`: the real one with this tree's Leaf as its plugin, for the sessions
+# Fleet starts itself.
+case "${1:-}" in
+  agents|rm|stop|attach|logs|plugin|daemon|--version) exec "$REAL_CLAUDE" "$@" ;;
+  *) exec "$REAL_CLAUDE" --plugin-dir "$LEAF_TREE" --model haiku "$@" ;;
+esac

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# work SECONDS [WORDS]: a command that takes this long, then says WORDS.
+python3 -c "import time,sys; time.sleep(float(sys.argv[1]))" "$1"
+echo "${2:-worked}"

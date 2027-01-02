@@ -43,6 +43,7 @@ declare module "claude-code" {
     };
     readonly clock: {
       now(): Promise<number>;
+      after(ms: number, fn: () => void): { readonly cancel: () => void };
     };
     readonly env: {
       get(name: string): Promise<string | undefined>;

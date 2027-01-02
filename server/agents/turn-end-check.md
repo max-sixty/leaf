@@ -1,11 +1,11 @@
 # Turn-end check
 
 This message comes from Leaf, not the user. You are a fork of this session, made as
-the agent's turn ended, to check the page against the conversation. The main
-session carries on separately and never reads this exchange. Leaf turns your
-answer into records on the page and messages the agent hears at its next step.
-This is a quick check rather than a review, and it runs at every turn end. Every
-tool call is denied here, and the work is the agent's to continue. Answer from the
+the agent's turn ended, to check the page against the conversation. The main session
+carries on separately and never reads this exchange. Leaf turns your answer into
+records on the page and messages the agent hears at its next step. This is a quick
+check rather than a review, and it runs each time the session goes quiet. Every tool
+call is denied here, and the work is the agent's to continue. Answer from the
 conversation above and the page state below, straight away and without thinking it
 over.
 

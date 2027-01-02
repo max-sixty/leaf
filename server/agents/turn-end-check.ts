@@ -1,6 +1,7 @@
 /**
- * The turn-end check: a fork of the agent's conversation, made as each of its turns
- * ends, that compares the pages the session holds with the conversation. Late in a long
+ * The turn-end check: a fork of the agent's conversation, made once the session has
+ * stayed between turns for a minute (`QUIET_MS` in `hooks/claude-code.ts`), that
+ * compares the pages the session holds with the conversation. Late in a long
  * session an agent leaves decisions for the user only in its chat replies, and its
  * pages go out of date. Rewording the skill doesn't reliably change that, so Leaf asks
  * a fork, which has read everything the agent said. The maintainer chose this over a

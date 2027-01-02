@@ -1,6 +1,8 @@
 Third-party licenses for ticks
 
 ===== d3-array 3.2.5 (ISC) =====
+Source: https://github.com/d3/d3-array
+
 Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose

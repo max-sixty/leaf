@@ -236,6 +236,7 @@ const REPAIR_FINDINGS: ReadonlyArray<RepairFindingItem> = [
 const TITLE_PASSAGE = "The importer polls every 2 s, matching the lease's renewal.";
 const TITLE_PAGE = "Importer leases";
 const TITLE_OPENING = SAID[0]!.text;
+const TITLE_OTHERS = ["Import batch size", "Lease renewal"];
 
 /** Render every prompt shown on `docs/internals.html` directly via `server/agents/*`. */
 export const renderPrompts: Effect.Effect<
@@ -299,7 +300,7 @@ export const renderPrompts: Effect.Effect<
     "turn-end-writer-request": writerRequest.prompt ?? "",
     repair: repairPrompt(PAGE, REPAIR_FINDINGS),
     "title-system": answering(TITLE_INSTRUCTIONS, TITLE_OUTPUT_SCHEMA),
-    "title-request": titleText(TITLE_PASSAGE, TITLE_OPENING, TITLE_PAGE),
+    "title-request": titleText(TITLE_PASSAGE, TITLE_OPENING, TITLE_PAGE, TITLE_OTHERS),
   };
 });
 

@@ -282,16 +282,19 @@ export function worksInside(
 // Whether a container holds words of its own to press: some that stand in no picture, in
 // nothing that works, and in no disclosure, whose words the user may have yet to open.
 const hasOwnWords = (container: Element) => {
-  const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(
+    container,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (node) =>
+      !isElement(node)
+        ? NodeFilter.FILTER_ACCEPT
+        : node.matches(`details, ${PICTURES}`)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP,
+  );
   while (texts.nextNode()) {
-    const parent = texts.currentNode.parentElement!;
-    const fold = parent.closest("details");
-    if (
-      texts.currentNode.nodeValue!.trim() &&
-      !(fold && fold !== container && container.contains(fold)) &&
-      !worksInside(parent, container)
-    )
-      return true;
+    const { nodeValue, parentElement } = texts.currentNode;
+    if (nodeValue!.trim() && !worksInside(parentElement!, container)) return true;
   }
   return false;
 };
@@ -387,7 +390,7 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // A drag that ends on a control is that selection's mouseup, not a press: the
 // user was reaching for the words, and a control whose label is one of the
 // page's own words is exactly where they reach. Here rather than in each widget,
-// because `offerAttributes` is what made the thing pressable — the same reason the
+// because `controlAttributes` is what made the thing pressable — the same reason the
 // markers live there. A keyboard activation (detail 0) is never a drag.
 //
 // The question is whether *this* click's mouseup is where the selection stopped, so

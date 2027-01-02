@@ -629,6 +629,7 @@ test(
         await expect(page.locator("#bare img")).toHaveCSS("cursor", "pointer");
         await page.locator("#worded img").hover();
         await expect(page.locator("#worded img")).toHaveCSS("cursor", "zoom-in");
+        await expect(page.locator("#bare")).not.toHaveAttribute("data-lf-over");
         await expect(viewer).toHaveCount(0);
       } else {
         await press("#bare img");

@@ -30,7 +30,7 @@ import {
 import {
   aimedAt,
   comparisonChanges,
-  named,
+  contentLabel,
   nameOf,
   phrasing,
   readWork,
@@ -54,7 +54,7 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import type { LfOptions } from "../registry.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
@@ -226,7 +226,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
     if (key.children) {
       for (const option of authoredOptionsOf(key.children)) {
         const id = option.attrs.id ?? "";
-        if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
+        if (id && !option.attrs.label?.trim()) labels[id] = contentLabel(get, option);
       }
     }
     return { asking, changes, refs, labels };
@@ -473,7 +473,7 @@ const groupKeys = (
         ? [
             {
               id: "option.write",
-              answer: "aside" as const,
+              answer: true,
               title: ELSE,
               description: joinInline(ownWords(props).map(ownName), ", "),
               when: choosing,
@@ -485,7 +485,7 @@ const groupKeys = (
         ? [
             {
               id: "option.done",
-              answer: "aside" as const,
+              answer: true,
               title: "Done",
               when: available(props.state),
               message: OptionsMessage.PressedDone(),
@@ -895,7 +895,7 @@ export const Options = Html.component({
               ? h.div
                   .key("write")
                   .ref(WriteCell)
-                  .attrs(offerAttributes("div", "lf-options-write"))
+                  .attrs(controlAttributes("div", "lf-options-write"))
                   .attr("part", "cell write")
                   .attr("data-lf-focus-face", "")
                   .attr("hidden", collapsed ? "until-found" : undefined)
@@ -930,11 +930,11 @@ export const Options = Html.component({
             choosable && multiple
               ? h
                   .el("lf-options-done")
-                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attrs(controlAttributes("lf-options-done", "lf-options-done"))
                   .attr("part", "cell done")
                   .attr("hidden", collapsed ? "" : undefined)
                   .children(
-                    actionPress(
+                    buttonView(
                       h,
                       "commit",
                       "lf-done",
@@ -1049,6 +1049,15 @@ const ShowChoice = Mount.makeStream(
           if (!aimed) return;
           const picks = aimed === option || aimed === markOf(option);
           setAttrIfChanged(option, "data-lf-over", picks ? "press" : "other");
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "pointerout",
+        ({ target, relatedTarget }) => {
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          if (option && !option.contains(relatedTarget as Node | null))
+            setAttrIfChanged(option, "data-lf-over", null);
         },
         { signal },
       );

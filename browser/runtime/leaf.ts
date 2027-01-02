@@ -100,7 +100,6 @@ export {
 } from "./host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./readings/widget-primitives.js";
 export type { WidgetMeta } from "./state/widget-output.js";
-export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";
@@ -193,9 +192,9 @@ export {
 } from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
 export {
-  named,
+  contentLabel,
   phrasing,
-  saysWith as says,
+  passageText,
   sourceInline,
 } from "./readings/passages.js";
 // `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.
@@ -345,7 +344,8 @@ export const Focus = Object.assign(FocusCommand, {
 
 // ---------- Declarations, HoldReading, viewsOf ----------
 
-type Declarations = Partial<Pick<HTMLElement, "lfParts">>;
+const DECLARED = ["lfFields", "lfParts"] as const;
+type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at: Node | null): HTMLElement | undefined => {
@@ -358,15 +358,17 @@ export function declare(node: Node, declarations: Declarations): () => void {
   const element = drawerOf(node);
   if (!element) throw new Error("declare: the node stands in no widget's drawing");
   for (const key of Reflect.ownKeys(declarations)) {
-    if (key !== "lfParts")
+    if (!DECLARED.some((each) => each === key))
       throw new TypeError(`declare: Leaf reads no ${String(key)} off an element`);
   }
-  const { lfParts } = declarations;
-  element.lfParts = lfParts;
+  Object.assign(element, declarations);
   layoutChanged(element);
   return () => {
-    if (element.lfParts !== lfParts) return;
-    element.lfParts = undefined;
+    const stand = DECLARED.filter(
+      (key) => declarations[key] && element[key] === declarations[key],
+    );
+    if (!stand.length) return;
+    for (const key of stand) element[key] = undefined;
     layoutChanged(element);
   };
 }
@@ -403,9 +405,8 @@ export type RenderedRow<Msg> = {
    *  (lib/keys.ts, `answerDigits`), which gives it wherever the
    *  user is in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
-   *  stands. `"aside"` is one the widget adds beside the author's, as "Something else"
-   *  is, so it says nothing of whether they are amounts. */
-  readonly answer?: boolean | "aside" | undefined;
+   *  stands. */
+  readonly answer?: boolean | undefined;
 };
 
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
@@ -539,15 +540,7 @@ export function withKeys<
         question &&
           AnswerDigits(h, {
             key: "digits",
-            props: {
-              question,
-              of: name,
-              title,
-              answers: answers.map((row) => ({
-                ...keyRow(row),
-                aside: row.answer === "aside",
-              })),
-            },
+            props: { question, of: name, title, answers: answers.map(keyRow) },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),

@@ -19,6 +19,8 @@ import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
+import type { ServedDoing } from "../../records/served-readings";
+import { makeClaudeTranscripts } from "../claude-transcript";
 import {
   type LiveTurn,
   type PageClaim,
@@ -514,6 +516,18 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return { state: mapped, since: DateTime.formatIso(instant.value) };
       });
 
+    const readCalls = makeClaudeTranscripts(fs);
+    const doing = (
+      harness: HarnessInstance,
+      opened: DateTime.DateTime,
+    ): Effect.Effect<ServedDoing | null> =>
+      transcriptPath(harness.session).pipe(
+        Effect.flatMap((path) =>
+          path === undefined ? Effect.succeed(null) : readCalls(path, opened),
+        ),
+        Effect.orElseSucceed(() => null),
+      );
+
     const lastAnswer = (
       harness: HarnessInstance,
       opened: DateTime.Utc,
@@ -909,6 +923,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       owner,
       sessionName,
       liveTurn,
+      doing,
       lastAnswer,
       watchesBetweenTurns,
       movedFrom,

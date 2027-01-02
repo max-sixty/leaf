@@ -12,8 +12,9 @@
  * should, and that only the first reply carries the site's line about installing Leaf.
  * Promptfoo's judge reads the words and the change each move made to the page for the
  * rest, and can open the page's files as they stood `before` the moves and after each
- * (`after-1`), which the sample's screenshot directory holds. Both the agent and a Codex
- * judge run on this machine's ChatGPT login.
+ * (`after-1`), the comments the page already held (`events.jsonl`) and Leaf's reference on
+ * its widgets (`reference.json`), which the sample's screenshot directory holds. Both the
+ * agent and a Codex judge run on this machine's ChatGPT login.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -27,7 +28,7 @@ import {
   htmlElements,
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
-import { DATA_DIR } from "../../../../server/storage/files.ts";
+import { DATA_DIR, EVENTS_FILE } from "../../../../server/storage/files.ts";
 import { HOSTED_TURN_RECORDS } from "../../../../worker/server/agent.ts";
 import { SITE_MANIFEST, WEBSITE_AGENT } from "../../../../worker/server/constants.ts";
 import {
@@ -272,6 +273,12 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
   const keepState = (moves: number) =>
     tryUser(() => keepAuthored(page, path.join(shots, stateAfter(moves))));
   yield* keepState(0);
+  const reference = yield* runArmLeaf(payload, state, ["page", "reference", page]);
+  yield* tryUser(() => {
+    fs.writeFileSync(path.join(shots, "reference.json"), reference);
+    const held = path.join(page, EVENTS_FILE);
+    if (fs.existsSync(held)) fs.copyFileSync(held, path.join(shots, EVENTS_FILE));
+  });
 
   const home = childHome(cwd);
   const config = yield* tryUser(() =>

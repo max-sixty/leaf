@@ -18,6 +18,7 @@ import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
   ServedCompactActivity,
+  ServedDoing,
   ServedStallReason,
   ServedStart,
   ServedSubject,
@@ -123,6 +124,7 @@ export interface PresenceReading {
     readonly state: string | null;
     readonly since: string | null;
   }> | null;
+  readonly doing?: ServedDoing | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
 }
@@ -171,6 +173,7 @@ export type ServedAnswer = ServedWorkflow & {
 
 export type CanonicalActivity = ServedCompactActivity & {
   readonly detail_source: typeof ActivityDetailSource.Type;
+  readonly doing: ServedDoing | null;
   readonly workflows: ReadonlyArray<ServedWorkflow>;
   readonly own_tasks: ReadonlyArray<OwnTaskRecord>;
   readonly records: ReadonlyArray<UpdateTaskRecord>;
@@ -779,6 +782,20 @@ export const canonicalActivity = (
     state = "idle";
   }
 
+  // The newer of the agent's line and what it said of its call says what it is doing. A
+  // dialog names its own call, and a turn that is over has only the line, such as what its
+  // background work waits on.
+  const called =
+    state === "running" && turn.step?.kind === "working"
+      ? (present.doing ?? null)
+      : null;
+  const lineAt = detail === "" ? null : parseMoment(ts);
+  const calledAt = parseMoment(called?.since);
+  const doing =
+    calledAt !== null && (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
+      ? called
+      : null;
+
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({
     ...item,
     task: owing.get(item.input)!.id,
@@ -802,6 +819,7 @@ export const canonicalActivity = (
   const shared = {
     detail,
     detail_source: detailSource,
+    doing,
     counts,
     ts,
     next_transition_at:

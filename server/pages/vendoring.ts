@@ -79,7 +79,7 @@ import {
   statIfExists,
 } from "../storage/files";
 import { hideFromGit, withRestartingServer } from "./hosting";
-import { canRenew } from "./renewal";
+import { canRenew, refuseHeldByOther } from "./renewal";
 
 const PACKAGE_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -177,14 +177,14 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
 });
 
 /** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would
- *  refuse the page too. */
+ *  refuse the page too, as where another session holds it. */
 export const refuseAsInit =
   (pageDir: string) =>
   <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
     reading.pipe(
       Effect.tapError((error) =>
         error._tag === "RefusedError" && error.findings?.[0]?.code === "older-protocol"
-          ? refuseUnreadable(pageDir)
+          ? refuseHeldByOther(pageDir).pipe(Effect.andThen(refuseUnreadable(pageDir)))
           : Effect.void,
       ),
     );

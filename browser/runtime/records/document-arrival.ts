@@ -6,7 +6,11 @@
    three kinds differently: `navigation.activation.navigationType` ("push" | "replace" |
    "reload" | "traverse") and `PerformanceNavigationTiming.type` ("navigate" | "reload" |
    "back_forward" | "prerender"). `readNavigationKind` reads that fact once so history,
-   continuity, fragment aiming and thread arrival never disagree.
+   continuity, fragment aiming and thread arrival never disagree. The load's timing
+   decides where the page can read it: WebKit 27.2's activation calls Back from
+   `about:blank` a "replace", which would lose the entry's checkpoint and the words
+   typed in the page. The activation decides where a fake clock, as Playwright's,
+   replaces `performance` and hides the timing.
 
    Precedence on arrival:
    - Reload or history traversal (`isRestoredNavigation`): the entry's `EntryRecord`
@@ -71,11 +75,11 @@ export function normalizeNavigationKind(
   activationType?: string | null,
   performanceType?: string | null,
 ): NavigationKind {
-  if (activationType === "reload") return "reload";
-  if (activationType === "traverse") return "traverse";
-  if (activationType === "push" || activationType === "replace") return "navigate";
   if (performanceType === "reload") return "reload";
   if (performanceType === "back_forward") return "traverse";
+  if (performanceType) return "navigate";
+  if (activationType === "reload") return "reload";
+  if (activationType === "traverse") return "traverse";
   return "navigate";
 }
 

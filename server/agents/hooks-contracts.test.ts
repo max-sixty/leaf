@@ -21,8 +21,8 @@ import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
 import { cmdClaim, cmdClose, cmdRelease, startPage } from "../pages/hosting";
 import { cmdPackageInstall } from "../pages/packages";
-import { renewLayer } from "../pages/renewal";
-import { cmdInit } from "../pages/vendoring";
+import { renewForCommand, renewLayer } from "../pages/renewal";
+import { cmdInit, refuseAsInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
@@ -472,7 +472,7 @@ const vendoredAtProtocol = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   const current = yield* readLayerRecord(pageDir);
   assert.isNotNull(current);
-  const foreign = KERNEL_PROTOCOL + (options?.newer ? 1 : -1);
+  const foreign = options?.newer ? "999.0" : "0.1";
   yield* fs.writeFileString(
     pathService.join(pageDir, LAYER_FILE),
     `${JSON.stringify({ format: `leaf-layer/${foreign}`, packages: current!.packages })}\n`,
@@ -489,7 +489,7 @@ const hooksRanAnotherLeaf = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   const regDir = pathService.join(root, "browser", "runtime");
   yield* fs.makeDirectory(regDir, { recursive: true });
-  const protocol = KERNEL_PROTOCOL - (options?.older === false ? 0 : 1);
+  const protocol = options?.older === false ? KERNEL_PROTOCOL : "0.1";
   yield* fs.writeFileString(
     pathService.join(regDir, "kernel-registry.json"),
     JSON.stringify({ $events: { protocol } }),
@@ -3584,6 +3584,8 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               cmdInit(heldPage),
               cmdInit(heldPage, { dryRun: true }),
               startPage(heldPage, { claim: null }),
+              renewForCommand(heldPage),
+              readLayerRecord(heldPage).pipe(refuseAsInit(heldPage)),
             ]) {
               const err = yield* op.pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
@@ -3597,7 +3599,19 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             const res = yield* cmdInit(heldPage);
             assert.isNotEmpty(res.packages ?? []);
             assert.isNull(yield* writeRefusal(heldPage));
+            // The user closes the terminal, so anyone may bring the page up again.
+            const sessions = yield* Sessions;
+            const saved = at("s1.jsonl");
+            yield* fs.writeFileString(saved, "{}\n");
+            yield* sessions.recordTranscript(yield* sessions.promptTurn("s1"), saved);
+            yield* vendoredAtProtocol(heldPage);
+            yield* sessions.endHarnessInstance("s1");
           }).pipe(inSession(stateHome));
+          yield* Effect.gen(function* () {
+            assert.isNotNull(yield* (yield* Claims).holder(heldPage));
+            yield* renewForCommand(heldPage);
+            assert.isNull(yield* writeRefusal(heldPage));
+          }).pipe(inSession(stateHome, { mode: "bare" }));
         }),
       ),
   );
@@ -3903,7 +3917,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             racePage = page;
             const orig = (yield* readLayerRecord(page))!;
             newerStampJson = `${JSON.stringify({
-              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              format: "leaf-layer/999.0",
               packages: orig.packages,
             })}\n`;
             yield* vendoredAtProtocol(page);

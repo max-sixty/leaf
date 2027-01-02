@@ -31,7 +31,6 @@ import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
-import { KERNEL_PROTOCOL } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -2353,7 +2352,7 @@ it.layer(PageServerTestLayer, {
         const failing = yield* words(yield* ask("/api/state"));
         expect(failing).toContain("layer.json is not a JSON record");
         expect(failing).not.toContain(tempRoot);
-        const older = `leaf-layer/${KERNEL_PROTOCOL - 1}`;
+        const older = "leaf-layer/0.1";
         yield* fs.writeFileString(layer, authored.replace(/leaf-layer\/\d+/, older));
         const refused = yield* words(
           yield* post("/api/event", { kind: "comment", revision: 1, text: "Hi" }),
@@ -2518,7 +2517,7 @@ it.layer(PageServerTestLayer, {
           `<meta name="lf-reload-digest" content="${executing.reloadDigest}" data-lf-runtime>` +
           `<meta name="lf-version" content="1" data-lf-runtime>`;
         const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
-        const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;
+        const entry = `<script type="module" data-lf-runtime>import { boot } from "${assetRoot}/leaf.js";`;
         expect(body.split(marker).length - 1).toBe(1);
         expect(body).toContain(`<head><meta charset="utf-8" data-lf-runtime>${marker}`);
         expect(body.indexOf(marker)).toBeLessThan(body.indexOf(entry));

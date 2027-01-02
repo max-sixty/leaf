@@ -7,8 +7,8 @@
 //    declares (`architecture/import-layers`), while every rule here reads a route
 //    through the whole graph. Everything outside `browser/runtime/` is excluded, the
 //    boot entry and vendored bundles among them: no route between owners runs through
-//    either. The boot entry imports the overlay only when the page asks for it, and
-//    `core-independent-of-overlay` keeps every other owner from reaching it.
+//    either. A document's entry hands boot the overlay when the page asks for it, and
+//    `core-independent-of-overlay` keeps every owner from reaching it.
 //    Site-absolute `/vendor/` and `/probes/` specifiers, which the browser resolves and
 //    Node does not, are excluded by name; every other unresolvable specifier is a
 //    missing module and an error. JSON, such as the kernel registry `state/kernel-facts.js`
@@ -159,8 +159,8 @@ const browserConfig = {
     {
       name: "core-independent-of-overlay",
       comment:
-        "Core owners cannot load the physical annotation overlay; only leaf.ts " +
-        "imports it, for a page that presents annotations with it.",
+        "Core owners cannot load the physical annotation overlay; only a document's " +
+        "entry imports it, for a page that presents annotations with it.",
       severity: "error",
       from: { path: owners, pathNot: `^${overlay}` },
       to: { reachable: true, path: `^${overlay}` },

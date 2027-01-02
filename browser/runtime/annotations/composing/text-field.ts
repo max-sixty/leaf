@@ -138,6 +138,11 @@
  * words' last row, and once the row reaches it, on a row of its own below
  * (`:state(foot-taken)`), so the words never cover it.
  *
+ * `:state(words-focused)` says the words hold focus, which a press in the field's light
+ * tree never turns on. Every stylesheet reads it, since the field's `:focus` inside a
+ * `:has()` isn't followed in WebKit (browser/browser-support.md, "A focused field inside
+ * `:has()` in WebKit"), and `:focus-within` takes in those presses.
+ *
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
@@ -204,7 +209,10 @@ sheet.replaceSync(`
     background: transparent; color: inherit; font: inherit; line-height: inherit;
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
     resize: none; overflow: hidden; field-sizing: content; }
-  .cm-line { padding-inline: 0; }
+  /* WebKit takes an empty line's \`<br>\` out before it puts the first letter typed there
+     in, and lays the page out between the two. A line that gave up its height then would
+     scroll what stands beside the field, such as the thread it answers. */
+  .cm-line { padding-inline: 0; min-height: 1lh; }
   /* A space after a line's last word hangs past its end, as in a textarea and in the
      sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
      line and carrying the word to the next one, as CodeMirror's \`break-spaces\`
@@ -277,12 +285,14 @@ sheet.replaceSync(`
     background: var(--lf-chip); border-radius: var(--lf-r-s);
     padding: 1px 5px; box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
+  .lf-md-h1 { letter-spacing: -0.014em; }
+  .lf-md-h2 { letter-spacing: -0.008em; }
   /* In a field editing a body, a heading stands at its level's size and a table at the
      table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
   :host([body]) {
-    & .lf-md-h1 { font-size: var(--lf-text-2xl); line-height: 1.16; letter-spacing: -0.014em; }
-    & .lf-md-h2 { font-size: var(--lf-text-xl); line-height: 1.25; letter-spacing: -0.008em; }
+    & .lf-md-h1 { font-size: var(--lf-text-2xl); line-height: 1.16; }
+    & .lf-md-h2 { font-size: var(--lf-text-xl); line-height: 1.25; }
     & .lf-md-h3 { font-size: var(--lf-text-lg); line-height: 1.3; }
     & .lf-md-h5 { font-size: 0.83em; }
     & .lf-md-h6 { font-size: 0.67em; }
@@ -395,9 +405,8 @@ sheet.replaceSync(`
   .task-list-item-checkbox { pointer-events: none; }
   /* A fence's line is a line of the code box, the sent pre's padding of one code line
      (code-face.css, \`.lf-msg-body pre\`), and an end where no fence line stands, as
-     where a fence's container or the draft ends it, where code shares its opening line
-     and at both ends of an indented block, takes that padding on the code's own line
-     instead. */
+     where a fence's container or the draft ends it and at both ends of an indented
+     block, takes that padding on the code's own line instead. */
   .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
   .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);
@@ -754,6 +763,8 @@ class LeafText extends HTMLElement {
       if (!this.#frame.contains(event.relatedTarget as Node | null))
         holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
+    for (const type of ["focusin", "focusout"])
+      this.#frame.addEventListener(type, () => this.#readFocus());
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#foot.name = "foot";
     this.#foot.className = "lf-field-foot";
@@ -872,6 +883,12 @@ class LeafText extends HTMLElement {
         }
       },
     };
+  }
+
+  // The root's active element is one of its own, never a press slotted into it.
+  #readFocus() {
+    if (this.#root.activeElement) this.#states.add("words-focused");
+    else this.#states.delete("words-focused");
   }
 
   // The field's model as it stands: the editor's state, the state a destroyed editor
@@ -1058,6 +1075,8 @@ class LeafText extends HTMLElement {
   // A field put back anywhere in the task that took it out keeps its editor, as one an
   // Effect UI draw places in its flush, a microtask after the draw that took it away.
   disconnectedCallback() {
+    // Firefox and WebKit send no `focusout` as focus goes with a removed node.
+    this.#readFocus();
     setTimeout(() => {
       if (this.isConnected) return;
       this.#states.delete("ready");

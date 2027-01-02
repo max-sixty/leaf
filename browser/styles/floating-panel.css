@@ -283,7 +283,7 @@
   }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
-     (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
+     (`.lf-fp-row:has(leaf-text:state(words-focused))`, (0, 4, 1)) suppress it. */
   .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       100% 1px no-repeat;
@@ -377,7 +377,7 @@
     display: none;
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--lf-r-xs);
     background: var(--lf-danger);
     pointer-events: none;
   }
@@ -614,7 +614,7 @@
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
-  .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+  .lf-fp-row > .lf-fp-field:has(leaf-text:state(words-focused)) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
     padding-block: var(--lf-thread-pad);
@@ -630,13 +630,15 @@
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open]
+    .lf-fp-row
+    > .lf-fp-field:has(leaf-text:state(words-focused)) {
     border-start-start-radius: 0;
   }
-  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
+  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:state(words-focused)) {
     --lf-field-ground: var(--lf-card);
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:state(words-focused)) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just outside the box
@@ -2448,7 +2450,8 @@
     .lf-fp-reply-outlet .lf-thread-reply {
       flex-wrap: nowrap;
     }
-    .lf-fp-row:not(:has(> .lf-fp-exit)) > .lf-fp-field:has(leaf-text:focus) {
+    .lf-fp-row:not(:has(> .lf-fp-exit))
+      > .lf-fp-field:has(leaf-text:state(words-focused)) {
       margin-inline-end: calc(-1 * var(--lf-thread-pad));
       padding-inline-end: var(--lf-thread-pad);
       border-start-end-radius: var(--lf-r-l);
@@ -2456,7 +2459,7 @@
     }
     &[data-lf-open]
       .lf-fp-row:not(:has(> .lf-fp-exit))
-      > .lf-fp-field:has(leaf-text:focus) {
+      > .lf-fp-field:has(leaf-text:state(words-focused)) {
       border-start-end-radius: 0;
     }
     &[data-lf-flipped]:not([data-lf-open="thread"]) {

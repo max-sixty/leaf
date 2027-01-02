@@ -332,7 +332,7 @@ lf-fleet {
     block-size: 7px;
     /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
     margin-inline: calc((var(--lf-fleet-lead) - 7px) / 2);
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 6);
     box-sizing: border-box;
     flex: none;
     background: var(--lf-muted);
@@ -366,6 +366,7 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="asked"] {
     background: transparent;
     border: 1.5px solid var(--lf-accent);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
@@ -383,11 +384,13 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="idle"] {
     background: transparent;
     border: 1.5px solid var(--lf-ink);
+    border-radius: 50%;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
     background: transparent;
     border: 1.5px solid var(--lf-muted);
+    border-radius: 50%;
   }
 
   /* A row's title inherits the UI face, heavier where something on the page waits on
@@ -425,7 +428,7 @@ lf-fleet {
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 6);
     background: var(--lf-accent);
   }
 
@@ -1104,8 +1107,8 @@ lf-fleet {
   /* On a phone held sideways the keyboard leaves about 120px, which the box typed in
    * needs. */
   @media (height <= 30rem) and (pointer: coarse) {
-    .lf-fleet-summary-head:has(~ * leaf-text:focus),
-    .lf-fleet-chat-bar:has(~ * leaf-text:focus) {
+    .lf-fleet-summary-head:has(~ * leaf-text:state(words-focused)),
+    .lf-fleet-chat-bar:has(~ * leaf-text:state(words-focused)) {
       display: none;
     }
   }

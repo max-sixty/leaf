@@ -119,8 +119,10 @@ is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handoff` follows it, or a newer start on the item replaces it;
-- the generation of the session that wrote it ends. Neither a later generation under the
-  same session id nor a resume that takes this one up again revives it;
+- the generation of the session that wrote it ends, or the process that ran a Claude Code
+  conversation does, as when the user closes the terminal or a run that answered a
+  comment is over. Neither a later generation under the same session id nor a resume
+  that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.
@@ -288,12 +290,32 @@ comes back when the agent runs `leaf server start`.
 ### Nudging a session with no watcher
 
 A nudge is a message to a session that nothing is watching (`wake.ts`). To a Claude Code
-background job whose process has exited, or a terminal's conversation that no process
-has open, it is a `claude --bg --resume`, which runs the conversation in the background,
-where `claude --resume` in a terminal joins it. Claude Code runs it in the folder that
-command starts in, and only if the user trusts that folder, so Leaf starts a terminal's
-in the conversation's own (`folder` in the session's record) rather than where a `leaf`
-command last ran. Leaf sends one only once something saw the session's turn end, since a
+background job whose process has exited, it is a `claude --bg --resume`. To a terminal's
+conversation that no process has open, it is a `claude -p --resume`, which runs one turn
+and ends, and which `claude -c` and `claude --resume` in a terminal then show. The
+conversation keeps its model. Leaf starts it in the conversation's own folder (`folder`
+in the session's record), the only one Claude Code finds it from, and in the permission
+mode its transcript last had. Where that folder has gone, Leaf starts nothing and the
+page reads the session as `away`. Nobody is there to approve anything, so Leaf allows the
+commands the Leaf skill's `allowed-tools` lists, and asks the agent to say on the page
+what was refused.
+
+One process owns a conversation's turn. While a printed run is at its turn, the hooks of
+a terminal that opens the conversation do nothing, so it takes none of the run's
+deliveries and the page's comments reach it once the run has ended. Its start hook only
+tells Claude that the comment is being answered. A run stands aside
+in the same way for a terminal at its turn, and takes up nothing once the user has ended
+the conversation (`standsAside` in `harnesses/claude-code.ts`).
+
+Once no process has the conversation open, the page's server settles what the last one
+left (`wakeInterrupted` in `wake.ts`). It wakes the session for what has come since.
+Where the turn ended on a request that failed, as when the user is signed out or at a
+usage limit, it answers each update that turn took with what Claude Code said
+(`failAnswer`), which hands the update back to the user. Once as many runs
+as `MAX_WAKE_ATTEMPTS` have ended without taking an update, it starts no more and the
+page reads the session as `away`.
+
+Leaf sends a nudge only once something saw the session's turn end, since a
 turn it merely stopped believing in may be in the middle of a long step. It sends one
 when input arrives that nothing else will carry, when an interrupt or the session's end
 leaves input behind, or, on a harness with no watch whose Stop hook closes the turn,
@@ -322,8 +344,8 @@ themselves and take none.
 `service.json` records whether a page should be served and for how long. `leaf server
 start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime"). A `session` server
-retires a second or two after no live session holds its page, and a `persistent` one
-runs until `leaf server stop`. Where a live session holds the page and no process has it
+retires within about ten seconds of no live session holding its page, and a `persistent`
+one runs until `leaf server stop`. Where a live session holds the page and no process has it
 open (`sessionOpen`), as while Antigravity's app or a Claude Code terminal is closed,
 the server stays up while a tab has the page open, and for an hour after. A claim coming
 or going never changes the record, so a session that takes the page after its server

@@ -980,17 +980,6 @@ export async function optionThreadOpen(
   );
 }
 
-export async function questionMarkerByKeyboard(page: Playwright.Page): Promise<void> {
-  const marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]').first();
-  for (let i = 0; i < 400; i += 1) {
-    await page.keyboard.press("Tab");
-    if (await marker.evaluate((node) => node === document.activeElement)) {
-      return;
-    }
-  }
-  throw new Error("Tab did not reach the question's margin marker");
-}
-
 export async function askByKeyboard(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("q");
   await page.locator("[data-lf-in-question]").first().waitFor();

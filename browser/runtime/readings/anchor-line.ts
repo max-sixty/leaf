@@ -175,10 +175,9 @@ export function placePoints(
   return placed;
 }
 
-// The band of `box` (the target's) level with `point`: across, the target's; down, the
+// The band of `box` (the target's) level with `row`: across, the target's; down, the
 // row's, kept inside the target.
-export function pointBand(box: Box, point: Element) {
-  const row = point.getBoundingClientRect();
+export function pointBand(box: Box, row: Box) {
   const top = clamp(row.top, box.top, box.bottom);
   const bottom = clamp(row.bottom, top, box.bottom);
   const { left, right } = box;

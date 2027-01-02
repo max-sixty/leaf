@@ -1006,9 +1006,16 @@ for (const picture of ["drawn", "pasted"] as const) {
   }) => {
     const served = await serve(NATIVE_FRAME_PAGE);
     await openPage(page, served.url);
-    await resized(page, 1200, 1000);
-    const sketch = page.locator("#visuals svg").nth(1);
-    if (picture === "drawn") await drawOver(page, sketch);
+    // A drawing's box stands by the ink, so this ink runs from near the window's top to
+    // near its foot.
+    const drawn = picture === "drawn";
+    await resized(page, 1200, drawn ? 560 : 1000);
+    const sketch = page.locator("#visuals svg").nth(drawn ? 0 : 1);
+    if (drawn)
+      await drawOver(page, sketch, [
+        [0.2, 0.25],
+        [0.5, 0.94],
+      ]);
     else {
       await sketch.click({ modifiers: ["Alt"], position: { x: 200, y: 100 } });
       const field = page.locator(".lf-response-control");
@@ -1020,7 +1027,7 @@ for (const picture of ["drawn", "pasted"] as const) {
     await expect(bar).toHaveAttribute("data-lf-placement", "top-start");
     const shelf = bar.locator(".lf-compose-media");
     const controls = shelf.getByRole("button");
-    await expect(controls).toHaveCount(picture === "drawn" ? 3 : 2);
+    await expect(controls).toHaveCount(drawn ? 3 : 2);
     for (const c of await controls.all()) await expect(c).toBeInViewport({ ratio: 1 });
     const fb = (await bar.locator(".lf-compose-field").boundingBox())!;
     expect(

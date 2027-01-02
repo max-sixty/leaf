@@ -259,12 +259,14 @@ import {
 import { markRoom } from "../../readings/mark-room.js";
 import {
   passageBlock,
+  exactTarget,
   passageGeometry,
   targetRange,
 } from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { gripView } from "../composing/grip-view.js";
+import { drawingBox } from "../composing/drawing-geometry.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
 import { under } from "../../lib/composed-tree.js";
 import {
@@ -352,6 +354,9 @@ type Subject = {
   readonly entry: Entry;
   readonly target: Element | null;
   readonly point: Element | null;
+  // What the user drew on the target, where its words stand with it: on the version
+  // shown, or on the one shown as the card opened (`subjectAt`).
+  readonly drawing: ThreadRecord["root"]["drawing"] | null;
   readonly placement: ReturnType<typeof placedThread>;
 };
 
@@ -710,7 +715,7 @@ export function createMarginCard({
     const shown = get(shownCardAtom);
     if (!shown) return null;
     const { intent, entry, threadKey } = shown;
-    const { id, anchor } = shown.item.thread;
+    const { id, anchor, root, drawn_on } = shown.item.thread;
     const by = get(placedBy.atom);
     const last = by?.threadKey === threadKey && by.route === intent.route ? by : null;
     if (last?.target?.isConnected && !alike(last.anchor, anchor)) return last;
@@ -721,6 +726,9 @@ export function createMarginCard({
       entry,
       target: targetFor(entry),
       point: entryPoint(entry),
+      drawing: drawn_on
+        ? (last?.drawing ?? null)
+        : (alike(anchor, root.anchor) && root.drawing) || null,
       placement: placedThread(get, id),
     };
   }
@@ -758,14 +766,21 @@ export function createMarginCard({
     const place = commentAttachment({
       target,
       point,
+      ink: inkBox(subject),
       passage: words && { ...words, whole: Boolean(passageBlock(passage)) },
     });
     return { element: place?.element ?? target, place };
   }
 
-  function threadCardClearance({ entry, target, point }: Subject) {
+  function inkBox({ drawing, placement }: Subject) {
+    const drawnOn = drawing && exactTarget(placement);
+    return drawnOn ? drawingBox(drawing, drawnOn) : null;
+  }
+
+  function threadCardClearance(subject: Subject) {
+    const { entry, target, point } = subject;
     return target
-      ? attachmentClearance(target, point)
+      ? attachmentClearance(target, point, inkBox(subject))
       : clusterClearance(threadCardCluster(entry));
   }
   function clusterClearance(cluster: Element) {

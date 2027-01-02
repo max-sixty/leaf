@@ -53,7 +53,7 @@ for (const { room, height, top, soon } of [
       await page.keyboard.press("w");
       await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
       await page.mouse.down();
-      await page.mouse.move(520, top + 200, { steps: 8 });
+      await page.mouse.move(520, top + 150, { steps: 8 });
       await page.mouse.up();
       const field = page.locator(".lf-response-control");
       await expect(field).toBeVisible();

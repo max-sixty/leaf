@@ -19,6 +19,7 @@ import { sameFields } from "../../../base/snapshot.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
 import { shownBox } from "../../../dom/geometry.js";
 import {
+  exactTarget,
   passageBlock,
   passageGeometry,
   rangeGeometry,
@@ -36,6 +37,7 @@ import {
   settledAway,
 } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
+import { drawingBox } from "../../composing/drawing-geometry.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { type AtomRead, stateOf, until } from "../../../base/state-atom.js";
 import { registered } from "../../../lib/effect-helpers.js";
@@ -68,6 +70,7 @@ import type { Box } from "../../../base/box.js";
 import {
   box as commentBox,
   boxAnchor,
+  boxDraftAtom,
   boxField as inputField,
   commentOfferAtom,
   type Placed,
@@ -80,6 +83,7 @@ import {
 import type { SendFrame } from "../../../records/thread/destination.js";
 
 const pointed = Atom.make((get) => get(commentBox.atom).on?.point ?? null);
+const drawing = Atom.make((get) => get(boxDraftAtom)?.drawing ?? null);
 
 /** Places the floating box `boxElement` for as long as the caller's scope stands, and
  *  gives back what its view tells each subject the box draws (box.js, `standsBy`). */
@@ -108,6 +112,8 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   let editingAttachment: { owner: Node | null; passage: boolean } | null = null;
   // The row inside its target a pointing gesture named, which the box last stood by.
   let pointedAt: Element | null = null;
+  // How many strokes the draft's drawing held as the box was last placed.
+  let strokes = 0;
   // The attachment node at the box's last placement, whose boundary holds a carry in.
   let boxContext: Node | null = null;
   // The element whose box bounds that placement, as a workspace pane does, or the page
@@ -251,6 +257,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     carry.placed();
     editingAttachment = null;
     pointedAt = null;
+    strokes = 0;
     boxContext = null;
     boxPlacement.forget();
   }
@@ -380,12 +387,18 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     // shared placement policy reads, as an element does.
     return box
       ? {
-          box: point ? pointBand(box, point) : box,
+          box: point ? pointBand(box, point.getBoundingClientRect()) : box,
           attachment: null,
           contextNode: point ?? targetElement(found),
         }
       : null;
   }
+  // The box of what the user drew on the box's subject, or null for none.
+  const inkBox = () => {
+    const ink = get(drawing);
+    const target = ink && exactTarget(resolveSubject(get, subject()));
+    return target ? drawingBox(ink, target) : null;
+  };
   // The passage remains the exact anchor, but its resolved place is not spare space: a
   // short selection cannot lend the words around it to the response field. Keep the box
   // beside that whole place, or above/below it when the rail is too narrow. A window too
@@ -401,6 +414,15 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     if (point !== pointedAt) {
       pointedAt = point;
       boxPlacement.forget();
+    }
+    // A stroke stands the box afresh by the drawing it joins. One taken back leaves the
+    // box under the user's next press, as does a stroke on a box they carried.
+    const held = get(drawing)?.strokes.length ?? 0;
+    if (held !== strokes) {
+      const frame = frameShifted({ x: 0, y: 0 });
+      if (frame && (held < strokes || frame.placement.moved)) boxPlacement.adopt(frame);
+      else boxPlacement.forget();
+      strokes = held;
     }
     const geometry = anchor && anchorGeometry(anchor);
     // Placement needs the actual block holding the native selection, independently
@@ -419,6 +441,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       commentAttachment({
         target: owner,
         point: pointIn(get, owner),
+        ink: inkBox(),
         passage: geometry && {
           ...geometry,
           whole: anchor.quote
@@ -593,6 +616,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   );
   // The gesture that opened the box again can point at another row of its target.
   yield* registered(() => registry.subscribe(pointed, place));
+  yield* registered(() => registry.subscribe(drawing, place));
   // A changed room places the box at once, so it never overhangs the shell; a scroll, a
   // layout or a move a widget declares inside its own box, in the next frame's pass.
   yield* registered(() => registry.subscribe(roomChanged, place));

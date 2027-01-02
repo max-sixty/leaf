@@ -11,18 +11,21 @@
    clear of, as the page shows it: the paragraph holding a passage, the element, or the
    row a pointing gesture named in it (readings/anchor-line.js). A part of a drawing,
    such as a chart's point or a diagram's box, is such a row of the drawing, so beside it
-   a surface leaves in view what the part is compared with. `extent` is that box whole,
+   a surface leaves in view what the part is compared with. So is what the user drew on
+   the target (`ink`, composing/drawing-geometry.js). `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
    from. `row` is the line it stands level with beside `clear`, and `firstRow` and
    `lastRow` the first and last it may be held level with: a passage's first line for
    all three, unless the passage is all the words of the block it stands at (`whole`,
    readings/resolved-target.js, `passageBlock`), whose top and foot are then the first
-   and last, else `extent`'s top for the first two and its foot for the last. All come from
+   and last, else `extent`'s top for the first two and its foot for the last. A drawing's
+   first and last are its whole target's (`reach`), since its thread's margin row stands
+   by the target and can open its card while the drawing is out of view. All come from
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
    or its right edge where their text's `direction` is right-to-left (`direction`); or
-   the left edge of a drawing's part.
+   the left edge of a drawing's part, or of the user's own.
    Under or over, a card's place keeps room for the measure (`--lf-thread-card`), or the
    boundary's width where that is narrower, running from `column` the way the words
    read, so where it would carry the card past the boundary's edge it stands further in
@@ -335,6 +338,7 @@ type Attachment = {
 type AttachmentRequest = {
   target: Element;
   point?: Element | null | undefined;
+  ink?: Extent | null | undefined;
   passage?:
     | {
         range?: Range | undefined;
@@ -365,21 +369,23 @@ export const drawingOf = (about: Element) =>
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
 // `column` is the part's left edge. What stands in a table's cell is cleared as its
-// whole row (`side-table`). A surface making its room reads this alone
-// (`makeRoom`).
+// whole row (`side-table`). The user's own drawing on the target, whose box is `ink`, is
+// a part of it too, wherever the ink runs, and names the place before a pointed row does.
+// A surface making its room reads this alone (`makeRoom`).
 export function attachmentClearance(
   target: Element,
   point: Element | null = null,
-): (Clearance & { column: number | null }) | null {
+  ink: Extent | null = null,
+): (Clearance & { column: number | null; reach: Extent }) | null {
   if (!visibleTargetParts(target).length) return null;
-  const about = point ?? target;
+  const about = ink ? target : (point ?? target);
   const drawing = drawingOf(about);
   const cell = drawing === about ? about.closest("td, th") : null;
   const tableRow = cell?.closest("tr");
   const [subject, row] = tableRow
     ? [tableRow, null]
     : drawing === about
-      ? [target, point]
+      ? [target, ink ? null : point]
       : [drawing, about];
   // A cell that spans rows reaches past its own row's box.
   const reaching = tableRow && cell ? [cell] : [];
@@ -390,26 +396,35 @@ export function attachmentClearance(
       .filter((box) => box !== null),
   );
   const own = shownExtent(subject) ?? subject.getBoundingClientRect();
-  const whole = union([own, ...reaching.map((part) => part.getBoundingClientRect())]);
-  const extent = row ? pointBand(whole, row) : whole;
+  const whole = union([
+    own,
+    ...reaching.map((part) => part.getBoundingClientRect()),
+    ...(ink ? [ink] : []),
+  ]);
+  const level = ink ?? row?.getBoundingClientRect();
+  const extent = level ? pointBand(whole, level) : whole;
   return {
     element: row ?? subject,
-    clear: row ? extent : (shown ?? whole),
+    clear: level ? extent : (shown ?? whole),
     extent,
+    reach: ink ? whole : extent,
     room: markRoom(subject, own, COMMENT_GAP, commentMarkSpan()),
-    column: drawing === about ? null : about.getBoundingClientRect().left,
+    column:
+      ink?.left ?? (drawing === about ? null : about.getBoundingClientRect().left),
   };
 }
 export function commentAttachment({
   target,
   point = null,
-  passage = null,
+  ink = null,
+  passage: quoted = null,
 }: AttachmentRequest): Attachment | null {
+  const passage = ink ? null : quoted;
   // A target that is not drawn has none. A drawn target may have a zero-area box, as an
   // SVG line does, and still supplies the geometry fallback below.
-  const near = attachmentClearance(target, point);
+  const near = attachmentClearance(target, point, ink);
   if (!near) return null;
-  const { extent } = near;
+  const { extent, reach } = near;
   const first = passage?.attachment;
   // A passage whose words are hidden (`!first`, as inside an open draft) has no drawn
   // box to anchor to, so `context` falls back to `target` along with `row` and `column`.
@@ -436,8 +451,8 @@ export function commentAttachment({
     ...beside,
     contextNode: context,
     row: (first ?? extent).top,
-    firstRow: held ? extent.top : first.top,
-    lastRow: held ? extent.bottom : first.top,
+    firstRow: held ? reach.top : first.top,
+    lastRow: held ? reach.bottom : first.top,
     column: first ? (direction === "rtl" ? first.right : first.left) : near.column,
     direction,
     margin: marginSpot(target, point, passage?.range),
@@ -1361,18 +1376,18 @@ export function commentPlacement() {
             // shift first keeps the card inside the visible boundary. Limit that
             // correction to keep it attached: beside the target, its vertical
             // interval must overlap the target's first-to-last row; above/below,
-            // Floating UI limits separation from the reference box. Only current
-            // geometry decides, so reversing a scroll retraces the same positions.
-            const limited = across
-              ? attachment.fn(state)
-              : {
-                  x: state.x,
-                  y: clamp(
-                    state.y,
-                    measure(state).first - state.rects.floating.height,
-                    measure(state).last,
-                  ),
-                };
+            // Floating UI limits separation from the reference box, past which a
+            // drawing's surface may still stand over the rest of its target. Only
+            // current geometry decides, so reversing a scroll retraces the same
+            // positions.
+            const rows = clamp(
+              state.y,
+              measure(state).first - state.rects.floating.height,
+              measure(state).last,
+            );
+            const limited = across ? attachment.fn(state) : { x: state.x, y: rows };
+            if (Math.abs(rows - state.y) < Math.abs(limited.y - state.y))
+              limited.y = rows;
             // A surface the user carried counts the spot they put it at as attached
             // too, so it stands there and still leaves with what it is about.
             if (moved)

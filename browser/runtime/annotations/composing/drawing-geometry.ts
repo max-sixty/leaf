@@ -62,6 +62,19 @@ export function resolveDrawingFrame(target: Element, reference: Drawing["frame"]
   return node.matches(DRAWING) ? node : null;
 }
 
+/** The client box round the ink `drawing` holds on `target`, as the page stands now, or
+ *  null where its frame stands nowhere. */
+export function drawingBox(drawing: DrawingInk, target: Element): DOMRect | null {
+  const geometry = drawingGeometry(drawing, target);
+  const points = geometry?.strokes.flat();
+  if (!geometry || !points?.length) return null;
+  const xs = points.map(([x]) => geometry.box.left + x);
+  const ys = points.map(([, y]) => geometry.box.top + y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+}
+
 export function drawingGeometry(drawing: DrawingInk, target: Element) {
   const source = resolveDrawingFrame(target, drawing.frame);
   const frame = source && elementFrame(source);

@@ -30,7 +30,9 @@ export const pageExportCommand = resultCommand(
     ),
     out: Flag.String("out").pipe(
       Flag.withAlias("o"),
-      Flag.withDescription("the file to write, replacing any there (required)"),
+      Flag.withDescription(
+        "the file to write, replacing an earlier export nobody has edited (required)",
+      ),
     ),
     version: Flag.Int("version").pipe(
       Flag.withSchema(PositiveInt),

@@ -736,7 +736,11 @@ export const makeClaudeCodeRuntime = (spawnObserved: SpawnObserved) =>
           sessionId,
           ...(mode === undefined ? [] : ["--permission-mode", mode.permissionMode]),
           "--allowedTools",
-          ...(yield* skillTools.pipe(provide, Effect.orDie)),
+          ...(yield* skillTools.pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, pathService),
+            Effect.orDie,
+          )),
           "--",
           `${text} The user has closed the terminal, so nobody can approve what you run. ` +
             "If something you need is refused, say so in your reply, and that " +

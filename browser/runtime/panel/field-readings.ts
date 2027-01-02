@@ -355,7 +355,7 @@ function endOf(
     return f.keys ? wordsText(f.destination()) : "";
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
-  const says = wordsText(words) && (f.keys || reading.says === "status");
+  const says = reading.says === "status" || (wordsText(words) && f.keys);
   return (
     (!f.still && stands(f.pagePress())) ||
     (!f.still && stands(f.commentPress?.())) ||

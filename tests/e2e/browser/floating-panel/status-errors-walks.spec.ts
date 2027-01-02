@@ -179,7 +179,7 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
         page.waitForResponse((r) => batchHas(r, "keydown")),
         pressKeys(page, "Backspace"),
       ]);
-      await expectPlaceholder(page, /^Comment/);
+      await expectPlaceholder(page, /^Comment…/);
       await expect(
         field(page).locator(".lf-compose-placeholder > .lf-key-badge"),
       ).toHaveText("⏎");
@@ -1071,7 +1071,7 @@ test("a reaction waiting to send in an open thread is said over the row", async 
   });
 });
 
-test("a call waiting for the user is named whole on a phone", async ({
+test("a call waiting for the user is named whole, and once", async ({
   page,
   serve,
 }) => {
@@ -1100,12 +1100,20 @@ test("a call waiting for the user is named whole on a phone", async ({
   };
   const named = "“Push the late-fees branch to origin” (Bash)";
   await whole(`Waiting for you in Codex to allow ${named}`);
+  await expectPlaceholder(page, /^Comment…/);
   await fromBody(page, "t");
   await expect(viewOf(page, "thread")).toContainText("Waiting for you in Codex");
   await whole(`Waiting for you in Codex to allow ${named}`);
+  await pressKeys(page, "Escape");
   part = { step: null, refused: call };
   await appendComment(served, "And the sum?");
   await whole(`Refused in Codex: ${named} — ask for it there`);
+  await expectPlaceholder(page, /^(?!.*Codex)/);
+  part = { step: { kind: "awaiting_user", since: null, call: { tool: "Bash" } } };
+  await appendComment(served, "And the date?");
+  await page.setViewportSize({ width: 1440, height: 740 });
+  await expectPlaceholder(page, /^Waiting for you in Codex to allow Bash/);
+  await expect(peek).toHaveCount(0);
 });
 
 test("the field's title gives a status whole only where the field cuts it short", async ({

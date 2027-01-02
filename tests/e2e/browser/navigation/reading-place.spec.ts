@@ -19,6 +19,8 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  evaluateProbe,
+  holdRoutes,
   marginsLaidOut,
   openPage,
   PANEL,
@@ -239,6 +241,44 @@ test.describe("a screen of no words", () => {
         expect(Math.abs((await topOf(page, "filled")) - before)).toBeLessThanOrEqual(1);
       },
     );
+
+  test(
+    "a revision keeps the place in a picture that loads after the words below it",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const words = (from: number) =>
+        times(15, (n) => `<p>${sentences(from + n, 4)}</p>`);
+      const plan = (version: number, holder: string) =>
+        leafPage(
+          "A picture on a phone",
+          `<h1>A picture</h1>${words(0)}<${holder}><section id="pictured">` +
+            `<img alt="" style="width:100%" src="/page/picture-${version}.svg">${words(15)}</section></${holder}>`,
+        );
+      const picture =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="2000"><rect width="390" height="2000" fill="#ddd"/></svg>';
+      const served = await serve(plan(1, "div"), {
+        files: { "page/picture-1.svg": picture, "page/picture-2.svg": picture },
+      });
+      await openPage(page, served.baseUrl);
+      await resized(page, 390, 700);
+      await scrollBy(page, (await topOf(page, "pictured")) + 500);
+      const before = await topOf(page, "pictured");
+      const height = () =>
+        page.locator("img").evaluate((node) => node.getBoundingClientRect().height);
+      const tall = await height();
+      await holdRoutes(page, "**/picture-2.svg*", async (held) => {
+        await served.publish(2, plan(2, "article"), "Replaced it");
+        await held;
+        await waitForRevision(page, 2);
+        // Leaf has stopped holding the place against the revision's own layout.
+        await expect.poll(() => evaluateProbe<boolean>(page, "pageSettled")).toBe(true);
+        expect(await height()).toBeLessThan(tall);
+      });
+      await expect.poll(height).toBeCloseTo(tall, 0);
+      await rendered(page);
+      expect(Math.abs((await topOf(page, "pictured")) - before)).toBeLessThanOrEqual(1);
+    },
+  );
 });
 
 test(

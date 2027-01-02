@@ -786,7 +786,8 @@ function wordlessAt(column: Column, box: Element, edge: number) {
     for (const hit of shownDown(column, x, edge, false)) {
       const node = scrollsAlone(hit, box) ?? hit;
       const section = addressableAt(node);
-      if (section && section !== box && isWithin(section, box)) return { node, section };
+      if (section && section !== box && isWithin(section, box))
+        return { node, section };
     }
   return null;
 }
@@ -1072,13 +1073,25 @@ function landmarkOf(view: ReadingPlace) {
 }
 // Whether the page has yet to draw what a place names: its passage, which only its section
 // stands for meanwhile, or, for a place without words, its section down to the part that
-// stood at the landing edge.
+// stood at the landing edge. What follows a picture can reach that far before the picture
+// has a size, so each picture starting above the edge needs one too. Every drawing Leaf
+// makes has an id of its own, so its own box says when it has drawn.
 export const placeUndrawn = (view: ReadingPlace) => {
   if (focusedPlace(view) || passageOf(view)) return false;
   if (view.quote) return true;
   if (!view.element || standsWordless(view)) return false;
   const section = sectionOf(view);
-  return !section || section.was + shownBox(section.node).height <= 0;
+  if (!section) return true;
+  const { top, height } = shownBox(section.node);
+  return (
+    section.was + height <= 0 ||
+    [...section.node.querySelectorAll("img")].some(
+      (img) =>
+        !img.complete &&
+        !img.naturalWidth &&
+        shownBox(img).top - top + section.was <= 0,
+    )
+  );
 };
 export const placeNode = (view: ReadingPlace) => landmarkOf(view)?.node ?? null;
 // How far below its box's landing edge a place's landmark stands now, or null.

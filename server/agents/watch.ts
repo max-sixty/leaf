@@ -60,6 +60,7 @@ import {
   Sessions,
   inputWakes,
   isTurnClosed,
+  isTurnCut,
   turnIdOf,
   wakeOpening,
 } from "./sessions";
@@ -85,9 +86,11 @@ export const laterTurnWakes = (
   liveTurn: LiveTurn | null,
 ): boolean => {
   if (lifecycle.turn.kind === "closed") {
+    // The next turn's watch takes over from this one, but an interrupt starts none.
     return (
+      (isTurnCut(lifecycle) && liveTurn?.state === "idle") ||
       nowEpochSeconds >
-      DateTime.toEpochMillis(lifecycle.turn.closedAt) / 1000 + SUCCESSOR_SECONDS
+        DateTime.toEpochMillis(lifecycle.turn.closedAt) / 1000 + SUCCESSOR_SECONDS
     );
   }
   if (liveTurn === null) {

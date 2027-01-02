@@ -112,16 +112,16 @@ fetch and compile what it likes. Local or hosted shells may embed a served page 
 frame, at the page's address or by a link that carries the key.
 
 No other website can show a local page in a frame or send anything to its server. The
-server answers only a request that presents the key (`makePageHttpApp` in
-`serving/page-server.ts`), and a browser that has it sends it in a `SameSite=Lax` cookie,
-which it leaves out of another site's fetches, frames and form posts. A shell that frames
-a page by a link with the key needs a cookie the browser will send from there. So in a
-frame that another site opened (`Sec-Fetch-Site` of `cross-site`), the server sets a
-`Partitioned` `SameSite=None; Secure` one instead (`keyCookies` in
-`serving/security.ts`), which the browser sends back only inside that site's pages. In
-any other frame on `127.0.0.1` or `localhost` it sets both. Safari keeps no `Secure`
-cookie from a plain HTTP address, so there a local page opens in a frame of another local
-page, as Fleet's pages are, and not in another site's.
+server answers only a request that presents the key, apart from the blank `/favicon.ico`
+(`makePageHttpApp` in `serving/page-server.ts`), and a browser that has it sends it in a
+`SameSite=Lax` cookie, which it leaves out of another site's fetches, frames and form
+posts. A shell that frames a page by a link with the key needs a cookie the browser will
+send from there. So in a frame that another site opened (`Sec-Fetch-Site` of
+`cross-site`), the server sets a `Partitioned` `SameSite=None; Secure` one instead
+(`keyCookies` in `serving/security.ts`), which the browser sends back only inside that
+site's pages. In any other frame on `127.0.0.1` or `localhost` it sets both. Safari
+keeps no `Secure` cookie from a plain HTTP address, so there a local page opens in a
+frame of another local page, as Fleet's pages are, and not in another site's.
 
 Another website can open a page in a tab, as it can any site the user is signed in to,
 by a link to the server's host and port. The browser doesn't let that site read the tab,

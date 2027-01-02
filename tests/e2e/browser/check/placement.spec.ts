@@ -414,6 +414,8 @@ test("content hidden at first is named though it clips itself", async ({
         .join("")}</div></div>
 <p id="trip" style="height: 1lh; max-width: 20em; overflow: hidden">The trip includes meals
 and a hut. Cancellation costs an extra $250.</p>
+<p id="address" style="white-space: pre; overflow: hidden">12 Ash Lane
+York</p>
 <div id="card" style="overflow: hidden"><div class="lf-scroll" style="overflow-x: auto">
 <div style="width: 2000px; text-align: end">Scrolled to</div></div></div>`,
     ),

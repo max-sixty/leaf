@@ -26,6 +26,7 @@ import {
   skipped,
   userScrollport,
 } from "/runtime/check-api.js";
+import { hasArea } from "/runtime/lib/rect.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { at as element, place, type Place } from "./locate.js";
 import { drawnPage, memo, openRoots } from "./open-roots.js";
@@ -887,12 +888,12 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
           by.scrollHeight > by.clientHeight && userScrollport(s.overflowY),
           by.scrollTop,
         );
-      // An ellipsis and a line clamp mark what they cut, each on its own axis.
-      const marked = [s.textOverflow !== "clip", s.webkitLineClamp !== "none"];
       // Less than a pixel is a rounding, as of slides a third of their box wide each.
       const [goneAcross, goneDown] = [x, y].map(([low, high]) => high - low < 1);
       if (goneAcross || goneDown) {
-        if (marked[goneAcross ? 0 : 1]) return;
+        // An ellipsis and a line clamp mark what they cut, each on its own axis.
+        if (goneAcross ? s.textOverflow !== "clip" : s.webkitLineClamp !== "none")
+          return;
         const names = hiddenIn.get(by) ?? new Set();
         hiddenIn.set(by, names.add(name));
         return;
@@ -915,7 +916,8 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         const band = bandOf(holder);
         const from = band ? ([holder, band] as [Element, Box]) : nearestClip(holder);
         if (!from) continue;
-        const lines = contentsRects(node);
+        // Chromium gives a newline a box with no width.
+        const lines = contentsRects(node).filter(hasArea);
         const name = lines.length > 1 ? `a line of ${at(holder)}` : words.slice(0, 40);
         for (const line of lines) followOut(line, holder, from, name);
       } else if (holder.parentElement?.closest("svg")) continue;
@@ -1004,11 +1006,12 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         ? cut(el.scrollHeight, el.clientHeight)
         : 0;
     if (!across && !down) continue;
-    const here = crossed.filter(({ by }) => by === el);
     const lostHere = {
       // Across, only the words the box holds itself, which no box of it carried.
-      across: here.some((c) => c.beside && c.holder === el) ? across : 0,
-      down: here.some((c) => c.below) ? down : 0,
+      across: crossed.some((c) => c.by === el && c.beside && c.holder === el)
+        ? across
+        : 0,
+      down: crossed.some((c) => c.by === el && c.below) ? down : 0,
     };
     if (lostHere.across || lostHere.down)
       report(el, "clipped-content", { ...lostHere, ...built(el) });

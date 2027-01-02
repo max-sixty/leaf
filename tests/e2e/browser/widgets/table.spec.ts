@@ -362,6 +362,22 @@ test(
   },
 );
 
+// Firefox loses rows that stack only as it lays out the sheet (browser-support.md), and
+// Playwright can't print from it, so this reads the layout its paper takes.
+test(
+  "Firefox's paper stacks a table that had its columns",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    test.skip(browserName !== "firefox", "another engine prints what the sheet stacks");
+    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    await openPage(page, served.baseUrl);
+    const row = page.locator("#csv");
+    await expect(row).toHaveCSS("display", "table-row");
+    await page.emulateMedia({ media: "print" });
+    await expect(row).not.toHaveCSS("display", "table-row");
+  },
+);
+
 test("every answer stays in the window", async ({ page, serve }) => {
   const names = [
     "Branch",

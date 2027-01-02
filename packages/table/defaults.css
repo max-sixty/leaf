@@ -407,6 +407,13 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   .lf-table-track {
     display: none;
   }
+  /* Firefox loses the rows that stack only as it lays out the sheet
+   * (browser-support.md), so on its paper they always stack. */
+  @supports (-moz-appearance: none) {
+    lf-table > table {
+      --lf-table-short: 1px;
+    }
+  }
   /* A group's heading stays with its rows. */
   lf-table > table > tbody > tr:not([data-lf-table-row]) {
     break-after: avoid;

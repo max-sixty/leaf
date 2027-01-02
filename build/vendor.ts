@@ -54,6 +54,7 @@ interface BundleSpec extends Omit<BuildOptions, "entryPoints" | "metafile" | "wr
   readonly adapt?: readonly Adaptation[];
   readonly inlined?: readonly string[];
   readonly notice?: string;
+  readonly licenses?: Readonly<Record<string, string>>;
 }
 
 interface BrowserRegistryFile {
@@ -311,6 +312,32 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
         "        if (browser.android && browser.chrome && !event.synthetic &&",
         "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
       ],
+      // A selection can end beside a block that replaces whole lines, as a drawn formula
+      // does, where no line holds its end, so CodeMirror ends the browser's selection in
+      // the line beside. It asked that line for a position past the line's end and got
+      // its start, which it then read back as the user's own selection: Shift+Right onto a
+      // formula ending the draft selected backward. End it at the line's near end, and
+      // mark the place as standing in for another, so it isn't read back.
+      // CodeMirror 6.44.5.
+      [
+        "        return before && side < 0 || !after ? before.domIn(beforeOff, side) : after.domIn(afterOff, side);",
+        `        let [near, off] = before && side < 0 || !after ? [before, beforeOff] : [after, afterOff];
+        let at = Math.max(0, Math.min(near.length, off)), dom = near.domIn(at, side);
+        return at == off ? dom : new DOMPos(dom.node, dom.offset, false);`,
+      ],
+      // In Gecko, a caret beside an uneditable element is put in the nearest text, where
+      // Firefox draws it. CodeMirror moved only the selection's anchor there and
+      // recorded its head where it was, so it read the browser's selection back as the
+      // user's. A caret that ArrowLeft stepped to the start of a line's hidden indent
+      // jumped to the line's first word, and a held ArrowLeft never left that line.
+      // Move the head with the anchor. Marking the place as standing in for another, as
+      // the edit above does, would keep the caret at the indent's start while typed
+      // letters went in before the word, so two letters typed there landed reversed.
+      // CodeMirror 6.44.5.
+      [
+        "                                anchor = new DOMPos(text.node, text.offset);",
+        "                                anchor = head = new DOMPos(text.node, text.offset);",
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },
@@ -337,12 +364,19 @@ const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
   },
 ];
 
+// rrweb ships its license at the root of its repository alone.
+const rrwebLicenses = Object.fromEntries(
+  ["@rrweb/record", "@rrweb/replay", "@rrweb/types", "@rrweb/utils"]
+    .concat("rrweb", "rrweb-snapshot")
+    .map((name) => [name, input("entries/rrweb/LICENSE.txt")]),
+);
+
 /**
  * Each bundle, by name. A row's `out` is its first output, which names the bundle's
  * license notices. A row gives esbuild its entry points, and may add `adapt`ations and
  * esbuild options, name in `inlined` the packages a prebuilt input carries inside it,
- * which no input names (`bundledPackages`), and in `notice` the license file of an
- * input no package ships.
+ * which no input names (`bundledPackages`), in `notice` the license file of an input no
+ * package ships, and in `licenses` the license file of each package that ships none.
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
@@ -590,6 +624,9 @@ const bundles = {
             'token_o.markup = ">";',
             'token_o.lfSource = { markers }; token_o.markup = ">";',
           ],
+          // A quote with no words ends at its own last line. The parser skips the blank lines
+          // after one before it notes where the quote ends.
+          ["lines[1] = state.line;", "lines[1] = Math.min(state.line, nextLine);"],
           [
             "function escapedSplit(str) {\n\tconst result = [];",
             "function escapedSplit(str) {\n\tconst result = [];\n\tconst spans = [];\n\tlet cellStart = 0;",
@@ -668,6 +705,70 @@ const bundles = {
     entryPoints: [input("entries/photoswipe/entry.mjs")],
     loader: { ".css": "text" },
     banner: { js: `/*! PhotoSwipe ${version("photoswipe")} — MIT — photoswipe.com */` },
+  }),
+
+  // What the page drew, recorded as it changes (runtime/host/recorder.ts), and played by
+  // the player in `entries/rrweb/player.ts` (runtime/panel/page-views/playback.ts). The
+  // recorder loads with every page a local Leaf serves, once it has shown, and the player
+  // only as a playback opens.
+  //
+  // Works around rrweb 2.4.2: a closed shadow root is recorded as an empty host. Leaf's
+  // comment field keeps its words in one (annotations/composing/text-field.ts), which the
+  // edit reads through `readClosedRoots`.
+  //
+  // Works around rrweb 2.4.2: a field the user emptied is recorded with its `value`
+  // attribute, unmasked, since only a field with words in it is masked. The edit records
+  // what the field holds, so a secret the page wrote there stays out.
+  //
+  // Works around rrweb 2.4.2: in Safari the recorder leaves two hidden frames in the page,
+  // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
+  // the page's own.
+  "rrweb-record": () => ({
+    out: `${assets}/vendor/rrweb-record.esm.js`,
+    entryPoints: [input("entries/rrweb/record.ts")],
+    inlined: ["rrweb", "@rrweb/utils", "rrweb-snapshot", "base64-arraybuffer"],
+    licenses: rrwebLicenses,
+    banner: { js: `/*! rrweb ${version("@rrweb/record")} — MIT — rrweb.io */` },
+    adapt: [
+      {
+        file: /@rrweb\/record\/dist\/record\.js$/,
+        edits: [
+          [
+            'return getUntaintedAccessor("Element", n, "shadowRoot");',
+            'return getUntaintedAccessor("Element", n, "shadowRoot") ?? closedRootOf(n);',
+          ],
+          [
+            'attributes.type !== "button" && value) attributes.value',
+            'attributes.type !== "button" && (value || attributes.value)) attributes.value',
+          ],
+          ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
+          [
+            "export { record };",
+            "let closedRootOf = () => null;\n" +
+              "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
+              "export { record, readClosedRoots };",
+          ],
+        ],
+      },
+    ],
+  }),
+  "rrweb-replay": () => ({
+    out: `${assets}/vendor/rrweb-replay.esm.js`,
+    entryPoints: [input("entries/rrweb/player.ts")],
+    loader: { ".css": "text" },
+    inlined: [
+      "rrweb",
+      "@rrweb/utils",
+      "rrweb-snapshot",
+      "@xstate/fsm",
+      "base64-arraybuffer",
+      "mitt",
+      "nanoid",
+      "picocolors",
+      "postcss",
+    ],
+    licenses: rrwebLicenses,
+    banner: { js: `/*! rrweb ${version("@rrweb/replay")} — MIT — rrweb.io */` },
   }),
 
   // Pele owns Mermaid parsing and rendering. Keep every diagram family in one
@@ -1001,13 +1102,21 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
-          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads it,
-          // so one written as a string rounds to no date, and Plot leaves its row out
-          // without a word.
+          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads
+          // it, so Plot rounds one written as a string to no date and leaves its row out
+          // without a word, and rounds a missing one to 1970. One of Plot's own intervals
+          // reads a string as a scale or a bin does, and a string that rounds to no date
+          // is refused.
           [
             "\nfunction maybeIntervalK(",
             `
 function floorOf(interval, value) {
+  if (!defined(value)) return undefined;
+  if (typeof value === "string" && interval[intervalType]) {
+    const date = (interval[intervalType] === "time" ? localDate : coerceDate)(value);
+    if (isNaN(date)) throw new Error(\`an interval reads "\${value}", which is not a date. Write each date as an ISO string, such as 2026-03-02\`);
+    return interval.floor(date);
+  }
   const floor = interval.floor(value);
   if (typeof value === "string" && floor instanceof Date && isNaN(floor))
     throw new Error(\`an interval reads "\${value}", a string where it takes a date. Give it dates, as in x: (d) => new Date(d.day)\`);
@@ -1017,7 +1126,51 @@ function floorOf(interval, value) {
 function maybeIntervalK(`,
           ],
           ["(v) => interval.floor(v)", "(v) => floorOf(interval, v)", 2],
+          [
+            "(v) => interval.offset(v)",
+            "(v) => (defined(v) ? interval.offset(v) : v)",
+            2,
+          ],
           ["(defined(v) ? i.floor(v) : v)", "(defined(v) ? floorOf(i, v) : v)"],
+          // JavaScript reads a time written with no zone in the zone of whoever opens the
+          // page, so it would show as another time to each reader. Plot reads it as UTC,
+          // except where the chart asks for the reader's own: on a `time` scale, or in a
+          // bin by a `Plot.timeInterval`.
+          ["    ? parse(x)\n", "    ? parse(/T[\\d:.]+$/.test(x) ? `${x}Z` : x)\n"],
+          [
+            "\n// Some channels may allow a string constant to be specified;",
+            `
+const localDate = (x) => (typeof x === "string" ? parse(x) : coerceDate(x));
+
+// Some channels may allow a string constant to be specified;`,
+          ],
+          [
+            '    case "utc":\n    case "time":\n      options = coerceType(channels, options, coerceDates);',
+            `    case "utc":
+      options = coerceType(channels, options, coerceDates);
+      break;
+    case "time":
+      options = coerceType(channels, options, (values) => map$1(values, localDate));`,
+          ],
+          // A bin takes strings for numbers unless its cuts are dates, so one cut by count
+          // would draw nothing.
+          [
+            "const bin = (data) => {\n    let V",
+            "const bin = (data, scale) => {\n    let V",
+          ],
+          [
+            "if (isTemporal(V) || isTimeThresholds(thresholds)) {\n      V = map$1(V, coerceDate, Float64Array);",
+            `if (isTemporal(V) || isTemporalString(V) || isTimeThresholds(thresholds)) {
+      const local = scale?.type === "time" || thresholds?.[intervalType] === "time";
+      V = map$1(V, local ? localDate : coerceDate, Float64Array);`,
+          ],
+          [
+            "const bin = bing(bx, by, data);",
+            "const bin = bing(bx, by, data, plotOptions);",
+          ],
+          ["function bing(bx, by, data) {", "function bing(bx, by, data, scales) {"],
+          ["const EX = bx?.(data);", "const EX = bx?.(data, scales?.x);"],
+          ["const EY = by?.(data);", "const EY = by?.(data, scales?.y);"],
           [
             'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
             'labelAnchor ?? "top"',
@@ -1236,6 +1389,7 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
     adapt: adaptations = [],
     inlined,
     notice,
+    licenses,
     plugins = [],
     ...options
   } = spec;
@@ -1270,7 +1424,7 @@ async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   outputs.set(
     `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
-      licenseNotices(title, bundledPackages(result.metafile, root, inlined)) +
+      licenseNotices(title, bundledPackages(result.metafile, root, inlined), licenses) +
         (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );

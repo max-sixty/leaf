@@ -9,7 +9,6 @@ import {
   FileSystem,
   Path,
   type PlatformError,
-  Predicate,
   Result,
   Schema,
 } from "effect";
@@ -19,8 +18,10 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
+  elementAt,
   errorMessage,
   findingToJson,
+  localNowIso,
   toSourceFinding,
 } from "../platform/refusals";
 import { readEnv } from "../platform/util";
@@ -29,12 +30,13 @@ import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
 import { readReader } from "../records/reader";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
+import { makeCheckFinding } from "../records/findings";
 import { checkSource } from "../records/source-checks";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
 import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findings";
-import { formatRenderFinding, undrawnThreadFindings } from "../render/format-finding";
+import { formatRenderFinding, threadPartFindings } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
@@ -44,10 +46,20 @@ import { type RenderPass, readAndTell } from "../serving/handoff";
 import { startPageServer } from "../serving/page-server";
 import {
   type ComposedRegistry,
+  elementDeclaration,
   isElementName,
   parseRegistryDeclarations,
   type RegistryObject,
 } from "../source/registry";
+import { grantedFiles } from "../source/file-bindings";
+import {
+  dataBindings,
+  type DataSourceEntry,
+  dataVersion,
+  resourceUrls,
+  valueRevision,
+} from "../source/data";
+import { dataContractsOf } from "../source/registry-types";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import {
   orLayerUnavailable,
@@ -60,7 +72,7 @@ import {
   checkPackageLayer,
   readPackageBytes,
 } from "../source/layer-sheets";
-import { captureCandidateArtifact, latestRevision } from "../source/revisions";
+import { captureCandidateArtifact } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
 import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
@@ -249,12 +261,31 @@ export const summarizeBrowserCheck = (
   };
 };
 
+interface BrowserCheckOptions {
+  readonly render: boolean;
+  readonly screens: boolean;
+  /** When to give the browser up, `CHECK_LIMIT` by default. */
+  readonly limit?: Duration.Duration | undefined;
+}
+
+/** Many times what a check of a large page takes, and longer than each wait in it. */
+const CHECK_LIMIT = Duration.minutes(10);
+
+/** The findings that say a limit ended the check. */
+const CUT_SHORT: ReadonlySet<string> = new Set(["reading-overran", "slow-resize"]);
+
+const overranFinding = (deadline: Duration.Input) =>
+  makeFinding("reading-overran", {
+    values: { seconds: Duration.toSeconds(deadline) },
+  });
+
 export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowserCheck")(
   function* (
     pageDir: string,
     snapshot: CapturedPageSnapshot,
-    options: { readonly render: boolean; readonly screens: boolean },
+    options: BrowserCheckOptions,
   ) {
+    const limit = options.limit ?? CHECK_LIMIT;
     const gates = options.render ? ["page code", "render check"] : ["page code"];
     const { desktop, engine, scheme } = yield* readBrowserEnvironment(pageDir);
     const desktopVp: Viewport = { width: desktop.width, height: desktop.height };
@@ -299,6 +330,16 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
             scheme,
           },
           liveOrigins,
+        ).pipe(
+          Effect.timeoutOrElse({
+            duration: limit,
+            orElse: () =>
+              Effect.succeed({
+                pageCode: [overranFinding(limit)],
+                render: null,
+                screens: null,
+              }),
+          }),
         );
         const render =
           raw.render === null
@@ -330,6 +371,8 @@ interface PageCheckOutcome {
     readonly digest: string;
     readonly dataVersion: string;
     readonly unread: boolean;
+    /** Whether a limit ended the reading before it had read the whole page. */
+    readonly cutShort: boolean;
     readonly findings: ReadonlyArray<Record<string, unknown>>;
     readonly findingCodes: ReadonlyArray<string>;
     readonly visuals: Readonly<Record<string, DrawnVisual>>;
@@ -388,17 +431,32 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
         )
       : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
+  const read =
+    result.registry === null
+      ? []
+      : dataBindings(result.reading.document.lfElements, result.registry);
+  const unsupplied = [...Map.groupBy(read, ({ source }) => source)].flatMap(
+    ([source, [first]]) =>
+      result.supplied.has(source)
+        ? []
+        : makeCheckFinding(
+            "no-data",
+            elementAt(first!.record.tag, first!.record.attrs.id ?? ""),
+            { line: first!.record.line, source },
+          ),
+  );
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
   const advice = yield* revisionWarnings(canonicalDir, result, {
     events,
     activation,
-    after: (latestRevision(events) ?? 0) - 1,
+    after: result.revision.candidate - 1,
   });
   const staticFindings: Array<SourceFinding> = [
     ...result.errors.map(toSourceFinding),
     ...advice.map(toSourceFinding),
+    ...unsupplied.map(toSourceFinding),
     ...stoppedActions(
       pageReading(
         result.reading,
@@ -440,7 +498,7 @@ export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* 
  */
 const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   pageDir: string,
-  options: { readonly render: boolean; readonly screens: boolean },
+  options: BrowserCheckOptions,
 ) {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
@@ -481,6 +539,8 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
         url: "/",
         artifact: result.artifact,
         log,
+        files: yield* grantedFiles(canonicalDir),
+        readsFiles: true,
       },
     );
     return {
@@ -513,13 +573,13 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
 
   if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
     const threads = [...buildThreads(events, result.reading).values()];
-    const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
-    if (undrawn.length > 0) {
+    const parts = threadPartFindings(threads, browserRun.render.visuals);
+    if (parts.length > 0) {
       browserRun = {
         ...browserRun,
         render: {
           ...browserRun.render,
-          findings: dedupeFindings([...browserRun.render.findings, ...undrawn]),
+          findings: dedupeFindings([...browserRun.render.findings, ...parts]),
         },
       };
     }
@@ -542,6 +602,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           digest: result.artifact.digest,
           dataVersion: snapshot.data.version,
           unread: summary.unread,
+          cutShort: summary.formatted.some((f) => CUT_SHORT.has(f.code)),
           findings: browserFindingEntries,
           findingCodes: summary.formatted.map((f) => f.code),
           visuals: browserRun.render?.visuals ?? {},
@@ -562,7 +623,7 @@ export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
   const canonicalDir = yield* canonicalPath(pageDir);
   const render = options?.render === true;
   const { report, read } = yield* checkPage(canonicalDir, { render, screens: true });
-  if (read !== null && !read.unread) {
+  if (read !== null && !read.unread && !read.cutShort) {
     yield* withPageTransaction(canonicalDir, {}, () =>
       writeRenderReading(
         canonicalDir,
@@ -591,9 +652,7 @@ const unreadPass = (
 
 /** What a drawing that was given up at `deadline` comes to. */
 export const overranPass = (deadline: Duration.Input): RenderPass => {
-  const overran = makeFinding("reading-overran", {
-    values: { seconds: Duration.toSeconds(deadline) },
-  });
+  const overran = overranFinding(deadline);
   return {
     ...unreadPass("timed-out", [overran.code]),
     findings: [findingToJson(formatRenderFinding(overran), { text: true })],
@@ -602,7 +661,7 @@ export const overranPass = (deadline: Duration.Input): RenderPass => {
 
 /** Draw the page once for its handoff, giving up at `deadline`. */
 const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
-  checkPage(pageDir, { render: true, screens: false }).pipe(
+  checkPage(pageDir, { render: true, screens: false, limit: Duration.infinity }).pipe(
     Effect.map(({ report, read }): RenderPass => {
       if (read === null) {
         return unreadPass(
@@ -613,7 +672,7 @@ const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
       const { dataVersion, findingCodes } = read;
       return read.unread
         ? { ...unreadPass("unread", findingCodes), dataVersion }
-        : { ...read, outcome: "read" };
+        : { ...read, outcome: read.cutShort ? "timed-out" : "read" };
     }),
     Effect.timeoutOrElse({
       duration: deadline,
@@ -663,11 +722,7 @@ const buildExamplePages = (
   const groups: Array<Array<string>> = [];
   let usedIds = new Set<string>();
   for (const tag of tags) {
-    const entry = registry[tag];
-    const example =
-      Predicate.isObject(entry) && Predicate.isString(entry["example"])
-        ? entry["example"]
-        : undefined;
+    const example = elementDeclaration(registry, tag)?.example;
     if (example === undefined) continue;
     const ownIds = parseSourceDocument(example, { fragment: true }).ids;
     let collides = false;
@@ -749,6 +804,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           readonly registry: ComposedRegistry;
         }> = [];
 
+        const undrawn: Array<RenderFinding> = [];
         const serveResult = yield* Effect.gen(function* () {
           if (pages.length === 0) return;
           const tmpPage = yield* fs.makeTempDirectoryScoped({
@@ -766,8 +822,34 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           yield* fs.makeDirectory(pathService.join(tmpPage, MEDIA_DIR), {
             recursive: true,
           });
+          const { contracts } = candidate.registry.$data;
+          const declared = dataContractsOf(candidate.registry);
           for (const [layout, doc] of pages) {
-            for (const ref of [...doc.authoring.mediaRefs].sort()) {
+            const sources: Record<string, DataSourceEntry> = {};
+            const media = new Set(doc.authoring.mediaRefs);
+            for (const binding of dataBindings(doc.lfElements, candidate.registry)) {
+              const { contract } = binding.spec;
+              const { tag } = binding.record;
+              const [value] = declared[contract]?.schema.examples ?? [];
+              if (value === undefined) {
+                if (ownTags.includes(tag))
+                  undrawn.push(
+                    makeFinding("example-without-data", {
+                      at: elementAt(tag),
+                      values: { tag, contract },
+                    }),
+                  );
+                continue;
+              }
+              const revision = valueRevision(value);
+              const updated = yield* localNowIso;
+              sources[binding.source] = { contract, revision, run: "", updated, value };
+              for (const url of yield* Effect.fromResult(
+                resourceUrls(value, contracts[contract]!),
+              ))
+                if (url.startsWith(`/${MEDIA_DIR}/`)) media.add(url);
+            }
+            for (const ref of [...media].sort()) {
               if (!SERVED_MEDIA_RE.test(ref)) {
                 return yield* new RefusedError({
                   reason: `${ref} isn't a media name a page serves; write a path \`leaf page media\` prints, such as /media/0f2c91a4b7de3105.png`,
@@ -786,6 +868,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",
               artifact,
+              data: { version: dataVersion(sources), sources },
             });
             const preview = yield* startPageServer({
               snapshot: snapshot.source,
@@ -854,7 +937,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           saveScreens: true,
         });
 
-        const allRaw: Array<RenderFinding> = [...quality.findings];
+        const allRaw: Array<RenderFinding> = [...quality.findings, ...undrawn];
         for (const entry of quality.exampleOutputs) {
           const item = served[entry.index];
           if (item !== undefined) {

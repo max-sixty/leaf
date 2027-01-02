@@ -198,7 +198,7 @@ function addressed(props: Props, key: string) {
   const includes = addressedBy(key);
   const { rows } = rowsOf(
     plain(bodyText(props.value)),
-    props.attrs?.lines ?? null,
+    props.attrs.lines ?? null,
     notesOf(props.children),
   );
   const row = rows.find((row) =>
@@ -437,7 +437,7 @@ export const Code = Html.component({
     arrived: (props.playhead?.value ?? null) !== null,
     shown: null,
   }),
-  subscriptions: ({ props }) => (props.attrs?.for ? [TrackPlayheadHands] : []),
+  subscriptions: ({ props }) => (props.attrs.for ? [TrackPlayheadHands] : []),
   // The playhead the block's input names moves as a prop; its first arrival only marks
   // it, and each later move brings its row into view.
   onPropsChange: (props, previous) => {
@@ -452,7 +452,7 @@ export const Code = Html.component({
         ? $
         : !$.model.arrived
           ? $.evolve({ arrived: true })
-          : $.run(FollowPlayhead.make({ followed: $.props.attrs?.for ?? null })),
+          : $.run(FollowPlayhead.make({ followed: $.props.attrs.for ?? null })),
     Asked: ($, { id, key }) =>
       $.evolve({ shown: () => ({ id, at: addressed($.props, key) }) }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
@@ -478,8 +478,8 @@ export const Code = Html.component({
     const { wrap, notesShown } = h.reads.kept;
     const props = h.props;
     const source = bodyText(props.value);
-    const lines = props.attrs?.lines ?? null;
-    const highlight = props.attrs?.highlight ?? null;
+    const lines = props.attrs.lines ?? null;
+    const highlight = props.attrs.highlight ?? null;
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;

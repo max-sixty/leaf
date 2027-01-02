@@ -8,13 +8,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, RecordAction } from "/runtime/leaf.js";
+import { Announce, Invoke, RecordAction } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import {
-  Board,
-  BoardMessage,
-  ChooseShown,
-} from "../../packages/default/widgets/lf-board.js";
+import { Board, BoardMessage } from "../../packages/default/widgets/lf-board.js";
 import { BoardCardShare, Card } from "../../packages/default/widgets/lf-card.js";
 import { sceneTest } from "./effect-test.mjs";
 
@@ -350,13 +346,14 @@ test("a card showing a choice asks its owner for the column's value, past a colu
       // Dropping asks the owner for the column's value through `--choose`.
       s.send(BoardMessage.PressedDrop())
         .expectExact(
-          ChooseShown.make({
-            shows: "rail-choice",
+          Invoke.make({
+            to: "rail-choice",
+            command: "--choose",
             value: "next",
-            words: "Moved “rail” to Doing",
+            label: "Moved “rail” to Doing",
           }),
         )
-        .resolve(ChooseShown, Component.noop);
+        .resolve(Invoke, Component.noop);
     },
   ));
 
@@ -443,13 +440,14 @@ test("a choice naming no column or no unique destination stands with the undecid
         .resolve(Announce, Component.noop);
       s.send(BoardMessage.PressedDrop())
         .expectExact(
-          ChooseShown.make({
-            shows: "pager-choice",
+          Invoke.make({
+            to: "pager-choice",
+            command: "--choose",
             value: "",
-            words: "Moved “pager” to Todo",
+            label: "Moved “pager” to Todo",
           }),
         )
-        .resolve(ChooseShown, Component.noop);
+        .resolve(Invoke, Component.noop);
     },
   );
 });

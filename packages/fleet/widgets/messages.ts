@@ -10,7 +10,8 @@
  * A row gives a thread's title and age over two lines of words: the question it asks the
  * user, what the agent is doing in it, or else its latest message. The threads that wait
  * on the user come first, then those with something unread, then the rest, each by its
- * latest message. The resolved ones come last, by their titles alone. A thread the agent
+ * latest message. The resolved ones come last, by their titles alone, under a head that
+ * starts folded and says how many there are. A thread the agent
  * resolved stands among the unread ones until the user has read the answer to what they
  * wrote there. What waits in the others shows beside Back while the user is in one.
  *
@@ -62,6 +63,7 @@ import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
+import { bandToggle } from "./bands.js";
 import { GlideRows } from "./glide.js";
 import { otherThreads, statusMark, unreadDot } from "./marks.js";
 import type { Unread } from "./model.js";
@@ -91,16 +93,23 @@ const chatThreadsAtom = Atom.make((get) => {
           resolved && !(unread && answers && resolved.author !== "user")
             ? resolved.ts
             : null;
-        const doing =
-          !resolved &&
-          [
-            ...thread.tasks.map(
-              ({ state, start }) => state === "running" && start?.text,
-            ),
-            ...thread.workflows.map(
-              ({ state, detail }) => state === "running" && detail,
-            ),
-          ].find(Boolean);
+        // The work the agent is at, each with its newest step's words.
+        // Work with a `reason` has stalled, as where a dialog in the agent's window holds it.
+        const work = resolved
+          ? []
+          : [
+              ...thread.tasks.map(({ state, reason, start }) => ({
+                state,
+                reason,
+                text: start?.text,
+              })),
+              ...thread.workflows.map(({ state, reason, detail }) => ({
+                state,
+                reason,
+                text: detail,
+              })),
+            ].filter(({ state, reason }) => state === "running" && reason === null);
+        const doing = work.find(({ text }) => text)?.text;
         return {
           key: thread.id,
           name: inlineText(nameOf(get, thread)),
@@ -111,7 +120,7 @@ const chatThreadsAtom = Atom.make((get) => {
           unread,
           drafted: drafted.includes(thread.id),
           /** Whether the next move is the agent's, and whether it says it is at work. */
-          agent: doing
+          agent: work.length
             ? ("running" as const)
             : !resolved && leading?.next_actor === "agent"
               ? ("asked" as const)
@@ -182,6 +191,7 @@ const Message = UiSchema.TaggedEnum({
   Arrived: {},
   Sent: { text: Schema.String, attempt: Schema.String },
   Resolved: { thread: Schema.String, resolved: Schema.Boolean },
+  Folded: {},
   Walked: { binding: Schema.String },
   Picked: { thread: Schema.String, writes: Schema.Boolean },
   WentBack: {},
@@ -251,7 +261,12 @@ const FocusRow = Command.make(
         async () => window.navigation?.transition?.finished,
       ).pipe(Effect.ignore);
       const refs = yield* Renderer.Refs;
-      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(thread)));
+      const row =
+        Option.getOrNull(yield* refs.lookup(RowRef.at(thread))) ??
+        // A resolved thread's row may be folded away.
+        Option.getOrNull(yield* refs.lookup(ListRef))?.querySelector<HTMLElement>(
+          "[data-lf-band]",
+        );
       if (!row) return Component.noop;
       Focus.to(row, "return");
       // A row that shows in part leaves the list scrolled as it was.
@@ -301,6 +316,8 @@ const Model = Schema.Struct({
   shown: Schema.NullOr(Schema.String),
   // The list's rows, or null until the page has its threads.
   rows: Schema.NullOr(Rows),
+  // Whether the resolved ones show.
+  unfolded: Schema.Boolean,
   // The thread Leaf had open as the threads last changed.
   opened: Schema.NullOr(Schema.String),
   // Whether the box has sent the thread Leaf is about to open.
@@ -347,6 +364,7 @@ export const Messages = Html.component({
   init: () => ({
     shown: null,
     rows: null,
+    unfolded: false,
     opened: null,
     sent: false,
     ready: 0,
@@ -405,6 +423,7 @@ export const Messages = Html.component({
       );
       return resolved ? step.run(GoBack.make({})) : step;
     },
+    Folded: ($) => $.evolve({ unfolded: (unfolded) => !unfolded }),
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
     Picked: ($, { thread, writes }) =>
       $.run(OpenThread.make({ thread, part: writes ? "reply" : "thread" })),
@@ -418,7 +437,7 @@ export const Messages = Html.component({
   view: (h, model) => {
     const { widget, linked, hidden, glide } = h.props;
     const reading = h.reads.threads;
-    const { shown, rows } = model;
+    const { shown, rows, unfolded } = model;
     const open = threadAt(reading, shown);
     const byKey = new Map(reading.threads.map((thread) => [thread.key, thread]));
     const drawn = (rows ?? []).flatMap(({ key, settled }) => {
@@ -429,7 +448,8 @@ export const Messages = Html.component({
     const row = ({ thread, settled }: (typeof drawn)[number], at: number) => {
       const { key, name, waits, agent, drafted, line } = thread;
       const news = forUser(thread);
-      const press = h.div
+      const dot = news ? unreadDot(h, waits, waits ? "Your turn" : "Unread") : null;
+      return h.div
         .key(key)
         .class(!settled && "lf-fleet-open")
         .attr("data-lf-glide", key)
@@ -437,8 +457,9 @@ export const Messages = Html.component({
           h.button
             .ref(RowRef.at(key))
             .attrs(buttonAttributes("row", "lf-fleet-thread"))
-            // Tab enters the list at its first row, and the arrows go on from there.
-            .attr("tabindex", at ? "-1" : "0")
+            // Tab enters the list at its first open row, or at Resolved where none is, and the
+            // arrows go on from there.
+            .attr("tabindex", at || settled ? "-1" : "0")
             .attr("data-lf-settled", thread.settled ? "" : undefined)
             .attr("data-lf-fleet-unread", news ? "" : undefined)
             // A press puts the caret in the thread's reply, but not a finger's, which would
@@ -448,14 +469,16 @@ export const Messages = Html.component({
             )
             .children(
               h.span.class("lf-row-lead").children(
-                news
-                  ? unreadDot(h, waits, waits ? "Your turn" : "Unread")
-                  : thread.settled && !settled
-                    ? h.span
-                        .attr("role", "img")
-                        .attr("aria-label", "Resolved")
-                        .children(symbolSvg(h, "check", "lf-action-symbol"))
-                    : agent && statusMark(h, agent),
+                agent === "running"
+                  ? statusMark(h, agent, dot)
+                  : dot
+                    ? dot
+                    : thread.settled && !settled
+                      ? h.span
+                          .attr("role", "img")
+                          .attr("aria-label", "Resolved")
+                          .children(symbolSvg(h, "check", "lf-action-symbol"))
+                      : agent && statusMark(h, agent),
               ),
               h.span.class("lf-row-main").children(name),
               drafted
@@ -467,10 +490,8 @@ export const Messages = Html.component({
               settled ? null : h.span.class("lf-fleet-thread-line").children(line),
             ),
         );
-      return settled && !drawn[at - 1]?.settled
-        ? [h.h3.key("resolved").class("lf-rows-head").children("Resolved"), press]
-        : press;
     };
+    const resolved = drawn.filter(({ settled }) => settled);
     const list = withKeys(
       h,
       {
@@ -502,7 +523,23 @@ export const Messages = Html.component({
                   glide,
                 }),
               )
-              .children(drawn.flatMap(row)),
+              .children(
+                drawn.filter(({ settled }) => !settled).map(row),
+                resolved.length
+                  ? bandToggle(
+                      h,
+                      {
+                        id: "resolved",
+                        label: "Resolved",
+                        count: resolved.length,
+                        open: unfolded,
+                        walked: resolved.length < drawn.length,
+                      },
+                      Message.Folded(),
+                    ).key("resolved")
+                  : null,
+                unfolded ? resolved.map(row) : null,
+              ),
           ),
     );
 
@@ -559,7 +596,10 @@ export const Messages = Html.component({
                 { action: open.resolved ? "reopen" : "resolve", key: "resolve" },
                 (press) =>
                   keys
-                    .control(press, "fleet.chat.resolve")
+                    .control(
+                      press,
+                      open.resolved ? "fleet.chat.reopen" : "fleet.chat.resolve",
+                    )
                     .attr("data-lf-disc", "")
                     .attr("data-lf-tone", open.resolved ? "positive" : "ink")
                     // The second press of a double one would take it back.
@@ -576,10 +616,19 @@ export const Messages = Html.component({
         title: "In the chat",
         rows: resolve
           ? [
+              // Leaf's own keys for a thread, so one `r` too many doesn't reopen it.
               {
                 id: "fleet.chat.resolve",
-                title: open.resolved ? "Reopen this thread" : "Resolve this thread",
+                title: "Resolve this thread",
                 keys: ["r"],
+                when: !open.resolved,
+                message: resolve,
+              },
+              {
+                id: "fleet.chat.reopen",
+                title: "Reopen this thread",
+                keys: ["Shift+r"],
+                when: open.resolved,
                 message: resolve,
               },
               {

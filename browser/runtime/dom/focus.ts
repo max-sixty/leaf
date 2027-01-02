@@ -344,7 +344,7 @@ export const steppedOnto = async (node: Element) => {
 };
 
 /** Whether the user's latest input was a press rather than a key. No input reads as none. */
-export const pressLed = () => readAtom(pressLedAtom);
+export const pressLed = (get: AtomRead = readAtom) => get(pressLedAtom);
 /** Whether the user's latest input was a finger's press. */
 export const fingerLed = (get: AtomRead) => get(pressLedAtom) && coarsePointer.matches;
 /** Take the user's latest input as a press in the document this one replaced. */

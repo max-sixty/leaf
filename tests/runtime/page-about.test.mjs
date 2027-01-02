@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
+  Inspector,
   KeepPlace,
   browserName,
   diagnosticsText,
@@ -132,11 +133,11 @@ test("the longest diagnostics still fit the address GitHub opens", () =>
         key: 1,
         diagnostics: pageDiagnostics(get, raised(8, "價".repeat(400))),
         rows: [],
-        inspector: null,
         failed: true,
         place: null,
       },
     });
+    s.shared(Inspector, null);
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, {
       found: true,
     });
@@ -179,11 +180,11 @@ test("a clean page folds four diagnostics lines, wires Copy and issue link, and 
         diagnostics,
         failed: false,
         rows: [],
-        inspector: null,
         place: null,
       },
     },
     (s) => {
+      s.shared(Inspector, null);
       // Opens with Close focused and Diagnostics collapsed.
       s.expectExact(HtmlCommand.Focus);
       assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
@@ -229,11 +230,11 @@ test("a clean page folds four diagnostics lines, wires Copy and issue link, and 
         diagnostics,
         failed: false,
         rows: [],
-        inspector: null,
         place: null,
       },
     },
     (s) => {
+      s.shared(Inspector, null);
       s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
       s.expectMount(KeepPlace({ key: 2 }));
       s.expectMount(PresentCopy({ value: copied, noun: "diagnostics" }));

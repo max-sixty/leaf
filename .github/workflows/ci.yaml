@@ -83,12 +83,15 @@ jobs:
         if: ${{ !inputs.spec && !inputs.project }}
         run: pnpm run check
 
+      # From here on, each step runs even where an earlier one failed. One run then reports
+      # every failure, and one that main also shows hides none of a pull request's own.
+      #
       # PRs restore-only so per-PR copies don't churn the 10 GB Actions cache cap.
       # Main restores with fallback and saves right after `Pre-commit hooks` (before
       # slower tests can fail the job) so PRs hit a fresh cache even when main is red.
       - name: Restore pre-commit cache
         id: pre-commit-cache
-        if: &goes-on (success() || (failure() && github.event_name != 'pull_request')) && !inputs.spec && !inputs.project
+        if: &goes-on (success() || failure()) && !inputs.spec && !inputs.project
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/pre-commit
@@ -124,20 +127,18 @@ jobs:
       # needs the copy to run its own files, and a bundle reads those of the folder it was
       # built in (`server/platform/build.ts`).
       - name: Run the integration server tests in edited files
-        if: github.event_name == 'pull_request'
+        if: &pull-request (success() || failure()) && github.event_name == 'pull_request'
         run: pnpm run test:server:edited HEAD^1
 
       # Bun compiles Leaf's source again for every command a test runs. The rest of a pull
       # request's tests run the bundle an installed copy makes of itself, which saves that,
       # and main's suites run the source, as a checkout and Codex do.
       - name: Bundle Leaf as an installed copy does
-        if: github.event_name == 'pull_request'
+        if: *pull-request
         run: |
           bun --no-install --no-env-file --config=/dev/null server/platform/build.ts
           test -s server/platform/start.js.jsc
 
-      # On a pull request a failed step ends the job before the slower ones. A run on
-      # main goes on to them, since nobody would start it again for the rest.
       - name: Run Effect/Bun server tests
         if: *goes-on
         run: >-
@@ -152,14 +153,16 @@ jobs:
       # script or an outside package imports. The rest of the browser tests hold back and
       # change the runtime's own modules, so they run on those.
       - name: Run Playwright smoke tests
-        if: github.event_name == 'pull_request'
+        id: smoke
+        if: *pull-request
         run: |
           timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
             pnpm run test:e2e --workers=3 --project=smoke --project=browser smoke.spec.ts public-api.spec.ts
           rm -r dist
 
+      # Not after a failed smoke, whose traces a second Playwright run would clear.
       - name: Run the browser and journey tests in edited files
-        if: github.event_name == 'pull_request'
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
         run: >-
           timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
           pnpm run test:e2e:edited HEAD^1 --workers=3

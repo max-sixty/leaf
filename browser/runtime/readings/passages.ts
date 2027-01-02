@@ -110,11 +110,12 @@
    `focused` (dom/focus.js) descends through retargeted `document.activeElement`
    until it finds the actual control.
 
-   Hit testing asks two different questions. `elementFromPointAcross` and the marks'
-   hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
-   root when the exact marked text matters.
-   The aim's hand (annotations/composing/aim.js) keeps document retargeting, since the host is
-   the element that wears it. Choose the reading by the question, not by convenience.
+   Hit testing asks two different questions. Where the exact element matters,
+   `elementFromPointAcross` and the marks' hit test (annotations/comment-marks.js,
+   `markHit`) descend into a declared shadow root, as the aim does to place its hand and
+   crosshair (annotations/composing/aim.js). Where the widget is enough,
+   `document.elementFromPoint` names the host. Choose the reading by the question, not by
+   convenience.
 
    The page's widget inventory remains the document's declared inventory. Do not
    silently discover nested widget families inside shadow roots as new top-level
@@ -1027,7 +1028,6 @@ export const elementById = (
 // document of its own, placed in that message's body; the page owns the authored body.
 // Runtime surfaces share that body, so page-scoped identity and membership exclude
 // LEAF_SURFACE. Geometry separately reads `layoutBox`, the semantic main's Layout.
-// `doc` may be a parsed revision whose body holds its authored source.
 export const pageDocument = (doc = document) => doc.body;
 export const inPage = (node: Node | null | undefined) =>
   under(node, pageDocument()) && !leafSurface(node);
@@ -1519,16 +1519,24 @@ const movesWalk = (record: MutationRecord) =>
 // takes out and the element whose slot it assigns stand where no reading reads them,
 // and so does every word and break under them. Asked within the nearest frame over the
 // change, which counts the fewest marks, so where that frame's readings all leave it
-// out, so does every reading framed further out. A change with no chrome (`.lf-ui`)
-// over it in its own tree is read without the climb, which covers nearly every record.
+// out, so does every reading framed further out. Chrome put among the page's words, as a
+// diff seats a thread under a line, is asked the same. Chrome taken from among them
+// counts as a change, since it may have been emptied of a declared label first. Any other
+// change with no chrome (`.lf-ui`) over it in its own tree is read without the climb,
+// which covers nearly every record.
 // A slot, a declared host's children and the slots they are assigned decide what the
 // host's slots draw, as the first assigned text takes the place of a slot's fallback, so
 // changing any of them is a change too.
 function noneRead(record: MutationRecord) {
-  const { type, target } = record;
+  const { type, target, addedNodes, removedNodes } = record;
   if (type === "attributes" && record.attributeName !== "slot") return false;
   const holder = isElement(target) ? target : target.parentElement;
-  if (!holder?.closest(".lf-ui")) return false;
+  if (!holder) return false;
+  const putsChrome =
+    type === "childList" &&
+    !removedNodes.length &&
+    [...addedNodes].every((node) => isElement(node) && node.matches(".lf-ui"));
+  if (!putsChrome && !holder.closest(".lf-ui")) return false;
   const frame = frameOf(holder);
   const ctx = contextAt(holder, frame);
   if (type === "attributes")
@@ -1537,10 +1545,10 @@ function noneRead(record: MutationRecord) {
       !declaresHost(holder.parentElement) &&
       unreadUnder(holder, ctx, frame)
     );
-  if (readsAny(ctx)) return false;
+  if (!putsChrome && readsAny(ctx)) return false;
   if (type !== "childList") return true;
   if (declaresHost(holder)) return false;
-  return [...record.addedNodes, ...record.removedNodes].every(
+  return [...addedNodes, ...removedNodes].every(
     (node) =>
       isText(node) ||
       (isElement(node) &&
@@ -1670,12 +1678,15 @@ function drawnData(source: Element): DrawnData {
  * `elementById` looks for one, the light tree and the declared stages on it, which is
  * not the walk's reach: the walk passes over a declared host's light children no slot
  * shows, and an id among them is still found. `data` holds where a widget's data items
- * changed: an item's marks, or an item coming or going. */
+ * changed: an item's marks, or an item coming or going. `drawn` holds the nodes that
+ * came into the page's words or changed in them. */
 export type WordsChange = {
   readonly quotes: ReadonlySet<string>;
   readonly ids: ReadonlySet<string>;
   readonly data: ReadonlySet<Node>;
+  readonly drawn: ReadonlySet<Node>;
 };
+const NONE: ReadonlySet<never> = new Set();
 // What the walk keeps of the page's words until it hears the page change (`Walk`): what
 // one walk of the page recorded (`collect`), and what readings made of it, each made as
 // first asked.
@@ -1873,6 +1884,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
       : quotes.moved(left, (reach) => landingsOf(regions, reach)),
     ids,
     data,
+    drawn: new Set(regions.flatMap(({ nodes }) => nodes)),
   });
 }
 // Tells whoever keeps a record of the page's words what changed (`changes`). A
@@ -2064,7 +2076,7 @@ function drain(walker: Walk) {
   walker.vocabulary = vocabulary;
   walker.holders = holders;
   forgetPage(walker);
-  tell(walker, { quotes: walker.quotes.all(), ids: new Set(), data: new Set() });
+  tell(walker, { quotes: walker.quotes.all(), ids: NONE, data: NONE, drawn: NONE });
 }
 // The page's reading as it stands, the changes not yet reported taken first: kept, or
 // made by one walk of the page where a change forgot it.
@@ -2187,7 +2199,12 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           const ids = new Set<string>();
           for (const named of root.querySelectorAll("[id]"))
             ids.add(builtIn(named, "id"));
-          tell(walker, { quotes: walker.quotes.all(), ids, data: new Set() });
+          tell(walker, {
+            quotes: walker.quotes.all(),
+            ids,
+            data: NONE,
+            drawn: new Set([root.host]),
+          });
           // The root's words were filled before the walk watched it.
           tellReaders(walker, [root.host], [], true);
           return true;
@@ -2198,8 +2215,9 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           forgetPage(walker);
           tell(walker, {
             quotes: walker.quotes.all(),
-            ids: new Set(),
-            data: new Set(),
+            ids: NONE,
+            data: NONE,
+            drawn: NONE,
           });
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);

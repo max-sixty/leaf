@@ -17,11 +17,11 @@ recommendation or turn it down for reasons the question gives. Find out what an 
 does before asking. Beside each pull request, issue, or commit the question mentions, say
 what it does in words the user uses, as in “Merging #431, the retry for dropped uploads”.
 
-Say above the options what you will do once the user answers, and how far that work goes,
-so they can tell before pressing whether a pick starts work. Where they asked for a plan,
-no pick starts it: “Your picks settle the plan; then I'll ask here whether to build it”.
-Elsewhere, say what it starts: “Once you pick, I'll make the change with its tests and
-leave it uncommitted”.
+Say above the options what a pick does and how far any work goes: “Once you pick, I'll make
+the change with its tests and leave it uncommitted”. A pick starts work only on a result
+the user can already judge. For a plan, or a mix or new layout you haven't drawn yet, put
+the result on the page and ask there, unless they told you to go ahead: “Your picks settle
+the plan; then I'll ask here whether to build it”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, even when it changes nothing: “Generate shared types” and “Keep
@@ -45,8 +45,7 @@ compare approaches, designs, wordings or behavior, read `authoring-comparisons.m
 ## Asking and retiring
 
 Match the control to the answer: a widget declaring `question` (such as `lf-options`) for a
-choice, and a thread message with `--question` for words. A question that
-arises in a thread is asked in your reply there (`threads.md`, "Ask for a pick").
+choice, and a thread message with `--question` for words.
 
 Ask when it costs the user least: pair a quick follow-on question with the decision it
 depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options

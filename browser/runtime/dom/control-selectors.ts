@@ -130,11 +130,19 @@ const unroled = (tags: string[]) => tags.map((tag) => `${tag}:not([role])`);
 const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(",");
 export const SPACE_SCROLLS = [LINKS, ...unroled(["label"])].join(",");
 export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
-const SWITCHES = [
-  ...unroled(["summary", "input[type='checkbox']", "input[type='color']"]),
+const ON_OFF = [
+  ...unroled(["summary", "input[type='checkbox']"]),
   "[role='checkbox']",
   "[role='switch']",
 ];
+const SWITCHES = [...ON_OFF, ...unroled(["input[type='color']"])];
+// The controls a second press puts back as they were before the first.
+export const TOGGLES = [
+  ...ON_OFF,
+  "[role='menuitemcheckbox']",
+  "[aria-pressed]",
+  "[aria-expanded]",
+].join(",");
 export const PLAIN_PRESSES = [
   LINKS,
   ...SWITCHES,
@@ -149,12 +157,12 @@ export const PLAIN_PRESSES = [
   "[role='button']",
 ].join(",");
 // The controls whose press sets something they go on showing: a choice, a switch, a
-// dial, a disclosure. A link or a tab takes the user somewhere, and a plain button may do
-// anything, so neither is one.
+// dial, a disclosure, or the Reset of them all. A link or a tab takes the user somewhere,
+// and a plain button may do anything, so neither is one.
 export const SETTINGS = [
   RADIOS,
   ...SWITCHES,
-  ...unroled(["input[type='range']", "select"]),
+  ...unroled(["input[type='range']", "select", "[type='reset']"]),
   "[aria-pressed]",
   "[role='slider']",
 ].join(",");

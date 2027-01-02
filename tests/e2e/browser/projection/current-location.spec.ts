@@ -170,9 +170,19 @@ const answeredThread = (id: string, element = "store-ask") => [
 
 const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 
+/** The style, width and ink of the band a box wears. A box that draws its band as a
+ *  border image rather than an outline (element-marks.css, beside a list marker or
+ *  `[data-lf-flush="words"]`) paints one ink, the gradient's first, whole or as open
+ *  brackets. */
 function readRing(locator: Locator): Promise<[string, string, string]> {
   return locator.evaluate((el): [string, string, string] => {
     const s = getComputedStyle(el);
+    const image = s.borderImageSource.match(
+      /^linear-gradient\((?:to right, )?([\w-]+\([^)]*\)|\w+)/,
+    );
+    if (s.outlineStyle === "none" && image) {
+      return ["solid", s.borderImageWidth, image[1]!];
+    }
     return [s.outlineStyle, s.outlineWidth, s.outlineColor];
   });
 }

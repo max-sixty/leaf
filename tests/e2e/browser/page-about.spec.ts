@@ -26,7 +26,7 @@ const PRICES = '<h1>Prices</h1><p id="rye">A rye loaf is £4.</p>';
 const WIDE = `${PRICES}<div style="width:1508px">The week’s bakes</div>`;
 
 const OPENING = [
-  /^Leaf: ([0-9a-f]{12}, )?(\d{1,2} \w+ \d{4}, )?protocol \d+$/,
+  /^Leaf: ([0-9a-f]{12}, )?(\d{1,2} \w+ \d{4}, )?protocol \d+\.\d+$/,
   /^Browser: (Chrome|Firefox|Safari) \d+ on (Linux|macOS|Windows), 1200 × 900 window, light, mouse$/,
   /^Page: r1$/,
   /^Packages: reading, diff$/,
@@ -229,6 +229,7 @@ test("the diagnostics copy over plain HTTP on a machine's name", async ({
   const page = await openPage(await context.newPage(), url);
   expect(await page.evaluate(() => navigator.clipboard === undefined)).toBe(true);
   const about = await openAbout(page);
+  await unfoldDiagnostics(about);
   await about.getByRole("button", { name: "Copy diagnostics", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.goto(served.url);
@@ -253,9 +254,17 @@ test("a script's close, keyboard route, backdrop click, and going back end About
     if (page.context().browser()!.browserType().name() !== "webkit") {
       await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
       await putPreviewAway(page);
+      const presses = ["Turn on inspector", "Copy diagnostics"].map((name) =>
+        about.getByRole("button", { name, exact: true }),
+      );
+      for (const press of presses) await expect(press).toHaveCount(0);
       await tabOnto(foldOf(about));
       await page.keyboard.press("Enter");
       await expect(diagnosticsOf(about)).toBeVisible();
+      for (const press of presses) await tabOnto(press);
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(foldOf(about)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(diagnosticsOf(about)).toBeHidden();
       await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
@@ -303,13 +312,19 @@ test(
     const loaf = '<h1>Prices</h1><p><b id="rye">A rye loaf</b> is £4.</p>';
     const served = await serve(leafPage("Bakery prices", loaf), { packages: [] });
     await openPage(page, served.url);
-    const press = async (name: string) =>
-      (await openAbout(page)).getByRole("button", { name, exact: true }).click();
+    const named = (name: string) =>
+      dialogOf(page).getByRole("button", { name, exact: true });
     const frame = page.locator("iframe[data-effect-ui-devtools]");
     const inspector = frame.contentFrame();
 
     expect(loads).toEqual([]);
-    await press("Turn on inspector");
+    // Each press leaves the dialog open, which shows what the next one does. By key, since
+    // Safari moves no focus to a button the pointer presses.
+    await unfoldDiagnostics(await openAbout(page));
+    await named("Turn on inspector").press("Enter");
+    await expect(named("Turn off inspector")).toBeFocused();
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.press("Escape");
     await expect(dialogOf(page)).toHaveCount(0);
     await inspector
       .getByRole("button", { name: "Open the Effect UI inspector" })
@@ -323,8 +338,11 @@ test(
     await expect(field).toBeVisible();
     await page.keyboard.press("Escape");
 
-    await press("Turn off inspector");
+    await unfoldDiagnostics(await openAbout(page));
+    await named("Turn off inspector").press("Enter");
+    await expect(named("Turn on inspector")).toBeFocused();
     await expect(frame).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await compose(page, "#rye");
   },
 );
@@ -365,6 +383,7 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   await expect(aboutRow).toBeVisible();
   await aboutRow.click();
   const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
+  const diagnostics = await unfoldDiagnostics(dialog);
   await expect(dialog.getByRole("button", { name: "Turn on inspector" })).toHaveCount(
     0,
   );
@@ -378,8 +397,7 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   );
   // A sample has no history of its own to look back on.
   await expect(dialog.getByText("Views", { exact: true })).toHaveCount(0);
-  const diagnostics = await unfoldDiagnostics(dialog);
-  await diagnostics.getByText(/, protocol \d+$/).click({ clickCount: 3 });
+  await diagnostics.getByText(/, protocol \d+\.\d+$/).click({ clickCount: 3 });
   expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(
     "protocol",
   );

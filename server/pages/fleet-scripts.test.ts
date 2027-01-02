@@ -118,19 +118,26 @@ const startAntigravityServer = (calls: Array<Record<string, unknown>>) =>
     });
   });
 
-const writeAntigravityDaemon = Effect.fnUntraced(function* (
+/** The Antigravity app, open with its server on `port`: the record it keeps, and a
+ *  process of its name. Killing that leaves the record, as a crash does. */
+const openAntigravity = Effect.fnUntraced(function* (
   home: string,
   port: number,
   token = "token",
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const daemon = path.join(home, ".gemini", "antigravity", "daemon");
   yield* fs.makeDirectory(daemon, { recursive: true });
+  const program = path.join(home, "language_server");
+  yield* fs.symlink("/bin/sleep", program);
+  const app = yield* spawner.spawn(ChildProcess.make(program, ["600"]));
   yield* fs.writeFileString(
     path.join(daemon, "hub_1.json"),
-    JSON.stringify({ httpPort: port, csrfToken: token }),
+    JSON.stringify({ pid: Number(app.pid), httpPort: port, csrfToken: token }),
   );
+  return app;
 });
 
 const runEndHeld = Effect.fnUntraced(function* (
@@ -220,8 +227,6 @@ const setupSessionsEnv = Effect.fnUntraced(function* (dir: string) {
   }
   const baseEnv: Record<string, string | undefined> = {
     ...SCRUBBED_IDENTITY_OVERLAY,
-    ANTIGRAVITY_LS_ADDRESS: undefined,
-    ANTIGRAVITY_CSRF_TOKEN: undefined,
     PATH: `${binDir}:/usr/bin:/bin`,
     HOME: home,
     CLAUDE_CONFIG_DIR: claudeDir,
@@ -834,7 +839,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
 
       const calls: Array<Record<string, unknown>> = [];
       const server = yield* startAntigravityServer(calls);
-      yield* writeAntigravityDaemon(home, server.port);
+      yield* openAntigravity(home, server.port);
 
       const [code, result] = yield* runLaunch(
         binDir,
@@ -852,12 +857,11 @@ describe("packages/fleet/scripts/launch.ts", () => {
         cwd: worktree,
       });
 
-      const [listed, created] = calls;
+      const [created] = calls;
       assert.deepStrictEqual(
-        [listed!["method"], created!["method"]],
-        ["ListConversations", "CreateConversation"],
+        [created!["method"], created!["token"]],
+        ["CreateConversation", "token"],
       );
-      assert.deepStrictEqual([listed!["token"], created!["token"]], ["token", "token"]);
       const body = created!["body"] as {
         projectId: string;
         prompt: ReadonlyArray<{ text: string }>;
@@ -1053,7 +1057,7 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
       yield* fs.makeDirectory(binDir);
       const calls: Array<Record<string, unknown>> = [];
       const server = yield* startAntigravityServer(calls);
-      yield* writeAntigravityDaemon(home, server.port);
+      yield* openAntigravity(home, server.port);
 
       const [code, result] = yield* runEndHeld(
         binDir,
@@ -1065,7 +1069,7 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
         { env: { HOME: home } },
       );
       assert.deepStrictEqual([code, result["ok"]], [0, true]);
-      const updated = calls[1]!;
+      const updated = calls[0]!;
       assert.deepStrictEqual(
         [updated["method"], updated["token"]],
         ["UpdateConversation", "token"],
@@ -1327,7 +1331,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
             })
           : new Response("{}", { status: 404 }),
       );
-      yield* writeAntigravityDaemon(home, server.port);
+      yield* openAntigravity(home, server.port);
 
       const [code, printed] = yield* runSessions(["list"], {
         env: { CLAUDE_CODE_SESSION_ID: "fleet-agent" },
@@ -1387,6 +1391,13 @@ describe("packages/fleet/scripts/sessions.ts", () => {
     "watch writes the list as it changes until a later watch takes over",
     function* ({ dir }) {
       const listed = yield* makeListedFixture(dir);
+      // `agy` says what it is doing on standard error, and a model on each line.
+      yield* writeFakeExe(
+        listed.binDir,
+        "agy",
+        `console.error("Fetching available models...");
+console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
+      );
 
       listed.state.sessions = [listed.makeSession("s1", null, 1)];
       yield* listed.write;
@@ -1411,9 +1422,14 @@ describe("packages/fleet/scripts/sessions.ts", () => {
 
       const dataSet = ["data", "set", listed.fleet, "fleet-sessions", "--file", "-"];
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
+      const models = written[0]?.[1]["models"] as Record<string, unknown>;
+      assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);
+      assert.deepStrictEqual(models["antigravity"], [
+        { id: "gemini-4-neon-high", name: "Gemini Neon (High)" },
+      ]);
       assert.deepStrictEqual(written, [
-        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }] }],
-        [dataSet, { agent: null, sessions: [] }],
+        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }], models }],
+        [dataSet, { agent: null, sessions: [], models }],
       ]);
     },
   );
@@ -1535,6 +1551,31 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       assert.deepStrictEqual(
         passes.map(([found]) => found["s1"]!.map(({ added }) => added)),
         [[0], [0], [1]],
+      );
+    },
+  );
+
+  inTempDir(
+    "watch keeps Antigravity's sessions while its open app fails to answer, and drops them once it has quit",
+    function* ({ dir }) {
+      const work = yield* makeWorkFixture(dir);
+      let status = 200;
+      // It goes on answering once the app has quit, as another program on its port would.
+      const server = yield* startHttpStub(() =>
+        Response.json({ conversations: [{ id: "conversation-1" }] }, { status }),
+      );
+      const app = yield* openAntigravity(work.listed.home, server.port);
+
+      const passes = yield* work.watchSteps(
+        Effect.sync(() => {
+          status = 500;
+        }),
+        app.kill(),
+      );
+
+      assert.deepStrictEqual(
+        passes.map(([found]) => Object.keys(found)),
+        [["conversation-1"], ["conversation-1"], []],
       );
     },
   );
@@ -1711,14 +1752,18 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       const send = (harness: string, session: string, text = "Please open a page") =>
         runSessions(["send", harness, session], { stdin: text });
 
-      const agents = [
-        { sessionId: "tty", pid: 4242, kind: "interactive" },
+      const agents = [{ sessionId: "tty", pid: 4242, kind: "interactive" }];
+      const finished = [
         { sessionId: "job", pid: null, kind: "background", id: "1a2b3c4d" },
       ];
       yield* writeFakeExe(
         binDir,
         "claude",
-        `if (argv[0] === "agents") console.log(${JSON.stringify(JSON.stringify(agents))});`,
+        `if (argv[0] === "agents")
+  console.log(JSON.stringify([
+    ...${JSON.stringify(agents)},
+    ...(argv.includes("--all") ? ${JSON.stringify(finished)} : []),
+  ]));`,
       );
 
       const sockPath = path.join(sockDir, "peer.sock");
@@ -1802,7 +1847,6 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         const body = (await req.json()) as Record<string, unknown>;
         const method = new URL(req.url).pathname.split("/").pop() ?? "";
         const answers: Record<string, unknown> = {
-          ListConversations: { conversations: [] },
           GetConversation: { conversation: {} },
         };
         const found = method in answers && body["conversationId"] !== "gone";
@@ -1811,11 +1855,11 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           headers: { "Content-Type": "application/json" },
         });
       });
-      yield* writeAntigravityDaemon(home, agServer.port);
+      yield* openAntigravity(home, agServer.port);
       assert.strictEqual((yield* send("antigravity", "conversation-1"))[0], 0);
       const [goneCode, goneRefused] = yield* send("antigravity", "gone");
       assert.strictEqual(goneCode, 1);
-      assert.include(String(goneRefused["error"]), "no conversation gone");
+      assert.include(String(goneRefused["error"]), "Couldn't find conversation gone");
 
       const [sent] = yield* readExeRuns(binDir, "agy");
       assert.deepStrictEqual(sent!.argv, [
@@ -1834,7 +1878,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       for (const [harness, session, text, expectedError] of [
         ["codex", "chat-1", " ", "is empty"],
         ["cursor", "c", "hi", "can't message a session of cursor"],
-        ["claude-code", "gone", "hi", "lists no running session gone"],
+        ["claude-code", "gone", "hi", "lists no session gone"],
       ] as const) {
         const [refCode, refused] = yield* send(harness, session, text);
         assert.strictEqual(refCode, 1);
@@ -1860,7 +1904,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           headers: { "Content-Type": "application/json" },
         });
       });
-      yield* writeAntigravityDaemon(home, server.port, secret);
+      yield* openAntigravity(home, server.port, secret);
 
       const said = [
         yield* runSessions(["send", "antigravity", "closed"], { stdin: "hi" }),

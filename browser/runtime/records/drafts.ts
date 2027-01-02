@@ -83,6 +83,7 @@ import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { selectPart, sendingAtom } from "../state/semantic-state.js";
+import { descriptorsAtom } from "../state/widget-reading.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import type {
@@ -170,6 +171,10 @@ type UnsentEntry = typeof UnsentEntrySchema.Type;
 // The page's own draft: the floating panel's field, the one place a page thread
 // starts.
 export const PAGE_DRAFT = "general";
+
+// The least time between the saves of words being typed, and so about the most typing
+// that a browser crash can lose.
+const SAVE_GAP = "1 second";
 
 // This document's copy of each draft: the generation it shows (`record`); the one it will
 // replace, with the payload it started from (`pending`), null once the server holds this
@@ -400,6 +405,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         Effect.map(unhandledKeyedRunner),
       );
       const runBeside = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
+      const runSaves = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
 
       // The store this document last heard and its version then, from a reading or from a
       // write that was the only change since one. A document served without its drafts
@@ -689,10 +697,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
 
       // Keeps an entry for each generation of `ctx` the server may not hold, oldest
       // first: messages sent and unanswered, then the draft's own. Removes this
-      // document's other entries for `ctx`. A page `going`, or one whose send has missed,
-      // also keeps saved words, in case a new store replaces the one that took them, and
-      // so does one that hasn't heard from that store, as leaf.page's published page,
-      // which a user comes back to as another visitor once their browser has quit.
+      // document's other entries for `ctx`. A page `going` or hidden, or one whose send
+      // has missed, also keeps saved words, in case a new store replaces the one that took
+      // them or a reload was served before they landed, and so does one that hasn't heard
+      // from that store, as leaf.page's published page, which a user comes back to as
+      // another visitor once their browser has quit.
       const keepUnsent = (ctx: string, going = false) =>
         Effect.gen(function* () {
           const copy = copyOf(ctx);
@@ -701,7 +710,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const records: DraftRecord[] = wroteOnFrom(ctx);
           const apart = new Set(records.map(({ attempt }) => attempt));
           const keepsSaved =
-            going || registry.get(missedAtom) || store !== applied.store;
+            going ||
+            document.visibilityState === "hidden" ||
+            registry.get(missedAtom) ||
+            store !== applied.store;
           if (pending || (keepsSaved && draftHoldsWork(ctx))) records.push(record);
           const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
           for (const [i, each] of records.entries()) {
@@ -790,18 +802,38 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return copy?.pending ? { ...copy, pending: copy.pending } : null;
       };
 
-      // The writes of each draft go to the server one at a time: words typed while one is
-      // out wait behind it, the latest in place of any that waited before them, so a
-      // keystroke costs this document a map write and the server a request for each answer
-      // it gives. An exported page has no server, so its drafts last as long as its tab.
+      // A write costs the server a locked rewrite of the page's drafts, and each tab on the
+      // page a reading of them. So the drafts that changed (`due`) are written together,
+      // once every write before them is answered, and then none for `SAVE_GAP`, unless a
+      // draft is sent or ends (`now`). Together, since one gesture can change several, as a
+      // move puts one draft's words in another, and the server should never hold the end of
+      // the first without the words in the second.
+      const due = new Set<string>();
+      const save = (changed: Iterable<string>, now = false) => {
+        for (const ctx of changed) due.add(ctx);
+        if (due.size) runSaves(saves, { onlyIfMissing: !now });
+      };
+      const saves = Effect.gen(function* () {
+        // The rest of the gesture's changes come first.
+        yield* Effect.promise(() => Promise.resolve());
+        while (due.size) {
+          yield* FiberMap.awaitEmpty(writeMap);
+          const drafts = [...due];
+          due.clear();
+          if (drafts.filter(writeDraftInLayer).length) yield* Effect.sleep(SAVE_GAP);
+        }
+      });
+
+      // Words typed while a draft's write is out wait behind it, the latest in place of any
+      // that waited before them. An exported page has no server, so its drafts last as long
+      // as its tab.
       const writeDraftInLayer = (ctx: string) => {
-        if (config.offlineInteractive || !nextWaiting(ctx)) return;
+        if (config.offlineInteractive || !nextWaiting(ctx)) return false;
         runWrite(
           ctx,
           Effect.gen(function* () {
-            for (;;) {
-              const copy = nextWaiting(ctx);
-              if (!copy) return;
+            let copy = nextWaiting(ctx);
+            while (copy) {
               const sent = copy.record;
               setCopy(ctx, {
                 ...copy,
@@ -822,15 +854,23 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
               Atom.batch(() => applyDraftWriteResponse(ctx, sent, answer));
+              // What changed since waits its turn in `saves`. Words that met another tab's,
+              // or that the browser kept, go on now.
+              const waits = answer.written && due.has(ctx);
+              copy = nextWaiting(ctx);
+              if (waits) return;
             }
           }),
-          { onlyIfMissing: true },
         );
+        return true;
       };
 
-      function flushWaiting() {
-        for (const ctx of registry.get(copies).keys()) writeDraftInLayer(ctx);
-      }
+      const flushWaiting = () =>
+        save(
+          [...registry.get(copies).keys()].filter(
+            (ctx) => !FiberMap.hasUnsafe(writeMap, ctx),
+          ),
+        );
 
       // What the news says of the drafts: their store and its version, which moves with
       // every write. Another store, or a later version of this one, is read again,
@@ -859,8 +899,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         if (serverClient.takeLeafUnload()) return;
         if (registry.get(sendingAtom).length) return event.preventDefault();
         const stranded = [...registry.get(copies)].some(
-          ([ctx, { pending }]) =>
-            pending && !FiberMap.hasUnsafe(writeMap, ctx) && draftHoldsWork(ctx),
+          ([ctx, { pending, ours }]) =>
+            pending &&
+            (!due.has(ctx) || ours.size > 0) &&
+            !FiberMap.hasUnsafe(writeMap, ctx) &&
+            draftHoldsWork(ctx),
         );
         if (stranded) event.preventDefault();
       };
@@ -885,7 +928,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A phone can end a hidden page with no `pagehide`.
       const onVisibilityChange = () => {
         if (config.offlineInteractive || document.visibilityState !== "hidden") return;
-        for (const ctx of registry.get(copies).keys()) runBeside(keepUnsent(ctx, true));
+        for (const ctx of registry.get(copies).keys()) runBeside(keepUnsent(ctx));
+        save([], true);
       };
 
       addEventListener("beforeunload", onBeforeUnload);
@@ -930,6 +974,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             if (!was.sending.has(attempt)) {
               pressed.add(attempt);
               keepUnsentInLayer(ctx);
+              // The server ends a draft as it logs the words it holds.
+              save([ctx], true);
             }
           if (now.missed && !was.missed && !config.offlineInteractive)
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
@@ -939,7 +985,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               // Any settlement — local or adopted from another tab — ends the draft,
               // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
-              writeDraftInLayer(ctx);
+              if (!config.offlineInteractive) keepUnsentInLayer(ctx);
+              save([ctx], record.settled);
             }
         }),
       );
@@ -1002,8 +1049,18 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // back to the box they were written in (records/undo.js, `writtenIn`). The prefix keeps
 // a verb named like a message part, such as `reply`, out of the message drafts; a verb
 // name holds no colon and an id no space, so the context names one box.
-export const widgetDraft = (widget: string, verb: string, unit?: string) =>
-  `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+//
+// A verb that gathers the question's answer in steps, naming the same `record` and taking
+// `words` beside it, shares the question's draft, so words half typed stay in their field
+// as a revision has the widget record by the other, as a question that comes to take
+// several answers does.
+const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
+export const widgetDraft = (widget: string, verb: string, unit?: string) => {
+  const { question = verb, verbs } = descriptorOf(widget)?.declaration ?? {};
+  const kept = (each: string) => (verbs?.[each]?.words && verbs[each].record) || null;
+  const shared = kept(verb) && sameFields(kept(verb), kept(question));
+  return `${PREFIX.widget}${shared ? question : verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+};
 // Words an undo took back from a widget's record wait in a draft for each act, so no box
 // opens on them and no typing replaces them, until Resume writing moves them to the box's
 // (draft-resume.js). No verb's name holds a space.
@@ -1267,8 +1324,11 @@ export const draftsAtom = Atom.make((get) => {
 export const standsInWidget = (ctx: string) => {
   const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
   if (part !== "widget" || !name) return false;
-  const widget = readAtom(widgets.atom)?.get(widgetIn(name));
-  return Boolean(widget?.specs.has(name.split(":", 1)[0]!));
+  const widget = descriptorOf(widgetIn(name));
+  return (
+    widget?.document.kind === "page" &&
+    Boolean(widget.declaration.verbs?.[name.split(":", 1)[0]!])
+  );
 };
 /** The contexts of the drafts holding words the user wrote in widget `id`. */
 export const draftsOfWidget = (get: AtomRead, id: string) =>

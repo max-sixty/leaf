@@ -23,11 +23,16 @@
  * Enter does in a spreadsheet, and after the last it lands on Done. It stays on a row the
  * agent recommends nothing for until the user answers it, so nobody holding to Enter passes
  * the rows that need them most. A mark takes no focus, so a press on one leaves the user
- * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
+ * on its row, which Enter, the numbers and the arrows go on from. `c` then comments on the
+ * page, as after a press on any control, which the maintainer chose
+ * (comment-destination.ts). Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
  * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
- * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
+ * or reorders rows, or changes a recommendation, leaves the user's rulings alone. It also
+ * holds what was recommended as the user gave it, and an answered row goes on showing that,
+ * since a later revision may recommend what they answered, and the row is still one they
+ * changed. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {
   Command,
@@ -60,13 +65,14 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { rowWalkKeys } from "/runtime/lib/keys.js";
+import { answerDigits, rowWalkKeys } from "/runtime/lib/keys.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/text-format.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
+/** `recommended` is what the user answered, or what the agent recommends until they do. */
 type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
 
 const { props, RecordAction } = widgetContract<LfTable>();
@@ -91,7 +97,7 @@ const words = (node: SourceElement) =>
 
 function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const problems: string[] = [];
-  const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
+  const answers = (widget.attrs.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
   const units = widget.state?.mark?.units ?? {};
@@ -111,15 +117,12 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
       problems.push(`The row “${name}” has no id, so it takes no answer`);
       continue;
     }
-    const recommended = offered(advised);
-    if (advised && !recommended)
+    if (advised && !offered(advised))
       problems.push(`#${id}'s data-recommended, “${advised}”, is none of \`answers\``);
-    rows.set(node, {
-      id,
-      name,
-      recommended,
-      ruling: offered(units[id]?.detail?.answer),
-    });
+    const given = units[id]?.detail;
+    const ruling = offered(given?.answer);
+    const recommended = offered(ruling ? given?.recommended : advised);
+    rows.set(node, { id, name, recommended, ruling });
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
@@ -259,31 +262,38 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
         ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
           verb: "mark",
-          detail: { row: row.id, answer },
+          detail: {
+            row: row.id,
+            answer,
+            ...(answer && row.recommended && { recommended: row.recommended }),
+          },
           summary: `${answer ?? "Cleared"}: ${row.name}`,
         }),
       ]
     : [];
 
-const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => ({
-  title: "In the table",
-  rows: [
-    {
-      id: "table.agree",
-      keys: ["Enter"],
-      title: "Agree, and go to the next row",
-      travels: true,
-      message: TableMessage.Agreed(),
-    },
-    ...answers.map((answer, index) => ({
-      id: `table.answer-${index + 1}`,
-      keys: [String(index + 1)],
-      title: answer,
-      message: TableMessage.Answered({ row: null, answer }),
-    })),
-    ...rowWalkKeys("table", "row", (binding) => TableMessage.Walked({ binding })),
-  ],
-});
+const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => {
+  const digits = answerDigits(answers.map((title) => ({ title })));
+  return {
+    title: "In the table",
+    rows: [
+      {
+        id: "table.agree",
+        keys: ["Enter"],
+        title: "Agree, and go to the next row",
+        travels: true,
+        message: TableMessage.Agreed(),
+      },
+      ...answers.map((answer, index) => ({
+        id: `table.answer-${index + 1}`,
+        keys: digits[index] ? [digits[index]] : [],
+        title: answer,
+        message: TableMessage.Answered({ row: null, answer }),
+      })),
+      ...rowWalkKeys("table", "row", (binding) => TableMessage.Walked({ binding })),
+    ],
+  };
+};
 
 export const Table = Html.component({
   name: "Table",

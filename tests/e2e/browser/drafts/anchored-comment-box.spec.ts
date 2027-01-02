@@ -143,6 +143,7 @@ async function serveRemovedBox(browser: Browser, serve: ServeFixture) {
   await first.keyboard.press("Escape");
   await first.locator('#editable [data-lf-draft-action="edit"]').click();
   await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  await storedDrafts(first);
   await served.publish(
     2,
     source.replace(edited, "<p>The rest of the page.</p>"),
@@ -558,6 +559,9 @@ for (const [label, through] of [
     await compose(page, "#p3");
     await expect(box).toHaveJSProperty("value", "Kept");
     await expect(box).toHaveAttribute("aria-busy", "true");
+    // The editor undoes words together only when they come within half a second of each
+    // other, and a slow machine takes longer to land the picture between them.
+    await page.clock.setFixedTime(Date.now());
     await page.keyboard.insertText(" early");
     await expect(box).toHaveJSProperty("value", "Kept early");
     await uploadRoute.continue();
@@ -1155,6 +1159,7 @@ test("an older version leaves words whose box is missing where they are", async 
   const first = await openPage(await context.newPage(), served.baseUrl);
   await first.locator('#editable [data-lf-draft-action="edit"]').click();
   await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  await storedDrafts(first);
   const pinned = await openPage(await context.newPage(), `${served.versionUrl(1)}&pin`);
   await expect(pinned.locator("#editable")).toHaveCount(0);
 
@@ -1352,7 +1357,7 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
           shown: [...line.querySelectorAll('.lf-md-mark')].map(m => m.textContent),
           strong: line.querySelector('strong')?.textContent,
           listed: getComputedStyle(line.closest('.lf-md-item') ?? line).display === 'list-item',
-          cells: [...line.querySelectorAll(':scope > .lf-md-cell, .lf-md-row-source')].map(c => c.textContent),
+          cells: [...line.querySelectorAll(':scope > .lf-md-cell, :scope.lf-md-shows-source .lf-md-row-source')].map(c => c.textContent),
         }));
       }`,
     );

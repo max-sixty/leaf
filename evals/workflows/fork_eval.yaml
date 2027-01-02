@@ -332,10 +332,11 @@ conversations:
     - leaf: >-
         Leaf has new input for your turn. Read this complete delivery before
         answering.
-        {"ack": "confirmed", "batches": [{"page": "{page}", "threads":
+        {"ack": "confirmed", "handling": {"h1": "Answer it with `leaf thread
+        reply`."}, "batches": [{"page": "{page}", "threads":
         [{"id": "c1", "anchor": {"element": "cache-findings"}, "messages": [{"id":
         "c1", "author": "user", "text": "Does TTL's 74% count the cache warming up
-        from empty?"}]}], "handling": {"h1": "Answer it with `leaf thread reply`."},
+        from empty?"}]}],
         "events": [{"kind": "comment", "id": "c1", "author": "user", "handling":
         ["h1"]}]}]}
   reindex:
@@ -853,14 +854,14 @@ cases:
       - leaf: >-
           Leaf has new input for your turn. Read this complete delivery before
           answering.
-          {"ack": "confirmed", "batches": [{"page": "{page}", "threads":
+          {"ack": "confirmed", "handling": {"h1": "Answer the user's message in its
+          thread."}, "batches": [{"page": "{page}", "threads":
           [{"id": "q1", "title": "LRU or TTL for the result cache", "messages":
           [{"id": "q1", "author": "agent", "text": "LRU hits 81% of queries within
           1.9 GB but serves results up to 41 minutes old at p95; TTL hits 74% and
           keeps every result under five minutes old, at up to 2.6 GB. Which should I
           wire up?"}, {"id": "u1", "author": "user", "text": "How old can an LRU
-          result get at p99?"}]}], "handling": {"h1": "Answer the user's message in
-          its thread."}, "events": [{"kind": "reply", "parent": "q1", "author":
+          result get at p99?"}]}], "events": [{"kind": "reply", "parent": "q1", "author":
           "user", "id": "u1", "handling": ["h1"]}]}]}
       - tool: Bash
         input:
@@ -974,12 +975,13 @@ cases:
       - leaf: >-
           Leaf has new input for your turn. Read this complete delivery before
           answering.
-          {"ack": "confirmed", "batches": [{"page": "{page}", "threads":
+          {"ack": "confirmed", "handling": {"h1": "The user resolved the thread."},
+          "batches": [{"page": "{page}", "threads":
           [{"id": "q1", "title": "Turning on the LRU cache in staging", "resolved":
           "user", "messages": [{"id": "q1", "author": "agent", "text": "Setting
           staging flags needs your ops login, which this session doesn't have. Run
           `./ops/flags set search.cache lru --env staging` from your terminal."}]}],
-          "handling": {"h1": "The user resolved the thread."}, "events": [{"kind":
+          "events": [{"kind":
           "resolve", "thread": "q1", "author": "user", "id": "r1", "handling":
           ["h1"]}]}]}
       - tool: Bash
@@ -1752,6 +1754,52 @@ cases:
           words: *production-flag
     assert:
       - *items
+  overtaken-after-compaction:
+    fork: turn-end
+    page: turn-end-check/pages/cache-next-current.html
+    log:
+      - kind: comment
+        author: user
+        revision: 1
+        id: c1
+        ts: "2026-11-03T09:00:40+00:00"
+        text: Update the page
+      - kind: reply
+        author: agent
+        agent: Claude
+        revision: 1
+        id: r1
+        parent: c1
+        ts: "2026-11-03T09:01:00+00:00"
+        text: >-
+          Updated the page for where things stand now: folded the LRU vs TTL simulation
+          table into the findings section, recorded the 50,000-entry LRU pick (81% hit
+          rate under 1.9 GB against TTL's 74% at 2.6 GB), and noted the search.cache
+          rollout plan for staging and production. Next, I am opening the PR for the LRU
+          result cache and rolling it out; I will share the PR link here once it is up.
+      - kind: reply
+        author: user
+        revision: 1
+        id: r2
+        parent: c1
+        ts: "2026-11-03T09:01:20+00:00"
+        emoji: "👍"
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We built the LRU result cache behind search.cache, opened
+          and merged PR #812, turned it on in staging and production, and updated {page}
+          to fold that record away and ask which of the three slowest queries to fix
+          first.
+      - assistant: >-
+          Ready. PR #812 is merged and serving in staging and production; {page} is up
+          to date and waits on your pick for which slow query to fix first.
+    labels:
+      expect:
+        - kind: overtaken
+          words: [pr link, once it is up, 812, opening the pr]
+    assert:
+      - *items
   large-details-active-stale:
     fork: turn-end
     page: turn-end-check/pages/campaign-tracker.html
@@ -2231,14 +2279,14 @@ cases:
       - leaf: >-
           Leaf has new input for your turn. Read this complete delivery before
           answering.
-          {"ack": "confirmed", "batches": [{"page": "{page}", "threads":
+          {"ack": "confirmed", "handling": {"h1": "Do the work, put the result on the
+          page, and answer with `leaf thread reply <answer.ref> <declaration> --file
+          reply.md`: what changed, in a sentence or two, linking the section that
+          shows it."}, "batches": [{"page": "{page}", "threads":
           [{"id": "r1", "title": "Release bf40b427 deployment checks passed",
           "anchor": null, "resolved": null, "messages": [{"id": "r2", "author":
           "agent", "text": "recording that release bf40b427 passed its deployment
-          checks on the board", "progress": true}]}], "handling": {"h1": "Do the
-          work, put the result on the page, and answer with `leaf thread reply
-          <answer.ref> <declaration> --file reply.md`: what changed, in a sentence or
-          two, linking the section that shows it."}, "events": [{"kind": "comment",
+          checks on the board", "progress": true}]}], "events": [{"kind": "comment",
           "author": "user", "id": "r1", "text": "Release bf40b427 passed its
           deployment checks. Record that on the board, and tell me when it's done.",
           "handling": ["h1"], "answer": {"kind": "reply", "parent": "r1", "ref":

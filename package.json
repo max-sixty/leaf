@@ -15,6 +15,7 @@
   },
   "scripts": {
     "build:browser": "bun build/browser/build.ts",
+    "build:npm": "bun build/npm.ts",
     "check:browser": "bun build/browser/build.ts --check",
     "test:browser": "bun test --timeout=120000 build/browser/*.test.ts build/*.test.ts && node --test .github/scripts/*.test.mjs",
     "test:runtime": "f() { mkdir -p .tmp && file=$(mktemp \"$PWD/.tmp/served-records.XXXXXX\") && trap 'rm -f \"$file\"' EXIT && bun tests/served-records.ts > \"$file\" && LEAF_SERVED_RECORDS_FILE=\"$file\" bun --config=.config/bunfig.runtime.toml test --parallel=6 --timeout=600000 \"$@\"; }; f",
@@ -71,6 +72,9 @@
     "@openai/codex-sdk": "0.172.0",
     "@pierre/diffs": "1.7.3",
     "@pierre/trees": "1.5.0",
+    "@rrweb/record": "2.4.2",
+    "@rrweb/replay": "2.4.2",
+    "@rrweb/types": "2.4.2",
     "@shikijs/core": "4.8.2",
     "@shikijs/engine-javascript": "4.8.2",
     "@shikijs/langs": "4.8.2",

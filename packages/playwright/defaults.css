@@ -39,13 +39,17 @@ lf-trace-bookmark {
       content: "";
       margin: 0;
       block-size: calc(
-        var(--lf-trace-stage) + var(--lf-trace-control-row) + var(--lf-sp-3) +
-          var(--lf-trace-metadata) + var(--lf-focus-ring-room)
+        var(--lf-trace-stage) + var(--lf-sp-3) + var(--lf-trace-metadata) +
+          var(--lf-focus-ring-room)
       );
     }
     lf-trace[inert][aria-busy] > lf-trace-bookmark {
       display: block;
       block-size: var(--lf-trace-control-row);
+    }
+    /* The first holds the heading's room too. */
+    lf-trace[inert][aria-busy] > lf-trace-bookmark:first-of-type {
+      block-size: calc(2 * var(--lf-trace-control-row));
     }
   }
 }
@@ -63,37 +67,17 @@ lf-trace-bookmark {
   flex-wrap: wrap;
   gap: var(--lf-sp-2);
 }
-.lf-trace-transport,
-.lf-trace-zoom-controls {
+.lf-trace-transport {
   display: flex;
   align-items: center;
   gap: var(--lf-sp-1);
   min-block-size: var(--lf-trace-control-row);
 }
-.lf-trace-position-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--lf-sp-2);
-  min-inline-size: 0;
-  flex: 1;
-}
 .lf-trace-position {
-  flex: none;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.lf-trace-selection,
-.lf-trace-caption {
-  min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.lf-trace-selection {
-  unicode-bidi: plaintext;
-}
-.lf-trace-selection,
-.lf-trace-pace,
+.lf-trace-option,
 .lf-trace-note,
 .lf-trace-scale,
 .lf-trace-caption {
@@ -101,13 +85,19 @@ lf-trace-bookmark {
   font: var(--lf-font-small);
   font-variant-numeric: tabular-nums;
 }
-.lf-trace-pace {
+.lf-trace-more {
+  margin-inline-start: auto;
+}
+.lf-trace-option {
   display: flex;
   align-items: center;
-  white-space: nowrap;
   gap: var(--lf-sp-1);
+  min-block-size: var(--lf-trace-control-row);
 }
-.lf-trace-pace select {
+.lf-trace-option > :first-child {
+  flex: 1;
+}
+.lf-trace-pace {
   min-block-size: var(--lf-target-min);
   font: inherit;
 }
@@ -339,30 +329,44 @@ lf-trace-bookmark {
   background: var(--lf-accent);
 }
 
+/* No taller than its picture at the scale drawn, so the caption stands right under a
+ * fitted picture and a zoomed one takes what height the stage has left. `--lf-trace-tall`
+ * is that height over the picture's fitted width. */
 .lf-trace-images {
+  --lf-trace-tall: calc(var(--lf-trace-fitted) * var(--lf-trace-grown));
   flex: 1 0 180px;
+  max-block-size: calc(min(100cqw, var(--lf-trace-widest)) * var(--lf-trace-tall));
   contain: size;
   overflow-anchor: none;
 }
 .lf-trace-image-viewport {
+  box-sizing: border-box;
+  border: 1px solid var(--lf-rule);
   position: relative;
   z-index: 0;
+  aspect-ratio: 1 / var(--lf-trace-tall);
   max-block-size: 100%;
   inline-size: 100%;
   margin-inline: auto;
   overflow: clip;
 }
+.lf-trace-image-viewport:has(> .lf-trace-missing-image) {
+  border-style: dashed;
+}
 .lf-trace-image-viewport::after {
   z-index: 3;
 }
+/* The box of the fitted picture, which a view is measured in. It stands in the middle of
+ * the viewport, so what a zoom is centered on stays there as the viewport grows. */
 .lf-trace-image {
   --lf-drawing: 1;
   position: absolute;
   inset: 0;
-  margin: 0;
+  margin: auto 0;
+  inline-size: 100%;
+  max-block-size: 100%;
+  aspect-ratio: 1 / var(--lf-trace-fitted);
   container-type: size;
-  overflow: hidden;
-  border: 1px solid var(--lf-rule);
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -404,7 +408,6 @@ lf-trace-bookmark {
   display: grid;
   place-items: center;
   padding: var(--lf-sp-4);
-  border: 1px dashed var(--lf-rule);
   color: var(--lf-muted);
 }
 .lf-trace-input-badge {
@@ -437,30 +440,28 @@ lf-trace-bookmark {
   box-shadow: 0 0 0 2px var(--lf-surface);
   pointer-events: none;
 }
-.lf-trace-image-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--lf-focus-ring-room);
-  margin-block-start: var(--lf-sp-2);
-}
 .lf-trace-scale {
   min-inline-size: 5ch;
+  text-align: end;
 }
 .lf-trace-caption {
-  flex: 1;
+  min-block-size: 1lh;
+  margin: var(--lf-sp-2) 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
 }
 .lf-trace-viewer,
 .lf-trace-full-image {
+  display: block;
+  inline-size: fit-content;
   min-block-size: var(--lf-trace-control-row);
   align-content: center;
   color: var(--lf-accent);
   font: var(--lf-font-small);
   text-underline-offset: 2px;
   text-decoration-color: color-mix(in srgb, var(--lf-accent) 35%, transparent);
-}
-.lf-trace-full-image {
-  margin-inline-start: auto;
 }
 @media (hover: hover) {
   .lf-trace-viewer:hover,
@@ -472,10 +473,8 @@ lf-trace-bookmark {
 .lf-trace-choices {
   margin-block-start: var(--lf-sp-2);
 }
-.lf-trace-options {
-  display: flex;
+.lf-trace-bookmarks > .lf-rows-head {
   align-items: center;
-  justify-content: space-between;
   min-block-size: var(--lf-trace-control-row);
 }
 .lf-trace-bookmark-list {
@@ -487,8 +486,8 @@ lf-trace-bookmark {
 .lf-trace-moment-number {
   display: grid;
   place-items: center;
-  min-inline-size: 22px;
-  block-size: 22px;
+  min-inline-size: 1.375rem;
+  block-size: 1.375rem;
   box-sizing: border-box;
   border: 1px solid var(--lf-rule);
   border-radius: calc(var(--lf-r) / 2);
@@ -561,15 +560,11 @@ lf-trace-bookmark {
 }
 
 @container (width <= 30rem) {
-  .lf-trace-position-row {
-    flex-basis: 100%;
-    order: 1;
-  }
   .lf-trace-timeline {
     grid-template-columns: minmax(0, 1fr);
   }
   .lf-trace-lane-names,
-  .lf-trace-options > .lf-rows-head {
+  .lf-trace-bookmarks > .lf-rows-head {
     display: none;
   }
   .lf-trace-stage,
@@ -584,8 +579,11 @@ lf-trace-bookmark {
     order: -1;
     margin-block: 0 var(--lf-sp-2);
   }
+  /* No room is held to grow into, so a zoom would push the moments down. */
   .lf-trace-images {
+    --lf-trace-tall: var(--lf-trace-fitted);
     flex: none;
+    max-block-size: none;
     contain: none;
   }
   .lf-trace-image-viewport {
@@ -600,15 +598,8 @@ lf-trace-bookmark {
     overflow-y: auto;
     --lf-holds-height: 1;
   }
-  .lf-trace-image-tools {
-    order: 2;
-  }
-  .lf-trace-options {
-    order: 3;
-    justify-content: end;
-  }
   .lf-trace-metadata {
-    order: 4;
+    order: 2;
   }
 }
 
@@ -627,7 +618,9 @@ lf-trace-bookmark {
     position: static;
   }
   .lf-trace-images {
+    --lf-trace-tall: var(--lf-trace-fitted);
     flex: none;
+    max-block-size: none;
     contain: none;
   }
 }

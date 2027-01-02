@@ -81,7 +81,7 @@ lf-sample {
 /* A quoted sample's note, "quoted", says it takes no input, and an interactive one's
  * says "sample", since its frame alone reads as the page's own question. It takes the
  * label font (elements.css, `.lf-label`), stated here since a pseudo-element can't wear
- * the class. A live sample wears none: its Reset and Expand mark it. A sample's
+ * the class. A live sample wears none: it is a page of its own in a frame. A sample's
  * `label` draws nothing (lf-sample.js). */
 lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::before {
   content: "quoted";
@@ -96,8 +96,9 @@ lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::b
 lf-sample[interactive]::before {
   content: "sample";
 }
-/* Like the note, host controls describe the exhibit; they stand outside its frame. A
- * live sample's frame is its page's own, and the controls stand in the cell above it.
+/* A live sample's frame is its page's own. Its controls stand in a line above the frame
+ * under a finger and in Full view. Under a pointer that hovers they stand over the
+ * frame's top edge, out of the flow (below).
  * The frame's height is a placeholder until its child presents and the widget sizes it
  * to the child's page. Content-box sizing gives that reading to the child viewport;
  * the exhibit's flex stretch fits the frame and its border to the available width. */
@@ -119,6 +120,7 @@ lf-sample:has(> .lf-sample-view:modal) {
   height: var(--lf-sample-height);
 }
 lf-sample:has(> template[data-sample], > .lf-sample-view) {
+  position: relative;
   padding: 0;
   border: 0;
 }
@@ -132,6 +134,10 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
+}
+.lf-sample-actions {
+  display: flex;
+  gap: 8px;
 }
 /* The status keeps one row's room whatever it says, so loading, ready and a failure
  * wrap the row alike and move neither the frame nor what follows: its basis, not its
@@ -173,6 +179,58 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   background: var(--lf-surface);
   border-bottom: 1px solid var(--lf-rule);
 }
+/* Under a pointer that hovers, a sample in the page starts at its frame. Reset and
+ * Expand show in a box at the frame's top-right corner, in the seat a code block's Copy
+ * takes (integration.css), while the pointer is over the sample or the keyboard is on
+ * one of them. A press's focus alone doesn't keep them over the sample's words. The
+ * status stands at the frame's other top corner whether they show or not. It has the
+ * frame's ground, since the sample's page can draw before it is ready. Nothing else in
+ * the line takes a press, so the words beneath do. */
+@media (hover: hover) {
+  .lf-sample-view:not(:modal) {
+    > .lf-sample-controls {
+      position: absolute;
+      inset: 0 0 auto;
+      align-items: flex-start;
+      flex-wrap: nowrap;
+      margin: 0;
+      padding: var(--lf-block-control-inset);
+      pointer-events: none;
+    }
+    .lf-sample-actions {
+      --lf-symbol-action-face: calc(var(--lf-control-height) - 2 * var(--lf-clear));
+      --lf-surface: var(--lf-card);
+      order: 1;
+      gap: var(--lf-clear);
+      margin-inline-start: auto;
+      padding: var(--lf-clear);
+      border: 1px solid var(--lf-rule);
+      border-radius: var(--lf-r);
+      background: var(--lf-surface);
+      box-shadow: var(--lf-raise-1);
+      opacity: 0;
+    }
+    &:hover .lf-sample-actions,
+    .lf-sample-actions:has(:focus-visible) {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .lf-sample-status {
+      --lf-surface: var(--lf-paper);
+      flex: 0 1 auto;
+      min-height: calc(var(--lf-control-height) + 2px);
+      margin-inline-start: var(--lf-clear);
+      background: var(--lf-surface);
+    }
+    .lf-sample-failure {
+      pointer-events: auto;
+    }
+    .lf-sample-failure[open] > summary {
+      position: static;
+      border: 0;
+    }
+  }
+}
 .lf-sample-frame {
   display: block;
   box-sizing: content-box;
@@ -206,7 +264,7 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   }
 }
 /* A window sample keeps its outer height rather than its page's, and scrolls inside.
- * Three quarters of the viewport leaves its Reset and the containing page's
+ * Three quarters of the viewport leaves its controls and the containing page's
  * floating panel in view with the whole frame. */
 lf-sample[window] .lf-sample-frame {
   box-sizing: border-box;
@@ -240,8 +298,13 @@ lf-sample[window] .lf-sample-frame {
   flex: 1;
   min-height: 0;
 }
+/* The width is stated because WebKit drops a stretched one to the iframe's own 300px once
+ * the user presses in the sample (browser/browser-support.md, "A stretched iframe in
+ * WebKit"). */
 .lf-sample-view:modal .lf-sample-frame {
   flex: 1;
+  box-sizing: border-box;
+  width: 100%;
   min-height: 0;
 }
 /* Inside a block sample the viewport follows the content, so there a window takes a

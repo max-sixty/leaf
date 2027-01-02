@@ -128,9 +128,12 @@ widget's tag and its own parts, or it restyles what the author wrote there.
 
 ### Leaf's chrome
 
-Leaf's own surfaces take the role tokens, the color scheme and the text direction from
-`:root` or `body`. To make one differ, set tokens on its `part` in a package's
-`chrome.css` or in the page's own `<style>`:
+The floating panel, thread cards, the comment box and Leaf's dialogs stand on Leaf's
+paper and ink and use its fonts, whatever the page's are. They take the other role tokens,
+the color scheme and the text direction from `:root` or `body`, and what Leaf draws on the
+page, such as a margin pin, takes the page's paper, ink and fonts too. To make one of the
+first three differ, set tokens on its `part` in a package's `chrome.css` or in the page's
+own `<style>`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |
@@ -141,14 +144,15 @@ Leaf's own surfaces take the role tokens, the color scheme and the text directio
 Leaf derives other tokens, such as `--lf-card` or `--lf-ok-tint`, again on each part, so
 set one there as well as on `:root`.
 
-To give every box one color apart from the page's, set `--lf-box-paper` on `:root`. The
-three parts take it as their `--lf-paper`, and the fields that widgets draw stand on it
-too.
+To give all of them a color of your own, set `--lf-box-paper` on `:root`. The three parts
+and Leaf's dialogs take it as their `--lf-paper`, and the fields that widgets draw stand
+on it too. Leaf's ink has to read on it, near black in the light scheme and near white
+in the dark. `--lf-box-paper: var(--lf-paper)` gives them the page's color.
 
 Any other rule for Leaf's chrome goes in `chrome.css`, which Leaf scopes to its chrome.
-Reach the page around it as `html.dark & [part~="panel"]`. Dots, thin indicator bars and
-round marks don't follow `--lf-r`, so a theme with square corners everywhere sets
-`border-radius: 0` there and in `overrides.css`.
+Reach the page around it as `html.dark & [part~="panel"]`. One-answer marks, outlined
+dots, the contents map's marks and thin indicator bars don't follow `--lf-r`, so a theme
+with square corners everywhere sets `border-radius: 0` there and in `overrides.css`.
 
 The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
 reaches them.

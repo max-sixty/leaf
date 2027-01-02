@@ -1262,6 +1262,28 @@ test("putting nodes in or taking them out of chrome no reading reads leaves the 
   assert.doesNotMatch(pageText().raw, /Words/);
 });
 
+// A diff opens a comment box under a line in a section of its own chrome. A declared label
+// in such chrome is read, and it may be emptied before the chrome goes.
+test("chrome put among the page's words leaves its reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML = '<main id="page"><p>Words</p><p>here</p></main>';
+  const before = pageText();
+  const put = (/** @type {string} */ html) => {
+    const chrome = document.createElement("section");
+    chrome.className = "lf-ui";
+    chrome.innerHTML = html;
+    by("page").firstChild?.after(chrome);
+    return chrome;
+  };
+  put("<button>Send</button>");
+  assert.equal(pageText(), before, "chrome put between two paragraphs");
+  const named = put("<span data-lf-said>Label</span>");
+  assert.match(pageText().raw, /Label/);
+  named.replaceChildren();
+  named.remove();
+  assert.doesNotMatch(pageText().raw, /Label/);
+});
+
 // A thread a widget seats beside its lines is a Leaf surface (`data-lf-runtime`), which
 // no reading reads, so seating one or taking it out keeps the page's reading: a page
 // whose widgets seat many threads walks its words once, not once for each seat.

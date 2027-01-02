@@ -69,6 +69,7 @@ const rawPage = (
   claim_session: session ?? `session-${key}`,
   session_name: name,
   session_cwd: cwd ?? `/Users/max/workspace/aviary.${key.slice(0, 4)}`,
+  turn: null,
   agent: "Claude",
   opened,
   activity: {
@@ -121,6 +122,7 @@ const defaultFleetKept = {
   railGroup: null,
   summaryShows: "both",
   summaryThread: null,
+  finishedOpen: true,
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -408,7 +410,7 @@ test("New session guards unavailable launch, records launch on send, reopens on 
       prompt: PROMPT,
     });
     assert.equal(s.model.composerOpen, false);
-    assert.equal(s.model.search, "");
+    assert.equal(s.model.search, null);
     assert.equal(s.model.revealed, "req-1");
     s.expectExact(
       RecordAction.make({
@@ -755,6 +757,92 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
   });
 });
 
+test("the × on a finished session's row asks to end it, as End session does", () => {
+  const baffles = "b".repeat(32);
+  const key = `session-${baffles}`;
+  const title = "Fit the baffles";
+  const order = {
+    goals: [],
+    order: [
+      {
+        session: key,
+        title,
+        why: "all 14 fitted",
+        finished: { turn: null },
+        waiting: { questions: [], unread: [] },
+      },
+    ],
+  };
+  const pages = fleetPages(rawPage(baffles, title, { state: "idle" }));
+  const detail = { page_key: baffles, title };
+  const says = `Asked to end ${title}`;
+  const ending = { request: `${key}@${NOW}`, asked: NOW, ...detail };
+  const cross = Locator.className("lf-fleet-end-btn");
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    s.expect(rowBtn(title)).toHaveText(/all 14 fitted/);
+    s.click(cross);
+    resolveDateRequest(s, { subject: key, spec: { verb: "end", detail }, says });
+    s.expectExact(
+      RecordAction.make({ verb: "end", detail: ending, summary: says }),
+    ).resolve(RecordAction, Component.noop);
+
+    const state = { end: unitMap({ [ending.request]: ending }) };
+    s.props(fleetProps({ order, state }));
+    s.expect(rowBtn(title)).toHaveText(/End requested/);
+    s.expect(cross).toHaveAttribute("aria-disabled", "true");
+    s.expect(popAct(title, "End session")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+test("an ended session's row holds its place until the reader leaves the sidebar", () => {
+  const first = "b".repeat(32);
+  const second = "c".repeat(32);
+  const place = (key, title) => ({
+    session: `session-${key}`,
+    title,
+    why: "merged",
+    finished: { turn: null },
+    waiting: { questions: [], unread: [] },
+  });
+  const order = {
+    goals: [],
+    order: [place(first, "Fit the baffles"), place(second, "Mount the poles")],
+  };
+  const pages = fleetPages(
+    rawPage(first, "Fit the baffles", { state: "idle" }),
+    rawPage(second, "Mount the poles", { state: "idle" }),
+  );
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages });
+    const rows = () =>
+      s
+        .all(Locator.className("lf-fleet-row"))
+        .map((row) => Locator.textOf(row))
+        .filter((text) => /baffles|poles/.test(text));
+    const crosses = () => s.all(Locator.className("lf-fleet-end-btn")).length;
+    const rail = Locator.className("lf-fleet-rail");
+    assert.equal(crosses(), 2);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+
+    // The first session ends: its page is held by nobody, and then no longer listed.
+    const [, poles] = pages;
+    const unheld = fleetPages(
+      rawPage(first, "Fit the baffles", { state: "idle", presence: "gone" }),
+    );
+    for (const listed of [[...unheld, poles], [poles]]) {
+      s.shared(FleetLivePages, listed);
+      assert.equal(rows().length, 2);
+      assert.match(rows()[0], /Fit the baffles.*Gone/);
+      assert.match(rows()[1], /Mount the poles.*merged/);
+      assert.equal(crosses(), 1);
+    }
+    s.fire(rail, "pointerleave", { pointerType: "mouse" });
+    assert.equal(rows().length, 1);
+    assert.match(rows()[0], /Mount the poles/);
+  });
+});
+
 // ---------- 4. Fleet Scene & Story: held rail/drawer order, folded Quiet wake-up, parks, Sweep, unpaged sessions ----------
 
 test("open drawer, pointer, and focus hold rows still until released, then settle and surface requests", () => {
@@ -1023,6 +1111,8 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page as
     s.expect(Locator.text("Codex · aviary · census", { exact: false })).toExist();
 
     // Filter matches unpaged session by harness name.
+    s.click(HtmlLocator.role("button", { name: "Find a page" }));
+    resolveCmd(s, "Fleet.focusSearch", Component.noop);
     const search = HtmlLocator.role("searchbox", { name: "Find a page" });
     s.type(search, "Claude Code");
     s.expect(Locator.text("restart-nudge-sessions", { exact: false })).toExist();
@@ -1132,13 +1222,26 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     rawPage(POLES, "Fit the baffles", { questions: ["Which ladder?"] }),
     rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
   );
+  const pages0 = fleetPages(
+    rawPage(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
+    rawPage(CENSUS, "Winter visitors", { state: "running", detail: "counting" }),
+  );
 
-  // 1. Sidebar groups by goals, and switching to Attention persists via Kept.
+  // 1. Sidebar groups by goals, which hold their order under the pointer as a question
+  //    comes, and switching to Attention persists via Kept.
   sceneTest(Fleet, fleetProps({ order }), (s) => {
-    setupFleetScene(s, { pages: pages1 });
+    setupFleetScene(s, { pages: pages0 });
     const labels = () =>
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n));
+    const rail = Locator.className("lf-fleet-rail");
     assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+    s.shared(FleetLivePages, pages1);
+    assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
+    s.fire(Locator.className("lf-fleet-shell"), "pointerleave", {
+      pointerType: "mouse",
+    });
+    assert.deepEqual(labels(), [SURVEY.title, SQUIRRELS.title]);
   });
   sceneTest(Fleet, fleetProps({ order }), (s) => {
     setupFleetScene(s, { pages: pages1, kept: { railGroup: "attention" } });
@@ -1169,9 +1272,9 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     s.send({ _tag: "Pointed", at: "summary" }).expectNone();
     assert.equal(s.model.glide, 0);
     const heldGoalIds = s.model.held?.asked?.map((g) => g.id);
-    assert.deepEqual(heldGoalIds, ["squirrels", "survey", "_since"]);
+    assert.deepEqual(heldGoalIds, ["survey", "squirrels", "_since"]);
     assert.equal(s.model.held?.asked?.[2].title, "Just asked");
-    const squirrelQ = s.model.held?.asked?.[0].questions[0];
+    const squirrelQ = s.model.held?.asked?.[1].questions[0];
     assert.equal(squirrelQ?.label, "Which bracket?");
     assert.equal(squirrelQ?.left, true);
     assert.equal(s.model.held?.asked?.[2].questions[0].label, "Which ladder?");
@@ -1188,8 +1291,8 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     s.shared(FleetLivePages, pages1);
     s.send({ _tag: "LookedAway", away: false }).expectNone();
     const back = [
-      ["squirrels", ["Which bracket?"]],
       ["survey", ["Which feeder?"]],
+      ["squirrels", ["Which bracket?"]],
     ];
     assert.deepEqual(goals(), back);
     s.shared(FleetLivePages, pages2);
@@ -1197,10 +1300,28 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
 
     // An answer the server refused lets the rows catch up under the reader.
     s.send({ _tag: "Settle" }).expectNone();
-    assert.deepEqual(goals(), [["squirrels", ["Which ladder?"]], back[1]]);
+    assert.deepEqual(goals(), [back[0], ["squirrels", ["Which ladder?"]]]);
   });
 
-  // 3. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
+  // 3. A reader already in the summary as the first listing comes sees its questions first.
+  storyTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleet(s, { pages: null });
+    s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
+    s.send({ _tag: "Pointed", at: "summary" }).expectNone();
+    s.shared(
+      FleetLivePages,
+      fleetPages(
+        rawPage(POLES, "Fit the baffles"),
+        rawPage(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
+      ),
+    );
+    assert.deepEqual(
+      s.model.held?.asked?.map(({ id }) => id),
+      ["survey", "squirrels"],
+    );
+  });
+
+  // 4. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
@@ -1272,7 +1393,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     s.shared(ChatOpened, null);
     ackMounts(s);
 
-    s.expect(Locator.text("2 things to decide", { exact: false })).toExist();
+    s.expect(Locator.attr("aria-label", "2 questions")).toExist();
     s.expect(Locator.attr("data-lf-item", "trip")).toExist();
     const lateBtn = HtmlLocator.role("button", { name: "The 5:30" });
     const twoBtn = HtmlLocator.role("button", { name: "The 2 pm" });
@@ -1292,7 +1413,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
       )
       .resolve(AnswerQuestion, Component.noop);
     s.expect(lateBtn).toHaveAttribute("aria-pressed", "true");
-    s.expect(Locator.text("1 thing to decide", { exact: false })).toExist();
+    s.expect(Locator.attr("aria-label", "1 question")).toExist();
 
     // Second click on same choice takes answer back (`choice: null`) -> back to 2 things.
     s.click(lateBtn)
@@ -1306,7 +1427,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
       )
       .resolve(AnswerQuestion, Component.noop);
     s.expect(lateBtn).toHaveAttribute("aria-pressed", "false");
-    s.expect(Locator.text("2 things to decide", { exact: false })).toExist();
+    s.expect(Locator.attr("aria-label", "2 questions")).toExist();
 
     // Server error on AnswerQuestion reverts pressed state, announces reason, and emits Outdated.
     s.click(twoBtn).fail(AnswerQuestion, new Error("The question has changed"));
@@ -1487,13 +1608,15 @@ test("the list puts what waits first, then what is unread, then the rest, and th
   });
   sceneTest(Messages, messagesProps(), (s) => {
     openChatScene(s, [roof, count, merged, bracket, poles]);
-    assert.deepEqual(named(s), [
+    const open = [
       "which bracket fits?",
       "did it merge?",
       "which poles are left?",
       "why is the count slow?",
-      "check the roof hatch",
-    ]);
+    ];
+    assert.deepEqual(named(s), open);
+    s.click(HtmlLocator.role("button", { name: /^Resolved/ }));
+    assert.deepEqual(named(s), [...open, "check the roof hatch"]);
     s.expect(chatRow("which bracket")).toHaveText(/Wood or steel\?$/);
     s.expect(
       Locator.inside(chatRow("which bracket"), Locator.attr("aria-label", "Your turn")),
@@ -1692,7 +1815,17 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
                 source: { kind: "task", id: "task-works", subject: { kind: "page" } },
                 thread: "works",
                 state: "running",
+                reason: null,
                 start: { text: "Checking pole 9 of 14" },
+              },
+              // Held by a dialog in the agent's window, so the agent isn't at work on it.
+              {
+                id: "task-held",
+                source: { kind: "task", id: "task-held", subject: { kind: "page" } },
+                thread: "sent",
+                state: "running",
+                reason: "awaiting_user",
+                start: { text: "Ordering the pegs" },
               },
               {
                 id: "task-sent",
@@ -1797,6 +1930,8 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       { _tag: "SetGroup", group: "attention" },
       { _tag: "SetSearch", query: "film" },
       { _tag: "ClearFilter" },
+      { _tag: "ToggledFind" },
+      { _tag: "FocusSearch" },
       { _tag: "ToggleRailOverlay", open: null },
       { _tag: "ToggleSection", section: "parked" },
       { _tag: "PopoverToggled", key: p1, open: true },

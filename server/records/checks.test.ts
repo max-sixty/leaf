@@ -225,6 +225,42 @@ describe("records/markup-checks & records/source-checks", () => {
           "missing-media",
           "unserved-media",
         ]);
+
+        // A picture the page serves nothing for is a gap in the user's message.
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.makeDirectory(`${pageDir}/page`, { recursive: true });
+        yield* fs.writeFileString(`${pageDir}/page/own.png`, "x");
+        const lost = [
+          "before.png",
+          "/home/me/before.png",
+          "file:///before.png",
+          "null",
+        ];
+        const shown = [
+          "/page/own.png",
+          "https://example.com/a.png",
+          "data:image/gif;,",
+        ];
+        const refs = [...lost, ...shown];
+        const drawn = yield* messageMarkupFindings({
+          pageDir,
+          frag: parseSourceDocument(refs.map((ref) => `<img src="${ref}">`).join("")),
+          events: [],
+          registry,
+          page: pageDoc,
+          priorIds: new Set(),
+          supplied: new Set(),
+          threadId: null,
+        });
+        const written = yield* textMediaErrors(
+          `${refs.map((ref) => `![pic](${ref})`).join(" ")} [notes](before.png)`,
+          pageDir,
+        );
+        for (const found of [drawn, written]) {
+          expect(found.map((f) => [f.code, f.values["ref"]] as const).sort()).toEqual(
+            lost.toSorted().map((ref) => ["unserved-media", ref]),
+          );
+        }
       }),
     );
   });
@@ -956,6 +992,42 @@ describe("records/markup-checks & records/source-checks", () => {
               f.values["keyword"] === "required",
           ),
         ).toBe(true);
+
+        const unnamed = (html: string) =>
+          markupFindings(parseSourceDocument(html), {
+            ...registry,
+            "lf-place": {
+              description: "A spot.",
+              attributes: {},
+              owners: ["lf-seats"],
+            },
+            "lf-guest": {
+              description: "A guest.",
+              attributes: {},
+              owners: ["lf-place", "lf-group"],
+            },
+            "lf-seats": {
+              description: "Guests in places.",
+              attributes: { properties: { id: {} } },
+              verbs: {
+                seat: {
+                  unit: "unit",
+                  record: { kind: "position", within: "lf-place" },
+                },
+              },
+            },
+          } as typeof registry)
+            .filter((f) => f.values["reason"] === "needs the attribute 'id'")
+            .map((f) => f.at);
+        expect(
+          unnamed(
+            '<lf-seats id="s"><lf-place><lf-guest>Ana</lf-guest></lf-place></lf-seats>',
+          ),
+        ).toEqual(["<lf-place>", "<lf-guest>"]);
+        // The same tag needs none where nothing records its place.
+        expect(
+          unnamed('<lf-group id="g" label="Here"><lf-guest>Ana</lf-guest></lf-group>'),
+        ).toEqual([]);
 
         const quotedInteractive = markupFindings(
           parseSourceDocument(

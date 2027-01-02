@@ -956,11 +956,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           }
         }
         assert.isAbove(scopedChrome.size, 0, "no scoped rules read from chrome.css");
-        assert.isAbove(
-          topChromeFaces.size,
-          0,
-          "no top-level faces read from chrome.css",
-        );
 
         const pageSide = yield* readPageSideSheets();
         const restated: Array<string> = [];
@@ -1229,6 +1224,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
 
         // 1. Marks prefix check (`lf-` classes and `data-lf-` attributes).
         const libraries = new Set([
+          "data-anchor-hidden",
           "data-code",
           "data-final-focus",
           "data-line-type",
@@ -1354,7 +1350,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "controller.js": 2,
           "keyboard.js": 1,
           "keys.js": 1,
-          "user-inputs.js": 1,
           "native-selection.js": 1,
           "prepaint.js": 1,
           "text-field.js": 1,
@@ -1363,14 +1358,14 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "user-place.js": 1,
           "interaction-log.js": 1,
           "block-controls.js": 1,
-          "controls.js": 1,
+          "controls.js": 2,
           "field-keys.js": 2,
           "command-reference.js": 1,
           "panel-view.js": 1,
           "media.js": 1,
+          "launch-box.js": 1,
           "lf-file-tree.js": 1,
           "lf-playground.js": 1,
-          "shot-component.js": 1,
         });
       }).pipe(Effect.provide(BunServices.layer)),
   );

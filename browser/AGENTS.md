@@ -82,7 +82,7 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. `../npm/markdown-editor/PRINCIPLES.md` holds the editor's principles, this
+  end included. `../libraries/markdown-editor/PRINCIPLES.md` holds the editor's principles, this
   one's exceptions among them. Read it before you change what the field draws or what a
   key or a press does in it.
 - A box that holds the user's words closes only on a key or press meant to close it, or
@@ -108,6 +108,11 @@ they are in and the secondary controls named below.
   shown as busy, and a second press does what the control then says, such as Undo. A
   Send that waits for the user's own picture to upload has sent nothing yet, so it does
   show as busy.
+- **A panel, dialog or popover stays open over a press that changes a setting it
+  shows**, such as Turn on inspector in About this page, and the control then shows the
+  new state. It closes on a press that takes the user out of it: to a place or a mode on
+  the page, or to another surface. A list opened to pick one thing, such as a reaction,
+  closes on the pick.
 - **A widget's Undo takes back only the act it stands beside** (the maintainer's choice),
   as a decided suggestion's does. ⌘Z and the Leaf menu take back everything else, so no
   other control, such as Reset, turns into an Undo.
@@ -176,6 +181,10 @@ tooltip alone.
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
+- **A mark of work in progress is clear at a glance** (the maintainer's criterion). The
+  user looks for a fraction of a second, too short to see a slow change. So any one
+  instant of the mark, its faintest included, tells it from an idle mark and from an
+  unread dot. Motion may add to that, and never carries it alone.
 
 ### Motion is brief and keeps the user oriented
 
@@ -193,11 +202,12 @@ tooltip alone.
   changes any other way, as by a stepping key, shows its mark in place.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
-  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
-  in Fleet. Script plays
-  motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
-  setting.
+- An animation ends by itself. Only a mark of work in progress runs on while the agent
+  works, and stops in a page out of sight: the sheen over working words, the icon's midrib
+  sap pulse, and the halo, which stands once for each thing in hand and pulses in a way
+  that a list of them can carry all day (`styles/components/controls.css`, "The halo").
+  Script plays motion through `motion` (`runtime/dom/motion.js`), which answers the
+  reduced-motion setting.
 
 ### A region that must scroll behaves like the document
 
@@ -227,9 +237,14 @@ Each message says what to write. The rest is yours to weigh:
   another, the one that changes sets a token describing the box, and the one that reacts
   matches the token with a style query. A widget reads only its own box and the theme's
   tokens, so it behaves the same on a page with no Layout.
-- **Words share a baseline by layout alone.** Two font sizes centered on one line leave
-  their baselines slightly apart, and the maintainer chose to accept that. Add no strut,
-  offset or change to the row to close the gap.
+- **Words read together share a baseline.** A row that holds words in more than one size
+  sets `align-items: baseline`, as the shared row does (`controls.css`, `.lf-row-main`),
+  since centering leaves the larger about a pixel lower. Leaf's symbols center themselves
+  in such a row, and a dot, a count or a symbol's button there takes `align-self: center`.
+  Beside words that wrap, each takes `align-self: start` to stay with the first line. A
+  row taller than its words takes the difference as padding, `(height - 1lh) / 2`. Close
+  no gap with a strut or an offset, which stays right only for the sizes it was measured
+  at. `leaf-dev stills` lists each pair of words that a change leaves apart.
 - An explicit `inherit` of a property registered with `inherits: false` makes any style
   change on the parent restyle all its children. Register the property to inherit, and
   reset it where it shouldn't reach (`layouts.css`, `--lf-prose-measure`).

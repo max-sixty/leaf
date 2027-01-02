@@ -42,8 +42,10 @@ import { syncScheduler } from "./base/effect-runtime.js";
 import { Delivery, sendingLayer } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { onScreenLayer } from "./host/on-screen.js";
+import { haloTimeLayer } from "./host/halo-time.js";
 import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
+import { recorderLayer } from "./host/recorder.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { announceSavedDraft } from "./panel/saved-drafts.js";
 import { refuseData, widgetHostLayer } from "./host/widget-host.js";
@@ -87,6 +89,7 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
+import { pressedOffLayer } from "./annotations/composing/comment-target.js";
 import { heldLayer } from "./annotations/composing/long-press.js";
 import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
@@ -385,6 +388,7 @@ export function applicationLayer({
           ),
         }),
         onScreenLayer,
+        haloTimeLayer,
         openThreadLayer,
         pressMapItemLayer,
         visualActionsLayer(comment.commentOn),
@@ -416,9 +420,11 @@ export function applicationLayer({
           ? []
           : [
               holdFailedSave,
+              recorderLayer,
               latestVersionRow,
               selectionLayer,
               heldLayer,
+              pressedOffLayer,
               pageGeometryLayer,
               marginOverlay?.following ?? Layer.empty,
               pageMapRow,

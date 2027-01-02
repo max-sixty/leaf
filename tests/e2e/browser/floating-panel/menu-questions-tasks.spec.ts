@@ -14,7 +14,6 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -509,13 +508,18 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   await saveSource(served, page, second.replace("</main>", ""));
   await expectSays(page, "error");
   await expect(page.locator("#saved-text")).toHaveText("First valid save.");
-  await expectPlaceholder(page, /^Latest edit not shown/);
+  await expectPlaceholder(page, /^Latest edit not shown — ask .+ to fix it/);
   const menu = await panelMenu(page);
   await expect(menu.locator('[data-lf-row="errors"]')).toContainText("1");
   await menu.locator('.lf-fp-item[data-lf-row="versions"]').click();
   const failed = viewOf(page, "versions").locator(".lf-fp-failed");
   await expect(failed).toContainText("Latest edit couldn’t be shown");
-  await expect(failed.locator(".lf-fp-failed-error")).not.toBeEmpty();
+  // The check's own words are for the agent, so they wait behind a disclosure.
+  const found = failed.locator(".lf-fp-failed-error");
+  await expect(found).toBeHidden();
+  await failed.locator("summary").click();
+  await expect(found).toBeVisible();
+  await expect(found).not.toBeEmpty();
   await pressKeys(page, "Escape");
   await panelSettled(page, true, "menu");
   await pressKeys(page, "Escape");
@@ -529,7 +533,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   );
 });
 
-test("Questions shows an answer in its row, with Undo, and Comment opens the anchored comment box", async ({
+test("Questions shows an answer in its row, with Undo, and a line goes to its question, where c comments on it", async ({
   page,
   serve,
 }) => {
@@ -569,13 +573,11 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
     await expect(view).toHaveCount(0);
   });
 
-  await test.step("Comment on the line travels and opens anchored comment box", async () => {
+  await test.step("a line goes to its question, where c comments on it", async () => {
     await openQuestions(page);
-    const commentBtn = cards.first().locator(".lf-fp-comment");
-    await expect(commentBtn).toHaveCSS("color", await tokenColor(page, "--lf-faint"));
-    await expect(commentBtn).toBeVisible();
-
-    await commentBtn.click();
+    await cards.first().locator(".lf-fp-work-line").click();
+    await panelSettled(page, false);
+    await pressKeys(page, "c");
     const editor = page.locator(".lf-response-control");
     await expect(editor).toBeFocused();
     expect((await threadReading.call("composingAbout", page))?.element).toBe(

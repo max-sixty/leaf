@@ -214,7 +214,7 @@ describe("packages/fleet/scripts/order.ts", () => {
 
       // The goals stand, each session under its own, until an order gives them again.
       const again = yield* runOrder(fleet, "rows", [rows]);
-      assert.include(again, '- launch: "Launch it". The posts are written.\n');
+      assert.include(again, '- launch: "Launch it"\n');
       assert.include(
         again,
         "    your last reason: Reason 1\n    your last goal: launch",
@@ -231,9 +231,53 @@ describe("packages/fleet/scripts/order.ts", () => {
         kept.value.order.map(({ goal }) => goal),
         ["launch", undefined, undefined],
       );
-      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1, "goal": null}]}');
+      // A goal given without its words keeps the last ones, as one no session serves does.
+      yield* runOrder(
+        fleet,
+        "set",
+        [],
+        '{"goals": [{"id": "launch"}], "order": [{"row": 1, "goal": null}]}',
+      );
       const left = (yield* fleet.readSources)["fleet-order"] as typeof kept;
+      assert.deepStrictEqual(left.value.goals, [GOAL]);
       assert.isUndefined(left.value.order[0]!["goal"]);
+    },
+  );
+
+  inTempDir(
+    "keeps a session marked finished while each order says so, as of its turn then",
+    function* ({ path, dir }) {
+      const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
+      const ago = yield* anHourAgoIso;
+      const row = (key: string, turn: string | null) =>
+        makeFleetRow(ORIGIN, key, key, "Claude", 0, 0, ago, { turn });
+      const marks = Effect.map(fleet.readSources, (sources) =>
+        (
+          sources["fleet-order"] as {
+            readonly value: {
+              readonly order: ReadonlyArray<Record<string, unknown>>;
+            };
+          }
+        ).value.order.map(({ finished }) => finished),
+      );
+      yield* runOrder(fleet, "rows", [[row("a", "turn-1"), row("b", null)]]);
+      const order = [
+        { row: 1, why: "merged", finished: true },
+        { row: 2, why: "in review" },
+      ];
+      yield* runOrder(fleet, "set", [], JSON.stringify({ order }));
+      assert.deepStrictEqual(yield* marks, [{ turn: "turn-1" }, undefined]);
+      const again = yield* runOrder(fleet, "rows", [
+        [row("a", "turn-1"), row("b", null)],
+      ]);
+      assert.include(again, "    your last reason: merged (finished)\n");
+      assert.include(again, "    your last reason: in review\n");
+      const since = yield* runOrder(fleet, "rows", [
+        [row("a", "turn-2"), row("b", null)],
+      ]);
+      assert.include(since, "merged (finished, but it has worked since)\n");
+      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1}, {"row": 2}]}');
+      assert.deepStrictEqual(yield* marks, [undefined, undefined]);
     },
   );
 

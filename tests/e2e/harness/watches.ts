@@ -82,7 +82,8 @@ const watchScriptCache = new Map<string, string>();
 
 /** Build and cache the combined health-sensor init script by its variants. The sensors
  *  hold what Leaf and a page draw to Leaf's rules, so they stay out of the inspector's
- *  frame, which is Effect UI's own. That frame shares its page's origin, and a frame
+ *  frame, which is Effect UI's own, and of one sandboxed from scripts, where a library
+ *  draws a copy, as a playback does. Each shares its page's origin, and a frame
  *  checks `location.ancestorOrigins` before reading `frameElement`, since WebKit logs a
  *  console error for reading it under a cross-origin parent. */
 function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
@@ -110,7 +111,7 @@ function buildWatchScript(shifts: boolean, nativeFrames: boolean): string {
   const script =
     "if (!/^(image\\/(?!svg)|video\\/|audio\\/)/.test(document.contentType) &&\n" +
     "  !((location.ancestorOrigins?.[0] ?? origin) === origin &&\n" +
-    '    window.frameElement?.matches("[data-effect-ui-devtools]"))) {\n' +
+    '    window.frameElement?.matches("[data-effect-ui-devtools], [sandbox]:not([sandbox~=allow-scripts])"))) {\n' +
     sensors
       .map(
         (sensor) =>
@@ -134,7 +135,8 @@ function inSampleOrSrcdoc(location: string): boolean {
 function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   const url = message.location().url;
   const text = message.text();
-  if (url.startsWith("chrome:")) return null;
+  // The browser's own scripts, and Playwright's in WebKit, which sandboxed frames refuse.
+  if (/^(chrome|web-inspector):/.test(url)) return null;
   const kind = message.type();
   if (kind === "warning" && text.startsWith(REORDERED_MICROTASKS)) return null;
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
@@ -235,15 +237,24 @@ function isChromiumOnly(item: ExpectedProblem): item is ChromiumOnlyText {
   return typeof item === "object" && "chromiumOnly" in item;
 }
 
+// Chromium names why a request got no answer. WebKit words that its own way, and logs
+// nothing where the test aborts the request.
+const isUnanswered = (item: ExpectedProblem) =>
+  isChromiumOnly(item) && item.text.includes("net::");
+const unansweredInWebKit = ({ code, values }: BrowserProblem) =>
+  code === "console-error" &&
+  /^Failed to load resource: (?!the server responded)/.test(String(values["text"]));
+
 function matchersForEngine(
   page: Page,
   expected: readonly ExpectedProblem[],
 ): ProblemMatcher[] {
-  const isFirefox = page.context().browser()?.browserType().name() === "firefox";
+  const engine = page.context().browser()?.browserType().name();
   const result: ProblemMatcher[] = [];
   for (const item of expected) {
     if (isChromiumOnly(item)) {
-      if (!isFirefox) result.push(item.text);
+      if (engine === "webkit" && isUnanswered(item)) result.push(unansweredInWebKit);
+      else if (engine !== "firefox") result.push(item.text);
     } else {
       result.push(item);
     }
@@ -288,6 +299,13 @@ export async function consumeBrowserErrors(
     throw new Error("expected browser problems cannot be empty");
   }
   if (!matchersForEngine(page, expected).length) return [];
+  const engine = page.context().browser()?.browserType().name();
+  if (
+    engine === "webkit" &&
+    expected.every(isChromiumOnly) &&
+    expected.some(isUnanswered)
+  )
+    return drainBrowserErrors(page, ...expected);
 
   await waitForFirstError(page, stateOf(page));
   const errors = drainBrowserErrors(page, ...expected);
@@ -460,6 +478,10 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
 export async function judgeWatches(page: Page): Promise<void> {
   for (const frame of page.frames()) {
     try {
+      // A frame that runs no script has no watches, and WebKit never answers a poll there.
+      const host = frame.parentFrame() && (await frame.frameElement());
+      const sandbox = (await host?.getAttribute("sandbox")) ?? "allow-scripts";
+      if (!sandbox.includes("allow-scripts")) continue;
       await judgeFrameWatches(frame);
     } catch (err) {
       if (!frame.isDetached() && !page.isClosed()) {
@@ -652,6 +674,9 @@ export function createWatchedBrowser(
       }
 
       page.on("console", (message: ConsoleMessage) => {
+        // A frame that runs no script refuses the harness's own, which nobody else adds.
+        if (/^Blocked script execution in 'about:(blank|srcdoc)'/.test(message.text()))
+          return;
         const problem = consoleFinding(message);
         const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
         if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);

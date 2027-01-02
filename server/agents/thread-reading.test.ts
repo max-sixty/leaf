@@ -478,10 +478,8 @@ const testSuggestionThresholds = (
         from: older[0]!.id,
         through: older.at(-1)!.id,
       });
-      const handlingKeys = batch.events[0]!["handling"] as ReadonlyArray<string>;
-      assert.isTrue(
-        handlingKeys.some((k) => (batch.handling[k] ?? "").includes("summary_hint")),
-      );
+      const handling = batch.events[0]!["handling"] as ReadonlyArray<string>;
+      assert.isTrue(handling.some((text) => text.includes("summary_hint")));
     }
 
     const recorded = yield* delivery.recordDelivery([batch]);

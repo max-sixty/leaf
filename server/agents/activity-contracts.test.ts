@@ -154,14 +154,15 @@ const testPresenceAndPublication = Effect.fnUntraced(function* ({
     peerToken: "t",
   });
   yield* expireRegistry;
-  assert.strictEqual((yield* actOf(p2)).presence, "away");
+  assert.strictEqual((yield* actOf(p2)).presence, "here");
 
   const userCfg = path.join(cfgDir, "settings.json");
   const projCfg = path.join(project, ".claude", "settings.local.json");
   for (const [userVal, projVal, expected] of [
     [{ crossSessionInbound: "accept" }, undefined, "here"],
     [undefined, { crossSessionInbound: "hold" }, "away"],
-    [{}, { crossSessionInbound: "accept" }, "away"],
+    [{}, { crossSessionInbound: "accept" }, "here"],
+    [{ crossSessionInbound: "hold" }, undefined, "away"],
   ] as const) {
     if (userVal !== undefined) yield* writeJsonFile(userCfg, userVal);
     if (projVal !== undefined) yield* writeJsonFile(projCfg, projVal);
@@ -276,19 +277,108 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     reason: "awaiting_user",
   });
   yield* setReg("s1", "idle");
+  // A session at rest in an open turn says nothing of an interrupt by itself.
+  assert.strictEqual((yield* actOf(p1)).state, "running");
+  yield* setReg("s1", "busy");
+  yield* hook("claude-code", "Interrupt", "s1");
+  // What the interrupted turn started goes on while a subagent of the session's works, and
+  // stops with it, whatever command still runs in the background.
+  const on = yield* actOf(p1);
+  expectFields(on, { state: "running", reason: null });
+  assert.strictEqual(on.step?.kind, "background");
+  expectFields(on.answers[0]!, { state: "running", reason: null });
+  yield* setReg("s1", "shell");
   const e1 = yield* actOf(p1);
   expectFields(e1, {
     presence: "away",
-    state: "running",
-    reason: null,
-    intervention: null,
+    state: "stalled",
+    reason: "stopped",
+    intervention: "nudge",
   });
-  expectFields(e1.answers[0]!, { state: "running", reason: null });
+  expectFields(e1.answers[0]!, { state: "stalled", reason: "stopped" });
 
   yield* setReg("s1", "compacting");
   assert.isNull(
     yield* harnesses.liveTurn({ name: "claude-code", session: "s1", agent: "Claude" }),
   );
+
+  // A session still listening after a failed request goes on with nothing until the user
+  // says so, whether or not the agent had started what it took in. One whose turn the agent
+  // ended is reminded of what it left.
+  for (const starts of [false, true]) {
+    const sid = `s-failed-${starts}`;
+    const page = yield* initPage(path.join(dir, sid));
+    yield* claimSession(page, { id: sid });
+    const asked = yield* appendComment(page, "Tighten the lede.");
+    const lease = yield* holdLease(home.sessionLeasePath(sid, "wait"));
+    for (const [payload, state] of [
+      [{ turn_cut: true }, "stalled"],
+      [{}, starts ? "running" : "waiting"],
+    ] as const) {
+      yield* hook("claude-code", "UserPromptSubmit", sid);
+      if (starts) yield* startItem(page, asked.id, "Cutting the lede", sid, "Claude");
+      yield* hook("claude-code", "Stop", sid, payload);
+      expectFields(yield* actOf(page), {
+        presence: "here",
+        state,
+        reason: state === "stalled" ? "stopped" : null,
+      });
+    }
+    yield* lease.release;
+  }
+
+  // A dialog names its call, even a subagent's once the turn that started it has ended. A
+  // refusal stands on what its turn left, until that is answered or withdrawn.
+  {
+    const sid = "s-held";
+    const page = yield* initPage(path.join(dir, sid));
+    yield* claimSession(page, { id: sid });
+    const [push, sum] = [
+      yield* appendComment(page, "Push it."),
+      yield* appendComment(page, "What is the sum?"),
+    ];
+    yield* hook("claude-code", "UserPromptSubmit", sid, { prompt_id: "t1" });
+    const call = { tool: "Bash", purpose: "Push the branch" };
+    const payload = {
+      prompt_id: "t1",
+      tool_name: "Bash",
+      tool_input: { command: "git push", description: call.purpose },
+    };
+    yield* hook("claude-code", "PermissionRequest", sid, payload);
+    yield* setReg(sid, "waiting", { ago: 5 });
+    yield* hook("claude-code", "Stop", sid, { prompt_id: "t1" });
+    assert.deepStrictEqual((yield* actOf(page)).step?.call, call);
+
+    // The next dialog, a question of its own, is none of that call's. Of two calls that
+    // ask at once, nothing says which the dialog shows.
+    yield* setReg(sid, "waiting", { ago: -1 });
+    assert.isUndefined((yield* actOf(page)).step?.call);
+    yield* setReg(sid, "waiting", { ago: 5 });
+    yield* hook("claude-code", "PermissionRequest", sid, payload);
+    const unnamed = (yield* actOf(page)).step;
+    assert.strictEqual(unnamed?.kind, "awaiting_user");
+    assert.isUndefined(unnamed?.call);
+
+    yield* hook("claude-code", "PermissionDenied", sid, payload);
+    yield* setReg(sid, "idle");
+    const reading = actOf(page).pipe(
+      Effect.map((act) => [
+        act.refused,
+        act.answers.filter((item) => item.reason === "refused").map((i) => i.input),
+      ]),
+    );
+    assert.deepStrictEqual(yield* reading, [call, [push.id, sum.id]]);
+    const answered = { parent: sum.id, responds: sum.id, text: "Four." };
+    yield* appendEvent(page, { kind: "reply", author: "agent", ...answered });
+    assert.deepStrictEqual(yield* reading, [call, [push.id]]);
+    // What another tool calls a description can be what it sends.
+    const filing = { ...payload, tool_name: "mcp__tracker__create" };
+    yield* hook("claude-code", "PermissionDenied", sid, filing);
+    assert.deepStrictEqual(yield* reading, [{ tool: filing.tool_name }, [push.id]]);
+    // The user withdraws it.
+    yield* appendEvent(page, { kind: "undo", author: "user", undoes: push.id });
+    assert.deepStrictEqual(yield* reading, [null, []]);
+  }
 
   // 2. Coordinator background subagents keep the session working, then shell/idle/prompt.
   const p2 = yield* initPage(path.join(dir, "coord"));

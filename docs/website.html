@@ -211,9 +211,9 @@ sequenceDiagram
           <h2>Releases and deploys</h2>
           <p id="releases-identity" class="gist">
             Every build carries a unique release id under immutable
-            <code>/_leaf-release/&lt;release&gt;/</code> paths. A deploy also holds the
-            files of the release it replaces, so a visitor reading a page through it
-            sees nothing change.
+            <code>/_leaf-release/&lt;release&gt;/</code> paths. Each release’s files
+            stay at an address of their own for weeks, so a visitor reading a page
+            through a deploy sees nothing change.
           </p>
           <p id="releases-browser">
             A page the visitor has changed moves to the new release. Its loaded scripts
@@ -225,15 +225,15 @@ sequenceDiagram
               Two releases at once, container rollout, and deploy verification
             </summary>
             <p id="releases-refusal">
-              The browser sends its release id on every API call. The edge answers as
-              that release while it holds it. An answer from any other release makes the
-              browser say that Leaf updated, and reload.
+              The browser sends its release id on every API call, and the edge answers
+              as that release for as long as its files are kept. An answer from any
+              other release makes the browser say that Leaf updated, and reload.
             </p>
             <p id="releases-settling">
-              A deploy reaches Cloudflare’s edges over several seconds, when one
-              browser’s requests can land on either version. So for its first five
-              minutes the new version goes on serving the release it replaces, and by
-              the time it serves its own, every edge holds both.
+              A deploy reaches Cloudflare’s edges over as long as 80 seconds, when one
+              browser’s requests can land on either version. The new release’s files are
+              at their address before the deploy starts, so either version can answer as
+              either release.
             </p>
             <p id="releases-rollout">
               Each session Durable Object starts containers from its own Worker release.
@@ -296,8 +296,9 @@ sequenceDiagram
                   <lf-gloss
                     ><span class="m-no"><span class="site-sr-only">Reset</span></span
                     ><span popover
-                      >A protocol or store-format bump starts a fresh record from the
-                      published page.</span
+                      >A new major protocol version, or before 1.0 any new one, and a
+                      new store format start a fresh record from the published
+                      page.</span
                     ></lf-gloss
                   >
                 </td>

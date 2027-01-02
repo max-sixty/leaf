@@ -1,0 +1,217 @@
+#paid-for {
+  --slide: 0.35s cubic-bezier(0.3, 0, 0.1, 1);
+  box-sizing: border-box;
+  max-width: 94rem;
+  margin: 0 auto;
+  padding: 20px 28px 56px;
+  display: grid;
+  grid-template-columns: minmax(44.5rem, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  gap: 20px 44px;
+}
+#paid-for > :is(header, footer) {
+  grid-column: 1 / -1;
+}
+#paid-for > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 18px;
+}
+#paid-for :is(h1, h2, header p) {
+  margin: 0;
+}
+#paid-for h1 {
+  font-size: 1.75rem;
+  letter-spacing: -0.015em;
+}
+#paid-for h2 {
+  font-size: 1.0625rem;
+}
+#paid-for footer p {
+  margin: 0;
+  color: var(--lf-muted);
+  font-size: var(--lf-text-xs);
+}
+#cancel-q {
+  grid-area: 2 / 1 / 4;
+}
+#year,
+#month {
+  grid-column: 2;
+}
+#cancel-q > p {
+  max-width: 72ch;
+  margin: 6px 0 10px;
+}
+#month > p {
+  margin: 2px 0 10px;
+  color: var(--lf-muted);
+}
+#answers {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+#answers > table {
+  width: 100%;
+}
+
+/* The saving leads, and its bar holds what is still paid out of what is paid now. */
+lf-year-saved,
+lf-charge-calendar {
+  display: block;
+}
+lf-year-saved p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+lf-year-saved .saved {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+lf-year-saved .saved strong {
+  font-size: 3.25rem;
+  letter-spacing: -0.02em;
+}
+lf-year-saved .bar {
+  block-size: 12px;
+  margin: 8px 0 6px;
+  border-radius: 6px;
+  overflow: clip;
+  background: var(--lf-ok-tint);
+}
+lf-year-saved .bar span {
+  display: block;
+  block-size: 100%;
+  background: var(--lf-accent);
+  transition: width var(--slide);
+}
+lf-year-saved .now {
+  color: var(--lf-muted);
+}
+
+/* A week a row. Every box keeps its size whatever is cancelled in it. */
+lf-charge-calendar .month {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: minmax(114px, auto);
+  border: 1px solid var(--lf-rule);
+  border-width: 1px 0 0 1px;
+}
+lf-charge-calendar li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--lf-rule);
+  border-width: 0 1px 1px 0;
+}
+lf-charge-calendar .date {
+  color: var(--lf-muted);
+  font-size: var(--lf-text-xs);
+  line-height: 1.3;
+}
+#paid-for .charge {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  inline-size: 100%;
+  margin: 0;
+  padding: 4px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--lf-r);
+  background: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-surface));
+  color: inherit;
+  font: inherit;
+  font-size: var(--lf-text-label);
+  line-height: 1.2;
+  text-align: start;
+  cursor: pointer;
+}
+#paid-for .charge:hover {
+  border-color: var(--lf-accent);
+}
+#paid-for .charge[aria-pressed="true"] {
+  border: 1px dashed var(--lf-muted);
+  background: none;
+  color: var(--lf-muted);
+  text-decoration: line-through;
+}
+
+/* In one column the saving stays at the top, where a press lower down still shows in it. */
+@media (width < 75rem) {
+  #paid-for {
+    --saving: 92px;
+    --above: var(--lf-top);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    padding: 14px 16px 64px;
+  }
+  #cancel-q,
+  #year,
+  #month {
+    grid-area: auto;
+  }
+  #cancel-q,
+  #month {
+    --lf-top: calc(var(--above) + var(--saving));
+    isolation: isolate;
+  }
+  #year {
+    position: sticky;
+    top: var(--lf-top);
+    z-index: 1;
+    box-sizing: border-box;
+    block-size: var(--saving);
+    padding-block: 6px 8px;
+    background: var(--lf-paper);
+  }
+  lf-year-saved .saved {
+    font-size: 1.125rem;
+  }
+  lf-year-saved .saved strong {
+    font-size: 2.25rem;
+  }
+  lf-year-saved .bar {
+    block-size: 8px;
+    margin-block: 4px;
+  }
+}
+/* A phone has no room for a week across, so the days that charge nothing go. */
+@media (width < 40rem) {
+  lf-charge-calendar .month {
+    display: block;
+    border-width: 1px 0 0;
+  }
+  lf-charge-calendar li {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    align-items: center;
+    padding: 6px 0;
+    border-width: 0 0 1px;
+  }
+  lf-charge-calendar li[data-charges="0"] {
+    display: none;
+  }
+  lf-charge-calendar .date {
+    grid-row: 1;
+    font-size: var(--lf-text-sm);
+  }
+  #paid-for .charge {
+    grid-column: 2;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: 10px;
+    font-size: var(--lf-text-sm);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #paid-for {
+    --slide: 0s;
+  }
+}

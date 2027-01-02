@@ -50,6 +50,7 @@ import {
   type RenderedKeys,
   renderHost,
   renderSource,
+  Leaf,
   type SourceElement,
   type SourceNode,
   sourceText,
@@ -193,6 +194,8 @@ const TableMessage = UiSchema.TaggedEnum({
   Agreed: {},
   Walked: { binding: Schema.String },
   PressedDone: {},
+  /** Another widget asks for a row's answer, as form data: `gym=Cancel`. */
+  Asked: { query: Schema.String },
 });
 type TableMessage = typeof TableMessage.Type;
 
@@ -304,6 +307,23 @@ export const Table = Html.component({
     hidden: Schema.Array(Schema.String),
   }),
   message: TableMessage,
+  reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? TableMessage.Asked({ query: ask.value })
+          : undefined,
+      report: (_model, props) => ({
+        outputs: {
+          values: Object.fromEntries(
+            read(props).list.map(({ id, ruling }) => [id, ruling || null]),
+          ),
+        },
+      }),
+    },
+  },
 }).make({
   init: () => ({ at: null, hidden: [] }),
   update: {
@@ -313,6 +333,15 @@ export const Table = Html.component({
       const row = read($.props).list.find((each) => each.id === (id ?? $.model.at));
       if (!row) return $.model;
       return $.run(...rule($.props, row, answer === row.ruling ? null : answer));
+    },
+    Asked: ($, { query }) => {
+      const { list, answers } = read($.props);
+      const asked = new URLSearchParams(query);
+      const [row] = list.filter(({ id }) => asked.has(id));
+      const answer = row && asked.get(row.id);
+      if (!row || answer === row.ruling) return $.model;
+      if (answer && !answers.includes(answer)) return $.model;
+      return $.run(...rule($.props, row, answer || null));
     },
     Agreed: ($) => {
       const { at } = $.model;

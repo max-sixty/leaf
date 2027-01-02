@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>What are you still paying for?</title>
+    <meta
+      name="description"
+      content="Ten subscriptions, and how often you used each in January. Mark the ones to cancel and see the year’s saving and next month’s charges change."
+    />
+    <link rel="stylesheet" href="/page/subscriptions.css" />
+  </head>
+  <body>
+    <main id="paid-for">
+      <header>
+        <h1>What are you still paying for?</h1>
+        <p id="lede">
+          I read your card statements to January 28, and looked up how often you used
+          each thing.
+        </p>
+      </header>
+      <lf-year-saved id="year" source="paid" for="answers"></lf-year-saved>
+      <lf-group id="cancel-q">
+        <h2>Which of these shall I cancel?</h2>
+        <p>
+          Ten things charge your card every month, $182 in all. I’d cancel five of them,
+          which saves $1,320 a year. Mark the rows, then press Done. I’ll cancel the
+          ones marked Cancel, in time for February, and leave the rest alone.
+        </p>
+        <lf-table id="answers" answers="Cancel, Keep">
+          <table>
+            <thead>
+              <tr>
+                <th>You pay for</th>
+                <th>A month</th>
+                <th>Charged</th>
+                <th>Used in January</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th colspan="4" scope="rowgroup">Hardly used</th>
+              </tr>
+              <tr id="gym" data-recommended="Cancel">
+                <td>Gym</td>
+                <td>$45</td>
+                <td>4th</td>
+                <td>2 visits, $22.50 each</td>
+              </tr>
+              <tr id="sports" data-recommended="Cancel">
+                <td>Sports channel</td>
+                <td>$25</td>
+                <td>11th</td>
+                <td>1 game</td>
+              </tr>
+              <tr id="audiobooks" data-recommended="Cancel">
+                <td>Audiobooks</td>
+                <td>$15</td>
+                <td>19th</td>
+                <td>Not once</td>
+              </tr>
+              <tr id="news">
+                <td>News site</td>
+                <td>$17, was $5 until October</td>
+                <td>14th</td>
+                <td>4 articles, $4.25 each</td>
+              </tr>
+            </tbody>
+            <tbody>
+              <tr>
+                <th colspan="4" scope="rowgroup">Free trials that turned paid</th>
+              </tr>
+              <tr id="language" data-recommended="Cancel">
+                <td>Language app</td>
+                <td>$13</td>
+                <td>23rd</td>
+                <td>Not once</td>
+              </tr>
+              <tr id="photos" data-recommended="Cancel">
+                <td>Photo editor</td>
+                <td>$12</td>
+                <td>19th</td>
+                <td>1 photo</td>
+              </tr>
+            </tbody>
+            <tbody>
+              <tr>
+                <th colspan="4" scope="rowgroup">Used every week</th>
+              </tr>
+              <tr id="films" data-recommended="Keep">
+                <td>Films and shows</td>
+                <td>$18</td>
+                <td>3rd</td>
+                <td>14 evenings, $1.29 each</td>
+              </tr>
+              <tr id="music" data-recommended="Keep">
+                <td>Music</td>
+                <td>$17</td>
+                <td>8th</td>
+                <td>27 days, 63¢ each</td>
+              </tr>
+              <tr id="storage" data-recommended="Keep">
+                <td>Cloud storage</td>
+                <td>$10</td>
+                <td>5th</td>
+                <td>Every day, 32¢ each</td>
+              </tr>
+              <tr id="groceries" data-recommended="Keep">
+                <td>Grocery delivery</td>
+                <td>$10</td>
+                <td>26th</td>
+                <td>5 orders, $2 each</td>
+              </tr>
+            </tbody>
+          </table>
+        </lf-table>
+      </lf-group>
+      <section id="month">
+        <h2>February’s charges</h2>
+        <p>Press one to cancel it, or to keep it again.</p>
+        <lf-charge-calendar
+          id="charges"
+          source="paid"
+          for="answers"
+        ></lf-charge-calendar>
+      </section>
+      <footer id="invented">
+        <p>
+          This is an example. The subscriptions, prices, dates and uses are invented.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

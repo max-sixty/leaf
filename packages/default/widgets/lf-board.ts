@@ -58,6 +58,7 @@ import {
   renderSource,
   Focus,
   Invoke,
+  Leaf,
   type SourceElement,
   SourceElementRef,
   type SourceNode,
@@ -145,6 +146,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
   CompletedRecordAction: {},
   // A `<lf-card>` reported its current bound `choice` through `BoardCardShare`.
   CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
+  // Another widget asks for a card's column, as form data: `gym=cancel`.
+  Asked: { query: Schema.String },
   // The board's writing direction, read on mount when right-to-left.
   MeasuredDirection: { rtl: Schema.Boolean },
 });
@@ -310,6 +313,8 @@ const cardOf = (cards: readonly CardView[], id: string) =>
   cards.find((card) => card.id === id);
 const labelOf = (columns: readonly ParsedColumn[], id: string) =>
   columns.find((column) => column.id === id)?.label ?? id;
+// What another widget calls the column, in the `values` the board publishes.
+const nameOf = ({ id, value }: ParsedColumn) => value || id;
 const titleOf = (cards: readonly CardView[], id: string) =>
   cardOf(cards, id)?.title ?? id;
 
@@ -492,6 +497,19 @@ function send(
   );
 }
 
+// Moves the card to the end of the column that `is` finds.
+function moveTo($: Step, card: string, is: (column: ParsedColumn) => boolean) {
+  const { props, model } = $;
+  const { columns, cards } = parseBoard(props.children, model.choices);
+  const target = columns.find(is);
+  const held = !model.drag && taken(props, model.landed, columns, cards, card);
+  if (!held || !target || held.from.column === target.id) return model;
+  if (!takesCard(cardOf(cards, card)!, target)) return model;
+  const { length: index } = others(held.placement, target.id, card);
+  const to = { column: target.id, index };
+  return send($, columns, cards, {}, card, held.from.column, to, held);
+}
+
 function drop(
   $: Step,
   columns: readonly ParsedColumn[],
@@ -579,6 +597,29 @@ export const Board = Html.component({
   props: BoardProps,
   model: BoardModel,
   message: BoardMessage,
+  reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? BoardMessage.Asked({ query: ask.value })
+          : undefined,
+      report: ({ choices, landed }, props) => {
+        const { columns, cards } = parseBoard(props.children, choices);
+        const placement = placementOf(props, columns, cards, landed) ?? {};
+        return {
+          outputs: {
+            values: Object.fromEntries(
+              columns.flatMap((column) =>
+                (placement[column.id] ?? []).map((card) => [card, nameOf(column)]),
+              ),
+            ),
+          },
+        };
+      },
+    },
+  },
   children: ({ model, props }) => {
     const { columns, cards } = parseBoard(props.children, model.choices);
     const placement =
@@ -698,24 +739,11 @@ export const Board = Html.component({
       return $.evolve({ drag: { ...drag, to: over || null } });
     },
     // A phone's button moves the card to the end of the column it names.
-    PressedDestination: ($, { card, column }) => {
-      const { props, model } = $;
-      const { columns, cards } = parseBoard(props.children, model.choices);
-      const target = columns.find((c) => c.id === column);
-      const held = !model.drag && taken(props, model.landed, columns, cards, card);
-      if (!held || !target || held.from.column === column) return model;
-      if (!takesCard(cardOf(cards, card)!, target)) return model;
-      const { length: index } = others(held.placement, column, card);
-      return send(
-        $,
-        columns,
-        cards,
-        {},
-        card,
-        held.from.column,
-        { column, index },
-        held,
-      );
+    PressedDestination: ($, { card, column }) =>
+      moveTo($, card, (c) => c.id === column),
+    Asked: ($, { query }) => {
+      const [[card, name] = []] = new URLSearchParams(query);
+      return card ? moveTo($, card, (column) => nameOf(column) === name) : $.model;
     },
     CompletedRecordAction: ($) =>
       $.model.landed ? $.evolve({ landed: null }) : $.model,

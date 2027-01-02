@@ -28,6 +28,19 @@
           "additionalProperties": false
         }
       },
+      "values": {
+        "description": "What the user has set in a widget, by name: each field of a form, each row's answer in a table, the column of each card on a board. A value is text, a number, true or false, a list where several are picked, and null where none is. It follows each change as the user makes it, sent or not.",
+        "instructions": {
+          "producer": "Take the invoker command `--set`, whose button's `value` is form data, as a URL's query holds it (`gym=Cancel`): set what it names, as the user's own change, and leave the rest."
+        },
+        "schema": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean", "null", "array"],
+            "items": { "type": "string" }
+          }
+        }
+      },
       "file-list": {
         "description": "File paths with optional Git status, counts of changed lines, opaque datum keys, and the path currently displayed by a file viewer.",
         "schema": {
@@ -395,6 +408,7 @@
     "example": "<h3>The option cards</h3>\n<p>The chips now sit above the title, so a scanning eye reads cost before prose.</p>\n<lf-shot id=\"shot-cards\" alt=\"the decision page's option cards\" before=\"/media/0f2c91a4b7de3105.png\" after=\"/media/6b40ac7719ee5d82.png\"></lf-shot>"
   },
   "lf-board": {
+    "outputs": { "values": { "contract": "values" } },
     "description": "Cards grouped into columns for scanning work and status, with movement and reordering available.",
     "content": "members",
     "space": "available",

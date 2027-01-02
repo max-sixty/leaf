@@ -3,7 +3,8 @@
 import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, openTouchPage, refuse } from "../../harness/waits.ts";
+import { openPage, openTouchPage } from "../../harness/waits.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
   childOf,
   pressSampleControl,
@@ -107,7 +108,7 @@ test("a sample that failed says so without pointing, and Reset still shows besid
   serve,
 }) => {
   const served = await serve(PRACTICE);
-  await page.route("**/api/samples", refuse);
+  await page.route("**/api/samples", (route) => route.abort());
   await openPage(page, served.url);
   const sample = page.locator("#practice");
   await expect(sample).toHaveAttribute("data-lf-load-state", "failed");
@@ -124,6 +125,7 @@ test("a sample that failed says so without pointing, and Reset still shows besid
   await sampleControl(sample, "Reset").click();
   await sampleReady(sample);
   await expect(sample.locator(".lf-sample-status")).toHaveText("");
+  await consumeBrowserErrors(page, { chromiumOnly: true, text: "net::ERR_FAILED" });
 });
 
 test("under a finger the controls stand above the frame, always in view", async ({

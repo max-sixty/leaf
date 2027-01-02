@@ -10,7 +10,7 @@ import {
 } from "./readings";
 
 describe("render/readings", () => {
-  it("reports swept faults by element and unbroken width run, keeping narrowest readings", () => {
+  it("reports swept faults by element and unbroken width run, keeping the worst reading in each run", () => {
     const widths = [...SWEEP_WIDTHS].reverse();
 
     const readingAt = (width: number, loaded = false): GeometryReading => {
@@ -89,8 +89,8 @@ describe("render/readings", () => {
     const spill = swept[0]!;
     const clipped = swept[4]!;
     assert.strictEqual(clipped.code, "clipped-control");
-    assert.strictEqual(clipped.values?.["lost"], 360);
-    assert.strictEqual(spill.values?.["past"], 1560);
+    assert.strictEqual(clipped.values?.["lost"], 440);
+    assert.strictEqual(spill.values?.["past"], 1600);
     assert.deepStrictEqual(spill.widths, [1560, 1600]);
 
     const advice = shrunkLabelAdvice(readings);
@@ -144,6 +144,29 @@ describe("render/readings", () => {
     assert.deepStrictEqual(named!.widths, [360, 440]);
     assert.strictEqual(named!.values?.["past"], 723);
     assert.deepStrictEqual(named!.values?.["widest"], widest360);
+  });
+
+  it("gives the most a block runs out by over its widths, at whichever end that is", () => {
+    const at = (past: number): GeometryReading => ({
+      overflow: 0,
+      controls: true,
+      misplaced: [
+        { code: "past-room", at: "<div id=plan>", place: { id: "plan" }, past },
+      ],
+      contained: [],
+      clipped: [],
+      covered: [],
+    });
+    const given = (...samples: Array<readonly [number, number]>) =>
+      sweptFaults(samples.map(([width, past]) => [width, at(past)] as const)).map(
+        ({ widths, values }) => [widths, values?.["past"]],
+      );
+    assert.deepStrictEqual(given([1920, 432], [1280, 112], [840, 12]), [
+      [[840, 1920], 432],
+    ]);
+    assert.deepStrictEqual(given([600, 20], [480, 140], [360, 260]), [
+      [[360, 600], 260],
+    ]);
   });
 
   it("collapses repeated sibling arrangement changes and caps the summary", () => {

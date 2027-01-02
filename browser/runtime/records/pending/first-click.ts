@@ -23,12 +23,14 @@ import {
   selectedWords,
 } from "../../dom/widget-elements.js";
 
+// It stands until the next click, which may be long after the page has dropped what it
+// worked, so it holds no node in memory.
 type FirstClick = Readonly<{
-  control: Element | null;
-  /** What the control works: a label's own control, or itself. */
-  on: Element | null;
+  /** What the click worked: the control it landed on, or the one its label names. */
+  on: WeakRef<Element> | null;
+  label: boolean;
   /** What was chosen in its group, where the group holds one choice (`chosenWith`). */
-  chosen: HTMLElement | null;
+  chosen: WeakRef<HTMLElement> | null;
   /** The ids around the click, of which a widget's says that what it records is its own. */
   around: ReadonlySet<string>;
   acts: (() => void)[];
@@ -58,13 +60,14 @@ function chosenWith(on: Element | null) {
 
 // Wherever the second click landed: its press can drag on past the control, whose click
 // then lands on what holds both ends, or meet other words that the first click moved there.
-function takeBack({ on, chosen, acts }: FirstClick) {
+function takeBack({ acts, ...first }: FirstClick) {
   for (const undo of acts.reverse()) undo();
   // One the log refused, or that was undone since, is back already.
   if (acts.length) return;
+  const [on, chosen] = [first.on?.deref() ?? null, first.chosen?.deref()];
   if (chosen && chosen !== on) chosen.click();
   else if (on instanceof HTMLElement && on.matches(TOGGLES)) on.click();
-  else if (isRadio(on) && !chosen && !drawnByWidget(on)) {
+  else if (isRadio(on) && !first.chosen && !drawnByWidget(on)) {
     on.checked = false;
     for (const type of ["input", "change"])
       on.dispatchEvent(new Event(type, { bubbles: true }));
@@ -90,19 +93,28 @@ export const makeFirstClick = Effect.gen(function* () {
         click.preventDefault();
       }
       // A label's click clicks its control too.
-      if (control && control !== before?.control && control === before?.on) return;
+      if (control && before?.label && control === before.on?.deref()) return;
       if (click.detail > 1) {
         if (!words) return;
         first = null;
         if (before) takeBack(before);
         return;
       }
-      const on = control instanceof HTMLLabelElement ? control.control : control;
+      const label = control instanceof HTMLLabelElement;
+      const on = label ? control.control : control;
       const chosen = chosenWith(on);
       const around = new Set(
         click.composedPath().map((node) => (node instanceof Element ? node.id : "")),
       );
-      first = words ? null : { control, on, chosen, around, acts: [] };
+      first = words
+        ? null
+        : {
+            on: on && new WeakRef(on),
+            label,
+            chosen: chosen && new WeakRef(chosen),
+            around,
+            acts: [],
+          };
     },
     { capture: true, signal },
   );

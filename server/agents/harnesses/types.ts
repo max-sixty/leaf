@@ -156,6 +156,8 @@ export interface LastAnswer {
   /** Why the harness gave up on the turn, in its own word for it, such as Claude Code's
    *  `rate_limit` where the account's quota ran out; null where it was answered. */
   readonly failed: string | null;
+  /** What the harness told the user of that failure. */
+  readonly why: string | null;
 }
 
 export interface HarnessRuntime {
@@ -233,6 +235,8 @@ export interface HarnessRuntime {
     listening: boolean,
   ) => Effect.Effect<boolean>;
   readonly hooksSilent?: () => Effect.Effect<boolean>;
+  /** Whether the process a hook runs for leaves the session's turn to another. */
+  readonly standsAside?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;

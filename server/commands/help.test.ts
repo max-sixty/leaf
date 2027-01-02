@@ -2,6 +2,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { skillTools } from "../agents/harnesses/skill-tools";
 import { pluginRoot } from "../storage/files";
 import { runMainCli, runMainProcess } from "./cli-test-helpers";
 
@@ -79,15 +80,9 @@ describe("leaf --help", () => {
 
       // The shipped skill's `allowed-tools` approves only the commands a page needs,
       // naming `--help` for every group and command it leaves to ask the user.
-      const fs = yield* FileSystem.FileSystem;
+      const allowedTools = yield* skillTools;
       const pathService = yield* Path.Path;
-      const skillText = yield* fs.readFileString(
-        pathService.join(yield* pluginRoot(), "skills", "leaf", "SKILL.md"),
-      );
-      const frontmatter = skillText.split("---")[1]!;
-      const allowedTools = [...frontmatter.matchAll(/^\s*-\s+(.+?)\s*$/gm)].map(
-        (m) => m[1]!,
-      );
+      const skill = pathService.join(yield* pluginRoot(), "skills", "leaf");
 
       const groups = new Set<string>();
       const visibleCommands = new Map<string, boolean>();
@@ -128,7 +123,7 @@ describe("leaf --help", () => {
           "Bash(leaf --version)",
           ...[...asks].map((name) => `Bash(${name} --help)`),
           "Read(~/.local/state/leaf/screenshots/**)",
-          "Read(/${CLAUDE_SKILL_DIR}/**)",
+          `Read(/${skill}/**)`,
         ]),
       );
       assert.deepStrictEqual(

@@ -192,6 +192,18 @@ const closedTurnFor = (
       ? { kind: "closed", id: turn.id, openedAt: turn.openedAt, closedAt: at }
       : { kind: "closed", id: null, openedAt: null, closedAt: at };
 
+/** `record` as its process leaves it: what that process had started has stopped. */
+const leftByProcess = (record: SessionLifecycle, at: DateTime.Utc) => ({
+  ...record,
+  beganAt: at,
+  turn: {
+    kind: "closed" as const,
+    id: null,
+    openedAt: record.turn.kind === "unstarted" ? null : record.turn.openedAt,
+    closedAt: at,
+  },
+});
+
 /** Fields that survive a session restart (`endHarnessInstance` and claimed `endSession`). */
 const preservePersistentState = (state: SessionState): SessionState => ({
   hookRoot: state.hookRoot,
@@ -199,6 +211,7 @@ const preservePersistentState = (state: SessionState): SessionState => ({
   endpointAskedPid: state.endpointAskedPid,
   t3CliPath: state.t3CliPath,
   movedPages: state.movedPages,
+  wokenByPage: state.wokenByPage,
 });
 
 const hasStateFields = (state: SessionState): boolean =>
@@ -823,16 +836,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ? yield* hasExistingClaim(sessionId)
                 : record?.owner.kind !== "unowned" && record?.owner.kind !== "pid";
             if (record !== null && outlives) {
+              const at = yield* DateTime.now;
               yield* writeLifecycleLocked({
-                ...record,
-                owner:
-                  record.owner.kind === "conversation"
-                    ? { kind: "conversation" }
-                    : record.owner,
+                ...(record.owner.kind === "conversation"
+                  ? { ...leftByProcess(record, at), owner: { kind: "conversation" } }
+                  : { ...record, turn: closedTurnFor(record.turn, at) }),
                 ...(options?.transcriptPath
                   ? { transcriptPath: options.transcriptPath }
                   : {}),
-                turn: closedTurnFor(record.turn, yield* DateTime.now),
               });
               yield* pruneStateForRestartLocked(sessionId);
               return;
@@ -859,17 +870,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const now = yield* DateTime.now;
             yield* pruneStateForRestartLocked(over.id);
             return yield* writeLifecycleLocked({
-              ...current,
+              ...leftByProcess(current, now),
               owner,
               endedAt: null,
-              beganAt: now,
-              turn: {
-                kind: "closed",
-                id: null,
-                openedAt:
-                  current.turn.kind === "unstarted" ? null : current.turn.openedAt,
-                closedAt: now,
-              },
             });
           }),
         );

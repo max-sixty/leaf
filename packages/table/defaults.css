@@ -23,14 +23,6 @@ lf-table {
   /* Where the bar stands at the window's foot: above Leaf's panel, and above whatever of
    * the page's own sticks there. */
   --lf-table-under: max(var(--lf-foot-room), var(--lf-bottom));
-  /* The last row can always be scrolled clear of the bar. What follows the table stands
-   * over this room, so it shows only where the page or the box ends with the table. */
-  &:has(> table > [data-lf-sticks])::after {
-    content: "";
-    display: block;
-    block-size: var(--lf-table-under);
-    margin-block-end: calc(-1 * var(--lf-table-under));
-  }
   /* The headers stuck above the table, under which its own stands: a theme's table sets
    * `--lf-top` to nothing for what it holds. */
   --lf-table-top: var(--lf-top, 0px);
@@ -308,6 +300,15 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     inline-size: 3px;
     background: var(--lf-ink);
   }
+}
+/* On a narrow phone the words give way, and the controls keep their size. */
+.lf-table-count {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lf-table-bar > :is(button, a) {
+  flex: none;
 }
 .lf-table-next {
   color: var(--lf-accent);

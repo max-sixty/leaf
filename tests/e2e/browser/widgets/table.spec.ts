@@ -429,7 +429,11 @@ test(
   async ({ browser, browserName, serve }) => {
     test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
 
-    const served = await serve(branches(...FOUR), { packages: ["table"] });
+    const filtered = branches(...FOUR).replace(
+      "</head>",
+      "<style>#tax { display: none }</style></head>",
+    );
+    const served = await serve(filtered, { packages: ["table"] });
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -443,6 +447,16 @@ test(
     expect(Math.round(Math.min(box.width, box.height))).toBeGreaterThanOrEqual(44);
     await page.touchscreen.tap(box.x + 2, box.y + box.height - 2);
     await expect(page).toHaveURL(/#nav$/);
+
+    // On the narrowest phone the words give way to the controls.
+    const done = page.getByRole("button", { name: "Done" });
+    const { width } = await boxOf(done);
+    await sending(page, "Done", () => done.tap());
+    await expect(page.locator(".lf-table-count")).toHaveText("Sent, 2 left \u00b7 1 hidden");
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect.poll(async () => (await boxOf(done)).width).toBe(width);
+    const next = await boxOf(page.getByRole("link", { name: "Next row left" }));
+    expect(next.x + next.width).toBeLessThanOrEqual(320);
   },
 );
 
@@ -536,17 +550,13 @@ for (const [where, style, box] of [
       await tabOnto(page.locator("#b0"));
       await page.keyboard.press("End");
       await expect(page.locator("#b39")).toBeFocused();
-      const mark = answer(page, "b39", "Keep").locator(".lf-table-mark");
       await expect
-        .poll(() =>
-          mark.evaluate((el) => {
-            const at = el.getBoundingClientRect();
-            return el.contains(
-              document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2),
-            );
-          }),
-        )
-        .toBe(true);
+        .poll(async () => {
+          const row = await boxOf(page.locator("#b39"));
+          return row.y + row.height - (await boxOf(page.locator(".lf-table-bar"))).y;
+        })
+        .toBeLessThanOrEqual(1);
+      const mark = answer(page, "b39", "Keep").locator(".lf-table-mark");
       await sending(page, "the last row's answer", () => mark.click());
       await stands(page, { b39: ["answered", "Keep"] });
     },

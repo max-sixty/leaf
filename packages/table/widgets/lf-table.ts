@@ -503,9 +503,11 @@ export const Table = Html.component({
       });
     };
 
-    // The bar: Done, how many rows are left, the way to the next from where the user is,
-    // and where they lie. What Leaf says by its button, at the window's bottom right,
-    // stands over the bar's end for a moment, so the track ends it and no press does.
+    // The bar: Done, the way to the next row left from where the user is, how many are
+    // left, and where they lie. The words change with each answer, so they come after the
+    // controls, which then stay where the user presses. What Leaf says by its button, at
+    // the window's bottom right, stands over the bar's end for a moment, so the track ends
+    // it and no press does.
     const open = left.filter(shows);
     const from = list.findIndex(({ id }) => id === at);
     const next =
@@ -541,6 +543,13 @@ export const Table = Html.component({
                     .on("click", TableMessage.PressedDone())
                     .children("Done"),
               ),
+              takes && next
+                ? h.a
+                    .class("lf-table-next")
+                    .attr("href", `#${next.id}`)
+                    .attr("aria-label", `Next row left: ${next.name}`)
+                    .children("Next")
+                : null,
               h.span
                 .class("lf-table-count")
                 .children(
@@ -550,13 +559,6 @@ export const Table = Html.component({
                     : null,
                   hid ? ` \u00b7 ${hid} hidden` : null,
                 ),
-              takes && next
-                ? h.a
-                    .class("lf-table-next")
-                    .attr("href", `#${next.id}`)
-                    .attr("aria-label", `Next row left: ${next.name}`)
-                    .children("Next")
-                : null,
               list.some(({ recommended }) => recommended)
                 ? h.span
                     .class("lf-table-key")

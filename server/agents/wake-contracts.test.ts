@@ -69,7 +69,7 @@ import {
   isTurnOpen,
 } from "./sessions";
 import { Thread } from "./thread";
-import { Wake } from "./wake";
+import { MAX_WAKE_ATTEMPTS, Wake } from "./wake";
 import {
   REVIVAL_CHECK_INTERVAL,
   type ServerStatus,
@@ -863,15 +863,37 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const refused = yield* claims.refuseHeld(page, other).pipe(Effect.flip);
           assert.include(refused.message, "is held by session");
           yield* fs.writeFileString(saved, "{}\n");
-          yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved);
+          yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved, dir);
           const taken = yield* appendComment(page, "Taken by the turn.");
           yield* withPageTransaction(page, {}, (t) =>
             delivery
-              .recordPickup(t, [taken], { phase: "opened" })
+              .recordPickup(t, [taken], { phase: "opened", session: sid })
               .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
           );
 
+          yield* withPageTransaction(page, {}, (t) =>
+            t.appendAdmitted({
+              kind: "task_status",
+              author: "agent",
+              session: sid,
+              item: taken.id,
+              state: "running",
+              detail: "Looking",
+            }),
+          );
+          const inHand = Effect.gen(function* () {
+            const reading = yield* (yield* Presence).readWork(
+              page,
+              yield* readEvents(page),
+            );
+            return reading.work.answers.map(({ state, reason }) => [state, reason]);
+          });
+          assert.deepStrictEqual(yield* inHand, [["running", null]]);
+
+          yield* TestClock.adjust("1 second");
           yield* sessions.endHarnessInstance(sid);
+          // What the process had in hand stopped with it.
+          assert.deepStrictEqual(yield* inHand, [["stalled", "stopped"]]);
           const holder = yield* claims.holder(page);
           assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
           // Another conversation may serve the page now, which takes it.
@@ -889,7 +911,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           assert.deepStrictEqual(nudges, []);
 
           // The process may run on with another session, so its watch leaves the comment.
-          yield* appendComment(page, "Written since.");
+          const since = yield* appendComment(page, "Written since.");
           const harness = (yield* (yield* Harnesses).fromEnv)!;
           assert.isNull(
             yield* watchBetweenTurns(harness, {
@@ -899,6 +921,67 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           );
           assert.strictEqual(nudges.length, 1);
           assert.include(nudges[0]!, "Written since.");
+
+          // What comes as a run finishes starts the next once its process has gone.
+          const closed = {
+            listening: false,
+            live_turn: null,
+            session_alive: true,
+            session_open: false,
+          } as const;
+          yield* sessions.promptTurn(sid);
+          const last = yield* appendComment(page, "Written as it finished.");
+          yield* sessions.endHarnessInstance(sid);
+          assert.isTrue(yield* wake.wakeInterrupted(page, closed));
+          assert.strictEqual(nudges.length, 2);
+
+          // A run that couldn't reach the model took the comment, so the page says why.
+          yield* sessions.promptTurn(sid);
+          yield* withPageTransaction(page, {}, (t) =>
+            delivery
+              .recordPickup(t, [since, last], { phase: "opened", session: sid })
+              .pipe(Effect.andThen(delivery.recordAck(t, last.seq))),
+          );
+          const said = {
+            type: "assistant",
+            timestamp: DateTime.formatIso(yield* DateTime.now),
+            isApiErrorMessage: true,
+            error: "rate_limit",
+            message: {
+              model: "<synthetic>",
+              content: [{ type: "text", text: "Limit" }],
+            },
+          };
+          yield* fs.writeFileString(saved, `${JSON.stringify(said)}\n`);
+          yield* sessions.endHarnessInstance(sid);
+          yield* wake.wakeInterrupted(page, closed);
+          assert.strictEqual(nudges.length, 2);
+          const failures = (yield* readEvents(page)).filter((e) => e.kind === "reply");
+          // An earlier turn took the first comment.
+          assert.deepStrictEqual(
+            failures.map((e) => [e.responds, e.failure]),
+            [since, last].map(({ id }) => [id, "rate_limit"]),
+          );
+          assert.include(String(failures[0]?.text), "couldn’t answer: Limit");
+
+          // Runs that end without taking a comment stop at some point, and the page says so.
+          yield* fs.writeFileString(saved, "{}\n");
+          yield* appendComment(page, "Never taken.");
+          const presence = Effect.gen(function* () {
+            const events = yield* readEvents(page);
+            const reading = yield* (yield* Presence).readWork(page, events);
+            return reading.work.activity.presence;
+          });
+          for (let run = 0; run < MAX_WAKE_ATTEMPTS; run++) {
+            assert.strictEqual(yield* presence, "here");
+            assert.isTrue(yield* wake.wakeInterrupted(page, closed));
+            yield* TestClock.adjust("1 second");
+            yield* sessions.promptTurn(sid);
+            yield* sessions.endHarnessInstance(sid);
+          }
+          assert.isFalse(yield* wake.wakeInterrupted(page, closed));
+          assert.strictEqual(yield* presence, "away");
+          nudges.length = 1;
 
           // A process that dies in a turn leaves the turn open.
           yield* sessions.promptTurn(sid);

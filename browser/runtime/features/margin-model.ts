@@ -1,14 +1,13 @@
 /* What each margin cluster shows, chosen from values the browser captured.
 
    `marginRow` takes a target's margin contributions and the readings Leaf generated
-   for it (threads and notices), and fixes its controls, reading choices and
-   state once, from those alone. `clusterProjection` then picks
-   what its cluster shows. At rest that is a primary control and one more: the single
-   peer, or More when there are several. Expanded, it is up to six controls, the last
-   of them a route to the Page Map when more remain. A failure, work in flight or an
-   open interaction keeps the cluster's controls open (`entryEngaged`). When the user
-   expands one contribution, only its controls show, and an open thread card keeps its
-   Thread control within the six.
+   for it, and fixes its controls, reading choices and state once, from those alone.
+   `clusterProjection` then picks what its cluster shows. At rest that is a primary
+   control and one more: the single peer, or More when there are several. Expanded, it is
+   up to six controls, the last of them a route to the Page Map when more remain. A
+   failure, work in flight or an open interaction keeps the cluster's controls open
+   (`entryEngaged`). When the user expands one contribution, only its controls show, and
+   an open thread card keeps its Thread control within the six.
 
    A pin with no room on the page may fold to its options toggle alone (`canFold`),
    whose options are then every control, the primary first. The folded toggle shows
@@ -184,12 +183,6 @@ export function annotationItems<O extends Offer>(entry: MarginRow<O>) {
   return entry.items.filter((item) => !item.owner || !represented.has(item.owner));
 }
 
-const noticeItems = <O extends Offer>(entry: MarginRow<O>) =>
-  entry.offers.flatMap((offered) => {
-    const notice = offered.reading.notice;
-    if (!notice) return [];
-    return [Object.freeze({ kind: "notice", key: offered, notice, offered })];
-  });
 // Whether anything about the target is under way or has failed, which keeps its cluster
 // open. Generated acknowledgment readings are settled server facts, so only a face that
 // explicitly declares an interaction state counts.
@@ -306,15 +299,10 @@ const STATUS_KINDS = new Set<Kind>([
   "activity",
 ]);
 /** Whether `entry` carries only status/attention readings that draw in the open desktop
- *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
- *  threads, drafts, changes, and contributed readings still pin off-rail. */
+ *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, threads,
+ *  drafts, changes, and contributed readings still pin off-rail. */
 export function railOnlyRow<O extends Offer>(entry: MarginRow<O>): boolean {
-  if (
-    entry.controls.length > 0 ||
-    entry.afterControls.length > 0 ||
-    noticeItems(entry).length > 0
-  )
-    return false;
+  if (entry.controls.length > 0 || entry.afterControls.length > 0) return false;
   const choices = railChoices(entry);
   return (
     choices.length > 0 &&
@@ -621,8 +609,8 @@ export const focusedOfferOf = <O extends Offer>(
 
 // Whether a cluster may stand folded: its resting face is a contributed primary and one
 // more control, a peer or More, and nothing else, so folding it trades exactly one of
-// them for the toggle. A cluster that shows a reading or a notice, or is engaged, keeps
-// its face, since what it shows there is what the user returns to.
+// them for the toggle. A cluster that shows a reading, or is engaged, keeps its face,
+// since what it shows there is what the user returns to.
 export function canFold<O extends Offer>(
   entry: MarginRow<O>,
   { expandedKey = null, expandedOwner = null }: ProjectionOptions = {},
@@ -633,7 +621,6 @@ export function canFold<O extends Offer>(
     Boolean(primary) &&
     secondaryCount(entry, primary) > 0 &&
     railChoices(entry).length === 0 &&
-    noticeItems(entry).length === 0 &&
     !entryEngaged(entry)
   );
 }
@@ -675,13 +662,12 @@ export function clusterProjection<O extends Offer>(
       forcedInlineKey,
       folds,
     ),
-    direct: Object.freeze([...(shown ? [shown] : []), ...noticeItems(entry)]),
+    direct: Object.freeze(shown ? [shown] : []),
     label: `Page actions for ${subject}`,
     toggle: kind ? KINDS[kind] : TOGGLE,
     moreLabel: kind
       ? `${KINDS[kind].label}, ${subject}`
       : `More options for ${subject}`,
-    hasPrimary: Boolean(shown),
     target: entry.targetId || entry.key,
   });
 }

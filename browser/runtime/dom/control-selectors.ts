@@ -34,6 +34,19 @@ export const CARET_KEYS = [
   "PageUp",
   "PageDown",
 ];
+/** The keys the browser scrolls with. */
+export const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  " ",
+  "PageDown",
+  "PageUp",
+  "ArrowDown",
+  "ArrowUp",
+  "Home",
+  "End",
+]);
+/** Whether `key`, one of `SCROLL_KEYS`, scrolls up. */
+export const scrollsUp = (key: string, shift: boolean) =>
+  ["PageUp", "ArrowUp", "Home"].includes(key) || (key === " " && shift);
 // Select All under either platform's modifier. With Shift also held the key reads "A".
 export const selectsAll = (event: KeyboardEvent) =>
   latinKey(event).toLowerCase() === "a" && (event.metaKey || event.ctrlKey);

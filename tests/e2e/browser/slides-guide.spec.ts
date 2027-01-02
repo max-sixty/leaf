@@ -85,6 +85,7 @@ test("a talk keeps the speaker's slide, and presents it with its notes and the t
   await page.keyboard.press("Space");
   await expect(shown).toHaveId("days");
   await expect(page.locator("#talk-clock")).toHaveText(/by 3:00$/);
+  await page.getByRole("button", { name: "Notes" }).focus();
   await page.keyboard.press("n");
   await expect(page.locator("#days-notes")).toBeHidden();
   await expect(page.locator("#talk-clock")).toBeEmpty();

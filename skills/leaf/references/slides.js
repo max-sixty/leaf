@@ -103,10 +103,12 @@ document.body.addEventListener("click", ({ target }) => {
   act(name);
 });
 // A key goes to what has the focus, so a field, a tab or a chart in a slide keeps its own.
+// N hides the notes from wherever it isn't a letter, as someone shares the screen.
 document.body.addEventListener("keydown", (event) => {
   const { target, key } = event;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-  if (target !== document.body && target !== talk()) return;
+  const hides = key === "n" && !target.closest("input, textarea, select, [contenteditable]");
+  if (target !== document.body && target !== talk() && !hides) return;
   const keys = (arrow, ...others) =>
     key === arrow || (presenting() && others.includes(key));
   if (keys("ArrowRight", "ArrowDown", "PageDown", " ")) act("next");

@@ -193,9 +193,9 @@ that drives `view` directly, list the atom under `reads` with
 `select: (_model, props) => props`, read `h.reads` in `view` and `$.reads` in `update`,
 and write it with `$.run(MyAtom.set($.props, next))`. When `Model` owns live state (such
 as playback position or an edit buffer) and writes back to `Kept` only on commit, read its
-initial value once in `init` with `MyAtom.read(props)` instead of subscribing in `reads`.
-Widgets with an `id` persist across reloads for as long as the browser tab is open;
-unnamed widgets keep the value in memory without sharing it. An open `<details>` needs
+initial value once in `init`, which is given `$`, with `MyAtom.read($.props)` instead of
+subscribing in `reads`. Widgets with an `id` persist across reloads for as long as the
+browser tab is open; unnamed widgets keep the value in memory without sharing it. An open `<details>` needs
 only a `data-lf-open-key` that names it and an `id` on the widget, and is not kept where
 it has a `name`.
 

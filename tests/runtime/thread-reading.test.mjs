@@ -1693,6 +1693,24 @@ test("news answers what the agent owes the thread or the user's last words", asy
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
 
+test("a step ended by one the page never drew goes with the answer", async () => {
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
+  const { reading } = await placesOf();
+  const step = (id, seq, changes = {}) =>
+    agent(id, { seq, parent: "answer", text: "Checking", progress: true, ...changes });
+  const change = threadChange(
+    reading("Ready.", [step("first", 3)]),
+    reading("Ready.", [
+      step("first", 3, { completed_by: "missed" }),
+      step("missed", 4, { completed_by: "reply" }),
+      agent("reply", { seq: 5, parent: "opening", text: "Done." }),
+    ]),
+  );
+  assert.deepEqual(change?.folds.messages, ["first"]);
+  assert.equal(change?.footFold, true);
+  assert.equal(change?.appendedAtEnd, true);
+});
+
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
   const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const root = {

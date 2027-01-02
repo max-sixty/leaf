@@ -310,17 +310,13 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
   const added = [...after].flatMap(([key, fold]) => (before.has(key) ? [] : [fold]));
   const gone = [...before].flatMap(([key, fold]) => (after.has(key) ? [] : [fold]));
   news.summaries = added.length || gone.length;
-  // An ended step leaves the presentation, but stays in the source reading. The
-  // message that ended it is the news, and a step its turn ended (`null`) goes as one
-  // a message ended does; taking back a message by Undo remains no news.
+  // An ended step leaves the presentation, but stays in the source reading, whatever
+  // ended it: a message, its turn (`null`), or a later step that has ended too, as where
+  // the page missed both. Taking back a message by Undo remains no news.
   const visible = new Set(now.messages.map(({ id }) => id));
   const retired = new Set(
     now.source.msgs
-      .filter(
-        ({ completed_by }) =>
-          completed_by === null ||
-          (typeof completed_by === "string" && visible.has(completed_by)),
-      )
+      .filter(({ id, completed_by }) => completed_by !== undefined && !visible.has(id))
       .map(({ id }) => id),
   );
   const removed = was.messages.filter(({ id }) => retired.has(id));

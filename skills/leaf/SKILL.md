@@ -211,10 +211,11 @@ you when idle; run `leaf wait` or `leaf server run` only when Leaf tells you to.
 ## While planning
 
 In Claude Code's plan mode you can make a page in the default pages directory, since that
-changes nothing in the project. End your turn while a choice on it waits for the user.
-Once their choices are settled, add a last question whose one option is “Send it back”
-and, in the same turn, ask to leave plan mode. They approve in the terminal, or press that
-to hand you their comments.
+changes nothing in the project. End your turn while a choice the plan rests on waits for
+the user. When none does, end the plan's page with a question whose one option is “Send it
+back”, its widget's `id` starting `send-plan-back-` and new each time, and, in the same
+turn, ask to leave plan mode. They approve in the terminal, or press that to hand you their
+comments on that page.
 
 ## Respond to input
 

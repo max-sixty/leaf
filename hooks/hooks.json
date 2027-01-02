@@ -56,6 +56,18 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
     "PermissionDenied": [
       {
         "hooks": [

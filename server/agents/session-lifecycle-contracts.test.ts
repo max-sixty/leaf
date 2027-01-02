@@ -662,12 +662,18 @@ describe("agents/session-lifecycle contracts", () => {
 
       // What a session took in has stopped once its process has ended, and not while the
       // process still runs, as where a second terminal resumes the conversation, nor
-      // where another session holds the page with no turn of its own yet.
+      // where the process that has ended is that of another session, which now holds the
+      // page.
       for (const after of ["ended", "open twice", "held by another"] as const) {
         const state = p.join(dir, `st-${after}`);
         const pg = yield* makePage(dir, after);
-        const terminal = Bun.spawn(["sleep", "60"]);
-        yield* Effect.addFinalizer(() => Effect.sync(() => terminal.kill()));
+        const openTerminal = Effect.gen(function* () {
+          const opened = Bun.spawn(["sleep", "60"]);
+          yield* Effect.addFinalizer(() => Effect.sync(() => opened.kill()));
+          const end = Effect.promise(() => (opened.kill(), opened.exited));
+          return { extra: { CLAUDE_PID: String(opened.pid) }, end };
+        });
+        const terminal = yield* openTerminal;
         yield* inClaude(
           state,
           "s1",
@@ -683,16 +689,25 @@ describe("agents/session-lifecycle contracts", () => {
                 .pipe(Effect.andThen(delivery.recordAck(t, comment.seq))),
             );
           },
-          { extra: { CLAUDE_PID: String(terminal.pid) } },
+          { extra: terminal.extra },
         );
-        if (after !== "open twice") {
-          terminal.kill();
-          yield* Effect.promise(() => terminal.exited);
-        }
+        if (after !== "open twice") yield* terminal.end;
         const next = after === "held by another" ? "s2" : "s1";
+        if (next === "s2") {
+          const other = yield* openTerminal;
+          yield* inClaude(
+            state,
+            next,
+            function* () {
+              yield* hook("claude-code", "SessionStart", next, { source: "startup" });
+              yield* cmdClaim(pg);
+            },
+            { extra: other.extra },
+          );
+          yield* other.end;
+        }
         yield* inClaude(state, next, function* () {
           yield* hook("claude-code", "SessionStart", next, { source: "resume" });
-          if (next === "s2") yield* cmdClaim(pg);
           const { answers } = (yield* workOf(pg)).work;
           assert.deepStrictEqual(
             answers.map(({ reason }) => [after, reason]),

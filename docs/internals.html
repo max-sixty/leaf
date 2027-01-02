@@ -2126,16 +2126,17 @@ flowchart TD
             <section id="harness-forks">
               <h2>Model calls and forks</h2>
               <p id="harness-inference-summary">
-                Stateless completions power automatic thread titles and widget
+                Stateless completions power automatic thread titles, Claude Code's line
+                fork and widget
                 <code>/api/llm</code> on every harness (on T3 Code, for threads running
                 Claude Code, Codex, or Antigravity). Conversation forks (<a
-                  href="#forks"
-                  >line fork</a
-                >, <a href="#path-beside">summary fork</a>, and
-                <a href="#turn-end-fork">turn-end check</a> with its repair fork) run
-                only in Claude Code, because they need a fork that shares the session's
-                prompt cache. The turn-end check's writer, a completion, also runs only
-                there.
+                  href="#path-beside"
+                  >summary fork</a
+                >
+                and <a href="#turn-end-fork">turn-end check</a> with its repair fork)
+                run only in Claude Code, because they need a fork that shares the
+                session's prompt cache. The turn-end check's writer, a completion, also
+                runs only there.
               </p>
               <details id="harness-forks-details">
                 <summary>
@@ -4891,9 +4892,10 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
               <dfn>main thread</dfn>, takes in a thread message only between its steps:
               an idle session thinks before its first words, and a busy one first
               finishes the command it is running. So while Leaf delivers each thread
-              message to the main thread, as it delivers any input, it also asks a
-              <dfn>fork</dfn>, a copy of the conversation that runs beside it, for the
-              agent's first line in the thread, which goes in within seconds. The main
+              message to the main thread, as it delivers any input, it also asks Sonnet,
+              which sees only the thread, for the agent's first line there, which goes
+              in within seconds. A <dfn>fork</dfn> is a model call Leaf or the agent
+              runs beside the conversation, and most begin as a copy of it. The main
               thread decides who does the work. Where the work can run beside its own,
               the main thread spawns a fork with the session's tools, which answers the
               message while the main thread carries on. Leaf also forks the main thread
@@ -4968,9 +4970,9 @@ flowchart TD
               <h2>Where a thread message goes</h2>
               <p id="path-delivered" class="gist">
                 Every thread message reaches the main thread as ordinary input; in
-                parallel, a tool-less <dfn>line fork</dfn> resends the main thread’s
-                last request and returns a <dfn>progress message</dfn> within seconds,
-                moving the message to <a href="#stages-working">On it</a>.
+                parallel, a tool-less <dfn>line fork</dfn> sends the thread to Sonnet,
+                which returns a <dfn>progress message</dfn> within seconds, moving the
+                message to <a href="#stages-working">On it</a>.
               </p>
               <figure id="states-figure" class="diagram-figure gist">
                 <lf-diagram id="states-diagram">
@@ -5023,9 +5025,9 @@ flowchart TD
                 <p id="summary-fork-prompt-values">
                   While line forks are active, deliveries omit the manual summary
                   suggestion; if the summary fork fails, Leaf passes the suggested range
-                  to the main thread instead. Like the line fork, it resends the main
-                  thread’s last request with the thread, suggested range, and guidance
-                  from <code>threads.md</code> (illustrative below).
+                  to the main thread instead. It resends the main thread’s last request
+                  with the thread, suggested range, and guidance from
+                  <code>threads.md</code> (illustrative below).
                 </p>
                 <lf-text-document
                   id="prompt-summary-fork"
@@ -5105,7 +5107,7 @@ flowchart TD
                       <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
-  accDescr: Leaf's server is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
+  accDescr: Leaf's server is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a completion to make and its prompt, the module makes the line fork with $.model.complete, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
   participant U as User
   box Leaf's server
     participant S as Page server
@@ -5122,8 +5124,8 @@ sequenceDiagram
     S-&gt;&gt;H: a round awaits a line
     H-&gt;&gt;K: report it
     K-&gt;&gt;H: report, with running calls
-    H-&gt;&gt;K: a fork, with its prompt
-    K-&gt;&gt;L: $.model.fork
+    H-&gt;&gt;K: a completion, with its prompt
+    K-&gt;&gt;L: $.model.complete
     L-&gt;&gt;K: the line
     K-&gt;&gt;H: the answer
     H-&gt;&gt;U: progress message
@@ -5430,16 +5432,15 @@ flowchart TD
                     about first, and why.</q
                   >
                   Leaf admits the message and lists it for a line fork: its hooks module
-                  resends the main thread's last request through
-                  <code>$.model.fork</code>, with Leaf's message added at its end, while
-                  the main thread's command runs.
+                  sends Leaf's message to Sonnet through
+                  <code>$.model.complete</code>, while the main thread's command runs.
                 </p>
                 <details id="line-fork-prompt" class="from from-leaf">
                   <summary>Leaf's message to the line fork</summary>
                   <p id="line-fork-prompt-values">
                     For each message Leaf fills in the thread, given whole, and the
                     sentence naming the call the session is running: here the user's
-                    shell command, whose result the fork can't see.
+                    shell command.
                   </p>
                   <lf-text-document
                     id="prompt-line-fork"

@@ -38,7 +38,7 @@ import { Thread } from "./thread";
 
 const lineAnswer = (line: string) => JSON.stringify({ line });
 const forkPrompt = (inst: ForkInstruction | undefined) =>
-  inst?.do === "light-fork" ? inst.request.prompt : "";
+  inst !== undefined && "request" in inst ? String(inst.request["prompt"]) : "";
 const basis = (
   page: string,
   thread: string,
@@ -77,16 +77,16 @@ const onIt = (pageDir: string) =>
 const routeLine = (
   sid: string,
   round: LineRoundBasis,
-  opts: { readonly answer?: string; readonly failed?: string },
+  opts: { readonly text?: string; readonly failed?: string },
 ) =>
   lineStep(sid, {
-    do: "light-fork",
+    do: "complete",
     basis: { kind: "line", thread: round, running: [] },
     ...opts,
   });
 
 const lineOutcome = (round: LineRoundBasis, line: string, sid = "s1") =>
-  routeLine(sid, round, { answer: lineAnswer(line) }).pipe(
+  routeLine(sid, round, { text: lineAnswer(line) }).pipe(
     Effect.map((r) => r!["outcome"]),
   );
 
@@ -170,10 +170,10 @@ const testImmediateAndStopped = Effect.fnUntraced(function* ({
   const prompt = forkPrompt((yield* lineAsk("s1", basis(p1, asked, asked), []))[0]);
   assert.isTrue(prompt.startsWith("<leaf-line-fork>"));
   assert.include(prompt, "Why a 2-second poll?");
-  assert.include(prompt, "ends where the session last sent it to the model");
+  assert.include(prompt, "The agent starts on it now.");
 
   const posted = (yield* routeLine("s1", basis(p1, asked, asked), {
-    answer: lineAnswer(" checking why the poll is 2 s\n"),
+    text: lineAnswer(" checking why the poll is 2 s\n"),
   }))!;
   assert.strictEqual(posted["outcome"], "posted");
   const [line] = (yield* readEvents(p1)).filter((e) => e.kind === "reply");
@@ -327,7 +327,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
     },
   );
   const blankOut = (yield* routeLine("s1", basis(pMisc, blankMsg.id, blankMsg.id), {
-    answer: lineAnswer(" "),
+    text: lineAnswer(" "),
   }))!;
   assert.isTrue(
     String(blankOut["why"]).startsWith(
@@ -343,7 +343,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
   // Message joining round agent already lined gets no line; after answer, next round sees earlier answer + running tool.
   const pNext = yield* initClaimedPage(dir, "next-round");
   const q1 = yield* say(pNext, "user", "Where does the line go in?");
-  yield* routeLine("s1", basis(pNext, q1.id, q1.id), { answer: lineAnswer("reading") });
+  yield* routeLine("s1", basis(pNext, q1.id, q1.id), { text: lineAnswer("reading") });
   const more = yield* say(pNext, "user", "And who reads it?", { parent: q1.id });
   assert.deepStrictEqual(yield* listed(pNext), []);
   assert.include(yield* deliverableIds(pNext), more.id);
@@ -841,7 +841,7 @@ const testLockTimeRace = () =>
         watchPath = pathService.join(pRace, EVENTS_FILE);
         const routeFiber = yield* Effect.forkChild(
           routeLine("s1", basis(pRace, raceAsked.id, raceAsked.id), {
-            answer: lineAnswer("checking the fence"),
+            text: lineAnswer("checking the fence"),
           }),
         );
         yield* Deferred.await(waiterQueued);

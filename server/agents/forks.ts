@@ -1,11 +1,11 @@
 /**
- * The line fork: a fork of a Claude Code session's conversation that writes the agent's
+ * The line fork: a completion beside a Claude Code session that writes the agent's
  * one-line progress message in a thread as soon as the user writes there. The session's
- * own answer can take tens of seconds, and a fork, which resends the session's last
- * request with one more message (`$.model.fork`), answers in a few. Only Claude Code
- * sessions have one, made by Leaf's hooks module (`hooks/claude-code.ts`). The Forks
- * tab of `docs/internals.html` draws the design, and `notes/fork-replies.md` holds the
- * measurements.
+ * own answer can take tens of seconds, and Sonnet answers this in two. It sees the
+ * thread, the passage it stands on and the tool calls the session is running, but not
+ * the conversation, since sending that again costs several times as much for much the
+ * same line. Only Claude Code sessions have one, made by Leaf's hooks module
+ * (`hooks/claude-code.ts`). The Forks tab of `docs/internals.html` draws the design.
  *
  * A round is the user's messages and rewrites in one thread that the agent owes an
  * answer. It awaits a line until the agent has said something after the oldest of them
@@ -38,10 +38,10 @@
  *
  * The maintainer made these choices:
  *
- * - The fork posts progress and never the answer, because it can call no tools.
+ * - The fork posts progress and never the answer, because it sees only the thread.
  * - The main session decides who does the work of each message. A line fork could
- *   advise it, but the session knows its own work better than a fork reading a
- *   snapshot. Leaf could also spawn a fork to answer (`$.agent.spawn`), which would
+ *   advise it, but the session knows its own work better than a fork that sees only
+ *   the thread. Leaf could also spawn a fork to answer (`$.agent.spawn`), which would
  *   answer sooner. Leaf would then have to choose the messages it gives that fork, and
  *   to tell the session what the fork did, since Claude Code reports nothing of an
  *   agent a plugin spawned.
@@ -54,8 +54,7 @@
  *   fork's line seconds later. It is the session's own plan, and sometimes says more
  *   than the fork's line could.
  * - The prompt carries the whole thread, where a delivery to the session cuts a long
- *   one, because the fork can't read the rest and the conversation it inherits may
- *   have lost it to a compaction.
+ *   one, because the fork can't read the rest.
  *
  * `leaf-dev eval run 'line-fork*' --harness claude-code --base` scores a change to the
  * prompt (`dev/ts/commands/_eval/fork.ts`).
@@ -73,6 +72,7 @@ import { Delivery, type DeliveryBatch, jsonBlock } from "./delivery";
 import {
   type ForkInstruction,
   Words,
+  completeInstruction,
   lightFork,
   readAnswer,
   runFacts,
@@ -187,7 +187,7 @@ const runningLine = (
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
   if (running.length === 0) {
-    return "The conversation above ends where the session last sent it to the model.";
+    return "The agent starts on it now.";
   }
   const calls = running
     .map((call) => {
@@ -201,26 +201,25 @@ const runningLine = (
       return `${tool}${params}`;
     })
     .join("; ");
-  return (
-    "The session is running a tool now, which the conversation above doesn't " +
-    `show, and whose result you can't see: ${calls}.`
-  );
+  return `The agent is in the middle of this, and turns to the message next: ${calls}.`;
 };
+
+// In the line's eval cases Sonnet wrote what the agent would do next. Haiku, at a tenth of
+// the price, more often named only its bookkeeping, such as recording the user's choice.
+const LINE_MODEL = "sonnet";
 
 /** Build the line fork prompt. */
 export const linePrompt = (
   threadBlock: string,
   running: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => `${LINE_OPENING}
-This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the one-line progress message it posts in the thread at once, saying what the agent will do about the message.
-
-Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
+A user and an agent work together on a page, and the user just wrote in a thread beside a passage of it. Write the one-line progress message the agent posts there at once, saying what it will do about the message.
 
 ${runningLine(running)} The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
 
 ${threadBlock}
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Keep it under 15 words. Leave the answer out of the line, and name nothing the thread doesn't, such as where the answer might be found or that the agent will agree.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>`;
@@ -282,7 +281,14 @@ export const lineAsk = Effect.fn("forks.ask")(function* (
   });
 
   const forked = { kind: "line", thread: basis, running };
-  return [lightFork(`fork:${named}`, linePrompt(whole, running), forked), ...beside];
+  return [
+    completeInstruction(
+      `fork:${named}`,
+      { model: LINE_MODEL, prompt: linePrompt(whole, running), maxTokens: 1000 },
+      forked,
+    ),
+    ...beside,
+  ];
 });
 
 /** Route a completed line fork answer to `Thread.postLine` and record outcome. */
@@ -403,7 +409,7 @@ export const lineStep = Effect.fn("forks.step")(function* (
     : runningFromPayload;
 
   const outcome = yield* lineRoute(sessionId, basis, {
-    answer: typeof payload["answer"] === "string" ? payload["answer"] : null,
+    answer: typeof payload["text"] === "string" ? payload["text"] : null,
     failed: typeof payload["failed"] === "string" ? payload["failed"] : null,
     running: runningFromBasis,
     run: runFacts(payload),

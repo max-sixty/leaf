@@ -50,11 +50,12 @@ keeps a turn going.
 
 ### Background forks
 
-Only Claude Code has these. Each sends the session's conversation again with a prompt,
-and adds nothing to the conversation.
+Only Claude Code has these. Each but the line fork sends the session's conversation
+again with a prompt, and none adds to the conversation.
 
 - **The turn-end check**, as a turn ends: `turn-end-check.ts`.
-- **The line fork**, when the user writes in a thread: `forks.ts`.
+- **The line fork**, when the user writes in a thread: `forks.ts`. It sends the thread
+  alone.
 - **The summary fork**, beside a line fork in a long thread: `summary-fork.ts`.
 - **The repair fork**, for stale passages the check found: `page-repair.ts`.
 

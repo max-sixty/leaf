@@ -1,7 +1,7 @@
 /**
- * Replay Leaf's conversation forks on short constructed conversations, and score each
- * answer: the turn-end check (`server/agents/turn-end-check.ts`), the line fork that
- * writes the agent's progress message on a thread message (`server/agents/forks.ts`),
+ * Replay Leaf's forks on short constructed conversations, and score each
+ * answer: the turn-end check (`server/agents/turn-end-check.ts`), the line fork, a
+ * completion that writes the agent's progress message on a thread message (`server/agents/forks.ts`),
  * and the fork beside it that summarizes a long thread (`server/agents/summary-fork.ts`).
  * Claude Code makes every fork, so every case runs on that harness alone.
  *
@@ -904,7 +904,8 @@ interface ForkRun {
   readonly wall_s: number;
   readonly elapsed_ms: number | undefined;
   readonly tool_calls: ReadonlyArray<string>;
-  readonly prefix: Pick<Prefix, "source" | "sessionId" | "version">;
+  /** What a fork's request opened with; a completion sends none of the conversation. */
+  readonly prefix?: Pick<Prefix, "source" | "sessionId" | "version">;
 }
 
 /** Why a child that wrote `result` gave no answer. */
@@ -1013,32 +1014,44 @@ const answered = (asked: Instruction, { text, usage, elapsed_ms }: ForkRun): Jso
  *  Code's, no tools or history, and thinking off where the model allows it. Opus thinks
  *  anyway where it judges a reply needs it, here as in the module. */
 const complete = Effect.fnUntraced(function* (asked: Instruction, work: string) {
-  const { system, prompt, model } = asked.request as Readonly<Record<string, string>>;
+  const {
+    system = "",
+    prompt,
+    model,
+  } = asked.request as Readonly<Record<string, string>>;
+  const started = yield* Clock.currentTimeMillis;
   const cwd = yield* scratch;
   const child = yield* claudeChild(
     { cwd, model: model!, tools: "", env: { MAX_THINKING_TOKENS: "0" } },
     [
-      ...["--system-prompt", system!, "--max-turns", "1"],
+      ...["--system-prompt", system, "--max-turns", "1"],
       ...["--disable-slash-commands", "--no-session-persistence"],
     ],
     { sandbox: false },
   );
   const ran = yield* runChild(child, prompt!, FORK_LIMIT);
+  const wall = (yield* Clock.currentTimeMillis) - started;
   const stream = path.join(work, `${asked.id.replaceAll(":", "-")}.jsonl`);
   fs.writeFileSync(stream, ran.stdout);
   const trace = readTrace(stream);
   const result = traceResult(trace);
   const usage = result?.usage ?? {};
+  const elapsed_ms = result?.duration_ms;
   const text = answerOf(result);
   // `$.model.complete` reports a reply with no text as `empty-reply`.
   const failed = text === "" ? "empty-reply" : whyFailed(result, ran);
   return {
     report: reportOf(asked, {
       usage,
-      elapsed_ms: result?.duration_ms,
+      elapsed_ms,
       ...(text ? { text } : { failed }),
     }),
+    text: text || null,
     failed: text ? null : failed,
+    usage,
+    elapsed_ms,
+    wall_s: Math.round(wall / 100) / 10,
+    tool_calls: [],
     cost: priceUsage(
       usage,
       trace.find((record) => record["subtype"] === "init")?.model ?? MODEL,
@@ -1401,6 +1414,11 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
         ),
         `${kind} fork`,
       );
+      if (wanted.do === "complete") {
+        const { report, ...ran } = yield* complete(wanted, directory);
+        if (ran.text !== null) yield* leaf.fork(report);
+        return [wanted, ran as ForkRun] as const;
+      }
       const ran = yield* fork(wanted, session, turns, directory, model);
       if (ran.text !== null) yield* leaf.fork(answered(wanted, ran));
       return [wanted, ran] as const;
@@ -1439,7 +1457,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
     cost: run.cost,
     wall_s: run.wall_s,
     tool_calls: run.tool_calls,
-    prefix: run.prefix,
+    ...(run.prefix === undefined ? {} : { prefix: run.prefix }),
     ...score,
     checks: Object.fromEntries(
       expectedChecks(caseName).map((name) => [name, score.checks[name] ?? false]),

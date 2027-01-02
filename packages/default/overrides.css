@@ -1,0 +1,6 @@
+/* As a pane's body, a text document fills the pane and scrolls inside itself, so it takes
+ * back the room a pane's body keeps for a scrollbar of its own (layouts.css), which would
+ * end its caption short of the pane's edge. */
+[data-lf-reading-role="pane"] > lf-text-document {
+  scrollbar-gutter: auto;
+}

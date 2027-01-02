@@ -24,7 +24,7 @@ import {
   widgetProps,
 } from "/runtime/leaf.js";
 import { controlAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
+import { contents, nextDraw, observeSize } from "/runtime/lib/effect-helpers.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
@@ -103,7 +103,10 @@ const ShowRecording = Command.make(
       const host = Option.getOrNull(yield* refs.lookup(ComparisonRoot));
       if (!host) return Component.noop;
       const views = viewsOf(host);
-      if (!revealed) yield* views.show(views.members[index] ?? null);
+      if (!revealed) {
+        yield* views.show(views.members[index] ?? null);
+        yield* nextDraw;
+      }
       layoutChanged(host);
       return Component.noop;
     }),
@@ -183,8 +186,13 @@ export const TraceComparison = Html.component({
       }),
     MeasuredHeader: ($, { height }) => $.evolve({ headHeight: height }),
   },
-  view: (h, { selected, paired, headHeight }) => {
+  view: (h, { selected: chosen, paired, headHeight }) => {
+    const { activeView } = h.props;
     const views = recordingViews(h.props.children);
+    // Leaf's view store decides where it names a recording, so a switch draws inside the
+    // hold `viewsOf(host).show` keeps on the page's place.
+    const selected =
+      (activeView && views.find(({ ids }) => ids.includes(activeView))?.id) || chosen;
     return renderHost(h, (root) =>
       root
         .ref(ComparisonRoot)

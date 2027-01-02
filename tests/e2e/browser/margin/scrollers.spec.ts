@@ -892,7 +892,9 @@ ${lines("after")}</div></lf-pane>`,
     await turn("#log", 200, (await boxOf(page.locator("#log"))).y + 60);
     await turn("#findings-body", -200, 120);
     await marker.click();
-    await expect(page.locator(".lf-margin-preview .lf-msg")).toHaveText(/Which tenant\?/);
+    await expect(page.locator(".lf-margin-preview .lf-msg")).toHaveText(
+      /Which tenant\?/,
+    );
   },
 );
 

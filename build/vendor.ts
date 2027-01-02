@@ -1014,17 +1014,18 @@ const bundles = {
     throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
   return valueType === "string"`,
           ],
-          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads it,
-          // so one written as a string rounds to no date, and Plot leaves its row out
-          // without a word.
+          // An `interval`, a mark's or a scale's, rounds a date down before the scale reads
+          // it, so Plot rounds one written as a string to no date and leaves its row out
+          // without a word. It is read as a scale or a bin reads it, and a string that is
+          // no date is refused.
           [
             "\nfunction maybeIntervalK(",
             `
 function floorOf(interval, value) {
-  const floor = interval.floor(value);
-  if (typeof value === "string" && floor instanceof Date && isNaN(floor))
-    throw new Error(\`an interval reads "\${value}", a string where it takes a date. Give it dates, as in x: (d) => new Date(d.day)\`);
-  return floor;
+  if (typeof value !== "string" || !(interval.floor(0) instanceof Date)) return interval.floor(value);
+  const date = (interval[intervalType] === "time" ? localDate : coerceDate)(value);
+  if (!date || isNaN(date)) throw new Error(\`an interval reads "\${value}", which is not a date. Write each date as an ISO string, such as 2026-03-02\`);
+  return interval.floor(date);
 }
 
 function maybeIntervalK(`,

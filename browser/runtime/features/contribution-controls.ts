@@ -282,7 +282,7 @@ export const entryAttributes = (
           : opens?.kind === "entries" && related.length
             ? related.join(" ")
             : undefined,
-      "aria-haspopup": opens?.popup || undefined,
+      "aria-haspopup": (opens?.kind === "element" && opens.popup) || undefined,
     }),
     ...receiptMarks(receipt, awaitsUser, work),
     title: titled ? entryTitle(record, work) : undefined,

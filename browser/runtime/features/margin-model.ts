@@ -690,7 +690,6 @@ export function clusterProjection<O extends Offer>(
       ? `${KINDS[kind].label}, ${subject}`
       : `More options for ${subject}`,
     offers: entry.offers,
-    hasPrimary: Boolean(shown),
     state: entryState(entry),
     target: entry.targetId || entry.key,
   });

@@ -228,7 +228,7 @@ export function rowFaces(reading: RowReading) {
   const markerShown =
     !focusedOfferOf(entry, expandedKey, expandedOwner) &&
     markerKinds.length > 0 &&
-    !cluster.hasPrimary;
+    cluster.direct.length === 0;
   const options = cluster.options.hidden ? [] : cluster.options.visible;
   return {
     cluster,
@@ -607,7 +607,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     if (stands) return now === at.in ? null : [at.id];
     // The reactions stand with none chosen, as a reply's do (records/thread/reaction-strips.ts).
     if (reacting(reading)) return [OPTIONS];
-    const primary = faces.cluster.hasPrimary ? (faces.direct[0] ?? null) : null;
+    const primary = faces.direct[0] ?? null;
     const options = at.in === "options" || at.id === SPILL;
     if (!faces.cluster.hasOptions && (at.in === "more" || options))
       return [primary, faces.markerShown ? MARKER : null].filter((id) => id !== null);
@@ -699,11 +699,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       };
 
       const drawnIds = new Set([...faces.direct, ...faces.options]);
-      const contribution = (
-        item: ContributionItem,
-        primary: boolean,
-        where: At["in"],
-      ) => {
+      const contribution = (item: ContributionItem, where: At["in"]) => {
         const { record } = item;
         const id = controlId(record);
         // A status presses nothing, so nothing lands on it either.
@@ -716,7 +712,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           id,
           attrs: {
             id: controlDomId("margin", key, record),
-            "data-lf-margin-entry-primary": primary ? "" : undefined,
+            "data-lf-margin-entry-primary": where === "direct" ? "" : undefined,
           },
           // The entries it relates to that this row draws, not one spilled to the Page Map.
           related: (entry) =>
@@ -761,9 +757,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           .children(entryFace(h, record, parts.face));
       };
 
-      const direct = cluster.direct.map((item, index) =>
-        contribution(item, cluster.hasPrimary && index === 0, "direct"),
-      );
+      const direct = cluster.direct.map((item) => contribution(item, "direct"));
 
       const primary = primaryReading(entry);
       const markerRecord = readingRecord(
@@ -863,7 +857,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         .children(
           cluster.options.visible.map((item) =>
             item.kind === "contribution"
-              ? contribution(item, false, "options")
+              ? contribution(item, "options")
               : readingOption(item.choice),
           ),
           spill && spillRecord

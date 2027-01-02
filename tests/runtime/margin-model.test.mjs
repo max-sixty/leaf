@@ -101,7 +101,6 @@ test("a folded cluster stands as its toggle and opens to every control", () => {
   const folded = clusterProjection(entry, { folded: true });
   assert.equal(folded.folded, true);
   assert.equal(folded.hasOptions, true);
-  assert.equal(folded.hasPrimary, false);
   assert.deepEqual(folded.direct, []);
   assert.equal(folded.options.hidden, true);
   // Its toggle wears the face of the kind its contribution declares, and says it.

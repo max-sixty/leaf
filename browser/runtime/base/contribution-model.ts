@@ -20,7 +20,7 @@ type Rank = keyof typeof RANK_PRIORITY;
 export type ContributionState = keyof typeof STATE_PRIORITY;
 export type ContributionKind = keyof typeof kinds;
 type EntryRelation =
-  | { kind: "entries"; keys: readonly string[]; expanded?: boolean; popup?: null }
+  | { kind: "entries"; keys: readonly string[]; expanded?: boolean }
   | { kind: "element"; id: string; expanded?: boolean; popup?: string | null };
 type EntryFields = {
   key: string;

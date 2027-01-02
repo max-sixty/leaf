@@ -315,7 +315,7 @@ test("generated package types type-check lf-table verbatim and enforce state, Re
     const leafDir = createIsolatedLeafCheckout(scratch);
     const env = { ...process.env, XDG_STATE_HOME: path.join(scratch, "state") };
 
-    // 1. Copy bundled `packages/table` (`registry.json` + `lf-table.ts` verbatim), generate
+    // 1. Copy bundled `packages/table` (`registry.json` and its widgets, verbatim), generate
     //    `registry.d.ts` via `leaf package types`, and verify it compiles as an external package.
     const tableDir = path.join(scratch, "table-pkg");
     mkdirSync(path.join(tableDir, "widgets"), { recursive: true });
@@ -324,10 +324,9 @@ test("generated package types type-check lf-table verbatim and enforce state, Re
       path.join(root, "packages/table/registry.json"),
       path.join(tableDir, "registry.json"),
     );
-    cpSync(
-      path.join(root, "packages/table/widgets/lf-table.ts"),
-      path.join(tableDir, "widgets/lf-table.ts"),
-    );
+    cpSync(path.join(root, "packages/table/widgets"), path.join(tableDir, "widgets"), {
+      recursive: true,
+    });
     const tableTypes = spawnSync(leafBin, ["package", "types", tableDir], {
       cwd: scratch,
       encoding: "utf8",

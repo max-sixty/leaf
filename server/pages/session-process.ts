@@ -20,7 +20,6 @@
  */
 import { BunHttpServer } from "@effect/platform-bun";
 import {
-  Clock,
   ConfigProvider,
   Duration,
   Effect,
@@ -54,12 +53,7 @@ import {
   readLeaseRecord,
 } from "../platform/leases";
 import { ExitStatusError, RefusedError, errorMessage } from "../platform/refusals";
-import {
-  elapsedMs,
-  randomBase64Url,
-  shellQuote,
-  timingSafeEqualString,
-} from "../platform/util";
+import { randomBase64Url, shellQuote, timingSafeEqualString } from "../platform/util";
 import { isRunningLeaf } from "../source/layer";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -173,22 +167,28 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
       // The lease and the server outlast the lock, whose own scope ends with it.
     }).pipe(Scope.provide(scope)),
   );
-  const askedAt = yield* Clock.currentTimeMillis;
-  let taken = yield* taking;
-  while (taken.other !== undefined) {
-    const answer = first === undefined ? {} : yield* askToServe(taken.other, first);
-    if (answer !== undefined) return yield* ready(answer);
-    // It ended, or gave way, before it took the page.
-    if ((yield* elapsedMs(askedAt)) > Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT)) {
-      return yield* new RefusedError({
-        reason:
-          `a process holds ${leasePath} and takes no page; ` +
-          `inspect it with \`lsof ${shellQuote(leasePath)}\`, stop it, and retry`,
-      });
+  /** The lease this took, or nothing where another process took the page or refused it. */
+  const taken = yield* Effect.gen(function* () {
+    while (true) {
+      const found = yield* taking;
+      if (found.other === undefined) return found;
+      const answer = first === undefined ? {} : yield* askToServe(found.other, first);
+      if (answer !== undefined) return yield* Effect.asVoid(ready(answer));
+      // It ended, or gave way, before it took the page.
+      yield* Effect.sleep("50 millis");
     }
-    yield* Effect.sleep("50 millis");
-    taken = yield* taking;
-  }
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: LIFECYCLE_WAIT_TIMEOUT,
+      orElse: () =>
+        new RefusedError({
+          reason:
+            `the process that holds ${leasePath} gave no answer; ` +
+            `inspect it with \`lsof ${shellQuote(leasePath)}\`, stop it, and retry`,
+        }),
+    }),
+  );
+  if (taken === undefined) return;
   const { lease, server } = taken;
 
   yield* server.serve(

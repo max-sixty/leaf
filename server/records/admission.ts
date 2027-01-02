@@ -99,7 +99,7 @@ import {
   projectedActionHolders,
   recordMembers,
   recordedOwner,
-  translatedRanks,
+  lateRank,
 } from "./projection";
 import { questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./work-status";
@@ -144,7 +144,7 @@ interface AdmittedMeaning {
   readonly depends: ReadonlyArray<string>;
   readonly state: StateDefinition;
   answer?: string | null;
-  ranks?: Readonly<Record<string, string>>;
+  rank?: string;
 }
 
 // ============================================================================
@@ -994,18 +994,16 @@ const staleDecisionError = (
   const action = event;
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
-  const moves = action.meaning.state?.record?.kind === "position";
-  const rests = moves ? String(action.detail["value"]) : action.widget;
   if (
-    (moves || rewrite(action) !== null) &&
+    rewrite(action) !== null &&
     action.meaning.scope === "page" &&
     newest !== null &&
-    !view.document(newest).byId.has(rests)
+    !view.document(newest).byId.has(action.widget)
   ) {
     return makeFinding("left-out-widget", {
       kind: action.kind,
       verb: action.verb,
-      widget: rests,
+      widget: action.widget,
       revision: action.revision,
       newest,
     });
@@ -1033,34 +1031,32 @@ const staleDecisionError = (
   });
 };
 
-/**
- * A move from a revision since replaced, with the rank it and each move standing beside
- * it take in the newest, by the rule that moves the ones logged before it went live.
- */
+/** A move from a revision since replaced, with the rank it takes in the newest. */
 const placedOnNewest = (
-  view: PageView,
   event: EventRecord,
-  events: ReadonlyArray<EventRecord>,
-  registry: ComposedRegistry,
-): EventRecord => {
-  const newest = view.revisions[view.revisions.length - 1];
-  if (
-    event.kind !== "action" ||
-    event.meaning.scope !== "page" ||
-    event.meaning.state?.record?.kind !== "position" ||
-    event.revision === newest
-  ) {
-    return event;
-  }
-  const ranks = translatedRanks(
-    new AdmissionReadings(view, [...events, event], registry).page(event.revision),
-    view.reading(newest!, registry),
-    String(event.detail["value"]),
+  readings: AdmissionReadings,
+): Result.Result<EventRecord, AdmissionFinding> => {
+  const newest = readings.view.revisions.at(-1);
+  if (event.kind !== "action" || event.meaning.scope !== "page")
+    return Result.succeed(event);
+  const { record } = event.meaning.state as StateDefinition;
+  if (record?.kind !== "position" || event.revision === newest)
+    return Result.succeed(event);
+  const now = readings.page(newest!);
+  const rank = lateRank(event, record, readings.page(event.revision), now);
+  if (rank !== undefined)
+    return Result.succeed({ ...event, meaning: { ...event.meaning, rank } });
+  const { kind, verb, widget, revision, detail } = event;
+  const held = now.document.byId.has(widget);
+  return Result.fail(
+    makeFinding("left-out-widget", {
+      kind,
+      verb,
+      widget: held ? String(detail["value"]) : widget,
+      revision,
+      newest,
+    }),
   );
-  return {
-    ...event,
-    meaning: { ...event.meaning, ranks: Object.fromEntries(ranks) },
-  };
 };
 
 const unreadActionError = (
@@ -1613,7 +1609,9 @@ export const admitEvent = (
     unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
-  event = placedOnNewest(view, event, events, registry);
+  const placed = placedOnNewest(event, readings);
+  if (Result.isFailure(placed)) return Result.fail(eventRefused(placed.failure, event));
+  event = placed.success;
   if (opensOnNewest(event) && view.revisions.length > 0) {
     event = Object.assign({}, event, {
       revision: view.revisions[view.revisions.length - 1]!,

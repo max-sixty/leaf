@@ -280,7 +280,7 @@ describe("records/projection — board position folds across revisions, undo, ch
         for (const late of [false, true])
           for (const [todo, order] of [
             ["nabmc", "naxbmc"],
-            ["nbc", "nxbc"],
+            ["bc", "xbc"],
             ["ac", "axc"],
           ] as const)
             yield* withBoard(function* (fx) {
@@ -318,6 +318,26 @@ describe("records/projection — board position folds across revisions, undo, ch
               yield* fx.undo(late);
               assert.deepStrictEqual(yield* fx.todoOrder(), [...head, ..."abc"]);
             });
+
+        // Cards placed on the newest revision keep their places around it.
+        for (const [todo, order] of [
+          ["abc", "azxbcy"],
+          ["nabc", "nazxbcy"],
+        ] as const)
+          yield* withBoard(function* (fx) {
+            yield* fx.writeBoard("abc", "xyz");
+            yield* fx.stamp();
+            yield* fx.move("x", "c-todo", "1i");
+            yield* fx.writeBoard(todo, "xyz");
+            yield* fx.writeHtml(
+              (yield* fx.readText("index.html")).replace("Plan</h2>", "Plans</h2>"),
+            );
+            yield* fx.stamp();
+            yield* fx.move("z", "c-todo", todo === "abc" ? "19" : "200i", 2);
+            assert.strictEqual((yield* fx.todoOrder()).join(""), order.slice(0, -1));
+            yield* fx.move("y", "c-todo", "4", 1);
+            assert.strictEqual((yield* fx.todoOrder()).join(""), order);
+          });
 
         // The revision it was made on still shows it where it was dropped.
         yield* withBoard(function* (fx) {

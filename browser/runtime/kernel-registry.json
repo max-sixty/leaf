@@ -1699,13 +1699,10 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
-                "ranks": {
-                  "description": "For a position move from a revision no longer live as it arrived, the rank it and each move in force beside it take in the one live then, by move id, as `replaced.ranks` gives the moves already logged.",
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string",
-                    "pattern": "^[0-9a-z]*[1-9a-z]$"
-                  }
+                "rank": {
+                  "description": "For a position move from a revision no longer live as it arrived, the rank it takes in the one live then.",
+                  "type": "string",
+                  "pattern": "^[0-9a-z]*[1-9a-z]$"
                 },
                 "state": {
                   "type": "object",

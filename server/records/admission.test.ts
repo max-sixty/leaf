@@ -604,6 +604,32 @@ describe("Event admission refusal classes & enrichment", () => {
       }),
       "left-out-widget",
     );
+    // A board renamed around the same columns no longer holds the move's.
+    const renamed = createMemoryPageView({
+      revisions: new Map([
+        [1, createSourceReading(doc1, TEST_REGISTRY)],
+        [
+          2,
+          createSourceReading(
+            parseSourceDocument(
+              `<main><lf-board id="b2"><lf-column id="c1"><lf-card id="k1">1</lf-card></lf-column><lf-column id="c2"></lf-column></lf-board></main>`,
+            ),
+            TEST_REGISTRY,
+          ),
+        ],
+      ]),
+    });
+    expectRefused(
+      admit(renamed, rev2Log, {
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget: "b",
+        verb: "move",
+        detail: { unit: "k1", value: "c2", rank: "i" },
+      }),
+      "left-out-widget",
+    );
     expectRefused(
       admit(multiView, rev2Log, {
         kind: "action",

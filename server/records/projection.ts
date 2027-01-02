@@ -7,7 +7,7 @@
  */
 import { Equal, Predicate } from "effect";
 import { foldedRecordValue, givesAnswer } from "../../browser/runtime/shared/question";
-import { authoredRank, byRank } from "../../browser/runtime/shared/rank";
+import { authoredRank, byRank, rankAt } from "../../browser/runtime/shared/rank";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
@@ -147,10 +147,19 @@ export const stateProjection = (
     if (event.replaced !== undefined) live = rev;
     if (upto !== null && rev > upto) continue;
 
-    // A move's own ranks lie in the revision live as it arrived, which may be later.
-    const arrived = event.kind === "action" && (upto === null || live <= upto);
-    const given = arrived ? event.meaning.ranks : event.replaced?.ranks;
-    for (const [moveId, rank] of Object.entries(given ?? {})) ranks.set(moveId, rank);
+    if (event.replaced?.ranks !== undefined) {
+      for (const [moveId, rank] of Object.entries(event.replaced.ranks)) {
+        ranks.set(moveId, rank);
+      }
+    }
+    // Its rank in the revision live as it arrived, which can be later than `upto`.
+    if (
+      event.kind === "action" &&
+      event.meaning.rank !== undefined &&
+      (upto === null || live <= upto)
+    ) {
+      ranks.set(event.id, event.meaning.rank);
+    }
 
     if (event.kind !== "action") {
       inForce.step(event);
@@ -464,15 +473,9 @@ const compareRankPair = (
   return aUnit < bUnit ? -1 : aUnit > bUnit ? 1 : 0;
 };
 
-/**
- * The rank in `current` of each move in force on `previous`, by move id, for each
- * container the two author differently. Named `into`, it gives that container's alone
- * and whatever its order, since a revision between may have given its moves new ranks.
- */
 export const translatedRanks = (
   previous: PageReading,
   current: SourceReading,
-  into?: string,
 ): Map<string, string> => {
   const projection = previous.projection;
   const thenOrders = AuthoredOrders.read(previous.reading);
@@ -491,7 +494,7 @@ export const translatedRanks = (
       readonly owner: string;
       readonly verb: string;
       readonly record: RecordSpec;
-      readonly moves: Map<string, Array<WidgetEvent>>;
+      readonly into: Map<string, Array<WidgetEvent>>;
     }
   >();
   for (const identity of projection.inForce.keys()) {
@@ -503,25 +506,23 @@ export const translatedRanks = (
       owner: event.widget,
       verb: event.verb,
       record: cls.spec.record!,
-      moves: new Map(),
+      into: new Map(),
     }));
     const dest = String(event.detail["value"]);
-    getOrInsert(group.moves, dest, () => []).push(event);
+    getOrInsert(group.into, dest, () => []).push(event);
   }
 
   const ranks = new Map<string, string>();
-  for (const [key, { owner, record, moves }] of standing) {
+  for (const [key, { owner, record, into }] of standing) {
     const before = thenOrders.of(owner, record);
     const after = nowOrders.of(owner, record);
     const moved = placed.get(key) ?? new Set<string>();
 
-    for (const [container, events] of moves) {
-      if (into !== undefined && container !== into) continue;
+    for (const [container, events] of into) {
       const units = after.get(container);
       if (units === undefined) continue;
       const beforeUnits = before.get(container) ?? units;
       if (
-        into === undefined &&
         beforeUnits.length === units.length &&
         beforeUnits.every((u, i) => u === units[i])
       ) {
@@ -532,9 +533,11 @@ export const translatedRanks = (
         const unit = units[i]!;
         if (!moved.has(unit)) kept.set(unit, i);
       }
-      const stood = beforeUnits
-        .map((unit, i) => [authoredRank(i), unit] as const)
-        .filter(([, unit]) => !moved.has(unit));
+      const anchors: Array<readonly [string, string]> = [];
+      for (let i = 0; i < beforeUnits.length; i++) {
+        const unit = beforeUnits[i]!;
+        if (kept.has(unit)) anchors.push([authoredRank(i), unit]);
+      }
       const sortedMoves = events
         .map((event) => ({
           rank: projection.ranks.get(event.id) ?? String(event.detail["rank"]),
@@ -549,33 +552,35 @@ export const translatedRanks = (
             (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
         );
 
-      const places = stood.map(([, unit]) => kept.get(unit));
-      const counts = new Map<number, number>();
       let at = 0;
-      for (const { id, rank, unit } of sortedMoves) {
-        while (at < stood.length && compareRankPair(...stood[at]!, rank, unit) < 0)
-          at++;
-        // After the nearest unit above it still here, or, where the one it followed has
-        // gone, before the one it preceded.
-        let gap = (places.slice(0, at).findLast((i) => i !== undefined) ?? -1) + 1;
-        if (at > 0 && places[at - 1] === undefined) gap = places[at] ?? gap;
-        const count = counts.get(gap) ?? 0;
-        counts.set(gap, count + 1);
-        const above = gap === 0 ? "" : authoredRank(gap - 1);
-        ranks.set(id, `${above}0${authoredRank(count)}`);
+      let behind: string | null = null;
+      let count = 0;
+      for (const move of sortedMoves) {
+        while (
+          at < anchors.length &&
+          compareRankPair(anchors[at]![0], anchors[at]![1], move.rank, move.unit) < 0
+        ) {
+          behind = anchors[at]![1];
+          count = 0;
+          at += 1;
+        }
+        const floor = behind === null ? "" : authoredRank(kept.get(behind)!);
+        ranks.set(move.id, `${floor}0${authoredRank(count)}`);
+        count += 1;
       }
     }
   }
   return ranks;
 };
 
-export const foldedPositions = (
+/** The units in each of a position verb's containers, in order, and each unit's rank. */
+const rankedPositions = (
   owner: string,
   verb: string,
   record: RecordSpec,
   orders: AuthoredOrders,
   projection: StateProjection,
-): Map<string, Array<string>> => {
+) => {
   const order = orders.of(owner, record);
   // Null-prototype map for `byRank` so element ids like "constructor" never collide.
   const ranks = Object.create(null) as Record<string, string>;
@@ -599,7 +604,47 @@ export const foldedPositions = (
   for (const [unit, container] of where) placed.get(container)!.push(unit);
   const cmp = byRank(ranks);
   for (const units of placed.values()) units.sort(cmp);
-  return placed;
+  return { placed, ranks };
+};
+
+export const foldedPositions = (
+  ...read: Parameters<typeof rankedPositions>
+): Map<string, Array<string>> => rankedPositions(...read).placed;
+
+/**
+ * The rank on `now` of a move made on `then`, a revision since replaced: after the
+ * nearest unit above it there that the container still holds, or first. Undefined where
+ * the widget no longer has that container.
+ */
+export const lateRank = (
+  { widget, verb, detail, meaning: { unit } }: WidgetEvent,
+  record: RecordSpec,
+  then: PageReading,
+  now: PageReading,
+): string | undefined => {
+  const container = String(detail["value"]);
+  const [was, is] = [then, now].map((page) =>
+    rankedPositions(
+      widget,
+      verb,
+      record,
+      AuthoredOrders.read(page.reading),
+      page.projection,
+    ),
+  );
+  const units = is!.placed.get(container)?.filter((id) => id !== unit);
+  if (units === undefined) return undefined;
+  const order = byRank({ ...was!.ranks, [unit]: String(detail["rank"]) });
+  const above = was!.placed
+    .get(container)!
+    .findLast((id) => order(id, unit) < 0 && units.includes(id));
+  const index = above === undefined ? 0 : units.indexOf(above) + 1;
+  return rankAt(
+    { value: { [container]: units }, ranks: is!.ranks },
+    container,
+    index,
+    unit,
+  );
 };
 
 export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown =>

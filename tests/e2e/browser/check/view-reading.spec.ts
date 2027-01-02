@@ -203,3 +203,21 @@ test("a label that labels no control is reported", async ({ page, serve }) => {
   const [astray] = worded(found.map(asFinding));
   expect(astray!.text).toBe('<label id=astray> says "Email" but labels no control');
 });
+
+test("text in the browser's default font is reported until the page sets one", async ({
+  page,
+  serve,
+}) => {
+  const words = "<h1>Hosts</h1><table><tr><td>Fly</td><td>$5</td></tr></table>";
+  const read = async (html: string) => {
+    await openPage(
+      page,
+      (await serve(leafPage("Hosts", html), { reading: false })).url,
+    );
+    return evaluateProbe<ProbeFinding[]>(page, "defaultFont");
+  };
+  expect(await read(words)).toEqual([{ code: "default-font", at: "<h1>", others: 2 }]);
+  expect(await read(`<style>body { font: 1rem system-ui }</style>${words}`)).toEqual(
+    [],
+  );
+});

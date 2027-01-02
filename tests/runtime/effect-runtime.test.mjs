@@ -585,7 +585,7 @@ effectTest(
           Layer.provide(
             Layer.mergeAll(
               Layer.succeed(DocumentConfig, {
-                ...readDocumentConfig(document),
+                ...readDocumentConfig(),
                 liveRoot: true,
               }),
               Layer.succeed(

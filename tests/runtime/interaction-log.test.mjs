@@ -31,7 +31,7 @@ const startLog = (t) =>
         Layer.provideMerge(
           Layer.mergeAll(
             FetchHttpClient.layer,
-            Layer.succeed(DocumentConfig, readDocumentConfig(document)),
+            Layer.succeed(DocumentConfig, readDocumentConfig()),
             UserInputs.layer,
           ),
         ),

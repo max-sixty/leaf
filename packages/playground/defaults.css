@@ -982,12 +982,11 @@ lf-playground[controls="rail"] {
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
         mask-image: none;
-        border: 0;
-        border-radius: var(--lf-r) var(--lf-r) 0 0;
         /* The line shows its edge over a preview of the same color. */
-        box-shadow:
-          0 0 0 1px var(--lf-rule),
-          var(--lf-raise-2);
+        border: 1px solid var(--lf-rule);
+        border-block-end: 0;
+        border-radius: var(--lf-r) var(--lf-r) 0 0;
+        box-shadow: var(--lf-raise-2);
       }
       & > form ~ form,
       & > :not(form) {
@@ -1192,13 +1191,11 @@ lf-playground[controls] > .lf-playground-pictures {
   grid-template-rows: minmax(0, 1fr);
   margin: var(--lf-sp-1) 0;
   padding: var(--lf-sp-2);
-  border: 0;
+  border: 1px solid var(--lf-rule);
   border-radius: calc(var(--lf-r) * 2);
   background: var(--lf-card);
   color: var(--lf-ink);
-  box-shadow:
-    0 0 0 1px var(--lf-rule),
-    var(--lf-raise-2);
+  box-shadow: var(--lf-raise-2);
   overflow: clip;
   pointer-events: none;
 

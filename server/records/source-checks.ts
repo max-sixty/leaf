@@ -12,7 +12,12 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type SourceFinding,
+  localNowIso,
+  toStructuredFinding,
+} from "../platform/refusals";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NO_BODY, shellJoin } from "../platform/util";
 import {
@@ -41,6 +46,7 @@ import {
 } from "../source/registry";
 import {
   RevisionCache,
+  type CandidateArtifact,
   type RevisionArtifact,
   captureCandidateArtifact,
   latestRevision,
@@ -122,6 +128,9 @@ export interface SourceCheck {
   readonly errors: ReadonlyArray<CheckFinding>;
   /** What the check says that doesn't keep the source from going live. */
   readonly notes: ReadonlyArray<CheckFinding>;
+  /** Those notes that name what no browser can load on the live page. It is broken for
+   *  the user until the agent mends it, so each answer, task status and edit says so. */
+  readonly broken: ReadonlyArray<CheckFinding>;
   /** The names of the data sources the page has (`suppliedSources`). */
   readonly supplied: ReadonlySet<string>;
   readonly artifact: RevisionArtifact | null;
@@ -931,6 +940,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       registry: null,
       errors: [error],
       notes: [],
+      broken: [],
       supplied: new Set(),
       artifact: null,
       revision: FIRST_REVISION,
@@ -965,6 +975,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
         registry: null,
         errors: typed,
         notes: [],
+        broken: [],
         supplied: new Set(),
         artifact: null,
         revision: FIRST_REVISION,
@@ -993,7 +1004,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     })),
   );
 
-  let artifact: RevisionArtifact | null = null;
+  let artifact: CandidateArtifact | null = null;
   if (pageCandidate !== null) {
     const captureResult = yield* Effect.result(
       captureCandidateArtifact(pageDir, document, pageCandidate),
@@ -1010,19 +1021,26 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   }
 
   const rev = yield* transition(pageDir, events, artifact);
+  let broken: ReadonlyArray<CheckFinding> = [];
   const pathService = yield* Path.Path;
   if (pageCandidate !== null) {
     const { declarations, packages, registry: composed } = pageCandidate;
     const path = pathService.join(pageDir, "page", "registry.json");
-    // A change to the page is refused while it declares a name Leaf doesn't know. A
-    // revision that already stands, as on a page opened after Leaf was updated, goes on
-    // without it.
-    for (const finding of declarationFindings(declarations, composed, path))
-      allFindings.push(
-        toStructuredFinding(
-          rev.unchanged ? { ...finding, severity: "warning" } : finding,
-        ),
-      );
+    // What an update of Leaf can break on a page nobody has changed refuses a change to
+    // the page, and only warns on a revision that is already live: refusing that would
+    // keep no better page, and would hold back the agent's replies.
+    const weigh = (found: SourceFinding | CheckFinding): CheckFinding => {
+      const finding = toStructuredFinding(found);
+      return rev.unchanged
+        ? { ...finding, severity: "warning", refuses: false, text: finding.said }
+        : finding;
+    };
+    const faults = (artifact?.faults ?? []).map(weigh);
+    if (rev.unchanged) broken = faults;
+    allFindings.push(
+      ...declarationFindings(declarations, composed, path).map(weigh),
+      ...faults,
+    );
     allFindings.push(...(yield* packageAdvice(packages, composed)));
   }
   const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
@@ -1032,6 +1050,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     registry,
     errors,
     notes: allFindings.filter((f) => !f.refuses),
+    broken,
     supplied,
     artifact,
     revision: rev,

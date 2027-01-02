@@ -34,6 +34,9 @@ const MODULE_TYPE_REFUSED =
   /^\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a disallowed MIME type/;
 const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
+// A script's lines count from 1, so Firefox forced this layout itself, as when a page it
+// has yet to draw is reloaded.
+const BY_NO_SCRIPT = / line: 0\}\]$/;
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
 const SAMPLE_PATH = /\/api\/samples\/[0-9a-f]{32}/;
@@ -143,7 +146,9 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (
     kind === "warning" &&
     text.startsWith(FORCED_LAYOUT) &&
-    (inSampleOrSrcdoc(url) || text.includes("/vendor/rrweb-record.esm.js"))
+    (inSampleOrSrcdoc(url) ||
+      text.includes("/vendor/rrweb-record.esm.js") ||
+      BY_NO_SCRIPT.test(text))
   )
     return null;
   if (kind === "warning") {

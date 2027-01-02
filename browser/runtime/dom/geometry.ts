@@ -1020,14 +1020,15 @@ function flushAt(box: Element, clips: ClipCache) {
   return neighbor === "above or below" &&
     !framed &&
     px("padding-inline-start") < px("--lf-focus-region-gap") &&
-    holdsWords(box)
+    firstWords(box)
     ? "words"
     : "edge";
 }
 // How marks inside the edge of `box` are drawn: `open`, as brackets in a border image,
-// where its border and padding keep what it holds off its top and foot, so nothing
-// covers the brackets' lips. CSS draws no border image on a table, or on its parts,
-// where their borders collapse.
+// where what it holds stands off its top and foot, so nothing covers the brackets' lips:
+// its border and padding keep it off, or it lays out words in lines of its own, as a line
+// of a diff does, whose leading does. CSS draws no border image on a table, or on its
+// parts, where their borders collapse.
 function insideAt(box: Element) {
   const style = getComputedStyle(box);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
@@ -1035,14 +1036,23 @@ function insideAt(box: Element) {
     (edge) =>
       px(`border-${edge}-width`) + px(`padding-${edge}`) >= px("--lf-focus-ring-w"),
   );
-  return clear && !style.display.startsWith("table") ? "inside open" : "inside";
+  if (style.display.startsWith("table")) return "inside";
+  return clear || laysOutWords(box) ? "inside open" : "inside";
 }
-// Whether `box` holds words, reading no further than the first.
-function holdsWords(box: Element) {
-  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
-    text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-  );
-  return words.nextNode() !== null;
+// Whether the first words in `box` stand in a line of its own, not in a block it holds.
+function laysOutWords(box: Element) {
+  let at = firstWords(box)?.parentElement;
+  while (at && at !== box && getComputedStyle(at).display.startsWith("inline"))
+    at = at.parentElement;
+  return at === box;
+}
+// The first words in `box`, reading no further.
+function firstWords(box: Element) {
+  return document
+    .createTreeWalker(box, NodeFilter.SHOW_TEXT, (text) =>
+      text.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    )
+    .nextNode();
 }
 // Where a sibling of `box` stands that `marked`, the box its marks would take, covers
 // part of. Each way, the first such sibling answers, and the walk ends at one wholly past

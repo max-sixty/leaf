@@ -18,6 +18,7 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
@@ -226,7 +227,15 @@ abstract class ExportAssets {
   abstract embed(resource: ServingResource, identity?: string): string | undefined;
 
   address = (reference: string): string | undefined =>
-    this.embedReference(reference, []);
+    BOUND_FILE_RE.test(reference)
+      ? this.boundFile(reference)
+      : this.embedReference(reference, []);
+
+  /** A bound file stays with the page's server, and `shutFileLinks`
+   *  (`shared/copied-controls.ts`) finds the links to it by this address. */
+  boundFile(reference: string): string | undefined {
+    return reference;
+  }
 
   stylesheet = (logicalPath: string): string => this.css(logicalPath, []);
 
@@ -283,6 +292,10 @@ class AssetInliner extends ExportAssets {
 }
 
 class ReadableAssets extends ExportAssets {
+  override boundFile(): undefined {
+    return undefined;
+  }
+
   embed(resource: ServingResource): string | undefined {
     return resource.mime === "text/css" ? dataUrlOf(resource) : undefined;
   }

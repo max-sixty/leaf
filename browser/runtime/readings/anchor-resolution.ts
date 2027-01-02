@@ -23,7 +23,9 @@ import {
 } from "./resolved-target.js";
 import { overlaps } from "../shared/rect.js";
 import { DRAWING } from "../shared/shown-box.js";
+import { pressedPlace } from "../shared/thread-readings.js";
 import { holdRendering } from "../base/rendering.js";
+import { elementFrame } from "../dom/element-frame.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import { under, upFrom } from "../lib/composed-tree.js";
@@ -32,6 +34,7 @@ import {
   builtIn,
   closedOver,
   closestAcross,
+  isElement,
   viewHolder,
 } from "../shared/shadow-tree.js";
 import {
@@ -84,6 +87,8 @@ import {
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
+import { applicationState } from "../state/semantic-state.js";
+import { pointerAt } from "../base/pointer.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TraveledWidget } from "./widget-reveals.js";
@@ -243,6 +248,36 @@ export function itemLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   const kept = anchor.shown?.label;
   if (kept && (!last || (anchor.from && !first))) return kept;
   return first && last ? `${first} – ${last}` : last;
+}
+
+/** `target` as a press at the pointer on the element `hit` takes it. A photo, a canvas
+ *  or a video holds things the page can't name, so what the anchor shows ends with which
+ *  of its pixels was pressed, and on which revision, since a later one may hold another
+ *  picture. Words an anchor quotes already say the place. */
+export function pressedAt(
+  get: AtomRead,
+  target: AimTarget,
+  hit: Node | null,
+): AimTarget {
+  if (
+    target.anchor.quote ||
+    !isElement(hit) ||
+    !hit.matches("img, canvas, video") ||
+    !under(hit, target.element)
+  )
+    return target;
+  const frame = elementFrame(hit);
+  if (!frame) return target;
+  const { width, height } = frame;
+  const at = frame.matrix.inverse().transformPoint(pointerAt());
+  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+  if (x < 0 || y < 0 || x >= width || y >= height) return target;
+  const { revision } = get(applicationState.atom).document;
+  const place = pressedPlace([x, y], frame, revision);
+  const anchor = withShown(get, target.anchor);
+  const says = excerptWords(anchor.shown?.excerpt, SHOWN_WORDS - place.length - 1);
+  const excerpt = says ? `${says}\n${place}` : place;
+  return { ...target, anchor: { ...anchor, shown: { ...anchor.shown, excerpt } } };
 }
 
 /** `anchor` with what only the page can tell the agent about the item or part it names,

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cache on a sale day</title>
+<meta name="description" content="Replay an invented day of product-page traffic, with a sale at noon, through a cache you can tune.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>A cache for product pages, tried on a sale day</h1>
+  <p>Shoppers open 1.77 million product pages in this invented day, and the crowd arrives at noon, when 40 prices drop. Change the cache and the whole day is replayed.</p>
+</header>
+
+<lf-playground id="cache" label="Which cache settings should I put in?">
+<div class="tool">
+
+  <section id="results" aria-label="Results for these settings">
+    <div class="stat" id="stat-hit"><h2><i class="key cached"></i>Hit rate</h2><p class="figure" id="hit">–</p><p class="sub" id="hit-sub"></p></div>
+    <div class="stat" id="stat-load"><h2><i class="key read"></i>Busiest second<span class="wide"> on the database</span></h2><p class="figure" id="load">–</p><p class="sub" id="load-sub"></p></div>
+    <div class="stat" id="stat-stale"><h2><i class="key old"></i><span class="wide">A price can be out of date for</span><span class="narrow">Price out of date</span></h2><p class="figure" id="stale">–</p><p class="sub" id="stale-sub"></p></div>
+  </section>
+
+  <form id="settings">
+    <fieldset class="chips" id="lifetime">
+      <legend>An entry lives for</legend>
+      <label><input type="radio" name="lifetime_seconds" value="10"><span>10 s</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="30"><span>30 s</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="60"><span>1 min</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="120"><span>2 min</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="300" checked><span>5 min</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="600"><span>10 min</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="1800"><span>30 min</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="3600"><span>1 h</span></label>
+      <label><input type="radio" name="lifetime_seconds" value="14400"><span>4 h</span></label>
+    </fieldset>
+    <fieldset class="chips" id="entries">
+      <legend>The cache holds <span class="soft">of 20,000 products</span></legend>
+      <label><input type="radio" name="max_entries" value="250"><span>250</span></label>
+      <label><input type="radio" name="max_entries" value="500"><span>500</span></label>
+      <label><input type="radio" name="max_entries" value="1000" checked><span>1,000</span></label>
+      <label><input type="radio" name="max_entries" value="2000"><span>2,000</span></label>
+      <label><input type="radio" name="max_entries" value="5000"><span>5,000</span></label>
+      <label><input type="radio" name="max_entries" value="10000"><span>10,000</span></label>
+      <label><input type="radio" name="max_entries" value="20000"><span>All</span></label>
+    </fieldset>
+    <fieldset class="rows" id="expiry">
+      <legend>When an entry expires and everyone wants it</legend>
+      <label id="expiry-everyone"><input type="radio" name="on_expiry" value="everyone" checked><span><b>Everyone reads the database</b><small>Until the first read comes back</small></span></label>
+      <label id="expiry-one"><input type="radio" name="on_expiry" value="one-waits"><span><b>One reads, the rest wait</b><small>They share its answer</small></span></label>
+      <label id="expiry-old"><input type="radio" name="on_expiry" value="serve-old"><span><b>One reads, the rest get the old copy</b><small>No wait, until the old copy is too old to give</small></span></label>
+    </fieldset>
+    <fieldset class="chips" id="grace" disabled>
+      <legend>Keep giving the old copy for up to</legend>
+      <label><input type="radio" name="serve_old_seconds" value="30"><span>30 s</span></label>
+      <label><input type="radio" name="serve_old_seconds" value="60" checked><span>1 min</span></label>
+      <label><input type="radio" name="serve_old_seconds" value="300"><span>5 min</span></label>
+      <label><input type="radio" name="serve_old_seconds" value="3600"><span>1 h</span></label>
+    </fieldset>
+    <footer>
+      <button id="send">Send these settings</button>
+      <button type="reset" id="reset">Reset</button>
+      <output name="summary" id="summary"></output>
+    </footer>
+  </form>
+
+  <section id="day">
+    <div class="bar">
+      <h2>The day</h2>
+      <form id="view">
+        <fieldset class="chips" aria-label="Time shown">
+          <label><input type="radio" name="window" value="day" checked><span>Whole day</span></label>
+          <label><input type="radio" name="window" value="sale"><span>Around noon</span></label>
+        </fieldset>
+      </form>
+    </div>
+    <figure id="chart-load" tabindex="0"><figcaption><b>Database reads a second</b> <span class="soft" id="load-per"></span><span class="readout" id="load-read"></span></figcaption><div class="plot" id="plot-load"></div><p class="note" id="load-note"></p></figure>
+    <figure id="chart-hit" tabindex="0"><figcaption><b>Hit rate</b> <span class="soft">views that didn’t wait for the database</span><span class="readout" id="hit-read"></span></figcaption><div class="plot" id="plot-hit"></div><p class="note" id="hit-note"></p></figure>
+    <figure id="chart-stale" tabindex="0"><figcaption><b>Oldest wrong price shown</b> <span class="soft">time since the real price changed</span><span class="readout" id="stale-read"></span></figcaption><div class="plot" id="plot-stale"></div><p class="note" id="stale-note"></p></figure>
+    <details id="hours">
+      <summary>Hour by hour, as a table</summary>
+      <div class="lf-scroll"><table id="hour-table">
+        <thead><tr><th>Hour</th><th>Views</th><th>Hit rate</th><th>Database reads</th><th>Busiest second</th><th>Oldest wrong price</th></tr></thead>
+        <tbody id="hour-rows"></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <section id="closeup">
+    <h2>One expiry, close up</h2>
+    <p>The headline offer’s entry runs out during the rush. Each line is one shopper opening that page, from the click to the answer, under each of the three choices with your other settings.</p>
+    <ul class="legend">
+      <li><i class="key cached"></i>From the cache</li>
+      <li><i class="key old"></i>Given the old copy</li>
+      <li><i class="key read"></i>Reading the database</li>
+      <li><i class="key waited"></i>Waiting for someone else’s read</li>
+    </ul>
+    <div class="three" id="three"></div>
+  </section>
+</div>
+</lf-playground>
+
+<section id="findings">
+  <h2>What moves the numbers on this day</h2>
+  <ul>
+    <li id="finding-size"><b>Size stops helping at about 5,000 entries.</b> With a 5-minute life, the hit rate is 62.4% at 1,000 entries, 69.6% at 5,000 and 70.0% with room for every product.</li>
+    <li id="finding-life"><b>Long lives mostly buy wrong prices.</b> With 5,000 entries, going from 30 minutes to 4 hours lifts the hit rate from 78.7% to 80.6%. Views that show an out-of-date price go from 287,000 to 691,000.</li>
+    <li id="finding-expiry"><b>The expiry choice is about the spike, not the total.</b> At 5 minutes and 5,000 entries, “everyone reads” and “one reads” both send about 536,000 reads in the day. The busiest second is 75 reads with the first and 52 with the second.</li>
+    <li id="finding-start"><b>I’d start from 2 minutes, 5,000 entries and the old copy for up to 1 minute.</b> That gives a 68.7% hit rate and 57 reads in the busiest second, and a price is never more than 3 minutes out of date.</li>
+  </ul>
+</section>
+
+<section id="assumptions">
+  <h2>What I made up</h2>
+  <p>None of this comes from your systems. Comment with your real figures on any line and I’ll replay with them.</p>
+  <dl>
+    <div id="assume-traffic"><dt>Traffic</dt><dd>3 views a second at night and about 30 in the evening. The sale adds up to 400 a second from 12:01, halving about every 17 minutes after 12:05.</dd></div>
+    <div id="assume-interest"><dt>Who wants what</dt><dd>20,000 products, a few of them very popular. Three in four of the sale crowd look at the 40 sale items, and about four in ten of those at the headline offer.</dd></div>
+    <div id="assume-database"><dt>Database</dt><dd>A read takes 0.25 s and 30 run at once, so it can do 120 a second. More than that queue, and shoppers never give up waiting.</dd></div>
+    <div id="assume-prices"><dt>Prices</dt><dd>The 40 sale prices drop at 12:00 and go back up at 14:00. Another 600 changes fall between 08:00 and 20:00.</dd></div>
+    <div id="assume-cache"><dt>Cache</dt><dd>One shared cache, empty at midnight. When full, it drops the entry unused for longest. A price change doesn’t clear its entry. If your code can do that, wrong prices would stop depending on the lifetime.</dd></div>
+    <div id="assume-limit"><dt>Out of date for</dt><dd>The longest your settings allow: an entry’s life, plus any time the old copy is kept. The 0.25 s read that filled the entry comes on top.</dd></div>
+  </dl>
+</section>
+</main>
+</body>
+</html>

@@ -42,13 +42,7 @@ import {
   skipped,
 } from "../../shared/shadow-tree.js";
 import { pageScroller } from "../../dom/scrolling.js";
-import {
-  ADDRESSABLE,
-  isAddressable,
-  visualOwner,
-} from "../../readings/anchor-resolution.js";
 import { pageDocument } from "../../readings/passages.js";
-import { visualParts } from "../../state/visual-parts.js";
 import {
   Footprints,
   packRow,
@@ -397,7 +391,8 @@ function clearOf(box: Box, over: Box) {
 
 // `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
 // pass's index of what each parent holds. What else scrolls beneath `sticky`, the sticky box
-// the target stands in, counts as far as it shows past that box.
+// the target stands in, counts as far as it shows past that box. `seating` is where the
+// seats of a pin for a shape of a drawing can stand, or null for any other pin.
 function coverIn(
   root: Element,
   band: Pick<Box, "top" | "bottom">,
@@ -407,6 +402,7 @@ function coverIn(
   standing: readonly DOMRect[],
   children: ReturnType<typeof childIndex>,
   sticky: ReturnType<typeof stickyAround>,
+  seating: Box | null,
 ) {
   const inSight = (shown: Box | null, node: Element): Box[] =>
     !shown
@@ -483,6 +479,40 @@ function coverIn(
       if (prev.checkVisibility() && renderedUnder(prev, holder)) return false;
     }
     return true;
+  };
+  // Reads into `cover` the shapes drawn beside `part` in its drawing: its siblings, and,
+  // for each group round it, that group's siblings opened as deep as the part stands in
+  // it, as the next row of a grid is. A seat on one reads as that shape's. Left out are
+  // what the part is drawn on or holds, and lines, which a diagram draws between its boxes.
+  // Only those in `seating`, where the pin's seats can stand, are read past their boxes.
+  const readShapes = (part: Element, seating: Box) => {
+    const own = part.getBoundingClientRect();
+    const read = (parent: Element, opens: number, within: Element | null) => {
+      for (const { node, box } of children(
+        parent,
+        () => drawnChildren(parent),
+        seating,
+      )) {
+        if (!overlaps(box, seating) || node === within || !(node instanceof SVGElement))
+          continue;
+        if (opens && node.matches("g, a, svg")) read(node, opens - 1, null);
+        else if (
+          !node.matches("text, line") &&
+          !contains(box, own) &&
+          !contains(own, box) &&
+          !(
+            node.matches("g, path, polyline") && getComputedStyle(node).fill === "none"
+          ) &&
+          node.checkVisibility()
+        )
+          cover.push(...shownOf(box, node));
+      }
+    };
+    let at = part;
+    for (let opens = 0; at.parentElement instanceof SVGElement; opens += 1) {
+      read(at.parentElement, opens, at);
+      at = at.parentElement;
+    }
   };
   const visit = (parent: Element, held: () => Iterable<Node>) => {
     for (const child of children(parent, held, band)) {
@@ -622,6 +652,7 @@ function coverIn(
     }
   };
   visit(root, () => drawnChildren(root));
+  if (seating) readShapes(target, seating);
   for (const box of standing)
     if (box.width && meets(box)) {
       cover.push(box);
@@ -697,8 +728,8 @@ export type Folds = ReturnType<typeof passFolds>;
 // Copy.
 //
 // The pin of a part of a picture (`pictured`) takes the seats any block's does, where one
-// that lands on another part of the picture isn't clear (`partBoxes`), since there it
-// reads as that part's. So by a diagram's box it stands in the gap. Where the neighbors
+// that lands on a shape drawn beside the part isn't clear (`readShapes`), since there it
+// reads as that shape's. So by a diagram's box it stands in the gap. Where the neighbors
 // leave none, as on tiles that touch, it stands on its own part, whatever it covers of it.
 //
 // A row that can fold (its `fold.able()`, margin-projection.js) is seated at both sizes,
@@ -742,22 +773,6 @@ export function placePins(
       // Where the block controls stand (`blockControlBoxes`).
       standing: blockControlBoxes(),
     };
-  };
-  // The boxes of the parts of the picture `part` is in: those its visual names, or the
-  // shapes its author gave an id. Read once a pass for each picture with a pinned part.
-  const pictures = new Map<Element, readonly Box[]>();
-  const partBoxes = (part: Element) => {
-    const picture = visualOwner(part, { unclaimed: false })?.element;
-    if (!picture) return [];
-    let boxes = pictures.get(picture);
-    if (!boxes) {
-      const shapes = [...picture.querySelectorAll(ADDRESSABLE)].filter(isAddressable);
-      boxes = [...visualParts(picture).map(({ element }) => element), ...shapes]
-        .map((element) => element.getBoundingClientRect())
-        .filter(hasArea);
-      pictures.set(picture, boxes);
-    }
-    return boxes;
   };
   // The words the rows in each block are for (`passageBlock`, `runBlock`), read once a pass,
   // for the first pin there that finds no clear seat: the user is deciding on each of them.
@@ -912,7 +927,11 @@ export function placePins(
     // that box, where the window shows it (`stillBox`).
     const still = stillBox(target);
     const sticky = still ? null : stickyAround(target);
-    const roomBy = (node: Element, across: Pick<Box, "top" | "bottom">) =>
+    const roomBy = (
+      node: Element,
+      across: Pick<Box, "top" | "bottom">,
+      seating: Box | null = null,
+    ) =>
       coverIn(
         still ?? (stop === pageScroller ? page : stop),
         across,
@@ -922,20 +941,20 @@ export function placePins(
         still ? [] : standing,
         children,
         sticky,
+        seating,
       );
-    const room = roomBy(subject, band);
-    if (pictured) {
-      const own = union(parts) ?? home;
-      room.cover.push(
-        ...partBoxes(subject).filter(
-          (box) =>
-            box.bottom > band.top &&
-            box.top < band.bottom &&
-            !contains(box, own) &&
-            !contains(own, box),
-        ),
-      );
-    }
+    const own = pictured && subject instanceof SVGElement ? union(parts) : null;
+    const reached = wide + ringRoom;
+    const room = roomBy(
+      subject,
+      band,
+      own && {
+        ...band,
+        left: own.left - reached,
+        right: own.right + reached,
+        bottom: Math.min(band.bottom, floor + reached),
+      },
+    );
     const { cover, controls } = room;
     const end = parts.at(-1);
     const inline =

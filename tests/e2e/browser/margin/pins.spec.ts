@@ -360,6 +360,59 @@ test.describe("pin seating, folding, and controls", () => {
     }
   });
 
+  // Neither names its tiles to Leaf: a chart finds its points one at a time, and the
+  // drawing has no id of its own.
+  test("a pin on a tile no list names stands on that tile", async ({ page, serve }) => {
+    const tile = (row: number, column: number) =>
+      `<g><rect id="tile-${row}-${column}" x="${column * 80}" y="${row * 80}" width="80" height="80" fill="#cfe3c9" stroke="#567"/>` +
+      `<text x="${column * 80 + 6}" y="${row * 80 + 70}" font-size="14">${row}${column}</text></g>`;
+    const row = (n: number) => `<g>${[0, 1, 2, 3].map((c) => tile(n, c)).join("")}</g>`;
+    const source = leafPage(
+      "tiles",
+      '<h1 id="t">Tiles</h1><lf-chart id="pools" data-height="300"><pre>{' +
+        'ariaLabel: "Energy by pool and month", x: {padding: 0}, y: {padding: 0}, ' +
+        'marks: [Plot.cell(Array.from({length: 24}, (_, n) =&gt; ({month: n % 8, pool: "abc"[Math.floor(n / 8)], kwh: n})), ' +
+        '{x: "month", y: "pool", fill: "kwh", inset: 0})]}</pre></lf-chart>' +
+        `<svg viewBox="0 0 320 240" width="320" role="img" aria-label="Plots">${[0, 1, 2].map(row).join("")}</svg>`,
+      { layout: "workspace" },
+    );
+    const cells = ["a", "b"].map((pool) => ({
+      element: "pools",
+      part: `point:cell;x=2;y=${pool}`,
+    }));
+    const tiles = ["tile-0-1", "tile-1-1", "tile-2-2"];
+    const served = await serve(source, {
+      events: [...cells, ...tiles.map((element) => ({ element }))].map((anchor, n) => ({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: `Comment ${n}`,
+        anchor,
+      })),
+    });
+    await openPage(page, served.url);
+    const drawn = page.locator("#pools svg[role=img] rect:not(.lf-chart-axis)");
+    await expect(drawn).toHaveCount(24);
+    const subjects = [drawn.nth(2), drawn.nth(10)].concat(
+      tiles.map((id) => page.locator(`#${id}`)),
+    );
+    for (const width of [1280, 390]) {
+      await resized(page, width, 844);
+      await marginsLaidOut(page);
+      const pins = await readAllEdges(page.locator(".lf-margin-marker"));
+      expect(pins).toHaveLength(subjects.length);
+      for (const subject of subjects) {
+        const box = await readEdges(subject);
+        const inside = pins.filter((pin) => {
+          const x = (pin.left + pin.right) / 2;
+          const y = (pin.top + pin.bottom) / 2;
+          return box.left < x && x < box.right && box.top < y && y < box.bottom;
+        });
+        expect(inside, JSON.stringify({ box, pins })).toHaveLength(1);
+      }
+    }
+  });
+
   test("a pin on a part keeps to the gap beside it, and off a button over the picture", async ({
     page,
     serve,

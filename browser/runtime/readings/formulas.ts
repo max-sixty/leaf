@@ -50,7 +50,7 @@ export async function typesetFormulas(
       // A refusal of the source is the author's to fix, and its message, which quotes
       // the source, is the whole of what they need.
       reportError?.(
-        err instanceof Error && err.name === "ParseError" ? err.message.trim() : err,
+        err instanceof Error ? err.message.trim() : err,
         "A formula failed to typeset",
       );
     });

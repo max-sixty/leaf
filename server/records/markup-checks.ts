@@ -236,10 +236,11 @@ const literalMarkdown = (document: SourceDocument): Array<CheckFinding> => {
 };
 
 /** Formulas with a number LaTeX gives by itself, which starts from (1) in each, that
- *  another equation on the page shows too, and references, which draw nothing. Both are
- *  read from what Temml draws, which for a source it refuses is neither. */
-const formulaNumbers = (document: SourceDocument): Array<CheckFinding> => {
+ *  another equation on the page shows too, references, which draw nothing, and formulas
+ *  Temml refuses, which show their source. All are read from what Temml does. */
+const formulaFindings = (document: SourceDocument): Array<CheckFinding> => {
   const formulas: Array<{ line: number; drawn: string; own: Array<string> }> = [];
+  const refused: Array<{ line: number; reason: string }> = [];
   const shown: Array<string> = [];
   const visit = (node: AuthoringNode, displayMode = false): void => {
     if (Predicate.isString(node)) return;
@@ -250,7 +251,18 @@ const formulaNumbers = (document: SourceDocument): Array<CheckFinding> => {
     // Loaded here, so a page with no formula waits for none of it.
     const { default: temml } =
       require("../../browser/vendor/temml.esm.js") as typeof import("temml");
-    const drawn = temml.renderToString(node.content.join(""), { displayMode });
+    let drawn: string;
+    try {
+      drawn = temml.renderToString(node.content.join(""), {
+        displayMode,
+        throwOnError: true,
+      });
+    } catch (error) {
+      // Temml throws a plain `Error` for some mistakes and a `ParseError` for others.
+      const [reason] = String((error as Error).message).split("\n", 1);
+      refused.push({ line: node.line, reason: reason!.trim().replace(/:$/, "") });
+      return;
+    }
     const own = [...drawn.matchAll(/class="tml-eqn"/g)].map((_, n) => `(${n + 1})`);
     formulas.push({ line: node.line, drawn, own });
     shown.push(...own);
@@ -260,7 +272,7 @@ const formulaNumbers = (document: SourceDocument): Array<CheckFinding> => {
   document.authoring.content.forEach((node) => visit(node));
   const repeats = (number: string) =>
     shown.indexOf(number) !== shown.lastIndexOf(number);
-  return Object.entries({
+  const notes = Object.entries({
     "formula-numbers": formulas.filter(({ own }) => own.some(repeats)),
     "formula-references": formulas.filter(({ drawn }) => drawn.includes('"tml-ref')),
   }).flatMap(([code, found]) =>
@@ -272,6 +284,9 @@ const formulaNumbers = (document: SourceDocument): Array<CheckFinding> => {
         ]
       : [],
   );
+  return refused.length > 0
+    ? [makeCheckFinding("formula-refused", "", { formulas: refused }), ...notes]
+    : notes;
 };
 
 const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
@@ -917,7 +932,7 @@ export const markupFindings = (
     ...idErrors(document),
     ...(registry !== null ? instanceErrors(document, registry) : []),
     ...literalMarkdown(document),
-    ...formulaNumbers(document),
+    ...formulaFindings(document),
     ...own(),
   ];
 };

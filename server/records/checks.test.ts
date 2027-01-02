@@ -705,6 +705,22 @@ describe("records/markup-checks & records/source-checks", () => {
           ).toEqual([numbers, references]);
         }
 
+        // A mistake Temml throws a plain error for is noted as one it parses and refuses is
+        const mistakes = [
+          "\\frac{a}{",
+          "\\begin{array} \\\\ a \\end{array}",
+          "\\begin{array}{\\frac12} 1 \\end{array}",
+        ].map((latex) => `<p><code class="language-math">${latex}</code></p>`);
+        const refused = yield* checkHtml(
+          TEST_PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>\n${mistakes.join("\n")}`),
+        );
+        const [formulaNote] = matchFindings(refused.notes, "formula-refused");
+        expect(formulaNote?.values["formulas"]).toEqual([
+          { line: expect.any(Number), reason: expect.stringContaining("expected '}'") },
+          { line: expect.any(Number), reason: expect.stringContaining("type cr") },
+          { line: expect.any(Number), reason: expect.stringContaining("type genfrac") },
+        ]);
+
         // 6. Loose content in items container, tabs structural violations, suggestion shapes
         const looseContainer = yield* checkHtml(
           TEST_PAGE.replace(

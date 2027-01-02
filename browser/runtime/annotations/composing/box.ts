@@ -100,12 +100,15 @@ import {
   isAnchoredCommentBoxDraft,
   isQuoteAlone,
   loadDraft,
+  moveDraft,
   noticeDraftKept,
   saveDraft,
 } from "../../records/drafts.js";
 import {
   EditorSessions,
   type InputField,
+  sessionAt,
+  sessionAtom,
   userInAtom,
 } from "../../records/editor-sessions.js";
 import { readAttachedMedia } from "../../records/media.js";
@@ -124,7 +127,7 @@ import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
-import { pageSelection, type Quoted, selectedWords } from "./capture.js";
+import { pageSelection, type Quoted, sameWords, selectedWords } from "./capture.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -489,7 +492,7 @@ export const passedOver = Atom.make((get): PassedOver => {
   const { on } = get(box.atom);
   const words = on && selectedWords(get);
   const last = Option.getOrNull(get.self<PassedOver>());
-  const stays = on !== last?.on || sameAnchor(words, last.words);
+  const stays = on !== last?.on || sameWords(words, last.words);
   return { on, words: stays ? words : null };
 });
 // Whether the draft `ctx` has gone, sent or discarded wherever that was, since the box
@@ -531,8 +534,8 @@ const make = Effect.gen(function* () {
       const words = selectedWords(get);
       const kept =
         !words ||
-        sameAnchor(words, get(passedOver).words) ||
-        sameAnchor(words, boxAnchor(get));
+        sameWords(words, get(passedOver).words) ||
+        sameWords(words, boxAnchor(get));
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
@@ -652,6 +655,8 @@ const make = Effect.gen(function* () {
       setDrawing(anchor, drawing);
       // The box on the drawing's draft stands as the box draws it, after this.
       rememberWriting(null, draft);
+      const element = same && boxElement(get);
+      if (element) bringBackSurfaceOf(element);
     }
   };
   /** Opens the box on `anchor` with the user in its field, and adds the pictures `making`
@@ -751,36 +756,84 @@ const make = Effect.gen(function* () {
     save(draft, { drawing });
     if (!isOn(ctx) && !draftHoldsWork(ctx)) clearDraft(ctx);
   };
+  /** Whether the draft at `from` can become one about `to`: not over another draft there,
+   *  nor from under pictures that land on the draft they were pasted into. */
+  const canRefile = (from: Anchor | null, to: Anchor | null) => {
+    const [ctx, next] = [from, to].map(anchoredCommentBoxCtx) as [string, string];
+    return ctx === next || (!loadDraft(next) && !get(sessionAtom(ctx)).uploading);
+  };
+  // Writes `drawing` with the draft about `to`, which its words, history and open box
+  // follow there. Says whether it could.
+  const refile = (
+    ctx: string,
+    draft: Draft,
+    drawing: DraftDrawing | null,
+    to: Anchor | null,
+  ) => {
+    if (!canRefile(draft.anchor, to)) return false;
+    const next = anchoredCommentBoxCtx(to);
+    if (next === ctx) {
+      writeDrawing(ctx, draft, drawing);
+      return true;
+    }
+    Atom.batch(() => {
+      const { text, ...fields } = { ...draft, anchor: to && shown(to), drawing };
+      sessions.handOn(ctx, next);
+      moveDraft(ctx, next, text, anchoredCommentBoxPayload(fields));
+      const at = get(box.atom);
+      if (!at.on || at.on.draft !== ctx) return;
+      const blank = anchoredCommentBoxPayload({
+        ...fields,
+        suggest: false,
+        drawing: null,
+      });
+      const { anchor } = fields;
+      const over = loadDraft(next)?.attempt ?? null;
+      boxState.set({
+        ...at,
+        on: { ...at.on, draft: next, anchor, over, blank, point: null },
+      });
+      rememberWriting(null, next);
+    });
+    return true;
+  };
   // One step of the draft's history, taken back or redone. It changes a drawing that is
   // still the one it left (`from`): another tab's stroke since is not this one's to take
   // away, and the history goes on past the step.
   const replayDrawing = (
-    ctx: string,
+    ctx: string | null,
     from: DraftDrawing | null,
     to: DraftDrawing | null,
+    anchor: Anchor | null,
   ) => {
-    const draft = draftAt(ctx);
-    if (!draft || !alike(draft.drawing, from)) return;
-    writeDrawing(ctx, draft, to);
+    const draft = ctx === null ? null : draftAt(ctx);
+    if (ctx === null || !draft || !alike(draft.drawing, from)) return;
+    if (!refile(ctx, draft, to, anchor)) return;
     notifications.announce(
       to ? `Drawing, ${counted(to.strokes.length, "stroke")}.` : "No drawing.",
     );
   };
   /** Replace the drawing a passage's draft holds, or take it off with null, leaving the
    *  words. ⌘Z and ⌘⇧Z walk the open box's whole draft in the order it changed, whichever
-   *  control changed it (records/editor-sessions.js, `record`). */
-  const setDrawing = (anchor: Anchor | null, drawing: DraftDrawing | null) => {
+   *  control changed it (records/editor-sessions.js, `record`). The draft goes with its
+   *  drawing to the target `to`. */
+  const setDrawing = (
+    anchor: Anchor | null,
+    drawing: DraftDrawing | null,
+    to = anchor,
+  ) => {
     const ctx = anchoredCommentBoxCtx(anchor);
     const draft = draftAt(ctx);
     if (!draft) return;
     const { drawing: before } = draft;
-    writeDrawing(ctx, draft, drawing);
+    // A step finds the draft by the field it is taken back in.
     if (isOn(ctx) && !alike(before, drawing))
       sessions.record(
         ctx,
-        () => replayDrawing(ctx, drawing, before),
-        () => replayDrawing(ctx, before, drawing),
+        (host) => replayDrawing(sessionAt(host), drawing, before, anchor),
+        (host) => replayDrawing(sessionAt(host), before, drawing, to),
       );
+    refile(ctx, draft, drawing, to);
   };
   /** Suggest turns the draft to replacement text, starting from the passage's own words
    *  where it holds none, and back, leaving them where the user didn't change them. */
@@ -911,6 +964,7 @@ const make = Effect.gen(function* () {
     putAway,
     dismiss,
     saveWords,
+    canRefile,
     setDrawing,
     toggleSuggest,
     openOptions,

@@ -166,12 +166,12 @@ const DrawingShelf = UiAtom.share(
 // ---------------------------------------------------------------------------
 
 /** What the user did in the box: its field's words, sends and the drawing's presses in
- *  its shelf; and Other responses, opened by the ⋯ with the pointer or key it names,
+ *  its shelf or on the page's ink, each stroke by its index; and Other responses, opened by the ⋯ with the pointer or key it names,
  *  walked, closed, left, or answered. */
-const BoxMessage = UiSchema.TaggedEnum({
+export const BoxMessage = UiSchema.TaggedEnum({
   Edited: { draft: Schema.String, value: Schema.String },
   Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
-  UndidStroke: {},
+  UndidStroke: { at: Schema.Number },
   RemovedDrawing: {},
   PressedTrigger: { method: OpenMethod },
   ClosedOptions: {},
@@ -200,7 +200,7 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
             return comment.send(message.raw, message, threads);
           // Taking the last stroke off returns the user to the words.
           case "UndidStroke": {
-            draw.undo(boxAnchor(get));
+            draw.undo(boxAnchor(get), message.at);
             const input = get(boxField);
             return input && !get(boxDraftAtom)?.drawing
               ? focusDestination(input, "return")
@@ -449,7 +449,7 @@ const field = (
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,
-      RequestedUndoStroke: () => BoxMessage.UndidStroke(),
+      RequestedUndoStroke: () => BoxMessage.UndidStroke({ at: -1 }),
       RequestedRemoveDrawing: () => BoxMessage.RemovedDrawing(),
     },
     slots: {

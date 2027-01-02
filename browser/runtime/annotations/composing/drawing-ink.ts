@@ -22,17 +22,7 @@
  * A press on a stroke of the open box's drawing takes that stroke off, unless the press
  * would draw (`takesStrokes`). The user sees which strokes will go where they drew them,
  * and a ring that missed is the thing to press. */
-import {
-  Atom,
-  Equal,
-  Html,
-  Mount,
-  Positioning,
-  Schema,
-  Stream,
-  UiAtom,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Atom, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import {
   drawStands,
@@ -53,12 +43,12 @@ import { anchoredCommentBoxCtx } from "../../records/drafts.js";
 import { annotationsHiddenAtom } from "../annotation-layer.js";
 import { pageMoved } from "../page-geometry.js";
 import { heldDrawings } from "./box.js";
-import { resolveDrawingFrame } from "./drawing-geometry.js";
-import { aims, placedTip } from "../../shared/tooltip.js";
+import { inkBounds, resolveDrawingFrame } from "./drawing-geometry.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { DrawingInk as Ink } from "./drawing-record.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
-import { aimHeld, liftedAt, liveStroke, RemoveStroke } from "./drawing.js";
+import { BoxAct, BoxMessage } from "./box-view.js";
+import { aimHeld, liftedAt, liveStroke } from "./drawing.js";
 
 const FRAME_MIN = 1;
 
@@ -82,13 +72,7 @@ type Mark = Readonly<{
 // The strokes' extent in their frame, at least `FRAME_MIN` along each axis, centered on
 // them, so a dot still has a box.
 function extent(strokes: Ink["strokes"]) {
-  const points = strokes.flat();
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  const left = Math.min(...xs);
-  const right = Math.max(...xs);
-  const top = Math.min(...ys);
-  const bottom = Math.max(...ys);
+  const { left, right, top, bottom } = inkBounds(strokes.flat());
   const width = Math.max(right - left, FRAME_MIN);
   const height = Math.max(bottom - top, FRAME_MIN);
   return [
@@ -231,10 +215,15 @@ const inkAtom = Atom.make((get): readonly Mark[] => {
   return [...posted, ...drafts, ...(active ? [active] : [])];
 });
 
-// Not under the pointer that has just drawn one, where the press would seem to offer
-// what the user has that moment done to be undone.
+// Whether a press on a stroke takes it off rather than drawing.
 const takesStrokes = (get: AtomRead) =>
-  !isPageModeActive(get, "draw") && !get(aimHeld.atom) && !get(liftedAt.atom);
+  !isPageModeActive(get, "draw") && !get(aimHeld.atom);
+// Not under the pointer that has just drawn one, where it would seem to offer what the
+// user has that moment done to be undone. The press works all the same.
+const OffersPress = UiAtom.share(
+  Atom.make((get) => !get(liftedAt.atom)),
+  { name: "DrawingInk.offers" },
+);
 const FacesShare = UiAtom.share(
   Atom.make((get) => {
     const takes = takesStrokes(get);
@@ -305,41 +294,21 @@ const inkPaint = Atom.make((get): SetPaint => {
   };
 });
 
-const Aimed = Schema.NullOr(
-  Schema.Struct({ points: Schema.String, rect: Positioning.Rect }),
-);
-const InkMessage = UiSchema.TaggedEnum({
-  PressedStroke: { at: Schema.Number },
-  AimedAt: { aimed: Aimed },
-});
-// The stroke the user points at, which a tooltip says a press takes off.
-const AimedStroke = Mount.makeStream(
-  "DrawingInk.stroke",
-  { args: { points: Schema.String } },
-  (node: Element, { points }) =>
-    Stream.map(aims(node), (on) => {
-      const { x, y, width, height } = node.getBoundingClientRect();
-      const aimed = on ? { points, rect: { x, y, width, height } } : null;
-      return InkMessage.AimedAt({ aimed });
-    }),
-);
 /** The page's ink, which the chrome draws (document-root.js), each mark in the stand the
  *  last pass stood it in. */
 export const DrawingInk = Html.component({
   name: "leaf/DrawingInk",
-  model: Aimed,
-  message: InkMessage,
-  reads: { faces: FacesShare, homes: Homes },
+  model: Schema.Null,
+  message: BoxMessage,
+  reads: { faces: FacesShare, homes: Homes, offers: OffersPress },
 }).make({
   init: () => null,
-  update: {
-    PressedStroke: ($, { at }) => $.run(RemoveStroke.make({ at })),
-    AimedAt: (_$, { aimed }) => aimed,
-  },
-  view: (h, aimed) => {
+  update: ($, message) => $.run(BoxAct.make({ message })),
+  view: (h) => {
     const faces = new Map(h.reads.faces.map((face) => [face.key, face]));
     return h.div
       .attrs({ class: "lf-ui lf-drawings", "aria-hidden": "true" })
+      .attr("title", h.reads.offers ? "Remove this stroke" : undefined)
       .onMount(ink.Place({ paint: inkPaint }))
       .children(
         drawStands(
@@ -368,22 +337,14 @@ export const DrawingInk = Html.component({
                       h.polyline
                         .key(String(at))
                         .attrs({ points, "vector-effect": "non-scaling-stroke" })
-                        .onMount(AimedStroke({ points }))
                         .on("mousedown", () => undefined, keepsFocus)
-                        .on("click", InkMessage.PressedStroke({ at })),
+                        .on("click", BoxMessage.UndidStroke({ at })),
                     ),
                   )
               : null;
           },
           ink.Stand,
         ),
-        aimed && h.reads.faces.some(({ strokes }) => strokes.includes(aimed.points))
-          ? placedTip(h, {
-              at: aimed.rect,
-              name: "Remove this stroke",
-              dismissed: InkMessage.AimedAt({ aimed: null }),
-            })
-          : null,
       );
   },
 });

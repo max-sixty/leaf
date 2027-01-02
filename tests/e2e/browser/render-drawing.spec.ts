@@ -2139,7 +2139,7 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
 });
 
 test(
-  "a ring belongs to what it goes round, and one that missed comes off at a press",
+  "a comment is about what its first ring goes round, and keeps to the rings left on it",
   { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await openServed(
@@ -2148,17 +2148,19 @@ test(
       leafPage(
         "job card",
         '<h1 id="title">Jobs</h1><div id="card"><i id="due">Due 5 January</i>' +
-          '<i id="timer">15 minutes</i></div>',
+          '<i id="timer">15 minutes</i></div><p id="note">Shown on a phone</p>',
         {
           head:
             "<style>#card { position: relative; height: 200px }" +
             "#card i { position: absolute; left: 100px; width: 120px; height: 24px }" +
-            "#due { top: 60px } #timer { top: 90px }</style>",
+            "#due { top: 60px } #timer { top: 90px } #note { margin-top: 1500px }</style>",
         },
       ),
     );
     const field = page.locator(FIELD);
     const ink = page.locator(`${PENDING} path`);
+    const ONE = /^M[^M]*$/;
+    const TWO = /^M[^M]*M[^M]*$/;
     const ring = async (on: Locator, below = 0) => {
       const [x, y] = await center(on);
       const points = Array.from({ length: 17 }, (_, at): Point => {
@@ -2172,25 +2174,49 @@ test(
       return points[8]!;
     };
 
-    // The ring starts on the due date, above the time it goes round.
-    await ring(page.locator("#timer"));
-    await page.keyboard.type("Too close");
-    const [x, y] = await ring(page.locator("#timer"), 60);
-    await expect(ink).toHaveAttribute("d", /^M[^M]*M[^M]*$/);
-    // The ring just drawn offers nothing to the pointer that rests on it.
-    await expect(page.locator(`${PENDING} polyline`)).toHaveCount(0);
-    await page.mouse.move(x, y);
-    await expect(page.getByText("Remove this stroke")).toBeVisible();
-    await page.mouse.click(x, y);
-    await expect(ink).toHaveAttribute("d", /^M[^M]*$/);
-    await expect(field).toBeFocused();
-    await page.keyboard.type(" to the date");
-    await sendDrawing(page, "the ring");
-    const sent = await lastEvent(served);
-    expect(sent["anchor"]).toEqual({ element: "timer" });
-    expect(sent["text"]).toBe("Too close to the date");
-    expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
-    expect(await storedDrafts(page)).toEqual({});
+    await test.step("a press takes off the ring that missed, and the comment goes to the one that hit", async () => {
+      const missed = await ring(page.locator("#timer"), -30);
+      await page.keyboard.type("Too close");
+      // This ring starts on the due date, above the time it goes round, and ends within a
+      // few pixels of the one that missed.
+      await ring(page.locator("#timer"));
+      await expect(ink).toHaveAttribute("d", TWO);
+      await page.mouse.click(...missed);
+      await expect(ink).toHaveAttribute("d", ONE);
+      await expect(field).toBeFocused();
+      await page.keyboard.type(" to the date");
+      for (const _ of [1, 2]) await page.keyboard.press("ControlOrMeta+z");
+      await expect(ink).toHaveAttribute("d", TWO);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveJSProperty("value", "Too close");
+      await page.mouse.click(...missed);
+      await expect(ink).toHaveAttribute("d", ONE);
+      await expect(field).toBeFocused();
+      await page.keyboard.type(" to the date");
+      await sendDrawing(page, "the ring that hit");
+      const sent = await lastEvent(served);
+      expect(sent["anchor"]).toEqual({ element: "timer" });
+      expect(sent["text"]).toBe("Too close to the date");
+      expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+      expect(await storedDrafts(page)).toEqual({});
+    });
+
+    await test.step("a ring joining a box out of view brings it back", async () => {
+      await page.keyboard.press("Escape");
+      await ring(page.locator("#due"));
+      await page.keyboard.type("Same date");
+      await page.locator("#note").scrollIntoViewIfNeeded();
+      await expect(field).not.toBeInViewport();
+      const [x, y] = await ring(page.locator("#note"));
+      await expect(ink).toHaveAttribute("d", TWO);
+      await expect(field).toBeInViewport();
+      // Pointing at a ring offers the press once the pointer has left the one it drew.
+      await page.locator("#note").scrollIntoViewIfNeeded();
+      await page.mouse.move(x + 100, y + 60);
+      const [left, bottom] = await center(page.locator("#note"));
+      await page.mouse.move(left, bottom + 22);
+      await expect(page.getByText("Remove this stroke")).toBeVisible();
+    });
   },
 );
 

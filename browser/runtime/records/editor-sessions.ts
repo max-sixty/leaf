@@ -264,6 +264,9 @@ export type EditorSessionsService = Readonly<{
   /** The surface showing `field` lets its thread go on elsewhere, rather than putting
    *  the box away, as a seat a widget stops drawing does. */
   release: (key: SessionKey, field: InputField) => void;
+  /** The draft `from` has become the draft `to`, whose field takes up what the field of
+   *  `from` held, the user in it included. */
+  handOn: (from: SessionKey, to: SessionKey) => void;
   engage: (key: string) => void;
   end: (key: string) => void;
   /** Hold the session for as long as the caller's scope stands, as an owner that draws
@@ -309,6 +312,9 @@ export class EditorSessions extends Context.Service<
       // The sessions open now, by key, which plain readers ask: each is added by its
       // session's acquisition and taken out by its release.
       const live = new Map<SessionKey, Session>();
+      // What the field of a draft that became another held then, by the one it became, until
+      // a field comes to show that one (`handOn`).
+      const handed = new Map<SessionKey, HeldField>();
       const sessions = yield* RcMap.make({
         lookup: (key: SessionKey) =>
           Effect.acquireRelease(
@@ -377,13 +383,17 @@ export class EditorSessions extends Context.Service<
         const { dictation } = session;
         const words = to.field.value;
         const before = dictation.unshown;
+        const take = (held: HeldField | undefined) => {
+          if (held?.text === words) to.field.adopt?.(held);
+        };
         dictation.unshown = null;
         if (from && from !== to) {
           if (from.field.value === before && words === dictation.words)
             from.field.edit(words);
-          const held = from.field.held;
-          if (held && held.text === words) to.field.adopt?.(held);
+          take(from.field.held);
         }
+        take(handed.get(session.key));
+        handed.delete(session.key);
         if (phase(session) !== "idle" && words !== dictation.words)
           cancelDictation(session);
         for (const { undo, redo } of session.steps.splice(0))
@@ -494,6 +504,13 @@ export class EditorSessions extends Context.Service<
           { onlyIfMissing: true },
         );
       const end = (key: string) => runTask(FiberMap.remove(engaging, key));
+      const handOn = (from: SessionKey, to: SessionKey) => {
+        const session = live.get(from);
+        const held = session && (presenting(session) ?? session.last)?.field.held;
+        if (held) handed.set(to, held);
+        registry.set(inside(to), registry.get(inside(from)));
+        if (registry.get(engagedAtom).has(from)) engage(to);
+      };
 
       // Focus arriving in a box begins the user's writing there, unless it was only put
       // back in an empty one, as in a box just sent from. In a thread's empty reply it
@@ -881,6 +898,7 @@ export class EditorSessions extends Context.Service<
           if (session && (presenting(session) ?? session.last)?.field === field)
             session.released = true;
         },
+        handOn,
         engage,
         end,
         keep: (key) =>

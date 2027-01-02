@@ -9,6 +9,7 @@ import { shadowHost } from "../../shared/shadow-host.js";
 import { builtIn } from "../../shared/shadow-tree.js";
 import { DRAWING } from "../../shared/shown-box.js";
 import { MAX_DRAWING_FRAME_DEPTH } from "./drawing-record.js";
+import type { Box } from "../../base/box.js";
 import type { Drawing, DrawingInk } from "./drawing-record.js";
 
 // Ink drawn over a drawing (shared/shown-box.js, `DRAWING`) is recorded in that drawing's
@@ -61,6 +62,18 @@ export function resolveDrawingFrame(target: Element, reference: Drawing["frame"]
   }
   return node.matches(DRAWING) ? node : null;
 }
+
+/** The box of the ink's points, in the frame they are in. */
+export const inkBounds = (points: DrawingInk["strokes"][number]): Box => {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys),
+  };
+};
 
 export function drawingGeometry(drawing: DrawingInk, target: Element) {
   const source = resolveDrawingFrame(target, drawing.frame);

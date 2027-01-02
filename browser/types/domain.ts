@@ -66,9 +66,14 @@ type Published<T> = T extends unknown
   : never;
 export type Anchor = NonNullable<EventMap["comment"]["anchor"]>;
 /** A comment's drawing as its draft holds it, with `at`, the matrix from its local frame
- * into its anchor's section when last drawn on (annotations/composing/drawing-record.js). */
+ * into its anchor's section when last drawn on, and `subjects`, what each stroke is about by
+ * itself (annotations/composing/drawing-record.js). */
 export type DraftDrawing = NonNullable<EventMap["comment"]["drawing"]> & {
   at?: readonly [number, number, number, number, number, number];
+  subjects?: readonly Readonly<{
+    anchor: Anchor | null;
+    frame?: NonNullable<EventMap["comment"]["drawing"]>["frame"];
+  }>[];
 };
 export interface ContentVersion {
   message: string;

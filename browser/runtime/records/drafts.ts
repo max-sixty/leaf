@@ -805,9 +805,11 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
       // page a reading of them. So the drafts that changed (`due`) are written together,
       // once every write before them is answered, and then none for `SAVE_GAP`, unless a
-      // draft is sent or ends (`now`). Together, since one gesture can change several, as a
-      // move puts one draft's words in another, and the server should never hold the end of
-      // the first without the words in the second.
+      // draft is sent or ends, or a generation changes only what it keeps beside its words
+      // (`now`). The gap is for typing; a page opened in it takes up the generation before,
+      // such as a widget's field of words a save has since put in a file. Together, since
+      // one gesture can change several, as a move puts one draft's words in another, and
+      // the server should never hold the end of the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);
@@ -980,14 +982,19 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           if (now.missed && !was.missed && !config.offlineInteractive)
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
               runBeside(keepUnsent(ctx));
-          for (const [ctx, { record }] of now.copies)
-            if (was.copies.get(ctx)?.record !== record) {
+          for (const [ctx, { record }] of now.copies) {
+            const before = was.copies.get(ctx)?.record;
+            if (before !== record) {
               // Any settlement — local or adopted from another tab — ends the draft,
               // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
               if (!config.offlineInteractive) keepUnsentInLayer(ctx);
-              save([ctx], record.settled);
+              // A generation that leaves the words as they were isn't typing.
+              const untyped =
+                before?.attempt !== record.attempt && before?.text === record.text;
+              save([ctx], record.settled || untyped);
             }
+          }
         }),
       );
 
@@ -1025,7 +1032,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 // draft (`moveDraft`).
 // - `page`: the page's own comment (`PAGE_DRAFT`, unlisted) or a saved page comment
 //   (`pageDraftContext`, listed under Drafts);
-// - `comment`: a comment on a passage or element, under its anchor's key
+// - `comment`: a comment on a passage or element, under its key
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's id;
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
@@ -1086,12 +1093,14 @@ export type AnchoredCommentBoxDraft = {
 };
 
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
-// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
-// passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
+// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, the anchor's and,
+// where the quote holds more than the user selected, as of a formula, that selection's
+// words. `anchoredCommentBoxPayload` is the record kept beside the words, touched now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
-  commentContext(anchorKey(anchor));
+  commentContext(
+    anchorKey(anchor?.quote ? { ...anchor, excerpt: anchor.shown?.excerpt } : anchor),
+  );
 export const anchoredCommentBoxPayload = (
   fields: Omit<AnchoredCommentBoxDraft, "format" | "touched">,
 ): AnchoredCommentBoxDraft => ({
@@ -1270,13 +1279,18 @@ export const clearDraft = (ctx: string) => {
 // reply already there. `moveDraft` writes the destination and settles the source
 // immediately: the destination's non-durable copy stays carried by normal writes,
 // `adopt` (which joins another tab's concurrent generation), and `keepUnsent`.
-export function moveDraft(from: string, to: string, text: string): string | null {
+export function moveDraft(
+  from: string,
+  to: string,
+  text: string,
+  payload?: DraftPayload,
+): string | null {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
   // A destination already holding a reply keeps it, with the source's after it.
   const held =
     [activeDraftRecord(to)?.held, source.held].filter(Boolean).join("\n\n") || null;
-  saveDraft(to, text, undefined, { held, from: source });
+  saveDraft(to, text, payload, { held, from: source });
   settleDraft(from, source.attempt);
   return activeDraftRecord(to)?.text ?? text;
 }

@@ -37,6 +37,11 @@ async function openPlayback(page: Page) {
   return window;
 }
 
+// Chromium and WebKit say the one as a picture is drawn in a frame that may run no
+// script, and Firefox the other of the empty document each picture is drawn in.
+const passOverDrawn = (page: Page) =>
+  drainBrowserErrors(page, "Blocked script execution", "This page is in Quirks Mode");
+
 async function download(page: Page, testInfo: TestInfo) {
   const [saved] = await Promise.all([
     page.waitForEvent("download"),
@@ -44,9 +49,7 @@ async function download(page: Page, testInfo: TestInfo) {
   ]);
   const file = testInfo.outputPath("playback.html");
   await saved.saveAs(file);
-  // Chromium and WebKit say the one as a picture is drawn in a frame that may run no
-  // script, and Firefox the other of the empty document each picture is drawn in.
-  drainBrowserErrors(page, "Blocked script execution", "This page is in Quirks Mode");
+  passOverDrawn(page);
   return file;
 }
 
@@ -137,7 +140,7 @@ test(
           '<input id="token" type="password" aria-label="Token">' +
           '<textarea id="code" autocomplete="one-time-code" aria-label="Code">sent-in</textarea>' +
           '<input id="card" autocomplete="cc-number" aria-label="Card">' +
-          '<p id="link">The link</p><img alt="Not chosen yet" src="">',
+          '<img alt="Not chosen yet" src=""><p id="link">The link</p>',
       ),
     );
     await openPage(page, served.baseUrl);
@@ -215,4 +218,5 @@ test("a recording opens at the last half minute, and holds nothing it doesn't pl
   await time.press("End");
   await window.getByRole("button", { name: "Play", exact: true }).click();
   await expect(played).toHaveText(first!);
+  passOverDrawn(page);
 });

@@ -29,7 +29,7 @@ import {
 } from "../records/threads";
 import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
-import { type NamedFileBinding, namedBindings } from "../source/file-bindings";
+import { linkedFile, namedBindings } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
@@ -284,20 +284,21 @@ const droppedCss = Effect.fnUntraced(function* (
 });
 
 /**
- * Links to a file that the revision doesn't hold or `bound` doesn't give, so a press opens
- * an error, and to a `file:` address, which no browser opens from a served page. Another
- * path from the root, as `/using/`, may name a page of the site this one is published to.
+ * Links to a file that the revision doesn't hold, or that `bound` doesn't name among the
+ * page's bound files, so a press opens an error, and to a `file:` address, which no
+ * browser opens from a served page. Another path from the root, as `/using/`, may name a
+ * page of the site this one is published to.
  */
 const deadLinks = (
   document: SourceDocument,
   { resources }: RevisionArtifact,
-  bound: ReadonlyMap<string, NamedFileBinding>,
+  bound: ReadonlySet<string>,
 ) => {
   const links = document.authoring.linked.filter(({ href }) => {
     if (/^\s*file:/i.test(href)) return true;
     if (BOUND_FILE_RE.test(href))
       return (
-        bound.get(href.slice("/files/".length))?.granted !== true &&
+        !bound.has(href.slice("/files/".length)) &&
         !resources.has(pageFilePath(href))
       );
     const reference = resourceReference(href, "/");
@@ -331,6 +332,9 @@ const sourceWarnings = Effect.fnUntraced(function* (
   { reading: { document }, registry, notes, artifact }: SourceCheck,
 ) {
   const { sources } = yield* readData(pageDir, registry);
+  const bound = new Set<string>();
+  for (const [name, entry] of yield* namedBindings(pageDir))
+    if ((yield* linkedFile(entry)) !== undefined) bound.add(name);
   return [
     ...notes,
     ...(yield* droppedCss(pageDir, document)),
@@ -340,9 +344,7 @@ const sourceWarnings = Effect.fnUntraced(function* (
         : [makeCheckFinding("unreadable-data", "", { source, error })],
     ),
     ...unpointableBlocks(document),
-    ...(artifact === null
-      ? []
-      : deadLinks(document, artifact, yield* namedBindings(pageDir))),
+    ...(artifact === null ? [] : deadLinks(document, artifact, bound)),
     ...(yield* otherServingLeaf(pageDir)),
   ];
 });

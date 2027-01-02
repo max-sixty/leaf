@@ -861,7 +861,7 @@ describe("agents/warnings", () => {
     ),
   );
 
-  it.live("names a link to a bound file until the page is given it", () =>
+  it.live("names a link to a bound file until the page is given it, and once it is moved", () =>
     scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -887,6 +887,9 @@ describe("agents/warnings", () => {
         yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
         yield* run("file", "bind", page, "letter", letter);
         assert.deepStrictEqual(yield* found, []);
+        yield* fs.rename(letter, `${letter}.old`);
+        assert.deepStrictEqual(yield* found, dead);
+        yield* fs.rename(`${letter}.old`, letter);
         yield* run("file", "unbind", page, "letter");
         assert.deepStrictEqual(yield* found, dead);
       }),

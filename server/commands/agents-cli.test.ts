@@ -1324,6 +1324,9 @@ withAgentsCli(SUITE, (it) => {
           read.batches.map((batch: { page: string }) => batch.page),
           [kept],
         );
+        for (const { handling, batches } of [unacknowledged, read]) {
+          assert.deepStrictEqual(Object.keys(handling), batches[0].events[0].handling);
+        }
 
         yield* fs.rename(kept, pathService.join(dir, "elsewhere-too"));
         for (const args of [

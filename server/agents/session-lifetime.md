@@ -102,10 +102,14 @@ The page reads one of four states, the first that holds:
 
 Those are the page's own. `step` says what its session is doing now, whichever page that
 is for: `working`, at work in the `background` after its turn closed, or at a dialog in
-its own window (`terminal`), which only the user can answer. Every page the session
+its own window (`awaiting_user`), which only the user can answer, and which names the
+`call` it asks about where Claude Code's permission hook said it. Every page the session
 holds serves the same one. So a view that lists pages by session, as Fleet does, says it
 once, on the session, and a finished page of a busy session reads `idle`. The panel on a
-page reads both, since its status is the agent's.
+page reads both, since its status is the agent's. A call Claude Code refused opens no
+dialog the user can answer from the page. The page says it was refused (`refused`) from
+the end of that turn until the agent answers each update the turn took in or started, or
+another turn begins.
 
 Beside those, `presence` says whether anyone would take input (`here`, `away` between
 turns, or `gone` when no session holds the page), and `intervention` names what else
@@ -410,18 +414,22 @@ for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.
+The build that the new copy's first command starts in the background ends by deleting
+replaced copies, and keeps any that a Claude Code process holds or a process runs from
+(`../platform/build.ts`).
 Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
 
 The session's process and the Codex adapter outlive the hooks that start them. Neither
 checks for an update or starts its own successor: each loads its whole copy as it starts
 (`storage/loaded-copy.ts`) and goes on running it. The session's process takes no new page,
 follower or watch once its copy has changed on disk, so whoever asks starts the next one,
-and the old process ends with its last page. So between an update and the session's next prompt, the page still
-serves, still takes input and still wakes the session, all under the old copy. That
-prompt's hook runs the new one and has the session's servers and adapter replaced by the
-new copy's while the turn runs (`reconnect.ts`), as does the first hook of any kind to
-run a copy at another path. Where an update has Codex ask the user to trust the plugin's
-hooks again, no hook runs until they do, so the move waits for the prompt after that.
+and the old process ends with its last page. So between an update and the session's next
+prompt, the page still serves, still takes input and still wakes the session, all under
+the old copy. That prompt's hook runs the new one and has the session's servers and
+adapter replaced by the new copy's while the turn runs (`reconnect.ts`), as does the
+first hook of any kind to run a copy at another path. Where an update has Codex ask the
+user to trust the plugin's hooks again, no hook runs until they do, so the move waits for
+the prompt after that.
 
 A new server usually reloads the page's open tabs, and the prompt is often a message the
 user has just sent from one of them. So a move leaves the server of a page that a tab is
@@ -433,6 +441,11 @@ checkout started, and a developer preview's. The server keeps its address. A pag
 new copy can't serve stays with the server it has, and the prompt says why. A page no
 session holds stays on the Leaf that serves it until `leaf server start` or a session
 claims it.
+
+Claude Code's sandbox bridge (`bridge.ts`) serves every session on the machine, and runs
+each command with the copy that sent it, so an update needn't move it. Where a hook's
+copy can't read the running bridge's address, the hook starts another, which takes over
+new commands while the last one finishes those it has.
 
 **Whose page it is to change.** While a session holding a page is open, only it serves
 the page or changes its layer record, whether the page's server is up or down
@@ -512,7 +525,13 @@ first, the adapter retires as soon as no live claims remain, rechecking once aft
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
 Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
+<<<<<<< HEAD
 `.process.<copy>`, `bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+||||||| 8534cc0c30c
+`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+=======
+`bridge/<key>.lease`) stay outside the short data locks below: a server or adapter holds
+>>>>>>> origin/main
 its own lease while running page transactions, and nothing acquires a process lease while
 holding a data lock. Short data locks are taken in this order, and nothing is taken under
 the leaves:
@@ -531,7 +550,14 @@ takes it, and no other lock under it.
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
+<<<<<<< HEAD
 answer waits and sandbox bridge address discovery default to 30 s
 (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline). The program that stands for a
 follower or watch holds nobody up, so it waits until the session's process answers or
 ends.
+||||||| 8534cc0c30c
+answer waits and sandbox bridge address discovery default to 30 s
+(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
+=======
+answer waits default to 30 s (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
+>>>>>>> origin/main

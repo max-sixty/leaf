@@ -72,7 +72,7 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
 };
 
 /** Extract the Claude Code `prompt_id` from a Leaf turn id (`prompt#N` -> `prompt`). */
-const claudeCodePrompt = (turn: string): string => {
+export const claudeCodePrompt = (turn: string): string => {
   const idx = turn.indexOf(PROMPT_TURN_MARK);
   return idx === -1 ? turn : turn.slice(0, idx);
 };

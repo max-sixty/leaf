@@ -381,7 +381,7 @@ describe("deploy gate & turn checks", () => {
     for (const text of [
       "deployment verified",
       "The agent could not be started. Send it again to retry.",
-      "This public demo is busy right now. Wait a minute, then send it again.",
+      "This public demo is busy right now. Wait a minute, then try again.",
     ]) {
       const answer = {
         kind: "reply",

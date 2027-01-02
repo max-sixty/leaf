@@ -895,6 +895,18 @@ describe("Event admission refusal classes & enrichment", () => {
       ),
     ).toBe(true);
 
+    expect(
+      Result.isSuccess(
+        admit(view, [], {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: "held, pressed on its picture",
+          holds: "chart1",
+          anchor: { element: "chart1", shown: { excerpt: "Pressed here" } },
+        }),
+      ),
+    ).toBe(true);
     expectRefused(
       admit(view, [], {
         kind: "comment",

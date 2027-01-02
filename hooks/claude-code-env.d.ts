@@ -49,7 +49,11 @@ declare module "claude-code" {
       set(name: string, value: string | undefined): Promise<{ readonly deny?: string }>;
     };
     readonly fs: {
-      stat(path: string): Promise<{ readonly size: number }>;
+      read(path: string): Promise<string>;
+      stat(
+        path: string,
+        options?: { readonly resolve?: boolean },
+      ): Promise<{ readonly size: number; readonly realPath?: string }>;
       remove(path: string): Promise<void>;
     };
     readonly session: {
@@ -160,12 +164,33 @@ declare module "claude-code" {
   }
 
   export interface PromptSubmitEvent {
+    readonly text: string;
+    readonly turnId?: string;
+    readonly origin?: { readonly kind: string };
     readonly context?: ReadonlyArray<string>;
     readonly [field: string]: unknown;
   }
 
   export interface SessionStartEvent {
     readonly [field: string]: unknown;
+  }
+
+  export interface ToolCheckEvent {
+    readonly agentId?: string;
+    readonly tool: string;
+    readonly tool_use_id?: string;
+    readonly input: {
+      readonly command?: string;
+      readonly dangerouslyDisableSandbox?: boolean;
+      readonly file_path?: string;
+    };
+  }
+
+  export interface ToolCheckResult {
+    readonly decision: "allow" | "ask" | "deny";
+    readonly rule?: string;
+    readonly hook?: string;
+    readonly plugin?: string;
   }
 
   export interface ToolCallEvent {
@@ -260,6 +285,14 @@ declare module "claude-code" {
         e: ToolCallEvent,
         next: HookNext<ToolCallEvent, ToolCallResult>,
       ) => Promise<ToolCallResult> | ToolCallResult,
+    ): unknown;
+    (
+      event: "tool.check",
+      handler: (
+        $: EngineInterface,
+        e: ToolCheckEvent,
+        next: HookNext<ToolCheckEvent, ToolCheckResult>,
+      ) => Promise<ToolCheckResult> | ToolCheckResult,
     ): unknown;
     (
       event: "turn.start",

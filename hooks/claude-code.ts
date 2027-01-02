@@ -103,6 +103,12 @@
  * an Escape would become a cross-session nudge (measured at 2.1.307 with the
  * claude-code journey).
  *
+ * Loading the skill lets its `allowed-tools` run unasked for the rest of that turn, and
+ * no longer, so the answer to a comment would wait on a prompt in a window the user may
+ * not be at. In the turns Leaf's wake starts, the module lets the main thread run the
+ * commands on that list, and edit the source of a page the session holds
+ * (`isGranted`). It does so at `tool.check`, after the user's own rules.
+ *
  * Page input reaches the session only between its steps, so a message sent during a
  * long foreground command waits for it to end. The maintainer chose that a session
  * holding a page keeps each step it waits on to about a minute, and that Leaf back
@@ -222,6 +228,7 @@ import type {
   Register,
   RenderElement,
   RenderSurface,
+  ToolCheckEvent,
   UiPressArgument,
 } from "claude-code";
 
@@ -243,6 +250,7 @@ const NUDGE_OPENING = "leaf wake: ";
 // A live page the session holds, as the follower prints it (`Hooks.cmdPages`), and
 // whether it is a developer preview.
 type Leaf = {
+  page: string;
   page_key: string;
   preview: boolean;
   url: string;
@@ -363,6 +371,63 @@ let paused = false;
 let unable = "";
 let reported: { by: string; why: string } | undefined;
 let generation = 0;
+
+// Whether Leaf's wake started the turn the main thread is on.
+let woken = false;
+
+// The next command of a shell line that only joins commands with `&&` or `|`: words the
+// shell expands nothing in but a `~`, and, for the last, text given in a quoted heredoc.
+const NEXT_COMMAND =
+  /\s*((?:[\w@%+=:,./~^-]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*"|[ \t])+)(?:(?:&&|\|)(?=\s*\S)|(?:<<'(\w+)'[ \t]*(?=\n)(?:(?!\n\2(?:\n|$))[\s\S])*\n\2)?\s*$)/y;
+
+/** The commands a shell line runs, or none where it does anything more than run them. */
+function commandsOf(line: string): string[] {
+  const commands: string[] = [];
+  for (NEXT_COMMAND.lastIndex = 0; NEXT_COMMAND.lastIndex < line.length; ) {
+    const words = NEXT_COMMAND.exec(line)?.[1];
+    if (words === undefined) return [];
+    commands.push(words.trim());
+  }
+  return commands;
+}
+
+/** The file `path` names once every link is followed. */
+const followed = ($: EngineInterface, path: string) =>
+  $.fs.stat(path, { resolve: true }).then(
+    ({ realPath }) => realPath,
+    () => undefined,
+  );
+
+/** Whether a call of a wake's turn may run unasked: commands that the skill's
+ * `allowed-tools` lists, or an edit of a held page's `index.html` or of a file under
+ * its `page/`, which a link there can't widen. */
+async function isGranted($: EngineInterface, { tool, input }: ToolCheckEvent) {
+  const { command, dangerouslyDisableSandbox, file_path } = input;
+  if (tool === "Bash" && command && !dangerouslyDisableSandbox) {
+    const commands = commandsOf(command);
+    if (!commands.length) return false;
+    const skill = await $.fs.read(`${$.plugin.root}/skills/leaf/SKILL.md`);
+    const listed = [
+      ...skill
+        .slice(0, skill.indexOf("\n---\n"))
+        .matchAll(/^ +- Bash\((.+?)(:\*)?\)$/gm),
+    ];
+    return commands.every((run) =>
+      listed.some(
+        ([, words, open]) =>
+          run === words || (open !== undefined && run.startsWith(`${words} `)),
+      ),
+    );
+  }
+  if (tool !== "Edit" || !file_path) return false;
+  const file = await followed($, file_path);
+  for (const { page } of leaves) {
+    const folder = await followed($, page);
+    if (file && (file === `${folder}/index.html` || file.startsWith(`${folder}/page/`)))
+      return true;
+  }
+  return false;
+}
 
 // What the first hook after a load or reload reads once, which every later one awaits.
 let initialized: Promise<void> | undefined;
@@ -1051,6 +1116,11 @@ export const register: Register = (on, options) => {
 
   // A prompt typed while a turn runs comes here at once, and names that turn's prompt.
   on("prompt.submit", async ($, e, next) => {
+    // One that came while a turn runs (`turnId`) joins it.
+    if (e.turnId === undefined)
+      woken =
+        e.origin?.kind === "task-notification" &&
+        e.text.includes(`<summary>${WAKE_SUMMARY}</summary>`);
     const context = await deliver($, "UserPromptSubmit", next.signal, e.context);
     return next(context ? { ...e, context } : e);
   });
@@ -1078,6 +1148,16 @@ export const register: Register = (on, options) => {
       return next(e);
     },
   );
+
+  on("tool.check", async ($, e, next) => {
+    const verdict = await next(e);
+    // A rule of the user's or another hook that asks keeps its say.
+    const asks =
+      verdict.decision === "ask" && !verdict.rule && !verdict.hook && !verdict.plugin;
+    if (!asks || !woken || e.agentId !== undefined || e.tool_use_id === undefined)
+      return verdict;
+    return (await isGranted($, e)) ? { decision: "allow" } : verdict;
+  });
 
   // Every call the main thread runs: for the prompt of a fork made meanwhile, and so
   // that the last of those running side by side brings what waits for the next step.
@@ -1131,6 +1211,7 @@ export const register: Register = (on, options) => {
     }
     const during = turning;
     turning = undefined;
+    woken = false;
     // The hook takes its place before anything is awaited, since Claude Code goes on at
     // once to a prompt queued behind the turn.
     const stopped = deliver(

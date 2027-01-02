@@ -508,6 +508,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         for (const [pageDir, listing] of live) {
           const preview = yield* pageServices.isPreview(pageDir);
           pagesOut.push({
+            page: pageDir,
             page_key: listing.page_key,
             url: listing.url,
             title: listing.title,

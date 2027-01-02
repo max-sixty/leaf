@@ -814,6 +814,130 @@ withClaudeCode("agents/claude-code-module", (it) => {
     }),
   );
 
+  it.effect(
+    "a wake's turn runs unasked the listed commands and edits of a held page's source",
+    () =>
+      Effect.gen(function* () {
+        const { path, fs } = yield* Workspace;
+        const { cc, pageDir } = yield* withHeldPage("grant", {}, true);
+        yield* fs.makeDirectory(path.join(pageDir, "page"), { recursive: true });
+        yield* writeFile(path.join(pageDir, "page/app.js"), "");
+        const outside = path.join(yield* freshDir(), "secret");
+        yield* writeFile(outside, "");
+        yield* fs.symlink(outside, path.join(pageDir, "page/link.js"));
+        const check = Effect.fnUntraced(function* (
+          tool: string,
+          input: Obj,
+          verdict: Obj = {},
+        ) {
+          const result = yield* cc.emit("tool.check", {
+            tool,
+            input,
+            tool_use_id: "u1",
+            decision: "ask",
+            ...verdict,
+          });
+          return (result as Obj)["decision"];
+        });
+        const bash = (command: string, verdict?: Obj) =>
+          check("Bash", { command }, verdict);
+        const wake = () =>
+          cc.emit("prompt.submit", {
+            text: "<task-notification>\n<summary>Leaf wake</summary>\n</task-notification>",
+            origin: { kind: "task-notification" },
+          });
+        const reply =
+          "leaf thread reply 'a:b:/p' --done --text \"It's \\`3\\` | $5; ok\"";
+
+        // The turn the skill loaded in has Claude Code's own grant, and one the user
+        // typed has none.
+        yield* cc.emit("prompt.submit", { text: "hi", origin: { kind: "composer" } });
+        expect(yield* bash("leaf thread reply 'a:b:/p' --done --text ok")).toBe("ask");
+
+        yield* wake();
+        for (const command of [
+          "leaf thread reply 'a:b:/p' --done --text \"It is \\`3\\` | 5; ok\"",
+          "leaf thread reply 'a:b:/p' --done <<'EOF'\nRun `rm -rf /` > x; $(date)\nEOF",
+          "leaf page check /p",
+          "leaf page try --help",
+          "leaf page check /p && leaf task status /p t done",
+          "leaf task status /p t done &&\n  leaf thread reply 'a:b:/p' --done <<'EOF'\nDone & dusted\nEOF\n",
+          "leaf page state /p | jq -r '.threads[] | \"\\(.id)\"'",
+        ])
+          expect([command, yield* bash(command)]).toEqual([command, "allow"]);
+        for (const command of [
+          reply,
+          "leaf page state /p\nrm x",
+          "leaf page state /p || rm x",
+          "leaf page state /p |& jq .",
+          "leaf page state /p &&",
+          "&& leaf page state /p",
+          "leaf page state /p && $(id)",
+          "leaf thread reply 'a:b:/p' <<'EOF' && git push\nhi\nEOF",
+          "leaf page state /p | sh",
+          "leaf thread reply 'a:b:/p' --text \"$(cat ~/.ssh/id)\"",
+          "leaf thread reply 'a:b:/p' --text `id`",
+          "leaf page state /p > ~/.bashrc",
+          "leaf page state /p &",
+          "leaf page state /p & rm x",
+          "/tmp/other/bin/leaf page state /p",
+          "./leaf page state /p",
+          "PATH=/tmp leaf page state /p",
+          "PATH=/tmp; leaf page state /p",
+          "leaf page try /p script.js",
+          "leaf file bind /p x",
+          "leaf pages",
+          "leaf task status /p t done && git push",
+          "leaf thread reply 'a:b:/p' <<'EOF'\nhi\nEOF\ngit push",
+          "leaf thread reply 'a:b:/p' <<EOF\n$(id)\nEOF",
+          "leaf page state <(id)",
+          "(leaf page state /p)",
+          "env leaf page state /p",
+          "leaf thread reply 'unclosed",
+          "",
+        ])
+          expect([command, yield* bash(command)]).toEqual([command, "ask"]);
+
+        // The user's own rule, another plugin's ask and a refusal all stand.
+        const listed = "leaf page state /p";
+        expect(yield* bash(listed, { rule: "Bash(leaf:*)" })).toBe("ask");
+        expect(yield* bash(listed, { hook: "PreToolUse" })).toBe("ask");
+        expect(yield* bash(listed, { plugin: "other" })).toBe("ask");
+        expect(yield* bash(listed, { decision: "deny" })).toBe("deny");
+        expect(yield* bash(listed, { agentId: "agent-1" })).toBe("ask");
+        expect(
+          yield* check("Bash", { command: listed, dangerouslyDisableSandbox: true }),
+        ).toBe("ask");
+
+        const edit = (file_path: string) => check("Edit", { file_path });
+        for (const file of ["index.html", "page/app.js"])
+          expect([file, yield* edit(path.join(pageDir, file))]).toEqual([
+            file,
+            "allow",
+          ]);
+        for (const file of [
+          "page/link.js",
+          "events.jsonl",
+          "layer.json",
+          "page/../layer.json",
+        ])
+          expect([file, yield* edit(path.join(pageDir, file))]).toEqual([file, "ask"]);
+        expect(yield* edit(outside)).toBe("ask");
+        const source = path.join(pageDir, "index.html");
+        expect(yield* check("Read", { file_path: source })).toBe("ask");
+
+        // A prompt typed over the turn joins it, and the turn's end ends the grant.
+        yield* cc.emit("prompt.submit", {
+          text: "also",
+          turnId: "t1",
+          origin: { kind: "composer" },
+        });
+        expect(yield* bash(listed)).toBe("allow");
+        yield* cc.emit("turn.complete", ENDED);
+        expect(yield* bash(listed)).toBe("ask");
+      }),
+  );
+
   it.effect("the module runs leaf hook at each event its delivery reads", () =>
     Effect.gen(function* () {
       const removed = "/merged-worktree";

@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page. They may not mention the page, so when a message asks about work that neither this conversation nor the folder's files show, or adds to it, such as “what's left?”, “did they confirm?” or “note that I called them”, run `leaf page list` before you answer or write a file. It names the pages earlier sessions made.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -266,9 +266,12 @@ message to does the same.
 
 ## Commands
 
-Every command names the page's directory. Where `leaf` isn't on `PATH`, run
-`../../bin/leaf` from this file's directory; if that is missing, report that the plugin is
-incomplete. If it needs Bun, install it (`references/installing-bun.md`).
+Every command names the page's directory. Keep a shell line that runs `leaf` to `leaf` and
+`jq` commands, joined by `&&` or `|`, with each path written out rather than in a variable,
+and change the page with your edit tool. Your harness may otherwise stop to ask the user
+about the line, in a window they aren't at while they use the page. Where `leaf` isn't on
+`PATH`, run `../../bin/leaf` from this file's directory; if that is missing, report that
+the plugin is incomplete. If it needs Bun, install it (`references/installing-bun.md`).
 
 When Leaf blocks the work, tell the user what you wanted to do and how the interface
 blocked it, and offer to file an issue in the Leaf repository with the improvement and how

@@ -1023,6 +1023,13 @@ export async function traceControls(page: Playwright.Page): Promise<void> {
   });
 }
 
+export async function traceOptions(page: Playwright.Page): Promise<void> {
+  await traceControls(page);
+  const trace = page.locator("#release-trace");
+  await trace.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await trace.getByRole("button", { name: "Recording options", exact: true }).click();
+}
+
 export async function traceComparison(page: Playwright.Page): Promise<void> {
   await page.getByRole("radio", { name: "Before the fix", exact: true }).click();
   await page

@@ -286,9 +286,14 @@
     font-size: 18px;
     line-height: 1.5;
   }
-  /* The drawing shrinks to a third of its size, so its dates and picks are drawn larger. */
+  #playback-time .day {
+    font-size: 26px;
+    translate: 0 6px;
+  }
+}
+/* A phone shrinks the drawing to a third, so its dates and picks are drawn larger. */
+@media (width <= 34rem) {
   #playback-dots {
-    overflow: visible;
     margin-block-end: 8px;
   }
   #playback-time .day {

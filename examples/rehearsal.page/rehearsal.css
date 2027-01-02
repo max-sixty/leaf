@@ -209,6 +209,9 @@ lf-rehearsal lf-icon {
 .scores {
   min-inline-size: 0;
   padding-block: 0.8rem 2rem;
+  /* A comment's mark on the music keeps under the programme, and under what stands at the
+     foot (lf-rehearsal.js, `Cover`). */
+  --lf-top: var(--head);
 }
 .score {
   padding-block-start: calc(var(--air) / 2);

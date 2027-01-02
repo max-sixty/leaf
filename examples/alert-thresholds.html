@@ -109,9 +109,11 @@
         background: var(--lf-card);
       }
 
+      /* Threshold and Route stand side by side, as tall as the evidence beside them. */
       .alert-settings {
         display: grid;
-        align-content: start;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
         gap: var(--lf-sp-3);
       }
 
@@ -293,7 +295,7 @@
           }[route];
           const catches = missed
             ? `misses ${plural(missed, "real incident")}`
-            : `catches ${happened === 1 ? "the" : `all ${happened}`} real`;
+            : `catches ${happened === 1 ? "the real one" : `all ${happened} real ones`}`;
           const outcome = pair.querySelector(".alert-outcome");
           setTextIfChanged(outcome, `Proposed · ${does} · ${catches}`);
           const noisy = route === "page" && fired > real;
@@ -341,7 +343,7 @@
     <main class="layout-column">
       <hgroup>
         <p id="alert-eyebrow">payments-api · alerting</p>
-        <h1 id="alert-title">Tune payments-api's alert thresholds</h1>
+        <h1 id="alert-title">Tune payments-api’s alert thresholds</h1>
       </hgroup>
       <p class="lf-lede" id="alert-lede">
         On-call asked for at most 10 pages a month, every page a real incident, and a
@@ -905,7 +907,7 @@
           <details>
             <summary>Instruction to agent</summary>
             <output name="summary" id="alert-instruction">
-              Apply these settings to payments-api's alerts in the monitoring config:
+              Apply these settings to payments-api’s alerts in the monitoring config:
               payments-5xx-rate over <output for="rate-threshold"></output>, route
               <output for="rate-route"></output>; payments-p99-latency over
               <output for="latency-threshold"></output>, route

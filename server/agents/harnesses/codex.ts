@@ -44,7 +44,7 @@ const POLL_UNIFIED_EXEC =
  * Codex's background process replaces itself. That process gives its threads 10 s to shut
  * down, and its successor loads them again as it starts.
  */
-export const RESTART_GRACE: Duration.Duration = Duration.seconds(30);
+const RESTART_GRACE: Duration.Duration = Duration.seconds(30);
 
 const unwrapHookPrompts = (text: string): string => {
   if (!text.toLowerCase().includes("<hook_prompt")) return text;

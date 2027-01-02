@@ -906,7 +906,7 @@ export function papersOut(page) {
       `My father, ${patient}, came home from ${data.papers.discharge.from} on ${fullDate(data.patient.home)}. Your list of ${list.length} medicines and what he takes no longer match.`,
       ...(add.length
         ? [
-            `Not on your list: ${listed(add.map((m) => `${lower(m)} ${m.strength}, ${timesOf(data, m)}`))}.`,
+            `Not on your list: ${add.map((m) => `${lower(m)} ${m.strength}, ${timesOf(data, m)}`).join("; ")}.`,
           ]
         : []),
       `Still on your list, but last filled years ago: ${listed(old.map((l) => `${l.drug.toLowerCase()} (${l.last})`))}. Please take ${old.length === 1 ? "it" : "them"} off if that’s right.`,

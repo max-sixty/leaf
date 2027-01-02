@@ -6,6 +6,7 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Aims from "../../../in_page/aims.ts";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
+import type * as Recorder from "../../../in_page/recorder.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
   appendComment,
@@ -69,6 +70,7 @@ const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
 );
+const recorder = inPage<typeof Recorder>("tests/in_page/recorder.js");
 const workListsInPage = inPage<typeof WorkLists>("tests/in_page/work_lists.js");
 
 const PLAYGROUND_PAGE = cardPlaygroundPage("top", {
@@ -5165,6 +5167,29 @@ test("an option's ⓘ pictures it alone, a press keeps it open, and neither chan
   await expect(infoOf(page, "calm")).toBeFocused();
 });
 
+test("a page whose script imports Leaf's has its pictures while it is recorded", async ({
+  page,
+  serve,
+}) => {
+  const look = lookPage('<p id="said"></p>', DRAWS, GOLD);
+  const served = await serve(
+    look.replace(
+      "<script>",
+      '<script type="module">import { Focus } from "/runtime/leaf.js";',
+    ),
+  );
+  await openPage(page, served.url);
+  await recorder.call("recording", page);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+  // Chromium drew some of them all the same.
+  for (const option of ["loud", "plain", "loud", "plain"]) {
+    await infoOf(page, option).hover();
+    await expect(visible).toHaveCount(1);
+    await page.locator("h1").hover();
+    await expect(visible).toHaveCount(0);
+  }
+});
+
 test("Escape puts the picture away before it closes the panel", async ({
   page,
   serve,
@@ -5860,7 +5885,11 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await expect(shown).toHaveCount(0);
   await loud.click();
   await expect(shown).toBeVisible();
-  await loud.press("Enter");
+  await loud.focus();
+  await page.keyboard.down("Enter");
+  // Held, it repeats.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(shown).toHaveCount(0);
 });
 

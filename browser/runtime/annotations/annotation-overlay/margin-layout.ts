@@ -453,12 +453,18 @@ function passageBlock(words: Node, target: Element) {
 }
 // The same for a target that is itself a run of words, as a small change inside a
 // paragraph is: the paragraph, the first box out from it that is no run of words. Null
-// for a target that draws a box of its own, which the pin stands by.
+// for a target that draws a box of its own, which the pin stands by, as a picture does
+// though CSS computes it inline, for a part of a picture, whose words are the picture's,
+// and for one holding only pictures.
 function runBlock(target: Element) {
   const parts = shownParts(target);
   if (
-    !parts.length ||
-    !parts.every((part) => /^(contents|inline)$/.test(getComputedStyle(part).display))
+    !parts.some((part) => part.textContent.trim()) ||
+    !parts.every(
+      (part) =>
+        /^(contents|inline)$/.test(getComputedStyle(part).display) &&
+        !part.closest(DRAWING),
+    )
   )
     return null;
   const holder = blockHolding(target);

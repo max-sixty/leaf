@@ -261,7 +261,7 @@ export const makeAgentTestLayer = (env: TestEnv, opts: AgentTestLayerOptions = {
   const hooksLayer = Hooks.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        wrapLayer(Wake, Wake.layer, opts.wrapWake),
+        wrapLayer(Wake, Wake.layer.pipe(Layer.provide(Thread.layer)), opts.wrapWake),
         Thread.layer,
         ThreadTitles.layer,
         Reconnect.layer,

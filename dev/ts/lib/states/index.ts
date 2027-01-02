@@ -244,6 +244,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("threads-on-it", "ship-review", panel.threadsOnIt, {
     region: ".lf-fp-opened",
   }),
+  makeState("threads-walked", "ship-review", panel.threadsWalked),
   makeState("floating-thread-expanded", "ship-review", panel.floatingThreadExpanded, {
     region: ".lf-floating-panel",
   }),
@@ -336,6 +337,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#merge-film .film-stage",
   }),
   makeState("live-sample-embedded", "feature-gallery", widgets.liveSampleEmbedded, {
+    region: "#bg-live-sample",
+  }),
+  makeState("live-sample-pointed", "feature-gallery", widgets.liveSamplePointed, {
+    region: "#bg-live-sample",
+  }),
+  makeState("live-sample-failed", "feature-gallery", widgets.liveSampleFailed, {
     region: "#bg-live-sample",
   }),
   makeState("live-sample-full-view", "feature-gallery", widgets.liveSampleFullView, {

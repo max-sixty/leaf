@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 15464,
+    "delivery_clauses_distinct_total_chars": 15474,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3860,
+        "handling_bytes": 3870,
         "threads_bytes": 454,
-        "total_bytes": 5252,
+        "total_bytes": 5262,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3997,
+        "handling_bytes": 4007,
         "threads_bytes": 1033,
-        "total_bytes": 6018,
+        "total_bytes": 6028,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3966,
+      "action_in_thread": 3976,
       "action_page_question": 1772,
-      "comment_untitled": 3807,
-      "edit_rewrite": 4039,
-      "reaction_on_reply": 4536,
-      "reply_titled": 3933,
+      "comment_untitled": 3817,
+      "edit_rewrite": 4049,
+      "reaction_on_reply": 4546,
+      "reply_titled": 3943,
       "resolve": 317,
     },
     "wakes_chars": {
@@ -626,8 +626,8 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 3278,
-      "opening": "If the event asks for work, first post one line in its",
+      "chars": 3288,
+      "opening": "If the event asks for work, post one line in its thread",
       "when": [
         "always",
       ],
@@ -758,7 +758,7 @@ The conversation above ends where the session last sent it to the model. The who
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",
@@ -771,7 +771,7 @@ The session is running a tool now, which the conversation above doesn't show, an
 
 <thread-json>
 
-The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("Reading the reconnect traces"; "Recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
 
 Reply with this JSON alone: {"line": "<the line>"}
 </leaf-line-fork>",

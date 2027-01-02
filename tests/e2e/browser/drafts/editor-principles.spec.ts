@@ -210,20 +210,23 @@ test(
   "a press puts the caret where the pointer is and selects nothing",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const { field } = await openDraft(page, serve, TABLE);
-    for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
-      await setCaret(field, 0);
-      await rendered(page);
-      const point = await wordAt(field, word);
-      await press(page, point);
-      const at = TABLE.indexOf(word);
-      expect(await selected(field), word).toBe("");
-      const [caret] = await readCaret(field);
-      expect([at + 1, at + 2], word).toContain(caret);
-      // The source the first press showed has moved the word from under the second.
-      await press(page, point, 2);
-      expect(await selected(field)).toBe(word);
-    }
+    // The last line is empty, and reads differently while the caret is on it.
+    const source = `${TABLE}\n\n>`;
+    const { field } = await openDraft(page, serve, source);
+    for (const start of [0, source.length])
+      for (const word of ["Owner", "Monday", "Bo", "Cy", "Tuesday", "guide"]) {
+        await setCaret(field, start);
+        await rendered(page);
+        const point = await wordAt(field, word);
+        await press(page, point);
+        const at = TABLE.indexOf(word);
+        expect(await selected(field), word).toBe("");
+        const [caret] = await readCaret(field);
+        expect([at + 1, at + 2], word).toContain(caret);
+        // The source the first press showed has moved the word from under the second.
+        await press(page, point, 2);
+        expect(await selected(field)).toBe(word);
+      }
     // A drag selects the words it crosses as they stood when it began.
     await setCaret(field, 0);
     await rendered(page);
@@ -256,3 +259,26 @@ test(
     }
   },
 );
+
+test("Shift and an arrow select onto a formula that ends the draft, and back", async ({
+  page,
+  serve,
+}) => {
+  const { field } = await openDraft(page, serve, "ab\n```math\nx^2\n```");
+  await setCaret(field, 1);
+  await rendered(page);
+  for (const [key, end] of [
+    ["ArrowRight", 2],
+    ["ArrowRight", 3],
+    ["ArrowRight", 4],
+    ["ArrowLeft", 3],
+    ["ArrowLeft", 2],
+    ["ArrowDown", 3],
+    ["ArrowDown", 18],
+    ["ArrowUp", 2],
+  ] as const) {
+    await page.keyboard.press(`Shift+${key}`);
+    await rendered(page);
+    expect(await readCaret(field), key).toEqual([1, end]);
+  }
+});

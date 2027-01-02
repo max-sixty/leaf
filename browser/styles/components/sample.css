@@ -181,11 +181,12 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
 }
 /* Under a pointer that hovers, a sample in the page starts at its frame. Reset and
  * Expand show in a box at the frame's top-right corner, in the seat a code block's Copy
- * takes (integration.css), while the pointer is over the sample or the keyboard is on
- * one of them. A press's focus alone doesn't keep them over the sample's words. The
- * status stands at the frame's other top corner whether they show or not. It has the
- * frame's ground, since the sample's page can draw before it is ready. Nothing else in
- * the line takes a press, so the words beneath do. */
+ * takes (integration.css), while the pointer is over the sample, the keyboard is on one
+ * of them or Go-to stands, which gives letters only to what shows. A press's focus alone
+ * doesn't keep them over the sample's words. The status stands at the frame's other top
+ * corner whether they show or not. It has the frame's ground, since the sample's page can
+ * draw before it is ready. Nothing else in the line takes a press, so the words beneath
+ * do. */
 @media (hover: hover) {
   .lf-sample-view:not(:modal) {
     > .lf-sample-controls {
@@ -211,7 +212,8 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
       opacity: 0;
     }
     &:hover .lf-sample-actions,
-    .lf-sample-actions:has(:focus-visible) {
+    .lf-sample-actions:has(:focus-visible),
+    body[data-lf-go-to-active] & .lf-sample-actions {
       opacity: 1;
       pointer-events: auto;
     }

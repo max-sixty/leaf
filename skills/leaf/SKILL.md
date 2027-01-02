@@ -162,11 +162,12 @@ substantial new material late in a long session, start a fresh author subagent
 
 ## Check and review
 
-The user waits for your words: the link to a first draft, and the answer to each message.
-A later save changes the page they have open in place. So send the words as soon as the
-page that holds them is saved, then check it in the same turn, while they read. Check
-first only where a fix can't reach the reader: an exported copy, or a page someone else
-will open.
+The user waits for your words: the link to a first draft, the answer to each message, and
+the news that work is finished. A later save changes the page they have open in place. So
+send the link or the answer as soon as the page that holds it is saved, then check the
+page in the same turn, while they read. Say in one line that work is finished, with its
+result, before you redraw the page for it. Check first only where a fix can't reach the
+reader: an exported copy, or a page someone else will open.
 
 Run `leaf page check <page>`, fix every failure, and inspect the saved screenshots
 (`browser.screenshots`, desktop and phone widths). Fix anything the user would notice (an

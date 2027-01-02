@@ -1670,10 +1670,6 @@
      does. The name reads over its note in weight and ink. */
   .lf-fp-version > .lf-fp-item {
     grid-row: 1;
-    align-items: baseline;
-  }
-  .lf-fp-version > .lf-fp-item > .lf-fp-end {
-    display: none;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-label {
     display: grid;
@@ -1840,16 +1836,11 @@
   .lf-fp-view[data-lf-route="work-list"] {
     scrollbar-gutter: stable;
   }
-  .lf-fp-work-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lf-fp-work-item {
-    display: block;
-  }
-  .lf-fp-work-line {
-    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
-    /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
-    @media (pointer: coarse) {
+  /* Each line ends where its own words do, so the list shares no columns (`.lf-rows`)
+     among them. Two lines fit a finger's row, so an answer arriving under a title moves
+     nothing. */
+  @media (pointer: coarse) {
+    .lf-fp-work-line {
       padding-block: 4px;
     }
   }
@@ -1943,9 +1934,12 @@
       }
     }
   }
+  .lf-fp-work {
+    --lf-fp-work-mark: 16px;
+  }
   .lf-fp-work-mark {
     place-items: center;
-    inline-size: 16px;
+    inline-size: var(--lf-fp-work-mark);
   }
   /* The mark of a goal that waits on a question is the way to it, by a press over it. */
   .lf-fp-work-item:has(> .lf-fp-work-waits) {
@@ -1962,7 +1956,9 @@
   .lf-fp-work-waits {
     z-index: 1;
     height: auto;
-    margin-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
+    margin-inline-start: calc(
+      var(--lf-row-pad) + (var(--lf-fp-work-mark) - var(--lf-symbol-action-hit)) / 2
+    );
     > svg {
       visibility: hidden;
     }
@@ -1980,7 +1976,7 @@
   /* What a line opens to starts under its title. A card has a ground, which a message in
      it stands its controls on. */
   .lf-fp-work-steps {
-    padding: 0 0 8px 24px;
+    padding: 0 0 8px calc(var(--lf-fp-work-mark) + var(--lf-row-pad));
   }
   .lf-fp-work-item:has(> .lf-fp-work-body) {
     --lf-surface: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-fp-surface));
@@ -1998,10 +1994,10 @@
     }
   }
   .lf-fp-work-body {
-    padding: 0 8px max(4px, var(--lf-reach-room));
+    padding: 0 var(--lf-row-pad) max(4px, var(--lf-reach-room));
   }
   .lf-fp-work-item:has(> .lf-row > .lf-fp-work-mark) > .lf-fp-work-body {
-    padding-inline-start: 32px;
+    padding-inline-start: calc(2 * var(--lf-row-pad) + var(--lf-fp-work-mark));
   }
   .lf-fp-work-words {
     flex: 1 1 10em;

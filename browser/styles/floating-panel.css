@@ -838,6 +838,23 @@
       visibility: hidden;
     }
   }
+  /* The press beside words a finger chose can be as long as they are (panel/field.ts,
+     `targetPress`). The words shorten first, as beside any press, but keep over half the
+     line, so the user sees what they chose, and then the press's own word shortens. */
+  .lf-fp-field leaf-text[data-lf-says="selection"] {
+    &::part(placeholder) {
+      flex-shrink: 100000;
+      min-inline-size: 55%;
+    }
+    > .lf-compose-press {
+      flex-shrink: 1;
+      min-inline-size: 0;
+    }
+    .lf-compose-press-word {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
   .lf-fp-field leaf-text[data-lf-says="notice"] .lf-compose-placeholder-words {
     color: var(--lf-ink);
   }

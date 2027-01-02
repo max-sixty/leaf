@@ -7,7 +7,7 @@ import { selectionField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
-import { openPage, sending } from "../../harness/waits.ts";
+import { openPage, rendered, resized, sending } from "../../harness/waits.ts";
 import { holdingFinger } from "../controls/touch.ts";
 import { COMMENT_BAR, COMMENT_FIELD } from "./helpers.ts";
 
@@ -120,6 +120,58 @@ test("a picture a finger holds offers Draw, to mark one spot in it", async ({
   await draw.tap();
   await expect(page.getByRole("button", { name: "Exit Draw mode" })).toBeVisible();
   await expect(selectionField(page)).toBeHidden();
+  await page.close();
+});
+
+test("the words a finger chose stay readable beside the whole thing's press", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "The plan",
+      `<p id="first">One nightly job erases their notebooks and their files.</p>
+<lf-group id="ask" label="Keep it?"><h2>Keep it?</h2><lf-options id="pick">
+<lf-option id="yes">Keep it</lf-option><lf-option id="no">Drop it</lf-option>
+</lf-options></lf-group>`,
+    ),
+  );
+  const page = await browser.newPage({
+    viewport: { width: 360, height: 760 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await openPage(page, served.url);
+  const field = page.locator(".lf-fp-field");
+  const choose = async (said: string) => {
+    await page.locator("#first").evaluate((node, words) => {
+      const text = node.firstChild!;
+      const at = text.textContent!.indexOf(words);
+      getSelection()!.setBaseAndExtent(text, at, text, at + words.length);
+    }, said);
+    await expect(field.locator(".lf-compose-press")).toHaveText("Whole paragraph");
+    await rendered(page);
+    return field.evaluate((node) => {
+      const says = node.querySelector(".lf-compose-placeholder-words")!;
+      const quote = says.querySelector("bdi")!.getBoundingClientRect();
+      const press = node.querySelector(".lf-compose-press-word")!;
+      return {
+        seen: (says.getBoundingClientRect().right - quote.left) / quote.width,
+        pressCut: press.scrollWidth > press.clientWidth,
+      };
+    });
+  };
+
+  await resized(page, 402, 760);
+  const roomy = await choose("nightly job erases their notebooks");
+  expect(roomy.pressCut, "the words shorten first").toBe(false);
+
+  await resized(page, 360, 760);
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await page.getByRole("button", { name: "Next question" }).tap();
+  await expect(field.locator(".lf-stops")).toBeVisible();
+  const tight = await choose("nightly");
+  expect(tight.seen, "beside a walk's place").toBeGreaterThan(0.5);
   await page.close();
 });
 

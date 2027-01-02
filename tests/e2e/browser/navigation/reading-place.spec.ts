@@ -198,11 +198,16 @@ test("the edge holds the part of a tall picture it cuts", async ({ page, serve }
 // Each fills a phone's screen with nothing whose words can name a place.
 const FIELDS = (version: number) =>
   `<form id="filled">${times(40, (n) => `<p><input aria-label="Field ${n}, version ${version}"></p>`)}</form>`;
+const DIAGRAM = (version: number) =>
+  '<lf-diagram id="filled"><pre>flowchart TB\n  accTitle: The plan\n' +
+  `  accDescr: Its steps in order\n  A0[Version ${version}]\n` +
+  `${times(24, (n) => `  A${n} --> A${n + 1}[Step ${n + 1}]\n`)}</pre></lf-diagram>`;
 test.describe("a screen of no words", () => {
   // A frame shows the page with its new diagram still empty.
   test.use({ watchShifts: false });
   for (const [fills, filled, packages] of [
     ["a form", FIELDS, []],
+    ["a diagram drawn again", DIAGRAM, ["diagram"]],
   ] as const)
     test(
       `a revision that replaces ${fills} filling the screen keeps the place in it`,

@@ -292,10 +292,9 @@ export const OpenPanel = Command.make(
       const bar = yield* drawn(BarRef);
       const top = (box: Element) => box.getBoundingClientRect().top;
       const pastStart = (at: number) => at - top(host) - host.clientTop;
+      const head = bar?.checkVisibility() ? bar : strip;
       const headTop =
-        switched && !flow && (how === "press" || how === "step")
-          ? top(bar?.checkVisibility() ? bar : strip)
-          : null;
+        switched && !flow && (how === "press" || how === "step") ? top(head) : null;
       // Read before `showTab`, whose own scroll to a tab is no sticking to take back.
       const stuck = headTop !== null && pastStart(headTop) >= 1;
       if (switched && how !== "reveal") yield* views.show(panel);
@@ -315,8 +314,16 @@ export const OpenPanel = Command.make(
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
       // Under a stuck head the new panel opens at its start, and the head stays where it
       // was pressed. A landing would keep room above the set and carry the head down.
-      const past = stuck ? pastStart(headTop) : 0;
-      if (past >= 1) scrollerFor(host).scrollBy({ top: -past, behavior: "instant" });
+      if (stuck) {
+        const startAt = (at: number) => {
+          const past = pastStart(at);
+          if (past >= 1)
+            scrollerFor(host).scrollBy({ top: -past, behavior: "instant" });
+        };
+        startAt(headTop);
+        // The old panel's end had pushed this head above where it sticks; now it is back.
+        startAt(top(head));
+      }
       if (switched) layoutChanged(host);
       return Component.noop;
     }),

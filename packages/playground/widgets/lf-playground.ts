@@ -1369,10 +1369,10 @@ const sends = (node: SourceElement, form: SourceElement): boolean => {
   );
 };
 
-const isPreset = (node: SourceElement, id: string | undefined, command = "--set") =>
+const isPreset = (node: SourceElement, id: string | undefined) =>
   node.tag === "button" &&
   node.attrs.commandfor === id &&
-  node.attrs.command === command;
+  node.attrs.command === "--set";
 const isControl = ({ tag }: SourceElement) =>
   ["input", "select", "textarea"].includes(tag);
 
@@ -1840,9 +1840,7 @@ export const Playground = Html.component({
       onChange: (ask) =>
         ask?._tag === "Invoke" && ask.command === "--set"
           ? Message.PressedPreset({ query: ask.value })
-          : ask?._tag === "Invoke" && ask.command === "--keep"
-            ? Message.PressedKeep()
-            : undefined,
+          : undefined,
     },
     putAway: {
       provider: OpenTooltips,
@@ -2429,8 +2427,6 @@ export const Playground = Html.component({
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
-      if (isPreset(node, props.id, "--keep") && interactive)
-        return renderSource(h, node, { attrs: { "aria-pressed": String(isKept) } });
       if (node.tag === "button")
         return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
       const own = (laidOut && settings.get(node)) || [];

@@ -2375,53 +2375,46 @@ test("settings the user keeps come back whole, over a reload and a new version",
   ]);
 });
 
-test("an author's own button keeps the settings, on a line under its row", async ({
+test("kept settings go by the page's words, or by number, and move no button", async ({
   page,
   serve,
 }) => {
   await openDoc(
     serve,
     page,
-    "Own layout",
-    `<style>#own p { display: flex; gap: 8px; inline-size: 20rem; }</style>
-<lf-group id="own-q" label="Which ink?"><lf-playground id="own"><form>
+    "Named",
+    `<lf-group id="ink-q" label="Which ink?"><lf-playground id="ink" controls="top"><form><fieldset>
 <label><input type="radio" name="ink" value="red" checked> Red</label><label><input type="radio" name="ink" value="blue"> <span>Blue<small>3 × 6 in</small></span></label>
 <label><input type="checkbox" name="off_wed" aria-label="Wednesday"> W</label><label><input type="checkbox" name="off_fri"> Friday <small>A half day</small></label>
-<p><button>Use this ink on the sign</button><button type="button" commandfor="own" command="--keep">Keep</button></p></form></lf-playground></lf-group>
+</fieldset><footer><button>Use this ink</button></footer></form><p>Preview</p></lf-playground></lf-group>
 <lf-group id="bare-q" label="Which paper?"><lf-playground id="bare"><form>
 <label><input type="radio" name="paper" value="thin" checked> Thin</label><button>Use this paper</button></form></lf-playground></lf-group>
-<lf-group id="order-q" label="Which order?"><lf-playground id="order"><form><input type="hidden" name="order" value="1"><button type="button" onclick="const { order } = form.elements; order.value += 1; order.dispatchEvent(new Event('input', { bubbles: true }))">Move</button>
-<button>Use this order</button><button type="button" commandfor="order" command="--keep">Keep</button></form></lf-playground></lf-group>`,
+<lf-group id="order-q" label="Which order?"><lf-playground id="order" controls="top"><form><input type="hidden" name="order" value="1"><button type="button" onclick="const { order } = form.elements; order.value += 1; order.dispatchEvent(new Event('input', { bubbles: true }))">Move</button>
+<footer><button>Use this order</button></footer></form><p>Preview</p></lf-playground></lf-group>`,
   );
-  const own = page.locator("#own");
-  const send = btn(own, "Use this ink on the sign");
-  const keep = btn(own, "Keep", true);
-  const kept = own.getByRole("group", { name: "Kept settings" });
-  await own.getByRole("radio", { name: "Blue" }).click();
+  const keepIn = (playground: Locator) => btn(playground, "Keep these settings");
+  const keptIn = (playground: Locator) =>
+    playground.getByRole("group", { name: "Kept settings" });
+  const ink = page.locator("#ink");
+  await ink.getByRole("radio", { name: "Blue" }).click();
   for (const day of ["Wednesday", "Friday"])
-    await own.getByRole("checkbox", { name: day }).click();
-  const row = { send: await send.boundingBox(), keep: await keep.boundingBox() };
-  await sending(page, "the ink", () => keep.click());
-  await expect(keep).toHaveAttribute("aria-pressed", "true");
-  await expect(kept.getByRole("button")).toHaveText([
+    await ink.getByRole("checkbox", { name: day }).click();
+  const send = btn(ink, "Use this ink");
+  const stood = await boxOf(send);
+  await sending(page, "the ink", () => keepIn(ink).click());
+  await expect(keptIn(ink).getByRole("button")).toHaveText([
     "Blue · Wednesday: on · Friday: on",
   ]);
-  expect({ send: await send.boundingBox(), keep: await keep.boundingBox() }).toEqual(
-    row,
-  );
-  expect((await kept.boundingBox())!.y).toBeGreaterThanOrEqual(
-    row.send!.y + row.send!.height,
-  );
+  expect(await boxOf(send)).toEqual(stood);
+  // Only Leaf's own layout has the button.
   await expect(page.locator("#bare").getByRole("button")).toHaveCount(1);
 
   // What the page has no words for is kept by number.
   const order = page.locator("#order");
   for (const names of [["Version 1"], ["Version 1", "Version 2"]]) {
     await btn(order, "Move").click();
-    await sending(page, "the order", () => btn(order, "Keep", true).click());
-    await expect(
-      order.getByRole("group", { name: "Kept settings" }).getByRole("button"),
-    ).toHaveText(names);
+    await sending(page, "the order", () => keepIn(order).click());
+    await expect(keptIn(order).getByRole("button")).toHaveText(names);
   }
 });
 

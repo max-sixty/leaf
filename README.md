@@ -29,7 +29,7 @@ Leaf needs macOS, Linux, or WSL 2 on Windows, with
 [Bun](https://bun.sh/docs/installation) 1.5.0 or later, which your agent can install. In Claude Code 2.1.326 or later:
 
 ```
-/plugin install leaf --marketplace max-sixty/leaf
+/plugin install leaf --marketplace max-sixty/leaf@release
 ```
 
 <details>
@@ -38,7 +38,7 @@ Leaf needs macOS, Linux, or WSL 2 on Windows, with
 In Codex:
 
 ```
-mkdir -p ~/.codex/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &&
+mkdir -p ~/.codex/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/release.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-release &&
 codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
@@ -52,7 +52,7 @@ To update it, see [Using a page](https://leaf.page/using/#update).
 In Antigravity, for its desktop app and `agy`:
 
 ```
-agy plugin install https://github.com/max-sixty/leaf
+agy plugin install https://github.com/max-sixty/leaf/tree/release
 ```
 
 In T3 Code, install Leaf in the underlying agent (or put `bin/leaf` on `PATH` with
@@ -61,7 +61,8 @@ In T3 Code, install Leaf in the underlying agent (or put `bin/leaf` on `PATH` wi
 In Pi, as an experiment:
 
 ```
-pi install git:github.com/max-sixty/leaf
+mkdir -p ~/.pi/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/release.tar.gz | tar xz --strip-components 1 -C ~/.pi/leaf leaf-release &&
+pi install ~/.pi/leaf
 ```
 
 </details>

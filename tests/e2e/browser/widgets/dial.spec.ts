@@ -630,7 +630,8 @@ test("Skim keeps what the author marks whatever it is", async ({ page, serve }) 
   await depth(page, "Everything");
   await expect(page.locator("#raw-figure")).toBeVisible();
   await depth(page, "Read");
-  await expect(page.locator("main [hidden]")).toHaveCount(0);
+  // A chart keeps its name in a hidden part of its own (lf-chart.ts).
+  await expect(page.locator("main [hidden]:not(lf-chart *)")).toHaveCount(0);
 });
 
 test("Tab passes over what Skim folds, and stops on it once shown", async ({

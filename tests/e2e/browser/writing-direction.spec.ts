@@ -189,18 +189,30 @@ test(
     expect(prompts).toContainEqual(["Something else…", "ltr"]);
     expect(new Set(prompts.map(([, dir]) => dir))).toEqual(new Set(["ltr"]));
 
-    // In the field too, where the caret stands beside the words until it holds some.
+    // They stay put as the user goes to the field, with the caret at their right.
     const field = page.locator("#pick leaf-text");
-    await field.click();
-    const hint = field.locator(".lf-compose-placeholder");
-    await expect(hint).toBeVisible();
-    const starts = () =>
+    const wordsRight = () =>
       field.evaluate((el) => {
-        const box = el as Element & { caretBox: { right: number } };
-        const words = el.querySelector(".lf-compose-placeholder")!;
-        return Math.abs(box.caretBox.right - words.getBoundingClientRect().right);
+        const hint =
+          el.querySelector(".lf-compose-placeholder-words") ??
+          (el as ElementWithTestRoot).testRoot!.querySelector(
+            ".lf-field-placeholder-plain",
+          )!;
+        const r = document.createRange();
+        r.selectNodeContents(hint);
+        return r.getBoundingClientRect().right;
       });
-    await expect.poll(starts).toBeLessThan(3);
+    const atRest = await wordsRight();
+    await field.click();
+    await expect(field.locator(".lf-compose-placeholder-words")).toBeVisible();
+    expect(Math.abs((await wordsRight()) - atRest)).toBeLessThan(2);
+    const caretRight = () =>
+      field.evaluate(
+        (el) => (el as unknown as { caretBox: { right: number } }).caretBox.right,
+      );
+    await expect
+      .poll(async () => Math.abs((await caretRight()) - (await wordsRight())))
+      .toBeLessThan(3);
     for (const [words, direction] of [
       ["Cancel", "ltr"],
       ["هذا أوضح", "rtl"],

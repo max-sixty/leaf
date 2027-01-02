@@ -181,7 +181,7 @@ import { pageUpgraded } from "../base/page-readiness.js";
 import { ServerClient } from "../transport/server-client.js";
 import { documentCapability } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";
-import { CONTEXT, PHRASING, TEXT_BLOCK } from "../state/kernel-facts.js";
+import { CONTEXT, PHRASING, SILENT, TEXT_BLOCK } from "../state/kernel-facts.js";
 import {
   EDGE,
   cut,
@@ -194,7 +194,6 @@ import {
 } from "./segment-text.js";
 import {
   INLINE_TAGS,
-  SKIP_TAGS,
   inlineElement,
   inlineText,
   normalizeInline,
@@ -542,13 +541,10 @@ const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
 // `uiInside`'s rule at one element: true where it starts chrome, false where a declared
 // label starts the page's words again inside chrome, null where it starts neither.
 const chromeMark = (el: Element) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
-// What no label can speak through: script and style text, a slot the user's
-// decision retired, a native field's default value, the no-script fallback and the
-// readings over a word (`rt`, `rp`), which would part the word from the one after it. A
-// widget's source the widget's own drawing takes over is gone with what that drawing
+// What no label can speak through: an element whose text is none of the page's words
+// (`$passages.silent`) and a slot the user's decision retired. A widget's source the widget's own drawing takes over is gone with what that drawing
 // leaves out; where its drawing shows it, it is the page's words.
-const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript", "rt", "rp"]);
-const silences = (el: Element) => SILENT_TAGS.has(el.localName) || retiredSlot(el);
+const silences = (el: Element) => SILENT.has(el.localName) || retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there
 // remains readable.
@@ -702,14 +698,14 @@ const segmentIn = (
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
 // upgrade generated, a declared label included; `named`, the words that name an element,
-// is `wrote` less a popover's and a tag chip's (`TAG`), as the server's name text is
+// is `wrote` less what is silenced, a popover's and a tag chip's (`TAG`), as the server's name text is
 // (`elementName` in server/source/passages.ts).
 // Like every reading its chrome is bounded at the root's frame, so chrome above that
 // widget is not its apparatus.
 const READINGS = {
   says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
-  named: (ctx) => !ctx.generated && !ctx.popover && !ctx.tag,
+  named: (ctx) => !ctx.generated && !ctx.silenced && !ctx.popover && !ctx.tag,
 } satisfies Record<string, (ctx: ReadingContext) => boolean>;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
 // stands in. Revision installs ask it of every node they place, so it climbs natively
@@ -1389,7 +1385,7 @@ function sourceElement(
       if (!holder) return false;
       const own = holder.attrs.id ? settled?.get(holder.attrs.id) : undefined;
       return (
-        SKIP_TAGS.has(node.tag) || (own?.tag === holder.tag && own.retires === node.tag)
+        SILENT.has(node.tag) || (own?.tag === holder.tag && own.retires === node.tag)
       );
     },
   });

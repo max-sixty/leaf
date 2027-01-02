@@ -233,9 +233,8 @@ sheet.replaceSync(`
      read. */
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
     display: flex; }
-  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
-    text-overflow: ellipsis; }
-  .lf-field-placeholder-plain { min-width: 0; }
+  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip; }
+  .lf-field-placeholder-plain { min-width: 0; text-overflow: ellipsis; }
   /* \`dir="auto"\` reads left to right while there is no word to go by. The caret starts
      where the placeholder does. */
   :host(:state(placeholder-shown)) .cm-content { direction: inherit; }

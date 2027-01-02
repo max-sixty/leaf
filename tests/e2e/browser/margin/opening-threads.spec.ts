@@ -685,6 +685,7 @@ test("a search into another tab keeps an unsent reply at hand", async ({
   await page.keyboard.press("Escape");
   await page.keyboard.press("/");
   await page.keyboard.type("captain");
+  await page.keyboard.press("Tab");
   await expect(page.locator("#winter-words")).toBeInViewport();
   await expect(page.locator(PANEL_THREAD)).toBeVisible();
   await page.keyboard.press("Escape");

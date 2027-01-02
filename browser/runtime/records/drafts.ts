@@ -805,9 +805,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // A write costs the server a locked rewrite of the page's drafts, and each tab on the
       // page a reading of them. So the drafts that changed (`due`) are written together,
       // once every write before them is answered, and then none for `SAVE_GAP`, unless a
-      // draft is sent or ends (`now`). Together, since one gesture can change several, as a
-      // move puts one draft's words in another, and the server should never hold the end of
-      // the first without the words in the second.
+      // draft is sent, ends or is emptied (`now`), since a page opened before the server
+      // hears of that takes up words that are done with. Together, since one gesture can
+      // change several, as a move puts one draft's words in another, and the server should
+      // never hold the end of the first without the words in the second.
       const due = new Set<string>();
       const save = (changed: Iterable<string>, now = false) => {
         for (const ctx of changed) due.add(ctx);
@@ -986,7 +987,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
               if (!config.offlineInteractive) keepUnsentInLayer(ctx);
-              save([ctx], record.settled);
+              save([ctx], record.settled || isEmpty(record));
             }
         }),
       );
@@ -1352,6 +1353,10 @@ export const isQuoteAlone = (
 const holdsWork = (record: ActiveDraft | null) =>
   !isQuoteAlone(record) &&
   Boolean(record?.text.trim() || draftDrawing(record?.payload) || record?.held);
+// Whether nothing is left in a draft, as a file editor leaves one once its file has the
+// words: it isn't settled, since another tab may have written over it meanwhile.
+const isEmpty = ({ text, payload, held }: ActiveDraft) =>
+  !text && !held && Object.keys(payload ?? {}).length === 0;
 export const draftHoldsWork = (ctx: string) => holdsWork(unsettledDraftRecord(ctx));
 /** Whether an unsettled draft (or any joined part of one) holds the attempt whose derived
  *  event id is `id`, such as a comment that came back unsent on reload (`address.ts`). */

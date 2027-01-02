@@ -555,7 +555,8 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // own (`indexed`). A module may rearrange its children and rewrite the words it
 // generates, so a cell keeps a selection's context off what the module draws next to
 // it, and a snapped end in the cell it was put in, as in one side of a suggestion. A
-// quote runs on from one authored child into the next (`indexed`, `walls`).
+// quote runs on across those edges, as over a row and the buttons drawn in it
+// (`indexed`, `walls`).
 //
 // An opaque widget is a mounted host whose module draws it (`upgrades`) and that does
 // not keep its markup as the author wrote it (`verbatim`). Its authored children stand
@@ -2452,7 +2453,7 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage
 // cell or the part they stand in changes. A fence is a wall, which no quote crosses,
-// where the words start or stop being a part's, a module's or a field's. The page's
+// where the words start or stop being a part's, a datum's or a field's. The page's
 // `prose` leaves out the words of its parts, with a fence where they stood, and a run
 // read only to find a selection of it again is `one cell`.
 function indexed(
@@ -2479,8 +2480,10 @@ function indexed(
     const parted = part !== previousPart || (read !== "one cell" && segment.partBefore);
     if (cell !== previousCell || parted) {
       fences.push(length);
-      if (parted || segment.gen !== previous?.gen || segment.field !== previous?.field)
-        walls.push(length);
+      const datumEdge =
+        segment.gen !== previous?.gen &&
+        [segment.gen, previous?.gen].some((el) => el?.matches(DATUM));
+      if (parted || datumEdge || segment.field !== previous?.field) walls.push(length);
     }
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);

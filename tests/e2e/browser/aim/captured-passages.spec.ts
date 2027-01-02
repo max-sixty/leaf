@@ -210,6 +210,7 @@ test(
     const source = leafPage(
       "Widget parts",
       `<h1>Parts</h1><p id="lead">The lead stands outside.</p><lf-plain id="plain">${one}${two}</lf-plain>` +
+        '<lf-rows id="rows"><p id="r1">Union Gas</p><p id="r2">Orchard Print</p></lf-rows>' +
         '<lf-group id="ask"><h2>Which one?</h2><lf-options id="picks">' +
         '<lf-option id="a"><strong>Drop it</strong> Editing continues.</lf-option>' +
         '<lf-option id="b"><strong>Keep it</strong> Costs memory.</lf-option></lf-options></lf-group>' +
@@ -225,8 +226,20 @@ test(
             content: "markup",
             example: '<lf-plain id="example"><p>Words.</p></lf-plain>',
           },
+          "lf-rows": {
+            description: "Draws a button after each authored child.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "markup",
+            example: '<lf-rows id="example"><p>Words.</p></lf-rows>',
+          },
         },
-        { "lf-plain.js": widgetFixture("authored-wrapper") },
+        {
+          "lf-plain.js": widgetFixture("authored-wrapper"),
+          "lf-rows.js": widgetFixture("authored-wrapper").replace(
+            "renderSource(h, h.props.children ?? [])",
+            "$&.flatMap((row) => [row, h.button.children('Pay')])",
+          ),
+        },
       ),
     });
     await openPage(page, served.baseUrl);
@@ -259,6 +272,14 @@ test(
         "#wall",
         "before",
         "Painted redblue before",
+      ],
+      [
+        "over a button the widget draws",
+        "#r1",
+        "Gas",
+        "#r2",
+        "Orchard",
+        "Gas Pay Orchard",
       ],
       ["within a suggestion's old words", "#wall", "red", "#wall", "red", "red"],
     ] as const)

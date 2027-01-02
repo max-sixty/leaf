@@ -127,7 +127,7 @@ export async function openPlayer(box: HTMLElement, events: eventWithTime[]) {
     // rrweb's quicker way to skip ahead makes its elements in this document, where a
     // recorded `leaf-text` would come up as a working field of Leaf's.
     useVirtualDom: false,
-    // Nothing records what a canvas or a frame of another origin holds, so each shows as
+    // Nothing records what a canvas or a frame holds, so each shows as
     // an empty place rather than as a blank the user might take for the fault.
     insertStyleRules: [
       "canvas, iframe { outline: 1px solid GrayText; outline-offset: -1px; }",

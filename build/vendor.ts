@@ -743,9 +743,10 @@ const bundles = {
   // for DOM methods no script has replaced. Leaf replaces none, so the edit has rrweb use
   // the page's own.
   //
-  // Works around rrweb 2.4.2: it reads `contentDocument` of every frame, and WebKit logs a
-  // console error for each read of a sandboxed frame without `allow-same-origin`, such as
-  // a live sample's. That read returns null anyway, so the edit takes the null unread.
+  // Works around rrweb 2.4.2: it reads the document of every frame as it loads. In Chromium
+  // that breaks a page of this origin, whose scripts then find that its root element is no
+  // `HTMLElement`, and WebKit logs a console error for each sandboxed frame. No option
+  // stops it, so the edits record every frame as rrweb does one it can't see into.
   "rrweb-record": () => ({
     out: `${assets}/vendor/rrweb-record.esm.js`,
     entryPoints: [input("entries/rrweb/record.ts")],
@@ -767,26 +768,27 @@ const bundles = {
           ["if (isUntaintedAccessors && isUntaintedMethods) {", "{"],
           [
             '!!iframe.contentDocument && !iframe.matches("[sandbox]:not([sandbox~=\\"allow-same-origin\\" i])")',
-            "!!frameDocument(iframe)",
+            "false",
           ],
           [
             'target.hasAttribute("src") && target.contentDocument)',
-            'target.hasAttribute("src") && frameDocument(target))',
+            "false)",
           ],
           [
             "if (!n.contentDocument) attributes.rr_src",
-            "if (!frameDocument(n)) attributes.rr_src",
+            "attributes.rr_src",
           ],
           [
             'if (!target.contentDocument) attributeName = "rr_src"',
-            'if (!frameDocument(target)) attributeName = "rr_src"',
+            'if (true) attributeName = "rr_src"',
+          ],
+          [
+            'serializedNode.tagName === "iframe" && !_isBlockedElement(n, blockClass, blockSelector)',
+            "false",
           ],
           [
             "export { record };",
-            "function frameDocument(frame) {\n" +
-              "  return frame.matches('[sandbox]:not([sandbox~=\"allow-same-origin\" i])') ? null : frame.contentDocument;\n" +
-              "}\n" +
-              "let closedRootOf = () => null;\n" +
+            "let closedRootOf = () => null;\n" +
               "const readClosedRoots = (read) => { closedRootOf = read; };\n" +
               "export { record, readClosedRoots };",
           ],

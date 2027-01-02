@@ -171,9 +171,7 @@ export const recorderLayer = Layer.effectDiscard(
             }
             tellStates(event.timestamp);
           },
-          // Reading a frame as it loads breaks its page in Chromium: the root element is then
-          // no `HTMLElement` to the page's own scripts.
-          blockSelector: "iframe, .lf-about-dialog, .lf-page-views",
+          blockSelector: ".lf-about-dialog, .lf-page-views",
           // A stylesheet goes by its address, as its text would take most of the recording.
           inlineStylesheet: false,
           // By tag, which rrweb reads beside the types its own type lists, so every field

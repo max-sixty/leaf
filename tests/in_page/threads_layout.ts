@@ -1,5 +1,5 @@
 /* What tests/e2e/browser/threads/layout.spec.ts does inside the page. */
-import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect.js";
 import {
   floatingPlacement,
   floatingUi,

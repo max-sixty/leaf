@@ -187,3 +187,66 @@ test("a question taller than its list arrives with its title below the heading",
     expect.soft(await over(page, "lf-group:focus-within h3"), key).toEqual([]);
   }
 });
+
+test(
+  "a list fixed down the side, over the words' start, sends no question to the foot",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const filler = '<div style="height: 1200px"></div>';
+    const served = await serve(
+      leafPage(
+        "Side",
+        `<nav id="side"><a href="#ask-b">B</a></nav><lf-tabs id="tabs" flow="page">` +
+          ["a", "b"]
+            .map(
+              (at) =>
+                `<lf-tab id="tab-${at}" label="Tab ${at}">${filler}${question(at)}${filler}</lf-tab>`,
+            )
+            .join("") +
+          "</lf-tabs>",
+        {
+          head:
+            "<style>#side { position: fixed; z-index: 2; inset: 24px auto 24px 0; width: 90px; }" +
+            " lf-tab { margin: 0; padding-inline: 0; }</style>",
+          layout: null,
+        },
+      ),
+      { packages: ["default"] },
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPage(page, served.url);
+    for (const at of ["a", "b", "a"]) {
+      await page.keyboard.press("q");
+      await scrollSettled(page);
+      await rendered(page);
+      const ask = page.locator("lf-group:focus-within");
+      await expect(ask).toHaveId(`ask-${at}`);
+      const { x, y } = (await ask.locator("h3").boundingBox())!;
+      expect(x, "the list stands over the words").toBeLessThan(90);
+      expect.soft(y, at).toBeLessThan(200);
+    }
+  },
+);
+
+test(
+  "a question after a sticky side list arrives at the window's top, not below the list",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Side list",
+        `<h1>Notes</h1><div style="display: flex; height: 1500px">` +
+          `<nav style="position: sticky; top: 0; height: 600px">Every note</nav></div>` +
+          `${question("after")}<div style="height: 1500px"></div>`,
+        { layout: null },
+      ),
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPage(page, served.url);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.keyboard.press("q");
+    await scrollSettled(page);
+    const { y } = (await page.locator("#ask-after").boundingBox())!;
+    expect(y).toBeLessThan(40);
+  },
+);

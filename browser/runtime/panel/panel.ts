@@ -264,7 +264,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -275,6 +275,7 @@ import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
 import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
+import { wheelTakenWithin } from "../readings/scroll-containers.js";
 import { IconFeature } from "../readings/widget-host-feature.js";
 import { DocumentConfig, SHARE_ROOT } from "../state/context.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -654,6 +655,18 @@ const panelCore = Effect.gen(function* () {
         event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
+    // A wheel over an open view never moves the page it covers, where the user left
+    // their place. CSS can't say so: the head and the reply box scroll nothing, and
+    // WebKit ignores `overscroll-behavior` on a view too short to scroll. A wheel with
+    // Ctrl zooms.
+    const keepWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || !event.cancelable || !panel.trail(read).length) return;
+      if (!wheelTakenWithin(at.card, event)) event.preventDefault();
+    };
+    at.card.addEventListener("wheel", keepWheel, {
+      passive: false,
+      signal: listening.signal,
+    });
     const standing = box.standBox(at);
     const fitOpened = workLists.fitter();
     const stops = [

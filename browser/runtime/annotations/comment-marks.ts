@@ -41,7 +41,7 @@ import {
   Layer,
   Scheduler,
   Stream,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";

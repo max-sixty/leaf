@@ -2,7 +2,7 @@
  * authored initial condition once from validated source markup, before content modules
  * upgrade or render it. Those values are inputs to the complete widget projection; no
  * cloned DOM, inverse action, or restoration statement is retained. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect.js";
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { says } from "../../readings/passages.js";

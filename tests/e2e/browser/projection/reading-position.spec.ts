@@ -1471,6 +1471,35 @@ for (const { name, was = reviewedDiff(), now } of [
     },
   );
 
+for (const { name, wrapped } of [
+  { name: "the same tabs", wrapped: (tabs: string) => tabs },
+  {
+    name: "tabs it wraps in a section",
+    wrapped: (tabs: string) => `<section id="all"><h2>All</h2>${tabs}</section>`,
+  },
+])
+  test(
+    `a revision that moves the line under the pointer to another tab leaves the user on theirs (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const rounds = (first: string, second: string) =>
+        `<lf-tabs id="rounds"><lf-tab id="now" label="Now"><p>This round.</p>${first}</lf-tab>` +
+        `<lf-tab id="before" label="Before"><p>Earlier rounds.</p>${second}</lf-tab></lf-tabs>`;
+      const served = await serve(review(rounds(reviewedWords, "")));
+      await openPage(page, served.baseUrl);
+      await page.locator("#finding-4").hover();
+      await served.publish(
+        2,
+        review(wrapped(rounds(roundTwo, reviewedWords))),
+        "move the findings",
+      );
+      await waitForRevision(page, 2);
+      await rendered(page);
+      await expect(page.getByText("Result 1 of the second round.")).toBeVisible();
+      await expect(page.locator("#finding-4")).toBeHidden();
+    },
+  );
+
 test("question repaints keep the scrolled Questions view reading across resize", async ({
   page,
   serve,

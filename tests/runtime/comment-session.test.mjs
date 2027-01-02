@@ -22,7 +22,7 @@ const { registerDraftEditor } = await import("/runtime/records/draft-editors.js"
 const { EditorSessions, userInAtom } =
   await import("/runtime/records/editor-sessions.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
-const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
+const { Effect, Exit, Scope } = await import("/vendor/effect.js");
 const { openLayer } = await import("./open-layer.mjs");
 
 const servicesScope = openLayer(coreServicesLayer);

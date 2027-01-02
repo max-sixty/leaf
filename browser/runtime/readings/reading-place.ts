@@ -54,9 +54,9 @@
  * A revision can fold what the user points at or has focus on, which the line at the edge
  * says nothing of. So a revision also takes that passage (`pointedPassage`), and where it
  * folds it, opens it and keeps it as their place, but for a control they have just answered
- * a question with (features/version-continuity.js, `restoreThroughRevision`). Otherwise the
- * place above stands and opens nothing: where its line is folded away, the fold stands for
- * it.
+ * a question with (features/version-continuity.js, `restoreThroughRevision`), and but where
+ * that would switch a view switcher that stood before it. Otherwise the place above stands
+ * and opens nothing: where its line is folded away, the fold stands for it.
  *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
@@ -90,9 +90,11 @@ import { holds, intersect, overlaps } from "../shared/rect.js";
 import { userScrollsDown } from "../shared/scroll-range.js";
 import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { isWithin, upFrom } from "../lib/composed-tree.js";
+import { viewChildren } from "../lib/source-nodes.js";
 import {
   builtIn,
   closedOver,
+  closings,
   drawn,
   eachRenderedElement,
   isText,
@@ -101,6 +103,7 @@ import {
   closestAcross,
   nativeLayerHolding,
   skipped,
+  viewHolder,
 } from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
@@ -143,6 +146,7 @@ import {
   scrollToEnd,
 } from "../dom/scrolling.js";
 import { runtimeAtoms } from "../state/context.js";
+import { sourceHolds, type SourceIndex } from "../state/page-source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
 import { pageRange } from "../dom/native-selection.js";
@@ -1032,15 +1036,28 @@ export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
 }
 /** What a revision folded of the words a place names, for its caller to open: the element
  *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
- *  page shows them, and where nothing can open them or its widget's data holds them no
- *  more. */
-export function foldedPassage(view: ReadingPlace) {
+ *  page shows them, where nothing can open them or its widget's data holds them no more,
+ *  and where opening them would switch the user from a view they can stay on, in a view
+ *  switcher that `before`, the source the revision replaced, has by the same `id`. */
+export function foldedPassage(view: ReadingPlace, before?: SourceIndex) {
   if (!view.quote) return null;
   const anchor = { ...view, quote: view.quote, element: view.element ?? null };
   const at = resolveAnchor(anchor);
   const [words] = targetSegments(at);
-  if (words) return closedOver(words.node) && { words: renderedParent(words.node) };
-  const widget = awaitsDrawing(anchor, at) && elementOf(view);
+  const holder = words ? renderedParent(words.node) : elementOf(view);
+  for (let box = before && holder; before && box; box = renderedParent(box)) {
+    const switcher = closings(box).includes("view") && viewHolder(box);
+    if (!switcher) continue;
+    const stood = viewChildren(before.byId.get(switcher.id)?.children);
+    const theirs = stood.find((member) => sourceHolds(before, member, view.element));
+    // A member with no id, as a deck's card may be, can't be told from the others, so it
+    // stands.
+    const id = theirs?.attrs.id;
+    const gone = id && !switcher.querySelector(`#${CSS.escape(id)}`);
+    if (stood.length && !gone) return null;
+  }
+  if (words) return closedOver(words.node) && { words: holder };
+  const widget = awaitsDrawing(anchor, at) && holder;
   // A widget on show that is still drawing has folded nothing.
   if (!widget || (widget.ariaBusy === "true" && widget.checkVisibility())) return null;
   return { widget, anchor };

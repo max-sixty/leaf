@@ -1,6 +1,8 @@
 Third-party licenses for rrweb-replay
 
 ===== @rrweb/replay 2.4.2 (MIT) =====
+Source: https://github.com/rrweb-io/rrweb
+
 MIT License
 
 Copyright (c) 2018 Contributors (https://github.com/rrweb-io/rrweb/graphs/contributors)
@@ -24,6 +26,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== @rrweb/types 2.4.2 (MIT) =====
+Source: https://github.com/rrweb-io/rrweb
+
 MIT License
 
 Copyright (c) 2018 Contributors (https://github.com/rrweb-io/rrweb/graphs/contributors)
@@ -47,6 +51,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== @rrweb/utils 2.4.2 (MIT) =====
+Source: https://github.com/rrweb-io/rrweb
+
 MIT License
 
 Copyright (c) 2018 Contributors (https://github.com/rrweb-io/rrweb/graphs/contributors)
@@ -70,6 +76,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== @xstate/fsm 1.6.5 (MIT) =====
+Source: https://github.com/statelyai/xstate
+
 The MIT License (MIT)
 
 Copyright (c) 2015 David Khourshid
@@ -93,6 +101,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== base64-arraybuffer 1.0.2 (MIT) =====
+Source: https://github.com/niklasvh/base64-arraybuffer
+
 Copyright (c) 2012 Niklas von Hertzen
 
 Permission is hereby granted, free of charge, to any person
@@ -117,6 +127,8 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ===== mitt 3.0.1 (MIT) =====
+Source: https://github.com/developit/mitt
+
 MIT License
 
 Copyright (c) 2021 Jason Miller
@@ -140,6 +152,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== nanoid 3.3.20 (MIT) =====
+Source: https://github.com/ai/nanoid
+
 The MIT License (MIT)
 
 Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>
@@ -162,6 +176,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== picocolors 1.1.1 (ISC) =====
+Source: https://github.com/alexeyraspopov/picocolors
+
 ISC License
 
 Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov
@@ -179,6 +195,8 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ===== postcss 8.5.35 (MIT) =====
+Source: https://github.com/postcss/postcss
+
 The MIT License (MIT)
 
 Copyright 2013 Andrey Sitnik <andrey@sitnik.es>
@@ -201,6 +219,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ===== rrweb 2.4.2 (MIT) =====
+Source: https://github.com/rrweb-io/rrweb
+
 MIT License
 
 Copyright (c) 2018 Contributors (https://github.com/rrweb-io/rrweb/graphs/contributors)
@@ -224,6 +244,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===== rrweb-snapshot 2.4.2 (MIT) =====
+Source: https://github.com/rrweb-io/rrweb
+
 MIT License
 
 Copyright (c) 2018 Contributors (https://github.com/rrweb-io/rrweb/graphs/contributors)

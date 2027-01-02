@@ -44,7 +44,7 @@ import {
   Work,
 } from "/runtime/leaf.js";
 import type { LfOpenItems } from "../registry.js";
-import { actionPress, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { buttonView, buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
   renderInline,
@@ -698,7 +698,7 @@ const OpenItems = Html.component({
     };
 
     const dismissPress = (item: string, label: string, focusNext: string) =>
-      actionPress(
+      buttonView(
         h,
         "symbol",
         "lf-oi-symbol-press",
@@ -743,6 +743,7 @@ const OpenItems = Html.component({
     ) =>
       h.button
         .attrs(buttonAttributes("inline", "lf-oi-title-link"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-hint", opts?.muted ? "" : undefined)
         .attr("data-lf-oi-focus", opts?.focusKey)
         .attr("disabled", readonly ? "" : undefined)
@@ -1036,7 +1037,7 @@ const OpenItems = Html.component({
                   task?.time ? h.el("lf-age").attr("datetime", task.time) : null,
                 ),
                 undoable
-                  ? actionPress(
+                  ? buttonView(
                       h,
                       "symbol",
                       "lf-oi-symbol-press",

@@ -1,6 +1,6 @@
 /* The page Layouts a `class` attribute names, read alike by server delivery
-   (`server/serving/delivery.ts`) and the browser's declared-mark pass
-   (`browser/runtime/readings/declared-marks.ts`). */
+   (`server/serving/delivery.ts`), the stylesheet rules (`server/source/css-lint.ts`) and
+   the browser's declared-mark pass (`browser/runtime/readings/declared-marks.ts`). */
 
 const LAYOUTS: ReadonlySet<string> = new Set(["column", "workspace"]);
 

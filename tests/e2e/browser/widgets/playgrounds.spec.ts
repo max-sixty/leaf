@@ -5834,7 +5834,11 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await expect(shown).toHaveCount(0);
   await loud.click();
   await expect(shown).toBeVisible();
-  await loud.press("Enter");
+  await loud.focus();
+  await page.keyboard.down("Enter");
+  // Held, it repeats.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(shown).toHaveCount(0);
 });
 

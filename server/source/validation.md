@@ -52,7 +52,8 @@ validation". These are the decisions behind its rules:
 - **Each problem has one owner**, so that one run reports everything once. The markup
   rules own the document's markup. The capture, which collects the document and every
   file it names into a revision, owns whatever delivery couldn't deliver: a file that
-  doesn't exist, or CSS that delivery's own reader can't parse. A message has no
+  doesn't exist, CSS that delivery's own reader can't parse, or a module the page runs
+  that no browser could load (`module-links.ts`). A message has no
   capture, so its gate (`uncapturedErrors` in `revisions.ts`) checks its CSS and that
   its `/media/` files exist, but not a `/page/` file it names.
 - **A live sample**, a working page inside another, **is checked as a page of its own**

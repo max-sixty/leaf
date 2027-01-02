@@ -723,7 +723,10 @@ test(
         const { anchor } = await lastComment(served);
         expect(anchor).toEqual({
           element: id,
-          shown: { excerpt: expect.stringMatching(/^Pressed at/) },
+          shown: {
+            ...(id === "pair" && { label: "rail" }),
+            excerpt: expect.stringMatching(/^Pressed at/),
+          },
         });
         if (mark)
           await expect(widget.locator(mark)).toHaveAttribute("data-lf-has-threads", "");

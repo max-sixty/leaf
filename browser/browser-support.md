@@ -140,6 +140,20 @@ Recheck: in a page with `body { color: red }`, give `[data-m]::highlight(a)` a b
 same words. The gap closes once WebKit paints the words blue.
 `test_marked_words_are_seen_and_told_apart` reads the ink off the drawn page.
 
+### A highlight over words WebKit doesn't draw
+
+Before the next frame, WebKit lays out the page again for each highlight range in words
+it doesn't draw: in a closed `<details>`, a `hidden` box, or an off-screen
+`content-visibility: auto` one. One letter typed in page search matches thousands of
+words of a large diff, whose files off screen aren't drawn, and the page froze for
+minutes. So page search marks such a match only once its words are near the
+window (`browser/runtime/annotations/composing/page-search.ts`, `searchMarksLayer`).
+
+Recheck: put 4,000 short paragraphs, 200 to each closed `<details>`, and highlight one
+range in each of 500 of them. The frame after `CSS.highlights.set` took 6 s on January
+2, 2027 in Playwright's WebKit (build 2413), and 25 ms with the disclosures open or in
+Chromium. The gap closes once the closed ones take no longer.
+
 ### Font style in syntax highlights
 
 `::highlight()` carries only properties that don't change layout (css-highlight-api-1),

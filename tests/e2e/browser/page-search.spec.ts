@@ -125,6 +125,35 @@ test("a search marks more matches than one call takes arguments", async ({
 });
 
 const ENGINES = { tag: ["@firefox", "@webkit"] };
+
+test(
+  "a match in words not yet drawn is marked as the user comes to it",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Folded",
+        '<p id="p0">A needle.</p><details><summary>More</summary>' +
+          '<div><p id="p1"><span style="display: contents">A folded needle.</span></p></div></details>' +
+          '<div style="height: 4000px"></div>' +
+          '<div style="content-visibility: auto; contain-intrinsic-size: auto 100px">' +
+          '<p id="p2">A far needle.</p></div>',
+      ),
+    );
+    await openPage(page, served.url);
+    await page.keyboard.press("/");
+    await page.getByRole("searchbox", { name: "Search page text" }).fill("needle");
+    await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 3");
+    const marked = async () => (await marks(page)).all;
+    expect(await marked()).toEqual(["p0"]);
+    await page.getByText("More").click();
+    await expect.poll(marked).toEqual(["p0", "p1"]);
+    await page.mouse.move(400, 300);
+    await page.mouse.wheel(0, 4500);
+    await expect.poll(marked).toEqual(["p0", "p1", "p2"]);
+  },
+);
+
 /** The words selected, and whether they run backward. */
 const selected = (page: Page) =>
   page.evaluate(() => {

@@ -120,6 +120,7 @@ import type {
 import type { FleetState } from "./lf-fleet.js";
 import {
   type Finished,
+  NOTHING_WAITING,
   bySession,
   holder,
   promptTitle,
@@ -144,7 +145,8 @@ type RailBand =
   | "working"
   | "finished"
   | "stranded"
-  | "quiet";
+  | "quiet"
+  | "sessions";
 
 export type StatusMark =
   | "detached"
@@ -181,13 +183,15 @@ export type FleetPage = ServedLivePage &
  *  (`claim_session`), or the page's key where no session holds it; `session` is null
  *  there. `title` is the session's name (`railEntries`), or a one-page entry's page
  *  title, since that page's row stands for its session. `launched` is when the user asked
- *  for the session in New session, or null where they didn't. */
+ *  for the session in New session, or null where they didn't. A running session that holds
+ *  no page is an entry with no `pages`, and is its `unpaged` (`unpagedEntries`). */
 export type RailEntry = Readonly<{
   key: string;
   session: string | null;
   launched: string | null;
   title: string;
-  pages: readonly [FleetPage, ...FleetPage[]];
+  pages: readonly FleetPage[];
+  unpaged?: FleetSession;
   standing: WorkStatus;
   band: RailBand;
   waiting: Waiting;
@@ -237,8 +241,6 @@ export type RailSection = Readonly<{
   // The entries whose rows stand: an open band's all, and a folded one's held there
   // though they now belong in another band.
   drawn: readonly RailEntry[];
-  // Running sessions holding no page Fleet lists, in the band of their own.
-  sessions: readonly FleetSession[];
   /** What a band that folds is remembered by, and how many it holds. */
   fold: Readonly<{ toggle: CollapsibleBand; count: number }> | null;
   open: boolean;
@@ -306,6 +308,7 @@ const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
   finished: 4,
   stranded: 5,
   quiet: 6,
+  sessions: 7,
 };
 
 export function parseRepoWorktree(cwd: string | null): {
@@ -577,6 +580,53 @@ export function railEntries(
   });
 }
 
+/** An entry for each running session of `sessions` but those `holding` a page, the Fleet
+ *  page or one Fleet lists, as each page's listing names its session (`claim_session`): in
+ *  the band a page's row would have for what the session is doing, or in one at the foot
+ *  where its harness doesn't say. Each harness lists its sessions apart from any Leaf, so
+ *  this shows a session whose page Fleet's Leaf can't read beside one that never opened a
+ *  page. */
+export const unpagedEntries = (
+  sessions: readonly FleetSession[],
+  holding: readonly (string | null)[],
+): readonly RailEntry[] =>
+  sessions.flatMap((unpaged): readonly RailEntry[] => {
+    const { harness, session, state = "unsaid", since = null } = unpaged;
+    if (holding.includes(session)) return [];
+    const places: Record<typeof state, readonly [RailBand, WorkStatus]> = {
+      awaiting_user: [
+        "needs_attention",
+        leafSaid(
+          "awaiting_user",
+          `Waiting for you in ${HARNESS_NAMES[harness]}`,
+          since,
+        ),
+      ],
+      working: ["working", leafSaid("running", "Working", since)],
+      stopped: [
+        "needs_attention",
+        leafSaid("stalled", "Stopped", since, Boolean(since)),
+      ],
+      idle: ["quiet", leafSaid("idle", "Idle", since)],
+      unsaid: ["sessions", leafSaid("idle", "", null)],
+    };
+    const [band, standing] = places[state];
+    return [
+      {
+        key: session,
+        session,
+        launched: null,
+        title: sessionName(unpaged),
+        pages: [],
+        unpaged,
+        standing,
+        band,
+        waiting: NOTHING_WAITING,
+        parkSignature: "",
+      },
+    ];
+  });
+
 /** Whether an entry is a session that has left the listing, whose row `withGone` keeps in
  *  its band: there is nothing to open or end there. */
 const isGone = ({ band, standing }: Pick<RailEntry, "band" | "standing">) =>
@@ -594,10 +644,10 @@ export function withGone(
   const pages = new Set(gone.flatMap((entry) => entry.pages.map((p) => p.page_key)));
   return [
     ...entries.filter(({ key }) => !pages.has(key)),
-    ...gone.map(({ pages: [first, ...rest], ...entry }) => ({
+    ...gone.map((entry) => ({
       ...entry,
       session: null,
-      pages: [offeringNothing(first), ...rest.map(offeringNothing)] as const,
+      pages: entry.pages.map(offeringNothing),
       standing: leafSaid("detached", "Gone", null),
     })),
   ];
@@ -647,7 +697,8 @@ function filterEntries(
     (entry) =>
       entry.title.toLowerCase().includes(needle) ||
       entry.standing.text.toLowerCase().includes(needle) ||
-      entry.pages.some((page) => pageMatches(page, needle)),
+      entry.pages.some((page) => pageMatches(page, needle)) ||
+      (entry.unpaged && sessionMatches(entry.unpaged, needle)),
   );
 }
 
@@ -793,11 +844,6 @@ export function buildRailSections(
     readonly quietOpen: boolean;
     readonly strandedOpen: boolean;
     readonly parkedOpen: boolean;
-    // The machine's running sessions (`fleet-sessions`), of which those holding no page
-    // listed stand in a band of their own at the foot.
-    readonly sessions: readonly FleetSession[];
-    /** The session holding the Fleet page. */
-    readonly agent: string | null;
     readonly sessionsOpen: boolean;
   },
 ): readonly RailSection[] {
@@ -827,25 +873,35 @@ export function buildRailSections(
     finished: [],
     stranded: [],
     quiet: [],
+    sessions: [],
   };
   for (const entry of unparked) buckets[slot(entry).band].push(entry);
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
-    if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
-      return;
-    }
+    if (!holds.requests?.length && !holds.entries?.length) return;
     sections.push({
       id,
       label,
       requests: [],
       entries: [],
       drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
-      sessions: [],
       fold: null,
       open: true,
       showInlineUnpark: false,
       ...holds,
     });
+  };
+  const folding = (
+    band: "finished" | "stranded" | "quiet" | "sessions",
+    open: boolean,
+  ) => {
+    const held = buckets[band].filter((entry) => entry.band !== band);
+    return {
+      entries: buckets[band],
+      drawn: open ? buckets[band] : held,
+      fold: { toggle: band, count: buckets[band].length - held.length },
+      open,
+    };
   };
 
   add("new", "New", {
@@ -858,8 +914,9 @@ export function buildRailSections(
   if (options.group === "repo") {
     const byRepo = new Map<string, RailEntry[]>();
     for (const entry of unparked) {
-      if (slot(entry).band === "new") continue;
-      const repo = entry.pages[0].repo || UNATTACHED_REPO;
+      if (["new", "sessions"].includes(slot(entry).band)) continue;
+      const repo =
+        entry.pages[0]?.repo || parseRepoWorktree(entry.unpaged?.cwd ?? null).repo;
       const list = byRepo.get(repo);
       if (list) list.push(entry);
       else byRepo.set(repo, [entry]);
@@ -879,15 +936,6 @@ export function buildRailSections(
       ranked(a, b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const [band, list] of Object.entries(buckets))
       if (band !== "new") list.sort(byPlace);
-    const folding = (band: "finished" | "stranded" | "quiet", open: boolean) => {
-      const held = buckets[band].filter((entry) => entry.band !== band);
-      return {
-        entries: buckets[band],
-        drawn: open ? buckets[band] : held,
-        fold: { toggle: band, count: buckets[band].length - held.length },
-        open,
-      };
-    };
 
     if (options.group === "goal") {
       const active = [
@@ -916,7 +964,9 @@ export function buildRailSections(
       "Quiet",
       folding(
         "quiet",
-        searching || options.quietOpen || buckets.quiet.length === unparked.length,
+        searching ||
+          options.quietOpen ||
+          buckets.quiet.length + buckets.sessions.length === unparked.length,
       ),
     );
   }
@@ -927,16 +977,11 @@ export function buildRailSections(
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
   });
-  const unpaged = sessionsWithoutPage(
-    options.sessions,
-    [options.agent, ...entries.map((entry) => entry.session)],
-    options.search,
+  add(
+    "sessions",
+    "Sessions without a page",
+    folding("sessions", searching || options.sessionsOpen),
   );
-  add("sessions", "Sessions without a page", {
-    sessions: unpaged,
-    fold: { toggle: "sessions", count: unpaged.length },
-    open: searching || options.sessionsOpen,
-  });
   return sections;
 }
 
@@ -948,40 +993,27 @@ export function sessionPlace(session: FleetSession): string {
     : HARNESS_NAMES[session.harness];
 }
 
+export const sessionName = (session: FleetSession) =>
+  session.name || "Untitled session";
+
+const sessionMatches = (session: FleetSession, needle: string) =>
+  [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
+    text.toLowerCase().includes(needle),
+  );
+
 /** What tells a session from every other, across harnesses. */
 export const sessionKey = ({
   harness,
   session,
 }: Pick<FleetSession, "harness" | "session">) => `${harness}:${session}`;
 
-/** The running sessions but those `holding` a page, the Fleet page or one Fleet lists,
- *  as each page's listing names its session (`claim_session`), in the order
- *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
- *  the session's name, where it runs or its directory. Each harness lists its sessions
- *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
- *  beside one that never opened a page. */
-function sessionsWithoutPage(
-  sessions: readonly FleetSession[],
-  holding: readonly (string | null)[],
-  search = "",
-): readonly FleetSession[] {
-  const needle = search.trim().toLowerCase();
-  return sessions.filter(
-    (session) =>
-      !holding.includes(session.session) &&
-      [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
-        text.toLowerCase().includes(needle),
-      ),
-  );
-}
-
 /** The rows an entry draws, by the key each row's press goes by: a session of several
  *  pages draws its own row, by its key, over a row for each page; a one-page entry draws
- *  its page's row alone. */
-export const entryRows = (entry: RailEntry): readonly string[] =>
-  entry.pages.length > 1
-    ? [entry.key, ...entry.pages.map((page) => page.page_key)]
-    : [entry.pages[0].page_key];
+ *  its page's row alone, and one with no page a row that opens nothing. */
+export const entryRows = (entry: RailEntry): readonly string[] => [
+  ...(entry.pages.length > 1 ? [entry.key] : []),
+  ...entry.pages.map((page) => page.page_key),
+];
 
 /** The requests and entries a section draws, in the order they stand: its requests first,
  *  but under New one list of both, the latest asked for first, where a session's page
@@ -1248,8 +1280,8 @@ export function rowSubtitle(
   if (mark === "running") return { text, voice, tone: "default", dated };
   const label =
     group === "repo"
-      ? page.worktree || page.agent || standing.text
-      : (repoLocation(page.session_cwd) ?? (page.agent || standing.text));
+      ? page?.worktree || page?.agent || standing.text
+      : (repoLocation(page?.session_cwd ?? null) ?? (page?.agent || standing.text));
   const standingWords = label === standing.text;
   return {
     text: label,
@@ -1275,8 +1307,8 @@ export const entryPlaceParts = ({
   pages: [page],
 }: Pick<RailEntry, "standing" | "pages">): readonly string[] =>
   standing.mark === "running"
-    ? [...pageMetaParts(page), standing.text]
-    : pageMetaParts(page);
+    ? [...pageMetaParts(page!), standing.text]
+    : pageMetaParts(page!);
 
 /** The line a page's row's tooltip adds to its title: what waits on the user there, after
  *  where its session works on the row that stands for its session (`entry`). The view
@@ -1300,7 +1332,7 @@ export function sweepStops(
   const stops: SweepStop[] = [];
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
-    if (entry.standing.mark === "awaiting_user") {
+    if (entry.pages[0] && entry.standing.mark === "awaiting_user") {
       stops.push({
         pageKey: entry.pages[0].page_key,
         pageTitle: entry.title,

@@ -45,6 +45,7 @@ import {
   sweepStopLeft,
   sweepStops,
   syncRailOrder,
+  unpagedEntries,
   unreadIn,
   waitingTitle,
   withGone,
@@ -191,8 +192,6 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
-    sessions: [],
-    agent: null,
     sessionsOpen: false,
   });
   assert.deepEqual(
@@ -337,24 +336,21 @@ test("a session's pages make one entry, standing where its most urgent page woul
 
   // Its own row comes before its pages', and the agent's reason for it stands until
   // what waits on the user in any of its pages changes.
-  const drawn = buildRailSections(railEntries(pages), {
-    ...OPTIONS,
-    agent: "fleet",
-    sessions: [
-      ...running,
-      { harness: "codex", session: "other", name: "Other", cwd: null },
-      { harness: "claude-code", session: "fleet", name: "Fleet", cwd: null },
-    ],
-  });
+  const paged = railEntries(pages);
+  const unpaged = unpagedEntries(
+    [...running, { harness: "codex", session: "other", name: "Other", cwd: null }],
+    paged.map(({ session }) => session),
+  );
+  const drawn = buildRailSections([...paged, ...unpaged], OPTIONS);
   // A one-page session's row is its page's.
   assert.deepEqual(railRows(drawn), ["s1", "asks", "builds", "idle", "solo"]);
-  // Sessions holding no page listed stand folded at the foot, less Fleet's own.
+  // Sessions holding no page listed stand folded at the foot.
   assert.deepEqual(drawn.map((section) => [section.id, section.open]).at(-1), [
     "sessions",
     false,
   ]);
   assert.deepEqual(
-    drawn.at(-1).sessions.map(({ session: id }) => id),
+    drawn.at(-1).entries.map(({ key }) => key),
     ["other"],
   );
   const order = agentOrder({
@@ -495,8 +491,6 @@ const OPTIONS = {
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
-  sessions: [],
-  agent: null,
   sessionsOpen: false,
 };
 
@@ -1239,12 +1233,6 @@ test("a request stands from its press until it is settled, and a launch until it
     t1: thread({ userTurn: true, unread: true }),
     t6: thread({ resolved: true }),
   };
-  const running = ["docs", "importer"].map((session) => ({
-    harness: "codex",
-    session,
-    name: "",
-    cwd: null,
-  }));
   const requests = fleetRequests(state, data, threads);
   assert.deepEqual(
     requests.map(({ title, line, thread: opens }) => [title, line, opens]),
@@ -1257,17 +1245,12 @@ test("a request stands from its press until it is settled, and a launch until it
   );
 
   // A launch that started a session stands for it until the session holds a page Fleet
-  // lists. Until then the foot lists the session too, where the user can ask it for one.
+  // lists.
   const started = (holding) =>
     fleetRequests(state, data, threads, holding)
       .filter(({ session }) => session !== null)
       .map(({ session }) => session);
   assert.deepEqual([started(["importer"]), started(["docs"])], [["docs"], []]);
-  const foot = buildRailSections([], { ...OPTIONS, requests, sessions: running });
-  assert.deepEqual(
-    foot.at(-1).sessions.map(({ session }) => session),
-    ["docs", "importer"],
-  );
 
   const pages = normalizePages(
     [

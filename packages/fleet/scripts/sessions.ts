@@ -5,10 +5,11 @@
  * Run through `leaf package run fleet sessions.ts COMMAND`:
  *
  * - `list` prints `{"sessions": [{"harness", "session", "name", "cwd", "acted"}]}`, where
- *   `session` is the session's id in its harness and `acted` is "busy" while a Claude Code
- *   session works, and otherwise when its harness last saw it act, or null. It leaves out
- *   the session running the script: Fleet's agent runs it, and Fleet shows no row of its
- *   own page.
+ *   `session` is the session's id in its harness, a Claude Code session also has its
+ *   `state` and `since` as `fleet-sessions` does, and `acted` is "busy" while a Claude
+ *   Code session works, and otherwise when its harness last saw it act, or null. It leaves
+ *   out the session running the script: Fleet's agent runs it, and Fleet shows no row of
+ *   its own page.
  * - `watch PAGE` writes the running sessions as PAGE's `fleet-sessions` data whenever they
  *   change, with what each has changed (`lib/changes.ts`) in place of `acted`, until a
  *   later `watch PAGE` takes over. It includes the session running the script, named as
@@ -114,6 +115,8 @@ type Session = Readonly<{
   session: string;
   name: string;
   cwd: string | null;
+  state?: NonNullable<DataFleetSessions["sessions"][number]["state"]>;
+  since?: string | null;
   acted: string | number | null;
 }>;
 
@@ -124,31 +127,58 @@ const claudeCodeRegistry = () => join(claudeHome(), "sessions");
 const claudeCodeRecord = (pid: number) =>
   JSON.parse(readFileSync(join(claudeCodeRegistry(), `${pid}.json`), "utf8"));
 
-const claudeCodeSessions = (env: Environment): readonly Session[] =>
-  Bun.which("claude", { PATH: env["PATH"] ?? "" })
-    ? claudeAgents(env).flatMap((entry) => {
-        let record: { entrypoint?: string; statusUpdatedAt?: number } = {};
-        try {
-          record = claudeCodeRecord(entry.pid!);
-        } catch {
-          // A retired background job has no process, and so no record.
-        }
-        return !entry.sessionId || record.entrypoint === "sdk-cli"
-          ? []
-          : [
-              {
-                harness: "claude-code",
-                session: entry.sessionId,
-                name: entry.name || "",
-                cwd: entry.cwd ?? null,
-                // `claude agents` doesn't date the status, so it hides a turn that began
-                // and ended between two readings.
-                acted:
-                  entry.status === "busy" ? "busy" : (record.statusUpdatedAt ?? null),
-              },
-            ];
-      })
-    : [];
+// Room for what Claude Code writes after a turn's last message.
+const TRANSCRIPT_TAIL = 256 * 1024;
+
+/** Whether the last turn of a session ended in a request that failed. Claude Code calls
+ *  such a session idle, and writes the error in its transcript as the answer. */
+async function requestFailed(session: string): Promise<boolean> {
+  const projects = join(claudeHome(), "projects");
+  const path = (isDirectory(projects) ? readdirSync(projects) : [])
+    .map((project) => join(projects, project, `${session}.jsonl`))
+    .find(isFile);
+  if (!path) return false;
+  const saved = Bun.file(path);
+  const tail = await saved.slice(Math.max(0, saved.size - TRANSCRIPT_TAIL)).text();
+  const last = tail
+    .split("\n")
+    .findLast((line) => /"type":"(assistant|user)"/.test(line));
+  return last?.includes('"isApiErrorMessage":true') ?? false;
+}
+
+async function claudeCodeSessions(env: Environment): Promise<readonly Session[]> {
+  if (!Bun.which("claude", { PATH: env["PATH"] ?? "" })) return [];
+  const sessions: Session[] = [];
+  for (const { sessionId: session, pid, name, cwd, status } of claudeAgents(env)) {
+    let record: { entrypoint?: string; statusUpdatedAt?: number } = {};
+    try {
+      record = claudeCodeRecord(pid!);
+    } catch {
+      // A retired background job has no process, and so no record.
+    }
+    if (!session || record.entrypoint === "sdk-cli") continue;
+    const at = record.statusUpdatedAt ?? null;
+    sessions.push({
+      harness: "claude-code",
+      session,
+      name: name || "",
+      cwd: cwd ?? null,
+      state:
+        status === "busy"
+          ? "working"
+          : status === "waiting"
+            ? "awaiting_user"
+            : (await requestFailed(session))
+              ? "stopped"
+              : "idle",
+      since: at === null ? null : new Date(at).toISOString(),
+      // `claude agents` doesn't date the status, so it hides a turn that began and ended
+      // between two readings.
+      acted: status === "busy" ? "busy" : at,
+    });
+  }
+  return sessions;
+}
 
 type CodexChat = Readonly<{
   id: string;
@@ -260,7 +290,7 @@ async function offeredModels(): Promise<Models> {
 async function runningSessions(): Promise<readonly Session[]> {
   const env = launchEnvironment();
   const found = [
-    ...claudeCodeSessions(env),
+    ...(await claudeCodeSessions(env)),
     ...(await codexSessions(env)),
     ...(await antigravitySessions()),
   ];

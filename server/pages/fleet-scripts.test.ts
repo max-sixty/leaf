@@ -327,7 +327,7 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
       agents.push({ ...s, pid, status: s.acted });
       yield* fs.writeFileString(
         path.join(registry, `${pid}.json`),
-        JSON.stringify({ statusUpdatedAt: s.acted }),
+        JSON.stringify({ statusUpdatedAt: Number(s.acted) || 1 }),
       );
     }
     yield* fs.writeFileString(agentsPath, JSON.stringify(agents));
@@ -1277,6 +1277,13 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         path.join(claudeDir, "sessions", "8.json"),
         '{"entrypoint": "sdk-cli"}',
       );
+      yield* fs.makeDirectory(path.join(claudeDir, "projects", "-w-bench"), {
+        recursive: true,
+      });
+      yield* fs.writeFileString(
+        path.join(claudeDir, "projects", "-w-bench", "cc-1.jsonl"),
+        '{"type":"user"}\n{"type":"assistant","isApiErrorMessage":true}\n{"type":"last-prompt"}\n',
+      );
 
       const chats = [
         {
@@ -1360,6 +1367,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-1",
           name: "Fix the bench",
           cwd: "/w/bench",
+          state: "stopped",
+          since: "1970-01-01T00:00:01.200Z",
           acted: 1200,
         },
         {
@@ -1367,6 +1376,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
           session: "cc-2",
           name: "Work",
           cwd: "/w/w",
+          state: "working",
+          since: null,
           acted: "busy",
         },
         {
@@ -1424,14 +1435,23 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
       yield* later.passed;
 
       const dataSet = ["data", "set", listed.fleet, "fleet-sessions"];
-      const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
+      const session = (acted: number) => ({
+        harness: "claude-code",
+        session: "s1",
+        name: "s1",
+        cwd: "",
+        state: "idle",
+        since: `1970-01-01T00:00:00.00${acted}Z`,
+        changes: [],
+      });
       const models = written[0]?.[1]["models"] as Record<string, unknown>;
       assert.deepStrictEqual(Object.keys(models), ["claude-code", "antigravity"]);
       assert.deepStrictEqual(models["antigravity"], [
         { id: "gemini-4-neon-high", name: "Gemini Neon (High)" },
       ]);
       assert.deepStrictEqual(written, [
-        [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }], models }],
+        [dataSet, { agent: "s1", sessions: [session(1)], models }],
+        [dataSet, { agent: "s1", sessions: [session(2)], models }],
         [dataSet, { agent: null, sessions: [], models }],
       ]);
     },

@@ -64,19 +64,11 @@ export type TokenSource = {
   aligns?: string[];
 };
 
-// What a person writes on a page, a message or a draft's body, keeps the line breaks and
-// spaces its writer typed, and reads neither a line's leading spaces as code nor a `---`
-// under a line as a heading's underline, since a person typing rarely means either. A
-// fence is its one way to write code, and the words on its opening line are that code's
-// first line, unless one word names the language of the code below (`fence_words`). A
-// line also says by its own start which block it opens or stands in (`line_start`).
-// Two or more underscores together are words, so a name such as `__init__` stays as
-// typed, and only `**` makes bold (`underscores`). A backslash at a line's end is one of
-// its words, as in `C:\temp\`, since the line breaks without it (`line_backslash`).
-// A Markdown file (`/widgets/markdown-file.js`) reads as CommonMark and GitHub render
-// one: a soft line break is a space, since a file's lines wrap for its editor rather than
-// its reader, four spaces after a blank line open code, a line of `=` or `-` underlines a
-// heading, and the YAML front matter it opens with is a table (`frontMatter`).
+// What a person writes on a page, a message or a draft's body, reads as a comment on GitHub
+// does, which keeps its writer's line breaks. A Markdown file (`/widgets/markdown-file.js`)
+// reads as GitHub renders a file: a soft line break is a space, since a file's lines wrap
+// for its editor rather than its reader, and the YAML front matter it opens with is a table
+// (`frontMatter`).
 export const renderMarkdown = (
   text: string,
   links: MarkdownLinks = {},
@@ -229,7 +221,8 @@ export type PlacedToken = {
 };
 /** Source metadata supplied by the native block producers and the completed placement pass. */
 export type BlockPlacement = {
-  heading_open: { markers: [number, number][] };
+  // The `#`s that open it and any that close it, or the line under its words.
+  heading_open: { markers: [[number, number], ...[number, number][]] };
   fence: { markers: [number, number][] };
   blockquote_open: { markers: [number, number][] };
   // Each cell's source between its `|`s, as the row's split found it, cells past the
@@ -412,7 +405,7 @@ export function markdownSourceOffset(
     if (aim <= start + words.length) {
       // A fence's code starts after its opening marker, which holds the language, so a
       // language never aligns with the code's first word, as `sh` can in a fence of shell
-      // commands, while words the opening line holds as code (`fence_words`) do.
+      // commands.
       const begin = isBlockPlacement(placed, "fence")
         ? parserItem(placed.markers, 0)[1]
         : from;

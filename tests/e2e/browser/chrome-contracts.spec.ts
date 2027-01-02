@@ -3732,7 +3732,8 @@ test("a draft draws what its message shows for the source", async ({ page, serve
     );
   const message = view.locator(".lf-msg-text").first();
   const sent = await readWordsAndRules(message, words, false);
-  expect(sent["foxtrot"]!.x).toBeGreaterThan(sent["alpha"]!.x);
+  // The spaces a line starts with are dropped.
+  expectNear(sent["foxtrot"]!.x, sent["alpha"]!.x, 0.5);
   const sentWords = await readShownWords(message, false);
   const box = page.locator('.lf-fp-field leaf-text[name="reply"]');
   await writeField(box, SPELLED);
@@ -4191,54 +4192,4 @@ test("typed marks end a pasted fence, and the arrows add nothing", async ({
     ["```", true],
     ["is it admin?", false],
   ]);
-});
-
-test("words on a fence's opening line show in the draft and the message", async ({
-  page,
-  serve,
-}) => {
-  const field = await openKeepRootsDraft(page, serve);
-  await writeField(field, "```Read access to code\n    Read and write");
-  await field.evaluate((box) => {
-    const el = box as HTMLTextAreaElement;
-    el.setSelectionRange(el.value.length, el.value.length);
-  });
-  await rendered(page);
-  expect(
-    await field.evaluate((box) =>
-      [
-        ...(window as ChromeTestWindow)
-          .__lfRoots!.get(box)!
-          .querySelectorAll(".cm-line"),
-      ].map((line) => {
-        const copy = line.cloneNode(true) as Element;
-        copy.querySelectorAll(".lf-md-unseen").forEach((node) => node.remove());
-        return copy.textContent;
-      }),
-    ),
-  ).toEqual(["Read access to code", "    Read and write"]);
-
-  const [one, two, padding] = await field.evaluate((box) => {
-    const [first, second] = (window as ChromeTestWindow)
-      .__lfRoots!.get(box)!
-      .querySelectorAll(".cm-line");
-    const leftOf = (line: Element) => {
-      const range = document.createRange();
-      const node = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!;
-      range.setStart(node, 0);
-      range.setEnd(node, 1);
-      return range.getBoundingClientRect().left;
-    };
-    return [
-      leftOf(first!),
-      leftOf(second!),
-      parseFloat(getComputedStyle(first!).paddingBlockStart),
-    ] as const;
-  });
-  expectNear(one, two, 0.5);
-  expect(padding).toBeGreaterThan(0);
-  await sending(page, "Read access to code", () => page.keyboard.press("Enter"));
-  await expect(page.locator(".lf-msg-body pre code").last()).toHaveText(
-    "Read access to code\n    Read and write\n",
-  );
 });

@@ -23,7 +23,7 @@ lf-playground {
 [data-lf-playground-sent] {
   --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' style='color-scheme:light dark' fill='none' stroke='Canvas' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
   --lf-playground-badge: 16px;
-  --lf-playground-badge-y: -7px;
+  --lf-playground-badge-y: -9px;
   --lf-playground-badge-x: 0px;
 
   &[data-lf-playground-delivered] {
@@ -37,7 +37,7 @@ lf-playground {
     z-index: 1;
     inline-size: var(--lf-playground-badge);
     block-size: var(--lf-playground-badge);
-    border-radius: 50%;
+    border-radius: calc(var(--lf-r) / 2);
     background: var(--lf-playground-ticks), var(--lf-ok);
     pointer-events: none;
     /* A forced palette would paint both in its one ground, and paper neither. */
@@ -47,7 +47,6 @@ lf-playground {
 }
 [data-lf-playground-submit][data-lf-playground-sent] {
   --lf-playground-badge: 18px;
-  --lf-playground-badge-y: -9px;
   --lf-playground-badge-x: -9px;
 
   &::before {
@@ -156,8 +155,8 @@ label[data-lf-playground-sent]:where(
       auto;
     background-image: none;
   }
-  label[data-lf-playground-sent]:has(input[type="checkbox"])::before {
-    border-radius: calc(var(--lf-r) / 2);
+  label[data-lf-playground-sent]:has(input[type="radio"])::before {
+    border-radius: 50%;
   }
   label[data-lf-playground-sent]::after {
     content: "";

@@ -298,12 +298,12 @@ if (args[0] === "page" && args[1] === "init") {
   process.stdout.write(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
 } else if (args[0] === "page" && args[1] === "state") {
   const { pages } = JSON.parse(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
-  const { url, harness = null, session_alive = false } = pages[0];
+  const { local_url, harness = null, session_alive = false } = pages[0];
   const made = calls().some(([group, verb]) => group === "task" && verb === "create");
   const said = { id: "c1", subject: { kind: "thread", id: "c1" } };
   const task = { id: "task1", subject: { kind: "page" } };
   const work_lists = { tasks: made ? [said, task] : [] };
-  console.log(JSON.stringify({ server: { url }, harness, session_alive, work_lists }));
+  console.log(JSON.stringify({ server: { local_url }, harness, session_alive, work_lists }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));
 } else if (args[0] === "thread" && args[1] === "create") {
@@ -357,12 +357,12 @@ if (args[0] === "page" && args[1] === "init") {
     const own = {
       page: directory,
       page_key: "fleet",
-      url: `http://127.0.0.1:${port}/?t=key`,
+      local_url: `http://127.0.0.1:${port}/?t=key`,
       claim_session: "holder",
     };
     const pages = [
       own,
-      ...others.map((other) => ({ page: "/gone", url: null, ...other })),
+      ...others.map((other) => ({ page: "/gone", local_url: null, ...other })),
     ];
     return fs.writeFileString(pagesPath, JSON.stringify({ pages }));
   };

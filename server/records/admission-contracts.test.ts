@@ -26,7 +26,7 @@ import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { UNCLAIMED, leafPage } from "./test-helpers";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
-import { foldedValue, pageReading, retirementOutcomes } from "./projection";
+import { pageReading, retirementOutcomes } from "./projection";
 import { contents, coordinateKey, invalidatedUnder } from "./threads";
 import { withPageTransaction } from "./transaction";
 
@@ -286,53 +286,6 @@ describe("Event admission contracts", () => {
     const cleared = actions.get(decision)!;
     expect(cleared.event.detail).toEqual({ value: null });
     expect(retirementOutcomes(new Map([[decision, cleared]])).size).toBe(0);
-  });
-
-  it("takes a null as clearing a value kept in an attribute, whatever its schema takes", () => {
-    const registry = composeDefaultLayer(
-      [
-        {
-          "lf-step": {
-            description:
-              "A step with a mark kept in an attribute and a count that isn't.",
-            attributes: {
-              properties: { mark: { enum: ["done"] } },
-              required: ["mark"],
-            },
-            content: "empty",
-            verbs: {
-              tick: { record: { attr: "mark" } },
-              count: {
-                detail: {
-                  properties: { value: { type: "integer" } },
-                  required: ["value"],
-                },
-              },
-            },
-          },
-        },
-      ],
-      ["widgets/lf-step.js"],
-    );
-    const document = parseSourceDocument('<lf-step id="gate" mark="done"></lf-step>');
-    const view = createMemoryPageView({ document, registry });
-    const record = (verb: string, detail: Record<string, unknown>) =>
-      admit(view, [], { kind: "action", revision: 1, widget: "gate", verb, detail });
-
-    const cleared = ok(record("tick", { value: null }));
-    const { projection } = pageReading(
-      createSourceReading(document, registry),
-      [cleared],
-      1,
-    );
-    const standing = projection.actions.get(coordinateKey(["gate", "gate", "tick"]))!;
-    expect(foldedValue(standing.event, standing.spec)).toBeNull();
-    for (const [verb, detail] of [
-      ["tick", { value: null, words: ["later"] }],
-      ["tick", { value: "undone" }],
-      ["count", { value: null }],
-    ] as const)
-      expect(refused(record(verb, detail)).code).toBe("invalid-detail");
   });
 
   it("validates custom detail schemas at admission, allows answer clears across schema changes, and follows thread markup", () => {

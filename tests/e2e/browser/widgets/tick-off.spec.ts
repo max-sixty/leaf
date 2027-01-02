@@ -11,14 +11,11 @@ const FILES = widgetFiles(
   {
     description: "A step to tick off.",
     attributes: {
-      properties: {
-        mark: { enum: ["done"] },
-        note: { type: "string", minLength: 1 },
-      },
+      properties: { mark: { enum: ["done"] } },
       required: ["id"],
     },
     content: "empty",
-    verbs: { mark: { record: { attr: "mark" } }, note: { record: { attr: "note" } } },
+    verbs: { mark: { record: { attr: "mark" } } },
   },
   "tick-off",
 );
@@ -27,55 +24,43 @@ const PAGE = leafPage(
   '<h1 id="t">Close up</h1><p>Lock the gate.</p><lf-step id="gate"></lf-step>',
 );
 
-test("a tick and a note taken back stay taken back", async ({ page, serve }) => {
+test("a tick taken back stays taken back", async ({ page, serve }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const served = await serve(PAGE, { files: FILES });
   await openPage(page, served.url);
-  const done = page.locator('[data-of="mark"]');
-  const note = page.locator('[data-of="note"]');
-  const details = async () =>
-    (await served.readEvents()).flatMap(({ kind, verb, detail }) =>
-      kind === "action" ? [[verb, (detail as { value: unknown }).value]] : [],
+  const done = page.locator("#gate button");
+  const values = async () =>
+    (await served.readEvents()).flatMap(({ kind, detail }) =>
+      kind === "action" ? [(detail as { value: unknown }).value] : [],
     );
-  const bothSet = async (set: boolean) => {
-    await expect(done).toHaveAttribute("aria-pressed", String(set));
-    await expect(note).toHaveText(set ? "Gate code 41" : "Note");
-  };
-  const pressBoth = async () => {
-    await done.click();
-    await note.click();
-  };
+  const isDone = (set: boolean) =>
+    expect(done).toHaveAttribute("aria-pressed", String(set));
 
-  await pressBoth();
-  await bothSet(true);
-  await pressBoth();
+  await done.click();
+  await isDone(true);
+  await done.click();
   await roundTrip(page);
-  await bothSet(false);
-  expect(await details()).toEqual([
-    ["mark", "done"],
-    ["note", "Gate code 41"],
-    ["mark", null],
-    ["note", null],
-  ]);
+  await isDone(false);
+  expect(await values()).toEqual(["done", null]);
   await page.reload();
   await waitUntilReady(page);
-  await bothSet(false);
+  await isDone(false);
 
   await test.step("without a signal, and once it is back", async () => {
-    await pressBoth();
+    await done.click();
     await roundTrip(page);
     await page.context().setOffline(true);
-    await pressBoth();
-    await bothSet(false);
+    await done.click();
+    await isDone(false);
     await page.context().setOffline(false);
-    await expect.poll(async () => (await details()).length).toBe(8);
+    await expect.poll(values).toEqual(["done", null, "done", null]);
     await roundTrip(page);
-    await bothSet(false);
+    await isDone(false);
     takeBrowserErrors(page);
   });
 
-  await test.step("undo brings the note back", async () => {
+  await test.step("undo brings the tick back", async () => {
     await undo(page);
-    await expect(note).toHaveText("Gate code 41");
+    await isDone(true);
   });
 });

@@ -112,9 +112,11 @@ lf-playground {
  * radio, matching the submit button's chosen and edited faces. An unchecked sent checkbox
  * leaves its empty box uncovered (outlined in green beside green words) so it never reads
  * as checked or floats a badge over neighboring rows. `::before` anchors to the in-flow
- * input (falling back inside the trailing top corner when page CSS hides the input with
- * `position: absolute`, as on custom radio tiles), and `::after` locks onto `::before`
- * via `anchor(inside)`. */
+ * input and takes its size, or 12px where page CSS shrinks the input out of sight. Where
+ * it hides the input with `position: absolute`, as on custom radio tiles, the mark falls
+ * back to 12px inside the trailing top corner: a tile is often no wider than its words,
+ * and a group that clips its corners would cut a mark outside it. `::after` locks onto
+ * `::before` via `anchor(inside)`. */
 label[data-lf-playground-sent]:not(:has(input:checked)),
 button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
   color: var(--lf-ok-ink);
@@ -143,12 +145,12 @@ label[data-lf-playground-sent]:where(
     anchor-name: --lf-playground-mark;
   }
   label[data-lf-playground-sent]::before {
-    --lf-playground-badge: max(16px, anchor-size(height, 16px));
+    --lf-playground-badge: max(12px, anchor-size(height, 12px));
     anchor-name: --lf-playground-badge;
     position-anchor: --lf-playground-mark;
-    inset-block: calc(anchor(center, 12px) - var(--lf-playground-badge) / 2) auto;
+    inset-block: calc(anchor(center, 7px) - var(--lf-playground-badge) / 2) auto;
     inset-inline: calc(
-        anchor(center, calc(100% - 12px)) - var(--lf-playground-badge) / 2
+        anchor(center, calc(100% - 7px)) - var(--lf-playground-badge) / 2
       )
       auto;
     background-image: none;

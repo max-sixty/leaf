@@ -92,7 +92,7 @@ import {
   type Inline,
 } from "../lib/inline.js";
 import { declarationFor, registry } from "../state/registry.js";
-import { foldedWidgetsAtom } from "../state/widget-reading.js";
+import { pickedMembers } from "../state/widget-reading.js";
 import {
   conversationsAbout,
   headingAfter,
@@ -102,7 +102,6 @@ import { leafText, voicedNodes } from "../base/voice.js";
 import { capitalized, counted, labelWords } from "../lib/text-format.js";
 import type { Words } from "../base/voice.js";
 import type { Naming } from "../readings/addressable-names.js";
-import type { ActionSpec } from "../../types/domain.js";
 
 type Part =
   | { kind: "heading" | "text"; words: Inline }
@@ -408,7 +407,7 @@ function membersPart(ctx: Reading, element: Element, parts: Part[]) {
   )
     if (!member.matches(DRAWN)) members.push(member);
   if (!members.length) return false;
-  const chosen = picked(element);
+  const chosen = pickedMembers(readAtom, element);
   const kept = new Set(members.filter((member) => chosen.has(member.id)));
   for (const member of members) {
     if (kept.size >= ITEMS) break;
@@ -425,20 +424,6 @@ function membersPart(ctx: Reading, element: Element, parts: Part[]) {
     }));
   listed(parts, shown, members.length);
   return true;
-}
-
-// The members the user has picked in a widget whose question they answer by picking its
-// members (`verbs`): those their latest act records, which may be marks they have yet to
-// send, else those the author marked, as in a group authored settled with its pick
-// `selected`.
-function picked(widget: Element): ReadonlySet<unknown> {
-  const verb = declarationFor(widget)?.question;
-  const held = readAtom(foldedWidgetsAtom).get(widget.id);
-  const picks = (spec: ActionSpec | undefined) => spec?.record?.kind === "attribute";
-  if (!verb || !held || !picks(held.specs.get(verb))) return new Set();
-  const last = held.entries.findLast(({ spec }) => picks(spec));
-  const value = last ? last.value : held.state[verb]?.value;
-  return new Set(Array.isArray(value) ? value : []);
 }
 
 function listed(

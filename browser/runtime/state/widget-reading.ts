@@ -1,16 +1,17 @@
 /* A widget's reading as Leaf hands it to the widget: the immutable `state` Leaf sets on
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
-   that `state` as the application's current reading holds it (`widgetStateWith`); and what its decision in force takes off the page
-   (`settlementOf`). */
+   that `state` as the application's current reading holds it (`widgetStateWith`); what its
+   decision in force takes off the page (`settlementOf`); and the members the user has
+   picked in it (`pickedMembers`). */
 import { immutable } from "../base/snapshot.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart } from "./semantic-state.js";
-import { settlementIn, type Settlement } from "./registry.js";
+import { declarationFor, settlementIn, type Settlement } from "./registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import type { SourceElement } from "./page-source.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
-import type { WidgetState } from "../../types/domain.js";
+import type { ActionSpec, WidgetState } from "../../types/domain.js";
 
 export type WidgetReading = Atom.Type<
   ReturnType<typeof applicationState.selectWidget>["atom"]
@@ -128,3 +129,17 @@ export const settlementOf = (
   tag === SUGGESTION && attrs.id
     ? settlementIn(tag, widgetStateWith(get, attrs.id))
     : null;
+
+/** The ids of the members the user has picked in a widget whose question they answer by
+ *  picking its members (`verbs`): those their latest act records, which may be marks they
+ *  have yet to send, else those the author marked, as in a group authored settled with its
+ *  pick `selected`. */
+export function pickedMembers(get: AtomRead, widget: Element): ReadonlySet<unknown> {
+  const verb = declarationFor(widget)?.question;
+  const held = get(foldedWidgetsAtom).get(widget.id);
+  const picks = (spec: ActionSpec | undefined) => spec?.record?.kind === "attribute";
+  if (!verb || !held || !picks(held.specs.get(verb))) return new Set();
+  const last = held.entries.findLast(({ spec }) => picks(spec));
+  const value = last ? last.value : held.state[verb]?.value;
+  return new Set(Array.isArray(value) ? value : []);
+}

@@ -39,8 +39,7 @@ import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js"
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
 import { SUGGESTION } from "../shared/suggestion.js";
-import { registry } from "../state/registry.js";
-import { widgetStateWith } from "../state/widget-reading.js";
+import { pickedMembers } from "../state/widget-reading.js";
 import { hasSource } from "../state/work/source.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
@@ -227,18 +226,20 @@ export function restoreQuestionCurrentLocation(item: string | null) {
   if (target) focusForNavigation(target, "return");
 }
 
-/** Whether `node` is in a widget whose question the user has answered: there, or in words,
- *  where the author marked the answer as they settled it. What stands round the widget in
- *  its group isn't in it, since the user may still be reading that. */
+/** Whether `node` is in a widget whose question ended with the user's answer: one they
+ *  gave there, or picks its author settled it on, as where they answered in chat. What
+ *  stands round the widget in its group isn't in it, since the user may still be reading
+ *  that. */
 export function inAnsweredQuestion(get: AtomRead, node: Element | null) {
   const question = questionAt(get, node);
   const source = questionSource(question);
-  if (!node || !source || !under(node, source) || question?.state !== "ended")
-    return false;
-  if (question.outcome === "done") return true;
-  const verb = registry[source.localName]?.question;
-  const marked = verb && widgetStateWith(get, source.id)[verb]?.value;
-  return Array.isArray(marked) ? marked.length > 0 : Boolean(marked);
+  return Boolean(
+    node &&
+    source &&
+    under(node, source) &&
+    question?.state === "ended" &&
+    (question.outcome === "done" || pickedMembers(get, source).size),
+  );
 }
 
 // A thread question is part of the application reading before its message's markup

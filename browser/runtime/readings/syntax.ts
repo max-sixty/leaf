@@ -166,7 +166,7 @@ export async function highlightBlocks(
           const nodes = textNodes(code);
           if (alreadyColored(code, current, nodes, source)) break;
           unpaint(code);
-          const ranges = paintTokens(nodes, tokens);
+          const ranges = paintTokens(code, tokens);
           setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
           painted.set(code, {
             source,

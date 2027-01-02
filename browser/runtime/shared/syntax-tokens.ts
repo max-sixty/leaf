@@ -226,17 +226,17 @@ export const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
 
 export type PaintedRange = readonly [Highlight, StaticRange];
 
-/** Paints `tokens` over the text of `nodes`, which they spell in order, registering one
- * `StaticRange` per text-node slice on its color's `lf-syntax-*` `Highlight`, and returns
- * what it registered, for the caller to take off. The nodes stay untouched. */
+/** Paints `tokens` over the text under `parent`, which they spell in order, registering
+ * one `StaticRange` per text-node slice on its color's `lf-syntax-*` `Highlight`, and
+ * returns what it registered, for the caller to take off. The nodes stay untouched. */
 export function paintTokens(
-  nodes: readonly Text[],
+  parent: Node,
   tokens: readonly SyntaxToken[],
 ): PaintedRange[] {
   const ranges: PaintedRange[] = [];
   let index = 0;
   let offset = 0;
-  for (const node of nodes) {
+  for (const node of textNodes(parent)) {
     let pos = 0;
     let remaining = node.data.length;
     for (let token; remaining > 0 && (token = tokens[index]);) {

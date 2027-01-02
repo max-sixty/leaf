@@ -7,7 +7,6 @@ export {
   sourceCodeLanguage,
   syntax,
   syntaxNow,
-  textNodes,
   tokenHighlight,
   tokenLines,
 } from "../shared/syntax-tokens.js";

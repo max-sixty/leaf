@@ -172,7 +172,6 @@ import {
   type PaintedRange,
   paintTokens,
   syntax,
-  textNodes,
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
@@ -1972,7 +1971,7 @@ const PaintSyntax = Mount.make(
             const line =
               side === "old" ? tokens?.old.get(oldLine!) : tokens?.new.get(newLine!);
             const words = lines[index]?.querySelector(":scope > [data-line]");
-            return line && words ? paintTokens(textNodes(words), line) : [];
+            return line && words ? paintTokens(words, line) : [];
           });
         };
       };

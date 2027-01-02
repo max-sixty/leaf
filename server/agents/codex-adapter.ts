@@ -186,7 +186,13 @@ export const makeOffers = (
           }),
         );
       }
-      if (told) ended = turnIdOf(observed);
+      const turn = turnIdOf(observed);
+      if (isQueueHeld(observed) && queued !== null && queued.turn !== turn) {
+        // The turn the user stopped had the pointer, so its input goes again after the next.
+        yield* recordTaken(queued.payload, sessionId, turn, { unread: true });
+      }
+      if (queued?.turn !== turn) queued = null;
+      if (told) ended = turn;
     }
     if (!waits) return false;
 

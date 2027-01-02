@@ -1462,6 +1462,16 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
           assert.isTrue(isTurnClosed(yield* turn, "two"));
           yield* t.comment();
           assert.isTrue(yield* t.adapterStep());
+
+          // Esc before Codex has read the comment, then a turn with no hook to hand it over.
+          yield* rewound.started("three");
+          yield* rewound.aborted("three");
+          assert.isFalse(yield* t.adapterStep());
+          yield* rewound.started("four");
+          assert.isFalse(yield* t.adapterStep());
+          yield* rewound.completed("four");
+          assert.isTrue(yield* t.adapterStep());
+          assert.isFalse(yield* t.adapterStep());
         }),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

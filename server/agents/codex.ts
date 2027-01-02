@@ -26,8 +26,8 @@ import {
 import { Presence } from "./presence";
 
 /**
- * Whether `batch` holds wakeable input that Codex's queue has not already
- * recorded a `queued` pickup for in `sessionId`.
+ * Whether `batch` holds wakeable input that Codex's queue doesn't already hold for
+ * `sessionId`, as its latest pickup says.
  */
 export const needsTurn = (
   events: ReadonlyArray<EventRecord>,
@@ -36,9 +36,12 @@ export const needsTurn = (
   sessionId: string,
 ): boolean => {
   const queued = new Set<string>();
-  for (const pickup of selectPickups(events, { phase: "queued" })) {
+  for (const pickup of selectPickups(events, { phase: null })) {
     if (pickup.session !== sessionId) continue;
-    for (const id of pickup.events) queued.add(id);
+    for (const id of pickup.events) {
+      if (pickup.phase === "opened") queued.delete(id);
+      else queued.add(id);
+    }
   }
   return wakeInputs(batch, work).some((ev) => !queued.has(ev.id));
 };
@@ -95,13 +98,14 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
 
 /**
  * Record on each page of `payload` that Codex has its batch (in `turn` as
- * `opened` + ack, or queued for the turn after `after` when `turn === null`).
+ * `opened` + ack, or queued for the turn after `after` when `turn === null`). `unread`
+ * leaves out the ack.
  */
 export const recordTaken = Effect.fn("codex.recordTaken")(function* (
   payload: DeliveryPayload,
   sessionId: string,
   turn: string | null,
-  options?: { readonly after?: string | null },
+  options?: { readonly after?: string | null; readonly unread?: boolean },
 ): Effect.fn.Return<
   ReadonlyArray<string>,
   PlatformError.PlatformError | FileLockError | LockTimeoutError,
@@ -122,7 +126,7 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
         txn,
         { events: refs },
         sessionId,
-        turn !== null,
+        turn !== null && options?.unread !== true,
         (matched) =>
           delivery.recordPickup(txn, matched, {
             phase: turn !== null ? "opened" : "queued",

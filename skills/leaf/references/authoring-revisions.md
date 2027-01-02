@@ -31,6 +31,11 @@ leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page
   editing in case they edited it directly.
 - **Drafts they are writing**: use an editable draft widget such as `lf-draft`. Their saved
   edits survive revisions.
+- **Messages you wrote for them to send**, such as an email or a team update: nobody tells
+  you when one goes. One handed over to post at once may have gone out without a word, and
+  once events move on, it is the record of what its readers were told, so news for them
+  goes in a message of its own. One the user is still shaping or checking hasn't gone, so
+  correct it where it stands.
 - **Everything else**, new content and corrections included: edit directly, and name a
   rewrite in the version note (`page-checkpoints.md`, "Publish checkpoints").
 

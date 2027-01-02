@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ControlName from "../../../../dev/in_page/control_name.ts";
 import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
-import { commentOn, openPanelThread, openThreads } from "../../harness/actions.ts";
+import { marginControl, openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -959,12 +959,17 @@ test("a margin marker wears its single focus ring whole beside trace brackets", 
   serve,
 }) => {
   const served = await serve(
-    leafPage("Evidence", '<p id="evidence">Review the evidence before choosing.</p>'),
-    { events: [commentOn("evidence")] },
+    leafPage(
+      "Meeting",
+      `<lf-suggestion id="change" style="display: block; padding: 1rem">
+        <lf-old><p>The meeting starts at nine.</p></lf-old>
+        <lf-new><p>The meeting starts at ten.</p></lf-new>
+      </lf-suggestion>`,
+    ),
   );
   await openPage(page, served.url);
-  const marker = page.locator('.lf-margin-entry[data-lf-kinds="comment"]');
-  const passage = page.locator("#evidence");
+  const marker = marginControl(page, "suggestion:change", "accept");
+  const passage = page.locator("#change");
   await marker.hover();
   await expect(passage).toHaveAttribute("data-lf-traced", "");
   await page.mouse.move(0, 0);

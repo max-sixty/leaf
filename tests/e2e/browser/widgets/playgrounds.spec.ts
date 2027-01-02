@@ -8,6 +8,7 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
+  appendComment,
   boxOf,
   commentOn,
   dispatchTouch,
@@ -1785,6 +1786,56 @@ test("an artifact that changes height leaves the stage where it stands", async (
     (n as HTMLElement).style.height = "40px";
   });
   expect((await boxOf(first)).y).toBe(before);
+});
+
+test("comment markers pass under the buttons the settings scroll beneath", async ({
+  page,
+  serve,
+}) => {
+  const settings = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `<p id="note-${i}">What setting ${i} does</p><label>Setting ${i} <input name="s${i}" value="${i}"></label>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Many settings",
+      `<h1>Many settings</h1><lf-playground id="many" label="Which settings?" controls="rail"><form>
+${settings}<footer><button>Use these settings</button><button type="reset">Reset</button></footer></form>
+<div>Preview</div></lf-playground>`,
+    ),
+  );
+  for (let i = 0; i < 12; i += 1)
+    await appendComment(served, `Why ${i}?`, { anchor: { element: `note-${i}` } });
+  await openPage(page, served.url);
+  for (const [width, height] of [
+    [1400, 700],
+    [390, 844],
+  ] as const) {
+    await resized(page, width, height);
+    const form = page.locator("#many > form");
+    for (const top of [0, 40, 80, 120]) {
+      await form.evaluate(
+        (el, to) => el.scrollTo({ top: to, behavior: "instant" }),
+        top,
+      );
+      await marginsLaidOut(page);
+      const over = () =>
+        page.locator("#many > form > footer").evaluate((foot) => {
+          const at = foot.getBoundingClientRect();
+          return [...document.querySelectorAll(".lf-margin-entry")].filter((entry) => {
+            const box = entry.getBoundingClientRect();
+            const y = (Math.max(box.top, at.top) + Math.min(box.bottom, at.bottom)) / 2;
+            return (
+              box.bottom > at.top + 2 &&
+              box.top < at.bottom &&
+              entry.contains(document.elementFromPoint((box.left + box.right) / 2, y))
+            );
+          }).length;
+        });
+      await expect.poll(over, `${width} px, scrolled ${top}`).toBe(0);
+    }
+  }
 });
 
 test("a recorded setting leaves the preview beside the rail where it stands", async ({

@@ -1096,6 +1096,11 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
+    :where(:scope > :not(footer)) {
+      --lf-bottom: calc(
+        var(--lf-playground-foot-height, 0px) + var(--lf-playground-foot, 0px)
+      );
+    }
     :where(footer) {
       flex: none;
       position: sticky;

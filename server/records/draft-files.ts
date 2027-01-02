@@ -12,7 +12,7 @@
 import { Effect, FileSystem, type Path, type PlatformError } from "effect";
 import type { FileLock } from "../platform/file-lock";
 import type { RefusedError, StructuredFinding } from "../platform/refusals";
-import { boundPaths, readFile, saveFile } from "../source/file-bindings";
+import { namedBindings, readFile, saveFile } from "../source/file-bindings";
 import { elementDeclaration, stateSpecs } from "../source/registry";
 import { type RevisionCache, latestRevision, loadRevision } from "../source/revisions";
 import { type EventRecord, readEvents } from "./events";
@@ -63,7 +63,8 @@ const same = (one: string, other: string) => one.trim() === other.trim();
 const writeWords = (pageDir: string, id: string, was: string, words: string) =>
   Effect.gen(function* () {
     const file = yield* readFile(pageDir, id);
-    if (file === null || same(file.text, words)) return null;
+    if (file === null) return "this page no longer has access to its file";
+    if (same(file.text, words)) return null;
     const { label, revision, text } = file;
     if (!same(text, was)) return `${label} has other words in it than this had`;
     const end = /\n*$/.exec(text)![0];
@@ -91,7 +92,7 @@ export const writeDraftFiles = Effect.fn("draftFiles.writeDraftFiles")(function*
       activation !== undefined || kind === "action" || kind === "undo",
   );
   if (change === undefined) return;
-  const ids = [...(yield* boundPaths(pageDir)).keys()];
+  const ids = [...(yield* namedBindings(pageDir)).keys()];
   if (ids.length === 0) return;
   const before = yield* loggedWords(pageDir, log, ids);
   const after = yield* loggedWords(pageDir, [...log, ...records], ids);
@@ -105,26 +106,26 @@ export const writeDraftFiles = Effect.fn("draftFiles.writeDraftFiles")(function*
   }
 });
 
-/** The drafts of `work` whose files hold words that neither it nor the page live at
- *  `events` shows, so the user's next save is refused. */
+/** The drafts of `work` whose files can't be read, or hold words that neither it nor the
+ *  page live at `events` shows, so the user's next save is refused. */
 export const draftsApart = Effect.fn("draftFiles.draftsApart")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
   work: WorkReading,
 ) {
-  const bound = yield* boundPaths(pageDir);
+  const named = yield* namedBindings(pageDir);
+  const ids = [...named.keys()];
   const found: Array<StructuredFinding> = [];
-  if (bound.size === 0) return found;
-  const live = yield* loggedWords(pageDir, events, bound.keys().toArray());
-  for (const [element, words] of editableWords(work, bound.keys().toArray())) {
+  if (ids.length === 0) return found;
+  const live = yield* loggedWords(pageDir, events, ids);
+  for (const [element, words] of editableWords(work, ids)) {
     const file = yield* readFile(pageDir, element).pipe(
       Effect.orElseSucceed(() => null),
     );
     const held = [words, live.get(element) ?? words];
     if (file === null || !held.some((one) => same(file.text, one))) {
-      found.push(
-        makeCheckFinding("draft-apart", "", { element, path: bound.get(element)! }),
-      );
+      const { path } = named.get(element)!;
+      found.push(makeCheckFinding("draft-apart", "", { element, path }));
     }
   }
   return found;

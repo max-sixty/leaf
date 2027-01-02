@@ -922,7 +922,7 @@ const CHECK_TEMPLATES = {
   ),
   "draft-apart": defineTemplate(
     (_at, v: { readonly element: string; readonly path: string }) =>
-      `#${v.element} and its file, ${v.path}, hold different words, so a save on the page couldn't write the file without losing some; give both the same words`,
+      `a save of #${v.element} can't be written to ${v.path}, which holds other words or can't be read; give both the same words and bind it again`,
   ),
   "covered-rewrite": defineTemplate(
     (

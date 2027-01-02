@@ -16,5 +16,5 @@ the work, and the page is where they judge it and ask for changes.
   An editable draft on the page would be a second copy, whose edits don't reach the file.
 - **A link to the file itself.** `leaf file bind <page> report "<path>"` lets
   `<a href="/files/report">` download the file as it stands on disk, under its own name.
-  A copy you put under `page/` goes out of date at their next edit. The link needs the
+  A copy, under `page/` or `media/`, goes out of date at their next edit. The link needs the
   page's server, so send the file along with a one-file copy of the page.

@@ -57,9 +57,11 @@ Pick the form that fits the material:
 - **A hierarchy, a schema, or cards in a grid** → HTML and CSS, which keep the words in
   their boxes and fit a phone.
 - **File changes** → a diff package widget (`leaf package list`), including its prose
-  diff for Markdown, rather than `<pre>` or hand-written `<ins>`/`<del>`. Edits to
-  user-owned words go up as suggestions (`authoring-revisions.md`, "Revisions and
-  user-owned words").
+  diff for Markdown, rather than `<pre>` or hand-written `<ins>`/`<del>`.
+- **A short text the user wants improved** → the text itself, with your changes marked in
+  place as suggestions (`authoring-revisions.md`, "Revisions and user-owned words"), so
+  that they read it once and take or refuse each change. Show whole alternatives only
+  where its direction is open, as when they want it rethought.
 - **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
   when one side wraps (`leaf page reference`).
 
@@ -161,11 +163,11 @@ selected themes. Beyond a short draft, put CSS and scripts in `page/`, linked as
   `<pre>` with `&`, `<`, and `>` escaped. Use `<pre>` inside thread replies or when the
   text contains `</script>`.
 - Put whatever the user will print, send or hand over on the page itself, even when they
-  ask for a file or ask in a thread: prose such as an email in an editable draft, and a
-  laid-out piece as it will print, in HTML rather than a picture so that they can comment
-  on its words. Make a PDF or picture of it from that copy, and again after each change. A
-  file that the user can edit themselves, such as a Word document, holds the words instead,
-  and the page shows them (`authoring-files.md`).
+  ask for a file or ask in a thread: prose you write for them, such as an email, in an
+  editable draft, and a laid-out piece as it will print, in HTML rather than a picture so
+  that they can comment on its words. Make a PDF or picture of it from that copy, and
+  again after each change. A file that the user can edit themselves, such as a Word
+  document, holds the words instead, and the page shows them (`authoring-files.md`).
 - Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll`. On unthemed pages,
   wrap wide `<table>`s too; themed tables scroll automatically.
 

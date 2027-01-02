@@ -1,9 +1,10 @@
-/* `lf-age`: how long ago a moment was, in the wording every age on the page has
-   (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
-   every time has, the clock time behind it, which its own `title` says
+/* `lf-age`: how far a moment or a day is from now, in the wording every age on the page
+   has (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
+   every time has, the clock time or date behind it, which its own `title` says
    (readings/title-tips.js).
 
      <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>
+     <lf-age datetime="2027-01-30"></lf-age>
 
    An author writes it in the page, in a message or in a widget's template, with
    the time in their own words inside it or with nothing, and changes its `datetime`
@@ -25,16 +26,15 @@
      formula pays for that: a thread's mark stands on the words round it and not on
      it, and Leaf's page search finds the written time and not the age. A served
      page draws the words until the runtime has defined the element. A file that runs no script can't keep an age, so a static
-     export draws the words too, or the clock time where the author wrote none
-     (server/pages/static-export.js).
+     export draws the words too, or the clock time of a moment where the author wrote
+     none (server/pages/static-export.js).
    - It is an Effect UI component published as a custom element
      (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
      the one exception to one root per document. A mounted widget would make each age a
      stage Leaf dresses and watches (shadow-root.js), which a list of ages pays
      once for each. Its view reads its words from the clock as every age the page draws
      reads them (state/clock.js, `AgeWords`), so a tick that leaves the words as they
-     were draws nothing, and a page nothing ticks, such as an interactive export, keeps
-     the age its last tick gave.
+     were draws nothing. An interactive export ticks too, on its reader's own clock.
    - Its `title` stands on the element itself, which a pointer rests on and Go-to lands
      on.
    - It stays inline, and never breaks across two lines. The kernel's rule on its host

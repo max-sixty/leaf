@@ -32,7 +32,7 @@ import {
 } from "../../../../server/agents/sessions.ts";
 import { WholePageStateSchema } from "../../../../server/commands/page-state.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { Leases, readAdapterLeaf } from "../../../../server/platform/leases.ts";
+import { Leases, readLeaseRecord } from "../../../../server/platform/leases.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
 import { localNowIso } from "../../../../server/platform/refusals.ts";
 import { type EventRecord, readEvents } from "../../../../server/records/events.ts";
@@ -633,7 +633,7 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
         home.sessionLeasePath(sessionId, "wait"),
       ),
     adapterIsLive: (sessionId: string) =>
-      readAdapterLeaf(home.sessionLeasePath(sessionId, "wait")).pipe(
+      readLeaseRecord(home.sessionLeasePath(sessionId, "wait")).pipe(
         Effect.provideContext(ctx),
         Effect.map((leaf) => leaf !== undefined),
       ),

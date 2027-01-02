@@ -45,6 +45,15 @@ export const outletOf = ({
     ? null
     : (anchor.element ?? null);
 
+/** The words an anchor quotes, as the user saw them: the term they selected, where the
+ *  quote is the whole formula's LaTeX (`shown`, server/records/events.md). */
+export const quotedWords = (
+  anchor:
+    | { readonly quote?: string; readonly shown?: { readonly excerpt?: string } }
+    | null
+    | undefined,
+): string => (anchor?.quote && (anchor.shown?.excerpt ?? anchor.quote)) || "";
+
 /** Whether a turn is the user's reaction on a message (a reply with an emoji), which
  *  stands as a chip on its target rather than as a conversation turn of its own. A
  *  reaction that opens a thread is its `comment`. */

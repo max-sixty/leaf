@@ -6334,11 +6334,11 @@ sequenceDiagram
           <section id="navigation-resolution">
             <h2>Resolving and replying</h2>
             <p id="navigation-resolve-rule">
-              <kbd>r</kbd> resolves the focused open thread. A thread in the panel moves
-              on to the next open thread <kbd>t</kbd> would come to, which opens where
-              every thread opens; with none left, it goes back as its ‹ does. A margin
-              card moves on to the next thread at its passage, or the one before, and
-              closes with none left there. An embedded thread folds in place.
+              <kbd>r</kbd> resolves the focused open thread. If you came to it by
+              <kbd>t</kbd>, <kbd>q</kbd> or a row of a list, it goes on to the next one
+              there. Otherwise a margin card moves on to the next thread at its passage,
+              or the one before, and closes with none left there, and a thread in the
+              panel goes back as its ‹ does. An embedded thread folds in place.
             </p>
             <details id="navigation-resolution-cases">
               <summary>Search, replies, and undo</summary>
@@ -6353,17 +6353,17 @@ sequenceDiagram
                   <tr>
                     <td>Resolve the only shown thread</td>
                     <td>
-                      The next destination comes from all open threads, independently of
-                      a search. When no open threads remain, the panel goes back as the
-                      thread’s ‹ does.
+                      After <kbd>t</kbd> or a list’s row, the next destination comes
+                      from all open threads, independently of a search. When no open
+                      threads remain, the panel goes back as the thread’s ‹ does.
                     </td>
                   </tr>
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
                       The search can show both open and resolved threads. Resolving one
-                      read in the panel moves on to the open thread <kbd>t</kbd> would
-                      come to; a margin card moves on only at its passage.
+                      goes on to the open thread <kbd>t</kbd> would come to, wherever it
+                      stands.
                     </td>
                   </tr>
                   <tr>

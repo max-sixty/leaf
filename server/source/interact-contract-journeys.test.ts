@@ -375,7 +375,7 @@ describe("Revendoring & vocabulary journeys", () => {
         const regFile = () => ({
           "page/registry.json": JSON.stringify({ "lf-thread-local": decl }),
         });
-        const js = "export function upgrade() {}\n";
+        const js = "export default null;\n";
         yield* J.writeFiles(c.pageDir, {
           "page/widgets/lf-thread-local.js": js,
           ...regFile(),

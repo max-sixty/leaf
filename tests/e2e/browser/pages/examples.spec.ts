@@ -637,7 +637,7 @@ test("each candidate of the code comparison follows its own settings", async ({
         return Math.round((parseFloat(lineHeight) / parseFloat(fontSize)) * 100) / 100;
       }),
     );
-  // The size the page's script states under each reader is the reader's own.
+  // The size and the hidden part the page's script states are the reader's own.
   const statesSizes = async () => {
     await rendered(page);
     const candidates = page.locator("#code-reader-comparison .code-candidate");
@@ -645,7 +645,11 @@ test("each candidate of the code comparison follows its own settings", async ({
       all.map((one) => {
         const source = one.querySelector("lf-code .lf-code-source")!;
         const height = Math.round(source.getBoundingClientRect().height);
-        return `${height}px tall · ${source.scrollWidth}px source width`;
+        const hidden = source.scrollWidth - source.clientWidth;
+        const shows = hidden
+          ? `${hidden}px of the longest line out of sight`
+          : "every line in full";
+        return `${height}px tall, ${shows}`;
       }),
     );
     expect(sizes).toHaveLength(2);

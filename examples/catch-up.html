@@ -84,8 +84,8 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
 +features = ["rustls"]
  default-features = false</code></pre>
           <p>
-            I'd merge it. With the rename the suite passes on all three platforms. 0.13
-            also checks certificates against the operating system's store instead of a
+            I’d merge it. With the rename the suite passes on all three platforms. 0.13
+            also checks certificates against the operating system’s store instead of a
             bundled list, and all 1,212 links in the HTTPS fixture resolve the same
             under it.
           </p>
@@ -109,7 +109,7 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
 
         <lf-group id="cu-nextest" label="Approve moving CI to cargo-nextest?">
           <hgroup>
-            <p>review requested · Tomasz's #419</p>
+            <p>review requested · Tomasz’s #419</p>
             <h2>Approve moving CI to cargo-nextest?</h2>
           </hgroup>
           <p>
@@ -130,7 +130,7 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             </dd>
           </dl>
           <p>
-            I'd approve it: every push gets its result three and a half minutes sooner,
+            I’d approve it: every push gets its result three and a half minutes sooner,
             and running one test serially costs about a second. Giving each test its own
             port is the real fix for the flake, and it can follow on its own.
           </p>
@@ -148,18 +148,18 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
               <strong class="lf-recommended">Approve #419</strong>
               <small class="lf-tag">CI 3m 10s</small>
               <small class="lf-tag">1 serial test</small>
-              <p>I'll open an issue for the free ports.</p>
+              <p>I’ll open an issue for the free ports.</p>
             </lf-option>
           </lf-options>
         </lf-group>
 
-        <lf-group id="cu-roadmap" label="Promise Ade's team a quarter for 2.0?">
+        <lf-group id="cu-roadmap" label="Promise Ade’s team a quarter for 2.0?">
           <hgroup>
             <p>discussion #415 · mentions you</p>
-            <h2>Promise Ade's team a quarter for 2.0?</h2>
+            <h2>Promise Ade’s team a quarter for 2.0?</h2>
           </hgroup>
           <p>
-            Ade's docs team is choosing a link checker for 30 repositories and asks
+            Ade’s docs team is choosing a link checker for 30 repositories and asks
             whether 2.0 will break the 1.x config. I drafted the reply from
             <code>ROADMAP.md</code>:
           </p>
@@ -168,7 +168,7 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
 2.0 is planned for the first quarter of next year. It reads 1.x config files unchanged and warns about each key that moved, and `marram migrate-config` rewrites a file in place. Adopting the 1.x format now is safe.</pre>
           </lf-draft>
           <p>
-            I'd post it without the date. What Ade asked about, the config format, is
+            I’d post it without the date. What Ade asked about, the config format, is
             settled; the roadmap marks the quarter tentative, and a team planning 30
             repositories around it would hold you to it.
           </p>
@@ -176,7 +176,7 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             <lf-option id="cu-roadmap-undated" label="Post it without the date">
               <strong class="lf-recommended">Post it without the date</strong>
               <small class="lf-tag">promises the format</small>
-              <p>I'll drop the first sentence.</p>
+              <p>I’ll drop the first sentence.</p>
             </lf-option>
             <lf-option id="cu-roadmap-dated" label="Post it as written">
               <strong>Post it as written</strong>
@@ -187,7 +187,7 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
 
         <lf-group id="cu-stdin" label="Merge --stdin as it is?">
           <hgroup>
-            <p>pull request #418 · Jaana's first contribution</p>
+            <p>pull request #418 · Jaana’s first contribution</p>
             <h2>Merge <code>--stdin</code> as it is?</h2>
           </hgroup>
           <p>
@@ -202,9 +202,9 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             <code>docs/ja/入門.md</code> arrives as
             <code>"docs/ja/\345\205\245\351\226\200.md"</code> and fails to open.
             <code>git ls-files -z</code> writes each path whole, ended by a NUL byte,
-            the way <code>xargs -0</code> reads them. I'd ask for it before merging:
+            the way <code>xargs -0</code> reads them. I’d ask for it before merging:
             anyone with file names like that hits this on their first run, and the
-            change is a few lines. The review I'd post:
+            change is a few lines. The review I’d post:
           </p>
           <lf-draft id="cu-stdin-review">
             <pre>
@@ -222,7 +222,7 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
               <strong>Approve and merge #418</strong>
               <small class="lf-tag">merged today</small>
               <small class="lf-tag">ASCII paths only</small>
-              <p>I'll open an issue for NUL-separated input.</p>
+              <p>I’ll open an issue for NUL-separated input.</p>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -235,11 +235,11 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
           <p>
             The most-upvoted open request: report a link whose
             <code>#fragment</code> names no heading or id on the page it points to. Each
-            target's HTML has to be parsed, which made a full check of marram's own docs
+            target’s HTML has to be parsed, which made a full check of marram’s own docs
             40% slower in my prototype, so it would sit behind <code>--anchors</code>.
           </p>
           <p>
-            I'd put it on the 1.8 milestone: the prototype already works, and the
+            I’d put it on the 1.8 milestone: the prototype already works, and the
             slowdown reaches only those who pass the flag. Building it takes three days,
             after 1.7.3.
           </p>
@@ -249,7 +249,7 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
               <small class="lf-tag">0 days</small>
               <small class="lf-tag">never ships</small>
               <p>
-                Close #424 and point to anchor checking in a site generator's build.
+                Close #424 and point to anchor checking in a site generator’s build.
               </p>
             </lf-option>
             <lf-option id="cu-anchors-help" label="Label it help wanted">
@@ -292,8 +292,8 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
             </dd>
           </dl>
           <p>
-            I'd open the advisory: the fix is small, and 1.7.3 ships on Nov 27, before
-            Nadia's date. Some teams have public links that redirect to a sign-on page
+            I’d open the advisory: the fix is small, and 1.7.3 ships on Nov 27, before
+            Nadia’s date. Some teams have public links that redirect to a sign-on page
             inside their own network, and they would need the flag.
           </p>
           <lf-options id="cu-ssrf-choice">

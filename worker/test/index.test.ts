@@ -443,6 +443,17 @@ describe("product-site delivery", () => {
     expect(pages.get.mock.calls.every(([value]) => value === id)).toBe(true);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
+
+    // Its address names its container, so a browser that refuses the cookie shows it too.
+    const unnamed = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/samples", {
+        method: "POST",
+        body: JSON.stringify({ template: "practice" }),
+      }),
+      env,
+      ctx,
+    );
+    expect(unnamed.status).toBe(200);
   });
 
   it("answers a request for a service worker's script with one that removes itself", async () => {
@@ -1541,7 +1552,10 @@ describe("product-site delivery", () => {
       worker.fetch(
         new Request(`https://leaf.page/examples/triage-board/${path}`, {
           method: "POST",
-          headers: { "Sec-Fetch-Site": site },
+          headers: {
+            Cookie: `__Host-leaf-page=${"1d".repeat(16)}`,
+            "Sec-Fetch-Site": site,
+          },
           body: "words",
         }),
         environment(),
@@ -1557,6 +1571,27 @@ describe("product-site delivery", () => {
 
     expect((await post("same-origin", "api/event")).status).toBe(200);
     expect(getByName).toHaveBeenCalled();
+  });
+
+  it("gives back the words of a visitor whose browser sends no cookie, and starts nothing", async () => {
+    const env = environment();
+    for (const path of ["api/event", "api/draft"]) {
+      const refused = await worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          body: "{}",
+        }),
+        env,
+        executionContext(),
+      );
+      expect(await refused.json()).toMatchObject({
+        final: true,
+        error: expect.stringContaining("Allow cookies for leaf.page"),
+      });
+      // So that trying again works once they have allowed it.
+      expect(refused.headers.get("Set-Cookie")).toContain("__Host-leaf-page=");
+    }
+    expect(getByName).not.toHaveBeenCalled();
   });
 
   it("maps a release-addressed module graph to immutable edge assets", async () => {

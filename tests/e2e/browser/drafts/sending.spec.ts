@@ -44,6 +44,7 @@ import {
   panelSettled,
   panelView,
   pressDraftControl,
+  rendered,
   roundTrip,
   sending,
 } from "../../harness/waits.ts";
@@ -892,42 +893,44 @@ test("resume writing opens the shut box an undo gives words back to (rewrite)", 
   await expect(box).toHaveJSProperty("value", `${words} And more.`);
 });
 
-test("a package widget's undone record waits for Resume writing", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const pkgDir = path.join(isolatedSession.dir, "note-pkg");
-  addTestWidgetPackage(pkgDir, "lf-note", {
-    moduleFixture: "note-box.js",
-    declaration: {
-      content: "data",
-      verbs: { write: { record: { kind: "body" } } },
-      example: '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
-    },
-  });
-  const served = await serve(
-    leafPage(
-      "Note",
-      '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>',
-    ),
-    { packages: [...EXAMPLE_PACKAGES, pkgDir] },
-  );
-  await openPage(page, served.url);
-  const box = page.getByRole("textbox", { name: "Note" });
-  const words = "Words the user wrote, then took back.";
-  await writeField(box, words);
-  await sending(page, "the note", () =>
-    page.getByRole("button", { name: "Save", exact: true }).click(),
-  );
-  await expect(page.locator("#note .note-saved")).toHaveText(words);
-  await expect(box).toHaveJSProperty("value", "");
-  await undo(page);
-  await expect(page.locator("#note .note-saved")).toHaveText("Saved words.");
-  await expect(box).toHaveJSProperty("value", "");
-  const resume = page.locator(".lf-fp-field .lf-compose-press");
-  await expect(resume).toContainText("Resume writing");
-  await resume.click();
-  await expect(box).toBeFocused();
-  await expect(box).toHaveJSProperty("value", words);
-});
+test(
+  "a package widget's undone record waits for Resume writing, not as an unsent draft",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const pkgDir = path.join(isolatedSession.dir, "note-pkg");
+    addTestWidgetPackage(pkgDir, "lf-note", {
+      moduleFixture: "note-box.js",
+      declaration: {
+        content: "data",
+        verbs: { write: { record: { kind: "body" } } },
+        example: '<lf-note id="note-example"><pre>Saved words.</pre></lf-note>',
+      },
+    });
+    const served = await serve(
+      leafPage(
+        "Note",
+        '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>',
+      ),
+      { packages: [...EXAMPLE_PACKAGES, pkgDir] },
+    );
+    await openPage(page, served.url);
+    const box = page.getByRole("textbox", { name: "Note" });
+    const words = "Words the user wrote, then took back.";
+    await writeField(box, words);
+    await sending(page, "the note", () =>
+      page.getByRole("button", { name: "Save", exact: true }).click(),
+    );
+    await expect(page.locator("#note .note-saved")).toHaveText(words);
+    await expect(box).toHaveJSProperty("value", "");
+    await undo(page);
+    await expect(page.locator("#note .note-saved")).toHaveText("Saved words.");
+    await expect(box).toHaveJSProperty("value", "");
+    const resume = page.locator(".lf-fp-field .lf-compose-press");
+    await expect(resume).toContainText("Resume writing");
+    await rendered(page);
+    await expect(page.locator(".lf-fp-icon")).not.toHaveAccessibleName(/draft/);
+    await resume.click();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", words);
+  },
+);

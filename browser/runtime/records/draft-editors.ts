@@ -37,6 +37,7 @@ import {
   draftsAtom,
   keepWritingPlace,
   savedWritingSelection,
+  undoneFrom,
   updateWritingSelection,
   widgetHome,
 } from "./drafts.js";
@@ -214,18 +215,22 @@ const inSight = (get: AtomRead, ctx: string) =>
  *  shows its words, as once the page lacks the widget, where a fold hides its field, or
  *  where a field drawn behind a press hasn't been drawn again after a reload. Until the
  *  page has presented, a widget may still have its field to draw, and a widget in a
- *  message draws it again whenever its thread opens. */
+ *  message draws it again whenever its thread opens. Words an undo took back from a widget
+ *  the page shows aren't unsent: the user withdrew them, and Resume writing has them. */
 export const listedDraftsAtom = Atom.make((get) => {
   const drafts = get(draftsAtom);
   if (!drafts.some(({ part }) => part === "widget")) return drafts;
   const presented = get(presentedAtom);
-  return drafts.filter(
-    (draft) =>
-      draft.part !== "widget" ||
-      (presented &&
-        widgetHome(get, draft.widget) !== "thread" &&
-        !inSight(get, draft.context)),
-  );
+  return drafts.filter((draft) => {
+    if (draft.part !== "widget") return true;
+    const home = widgetHome(get, draft.widget);
+    return (
+      presented &&
+      home !== "thread" &&
+      !(home && undoneFrom(draft.context)) &&
+      !inSight(get, draft.context)
+    );
+  });
 }).pipe(Atom.withEquality(sameFields));
 
 // The drafts the user has put away: listed drafts (`listedDraftsAtom`) that no open box

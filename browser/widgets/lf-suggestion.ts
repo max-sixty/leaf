@@ -80,8 +80,8 @@ import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-mo
 /** CANDIDATE, not to land: which way to say it `?candidate=` turned on (prepaint.ts).
  *  `box` is the comment box's Suggest alone, `button` adds Change, which opens that box,
  *  and `place` has Change write in the text. */
-const sayingIt = (way: "box" | "button" | "place") =>
-  document.documentElement.dataset["lfCandidate"] === way;
+const CANDIDATE = document.documentElement.dataset["lfCandidate"];
+const sayingIt = (way: "button" | "place") => CANDIDATE === way;
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
 type Outcome = typeof OutcomeSchema.Type;

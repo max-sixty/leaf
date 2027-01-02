@@ -58,6 +58,8 @@ when a suggestion is decided, `detail.wording`.
   behind ⋯ there, and refusing takes one more press than today.
 - **C moves the text.** The field takes a line of its own, so what follows steps down while
   it is open. It stays open until the words are sent or the change is answered.
+- **C doesn't pass the lint yet.** It reads the proposed words with one more `readAtom`, which
+  the `effect-census` hook refuses.
 - **Formatting.** The words are plain: emphasis or a link in Claude's proposal goes. A
   change of several paragraphs, or of a widget, should offer no ✎, which isn't built.
 

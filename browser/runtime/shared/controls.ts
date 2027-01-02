@@ -126,8 +126,10 @@ export const searchFieldMarks = (
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
 // `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
-// (that keeps focus in the field on mousedown). It returns the wrapper's builder, so a
-// caller appends any trailing readings or controls with its own `.children` call.
+// (that keeps focus in the field on mousedown). `onClear` also focuses the field, for a
+// user whose focus was elsewhere: the words they type next go there, not to a shortcut.
+// It returns the wrapper's builder, so a caller appends any trailing readings or controls
+// with its own `.children` call.
 export function searchFieldView<Msg, R = never>(
   h: Html.H<Msg>,
   marks: SearchFieldMarks,

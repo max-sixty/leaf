@@ -42,8 +42,10 @@ Pick the form that fits the material:
 - **Quantities compared by length, position, or slope** → a chart widget, which draws
   scales, value tooltips, and commentable points rather than hand-sized CSS bars.
 - **Exact lookup values** → a table.
-- **Networks or flows** → a diagram package, or inline `svg.lf-drawing` when spatial
-  layout carries the meaning.
+- **Networks or flows** → a diagram package, or inline `svg.lf-drawing` for a handful of
+  boxes whose places carry the meaning.
+- **A hierarchy, a schema, or cards in a grid** → HTML and CSS, which keep the words in
+  their boxes and fit a phone.
 - **File changes** → a diff package widget (`leaf package list`), including its prose
   diff for Markdown, rather than `<pre>` or hand-written `<ins>`/`<del>`. Edits to
   user-owned words go up as suggestions (`authoring-revisions.md`, "Revisions and

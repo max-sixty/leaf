@@ -404,8 +404,7 @@ function activateHead(
   return new Set(next);
 }
 
-// The version the user last saw, or the unpublished revision they left where no version is that old, as
-// their arrival found it (host/since-seen.js).
+// The revision the user last saw, as their arrival found it (host/since-seen.js).
 const lastSeen = createStateAtom<BaseRevision | null>(null);
 export const lastSeenAtom = lastSeen.atom;
 export const sawLast = (base: BaseRevision | null) => {

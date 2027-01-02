@@ -607,6 +607,11 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
+  // A box a scroll has carried off comes back into view as the user goes on in it.
+  const bringBack = () => {
+    const element = boxElement(get);
+    if (element) bringBackSurfaceOf(element);
+  };
   /** `anchor` with what the user sees there now (`withShown`). */
   const shown = (anchor: Anchor) => withShown(get, anchor);
   /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
@@ -652,8 +657,10 @@ const make = Effect.gen(function* () {
       point: point === undefined ? (same?.on.point ?? null) : point,
       captured: captured || (same?.on.captured ?? false),
     };
-    if (takes) arrive(on);
-    else boxState.set({ on, arriving: same?.arriving ?? null });
+    if (takes) {
+      if (same) bringBack();
+      arrive(on);
+    } else boxState.set({ on, arriving: same?.arriving ?? null });
     if (drawing) {
       setDrawing(anchor, drawing);
       // The box on the drawing's draft stands as the box draws it, after this.
@@ -695,8 +702,7 @@ const make = Effect.gen(function* () {
     const { on } = get(box.atom);
     if (!on) return;
     const intent = retainUserIntent();
-    const element = boxElement(get);
-    if (element) bringBackSurfaceOf(element);
+    bringBack();
     arrive(on, intent);
   };
   // Where Resume writing opens the box on the draft `ctx` names: its passage, or for a

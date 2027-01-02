@@ -10,7 +10,7 @@ import {
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { openPage, rendered, told } from "../harness/waits.ts";
+import { openPage, rendered, scrollSettled, told } from "../harness/waits.ts";
 
 test.use({ ...devices["iPhone 15"], browserName: "webkit" });
 test.skip(
@@ -179,6 +179,91 @@ test("a tap comments on the offered words without the fingers release", async ({
     page.locator(".lf-anchored-comment-box .lf-response-control"),
   ).toBeFocused();
   expect(await pendingText(page)).toBe("ferry leaves");
+});
+
+// The bar at the foot of a phone is then the only place to write in sight.
+test("a comment begun on chosen words is still on them once its box has scrolled away", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    HARBOUR.replace("</p>", '</p><div style="block-size: 300vh"></div>'),
+  );
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(box).toBeFocused();
+  await page.evaluate(() => scrollBy(0, innerHeight));
+  await expect(box).not.toBeInViewport();
+
+  await expect(panelField(page)).toHaveAttribute(
+    "placeholder",
+    "Comment on “ferry leaves”",
+  );
+  await panelField(page).tap();
+  await expect(box).toBeInViewport();
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Which pier?");
+  await page
+    .locator(".lf-anchored-comment-box")
+    .getByRole("button", { name: "Comment" })
+    .tap();
+  await expect
+    .poll(async () => (await served.readEvents()).at(-1))
+    .toMatchObject({
+      kind: "comment",
+      text: "Which pier?",
+      anchor: { quote: "ferry leaves" },
+    });
+});
+
+// A phone sends the page a finger's landing and its lift as the finger stops a scroll,
+// and a cancelled press as it starts one, with no mouse event or click for either. No
+// engine a test drives does.
+test("a scroll by finger leaves the comment box open, and a tap puts it away", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    HARBOUR.replace("</p>", '</p><p id="tall" style="block-size: 300vh">Notes.</p>'),
+  );
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(box).toBeFocused();
+  const press = async (ending: "pointerup" | "pointercancel") => {
+    await page.evaluate((end) => {
+      for (const type of ["pointerdown", end])
+        document.querySelector("#tall")!.dispatchEvent(
+          new PointerEvent(type, {
+            pointerType: "touch",
+            isPrimary: true,
+            bubbles: true,
+            composed: true,
+          }),
+        );
+    }, ending);
+    await rendered(page);
+  };
+  await page.evaluate(async () => {
+    const moved = new Promise((heard) =>
+      document.addEventListener("scroll", heard, { once: true }),
+    );
+    scrollBy({ top: innerHeight, behavior: "smooth" });
+    await moved;
+  });
+  await press("pointerup");
+  await expect(box).toHaveCount(1);
+  await scrollSettled(page);
+
+  await box.evaluate((field: HTMLElement) => field.blur());
+  await press("pointercancel");
+  await expect(box).toHaveCount(1);
+
+  await press("pointerup");
+  await expect(box).toHaveCount(0);
 });
 
 test("words a finger selects beside an open thread take a comment of their own", async ({

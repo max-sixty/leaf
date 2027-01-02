@@ -161,6 +161,14 @@ export const offeredWords: Atom.Atom<Quoted | null> = Atom.make(
  *  on them. */
 export const offersToFinger = (get: AtomRead) =>
   get(offeredWords) !== null && coarsePointer.matches;
+/** The words a press on the panel's field comments on, read through `get`: those offered,
+ *  or to a finger those of the box standing open. The box takes the selection as it opens,
+ *  and a scroll can then leave the field the only place to write in sight. */
+export const fieldWords = (get: AtomRead): Quoted | null => {
+  const words = get(offeredWords);
+  const begun = coarsePointer.matches ? boxAnchor(get) : null;
+  return words ?? (hasQuote(begun) ? begun : null);
+};
 /** Where the words selected on the page stand in the window, or null while none are. */
 export const selectedBox = () => {
   const selection = pageSelection();
@@ -207,8 +215,9 @@ export function raiseSelection(comment: Comment) {
   const at = boxAnchor(readAtom);
   const words = selectedWords(readAtom);
   const beside = words !== null && sameWords(words, at);
-  const offers = coarsePointer.matches || HOME === "panel";
-  if (beside || (words && offers)) return;
+  // A finger's words are offered, and its box goes by a press away. A scroll ends a press
+  // with no words too, and once the keyboard has gone the user is still on their comment.
+  if (beside || coarsePointer.matches || (words && HOME === "panel")) return;
   if (words) comment.open(words, { focus: false });
   else if (!anchoringIsReady() || barePassage(readAtom)) comment.putAway();
 }

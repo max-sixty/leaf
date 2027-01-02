@@ -25,11 +25,7 @@ import {
   PubSub,
 } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-import {
-  commentOnWords,
-  offeredWords,
-  offersToFinger,
-} from "../annotations/composing/page-selection.js";
+import { commentOnWords, fieldWords } from "../annotations/composing/page-selection.js";
 import {
   longPressTarget,
   clearLongPressTarget,
@@ -37,7 +33,7 @@ import {
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import { readPageControls, registerPageControl } from "../base/page-controls.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { coarsePointer, pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -51,6 +47,7 @@ import {
 } from "../base/voice.js";
 import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
+import { standsFor } from "../dom/press.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
@@ -115,7 +112,7 @@ import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes
 import { PageModes } from "../dom/page-modes.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { WritingResume } from "../records/app-services.js";
-import { CommentBox, commentKeys } from "../annotations/composing/box.js";
+import { boxElement, CommentBox, commentKeys } from "../annotations/composing/box.js";
 import { targetCommentHint } from "../annotations/composing/comment-destination.js";
 
 // The page's box among the field's, and its name where no selection is offered.
@@ -644,7 +641,7 @@ export const createField = Effect.fnUntraced(function* (
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
-    const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
+    const picked = offers && (page || coarsePointer.matches) ? fieldWords(get) : null;
     const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
@@ -873,7 +870,7 @@ export const createField = Effect.fnUntraced(function* (
   }
 
   // A press on the page's editor while words stand selected on the page comments on
-  // them, as its placeholder says, rather than writing on the page (`offeredWords`), and
+  // them, as its placeholder says, rather than writing on the page (`fieldWords`), and
   // one on a notice's words does what they offer (`opens`).
   // The words are the ones the field quotes as the press begins, so the press does what
   // the field says. The press's mousedown is cancelled, so the editor never takes
@@ -912,7 +909,7 @@ export const createField = Effect.fnUntraced(function* (
       taken = null;
       if (!pressedEditor(event)) return;
       const { says, opens } = read(reading);
-      const quoted = says === "selection" ? read(offeredWords) : null;
+      const quoted = says === "selection" ? fieldWords(read) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (
         says === "selection" ||
@@ -954,6 +951,10 @@ export const createField = Effect.fnUntraced(function* (
       errors.passErrors(passingIds);
       passingIds = [];
     };
+    // While the field offers the open box's words, a press on it is one in that box.
+    standsFor(field, () =>
+      read(reading).says === "selection" ? boxElement(read) : null,
+    );
     field.addEventListener("pointerdown", takeWords, { signal, capture: true });
     field.addEventListener("mousedown", holdWords, { signal, capture: true });
     field.addEventListener("click", enterPressed, { signal });

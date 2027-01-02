@@ -13,6 +13,8 @@ import {
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
 import { registerContribution } from "/runtime/features/contributions.js";
+import { marginMapGroups } from "/runtime/features/margin-map-model.js";
+import { readingChoices, readingFace } from "/runtime/features/margin-model.js";
 import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
@@ -23,10 +25,11 @@ import {
   rewriteContext,
   saveDraft,
 } from "/runtime/records/drafts.js";
+import { statusSymbol } from "/runtime/shared/status-mark.js";
 import { registry } from "/runtime/state/registry.js";
 import { questionContexts } from "/runtime/state/work/source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState, servedThread } from "../served.mjs";
+import { servedReading, servedState, servedThread } from "../served.mjs";
 
 const question = (id) => ({
   id,
@@ -801,6 +804,69 @@ test("thread drafts mark their thread's item, keeping resolved threads standing"
     clearDraft(replyCtx);
     clearDraft(rewriteCtx);
     clearDraft(newCommentCtx);
+    document.body.replaceChildren();
+  }
+});
+
+// The symbol `activity` is the halo, which pulses (styles/components/controls.css).
+test("a task's margin entry and Page Map row wear the halo only while the agent is at work on it", () => {
+  document.body.innerHTML =
+    '<main><p id="alone">On its own</p><p id="together">With others</p></main>';
+  const [served] = servedReading("quiet start").browser.views[1].tasks;
+  // An entry's readings stand in the order of their ids.
+  const task = (on, { state, reason = null }, at = 0) => ({
+    ...served,
+    id: `${on}-${at}`,
+    source: { ...served.source, subject: { kind: "element", id: on } },
+    state,
+    reason,
+    start: state === "running" ? served.start : null,
+  });
+  const states = [
+    { state: "later", mark: "later", word: "Later" },
+    { state: "on_hold", mark: "on_hold", word: "On hold" },
+    { state: "running", mark: "running", word: "On it" },
+    // A dialog in the agent's own window holds the turn.
+    {
+      state: "running",
+      reason: "awaiting_user",
+      mark: "stalled",
+      word: "Waiting for you in Claude",
+    },
+    { state: "stalled", reason: "quiet", mark: "stalled", word: "Claude went quiet" },
+    { state: "waiting", mark: "waiting", word: "Still to do" },
+  ];
+  const inventory = inventoryOf();
+  try {
+    const all = [
+      task("alone", { state: "on_hold" }),
+      ...states.map((standing, at) => task("together", standing, at)),
+    ];
+    const entries = inventory.collect({
+      work: { ...readingWith().work, all },
+      revision: 1,
+      agent: "Claude",
+    });
+    const faces = (id) =>
+      readingChoices(entryFor(entries, id))
+        .map(readingFace)
+        .map(({ symbol, label }) => [symbol, label]);
+    const rows = (id) =>
+      marginMapGroups([entryFor(entries, id)], new Map())[0].actions.map(
+        ({ symbol }) => symbol,
+      );
+    const onHold = statusSymbol("on_hold");
+    assert.deepEqual(faces("alone"), [[onHold, "On hold"]]);
+    assert.deepEqual(rows("alone"), [onHold]);
+
+    const marks = states.map(({ mark }) => statusSymbol(mark));
+    assert.equal(marks.filter((symbol) => symbol === "activity").length, 1);
+    assert.deepEqual(
+      faces("together"),
+      states.map(({ word }, at) => [marks[at], word]),
+    );
+    assert.deepEqual(rows("together"), marks);
+  } finally {
     document.body.replaceChildren();
   }
 });

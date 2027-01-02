@@ -100,7 +100,6 @@ export {
 } from "./host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./readings/widget-primitives.js";
 export type { WidgetMeta } from "./state/widget-output.js";
-export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";
@@ -193,9 +192,9 @@ export {
 } from "./readings/reading-regions.js";
 // `phrasing` reads only an element's tag and the layer's registry, so it takes no `get`.
 export {
-  named,
+  contentLabel,
   phrasing,
-  saysWith as says,
+  passageText,
   sourceInline,
 } from "./readings/passages.js";
 // `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.

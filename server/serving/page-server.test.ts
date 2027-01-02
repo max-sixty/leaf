@@ -304,6 +304,7 @@ it.layer(PageServerTestLayer, {
         expect(docHtml).toContain("data-lf-live");
         expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
         expect(docHtml).toContain("data-lf-initial-state");
+        expect(docHtml).toContain('http-equiv="x-dns-prefetch-control" content="off"');
         expect(docHtml).toContain('id="lf-drafts"');
         expect(docHtml).not.toContain("data-lf-interaction-log");
 

@@ -49,13 +49,7 @@ function reply({ liked = false } = {}) {
     Layer.succeed(
       ThreadActions,
       /** @type {any} */ ({
-        commands: {
-          reply: { actions: {} },
-          showTask: () => {},
-          reaction: {
-            actions: { setReaction: (...args) => sent.push(args) },
-          },
-        },
+        threadActions: { setReaction: (...args) => sent.push(args) },
       }),
     ),
   );

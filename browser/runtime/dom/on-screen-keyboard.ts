@@ -15,7 +15,7 @@
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
  * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
  * viewport too, which moves nothing: what stands on the keyboard is zoomed with the page. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";

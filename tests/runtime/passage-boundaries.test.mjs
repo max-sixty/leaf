@@ -31,6 +31,7 @@ import {
   pageRuns,
   pageWords,
   quoteFrom,
+  readingFrom,
   refuseBareText,
   says,
   segmentsIn,
@@ -1172,4 +1173,19 @@ test("a passage at either shadow host edge excludes its staged words", () => {
     ["The words before it.", "The words after it."],
   );
   delete registry["lf-late-stage"];
+});
+
+test("a passage's words read the same with and without each character's place", () => {
+  document.body.innerHTML =
+    "<main><p>  Two \n\t words </p><p> </p><p>held\u00a0 apart<br>and " +
+    "<em> leaning </em>on</p><ul><li>one</li><li> two</li></ul></main>";
+  const { segments } = pageText();
+  const words = "Two words held apart and leaning on one two";
+  assert.equal(quoteFrom(segments), words);
+  assert.equal(readingFrom(segments).text, words);
+
+  const em = document.querySelector("em").firstChild;
+  const starts = new Map([[em, new Map([[1, undefined]])]]);
+  assert.equal(quoteFrom(segments, starts), words);
+  assert.equal(starts.get(em).get(1), words.indexOf(" leaning"));
 });

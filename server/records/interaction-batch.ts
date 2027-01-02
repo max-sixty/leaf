@@ -4,10 +4,11 @@
  * `leaf.page` Cloudflare Worker (`worker/src/interactions.ts`), and the data-structure
  * reference (`dev/ts/lib/docs.ts`).
  *
- * Imports only `effect/Schema` so the Worker bundle keeps only the used subpath with
- * zero Node/Bun dependencies.
+ * Imports only `effect/Schema` and the import-free `page-paths.ts`, so the Worker bundle
+ * keeps only the used subpath with zero Node/Bun dependencies.
  */
 import * as Schema from "effect/Schema";
+import { SAMPLE_ADDRESS_RE } from "../source/page-paths";
 
 // The fields every entry carries, which reach the record as the browser sent them.
 const admittedFields = {
@@ -138,7 +139,7 @@ const KEPT: Kept = {
   allocation: "number",
   elapsed: "number",
   // A sample's address, which the Worker logs only as a reference.
-  sample: /^(?:\/api\/samples\/[a-f0-9]{32}(?:~[a-f0-9]{64})?)+$/u,
+  sample: SAMPLE_ADDRESS_RE,
   // A sample's document, which the Worker logs only as a reference.
   document: /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u,
   leafDocument: /^[1-9][0-9]{0,15}$/u,

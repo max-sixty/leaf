@@ -61,6 +61,7 @@ import {
 import { type WorkState, answerCommand } from "./activity";
 import {
   type CheckFinding,
+  type CheckFindingCode,
   type CheckFindingValues,
   conflictToCheckFinding,
   findingToJson,
@@ -272,16 +273,7 @@ const uncapturedSampleErrors = Effect.fn("sourceChecks.uncapturedSampleErrors")(
   },
 );
 
-type FixtureCode =
-  | "sample-history"
-  | "fixture-ts"
-  | "fixture-id-repeated"
-  | "fixture-media"
-  | "fixture-markup"
-  | "fixture-event"
-  | "fixture-refused";
-
-const fixtureRefused = <K extends FixtureCode>(
+const fixtureRefused = <K extends CheckFindingCode>(
   code: K,
   values: CheckFindingValues<K>,
   nested?: ReadonlyArray<CheckFinding>,

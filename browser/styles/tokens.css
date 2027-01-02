@@ -556,7 +556,7 @@
   /* Focus, reference, and state cues occupy separate channels (4-tier hierarchy,
      element-marks.css):
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`
-       (`:focus-visible`, `leaf-text:focus`, explicit travel arrivals, proxy shelf focus,
+       (`:focus-visible`, `leaf-text:state(words-focused)`, explicit travel arrivals, proxy shelf focus,
        and declarative `data-lf-focus-face` boxes).
      - About this (tier 2, always subordinate): 1.5px open brackets round referenced boxes
        (violet `--lf-mark-ink` for a comment's element, from the Alt aim through its

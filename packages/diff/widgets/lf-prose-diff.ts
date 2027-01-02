@@ -247,7 +247,7 @@ export const ProseDiff = Html.component({
   },
   view: (h, { before, after }) =>
     renderHost(h, (root) =>
-      root.children(h.lazy(drawProseDiff, before, after, h.props.attrs?.label ?? null)),
+      root.children(h.lazy(drawProseDiff, before, after, h.props.attrs.label ?? null)),
     ),
 });
 

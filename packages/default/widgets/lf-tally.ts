@@ -88,7 +88,7 @@ export const Tally = Html.component({
     reading: {
       provider: TallyReading,
       select: (_model, props): TallyKey => ({
-        address: props.attrs?.for ?? "",
+        address: props.attrs.for ?? "",
         scope: props.scope ?? "",
       }),
     },
@@ -102,7 +102,7 @@ export const Tally = Html.component({
     },
   },
   view: (h) => {
-    const next = Object.hasOwn(h.props.attrs ?? {}, "next");
+    const next = Object.hasOwn(h.props.attrs, "next");
     const { ready, words, awaitingUser, awaitingAgent } = h.reads.reading;
     const tone = awaitingUser ? "ok" : awaitingAgent ? "accent" : undefined;
     return renderHost(h, (root) =>

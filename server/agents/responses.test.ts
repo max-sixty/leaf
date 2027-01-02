@@ -295,7 +295,7 @@ const testRevisionAdvice = (earlier: null | "progress" | "failure-markup") =>
     const thread = yield* Thread;
     const page = yield* initTestPage(dir, "page", {
       html:
-        '<!doctype html><html lang="en"><head><title>t</title></head>' +
+        '<!doctype html><html lang="en" style="font-family: sans-serif"><head><title>t</title></head>' +
         "<body><h1>Title</h1><pre>words</pre></body></html>",
     });
     const report = yield* cliOk<{ findings: ReadonlyArray<{ code: string }> }>(

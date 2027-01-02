@@ -42,7 +42,7 @@ const chromiumExecutable = Effect.promise(() =>
 );
 
 const htmlPage = (body: string) =>
-  `<!doctype html><html lang="en"><head><title>Check</title></head><body><main class="layout-column"><h1 id="title">Check</h1>${body}</main></body></html>`;
+  `<!doctype html><html lang="en" style="font-family: sans-serif"><head><title>Check</title></head><body><main class="layout-column"><h1 id="title">Check</h1>${body}</main></body></html>`;
 
 const errorsIn = ({ findings }: PageCheckReport) =>
   findings.filter(({ severity }) => severity === "error");

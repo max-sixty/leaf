@@ -16,6 +16,7 @@ import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
 import { PlaywrightOpError, type Viewport } from "./probes";
 import { SERVED_TIMEOUT_MS } from "./readiness";
+import { unstyledWords } from "./readings";
 import {
   outOfReachOnAPhone,
   type SavedScreens,
@@ -59,7 +60,7 @@ export const runBrowserPageCheck = (
     if (!request.render) {
       const stateHome = yield* StateHome;
       let saved: SavedScreens | undefined;
-      const onPhone: Array<RenderFinding> = [];
+      const lookedAt: Array<RenderFinding> = [];
       const codeOnly = (page: Playwright.Page) =>
         Effect.gen(function* () {
           if (!request.screens) return;
@@ -75,7 +76,10 @@ export const runBrowserPageCheck = (
               ),
             ),
           );
-          onPhone.push(...(yield* outOfReachOnAPhone(page)));
+          lookedAt.push(
+            ...(yield* outOfReachOnAPhone(page)),
+            ...(yield* unstyledWords(page)),
+          );
         }).pipe(Effect.provideService(StateHome, stateHome));
       const stopped = yield* renderPage(browser, request.url, {
         viewport: desktop,
@@ -96,7 +100,7 @@ export const runBrowserPageCheck = (
         ),
       );
       return {
-        pageCode: [...errors, ...stopped, ...onPhone],
+        pageCode: [...errors, ...stopped, ...lookedAt],
         render: null,
         screens: saved ?? null,
       } satisfies BrowserPageCheck;

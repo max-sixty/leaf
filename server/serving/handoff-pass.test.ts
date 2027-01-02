@@ -900,7 +900,7 @@ describe("serving/handoff-pass contracts", () => {
           "<div id='ghost' style='display: contents'>Words in no box at all.</div>" +
           "</main></body></html>";
         const clean =
-          "<!doctype html><html lang='en'><head><title>Clean</title></head><body><main class='layout-column'>" +
+          "<!doctype html><html lang='en' style='font-family: sans-serif'><head><title>Clean</title></head><body><main class='layout-column'>" +
           "<h1 id='h'>Clean</h1><p id='body'>Plain words that render cleanly.</p>" +
           "</main></body></html>";
 

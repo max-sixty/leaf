@@ -150,7 +150,7 @@ describe("render/check end-to-end (real browsers)", () => {
 
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
-            '<!doctype html><html lang="en"><head><title>Two</title></head>' +
+            '<!doctype html><html lang="en" style="font-family: sans-serif"><head><title>Two</title></head>' +
               '<body><main><h1 id="title">Two</h1></main><body class="x"></body></html>',
           );
           const twice = yield* runMainCli(["page", "check", pageDir], { env });
@@ -274,7 +274,7 @@ describe("render/check end-to-end (real browsers)", () => {
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
             `<!doctype html>
-<html lang="en">
+<html lang="en" style="font-family: sans-serif">
 <head><title>Hook Test</title></head>
 <body><main class="layout-column"><h1 id="h">Hook Test</h1><p id="p">Body.</p></main></body>
 </html>

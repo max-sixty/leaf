@@ -379,6 +379,16 @@ const widgetFindingsOnPage = (context: PageReadingContext) =>
     ];
   });
 
+/** Return the finding of words the page leaves in the browser's default type. */
+export const unstyledWords = (page: Playwright.Page) =>
+  Effect.map(
+    evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
+      page,
+      "unstyledWords",
+    ),
+    (records) => records.map((record) => readProbeFinding(record)),
+  );
+
 export const pageFindings = (context: PageReadingContext) =>
   Effect.gen(function* () {
     const { page } = context;
@@ -389,11 +399,13 @@ export const pageFindings = (context: PageReadingContext) =>
     const deadLabels = yield* evaluateProbe<
       ReadonlyArray<Readonly<Record<string, unknown>>>
     >(page, "deadLabels");
+    const unstyled = yield* unstyledWords(page);
     return [
       ...context.errors,
       ...widgets,
       ...unmarkable.map((r) => readProbeFinding(r)),
       ...deadLabels.map((r) => readProbeFinding(r)),
+      ...unstyled,
       ...context.unsettled,
     ];
   });

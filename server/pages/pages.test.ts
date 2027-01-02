@@ -183,10 +183,17 @@ describe("server/pages/vendoring", () => {
           }).pipe(Effect.result);
           expect(insidePkg._tag).toBe("Failure");
 
-          // refuseUnreadable catches unknown event kinds with full pageUnreadable repair guidance
+          // An event kind this Leaf doesn't know refuses the page only outside its range.
           yield* fs.writeFileString(
             pathService.join(pageDir, EVENTS_FILE),
             `${JSON.stringify({ id: "u1", kind: "future_unknown_kind", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          yield* refuseUnreadable(pageDir);
+          const layerPath = pathService.join(pageDir, LAYER_FILE);
+          const inRange = yield* fs.readFileString(layerPath);
+          yield* fs.writeFileString(
+            layerPath,
+            JSON.stringify({ format: "leaf-layer/0.1", packages: [] }),
           );
           const unreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
           expect(unreadable._tag).toBe("Failure");
@@ -252,6 +259,7 @@ describe("server/pages/vendoring", () => {
               "with the old `drafts.json` copied in",
             );
           }
+          yield* fs.writeFileString(layerPath, inRange);
           yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
           const staticChecked = yield* checkPageStatic(pageDir);
           expect(staticChecked.status).toBe(1);

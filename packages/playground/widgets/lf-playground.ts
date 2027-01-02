@@ -517,7 +517,8 @@ const reading = (
       let acted = false;
       let held: Event | null = null;
       let frame = 0;
-      // Whether anything has been set since the last was recorded.
+      // Whether anything has been set since the last was recorded. The model knows too, but
+      // asking it at the end of each act on the page would cost every playground a message.
       let owed = false;
       const record = () => {
         cancelRender(frame);

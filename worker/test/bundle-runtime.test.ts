@@ -191,7 +191,7 @@ describe("published runtime bundle", () => {
         readdir(directory, { recursive: true }).then((files) =>
           files.filter((file) => file.endsWith(".js")),
         );
-      const effectImport = /from ?"[^"]*effect-ui\.js"/;
+      const effectImport = /from ?"[^"]*effect(?:-ui)?\.js"/;
       for (const file of await modules(output))
         expect(
           await readFile(join(output, file), "utf8"),

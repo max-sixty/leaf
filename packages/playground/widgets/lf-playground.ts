@@ -53,6 +53,7 @@ import {
   contentLabel,
   drawnFrom,
   heldSecret,
+  motion,
   onPress,
   PresentCopy,
   type readAtom,
@@ -69,6 +70,7 @@ import {
   nextRender,
   sizeObserver,
 } from "/runtime/lib/frame-pass.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { answerDigits } from "/runtime/lib/keys.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { inlineText, renderInline } from "/runtime/lib/inline.js";
@@ -113,6 +115,8 @@ type Settings = typeof Settings.Type;
 // nothing where no act of theirs is under way.
 const PAUSE_MS = 1000;
 const SUBMIT_ATTR = "data-lf-playground-submit";
+// On the copy that draws a slider on its way.
+const SLIDES = "data-lf-playground-slides";
 // The user's acts, in which a page may set a field. A script may still be answering one of
 // `ASKS` once it is over, where typing and scrolling ask nothing of it.
 const ASKS = [
@@ -724,6 +728,67 @@ const reading = (
         telling = false;
         answered(before);
       };
+      // Draws each slider that a preset or Reset moved on its way from where its thumb
+      // was, so the user sees which settings changed. The slider holds its value already,
+      // and only the browser can move its thumb, so a copy stands over it and takes the
+      // values between. A slider set again on the way, by a drag or a script, shows at
+      // once. Experimental: change this freely, or take it out. Without it each thumb is
+      // at its new place at once.
+      let slides = 0;
+      const slide = () => {
+        for (const [name, all] of fieldsIn(host))
+          all.filter(enabled).forEach((slider, at) => {
+            if (slider.type !== "range") return;
+            const was = last[name];
+            const had = Number(Array.isArray(was) ? was[at] : was);
+            const to = Number(slider.value);
+            if (had === to || Number.isNaN(had)) return;
+            const played = motion(
+              slider,
+              { opacity: [0, 0] },
+              motionTime("--lf-motion-fold"),
+            );
+            if (!played) return;
+            const over = slider.nextElementSibling;
+            const from = over?.matches(`[${SLIDES}]`)
+              ? Number((over as HTMLInputElement).value)
+              : had;
+            const copy = slider.cloneNode() as HTMLInputElement;
+            copy.removeAttribute("id");
+            copy.removeAttribute("name");
+            // No form's, and no act's.
+            copy.setAttribute("form", "");
+            copy.setAttribute(SLIDES, "");
+            copy.inert = true;
+            copy.step = "any";
+            const anchor = `--lf-playground-slider-${++slides}`;
+            // Beside the names the page and Leaf give it, which keep what stands by them.
+            const names = getComputedStyle(slider).getPropertyValue("anchor-name");
+            slider.style.setProperty(
+              "anchor-name",
+              names && names !== "none" ? `${names}, ${anchor}` : anchor,
+            );
+            copy.style.setProperty("position-anchor", anchor);
+            const draw = () => {
+              if (Number(slider.value) !== to) played.cancel();
+              if (!copy.isConnected) return;
+              const { progress } = played.effect!.getComputedTiming();
+              copy.value = String(from + (to - from) * (progress ?? 1));
+              nextFrame(draw);
+            };
+            const end = () => {
+              copy.remove();
+              const left = slider.style.getPropertyValue("anchor-name").split(", ");
+              slider.style.setProperty(
+                "anchor-name",
+                left.filter((name) => name !== anchor).join(", "),
+              );
+            };
+            slider.after(copy);
+            draw();
+            played.finished.then(end, end);
+          });
+      };
       // Whether a script's late writes answer what Leaf filled in, as the user has done
       // nothing since that could have asked for them (`ACTS`).
       let answering = false;
@@ -1102,6 +1167,7 @@ const reading = (
           if (!loaded) return;
           send(Message.WasReset({ form: forms().indexOf(form) }));
           tell(moved);
+          slide();
           report("user");
         });
         // Once the page's scripts have run, what they left in a field the user hasn't set
@@ -1194,8 +1260,10 @@ const reading = (
           } else if (!moved.length) return;
           else if (loaded) tell(moved);
           // A press of the user's own, such as a preset, is theirs to answer as they will.
-          if (next.acted && !redrawn) answering = false;
-          else if (loaded) replayed();
+          if (next.acted && !redrawn) {
+            answering = false;
+            slide();
+          } else if (loaded) replayed();
           // The user goes on writing where they were.
           if (caret && caret[0] !== (writing as HTMLInputElement).selectionStart)
             (writing as HTMLInputElement).setSelectionRange(...caret);
@@ -1876,6 +1944,9 @@ export const Playground = Html.component({
         ask?._tag === "Invoke" && ask.command === "--set"
           ? Message.PressedPreset({ query: ask.value })
           : undefined,
+      report: ({ fields }) => ({
+        outputs: { values: fields.length ? valuesOf(fields) : null },
+      }),
     },
     putAway: {
       provider: OpenTooltips,

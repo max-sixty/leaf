@@ -37,6 +37,7 @@ import {
   holdMatching,
   holdRoutes,
   marginsLaidOut,
+  oneFrame,
   openPage,
   PREVIEW,
   readTraffic,
@@ -2235,11 +2236,12 @@ test("a preset under the pointer or the keys shows the settings and the preview 
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      // The options drawn as selected, by the edge a selected one has, those faded, the
-      // words under Size, the slider's number, how large the preview is, and what the form
-      // holds.
+      const accent = await tokenColor(page, "--lf-accent");
+      // The options drawn as selected, by the edge a selected one has, those to be sent
+      // whose words wear its ink, those faded, the words under Size, the slider's number,
+      // how large the preview is, and what the form holds.
       const read = () =>
-        pg.evaluate((root) => {
+        pg.evaluate((root, accent) => {
           const labels = [...root.querySelectorAll("form fieldset > label")].map(
             (label) => ({
               name: label.childNodes[1]?.textContent?.trim(),
@@ -2249,6 +2251,9 @@ test("a preset under the pointer or the keys shows the settings and the preview 
           return {
             selected: labels
               .filter(({ style }) => !style.borderTopColor.endsWith(", 0)"))
+              .map(({ name }) => name),
+            inked: labels
+              .filter(({ style }) => style.color === accent)
               .map(({ name }) => name),
             faded: labels
               .filter(({ style }) => style.opacity !== "1")
@@ -2263,9 +2268,10 @@ test("a preset under the pointer or the keys shows the settings and the preview 
               ),
             ).toString(),
           };
-        });
+        }, accent);
       const atRest = {
         selected: ["Small", "Light", "Sans", "Wide"],
+        inked: ["Small", "Light", "Sans"],
         faded: [],
         words: "Fits a card",
         gap: "4",
@@ -2274,7 +2280,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
       };
       const aimed = {
         ...atRest,
-        selected: ["Large", "Light", "Sans", "Wide"],
+        inked: ["Large", "Light", "Sans"],
         words: "Fills a page",
         gap: "7",
         large: true,
@@ -2303,17 +2309,147 @@ test("a preset under the pointer or the keys shows the settings and the preview 
       await page.keyboard.press("Tab");
       await expect.poll(read, { message: "Tab moved on" }).toEqual(atRest);
       await preset.click();
-      const pressed = { ...aimed, held: "size=large&weight=light&face=sans&gap=7" };
+      const pressed = {
+        ...aimed,
+        selected: ["Large", "Light", "Sans", "Wide"],
+        held: "size=large&weight=light&face=sans&gap=7",
+      };
       await expect.poll(read, { message: "after Loud applied" }).toEqual(pressed);
       // Pressing the next preset takes focus from the last one.
       await btn(pg, "Plain", true).click();
       await expect.poll(read, { message: "after Plain applied" }).toEqual({
         ...pressed,
         selected: ["Large", "Light", "Serif", "Wide"],
+        inked: ["Large", "Light", "Serif"],
         held: "size=large&weight=light&face=serif&gap=7",
       });
     });
 });
+
+// Where a slider's thumb is drawn, as the value it stands at, and whether one slider is
+// drawn there, over its own box. `progress` holds its move.
+const thumbOf = async (page: Page, id: string, progress?: number) => {
+  const slider = page.locator(`#${id}`);
+  await slider.evaluate((node, at) => {
+    const [move] = node.getAnimations();
+    move?.pause();
+    if (move && at !== undefined)
+      move.currentTime = at * Number(move.effect!.getTiming().duration);
+  }, progress);
+  await oneFrame(page);
+  await oneFrame(page);
+  return slider.evaluate((node) => {
+    const own = node as HTMLInputElement;
+    const copies = own.parentElement!.querySelectorAll<HTMLInputElement>(
+      "[data-lf-playground-slides]",
+    );
+    const box = (each: Element) => {
+      const { left, top, width, height } = each.getBoundingClientRect();
+      return [left, top, width, height].map(Math.round).join(" ");
+    };
+    const moving = copies.length === 1 && getComputedStyle(own).opacity === "0";
+    return {
+      value: Number(own.value),
+      drawn: Number((moving ? copies[0]! : own).value),
+      moving,
+      whole: moving
+        ? box(copies[0]!) === box(own)
+        : !copies.length && getComputedStyle(own).opacity === "1",
+    };
+  });
+};
+
+test(
+  "a preset and Reset move each slider's thumb, while its value is there at once",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const slider = (id: string, name: string, value: number) =>
+      `<div><label for="${id}">${id}</label><input id="${id}" type="range" name="${name}" min="0" max="100" value="${value}"></div>`;
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openDoc(
+      serve,
+      page,
+      "Card",
+      `<lf-group id="ask"><h1 id="h">How should the card look?</h1><lf-playground id="card" controls="top"><form>
+<fieldset><button id="dense" commandfor="card" command="--set" value="gap=80&amp;pad=70&amp;pad=10">Dense</button><button id="airy" commandfor="card" command="--set" value="gap=30">Airy</button></fieldset>
+${slider("gap", "gap", 20)}${slider("first", "pad", 30)}${slider("second", "pad", 90)}${slider("twice", "twice", 40)}
+<input type="text" aria-label="Notes"><button type="reset">Reset</button><button>Use this</button></form><p>Preview</p></lf-playground></lf-group>
+<span data-by="gap">Gap</span><span data-by="first">First</span>
+<style>:root { --lf-motion-fold: 60s; } #card div input { width: 100%; max-width: 15rem; margin: 9px; } #gap { anchor-name: --gap; }
+[data-by] { position: absolute; position-anchor: --gap; inset: anchor(top) auto auto anchor(right); } [data-by="first"] { position-anchor: --first; }</style>
+<script>
+const { gap, twice } = document.querySelector("#card form").elements;
+document.querySelector("#first").style.setProperty("anchor-name", "--first");
+document.querySelector("#card form").addEventListener("input", ({ target }) => {
+  if (target === gap) twice.value = gap.value * 2;
+});
+</script>`,
+    );
+    // Reset puts back a field with no name too, which the guide asks to name.
+    await consumeBrowserErrors(page, "which has no name");
+    const thumb = (id: string, progress?: number) => thumbOf(page, id, progress);
+    const button = (name: string) => btn(page, name, true);
+    // The page's own words, which stand at the end of the slider they name.
+    const beside = () =>
+      page.locator("[data-by]").evaluateAll((words) =>
+        words.every((each) => {
+          const at = each.getBoundingClientRect();
+          const by = document
+            .getElementById(each.getAttribute("data-by")!)!
+            .getBoundingClientRect();
+          return Math.hypot(at.left - by.right, at.top - by.top) < 1;
+        }),
+      );
+    expect(await beside()).toBe(true);
+
+    await button("Dense").click();
+    expect(await beside()).toBe(true);
+    // The last is set by the page's script as it hears the preset.
+    for (const [id, drawn, value] of [
+      ["gap", 20, 80],
+      ["first", 30, 70],
+      ["second", 90, 10],
+      ["twice", 40, 100],
+    ] as const)
+      expect(await thumb(id, 0), id).toEqual({
+        drawn,
+        value,
+        moving: true,
+        whole: true,
+      });
+
+    // A second preset carries on from where the thumb is drawn.
+    const midway = (await thumb("gap", 0.1)).drawn;
+    expect(midway).toBeGreaterThan(20);
+    expect(midway).toBeLessThan(80);
+    await button("Airy").click();
+    const second = await thumb("gap", 0);
+    expect(second).toMatchObject({ value: 30, moving: true, whole: true });
+    expect(second.drawn).toBeCloseTo(midway, 0);
+
+    // A press on the slider under way takes the thumb there at once.
+    await page.locator("#gap").click();
+    expect(await thumb("gap")).toEqual({
+      drawn: 50,
+      value: 50,
+      moving: false,
+      whole: true,
+    });
+
+    await button("Reset").click();
+    expect(await thumb("gap", 0)).toEqual({
+      drawn: 50,
+      value: 20,
+      moving: true,
+      whole: true,
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect
+      .poll(() => thumb("gap"))
+      .toEqual({ drawn: 20, value: 20, moving: false, whole: true });
+    expect(await beside()).toBe(true);
+  },
+);
 
 test("a recommended preset whose words show under its setting is as wide as its name", async ({
   page,

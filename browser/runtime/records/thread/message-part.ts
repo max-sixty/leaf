@@ -32,7 +32,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { randomId } from "../../base/ids.js";
 import { onLocationChange } from "../../dom/focus.js";

@@ -39,7 +39,7 @@ import {
   Schema,
   Stream,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   type WidgetComponent,
   type WidgetMeta,

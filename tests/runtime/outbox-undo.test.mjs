@@ -2,7 +2,7 @@
    `through_seq` act-over-unseen-changes isolation, pinned cross-version undo,
    and ordered draft edit / version round-trip contracts. */
 import assert from "node:assert/strict";
-import { Effect, Fiber } from "/vendor/effect-ui.js";
+import { Effect, Fiber } from "/vendor/effect.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {

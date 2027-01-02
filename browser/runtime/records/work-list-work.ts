@@ -1,6 +1,6 @@
 /* Order, delivery and results for the panel and the page's work reading.
    Only an admitted event connects a completed question to an open update. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { workListsAtom, type CurrentWorkListItem } from "../state/work-list-api.js";
 import { itemOutcome } from "../state/work-lists.js";

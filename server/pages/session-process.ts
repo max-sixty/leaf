@@ -42,7 +42,7 @@ import { HOOK_HARNESS_NAMES, HookPayloadSchema } from "../agents/harnesses/types
 import { Hooks } from "../agents/hooks";
 import { startupError } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
-import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, readLeaseRecord } from "../platform/leases";
 import { ExitStatusError, errorMessage } from "../platform/refusals";
 import { randomBase64Url, timingSafeEqualString } from "../platform/util";
 import { installProvenance, isRunningLeaf } from "../source/layer";
@@ -137,7 +137,7 @@ export const runSessionProcess = Effect.fn("sessionProcess.run")(function* (
   // to changed code together end in one process.
   const taking = fileLock.withLock(`${leasePath}.lock`, () =>
     Effect.gen(function* () {
-      const held = decodeAddress(yield* readAdapterLeaf(leasePath));
+      const held = decodeAddress(yield* readLeaseRecord(leasePath));
       if (Option.isSome(held) && (yield* isRunningLeaf(held.value.runtime))) {
         return { other: held.value };
       }

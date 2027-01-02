@@ -525,16 +525,10 @@ first, the adapter retires as soon as no live claims remain, rechecking once aft
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
 Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
-<<<<<<< HEAD
-`.process.<copy>`, `bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
-||||||| 8534cc0c30c
-`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
-=======
-`bridge/<key>.lease`) stay outside the short data locks below: a server or adapter holds
->>>>>>> origin/main
-its own lease while running page transactions, and nothing acquires a process lease while
-holding a data lock. Short data locks are taken in this order, and nothing is taken under
-the leaves:
+`.process.<copy>`, `bridge/<key>.lease`) stay outside the short data locks below: a server
+or adapter holds its own lease while running page transactions, and nothing acquires a
+process lease while holding a data lock. Short data locks are taken in this order, and
+nothing is taken under the leaves:
 
 1. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
    re-init, claim publish/drop, file-binding grants, and connection grants hold;
@@ -550,14 +544,6 @@ takes it, and no other lock under it.
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
-<<<<<<< HEAD
-answer waits and sandbox bridge address discovery default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline). The program that stands for a
-follower or watch holds nobody up, so it waits until the session's process answers or
-ends.
-||||||| 8534cc0c30c
-answer waits and sandbox bridge address discovery default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
-=======
-answer waits default to 30 s (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
->>>>>>> origin/main
+answer waits default to 30 s (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline). The
+program that stands for a follower or watch holds nobody up, so it waits until the
+session's process answers or ends.

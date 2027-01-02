@@ -377,7 +377,7 @@
     display: none;
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--lf-r-xs);
     background: var(--lf-danger);
     pointer-events: none;
   }
@@ -515,11 +515,13 @@
     .lf-fp-mode-symbol {
       display: block;
     }
-    /* A comparison's stops and Next change name its mode already, so on a phone the
-       count takes the name's room. */
+    /* A comparison's stops and Next change name its mode already, and the page search's
+       count and arrows name its own, so on a phone the count or the words being searched
+       for take the name's room. */
     .lf-floating-panel:not([data-lf-search])
       .lf-fp-field:has(.lf-stops[data-lf-walk="change"])
-      > .lf-fp-mode {
+      > .lf-fp-mode,
+    .lf-fp-field > .lf-page-search ~ .lf-fp-mode {
       display: none;
     }
   }

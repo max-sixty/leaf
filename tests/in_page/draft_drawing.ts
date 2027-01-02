@@ -267,10 +267,17 @@ export function laidLines(draft: HTMLElement) {
 
 type LaidLines = ReturnType<typeof laidLines>;
 
+// A line of markers that ends in the first keys of one (`STARTING`,
+// field-editor-reading.ts).
+const BEGUN =
+  /^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])[ \t])*(?:(?:[-+*]|\d{1,9}[.)])[ \t]|[-+*=]{1,2}|\d{1,9}[.)]|#{1,6})$/;
+
 /** The lines that stand or lay out their words elsewhere in `after` than in `before`,
  *  apart from those the selection was on or is on, each as the source it holds. With
  *  `within`, a line that only stands higher or lower hasn't moved. A line gone from
- *  `after` gave way to the formula its source makes. */
+ *  `after` gave way to the formula its source makes. A marker's first keys can restyle the
+ *  words right above them as the caret comes or goes (PRINCIPLES.md, 4), which doesn't
+ *  count. */
 export function movedLines(
   draft: HTMLElement,
   { before, within = false }: { before: LaidLines; within?: boolean },
@@ -281,11 +288,18 @@ export function movedLines(
   const far = (a: number, b: number | undefined) =>
     b === undefined || Math.abs(a - b) > 0.5;
   const source = draft.querySelector("leaf-text")!.value.split("\n");
+  const restyled = (line: number) => {
+    let below = line + 1;
+    while (source[below - 1]?.trim() && !(own(below) && BEGUN.test(source[below - 1]!)))
+      below++;
+    return Boolean(source[below - 1]?.trim());
+  };
   return Object.entries(before.lines)
     .filter(([number, was]) => {
       const is = after.lines[Number(number)];
       return (
         !own(Number(number)) &&
+        !restyled(Number(number)) &&
         is !== undefined &&
         ((!within && far(was.top, is.top)) ||
           was.words.length !== is.words.length ||

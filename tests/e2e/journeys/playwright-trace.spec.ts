@@ -9,6 +9,7 @@ import {
   btn,
   expectFitted,
   imageView,
+  inOptions,
   loc,
   momentRow,
   nodeTarget,
@@ -217,6 +218,7 @@ test("a moment jumps to its exact evidence and leaves the page where it was", as
     part(rec, "image", frame.id),
   );
   await expect(loc(widget, "position")).toHaveText(said(rec, frame.timestamp));
+  await press(widget, "Recording options");
   const opening = page.waitForEvent("popup");
   await widget.getByRole("link", { name: "Open full-size image" }).click();
   const opened = await opening;
@@ -402,10 +404,12 @@ for (const width of [1440, 390]) {
     const widget = page.locator("#journey");
     const timeline = timelineOf(widget);
     await timeline.press("End");
-    for (let i = 0; i < 3; i += 1) {
-      await press(widget, "Zoom image in");
-      await press(widget, "Zoom in");
-    }
+    await inOptions(widget, async () => {
+      for (let i = 0; i < 3; i += 1) {
+        await press(widget, "Zoom image in");
+        await press(widget, "Zoom in");
+      }
+    });
     for (const key of ["ArrowLeft", "ArrowUp"])
       await loc(widget, "image-viewport").press(key);
     await rendered(page);
@@ -474,7 +478,7 @@ for (const width of [1440, 390]) {
     await timeline.press("End");
     await resized(page, width === 390 ? 500 : 1000, 900);
     holds(await read());
-    await switchRadio(widget, "Fit");
+    await inOptions(widget, () => switchRadio(widget, "Fit"));
     await rendered(page);
     await expectFitted(widget);
   });
@@ -554,7 +558,7 @@ test("the timeline shows every mark, pans and zooms, and leaves the page its whe
     await scrollSettled(page);
     expect(await times()).toEqual(overview);
 
-    await press(widget, "Zoom in");
+    await inOptions(widget, () => press(widget, "Zoom in"));
     await rendered(page);
     expect(span(await times())).toBeLessThan(span(overview));
     const stands = await position.innerText();
@@ -567,7 +571,7 @@ test("the timeline shows every mark, pans and zooms, and leaves the page its whe
     await resized(page, width - 40, height);
     await resized(page, width, height);
     expect(await times()).toEqual(kept);
-    await press(widget, "Whole recording");
+    await inOptions(widget, () => press(widget, "Whole recording"));
     await rendered(page);
     expect(await times()).toEqual(overview);
 

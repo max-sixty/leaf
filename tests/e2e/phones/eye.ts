@@ -111,6 +111,9 @@ function watch({ to, page, parts }: Told): void {
 
 export interface Eye {
   readonly port: number;
+  /** Start a job, and hear only the pages it makes. An earlier job's stay open in their
+   *  tabs and go on telling of themselves, under the same names. */
+  begin(): void;
   /** The script that a page we call `page` carries to be read. */
   script(page: string, parts: Readonly<Record<string, string>>): string;
   /** The newest reading of `page`. */
@@ -132,14 +135,18 @@ export interface Eye {
 const PATIENCE_MS = 60_000;
 
 export async function openEye(): Promise<Eye> {
+  let job = 0;
   const newest = new Map<string, Reading>();
   const recent: Reading[] = [];
   const waiting = new Set<() => void>();
   const server = http.createServer(async (request, response) => {
+    if (request.method !== "POST" || request.url !== `/${job}`) {
+      response.end();
+      return;
+    }
     let said = "";
     for await (const part of request) said += String(part);
     response.end();
-    if (request.method !== "POST") return;
     const reading = JSON.parse(said) as Reading;
     if (reading.at < (newest.get(reading.page)?.at ?? 0)) return;
     newest.set(reading.page, reading);
@@ -150,8 +157,13 @@ export async function openEye(): Promise<Eye> {
   const { port } = server.address() as AddressInfo;
   return {
     port,
+    begin: () => {
+      job += 1;
+      newest.clear();
+      recent.length = 0;
+    },
     script: (page, parts) =>
-      `<script>(${watch.toString()})(${JSON.stringify({ to: `http://127.0.0.1:${port}/`, page, parts })})</script>`,
+      `<script>(${watch.toString()})(${JSON.stringify({ to: `http://127.0.0.1:${port}/${job}`, page, parts })})</script>`,
     now: (page) => newest.get(page),
     until: (page, answers, after = 0) =>
       new Promise((resolve, reject) => {

@@ -245,7 +245,7 @@ describe("commands/page-list", () => {
           );
           assert.strictEqual(noKeyList.length, 1);
           assert.strictEqual(noKeyList[0]!.page, fresh);
-          assert.isNull(noKeyList[0]!.url);
+          assert.isNull(noKeyList[0]!.user_url);
           assert.isFalse(yield* fs.exists(home.accessPath));
 
           yield* ACCESS.write(home.accessPath, { token });
@@ -336,16 +336,19 @@ describe("commands/page-list", () => {
           assert.isTrue(yield* fs.exists(pListing));
 
           const fEntry = byPage.get(fresh)!;
-          assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
+          assert.strictEqual(
+            fEntry.user_url,
+            pageUrl(fresh, "127.0.0.1", 59102, token),
+          );
           assert.isNull(fEntry.questions);
           assert.strictEqual(fEntry.lifetime, "session");
 
           const fMid = midScan.find((entry) => entry.page === fresh)!;
           assert.strictEqual(fMid.questions, 0);
-          assert.strictEqual(fMid.url, pageUrl(fresh, "127.0.0.1", 59102, token));
+          assert.strictEqual(fMid.user_url, pageUrl(fresh, "127.0.0.1", 59102, token));
 
           const oEntry = byPage.get(otherLeaf)!;
-          assert.strictEqual(oEntry.url, otherUrl);
+          assert.strictEqual(oEntry.user_url, otherUrl);
           assert.isNull(oEntry.lifetime);
           assert.strictEqual(oEntry.questions, 1);
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
@@ -356,7 +359,7 @@ describe("commands/page-list", () => {
           const afterByPage = new Map(afterRelease.map((entry) => [entry.page, entry]));
           assert.isFalse(afterByPage.has(persistent));
           assert.isFalse(yield* fs.exists(pListing));
-          assert.isNull(afterByPage.get(fresh)!.url);
+          assert.isNull(afterByPage.get(fresh)!.user_url);
           assert.isNull(afterByPage.get(fresh)!.lifetime);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

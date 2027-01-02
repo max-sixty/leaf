@@ -281,7 +281,7 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
   });
   const fleet = path.join(dir, "fleet");
   const url = `http://127.0.0.1:${port}/?t=key`;
-  const own = { page: fleet, url, claim_session: null };
+  const own = { page: fleet, local_url: url, claim_session: null };
   yield* writeFakeExe(
     env.binDir,
     "leaf",
@@ -1501,9 +1501,9 @@ console.log("gemini-4-neon-high\\tGemini Neon (High)");`,
         listed.makeSession(name, null, 1),
       );
       listed.state.pages = [
-        { page: "/p", url: "http://p/", claim_session: "paged" },
+        { page: "/p", local_url: "http://p/", claim_session: "paged" },
         // Held, but not open to the user yet.
-        { page: "/n", url: null, claim_session: "new" },
+        { page: "/n", local_url: null, claim_session: "new" },
       ];
       yield* listed.write;
       const watching = yield* listed.startWatch();

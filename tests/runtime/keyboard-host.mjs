@@ -24,6 +24,7 @@ import { KeyScopeRows, reportedKeys } from "/runtime/dom/keyboard/key-scopes.js"
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
+import { PanelNav } from "/runtime/panel/panel-nav.js";
 import { pageInputsLayer } from "./page-inputs.mjs";
 import { settled } from "./timing.mjs";
 
@@ -185,6 +186,8 @@ export function withTestGlobalKeys(scopes, body, extraChildren = []) {
   const env = currentLocationLayer.pipe(
     Layer.provideMerge(TestHost.layer()),
     Layer.provideMerge(TestGlobalEvents.layer),
+    // `PageKeys` leaves the panel through it, which no test here opens.
+    Layer.provideMerge(Layer.succeed(PanelNav, /** @type {any} */ ({}))),
     Layer.provideMerge(documentRuntime.layer),
   );
   return Effect.gen(function* () {

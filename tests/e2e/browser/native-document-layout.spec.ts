@@ -510,12 +510,8 @@ test("column centers its wide band with start floor and isolates nested and prin
 
   await page.emulateMedia({ media: "print" });
   const printed = await read();
-  expect(printed.prose.width).toBe(720);
-  expect(printed.wide).toEqual({
-    left: printed.prose.left,
-    right: printed.prose.left + 960,
-    width: 960,
-  });
+  expect(printed.prose.left).toBe(1728 - printed.prose.right);
+  expect(printed.wide).toEqual(printed.prose);
 });
 
 test(

@@ -176,8 +176,8 @@
    * On screen, a page Layout column centers its `--lf-wide` band rather than the prose
    * box alone, with a 56px start-margin floor (once the shell exceeds `--lf-col`) so the
    * reading map (`lf-toc`) keeps its gutter at mid-widths and wide blocks stay balanced
-   * in the shell. For nested `.layout-column` boxes, `margin-inline: auto` stays in
-   * force with zero breakout room, and on paper the column is as wide as the sheet.
+   * in the shell. On paper and for nested `.layout-column` boxes, `margin-inline: auto`
+   * stays in force with zero breakout room.
    *
    * Rejected: the column as a grid of named lines (`prose`, `wide`,
    * `full`), each flow in it a subgrid, which placed every breakout where this does
@@ -264,6 +264,7 @@
     --lf-breakout-end: 0px;
   }
   .layout-column {
+    max-inline-size: var(--lf-col);
     margin-inline: auto;
     padding-inline: var(--lf-col-pad);
     /* A page that makes the column a grid keeps one track the column's width. */
@@ -274,11 +275,15 @@
     --lf-breakout-start: 0px;
     --lf-breakout-end: 0px;
   }
-  @media screen {
-    /* A sheet is the column, so a wide block takes all of one turned on its side. */
-    .layout-column {
-      max-inline-size: var(--lf-col);
+  /* A browser shrinks the page of an export's copy to fit a wide box, which no script
+   * there shrinks by itself (dom/printing.js). The column stands at the sheet's start, so
+   * the box has the rest. */
+  @media print {
+    :root:not([data-lf-interactive]) .layout-column {
+      margin-inline-start: 0;
     }
+  }
+  @media screen {
     [data-lf-layout-box].layout-column {
       anchor-name: --lf-column;
       --lf-shell-width: 100cqi;
@@ -360,7 +365,7 @@
    * block then spills past the window, which the render check reports. A box wider
    * than its holder stands at the holder's start edge whatever its own direction, so
    * the margin is on the holder's start side. A sheet has no window margin to borrow,
-   * so on paper every block keeps the column's width.
+   * so on paper every block keeps the prose's measure.
    *
    * Each rule below is about a block standing in the column or in a flow. */
   .layout-column,

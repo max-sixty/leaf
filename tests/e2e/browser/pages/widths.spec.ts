@@ -445,7 +445,7 @@ test("a sample fills the room its authored width takes", async ({ page, serve })
   expect(await rootOverflow(page)).toBe(0);
 });
 
-test("a widget that declares a width takes the room on screen, and the sheet on paper", async ({
+test("a widget that declares a width takes the room on screen and not on paper", async ({
   page,
   serve,
 }) => {
@@ -498,14 +498,11 @@ def bracket():
     }),
   });
 
-  await test.step("a sheet is the column, and its words keep their measure", async () => {
+  await test.step("paper keeps the column", async () => {
     const screen = await read();
     expect(screen.sprint.width).toBeGreaterThan(screen.prose.width + 1);
     await page.emulateMedia({ media: "print" });
-    const sheet = await read();
-    expectNear(sheet.sprint.left, sheet.prose.left, 1);
-    expectNear(sheet.sprint.right, sheet.room.right - 24, 1);
-    expectNear(sheet.prose.width, screen.prose.width, 1);
+    expectNear((await read()).sprint.width, screen.prose.width, 1);
     await page.emulateMedia({ media: "screen" });
   });
 

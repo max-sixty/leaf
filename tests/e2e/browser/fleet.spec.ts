@@ -1448,7 +1448,9 @@ test("a working session wears a halo no larger than a finished one's mark, and i
       span(drawn.map((at) => Math.floor(at / width))),
     );
   };
-  const waiting = page.locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]').first();
+  const waiting = page
+    .locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]')
+    .first();
   const halo = await drawnSize(mark);
   expect(halo).toBeGreaterThan(4);
   expect(halo).toBeLessThanOrEqual(await drawnSize(waiting));

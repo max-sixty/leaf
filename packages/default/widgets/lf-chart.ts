@@ -68,8 +68,9 @@ const Props = Schema.Struct({
   value: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const PlotInfo = Schema.Struct({
+  drawing: Schema.String,
   axis: Schema.Literals(["x", "y"]),
-  lengths: Schema.Array(Schema.Number),
+  series: Schema.Number,
 });
 // The arrows along the plotted axis step through a series' points, and the arrows
 // across it change series.
@@ -95,8 +96,8 @@ const Action = Schema.Union([
 const Message = UiSchema.TaggedEnum({
   StartedDrawing: {},
   Settled: {},
-  Drawn: { info: PlotInfo, said: Schema.NullOr(Said) },
-  TipChanged: { said: Schema.NullOr(Said) },
+  Drawn: { info: PlotInfo },
+  Selected: { said: Schema.NullOr(Said), landing: Schema.NullOr(Schema.String) },
   Stepped: { key: Schema.String },
   SteppedTo: { said: Schema.NullOr(Said), words: Schema.String },
   Dismissed: {},
@@ -145,6 +146,15 @@ export function stepPoint(
     : (from ?? first);
 }
 
+// What a listener hears of a point they reach.
+const placeWords = (reading: Reading, point: Point) =>
+  [
+    pointWords(point),
+    `Point ${point.n + 1} of ${reading.series[point.series]?.length ?? 0}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
 // Where a key's step landed: the words a listener hears, and the walk stop, the shape
 // Plot drew for the point, or the drawing where it drew none, with its place among the
 // series, whose first and last points bound it. The ends take ids under `ring` and
@@ -152,23 +162,19 @@ export function stepPoint(
 function walkPlace(drawing: ChartDrawing, landed: Point, ring: string) {
   const { reading, nodes } = drawing;
   const series = reading.series[landed.series] ?? [];
-  const position = landed.n + 1;
-  const total = series.length;
   const end = (point: Point | undefined, which: string) => {
     const element = point && drawing.partAt(point).element;
     return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
   };
   const place = {
     noun: "Point",
-    position,
-    total,
+    position: landed.n + 1,
+    total: series.length,
     step: 0,
     list: [end(series[0], "first"), end(series.at(-1), "last")] as const,
   };
   return {
-    words: [pointWords(landed), `Point ${position} of ${total}`]
-      .filter(Boolean)
-      .join(", "),
+    words: placeWords(reading, landed),
     stop: { node: shapeOf(reading, landed) ?? nodes.svg, place },
   };
 }
@@ -220,6 +226,8 @@ const ChartSurface = Mount.makeStream(
         let by: By = "pointer";
         let over = false;
         let walked = false;
+        // Unlike `:focus`, false once focus leaves with the window.
+        let holdsFocus = host?.matches(":focus") ?? false;
         let lastSeq = initial.action?.seq ?? 0;
         // Where the pointer is over the drawing, and where it last stood.
         let pointer: { x: number; y: number } | null = null;
@@ -235,8 +243,21 @@ const ChartSurface = Mount.makeStream(
           walked = false;
           stand(null);
         };
-        const saidOf = (point: Point | null, mode: By) =>
-          point && mode !== "placed" ? sayPoint(point) : null;
+        // The point that focus coming to the chart lands on.
+        const landing = (reading: Reading) =>
+          at ?? place ?? reading.series[0]?.[0] ?? null;
+        // Says what the tooltip holds and, while focus is elsewhere, where it would land.
+        // On the chart each step says its own place (`Announce`), and Orca would read a
+        // changed description over it.
+        const tell = () => {
+          const point = drawing && !holdsFocus ? landing(drawing.reading) : null;
+          send(
+            Message.Selected({
+              said: at && by !== "placed" ? sayPoint(at) : null,
+              landing: drawing && point ? placeWords(drawing.reading, point) : null,
+            }),
+          );
+        };
         const select = (nextAt: Point | null, nextBy: By) => {
           const prev = at;
           const prevBy = by;
@@ -244,7 +265,7 @@ const ChartSurface = Mount.makeStream(
           at = nextAt;
           by = nextBy;
           drawing?.present(at);
-          send(Message.TipChanged({ said: saidOf(at, by) }));
+          tell();
           // Tell readers of `lfParts.at` (`commentTarget`, `targetCommentHint`, `e`)
           // when focus holds the chart and whether a point is chosen or hovered changes.
           if (
@@ -368,16 +389,16 @@ const ChartSurface = Mount.makeStream(
                   !host.matches(":focus-visible")
                 )
                   return;
-                const targetPoint =
-                  at ?? place ?? drawing.reading.series[0]?.[0] ?? null;
-                select(targetPoint, cause === "step" ? "kept" : "placed");
+                select(landing(drawing.reading), cause === "step" ? "kept" : "placed");
               });
             })
           : undefined;
+        host?.addEventListener("focus", () => (holdsFocus = true), { signal });
         host?.addEventListener(
           "blur",
           () => {
-            if (by === "pointer") return;
+            holdsFocus = false;
+            if (by === "pointer") return tell();
             place = at ?? place;
             away = at;
             // The ring goes back to the pointer, where that is on another point by now.
@@ -454,6 +475,7 @@ const ChartSurface = Mount.makeStream(
             at = null;
             by = "pointer";
             plot.present(null);
+            tell();
             layoutChanged(node);
             return;
           }
@@ -533,7 +555,6 @@ const ChartSurface = Mount.makeStream(
             clearWalk();
             next.nodes.dot.id = shown.ring;
             next.present(at);
-            const { axis, series } = next.reading;
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;
             if (!hasLegend) settle();
@@ -545,10 +566,14 @@ const ChartSurface = Mount.makeStream(
             });
             send(
               Message.Drawn({
-                info: { axis, lengths: series.map((run) => run.length) },
-                said: saidOf(at, by),
+                info: {
+                  drawing: (next.nodes.svg.id ||= `${shown.ring}-drawing`),
+                  axis: next.reading.axis,
+                  series: next.reading.series.length,
+                },
               }),
             );
+            tell();
             if (!before) handleAction(next, shown.action);
           }),
         );
@@ -561,11 +586,12 @@ const Model = Schema.Struct({
   waiting: Schema.Boolean,
   info: Schema.NullOr(PlotInfo),
   said: Schema.NullOr(Said),
+  landing: Schema.String,
   action: Schema.NullOr(Action),
 });
 
 const rows = (info: typeof PlotInfo.Type | null) => {
-  if (!info?.lengths.length) return [];
+  if (!info?.series) return [];
   const { along, across } = axes(info.axis);
   const point = ListNavigation.arrowKeys(along);
   const series = ListNavigation.arrowKeys(across);
@@ -575,7 +601,7 @@ const rows = (info: typeof PlotInfo.Type | null) => {
     ["first", "First point", "Home"],
     ["last", "Last point", "End"],
   ];
-  if (info.lengths.length > 1)
+  if (info.series > 1)
     moves.push(
       ["previous-series", "Previous series", series.previous],
       ["next-series", "Next series", series.next],
@@ -589,6 +615,21 @@ const rows = (info: typeof PlotInfo.Type | null) => {
   }));
 };
 
+// A toolbar is the role at which both NVDA and Orca hand the page its keys, the arrows
+// included, and still read what stands in it, as an `application`'s content is not.
+const stopOf = ({ drawing, series }: typeof PlotInfo.Type, landing: string) => ({
+  tabindex: "0",
+  role: "toolbar",
+  "aria-roledescription": "chart",
+  "aria-labelledby": drawing,
+  "aria-description": [
+    landing,
+    `Arrow keys move between ${series > 1 ? "points and series" : "points"}`,
+  ]
+    .filter(Boolean)
+    .join(". "),
+});
+
 export const Chart = Html.component({
   name: "Chart",
   props: Props,
@@ -599,16 +640,21 @@ export const Chart = Html.component({
     waiting: true,
     info: null,
     said: null,
+    landing: "",
     action: null,
   }),
   update: {
     StartedDrawing: ($) => ($.model.waiting ? $ : $.evolve({ waiting: true })),
     Settled: ($) => ($.model.waiting ? $.evolve({ waiting: false }) : $),
-    Drawn: ($, { info, said }) => $.evolve({ info, said }),
-    TipChanged: ($, { said }) =>
-      sameSaid($.model.said, said) ? $ : $.evolve({ said }),
+    Drawn: ($, { info }) => $.evolve({ info }),
+    Selected: ($, { said, landing }) => {
+      const next = landing ?? $.model.landing;
+      return sameSaid($.model.said, said) && next === $.model.landing
+        ? $
+        : $.evolve({ said, landing: next });
+    },
     Stepped: ($, { key }) => {
-      if (!$.model.info?.lengths.length) return $;
+      if (!$.model.info?.series) return $;
       const seq = ($.model.action?.seq ?? 0) + 1;
       return $.evolve({ action: { seq, kind: "step" as const, key } });
     },
@@ -621,7 +667,7 @@ export const Chart = Html.component({
       return $.evolve({ said: null, action: { seq, kind: "dismiss" as const } });
     },
   },
-  view: (h, { waiting, info, said, action }) => {
+  view: (h, { waiting, info, said, landing, action }) => {
     const ring = h.id("point");
     const source = bodyText(h.props.value);
     const stated = Number(h.props.attrs["data-height"]);
@@ -643,11 +689,9 @@ export const Chart = Html.component({
         .style(
           stated ? { "--lf-chart-height": `max(${stated}px, ${stated / 16}rem)` } : {},
         )
-        // A chart with points to step through takes a stop of its own.
-        .attr(
-          "tabindex",
-          root.elementAttrs.tabindex ?? (info?.lengths.length ? "0" : undefined),
-        )
+        // A chart with points to step through takes a stop of its own, which says what it
+        // is and the keys that move in it.
+        .attrs(info?.series ? { ...stopOf(info, landing), ...root.elementAttrs } : {})
         .children(
           withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
             hold,

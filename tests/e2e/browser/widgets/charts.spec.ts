@@ -1358,6 +1358,13 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await expect(chart).toBeFocused();
   await expect(preview).toBeVisible();
   expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
+  const places = "Arrow keys move between points and series";
+  await expect(chart).toHaveAccessibleName(
+    "Hours by week: features 21 and 18, fixes 9 and 14",
+  );
+  await expect(chart).toHaveAccessibleDescription(
+    `features, hours 21, week w1, Point 1 of 2. ${places}`,
+  );
 
   await walkWords.call("hear", page);
   for (const [key, words] of [
@@ -1387,6 +1394,8 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
   await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
   await expect(details).toHaveText(["hours 14", "week w2"]);
+  const week2 = `fixes, hours 14, week w2, Point 2 of 2. ${places}`;
+  await expect(chart).toHaveAccessibleDescription(week2);
   await page.keyboard.press("Tab");
   await expect(chart).toBeFocused();
   await page.mouse.move(2, 2);
@@ -1412,6 +1421,13 @@ test("a chart says the value under the pointer and the keyboard", async ({
   await page.keyboard.press("ArrowRight");
   await expect(preview).toBeVisible();
   await expect(ring).toBeVisible();
+  expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  // Focus coming back lands where Escape let go, and the chart says so beforehand.
+  await page.keyboard.press("Shift+Tab");
+  await expect(chart).toHaveAccessibleDescription(week2);
+  await page.keyboard.press("Tab");
   expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
@@ -2492,6 +2508,7 @@ test("a link to a chart's point puts the reader on it", async ({ page, serve }) 
   await page.keyboard.press("Enter");
   await expect(page.locator("#p-dots")).toBeFocused();
   await expectStandsOnWeekThree(page);
+  await expect(page.locator("#p-dots")).toHaveAccessibleDescription(/^week 3,/);
 });
 
 test("a link to another point moves a focused chart's reading to it", async ({

@@ -8,8 +8,7 @@ const setup = Effect.gen(function* () {
   const story = yield* Story.make(Chart, { value: "" });
   story.send({
     _tag: "Drawn",
-    info: { axis: "x", lengths: [4, 2] },
-    said: null,
+    info: { drawing: "d", axis: "x", series: 2 },
   });
   return story;
 });
@@ -18,7 +17,7 @@ test("stepping and dismissing sequence surface actions and announce reached poin
   Effect.gen(function* () {
     const story = yield* setup;
     const said = { name: "week 2", detail: ["24 reviews"] };
-    story.send({ _tag: "TipChanged", said });
+    story.send({ _tag: "Selected", said, landing: null });
     assert.deepEqual(story.model.said, said);
 
     story.send({ _tag: "Dismissed" });

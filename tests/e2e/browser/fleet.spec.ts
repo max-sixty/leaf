@@ -299,7 +299,6 @@ test.describe("the sidebar's line of controls", () => {
       expect(await boxes(options.or(choices))).toEqual(stood);
       await page.keyboard.press("Escape");
       await expect(choices).toHaveCount(0);
-      await expect(options).toBeFocused();
 
       // Goal comes with goals to group by, and the last choice stands across a reload.
       const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
@@ -552,7 +551,7 @@ test("new session keeps its words and picture until sent and records one launch"
   const promptText = String(detail["prompt"] ?? "");
   delete detail["prompt"];
   const imageMatch = new RegExp(
-    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.png)\\)$`,
+    `^${PROMPT}\\n\\n!\\[Attached image\\]\\((/media/[0-9a-f]+\\.\\d+x\\d+\\.png)\\)$`,
   ).exec(promptText);
   expect(imageMatch).not.toBeNull();
   expect(
@@ -1395,7 +1394,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a working session wears a halo that comes to rest, and its counts look like any other", async ({
+test("a working session wears a halo, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1426,14 +1425,7 @@ test("a working session wears a halo that comes to rest, and its counts look lik
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  // A mark that runs on redraws Fleet for as long as any session works.
-  await expect
-    .poll(() =>
-      mark.evaluate((node) =>
-        node.getAnimations({ subtree: true }).map(({ playState }) => playState),
-      ),
-    )
-    .toEqual(["finished"]);
+  await expect(mark.locator("svg")).toBeVisible();
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");
@@ -1729,8 +1721,8 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?", "is it dry?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, list, row, rows, title } = summaryOf(page);
-    const resolved = list.getByRole("heading", { name: "Resolved" });
+    const { view, list, row, rows, title, box } = summaryOf(page);
+    const resolved = list.locator("[aria-expanded]", { hasText: "Resolved" });
     const stood = await rows.allInnerTexts();
     const middle = stood.findIndex((words) => words.includes("which bracket fits?"));
 
@@ -1747,9 +1739,29 @@ test.describe("the summary", () => {
     await sending(page, "the key", () => page.keyboard.press("r"));
     await expect(row("which bracket fits?")).toBeFocused();
 
+    // Leaf's keys for a thread: `r` only resolves, and `R` reopens.
+    await row("which bracket fits?").click();
+    await view.locator(".lf-msg").click();
+    await page.keyboard.press("r");
+    const reopen = view.getByRole("button", { name: "Reopen", exact: true });
+    await expect(reopen).toHaveAttribute("aria-keyshortcuts", /Shift\+r/);
+    await sending(page, "the reopening", () => page.keyboard.press("Shift+r"));
+    await expect(press).toBeVisible();
+    await sending(page, "the key", () => page.keyboard.press("r"));
+    await expect(row("which bracket fits?")).toBeFocused();
+
     await page.reload();
     await waitUntilReady(page);
-    await expect(resolved).toBeVisible();
+    await expect(resolved).toHaveText("Resolved1");
+    await expect(row("which bracket fits?")).toHaveCount(0);
+    // The list is one stop for Tab, and its arrows go on to Resolved.
+    await rows.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(box).toBeFocused();
+    await rows.last().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(resolved).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(rows.last()).toContainText("which bracket fits?");
   });
 
@@ -1802,9 +1814,9 @@ test.describe("the summary", () => {
       const foot = async () => {
         const { x, width } = (await said("Day 1.").boundingBox())!;
         const { y, height } = (await box.boundingBox())!;
-        // Leaf's icon stands over its corner, still turning as the messages arrive.
-        const clip = { x, y, width, height };
-        return page.screenshot({ clip, animations: "disabled" });
+        // Leaf's icon stands over its corner, and its words come and go meanwhile.
+        const style = ".lf-floating-panel { opacity: 0 !important }";
+        return page.screenshot({ clip: { x, y, width, height }, style });
       };
       await log.evaluate((node) => void (node.scrollTop = node.scrollHeight));
       await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);

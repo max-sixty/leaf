@@ -3,7 +3,6 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
-  DETACHED_ANSWER_FD,
   DetachedStartError,
   startDetached,
   StillStartingError,
@@ -54,7 +53,6 @@ describe("platform/detached", () => {
     "startDetached + withAnswering hands off FD 3 answer and log file cleanly",
     () =>
       Effect.gen(function* () {
-        assert.strictEqual(DETACHED_ANSWER_FD, 3);
         assert.isFunction(withAnswering);
 
         const fs = yield* FileSystem.FileSystem;

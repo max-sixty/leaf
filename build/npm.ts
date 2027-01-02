@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 /**
  * Build the packages Leaf publishes to npm, each from its directory under `libraries/`,
- * into `dist/npm/<package name>/`. `npm publish` takes that directory as it stands.
- * Nothing else in Leaf reads the output, and Leaf itself runs the same modules from
- * source.
+ * into `dist/npm/<package name>/`. Once a raised version in a package's `package.json`
+ * lands on main, `.github/workflows/publish-npm.yaml` submits that directory to npm, where
+ * the maintainer approves it. Nothing else in Leaf reads the output, and Leaf itself runs
+ * the same modules from source.
  *
  * A package's `index.ts` imports the runtime by the addresses a page does. The build
  * bundles what it reaches, `/vendor/` bundles included, since some are adapted

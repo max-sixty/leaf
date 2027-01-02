@@ -172,6 +172,7 @@ import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { differing } from "../../shared/text-alignment.js";
+import { keepStage } from "../../base/closed-stages.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { setAttrIfChanged } from "../../lib/dom-diff.js";
@@ -228,10 +229,15 @@ sheet.replaceSync(`
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
     block-size: 1lh; contain: inline-size; color: var(--lf-muted); }
-  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
-    text-overflow: ellipsis; }
-  .lf-field-placeholder-plain { display: block; }
+  /* A row, so what stands in it starts where the box does whichever way its own words
+     read. */
+  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
+    display: flex; }
+  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip; }
+  .lf-field-placeholder-plain { min-width: 0; text-overflow: ellipsis; }
+  /* \`dir="auto"\` reads left to right while there is no word to go by. The caret starts
+     where the placeholder does. */
+  :host(:state(placeholder-shown)) .cm-content { direction: inherit; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
   .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
     > .lf-field-placeholder { display: none; }
@@ -568,6 +574,7 @@ class LeafText extends HTMLElement {
   constructor() {
     super();
     this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    keepStage(this, { root: this.#root, states: this.#states });
     this.#frame.className = "lf-field";
     this.#placeholderLayer.className = "lf-field-placeholder";
     const words = document.createElement("span");

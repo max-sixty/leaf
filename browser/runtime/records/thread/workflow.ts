@@ -46,7 +46,7 @@ export const hasWorkflowLine = (
 ): workflow is Extract<Workflow, { detail: string; detail_seq: number }> =>
   workflow.detail !== null;
 
-// Each standing's word, said by whoever says it (glossary.md, "Reader-facing words";
+// Each standing's word, said by whoever says it (reader-facing-words.md;
 // base/voice.js). Leaf speaks in the agent's voice where what the agent would say is
 // reliable: it started the update, or a progress message of its own stands after it,
 // such as the one a line fork posts (On it), or it answered. Everything else is
@@ -227,20 +227,13 @@ export function threadTurn(thread: ThreadRecord) {
   return { turn, record };
 }
 
-// The newest step of the work the agent is at in the thread, by the log's `seq`, or null
-// while it is at none or a dialog in its window holds it. It reads the thread's workflows
-// and the agent's own tasks rather than whose turn the thread is, since the agent can
-// work on one message while a question beside it waits on the user.
-export function threadStep(thread: ThreadRecord) {
-  if (thread.resolved) return null;
-  const steps = [
-    ...thread.workflows.filter(atWork).map(({ detail_seq }) => detail_seq ?? 0),
-    ...thread.tasks
-      .filter(atWork)
-      .flatMap((task) => ("start" in task ? [task.start?.seq ?? 0] : [])),
-  ];
-  return steps.length ? Math.max(...steps) : null;
-}
+// Whether the agent is at work in the thread, with no dialog in its window holding it. It
+// reads the thread's workflows and the agent's own tasks rather than whose turn the
+// thread is, since the agent can work on one message while a question beside it waits on
+// the user.
+export const threadAtWork = ({ resolved, workflows, tasks }: ThreadRecord) =>
+  !resolved &&
+  (workflows.some(atWork) || tasks.some((task) => "start" in task && atWork(task)));
 
 // Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
 // its `word`. `workflow` is the one an update's record stands by.

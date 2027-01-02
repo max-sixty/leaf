@@ -68,6 +68,20 @@ leaf-composition-field,
   flex: 1;
   min-width: 0;
 }
+/* A field that draws its own frame, as a floating comment box, a package's field and the
+   reply box of a package's reader do, keeps its words as far inside its edge as a card's
+   frame and padding reach, and a press anywhere in it reaches them. So each is as tall as
+   a card's reply box and the panel's field holding the caret, and the card a comment
+   box's Send opens grows out of it with no word moving. The user chose this over a box a
+   field's height tall, shorter than the reply box of the card it becomes. */
+.lf-compose-field[data-lf-focus-face] {
+  --lf-compose-pad-block: calc(
+    (var(--lf-control-height) - 1lh) / 2 - 1px + var(--lf-thread-frame)
+  );
+  --lf-compose-pad-inline-start: calc(
+    var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame)
+  );
+}
 .lf-compose-field > leaf-text {
   grid-area: 1 / 1;
   box-sizing: border-box;
@@ -126,6 +140,8 @@ leaf-composition-field,
   display: flex;
   align-items: baseline;
   gap: 0.25em;
+  flex: 1;
+  min-width: 0;
   block-size: 1lh;
   white-space: nowrap;
   user-select: none;
@@ -615,7 +631,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   margin-top: 0;
   min-width: 0;
 }
-:is(.lf-thread-reply, .lf-anchored-comment-box, .lf-msg-editor) .lf-compose-field {
+:is(.lf-anchored-comment-box[data-lf-presentation="inline"], .lf-msg-editor)
+  .lf-compose-field {
   --lf-compose-pad-inline-start: calc(var(--lf-thread-text-inset) - 1px);
 }
 /* A message's rewrite is a comment box standing where the message stood (browser/
@@ -794,7 +811,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    reply box's taller field, with the message keeping its height from first paint,
    which made every short card taller than the box it came from for a rewrite the
    user may never open. */
-.lf-anchored-comment-box .lf-compose-field,
+.lf-anchored-comment-box[data-lf-presentation="inline"] .lf-compose-field,
 .lf-response-face {
   --lf-compose-pad-block: calc(var(--lf-thread-text-pad-block) - 1px);
 }
@@ -859,24 +876,6 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   .lf-compose-field:has(> leaf-text:state(words-focused)) {
   --lf-field-ground: var(--lf-card);
   background: var(--lf-card);
-}
-/* A floating comment box is the frame of the card it becomes, cut to a reply box
-   around its field: it runs to the card's sides, and over the card's edge and padding
-   above and below the field, which stands where the card's first message will
-   (chrome.css, `--lf-comment-frame-top`). Its words, Send and Other responses take that
-   band back as a card's reply box takes back its own, so they stand where they would in
-   a field at the card's padding, and a press anywhere in the box reaches the words. So
-   it is as tall inside its edge as a card's reply box and the panel's field holding the
-   caret, and the card Send opens grows out of it with no word moving. The user chose
-   this over a box at the card's padding a field's height tall, shorter than the reply
-   box of the card it becomes. */
-.lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-field {
-  --lf-compose-pad-block: calc(
-    var(--lf-thread-text-pad-block) - 1px + var(--lf-thread-frame)
-  );
-  --lf-compose-pad-inline-start: calc(
-    var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame)
-  );
 }
 /* A floating box is as wide as its words (annotation-chrome.css), so under a mouse,
    where they take back Send's room, they keep it as a margin, which the box's own

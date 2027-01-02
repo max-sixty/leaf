@@ -1144,7 +1144,7 @@ test("HtmlPlay drives 1000ms pause debounce, timer restart, and visibilitychange
   );
 });
 
-test("HtmlPlay ignores touch pointerenter on a preset so touch never aims controls", () => {
+test("HtmlPlay ignores a touch moving on a preset so touch never aims controls", () => {
   const layer = RecordAction.toLayer(() => Effect.succeed("admitted"));
   const presetChildren = parseChildren(
     `<form><button id="preset-loud" commandfor="card" command="--set" value="title=Loud">Loud</button><input name="title" value="Field note"><input name="size" value="16"><button>Build</button></form>`,
@@ -1163,10 +1163,10 @@ test("HtmlPlay ignores touch pointerenter on a preset so touch never aims contro
         yield* TestHost.settle;
         const preset = Locator.attr("id", "preset-loud");
         const changed = play.expect(Locator.attr("name", "title"));
-        yield* play.fire(preset, "pointerenter", { pointerType: "touch" });
+        yield* play.fire(preset, "pointermove", { pointerType: "touch" });
         yield* play.expectIgnored();
         yield* changed.toHaveAttribute("data-lf-playground-would", false);
-        yield* play.fire(preset, "pointerenter", { pointerType: "mouse" });
+        yield* play.fire(preset, "pointermove", { pointerType: "mouse" });
         yield* changed.toHaveAttribute("data-lf-playground-would", "on");
       }),
     { layer },

@@ -226,8 +226,8 @@ lf-fleet {
    * theirs, in the chat and in the sidebar, whose rows stand in from its edges. */
   .lf-rows-group > .lf-rows-head,
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle {
-    padding-inline: calc(var(--lf-fleet-inset, 0px) + var(--lf-fleet-name))
-      calc(var(--lf-fleet-inset, 0px) + var(--lf-row-pad));
+    padding-inline-start: calc(var(--lf-fleet-inset, 0px) + var(--lf-fleet-name));
+    padding-inline-end: calc(var(--lf-fleet-inset, 0px) + var(--lf-row-pad));
   }
 
   .lf-rows-group > .lf-rows-head > .lf-fleet-band-toggle::before {

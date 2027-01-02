@@ -15,7 +15,8 @@
       on the words they may have started a comment on, and would take the Escape that
       leaves the field.
    2. The scope whose own element the user is on, then the keys the focused control keeps
-      for itself (`KeyControl`): a text box's letters, a button's Enter and Space.
+      for itself (`KeyControl`): a text box's letters, a button's Enter and Space. A text
+      box keeps what it types from its own scope too.
    3. `around` and `open`: the scopes around the user, as the document holds them, with a
       boundary where a native layer ends: past a modal only a row that is `everywhere`
       answers, and past either kind of layer Escape is the browser's.
@@ -342,6 +343,19 @@ const controlKeeps = (control: KeyLocation["control"], binding: string) => {
   );
 };
 
+// A text field's own scope without the keys that type a character, so that no command
+// takes one from what the user is writing, such as the 1 that begins "15 minutes".
+const leavesTyping = (scope: KeyScope): KeyScope => ({
+  ...scope,
+  rows: scope.rows.map((row) => ({
+    ...row,
+    keys: row.keys.filter((binding) => {
+      const { key, mods } = parsed(binding);
+      return [...key].length > 1 || mods.some((modifier) => modifier !== "Shift");
+    }),
+  })),
+});
+
 type Offer = { readonly from: KeyScope; readonly row: KeyRow };
 type PlacedScope = Extract<KeyScope, { readonly scope: (typeof PLACES)[number] }>;
 const placed = (
@@ -383,7 +397,12 @@ function stepsOf({ location, scopes }: KeyInput): Step[] {
         ({ scope, stands }) =>
           (stands === "around" || stands === "open") && scope === id,
       )
-      .map((scope) => offering(scope, itself));
+      .map((scope) =>
+        offering(
+          itself && location.control.types ? leavesTyping(scope) : scope,
+          itself,
+        ),
+      );
   // What stands over the user: inside a modal, only what stands within the nearest.
   const modal = location.around.find((at) => "layer" in at && at.layer === "modal");
   const within = modal && "layer" in modal ? (modal.within ?? []) : null;

@@ -131,6 +131,19 @@ test("a box keeps its typing's chords, except one a scope on the box itself take
   });
 });
 
+test("a box keeps what it types from the scope on the box itself", () => {
+  const box = around("box", [
+    row("too-long", ["1", "Alt+1"]),
+    row("ask", ["Shift+?"]),
+    row("save", ["Enter"]),
+  ]);
+  assert.deepEqual(runs(read(at(["box"], TYPING), [box])), {
+    "Alt+1": "too-long",
+    Enter: "save",
+  });
+  assert.equal(runs(read(at(["box"]), [box]))["1"], "too-long");
+});
+
 test("past a modal only `?` answers, and past any layer Escape is the browser's", () => {
   const inside = around("menu", [row("pick", ["x"])]);
   assert.deepEqual(

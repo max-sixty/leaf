@@ -1,5 +1,6 @@
-/** The marks of an agent's work under way, the sheen and the halo, run only where the user
- *  can see them: each one running redraws its page at every refresh. */
+/** The marks of an agent's work under way, the sheen, the halo and the line up Leaf's icon,
+ *  run only where the user can see them: each one running redraws its page at every
+ *  refresh. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
@@ -73,12 +74,12 @@ test(
     await page.locator("lf-fleet").getByText("Open · no agent").click();
 
     const working = await show("At work");
-    const marks = async () => [await sheens(working), await running(working, "-halo")];
-    await expect.poll(marks).toEqual([1, 1]);
+    const marks = () => running(working, "");
+    await expect.poll(marks).toBe(3);
     await show("At rest");
-    await expect.poll(marks).toEqual([0, 0]);
+    await expect.poll(marks).toBe(0);
     await show("At work");
-    await expect.poll(marks).toEqual([1, 1]);
+    await expect.poll(marks).toBe(3);
   },
 );
 

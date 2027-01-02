@@ -119,21 +119,22 @@
     :root {
       --lf-code-scheme: initial !important;
     }
+    :root,
+    [data-lf-ground-on-paper="saved"] {
+      color-scheme: light !important;
+    }
     [data-lf-ground-on-paper="kept"] {
       print-color-adjust: exact;
       -webkit-text-fill-color: currentcolor;
     }
     [data-lf-ground-on-paper="saved"] {
       print-color-adjust: economy;
-      -webkit-text-fill-color: black;
+      -webkit-text-fill-color: var(--lf-ink) !important;
     }
     /* Chromium draws a highlight's words in their `color`, whatever fills them. */
-    [data-lf-ground-on-paper="saved"] [data-lf-marked-words],
-    [data-lf-ground-on-paper="saved"][data-lf-marked-words] {
-      &::highlight(lf-mark),
-      &::highlight(lf-pending) {
-        color: black;
-      }
+    [data-lf-ground-on-paper="saved"] [data-lf-marked-words]::highlight(lf-mark),
+    [data-lf-ground-on-paper="saved"][data-lf-marked-words]::highlight(lf-mark) {
+      color: var(--lf-ink);
     }
     body,
     [data-lf-ground-on-paper="saved"] {

@@ -1,13 +1,7 @@
+<!-- Generated from the panel icon's shapes (LEAF_SHAPES in
+     runtime/shared/svg-shapes.ts) by `pnpm run build:browser`. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img"
      aria-label="leaf">
-<!-- Generated from browser/runtime/shared/svg-shapes.ts by pnpm run build:browser;
-     edit the shapes there. The two palettes are base.css's accent pair, spelled out
-     because a favicon cannot link a stylesheet.
-
-     Every part of the mark is `lf-tone`, and that is a contract with the runtime:
-     a served page paints those elements in whatever color the floating panel's dot
-     is wearing, so the tab says what the panel's icon is doing (paintTab). A layer
-     overriding this file keeps the class or the tab stops saying anything. -->
 <style>
   .lf-tone { fill: #2f5480; }
   @media (prefers-color-scheme: dark) {

@@ -264,25 +264,15 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     width: 0;
     height: 0;
   }
-  /* Leaf's state is carried by the icon rather than an anonymous traffic light. The
-     mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and color
-     is state, from the same registry-owned tones the tab icon wears, as its ink. A
-     forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
-     panel/page-status.js) in the system's text color, and forces the icon,
-     whose symbol is drawn in its ink, to it by itself. */
-  .lf-dot {
-    background: currentColor;
-  }
-  /* The hidden tab-icon tone probe (`.lf-dot`, panel/page-status.js) keeps the mask,
-     while the panel icon draws Leaf's anatomical mark directly (lib/symbols.ts) in
-     the tone its press carries (`data-lf-tone`). */
-  .lf-dot {
-    -webkit-mask: url("/icon.svg") center / contain no-repeat;
-    mask: url("/icon.svg") center / contain no-repeat;
+  /* Leaf's state is carried by the icon rather than an anonymous traffic light: shape is
+     identity and color is state. The panel icon wears its press's tone
+     (`data-lf-tone`), and the hidden `.lf-dot` wears the same one for the tab's icon,
+     which panel/page-status.ts paints in its color. */
+  .lf-dot,
+  svg[data-lf-symbol="leaf"] {
     color: var(--lf-muted);
   }
   svg[data-lf-symbol="leaf"] {
-    color: var(--lf-muted);
     overflow: visible;
     stroke: none;
     .lf-tone {
@@ -1926,9 +1916,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      focus ring needs nothing here: --lf-focus-ring is Highlight in a forced palette
      (base.css). */
   @media (forced-colors: active) {
-    .lf-dot {
-      background: CanvasText;
-    }
     .lf-binding-sequence > kbd[data-lf-sequence-step-state="pressed"] {
       border-color: Highlight;
       background: Highlight;

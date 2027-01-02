@@ -1441,17 +1441,18 @@ it.layer(LifetimeWorkspaceLayer, {
         yield* claimPage(page, "closed-session");
         const served = yield* Effect.forkChild(
           watchServiceLifetime(page, "fixture-server", {
+            // Shorter than the service record's own look, so each pass ends a look ahead.
+            pollMs: 1_000,
             sessionOpen: () => Effect.succeed(false),
           }).pipe(Effect.scoped),
         );
-        const idleMs = Duration.toMillis(IDLE_LOOK_INTERVAL);
-        const pass = (minutes: number, nextLookMs = idleMs) =>
+        const pass = (minutes: number) =>
           Effect.gen(function* () {
             yield* TestClock.adjust(Duration.minutes(minutes));
             const now = yield* Clock.currentTimeMillis;
-            yield* waitForTestClockSleep(now + nextLookMs);
+            yield* waitForTestClockSleep(now + 1_000);
           });
-        yield* waitForTestClockSleep(idleMs);
+        yield* waitForTestClockSleep(1_000);
         for (let minute = 1; minute < 60; minute++) yield* pass(1);
         assert.isUndefined(served.pollUnsafe());
 
@@ -1459,7 +1460,7 @@ it.layer(LifetimeWorkspaceLayer, {
         yield* pass(9 * 60);
         for (let minute = 1; minute < 60; minute++) yield* pass(1);
         assert.isUndefined(served.pollUnsafe());
-        yield* pass(1, 1_000);
+        yield* pass(1);
         yield* TestClock.adjust("1 second");
         assert.strictEqual(yield* Fiber.join(served), "orphaned");
       }),

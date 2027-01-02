@@ -1353,7 +1353,8 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "native-selection.js": 1,
           "prepaint.js": 1,
           "text-field.js": 1,
-          "focus.js": 1,
+          // Its own Tab, and the one WebKit takes back to a pressed control.
+          "focus.js": 2,
           // `c` in a frame of the page's own (dom/keyboard/framed-comment.ts).
           "framed-comment.js": 2,
           "undo.js": 1,

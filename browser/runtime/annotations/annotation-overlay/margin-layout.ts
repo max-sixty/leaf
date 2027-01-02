@@ -92,6 +92,7 @@ import {
   scrollsContent,
   shellRight,
   shownBand,
+  emptyExtent,
   shownExtent,
   shownParts,
   verticalScroller,
@@ -189,7 +190,7 @@ type RowOptions = {
   fold: Fold;
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
-  // Whether the row holds a question's answers (`inSeatingOrder`).
+  // Whether the row holds a question's answers, or the Undo of one (`inSeatingOrder`).
   answers: boolean;
 };
 type TargetRead = CarriedTargetRead & {
@@ -1394,7 +1395,9 @@ function standLayout(
         region;
       const rootLane = scroller === pageScroller;
       const box = anchor.getBoundingClientRect();
-      const whole = shownExtent(target);
+      // Undo stays where a change's words stood, though accepting a cut leaves none.
+      const whole =
+        shownExtent(target) ?? (options.answers ? emptyExtent(target) : null);
       // A passage's row is about its words, so it stands within what shows of them and
       // is withheld once they are scrolled away, though the rest of the target shows.
       const shownWords = passageNode

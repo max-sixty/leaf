@@ -89,8 +89,7 @@ files yourself.
 **Claude Code:** Leaf's hooks module bridges sandboxed `leaf` commands over loopback, and
 Claude Code asks once a session whether to allow that connection. To allow it without
 asking, the user can add `127.0.0.1` to `~/.claude/settings.json`. Every sandboxed command
-can then reach any loopback server, and through Leaf's bridge run `leaf` commands with the
-user's access.
+can then reach any loopback server, and through Leaf's bridge run any command with the user's access.
 
 ```json
 { "sandbox": { "network": { "allowedDomains": ["127.0.0.1"] } } }

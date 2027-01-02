@@ -2090,8 +2090,8 @@ export const Fleet = Html.component({
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
-      const { listed, parked } = railOf($);
-      const stops = sweepStops(listed, parked);
+      const { entries, parked } = railOf($);
+      const stops = sweepStops(entries, parked);
       if (stops.length === 0) return $.model;
       return $.evolve(sweepStopFields($, stops, 0)).run(showRow(stops[0]!.pageKey));
     },
@@ -2222,7 +2222,6 @@ export const Fleet = Html.component({
       visible,
       selectedKey,
       entries,
-      listed,
       rows,
       summary,
     } = railOf({ model, ...at });
@@ -2232,7 +2231,7 @@ export const Fleet = Html.component({
     const searching = Boolean(model.search?.trim());
     const popoverKey = openPopover(sections, model)?.key ?? null;
     const popoverOpen = popoverKey !== null;
-    const questions = sweepStops(listed, parked).length;
+    const questions = sweepStops(entries, parked).length;
 
     // Fleet's stepping keys don't reach into a framed page, nor into the summary, where
     // the arrows scroll.
@@ -2446,7 +2445,8 @@ export const Fleet = Html.component({
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
         const band = order[entry.key]?.band ?? entry.band;
-        const outcome = entryParked ? null : finishedAs(entry, latest);
+        const outcome =
+          entryParked || band !== "finished" ? null : finishedAs(entry, latest);
         const options = {
           ...rowOptions,
           held:
@@ -2765,7 +2765,7 @@ export const Fleet = Html.component({
                       : null,
                   ),
                   model.sweep
-                    ? renderSweep(h, model.sweep, listed, parked, readonly)
+                    ? renderSweep(h, model.sweep, entries, parked, readonly)
                     : null,
                   // Keyed, so the Sweep's strip coming and going above it keeps the
                   // loaded pages.

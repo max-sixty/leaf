@@ -1067,10 +1067,13 @@ export function fleetRequests(
       const answer = data?.answers[id];
       const thread = answer?.thread === undefined ? undefined : threads[answer.thread];
       const session = answer?.session ?? null;
+      // A row the reader found stays as its request is settled.
+      const was = seen?.find((one) => one.id === id);
+      const stays = was !== undefined && requestJoins(was);
       const stands =
         session === null
-          ? !thread?.resolved
-          : answer?.line !== undefined && !holding.includes(session);
+          ? stays || !thread?.resolved
+          : (stays || answer?.line !== undefined) && !holding.includes(session);
       if (!stands) return [];
       return [
         {
@@ -1085,7 +1088,7 @@ export function fleetRequests(
           userTurn: thread?.userTurn ?? false,
           unread: thread?.unread ?? false,
           leads: seen
-            ? seen.some((was) => was.id === id && was.leads)
+            ? (was?.leads ?? false)
             : (answer?.failed ?? false) || (thread?.userTurn ?? false),
         },
       ];

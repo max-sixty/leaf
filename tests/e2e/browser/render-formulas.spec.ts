@@ -165,7 +165,8 @@ test(
           display("short", "a = b \\tag{1}") +
           display("longer", "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K} \\tag{2}") +
           display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}") +
-          display("wide", `${LONG} \\tag{3}`),
+          display("wide", `${LONG} \\tag{3}`) +
+          display("last", "a = b"),
       ),
     );
     const page = await openPage(
@@ -174,8 +175,10 @@ test(
     );
     const gaps = await page.evaluate(() =>
       [...document.querySelectorAll("pre > code")].flatMap((block) => {
-        block.scrollLeft = block.scrollWidth;
-        const edge = block.getBoundingClientRect().right;
+        const pre = block.parentElement!;
+        pre.scrollLeft = pre.scrollWidth;
+        const room = parseFloat(getComputedStyle(block).paddingRight);
+        const edge = pre.getBoundingClientRect().right - room;
         const root = block.querySelector("span")!.shadowRoot!;
         return [...root.querySelectorAll("mtr > :last-child > mtext")].map((number) =>
           Math.abs(edge - number.getBoundingClientRect().right),
@@ -185,13 +188,25 @@ test(
     expect(gaps).toHaveLength(5);
     expect(Math.max(...gaps)).toBeLessThan(2);
 
+    // One Tab stop takes the keyboard to a wide formula and scrolls it.
+    const wide = page.locator("#wide");
+    await wide.evaluate((el) => void (el.scrollLeft = 0));
+    await page.locator("#rows").focus();
+    await page.keyboard.press("Tab");
+    await expect(wide).toBeFocused();
+    for (let n = 0; n < 5; n++) await page.keyboard.press("ArrowRight");
+    await expect.poll(() => wide.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#last")).toBeFocused();
+
     // A tap shows Copy over the end of a block's first line, clear of a number.
     const copy = page.locator(".lf-chrome .lf-code-copy");
     for (const id of ["wide", "short"]) {
-      const code = page.locator(`#${id} > code`);
-      await code.tap();
+      const block = page.locator(`#${id}`);
+      await block.evaluate((el) => void (el.scrollLeft = el.scrollWidth));
+      await block.tap();
       await expect(copy, id).toBeVisible();
-      const { x, width } = (await code.boundingBox())!;
+      const { x, width } = (await block.locator("mtext").last().boundingBox())!;
       await expect
         .poll(async () => (await copy.boundingBox())?.x, { message: id })
         .toBeGreaterThan(x + width);

@@ -104,12 +104,6 @@ const CONTROL_FOR = "data-lf-control-for";
 const TAKES_TAP = `${PRESSES}, [${PAGE_PAINT_ATTRIBUTE.overMark}]`;
 const kindOf = (block: Element): BlockKind =>
   block.localName === "pre" ? "code" : "heading";
-// The code block the user is on at `at`: the block, or the code in it, which a press
-// focuses where it scrolls by itself, as a wide formula does (shared/formulas.js).
-const codeOn = (at: Element) =>
-  at.matches(`pre[${BLOCK}], pre[${BLOCK}] > code`)
-    ? at.closest("pre")!.getAttribute(BLOCK)
-    : null;
 // A block the page's controls stand over: one the page draws, not one in Leaf's chrome.
 const inPage = (block: Element | null | undefined): block is Element =>
   !!block && !inChrome(block);
@@ -164,7 +158,7 @@ const standing = Atom.make((get) => {
   const at = raw instanceof Element ? raw : null;
   const heading = inPage(at) ? headingOn(at) : null;
   return {
-    code: inPage(at) ? codeOn(at) : null,
+    code: inPage(at) && at.matches(`pre[${BLOCK}]`) ? at.getAttribute(BLOCK) : null,
     heading: heading?.getAttribute(BLOCK) ?? null,
     onHeading: !!heading && heading === at,
     control: controlIn(at),
@@ -663,7 +657,10 @@ export const MessageCopies = Html.component({
   },
   view: (h) => {
     const at = h.reads.focused;
-    const on = at instanceof Element ? codeOn(at) : null;
+    const on =
+      at instanceof Element && at.matches(`pre[${BLOCK}]`)
+        ? at.getAttribute(BLOCK)
+        : null;
     return contents(h, [
       ...(on !== null && h.props.ids.includes(on)
         ? [

@@ -26,11 +26,15 @@ export const isFormula = (element: Element): boolean =>
 // A typeset formula's `<code>`, and a display formula's `<pre>`, only wrap its source, so
 // they draw nothing of their own: a formula takes the size and ink of the words around
 // it rather than code's face, and a display formula stands in no code block's frame,
-// keeping the block's room. A formula can't wrap, so the block is contained: it asks what
-// holds it for no width, and a wide formula scrolls rather than widening a flex item or a
-// grid track. Copy stands over the end of a code block's first line, where a formula has
-// its number, so the formula ends before Copy's seat (`.lf-code-copy`, integration.css),
-// and it is the `<code>` inside that room that scrolls.
+// keeping the block's room and scrolling in it where it is too wide for the column. A
+// formula can't wrap, so the block is contained: it asks what holds it for no width,
+// and a wide formula scrolls rather than widening a flex item or a grid track.
+// Copy stands over the end of a code block's first line, where a formula has its number,
+// so the `<code>` ends in the room of Copy's seat (`.lf-code-copy`, integration.css). The
+// `<pre>`, which holds the Tab stop, is the one scroller, and a wide formula would run over
+// padding of its own, so the `<code>` is as wide as the formula and its room scrolls too.
+const COPY_ROOM =
+  "calc(var(--lf-block-control-inset) + var(--lf-code-copy-box) + var(--lf-clear))";
 const WRAPPING = `
 code[${FORMULA_PAINT}] {
   font: inherit;
@@ -44,10 +48,9 @@ pre:has(> code[${FORMULA_PAINT}="display"]) {
   color: inherit;
   background: none;
   border-color: transparent;
-  padding-right: calc(
-    var(--lf-block-control-inset) + var(--lf-code-copy-box) + var(--lf-clear)
-  );
+  padding-right: 0;
   white-space: normal;
+  overflow-x: auto;
   contain: inline-size;
 }
 code[${FORMULA_PAINT}="display"],
@@ -55,15 +58,18 @@ code[${FORMULA_PAINT}="display"] > * {
   display: block;
 }
 code[${FORMULA_PAINT}="display"] {
-  overflow: auto hidden;
+  box-sizing: border-box;
+  width: min-content;
+  min-width: 100%;
+  padding-right: ${COPY_ROOM};
 }`;
 
 // Temml sets a numbered formula as a table as wide as its block, with the number in the
 // last cell of its row, and leaves the number at that cell's start. `-webkit-right` aligns
 // a cell's MathML in Chromium and WebKit, where `right` aligns only its words. The
 // percentages that center the formula in the table also have Chromium and WebKit ask for
-// all the room a block may take (`layouts.css`), so the formula asks for what its cells
-// need, which WebKit doesn't heed. Temml counts a page's numbers from its `<body>`, which
+// all the room a block may take (`layouts.css`), so the formula asks for none, and a table
+// wider than its block carries the room for Copy past its number. Temml counts a page's numbers from its `<body>`, which
 // no shadow root holds, so each formula counts its own rows.
 const NUMBERS = `
 math {
@@ -74,8 +80,11 @@ mtd:has(> .tml-tag, .tml-eqn) {
   text-align: -webkit-right;
 }
 math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
-  width: min-content;
+  width: 0;
   min-width: 100%;
+  & > mtable {
+    border-right: ${COPY_ROOM} solid transparent;
+  }
 }
 .lf-echo :is(mtr ~ mtr:not(mtable mtable *), .tml-eqn) {
   display: none;

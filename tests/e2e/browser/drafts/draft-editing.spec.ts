@@ -3722,7 +3722,7 @@ test("an empty draft takes what the user types from a press or the keyboard", as
     "Remarks",
     '<h1 id="title">Remarks</h1><lf-draft id="blank"><pre></pre></lf-draft>' +
       '<lf-draft id="spaces"><pre>\n  \n</pre></lf-draft>' +
-      '<lf-draft id="asked" placeholder="Your remarks"><pre></pre></lf-draft>' +
+      '<lf-draft id="asked" placeholder="Your remarks on the workshop, and who should hear about it"><pre></pre></lf-draft>' +
       '<p id="end">Thank you.</p>',
   );
   const words = "Grove is short because the van is off the road.";
@@ -3762,6 +3762,22 @@ test("an empty draft takes what the user types from a press or the keyboard", as
     await page.keyboard.press("Enter");
     await expect(draft.locator("leaf-text")).toBeFocused();
     await page.keyboard.press("Escape");
+  });
+
+  await test.step("with a prompt of several lines, and nothing below it moves", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    const below = async () => (await page.locator("#end").boundingBox())!.y;
+    const draft = page.locator("#asked");
+    const rest = await below();
+    await draft.click();
+    await expect(draft.locator("leaf-text")).toBeFocused();
+    expect(await below()).toBe(rest);
+    await expect(draft.locator(".lf-draft-prompt")).toBeVisible();
+    await page.keyboard.type("Good.");
+    await expect(draft.locator(".lf-draft-prompt")).toBeHidden();
+    expect(await below()).toBe(rest);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 720 });
   });
 
   for (const id of ["blank", "spaces"])

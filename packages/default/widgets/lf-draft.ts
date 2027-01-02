@@ -1233,6 +1233,9 @@ export const Draft = Html.component({
       model;
     const id = h.props.id ?? "";
     const writes = isBlank(saved) && available && !editing;
+    // Where the editor opened on no words, the prompt stands on under it, so that opening
+    // it, and the first words typed in it, move nothing below the draft.
+    const prompts = writes || (editing && opened !== null && isBlank(opened));
     // The author's words, or Leaf's in Leaf's voice.
     const asked = h.props.attrs.placeholder;
     const placeholder = asked ?? PROMPT;
@@ -1262,7 +1265,7 @@ export const Draft = Html.component({
             .children(
               body,
               // Leaf's part, so a static copy, where nobody can write, leaves it out.
-              writes
+              prompts
                 ? h.span
                     .class("lf-draft-prompt")
                     .attr("data-lf-voice", voice)

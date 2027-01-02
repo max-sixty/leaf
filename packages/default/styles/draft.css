@@ -137,6 +137,15 @@ lf-draft > pre {
     user-select: none;
     -webkit-user-select: none;
   }
+  /* The prompt under an open editor is what the user reads until they type, whole where
+     the field's own placeholder is cut to a line, and keeps its room once they have. */
+  lf-draft:has(> .lf-draft-prompt) .lf-draft-edit::part(placeholder) {
+    visibility: hidden;
+  }
+  lf-draft:has(.lf-draft-edit:state(ready):not(:state(placeholder-shown)))
+    > .lf-draft-prompt {
+    visibility: hidden;
+  }
   lf-draft:has(.lf-draft-edit) {
     border-color: var(--lf-muted);
   }

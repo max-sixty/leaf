@@ -53,11 +53,10 @@
  * process started there fails as if its launcher were missing, which would pause
  * Leaf. Leaf reads the session's directory from the payload instead
  * (`server/agents/hooks.ts`). The first hook or pages follower that fails (`hook` says
- * how) pauses every launch the module makes but the prompt's hook and the one before a
- * `leaf` command, either of whose first success ends the pause, as does a `leaf` command
- * that runs on a page (`noticeLeaf`), so Leaf comes back by itself from a failure that
- * passes, such as a full disk or a Bun the agent has yet to install, and a sandboxed
- * command finds the bridge that hook starts. `/reload-plugins`, which raises `command.run` even where Claude Code
+ * how) pauses every launch the module makes but the prompt's hook, whose first success
+ * ends the pause, as does a `leaf` command that runs on a page (`noticeLeaf`), so Leaf
+ * comes back by itself from a failure that passes, such as a full disk or a Bun the agent
+ * has yet to install. `/reload-plugins`, which raises `command.run` even where Claude Code
  * keeps the same module (measured at 2.1.332), and the session's end lift the pause too.
  * The failure's diagnostic goes to the transcript (`pause`) and the band says Leaf paused.
  * A report of an instruction that fails is that instruction's own failure
@@ -483,14 +482,10 @@ function worked(by: string) {
   if (reported?.by === by) reported = undefined;
 }
 
-// The hooks a pause leaves to try: a prompt's, and the one before a `leaf` command, which
-// the agent runs once it has mended what broke, as by installing Bun.
-const TRIED_PAUSED = ["UserPromptSubmit", "PreToolUse"];
-
-/** Whether the module makes no launch for `event`: a pause leaves some to try
- * (`TRIED_PAUSED`), but where the module can't run (`unable`) none can start. */
+/** Whether the module makes no launch for `event`: a pause leaves the prompt's to try,
+ * but where the module can't run (`unable`) none can start. */
 const stopped = (event: string) =>
-  paused && (!TRIED_PAUSED.includes(event) || unable !== "");
+  paused && (event !== "UserPromptSubmit" || unable !== "");
 
 /** Start the launches over after a pause. The next turn's start starts the follower. */
 async function resume($: EngineInterface) {
@@ -522,7 +517,7 @@ const SESSION_END_TIMEOUT_MS = 3_000;
 /** Run `leaf` with `args` on the hook payload `payload`, as Claude Code runs a command
  * hook, and the contexts its output hands the turn (`Harnesses.formatHookContext`). A
  * launch that can't start, exits with an error or prints what isn't a hook's output
- * pauses the module's launches, and one a pause leaves that succeeds resumes them. One that
+ * pauses the module's launches, and a prompt's that succeeds resumes them. One that
  * runs out of `timeoutMs`, as on a loaded machine, or that the event's hooks were
  * cancelled under (`signal`), as Escape cancels a prompt's, misses its event alone, and
  * the next event's hook tries again; Leaf's ack finds that its context never entered

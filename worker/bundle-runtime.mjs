@@ -4,7 +4,9 @@
  * import, including native vendor dependencies. Optional dynamic imports keep
  * their existing demand boundary. Import maps precede these links so preloading
  * cannot resolve a module against a different map than its ordinary execution.
- * The compiler supplies static edges; each document selects its widget entries.
+ * The compiler supplies static edges; each document selects its widget entries. What
+ * shows the page's words early loads ahead of the rest, as on a page Leaf serves itself
+ * (`server/serving/delivery.ts`).
  */
 
 import { createHash } from "node:crypto";
@@ -16,7 +18,7 @@ import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
 import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.ts";
-import { documentEntries } from "../server/platform/document-entries.ts";
+import { documentEntries, FIRST_PAINT } from "../server/platform/document-entries.ts";
 import { runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 
@@ -70,56 +72,40 @@ async function preloadDocuments(pageRoot, layers) {
         sourceTemplate ? sourceTemplate.content : markup.body,
         layer.registry.$modules,
       );
-      const pending = [
+      const modules = new Set();
+      const follow = (entries) => {
+        const pending = entries.toReversed();
+        while (pending.length) {
+          const module = pending.pop();
+          if (modules.has(module)) continue;
+          const dependencies = graph.get(module);
+          if (!dependencies)
+            throw new Error(`initial runtime import has no captured module: ${module}`);
+          modules.add(module);
+          startup.add(module);
+          pending.push(...dependencies);
+        }
+      };
+      follow([FIRST_PAINT]);
+      const first = new Set(modules);
+      follow([
         ...documentEntries(markup.body.getAttribute("data-annotations") ?? "overlay"),
         ...required.map((tag) => layer.registry.$modules[tag]),
-      ].toReversed();
-      const modules = new Set();
-      while (pending.length) {
-        const module = pending.pop();
-        if (modules.has(module)) continue;
-        const dependencies = graph.get(module);
-        if (!dependencies)
-          throw new Error(`initial runtime import has no captured module: ${module}`);
-        modules.add(module);
-        startup.add(module);
-        pending.push(...dependencies);
-      }
-      startup.add("registry.json");
+      ]);
       for (const sheet of markup.querySelectorAll(
         `link[rel="stylesheet"][href^="${assetRoot}/"]`,
       ))
         startup.add(sheet.getAttribute("href").slice(assetRoot.length + 1));
-      const probe = markup
-        .querySelector("script[data-lf-runtime][data-lf-probe]")
-        ?.getAttribute("data-lf-probe");
-      if (!probe) throw new Error(`document has no registry address: ${path}`);
-      const preloadScript = markup.querySelector(
+      const reads = markup.querySelector(
         "script[data-lf-runtime][data-lf-preload-urls]",
       );
-      if (preloadScript) {
-        const entries = JSON.parse(preloadScript.textContent || "[]");
-        for (const [, href] of entries) {
-          if (href.startsWith(`${assetRoot}/`))
-            startup.add(href.slice(assetRoot.length + 1));
-        }
-        const nextEntries = [
-          ...entries.filter(([kind]) => kind !== "registry"),
-          ["registry", probe],
-        ];
-        const escaped = JSON.stringify(nextEntries).replaceAll(
-          "</script",
-          "<\\/script",
-        );
-        edits.push({
-          ...dom.nodeLocation(preloadScript),
-          text: `<script type="application/json" data-lf-preload-urls data-lf-runtime>${escaped}</script>`,
-        });
-      }
+      for (const [, href] of JSON.parse(reads.textContent))
+        if (href.startsWith(`${assetRoot}/`))
+          startup.add(href.slice(assetRoot.length + 1));
       const links = [...modules]
         .map(
           (module) =>
-            `<link rel="modulepreload" href="${`${assetRoot}/${module}`.replaceAll("&", "&amp;")}" data-lf-runtime>`,
+            `<link rel="modulepreload" href="${`${assetRoot}/${module}`.replaceAll("&", "&amp;")}" fetchpriority="${first.has(module) ? "high" : "low"}" data-lf-runtime>`,
         )
         .join("");
       // First-paint scripts write template openers at execution time. Edit only

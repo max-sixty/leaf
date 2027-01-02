@@ -255,8 +255,7 @@ Workers Observability holds the operational logs; Analytics Engine holds one row
 | `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers          |
 | `leaf-container`   | Worker               | Forwarded 5xx response (`http_error`) or container exit (`container_stopped`) |
 
-Workers Logs keeps records for at most seven days; a page directory's own `events.jsonl`
-lasts as long as its container. TODO: Export interaction records to durable
+Workers Logs keeps records for at most seven days; a page directory's own `events.jsonl` lasts as long as the visitor's copy. TODO: Export interaction records to durable
 storage if they need to outlive [Workers Logs
 retention](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 

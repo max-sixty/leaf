@@ -722,6 +722,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const facts: Array<PageFacts> = [];
           for (const resolved of held) {
             const pageDir = resolved.claim.page;
+            // The user can't meet anything left on a stopped page.
+            if ((yield* pageServices.readService(pageDir))?.enabled === false) continue;
             // Skip an unreadable page or broken source so remaining held pages still check.
             const events = yield* readEvents(pageDir).pipe(
               Effect.catchIf(isPermissionDenied, () => Effect.undefined),

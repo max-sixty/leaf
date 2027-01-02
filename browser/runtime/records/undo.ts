@@ -234,6 +234,7 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
+import { latinKey } from "../shared/latin-key.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
@@ -581,7 +582,8 @@ const UNDO_KEYS = ["Mod+z"];
 // it last, since it joins the window's listeners as the key goes down.
 const keepTypingLayer = userInputLayer(
   (event) => {
-    const { key, ctrlKey, metaKey } = event as KeyboardEvent;
+    const { ctrlKey, metaKey } = event as KeyboardEvent;
+    const key = latinKey(event as KeyboardEvent);
     const history = /^z$/i.test(key) ? ctrlKey || metaKey : ctrlKey && /^y$/i.test(key);
     if (!history || typesText(event.composedPath()[0])) return;
     window.addEventListener(

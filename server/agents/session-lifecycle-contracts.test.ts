@@ -31,7 +31,8 @@ import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { installProvenance } from "../source/layer";
 import { VIEWER_LOCK, canonicalPath, pluginRoot } from "../storage/files";
-import { sessionKey, StateHome } from "../storage/state-home";
+import { sessionKey } from "../platform/session-paths";
+import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   claimActive,

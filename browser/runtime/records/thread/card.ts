@@ -56,7 +56,7 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
@@ -474,7 +474,7 @@ const CardWork = Mount.makeStream(
               transcript: () => transcript() ?? node,
               box,
               awaits: (stands) => offer(ThreadCardMessage.Awaits({ stands })),
-              shrink: () => replyShrink(replyRow()),
+              reply: replyRow,
             });
             yield* Effect.addFinalizer(() => Effect.sync(() => answers.stop()));
             // A floating card's growth rule, with its end follower's reading.

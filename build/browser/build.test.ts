@@ -13,7 +13,7 @@ import { adapt, serverVendorOutputs, type Adaptation } from "../vendor.ts";
 import { checkOutputs, compilerPaths } from "./build.ts";
 import { bundledPackages, checkModule, type BundleMetafile } from "./shipped.ts";
 
-type EffectUiModule = typeof import("../entries/effect-ui/entry.ts");
+type EffectUiModule = typeof import("../entries/effect/entry.ts");
 type TreesModule = typeof import("../entries/trees/entry.mjs");
 
 interface TsConfigFile {
@@ -152,7 +152,7 @@ test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json"
   ) as TsConfigFile;
   delete config.extends;
   config.compilerOptions.paths = {
-    "/vendor/effect-ui.js": [path.join(root, "build/entries/effect-ui/entry.ts")],
+    "/vendor/effect.js": [path.join(root, "build/entries/effect/entry.ts")],
   };
   config.include = ["probe.ts"];
   await writeFile(path.join(scratch, "tsconfig.json"), JSON.stringify(config));
@@ -173,7 +173,7 @@ test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json"
   // `Effect.never` yielded without `return` triggers `effect(missingReturnYieldStar)`.
   await writeFile(
     path.join(scratch, "probe.ts"),
-    `import { Effect } from "/vendor/effect-ui.js";
+    `import { Effect } from "/vendor/effect.js";
 export const broken = Effect.gen(function* () {
   yield* Effect.void;
   yield* Effect.never;
@@ -186,7 +186,7 @@ export const broken = Effect.gen(function* () {
 
   await writeFile(
     path.join(scratch, "probe.ts"),
-    `import { Effect } from "/vendor/effect-ui.js";
+    `import { Effect } from "/vendor/effect.js";
 export const fixed = Effect.gen(function* () {
   yield* Effect.void;
   return yield* Effect.never;
@@ -199,7 +199,7 @@ export const fixed = Effect.gen(function* () {
 
 test("the shipped notices include Effect", async () => {
   const notices = await readFile(
-    path.join(root, vendor, "effect-ui.LICENSES.txt"),
+    path.join(root, vendor, "effect.LICENSES.txt"),
     "utf8",
   );
   assert.ok(notices.includes("===== effect "));
@@ -371,7 +371,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
   const chunk = "packages/diagram/vendor/chunk-removed.js";
   await mkdir(path.dirname(path.join(scratch, chunk)), { recursive: true });
   const outputs = new Map<string, Buffer>();
-  for (const name of [paths, `${vendor}/effect-ui.js`]) {
+  for (const name of [paths, `${vendor}/effect.js`]) {
     const bytes = await readFile(path.join(root, name));
     outputs.set(name, bytes);
     const destination = path.join(scratch, name);
@@ -383,17 +383,17 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await assert.rejects(checkOutputs(outputs, scratch), /tsconfig\.paths\.json/);
   assert.equal(await readFile(path.join(scratch, paths), "utf8"), "{}\n");
   await writeFile(path.join(scratch, paths), outputs.get(paths)!);
-  const module = path.join(scratch, vendor, "effect-ui.js");
+  const module = path.join(scratch, vendor, "effect.js");
   const stale = Buffer.from("export const stale = true;\n");
   await writeFile(module, stale);
   await assert.rejects(
     checkOutputs(outputs, scratch),
-    /Stale browser output.*\n.*effect-ui\.js/s,
+    /Stale browser output.*\n.*effect\.js/s,
   );
   assert.ok((await readFile(module)).equals(stale), module);
   await rm(module);
-  await assert.rejects(checkOutputs(outputs, scratch), /effect-ui\.js/);
-  await writeFile(module, outputs.get(`${vendor}/effect-ui.js`)!);
+  await assert.rejects(checkOutputs(outputs, scratch), /effect\.js/);
+  await writeFile(module, outputs.get(`${vendor}/effect.js`)!);
   // A module whose source is gone is stale too.
   await writeFile(path.join(scratch, vendor, "removed.js"), "");
   await assert.rejects(checkOutputs(outputs, scratch), /vendor\/removed\.js/);
@@ -457,9 +457,9 @@ test("the bundle gate reads the parsed module, not its text", () => {
       source,
     );
   }
-  checkModule('import { Html } from "./effect-ui.js";');
+  checkModule('import { Html } from "./effect.js";');
   checkModule('new Function("return 1")();');
-  checkModule('import { Html } from "/vendor/effect-ui.js"; export * from "../a.js";');
+  checkModule('import { Html } from "/vendor/effect.js"; export * from "../a.js";');
   // Pierre's TextMate grammars carry it as data.
   checkModule('export const grammar = { begin: "import\\\\(", end: "require(x)" };');
 });
@@ -557,7 +557,7 @@ test("notices name the packages whose code reached an output", async () => {
   }
 });
 
-describe("effect-ui bundle adaptations", () => {
+describe("effect bundle adaptations", () => {
   const flush = () =>
     new Promise<void>((resolve) => queueMicrotask(() => resolve(undefined)));
   let ui: EffectUiModule;
@@ -565,7 +565,7 @@ describe("effect-ui bundle adaptations", () => {
   before(async () => {
     GlobalRegistrator.register({ url: "https://leaf.test/" });
     ui = (await import(
-      new URL("../../browser/vendor/effect-ui.js", import.meta.url).href
+      new URL("../../browser/vendor/effect.js", import.meta.url).href
     )) as EffectUiModule;
   });
 

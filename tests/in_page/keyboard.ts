@@ -10,7 +10,7 @@ import {
   Schema,
   Scope,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   askKey,
   documentRuntime,

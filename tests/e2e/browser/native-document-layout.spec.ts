@@ -261,7 +261,10 @@ test(
     await context.route(`**${src}`, (route) => {
       held.push(route);
     });
-    const page = await openPage(await context.newPage(), served.url);
+    // WebKit holds `load` for the second copy of a lazy picture, so wait for Leaf alone.
+    const page = await context.newPage();
+    await page.goto(served.url, { waitUntil: "commit" });
+    await waitUntilReady(page);
 
     const sizes = () =>
       page.evaluate(() =>

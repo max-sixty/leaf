@@ -462,8 +462,8 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
   color: var(--lf-muted);
   white-space: nowrap;
 }
-/* Each speaker has one face wherever a seat shows its words (base/voice.js, glossary.md
-   "Reader-facing words"): the agent's are regular and upright, as its messages are set,
+/* Each speaker has one face wherever a seat shows its words (base/voice.js,
+   reader-facing-words.md): the agent's are regular and upright, as its messages are set,
    and whatever Leaf says, such as Delivered, Not answered or a notice, stands apart from
    them in that face's italic, as a stage direction does from the lines. The seat keeps
    only its size and leading, which rank the words among its others. */
@@ -1463,15 +1463,19 @@ svg[data-lf-symbol="activity"],
 }
 /* The mark stands on the corner of the button that holds it, out of its flow. Beside the
    button's words it would widen the button, or add a line to it, and so move what the
-   user is about to read or press as they pick. */
+   user is about to read or press as they pick. It hangs past the button's edge by the
+   smallest gap a row keeps (`--lf-sp-1`) and reaches inside by the answer face's
+   padding, so it covers no words and no control beside it. */
 :where(button:has(> .lf-picked)) {
   position: relative;
 }
 button > .lf-picked,
 .lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   position: absolute;
-  inset-block-start: calc(var(--lf-choice-mark) / -2);
-  inset-inline-start: calc(var(--lf-choice-mark) / -2);
+  inset-block-start: calc(-1px - var(--lf-sp-1));
+  inset-inline-start: calc(-1px - var(--lf-sp-1));
+  inline-size: calc(11px + var(--lf-sp-1));
+  block-size: calc(11px + var(--lf-sp-1));
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
    takes a comment on its line, as a diff's do (lf-diff.js). The number stands in the
@@ -2471,6 +2475,11 @@ img[data-lf-media-zoom] {
     @media (forced-colors: active) {
       border-color: Canvas;
     }
+  }
+  /* Such a box draws each choice as its name, so a button in it is marked as an option is,
+     whatever words it holds out of sight. */
+  :where(fieldset > button) {
+    --lf-recommended: notch;
   }
   /* A finger's reach, under a name in the label that answers a press of its own. */
   :where(fieldset > label:has(> input[type="radio"]))::after {

@@ -318,11 +318,11 @@ describe("a harness's child", () => {
     index.run(
       "CREATE TABLE conversation_summaries (conversation_id TEXT, status TEXT, " +
         "not_fully_idle INTEGER, last_modified_time TEXT, title TEXT, " +
-        "parent_conversation_id TEXT)",
+        "parent_conversation_id TEXT, raw_summary BLOB)",
     );
     index.run(
       "INSERT INTO conversation_summaries VALUES " +
-        "('s1', 'CASCADE_RUN_STATUS_IDLE', 0, NULL, NULL, NULL)",
+        "('s1', 'CASCADE_RUN_STATUS_IDLE', 0, NULL, NULL, NULL, NULL)",
     );
     index.close();
     const stream = path.join(dir, "stream.jsonl");

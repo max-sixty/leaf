@@ -79,7 +79,7 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard, and T3 Code's turns and pending runtime requests come
   from its `statev2.sqlite`), which adds what no hook sees: a dialog open in the agent's
-  terminal or T3 Code thread, and a session still busy after its turn
+  terminal, Antigravity or T3 Code thread, and a session still busy after its turn
   closed. No harness says which page or input a step was for, so
   its word that the session is busy stays the session's (`step`), and never puts a page or
   a message at work. An interrupt or a dialog does reach messages: an unanswered update

@@ -119,6 +119,8 @@ interface SummaryRow {
   readonly status: string;
   readonly notFullyIdle: boolean;
   readonly hasActiveChild: boolean;
+  /** Since when the conversation, or one it started, waits for the user's answer. */
+  readonly waitsSince: string | null;
   readonly updated: string | null;
   readonly title: string | null;
 }
@@ -132,6 +134,36 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
   // Drop Go's zero time.Time (`0001-01-01`).
   if (DateTime.getPartUtc(parsed.value, "year") <= 1) return null;
   return normalized;
+};
+
+/** Field 8 of Antigravity's `CascadeTrajectorySummary`, a protobuf message: the steps that
+ *  wait for the user to approve or answer in Antigravity. Nothing else it gives Leaf says
+ *  so, neither its hooks nor `GetConversation`. */
+const WAITING_STEPS = 8;
+const waitsForUser = (summary: Uint8Array): boolean => {
+  let at = 0;
+  const varint = (): number => {
+    let value = 0;
+    for (let place = 1; at < summary.length; place *= 128) {
+      const byte = summary[at++]!;
+      value += (byte & 127) * place;
+      if (byte < 128) break;
+    }
+    return value;
+  };
+  while (at < summary.length) {
+    const tag = varint();
+    if (Math.floor(tag / 8) === WAITING_STEPS) return true;
+    const wire = tag % 8;
+    if (wire === 0) varint();
+    else if (wire === 1) at += 8;
+    else if (wire === 2) {
+      const length = varint();
+      at += length;
+    } else if (wire === 5) at += 4;
+    else return false;
+  }
+  return false;
 };
 
 const idleHasActiveChild = (summary: SummaryRow | null): boolean =>
@@ -167,19 +199,32 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
           not_fully_idle: unknown;
           last_modified_time: unknown;
           title: unknown;
-          has_active_child: unknown;
+        },
+        [string]
+      >(
+        "SELECT status, not_fully_idle, last_modified_time, title " +
+          "FROM conversation_summaries WHERE conversation_id = ?",
+      )
+      .get(sessionId);
+    if (row === null) return null;
+    const active = db
+      .query<
+        {
+          conversation_id: string;
+          last_modified_time: unknown;
+          raw_summary: unknown;
         },
         [string, string]
       >(
-        "SELECT status, not_fully_idle, last_modified_time, title, " +
-          "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
-          "SELECT 1 FROM conversation_summaries " +
-          "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
-          ") ELSE 0 END AS has_active_child " +
-          "FROM conversation_summaries WHERE conversation_id = ?",
+        "SELECT conversation_id, last_modified_time, raw_summary " +
+          "FROM conversation_summaries WHERE not_fully_idle != 0 " +
+          "AND (conversation_id = ? OR parent_conversation_id = ?)",
       )
-      .get(sessionId, sessionId);
-    if (row === null) return null;
+      .all(sessionId, sessionId);
+    const waiting = active.find(
+      (each) =>
+        each.raw_summary instanceof Uint8Array && waitsForUser(each.raw_summary),
+    );
     const rawNotIdle = row.not_fully_idle;
     const notFullyIdle =
       typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
@@ -193,7 +238,8 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
     return {
       status: typeof row.status === "string" ? row.status : "",
       notFullyIdle,
-      hasActiveChild: Boolean(row.has_active_child),
+      hasActiveChild: active.some((each) => each.conversation_id !== sessionId),
+      waitsSince: normalizeSummaryInstant(waiting?.last_modified_time),
       updated: normalizeSummaryInstant(row.last_modified_time),
       title,
     } satisfies SummaryRow;
@@ -575,6 +621,10 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
         if ((yield* readEndpoint(sessionId))?.pid !== pid) {
           return yield* turnSinceQuit(sessionId, lookup);
         }
+        const summary = yield* Cache.get(summaryCache, sessionId);
+        if (summary !== null && summary.waitsSince !== null) {
+          return { state: "awaiting_user", since: summary.waitsSince };
+        }
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const state = lookup.conversation.state;
           const runState = state?.runState;
@@ -586,7 +636,6 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
             return yield* idleTurn(sessionId, updated);
           }
           if (runState === "RUN_STATE_IDLE") {
-            const summary = yield* Cache.get(summaryCache, sessionId);
             if (idleHasActiveChild(summary)) {
               return yield* busyTurn(sessionId, updated);
             }
@@ -594,7 +643,6 @@ export const makeAntigravityRuntime = (spawnObserved: SpawnObserved) =>
           }
           return null;
         }
-        const summary = yield* Cache.get(summaryCache, sessionId);
         const busy = summaryBusy(summary);
         if (busy === null || summary === null) return null;
         return busy

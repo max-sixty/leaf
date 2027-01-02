@@ -190,7 +190,8 @@ const stepMsg = (o: Obj) =>
 
 const putRow = (
   dbPath: string,
-  ...row: [string, string, string, string, number, string]
+  row: [string, string, string, string, number, string],
+  summary?: Uint8Array,
 ) => {
   const db = new Database(dbPath);
   try {
@@ -198,9 +199,12 @@ const putRow = (
     db.run(
       "CREATE TABLE IF NOT EXISTS conversation_summaries (" +
         "conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', " +
-        "parent_conversation_id TEXT NOT NULL DEFAULT '', not_fully_idle NUMERIC NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL)",
+        "parent_conversation_id TEXT NOT NULL DEFAULT '', not_fully_idle NUMERIC NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL, raw_summary BLOB)",
     );
-    db.run("INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?,?)", row);
+    db.run("INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?,?,?)", [
+      ...row,
+      summary ?? null,
+    ]);
   } finally {
     db.close();
   }
@@ -261,8 +265,8 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
         // agents it started.
         const summaries = p.join(appData, "conversation_summaries.db");
         const running = "CASCADE_RUN_STATUS_RUNNING";
-        putRow(summaries, sid, "Chat", running, "", 1, updated);
-        putRow(summaries, `${sid}-child`, "Helper", running, sid, 1, updated);
+        putRow(summaries, [sid, "Chat", running, "", 1, updated]);
+        putRow(summaries, [`${sid}-child`, "Helper", running, sid, 1, updated]);
       }),
     annotate,
     remove: (sid: string) => fs.remove(conversationFile(sid)),
@@ -1203,7 +1207,8 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               par: string,
               nfi: number,
               ts: string,
-            ) => putRow(dbPath, id, title, st, par, nfi, ts);
+              summary?: Uint8Array,
+            ) => putRow(dbPath, [id, title, st, par, nfi, ts], summary);
             row(
               sid,
               "Desktop",
@@ -1223,6 +1228,22 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
             assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
               state: "busy",
               since: deskOpen,
+            });
+            // A conversation it started asks the user to approve a command.
+            yield* TestClock.adjust("2 seconds");
+            row(
+              "child-1",
+              "",
+              "CASCADE_RUN_STATUS_RUNNING",
+              sid,
+              1,
+              "2026-12-03 23:24:43+00:00",
+              // Its title, step count and change time, then the step that waits (field 8).
+              Uint8Array.fromHex("0a04546573741084011a040801100242021006"),
+            );
+            assert.deepStrictEqual(yield* harnesses.liveTurn(AGY(sid)), {
+              state: "awaiting_user",
+              since: "2026-12-03T23:24:43+00:00",
             });
             yield* TestClock.adjust("2 seconds");
             row(

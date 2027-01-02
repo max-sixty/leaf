@@ -1369,42 +1369,14 @@ const drawnHere = () => {
     return drawn;
   };
 };
-/** What the page draws now of a selection's segments, as the runs the selection paints.
- *  Hidden words break it, as a filter's hidden rows break a drag down its list, and the
- *  elements beside the hidden one, such as the other rows, or a row's other cells, each
- *  hold a run of their own, so each run stays one passage however the page sorts them.
- *  `piece` is the outermost such element over a run, whose words tell the run apart: a
- *  cell's row, which a sort moves whole. */
+/** What the page draws now of a selection's segments, as the runs the selection paints:
+ *  hidden words part them, as a filter's hidden rows do a drag down its list. */
 export function drawnRuns(segments: Segment[]) {
   const draws = drawnHere();
-  const hidden = new Set(segments.filter(({ node }) => !draws(node)));
-  if (!hidden.size) return [{ piece: null, segments }];
-  const broken = new Set<Element | null>();
-  for (const { node } of hidden) {
-    let box = upFrom(node);
-    while (box && !draws(box)) box = upFrom(box);
-    broken.add(box);
-  }
-  const piecesOf = (node: Node) => {
-    const pieces: Node[] = [];
-    for (let at: Node | null = node; at; at = upFrom(at))
-      if (broken.has(upFrom(at))) pieces.push(at);
-    return pieces;
-  };
-  const runs: { piece: Element | null; segments: Segment[] }[] = [];
-  let last: Node | null | undefined;
-  for (const segment of segments) {
-    if (hidden.has(segment)) {
-      last = undefined;
-      continue;
-    }
-    const pieces = piecesOf(segment.node);
-    const [own = null] = pieces;
-    const piece = pieces.at(-1);
-    if (own === last) runs.at(-1)!.segments.push(segment);
-    else runs.push({ piece: isElement(piece) ? piece : null, segments: [segment] });
-    last = own;
-  }
+  const runs: Segment[][] = [[]];
+  for (const segment of segments)
+    if (draws(segment.node)) runs.at(-1)!.push(segment);
+    else if (runs.at(-1)!.length) runs.push([]);
   return runs;
 }
 /** Whether the page draws what `element` holds now, by what the browser computes: the

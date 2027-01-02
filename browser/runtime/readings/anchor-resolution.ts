@@ -106,7 +106,6 @@ import {
   ownName,
 } from "./addressable-names.js";
 import { inlineText } from "../lib/inline.js";
-import { BLOCK_EDGE } from "./quote-search.js";
 import type { Anchor } from "../../types/domain.js";
 import type {
   ElementTarget,
@@ -707,12 +706,11 @@ export const anchorForRange = (range: Range) =>
  *  quote is those words alone and `passages` anchors each run of them (`drawnRuns`). */
 export function anchorForSelection(range: Range): CapturedAnchor | null {
   const node = range.commonAncestorContainer;
-  const runs = drawnRuns(segmentsIn(range)).filter((run) => run.segments.some(says));
-  const [only] = runs;
-  if (runs.length < 2) return anchorForPassage(only?.segments ?? [], node);
-  const selected = spokenOf(runs.flatMap(({ segments }) => segments));
-  const passages = runs.flatMap(({ piece, segments }) => {
-    const passage = anchorForPassage(segments, node, piece);
+  const runs = drawnRuns(segmentsIn(range)).filter((run) => run.some(says));
+  if (runs.length < 2) return anchorForPassage(runs[0] ?? [], node);
+  const selected = spokenOf(runs.flat());
+  const passages = runs.flatMap((segments) => {
+    const passage = anchorForPassage(segments, node);
     return passage?.quote ? [{ ...passage, quote: passage.quote }] : [];
   });
   return { element: sectionOf(selected, node), quote: quoteFrom(selected), passages };
@@ -748,7 +746,6 @@ function sectionOf(segments: readonly Segment[], node: Node) {
 export function anchorForPassage(
   selected: Segment[],
   node: Node,
-  piece: Element | null = null,
 ): CapturedAnchor | null {
   const segments = spokenOf(selected);
   // The neighbors come from the same indexed reading the search uses and stop at its
@@ -799,24 +796,10 @@ export function anchorForPassage(
       ? runReading(first, last)
       : pageText();
   const base = projected || { element: section };
-  const find = (context: { prefix?: string; suffix?: string }) =>
-    targetSegments(resolveAnchor({ ...base, quote, ...context }));
-  // A passage in a row a sort can move is told apart by its own row where that is
-  // enough, since a later sort, or a change to a hidden row, changes the words beyond it.
-  if (piece && !projected) {
-    const sides = ({ prefix, suffix }: { prefix?: string; suffix?: string }) => ({
-      prefix: prefix || BLOCK_EDGE,
-      suffix: suffix || BLOCK_EDGE,
-    });
-    const { detached, ...near } = passageContext(
-      pageText(piece),
-      segments,
-      units,
-      (context) => find(sides(context)),
-    );
-    if (!detached) return { ...base, quote, ...sides(near) };
-  }
-  return { ...base, quote, ...passageContext(reading, segments, units, find) };
+  const context = passageContext(reading, segments, units, (context) => {
+    return targetSegments(resolveAnchor({ ...base, quote, ...context }));
+  });
+  return { ...base, quote, ...context };
 }
 
 // Design names the authored interface, including an agent-authored widget in a Leaf

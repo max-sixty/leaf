@@ -19,7 +19,6 @@ import {
   neighborhood,
   pointAt,
   segmentAt,
-  spacedFrom,
   spanOf,
   unparted,
 } from "./segment-text.js";
@@ -88,25 +87,6 @@ export function* copiesOf(reading: Raw, quote: string): Generator<Copy> {
     }
 }
 
-/** The side of a passage that begins or ends its block, such as a row's whole words: it
- *  says so and nothing of the block beyond, which a sort or a filter changes. */
-export const BLOCK_EDGE = "\n";
-
-// Whether a copy that ends or starts at `at` meets the edge of its block there: no word
-// stands between it and the nearest run of words the reading sets apart.
-function atBlockEdge(reading: SearchableReading, at: number, before: boolean) {
-  const { raw, segments } = reading;
-  let k = segmentAt(reading, before ? at : at - 1);
-  if (!before) k++;
-  const apart = () => {
-    const [segment, previous] = [segments[k], segments[k - 1]];
-    return !segment || !previous || spacedFrom(segment, previous);
-  };
-  while (!apart()) k += before ? -1 : 1;
-  const edge = segments[k]?.rawStart ?? raw.length;
-  return !spellingOf(before ? raw.slice(edge, at) : raw.slice(at, edge));
-}
-
 // Whether the words on one side of a copy, which ends or starts at `at`, are exactly
 // those stored. A partial match is evidence that the page moved on, and acting on it
 // would put a comment on words it was never made on. An empty side says the copy meets
@@ -118,7 +98,6 @@ function holds(
   before: boolean,
 ) {
   if (want === undefined) return true;
-  if (want === BLOCK_EDGE) return atBlockEdge(reading, at, before);
   const there = neighborhood(reading, at, want.length || 1, before);
   if (!want) return there === "";
   return before ? there.endsWith(want) : there.startsWith(want);

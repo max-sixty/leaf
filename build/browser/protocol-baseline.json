@@ -1,5 +1,5 @@
 {
-  "protocol": "0.104",
+  "protocol": "0.105",
   "events": {
     "comment": {
       "type": "object",

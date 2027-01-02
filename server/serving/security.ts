@@ -3,8 +3,8 @@
  * loopback proxy-header trust, handover-key cookie authentication, and
  * delivery headers.
  */
-import { ByteSize, Bytes, Effect, Option, Result, Stream } from "effect";
-import type { Headers, HttpServerRequest } from "effect/http";
+import { ByteSize, Bytes, Duration, Effect, Option, Result, Stream } from "effect";
+import type { Cookies, Headers, HttpServerRequest } from "effect/http";
 import { symbolMarkup } from "../../browser/runtime/shared/svg-shapes";
 import { isLoopbackIp, timingSafeEqualString } from "../platform/util";
 import { escapeHtml } from "../source/html";
@@ -80,14 +80,7 @@ export const readUploadedImage = (
 
 export const keyCookieName = (token: string): string =>
   `lf_key_${sha256Hex(token).slice(0, 32)}`;
-
-export interface KeyCookieSpec {
-  readonly name: string;
-  readonly value: string;
-  readonly sameSite: "lax" | "none";
-  readonly secure: boolean;
-  readonly partitioned: boolean;
-}
+const framedCookieName = (name: string): string => `${name}_framed`;
 
 /** Whether a `Host` value, with or without its port, names the browser's own machine. */
 const namesOwnMachine = (host: string): boolean => {
@@ -102,34 +95,39 @@ const namesOwnMachine = (host: string): boolean => {
 };
 
 /**
- * Compute the `Set-Cookie` policy that holds the handover key in a browser.
+ * The cookies that hold the handover key in a browser. A frame another site opened needs
+ * a partitioned one. So may a frame on the user's own machine, whose page can itself
+ * stand in another site's, as Antigravity's sidecar does. Safari refuses that one, being
+ * `Secure` over plain HTTP, so a frame in another local page, as Fleet's are, gets the
+ * plain one too.
  */
-export const keyCookieSpec = (
+export const keyCookies = (
   token: string,
   headers: Headers.Headers,
   scheme: string,
-): KeyCookieSpec => {
+): ReadonlyArray<readonly [string, string, Cookies.Cookie["options"]]> => {
   const name = keyCookieName(token);
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
   const loopback = namesOwnMachine(headers["host"] ?? "");
-  if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
-    return {
-      name,
-      value: token,
-      sameSite: "none",
-      secure: true,
-      partitioned: true,
-    };
-  }
   const isHttps = scheme === "https";
-  return {
-    name: `${isHttps ? "__Secure-" : ""}${name}`,
-    value: token,
-    sameSite: "lax",
-    secure: isHttps,
-    partitioned: false,
+  const shared = {
+    path: "/",
+    maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+    httpOnly: true,
   };
+  const plain = [
+    `${isHttps ? "__Secure-" : ""}${name}`,
+    token,
+    { ...shared, sameSite: "lax", secure: isHttps },
+  ] as const;
+  const partitioned = [
+    framedCookieName(name),
+    token,
+    { ...shared, sameSite: "none", secure: true, partitioned: true },
+  ] as const;
+  if (framed && headers["sec-fetch-site"] === "cross-site") return [partitioned];
+  return framed && loopback ? [plain, partitioned] : [plain];
 };
 
 /** How a request presents the key: in its link, in the browser's cookie, or not at all. */
@@ -140,7 +138,7 @@ export const presentedKey = (
 ): "link" | "cookie" | null => {
   if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) return "link";
   const name = keyCookieName(token);
-  const held = [name, `__Secure-${name}`].some((candidate) => {
+  const held = [name, `__Secure-${name}`, framedCookieName(name)].some((candidate) => {
     const value = cookies[candidate];
     return value !== undefined && timingSafeEqualString(value, token);
   });
@@ -240,11 +238,11 @@ button.addEventListener("click", () => {
 say("copy", "Copy code");
 `;
 
-const noticeHtml = (heading: string, body: string): string =>
+const noticeHtml = (heading: string, body: string, head = ""): string =>
   "<!doctype html><html lang=en><meta charset=utf-8>" +
   "<meta name=viewport content='width=device-width,initial-scale=1'>" +
   "<meta name=color-scheme content='light dark'>" +
-  `<title>Leaf — ${heading.toLowerCase()}</title>` +
+  `<title>Leaf — ${heading.toLowerCase()}</title>${head}` +
   "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
   "margin:18vh auto;padding:0 1.25rem}" +
   "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
@@ -268,6 +266,14 @@ export const noKeyHtml = (options?: {
     `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
+
+/** For a browser at a page whose first save is still to come, or has an error. It asks
+ *  again until there is a page to show. */
+export const NOT_READY_HTML = noticeHtml(
+  "Not ready yet",
+  "<p>The agent hasn’t finished this page. It opens here once it’s ready.</p>",
+  "<meta http-equiv=refresh content=2>",
+);
 
 /** For a browser that has the key, at an address that names another page. */
 export const ANOTHER_PAGE_HTML = noticeHtml(

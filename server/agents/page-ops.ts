@@ -183,6 +183,13 @@ export const agentFindings = {
       `${page}: server is not running; restart it with \`leaf server start ${page}\``,
       { page },
     ),
+  notTakenUp: (page: string, error: string): StructuredFinding =>
+    makeStructuredFinding(
+      "not-taken-up",
+      "warning",
+      `${page}: this session held the page before and couldn't take it up again: ${error}. \`leaf server start ${page}\` serves and holds it`,
+      { page, error },
+    ),
   notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "not-owned",

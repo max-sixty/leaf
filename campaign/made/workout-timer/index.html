@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circuit wall timer</title>
+<meta name="description" content="Try the look of a projected circuit timer and run a short round.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/timer.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <header data-width="available">
+  <h1>Circuit timer for the wall</h1>
+  <p id="intro">Try it on your projector with Full screen. Send the one you want and I’ll build it with your own exercises and times.</p>
+  </header>
+
+  <lf-playground id="wall-timer" label="How should the wall timer look?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <label id="set-size" for="size">Number height, <output for="size">50</output>% of the wall
+          <input type="range" id="size" name="size" min="25" max="65" step="5" value="50">
+        </label>
+        <fieldset id="set-split">
+          <legend>Work and rest</legend>
+          <label id="split-wall"><input type="radio" name="split" value="wall" checked> <span class="lf-recommended">Wall colour</span> <small>Green wall for work, blue for rest. Seen without looking straight at it.</small></label>
+          <label id="split-number"><input type="radio" name="split" value="number"> Number colour <small>Black wall. The number is green for work, blue for rest.</small></label>
+          <label id="split-swap"><input type="radio" name="split" value="swap"> White and black <small>White wall for work, black for rest. Doesn’t rely on colour.</small></label>
+        </fieldset>
+        <fieldset id="set-next">
+          <legend>Next exercise</legend>
+          <label id="next-always"><input type="radio" name="next" value="always" checked> Always <small>Shown during work and rest.</small></label>
+          <label id="next-rest"><input type="radio" name="next" value="rest"> In rest only <small>Work shows only the current exercise.</small></label>
+          <label id="next-never"><input type="radio" name="next" value="never"> Never <small>You call it out.</small></label>
+        </fieldset>
+        <fieldset id="set-last">
+          <legend>Last three seconds</legend>
+          <label id="last-flash"><input type="radio" name="last" value="flash" checked> Orange flash <small>The whole wall flashes orange once a second.</small></label>
+          <label id="last-grow"><input type="radio" name="last" value="grow"> Giant number <small>3, 2, 1 fill the wall and cover the names.</small></label>
+          <label id="last-blocks"><input type="radio" name="last" value="blocks"> Three blocks <small>A bar along the top loses a block each second.</small></label>
+          <label id="last-none"><input type="radio" name="last" value="none"> No change <small>The number just runs down to 1.</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this timer</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+    <form>
+      <fieldset>
+        <fieldset id="view-moment">
+          <legend>Large wall shows</legend>
+          <label id="moment-work"><input type="radio" name="moment" value="work" checked> Work</label>
+          <label id="moment-rest"><input type="radio" name="moment" value="rest"> Rest</label>
+          <label id="moment-last"><input type="radio" name="moment" value="last"> Last three seconds</label>
+        </fieldset>
+        <button type="button" id="run">Run a short round</button>
+        <button type="button" id="run-last">Play last 3 seconds</button>
+        <button type="button" id="full">Full screen</button>
+      </fieldset>
+    </form>
+    <div id="walls">
+      <div id="wall" class="wall" role="group" aria-label="Large wall" tabindex="-1"></div>
+      <div id="strip">
+        <figure id="still-work"><div class="wall" id="small-work"></div><figcaption>Work</figcaption></figure>
+        <figure id="still-rest"><div class="wall" id="small-rest"></div><figcaption>Rest</figcaption></figure>
+        <figure id="still-last"><div class="wall" id="small-last"></div><figcaption>Last three seconds</figcaption></figure>
+      </div>
+      <p id="round-note">The short round is three sample exercises, 8 seconds each with 6 seconds’ rest, 36 seconds in all. It’s silent.</p>
+    </div>
+  </lf-playground>
+</main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f6f7f5, #141715);
+  --lf-ink: light-dark(#18201b, #e9eeea);
+  --lf-accent: light-dark(#0a6b3a, #6fd69b);
+}
+body { background: var(--lf-paper); color: var(--lf-ink); font: 1rem/1.5 var(--lf-sans); }
+main.layout-column { padding-block-start: 1rem; }
+h1 { margin: 0 0 .25rem; font-size: 1.6rem; line-height: 1.2; letter-spacing: -.01em; }
+#intro { margin: 0; max-inline-size: none; }
+#run { min-inline-size: 10rem; }
+
+#walls { container-type: inline-size; }
+#walls { --gap: .75rem; }
+#strip figure { margin: 0; min-inline-size: 0; }
+#strip figcaption, #round-note { font-size: .8125rem; line-height: 1.4; color: var(--lf-muted); }
+#strip figcaption { margin-block-start: .2rem; }
+#round-note { margin: .6rem 0 0; max-inline-size: none; }
+#strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-block-start: var(--gap); }
+@container (width >= 40rem) {
+  /* The strip's three walls, their captions (1.35rem each) and gaps end level with the large wall. */
+  #walls > * { --strip: calc((100cqi - var(--gap) - 9rem) / 4); }
+  #wall { inline-size: calc(100cqi - var(--gap) - var(--strip)); }
+  #strip { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: var(--strip); margin: 0; grid-template-columns: 1fr; gap: .5rem; }
+}
+#walls { position: relative; }
+
+/* ---------- The wall. Every size is a share of its height, so it scales to a projector. ---------- */
+.wall {
+  --bg: #00803a; --fg: #fff; --num: #fff;
+  container-type: size;
+  position: relative;
+  box-sizing: border-box;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
+  font-weight: 700;
+}
+.wall:fullscreen { inline-size: 100vw; block-size: 100vh; aspect-ratio: auto; border-radius: 0; }
+.wall:not(:fullscreen) { outline: 1px solid var(--lf-rule); }
+.wall:fullscreen { outline: none; }
+.screen { position: absolute; inset: 0; background: var(--bg); color: var(--fg); line-height: 1; }
+.screen[data-phase="rest"] { --bg: #14379f; }
+.screen[data-phase="done"] { --bg: #000; }
+@container style(--lf-playground-field-split: number) {
+  .screen { --bg: #000; --num: #35e878; }
+  .screen[data-phase="rest"] { --bg: #000; --num: #6cc4ff; }
+}
+@container style(--lf-playground-field-split: swap) {
+  .screen { --bg: #fff; --fg: #000; --num: #000; }
+  .screen[data-phase="rest"], .screen[data-phase="done"] { --bg: #000; --fg: #fff; --num: #fff; }
+}
+.top, .next { position: absolute; inset-inline: 5cqh; display: flex; justify-content: space-between; gap: 5cqh; white-space: nowrap; font-size: 9cqh; }
+.top { inset-block-start: 7.5cqh; }
+.next { inset-block-end: 5cqh; justify-content: flex-start; gap: .35em; }
+.next > :first-child { font-weight: 400; }
+.num {
+  position: absolute; inset: 0; display: grid; grid-template: 100% / 100%; place-items: center;
+  /* Arial's figures stand .716 of its font size, so the setting is the height you'd measure. */
+  font-size: calc(var(--lf-playground-field-size) * 1cqh / .716);
+  color: var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.screen[data-phase="done"] .num { font-size: 34cqh; color: var(--fg); }
+.screen[data-phase="done"] :is(.top, .next) { visibility: hidden; }
+.blocks { display: none; position: absolute; inset: 0 0 auto; block-size: 5cqh; gap: 1cqh; }
+.blocks i { flex: 1; background: var(--num); }
+
+@container style(--lf-playground-field-next: never) { .next { visibility: hidden; } }
+@container style(--lf-playground-field-next: rest) { .screen[data-phase="work"] .next { visibility: hidden; } }
+
+@container style(--lf-playground-field-last: grow) {
+  .screen[data-last] .num { font-size: calc(90cqh / .716); }
+  .screen[data-last] :is(.top, .next) { visibility: hidden; }
+}
+@container style(--lf-playground-field-last: blocks) {
+  .screen[data-last] .blocks { display: flex; }
+  .screen[data-last="2"] .blocks i:nth-child(n + 3), .screen[data-last="1"] .blocks i:nth-child(n + 2) { opacity: .2; }
+}
+@container style(--lf-playground-field-last: flash) {
+  .screen[data-last], .screen[data-last] .num { color: #000; }
+  .screen[data-last] { background: #ff8a00; }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Two names for one flash, so it starts again each second. */
+    .screen[data-live][data-last] { animation: flash-odd 1s linear both; }
+    .screen[data-live][data-last="2"] { animation-name: flash-even; }
+    .screen[data-live][data-last] .num { animation: ink-odd 1s linear both; }
+    .screen[data-live][data-last="2"] .num { animation-name: ink-even; }
+  }
+}
+@keyframes flash-odd { 0%, 50% { background: #ff8a00; color: #000; } 65%, 100% { background: var(--bg); color: var(--fg); } }
+@keyframes flash-even { 0%, 50% { background: #ff8a00; color: #000; } 65%, 100% { background: var(--bg); color: var(--fg); } }
+@keyframes ink-odd { 0%, 50% { color: #000; } 65%, 100% { color: var(--num); } }
+@keyframes ink-even { 0%, 50% { color: #000; } 65%, 100% { color: var(--num); } }
+
+.hint { display: none; position: absolute; inset-block-end: 1.5cqh; inset-inline-end: 5cqh; font-size: 2.6cqh; font-weight: 400; }
+.wall:fullscreen .screen:not([data-live]) .hint { display: block; }

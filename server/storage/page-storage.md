@@ -160,6 +160,10 @@ In the state home:
   It never changes. `leaf delivery read` gives the events, with their threads, as the
   page's log now has them, and any update since that owes the answer in their place.
 
+- `<state-home>/README.md` — how to save the pages before removing Leaf, which each page
+  server keeps current as it starts (`pages/state-home-readme.ts`). One that the user
+  edited, or put there, stays as it is.
+
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files
 ([session-lifetime.md](../agents/session-lifetime.md), "A session's files").

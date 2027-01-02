@@ -71,6 +71,7 @@ import {
   takeHandBack,
   type PageMode,
 } from "../../dom/page-modes.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { syncAttrMap } from "../../shared/dom-diff.js";
 import { holds } from "../../shared/rect.js";
@@ -478,6 +479,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         null;
       // The history entry a match in another tab added, which later matches rename.
       let added: string | null = null;
+      // Whether the input that last showed a match is still the user's latest.
+      let following = () => false;
 
       const closePopover = (keep: Node | null = null) => {
         const popover = openedPopover;
@@ -491,8 +494,9 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           if (isNativeLayer(at)) layers.push(at);
         return layers;
       };
-      const show = (segments: Match) =>
-        runShowing(
+      const show = (segments: Match) => {
+        following = retainUserIntent();
+        return runShowing(
           Effect.gen(function* () {
             const start = segments[0]!.node;
             closePopover(start);
@@ -523,6 +527,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
             record();
           }),
         );
+      };
 
       const look = (query: string): Search => {
         const reading = wholePage();
@@ -553,14 +558,6 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         return { ...now, active: at < 0 ? beside : at };
       };
       const refresh = () => search.set(refreshed());
-      // Each change is heard in the task that made it, and answered in a later one, when
-      // the first of them finds again and the rest find nothing stale.
-      yield* Stream.runForEach(walk.changes, () =>
-        pageSearchOpen(read)
-          ? Effect.andThen(Effect.yieldNow, Effect.sync(refresh))
-          : Effect.void,
-      ).pipe(Effect.forkScoped({ startImmediately: true }));
-
       const matchId = objectIds();
       // Where the search's walk stands. An open search owns its marked match; an accepted one
       // owns the selection made from it, and leaving that ends the walk.
@@ -607,6 +604,32 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         raiseSelection(comment);
         return beginMatchWalk(NEXT_MATCH);
       };
+      // Finds again. Where the match the user's last input showed was drawn anew, as a diff
+      // draws the rows of a file that a match in it opens, they go on to the one in its
+      // place.
+      const standing = () => search.peek().found[search.peek().active];
+      const follow = () => {
+        const was = standing();
+        const replaced = was && !matchIsRangeable(was) && following();
+        const open = pageSearchOpen(read);
+        if (open) refresh();
+        else if (replaced) {
+          const { query, active } = search.peek();
+          search.set({ ...look(query), active });
+        }
+        const now = replaced && standing();
+        if (!now) return;
+        show(now);
+        if (!open) land(now);
+      };
+      // Each change is heard in the task that made it, and answered in a later one, when
+      // the first of them finds again and the rest find nothing stale.
+      yield* Stream.runForEach(walk.changes, () =>
+        search.peek().query
+          ? Effect.andThen(Effect.yieldNow, Effect.sync(follow))
+          : Effect.void,
+      ).pipe(Effect.forkScoped({ startImmediately: true }));
+
       // Stands the search on the match at `index`, with the user on it where it `lands`.
       const goTo = (index: number, lands: boolean) => {
         const { found, reading } = search.peek();

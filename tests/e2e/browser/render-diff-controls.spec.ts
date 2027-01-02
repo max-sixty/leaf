@@ -188,6 +188,46 @@ test("page search reads a worktree's label and branch apart", async ({
   await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
 });
 
+for (const how of ["collapsed", 'view="file"'])
+  test(
+    `page search finds a line of a file not yet drawn, ${how}`,
+    ALL_ENGINES,
+    async ({ page, serve }) => {
+      const kept = Array.from({ length: 90 }, (_, i) => `+line ${i}\n`).join("");
+      const patch = ["first", "second"]
+        .map(
+          (name) =>
+            `diff --git a/${name}.py b/${name}.py\nnew file mode 100644\n--- /dev/null\n` +
+            `+++ b/${name}.py\n@@ -0,0 +1,92 @@\n${kept}+${name}_needle = 1\n+end\n`,
+        )
+        .join("");
+      const served = await serve(
+        leafPage(
+          "Search a change",
+          `<h1>Search a change</h1><lf-diff id="patch" ${how}><pre>${patch}</pre></lf-diff>`,
+        ),
+        { packages: ["diff"] },
+      );
+      await openPage(page, served.url);
+      await page.keyboard.press("/");
+      await page.keyboard.type("needle");
+      await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 2");
+      const line = (name: string) =>
+        page.locator("[data-line]", { hasText: `${name}_needle` });
+      const selectedIn = () =>
+        page.evaluate(() => {
+          const at = getSelection()!.anchorNode?.parentElement?.closest("[data-line]");
+          return [String(getSelection()), at?.textContent];
+        });
+      await expect(line("first")).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Enter");
+      await expect.poll(selectedIn).toEqual(["needle", "first_needle = 1"]);
+      await page.keyboard.press("n");
+      await expect(line("second")).toBeInViewport({ ratio: 1 });
+      await expect.poll(selectedIn).toEqual(["needle", "second_needle = 1"]);
+    },
+  );
+
 test("reloading a picked file reopens it in a one-file view", async ({
   page,
   serve,

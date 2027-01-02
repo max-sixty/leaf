@@ -479,6 +479,14 @@
     --lf-surface: var(--lf-card);
     background: var(--lf-surface);
   }
+  /* The words of a file whose rows aren't drawn, which search alone finds. */
+  :scope > .lf-diff-body .lf-diff-fold > .lf-diff-undrawn {
+    padding-bottom: var(--lf-diff-scroll-room); /* as tall as the rows to come */
+    opacity: 0;
+    @media print {
+      display: none;
+    }
+  }
   /* The query container for a narrow box (`.lf-diff-barred`, below) is the element, which
      stands before its files are drawn. WebKit (27.2) first lays a newly inserted query
      container out with nothing in it, so a container drawn with the files briefly took

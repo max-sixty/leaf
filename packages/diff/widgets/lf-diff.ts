@@ -584,6 +584,20 @@ function sourceLines(file: FileDiffMetadata): SourceLine[] {
   return lines;
 }
 
+// The words of a file's hunks, in the order its rows say them.
+const wordsOf = (file: ParsedFile) =>
+  file.hunks
+    .flatMap(({ hunkContent }) => hunkContent)
+    .flatMap((part) => {
+      const { additionLineIndex: added, deletionLineIndex: deleted } = part;
+      return part.type === "context"
+        ? file.additionLines.slice(added, added + part.lines)
+        : [
+            ...file.deletionLines.slice(deleted, deleted + part.deletions),
+            ...file.additionLines.slice(added, added + part.additions),
+          ];
+    });
+
 // A side's lines by number: those of the patch's hunks, or every line where the file
 // came whole.
 function sideLines(file: ParsedFile, side: "old" | "new"): [number, string][] {
@@ -2387,6 +2401,15 @@ function fileRows(
     );
 }
 
+// A file whose rows aren't drawn holds its words as plain text, so a search of the page
+// finds them, and opens the file, which draws the rows in their place. Each line is an
+// element of its own, since WebKit freezes on thousands of matches in one text node.
+const undrawnWords = (h: H, file: ParsedFile) =>
+  h.pre
+    .key("undrawn")
+    .class("lf-diff-undrawn")
+    .children(wordsOf(file).map((line) => h.span.children(line)));
+
 function fileStat(h: H, summary: FileSummary) {
   const word = operationWord(summary);
   return h.span
@@ -2493,7 +2516,9 @@ function fileEntry(h: H, props: FileProps) {
                   lineNotes,
                   walk,
                 )
-              : null,
+              : "file" in source
+                ? h.lazy(undrawnWords, source.file)
+                : null,
           footNotes.map(({ node, unmatched }) => drawNote(h, node, unmatched)),
         )
     : itemMarks(h.div, ...head)
@@ -2503,48 +2528,43 @@ function fileEntry(h: H, props: FileProps) {
           filePath(h, summary),
           h.span.class("lf-diff-stat").children(metadataWords(summary)),
         );
-  return (
-    h.div
-      .key(`file:${path}`)
-      .class(
-        ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
-          .filter(Boolean)
-          .join(" "),
-      )
-      .attr("id", id ?? undefined)
-      .attr("data-lf-gen", "1")
-      .attr("data-lf-path", path)
-      .attr("data-lf-address", fileSeat)
-      // Clicking between a file's lines enters this file and the diff's key scope without
-      // adding a Tab stop, as clicking a line does.
-      .attr("tabindex", "-1")
-      // A file the filter leaves out is hidden until found, so the browser's find and
-      // Leaf's travel to a passage in it show it again (`beforematch`).
-      .attr("hidden", filtered ? "until-found" : undefined)
-      .children(
-        h.div
-          .key("actions")
-          .attrs(offerAttributes("div", "lf-diff-file-actions"))
-          .children(
-            opener
-              ? actionPress(
-                  h,
-                  "symbol",
-                  "lf-diff-comment lf-diff-file-comment",
-                  `Comment on ${path || "file"}`,
-                  { key: `comment:${path}`, action: "comment" },
-                  (press) =>
-                    press.on("click", DiffMessage.PressedFileComment({ path })),
-                )
-              : null,
-          ),
-        body,
-        seats.includes(fileSeat)
-          ? threadOutlet(h, fileSeat, { path, file: true })
-          : null,
-      )
-      .pipe((file) => (walk?.key === "" ? file.onMount(WalkStop(placeOf(walk))) : file))
-  );
+  return h.div
+    .key(`file:${path}`)
+    .class(
+      ["lf-diff-file", runStart && "lf-diff-run-start", runEnd && "lf-diff-run-end"]
+        .filter(Boolean)
+        .join(" "),
+    )
+    .attr("id", id ?? undefined)
+    .attr("data-lf-gen", "1")
+    .attr("data-lf-path", path)
+    .attr("data-lf-address", fileSeat)
+    // Clicking between a file's lines enters this file and the diff's key scope without
+    // adding a Tab stop, as clicking a line does.
+    .attr("tabindex", "-1")
+    // A file the filter leaves out is hidden until found, so the browser's find and
+    // Leaf's travel to a passage in it show it again (`beforematch`).
+    .attr("hidden", filtered ? "until-found" : undefined)
+    .children(
+      h.div
+        .key("actions")
+        .attrs(offerAttributes("div", "lf-diff-file-actions"))
+        .children(
+          opener
+            ? actionPress(
+                h,
+                "symbol",
+                "lf-diff-comment lf-diff-file-comment",
+                `Comment on ${path || "file"}`,
+                { key: `comment:${path}`, action: "comment" },
+                (press) => press.on("click", DiffMessage.PressedFileComment({ path })),
+              )
+            : null,
+        ),
+      body,
+      seats.includes(fileSeat) ? threadOutlet(h, fileSeat, { path, file: true }) : null,
+    )
+    .pipe((file) => (walk?.key === "" ? file.onMount(WalkStop(placeOf(walk))) : file));
 }
 
 // The place a walk stop in the file holds, without where in the file it stands.

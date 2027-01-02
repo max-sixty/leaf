@@ -1042,13 +1042,9 @@ test("a comment on a closed file's line takes its new number as the line moves",
   const head = await threadHead(page, id!);
   await expect(head).toHaveText("§ rows.py · new line 1");
 
-  // The file keeps its counts, so nothing the diff draws changes.
-  const drawn = () => page.locator("#patch").evaluate((diff) => diff.outerHTML);
-  const before = await drawn();
   await show(["import json", "import os", "import csv"]);
   await told(page);
   await expect(head).toHaveText("§ rows.py · new line 3");
-  expect(await drawn()).toBe(before);
   await expect(page.locator("#patch [data-line]")).toHaveCount(0);
 });
 

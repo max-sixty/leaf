@@ -1,6 +1,7 @@
 /**
  * Leaf's stdio MCP server for Codex (`leaf mcp`), whose one tool, `run`, runs a
- * `leaf` command outside Codex's sandbox.
+ * `leaf` command outside Codex's sandbox. Until the machine has a Bun to run this on,
+ * `mcp-before-bun.sh` stands in for it.
  *
  * Each call runs in its own process group (`ChildProcess.make` defaults to
  * `detached: true` on POSIX), ends before Codex's tool timeout so the agent
@@ -32,6 +33,7 @@ import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import { STDIN_PIPED_ENV } from "../platform/util";
 import { launcher } from "../storage/files";
+import tool from "./mcp-tool.json";
 
 // Seconds before Codex gives up on a call that the server ends it, so the agent
 // reads the command's output and why it ended rather than Codex's timeout.
@@ -50,36 +52,17 @@ const MCP_PROTOCOLS = [
   McpProtocol.v2024_11_05,
 ] as const;
 
+// What `mcp-tool.json` tells the agent to pass.
 const RunArgumentsSchema = Schema.Struct({
-  args: Schema.Array(Schema.String).annotate({
-    description: 'The words after `leaf`, such as ["server", "start", "<page>"].',
-  }),
-  cwd: Schema.String.annotate({
-    description: "The absolute directory to run in: your working directory.",
-  }),
-  stdin: Schema.optionalKey(
-    Schema.String.annotate({
-      description: "Text to pipe to the command, as a heredoc would.",
-    }),
-  ),
-  stdin_file: Schema.optionalKey(
-    Schema.String.annotate({
-      description: "Instead of stdin: a file to give the command, as `< PATH` would.",
-    }),
-  ),
+  args: Schema.Array(Schema.String),
+  cwd: Schema.String,
+  stdin: Schema.optionalKey(Schema.String),
+  stdin_file: Schema.optionalKey(Schema.String),
 });
 
 const decodeRunArguments = Schema.decodeUnknownResult(RunArgumentsSchema);
 
-const RUN_TOOL = new McpSchema.Tool({
-  name: "run",
-  description:
-    "Run a `leaf` command outside Codex's sandbox, which refuses what Leaf " +
-    "needs. Returns its stdout, its stderr and, when it fails, its exit status.",
-  inputSchema: Schema.decodeUnknownSync(McpSchema.ToolJson)(
-    Schema.toJsonSchemaDocument(RunArgumentsSchema).schema,
-  ),
-});
+const RUN_TOOL = new McpSchema.Tool(tool);
 
 export class McpConfig extends Context.Service<
   McpConfig,

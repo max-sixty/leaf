@@ -93,6 +93,7 @@ if [ -n "$why" ]; then
         exit 0
         ;;
     _watch-rewake*) exit 0 ;; # The module's hook at the same event says it.
+    mcp) exec "$root/server/agents/mcp-before-bun.sh" "$root/bin/leaf" ;;
     esac
     echo "$why" >&2
     exit 127

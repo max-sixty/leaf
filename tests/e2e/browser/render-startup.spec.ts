@@ -298,7 +298,7 @@ for (const watched of [true, false] as const) {
       await served.stop();
       if (!watched) await setVisibility(page, "visible");
 
-      const offline = /Page offline — ask Claude to bring it back/;
+      const offline = /Page offline — Claude or your connection stopped/;
       const icon = page.locator(".lf-fp-icon");
       await expect(icon).toHaveAttribute("aria-label", offline);
       await page.locator("#br-steel .lf-pick").click();

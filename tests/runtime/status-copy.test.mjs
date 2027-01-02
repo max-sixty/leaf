@@ -433,11 +433,11 @@ test("an unreachable page asks for what the user can do, without work lists", (t
     pageStatus(readAtom, reading, { reach: "unreachable" });
   // At this computer's own address the page may be local or come through an ssh tunnel.
   const adds =
-    "If you opened it with an ssh command, that connection may have dropped, so run the command again first. If Claude has quit, start it, then ask.";
+    "If you opened it with an ssh command, run that again. Otherwise ask Claude to bring it back, and if Claude has quit, start it first.";
   const offline = {
     kind: "unreachable",
-    summary: "Page offline — ask Claude to bring it back",
-    explanation: `Page offline — ask Claude to bring it back. ${adds}`,
+    summary: "Page offline — Claude or your connection stopped",
+    explanation: `Page offline — Claude or your connection stopped. ${adds}`,
     adds,
     asks: true,
   };

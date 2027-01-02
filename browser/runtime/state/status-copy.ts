@@ -340,8 +340,8 @@ export function pageStatus(
   // dropped. At another machine's address the connection is the likelier and the user's to
   // mend, so the words begin there. At this computer's own address the page may be on this
   // computer, or come through an SSH tunnel, which a laptop that slept ends while the agent
-  // is fine, so the words say what to do about either. No session of the user's can bring back a hosted copy
-  // (`publication`). The icon turns red, except where the last reading had already said
+  // is fine, so the summary blames neither and the rest says what to do about each. No
+  // session of the user's can bring back a hosted copy (`publication`). The icon turns red, except where the last reading had already said
   // that no session holds the page.
   if (reach !== "reached") {
     const agent = state?.agent ?? "the agent";
@@ -358,8 +358,8 @@ export function pageStatus(
           ? ["You’re offline", "This page catches up once you’re back online."]
           : LOOPBACK.has(location.hostname)
             ? [
-                `Page offline — ask ${agent} to bring it back`,
-                `If you opened it with an ssh command, that connection may have dropped, so run the command again first. If ${agent} has quit, start it, then ask.`,
+                `Page offline — ${agent} or your connection stopped`,
+                `If you opened it with an ssh command, run that again. Otherwise ask ${agent} to bring it back, and if ${agent} has quit, start it first.`,
                 true,
               ]
             : [

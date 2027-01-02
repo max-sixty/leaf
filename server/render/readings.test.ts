@@ -10,7 +10,7 @@ import {
 } from "./readings";
 
 describe("render/readings", () => {
-  it("reports swept faults by element and unbroken width run, keeping narrowest readings", () => {
+  it("reports swept faults by element and unbroken width run, keeping the worst reading in each run", () => {
     const widths = [...SWEEP_WIDTHS].reverse();
 
     const readingAt = (width: number, loaded = false): GeometryReading => {

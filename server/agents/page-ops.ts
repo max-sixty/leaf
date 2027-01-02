@@ -1165,7 +1165,7 @@ export const changesSince = (
       durable.within,
     );
 
-  const tells = toldOf(work);
+  const tells = toldOf(events, work);
   const then = activeThrough(toldSeq);
   const now = activeThrough(events[events.length - 1]!.seq);
   const answeredAt = new Map<string, number>();
@@ -1189,8 +1189,13 @@ export const changesSince = (
   return out;
 };
 
-/** The actions a delivery may tell of: each the projection classifies, less exhibits. */
-const toldOf = (work: WorkState): ReadonlySet<string> => {
+/** The actions a delivery may tell of: each the projection classifies, less exhibits, and
+ *  each on a widget that has gone, since whoever took it out may not know what the user had
+ *  done there. */
+const toldOf = (
+  events: ReadonlyArray<EventRecord>,
+  work: WorkState,
+): ReadonlySet<string> => {
   const durable = work.durable;
   const tells = new Set<string>();
   const sources: Array<
@@ -1205,6 +1210,14 @@ const toldOf = (work: WorkState): ReadonlySet<string> => {
       const element = elements.get(entry.event.widget);
       if (element !== undefined && inSample(element)) continue;
       tells.add(identity);
+    }
+  }
+  for (const event of events) {
+    if (
+      event.kind === "action" &&
+      !sources.some(([, elements]) => elements.has(event.widget))
+    ) {
+      tells.add(event.id);
     }
   }
   return tells;
@@ -1236,7 +1249,7 @@ export const quietActsAsWritten = (
   work: WorkState,
   toldSeq: number,
 ): ReadonlyArray<EventMap["action"]> => {
-  const tells = toldOf(work);
+  const tells = toldOf(events, work);
   const walk = new InForce(work.durable.within);
   const coordinates = new Map<string, Coordinate>();
   const keysOf = new Map<string, Array<string>>();

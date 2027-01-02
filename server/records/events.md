@@ -259,13 +259,14 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 Two things without it still reach the agent, in the next delivery that something else
 causes, or with the user's next message in chat (`deliverable` in
 `../agents/delivery.ts`): what a render reading advises, and
-what the user has changed through a widget, such as a saved draft or a moved card. The
-delivery carries each change as it then stands, so it leaves out one the user replaced
-or took back before the agent heard of it, and a quiet act made before an answer its
-widget has given since, which sent what it held (`changesSince` in
-`../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
-stood as they wrote them, which the words may be about (`goesAlong` in
-`../agents/delivery.ts`). A quiet act in it says `sent: false`, one that ran a package's script
+what the user has changed through a widget, such as a saved draft or a moved card, also
+where a revision has since taken that widget out. The delivery carries each change as it
+then stands, so it leaves out one the user replaced or took back before the agent heard
+of it, and a quiet act made before an answer its widget has given since, which sent what
+it held (`changesSince` in `../agents/page-ops.ts`). Beside words of the user's it also
+carries each quiet act that stood as they wrote them, which the words may be about
+(`goesAlong` in `../agents/delivery.ts`).
+A quiet act in it says `sent: false`, one that ran a package's script
 (`$verbs.runs`) included. A script that fails is a page error, which has `attention`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.

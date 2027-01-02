@@ -2549,6 +2549,33 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
       }),
   );
 
+  it.live("tells what the user did on a widget that a revision then replaced", () =>
+    Effect.gen(function* () {
+      const reg = yield* loadRegistry("default");
+      const jobs = (id: string) =>
+        `<lf-group id="${id}-q" label="Which jobs?"><lf-options id="${id}" multiple><lf-option id="${id}-shed">Fix the shed</lf-option><lf-option id="${id}-bed">Dig the bed</lf-option></lf-options></lf-group>`;
+      const { events, work } = fold(
+        { 1: jobs("winter"), 2: jobs("spring") },
+        [
+          {
+            kind: "action",
+            widget: "winter",
+            verb: "mark",
+            detail: { value: ["winter-shed"] },
+          },
+          { kind: "activation", revision: 2, activation: "r2-x" },
+          { kind: "comment", text: "Carry on." },
+        ],
+        reg,
+      );
+      const ids = (acts: ReadonlyArray<EventRecord>) => acts.map(({ id }) => id);
+      assert.deepStrictEqual(ids(changesSince(events, work, 0)), ["e1"]);
+      assert.deepStrictEqual(ids(quietActsAsWritten(events, work, 0)), ["e1"]);
+      // Once told, it isn't told again.
+      assert.deepStrictEqual(ids(changesSince(events, work, 2)), []);
+    }),
+  );
+
   it.live(
     "carries each quiet act that stood as the user wrote each message, from one walk",
     () =>

@@ -106,8 +106,8 @@ they are in and the secondary controls named below.
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo. A
-  Send that waits for the user's own picture to upload has sent nothing yet, so it does
-  show as busy.
+  double click is one press. A Send that waits for the user's own picture to upload has
+  sent nothing yet, so it does show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
   shows**, such as Turn on inspector in About this page or Compare in Versions, and the
   control then shows the new state. It closes on a press that takes the user out of it:

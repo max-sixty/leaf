@@ -84,6 +84,8 @@ Leaf asks this of page code:
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
   boxes.
+- **Count a double click once**: Leaf drops the second click of a double click on the
+  page's own toggle (`aria-pressed`, `aria-checked`) or link.
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as

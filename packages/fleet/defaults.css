@@ -257,8 +257,7 @@ lf-fleet {
     );
   }
 
-  .lf-fleet-row-shell > .lf-fleet-row,
-  .lf-fleet-row-shell > .lf-fleet-parked-bar {
+  .lf-fleet-row-shell > .lf-fleet-row {
     anchor-name: --lf-fleet-popover-anchor;
   }
 
@@ -270,13 +269,6 @@ lf-fleet {
       :has(.lf-fleet-row[aria-current="page"])
     ) {
     background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-surface));
-  }
-
-  .lf-fleet-parked-bar {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    display: flex;
-    align-items: center;
   }
 
   .lf-fleet-row {
@@ -474,12 +466,6 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
-  .lf-fleet-unpark-btn {
-    flex: none;
-    margin-inline-end: var(--lf-sp-1);
-    font: var(--lf-font-small);
-  }
-
   /* A finished row's × stands level with its title, where other rows show their counts,
    * and always shows, since ending sessions is what its band is for. */
   .lf-fleet-end-btn {
@@ -524,10 +510,6 @@ lf-fleet {
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--lf-motion-disclosure);
-  }
-
-  .lf-fleet-row-shell[data-lf-has-unpark="1"] .lf-fleet-more-slot {
-    inset-inline-end: 4.5rem;
   }
 
   .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-more-slot {
@@ -706,51 +688,54 @@ lf-fleet {
     align-items: center;
   }
 
-  /* A Sweep's bar over the stage, in the tint of what waits on the user: which stop of
-   * how many, the page and its question, and the steps through and out of it. */
-  .lf-fleet-sweep {
+  /* The strip over a page that waits on the user. Its press stands first, at one width
+   * under either name, so the pointer finds it in the same place on every page. */
+  .lf-fleet-line {
     flex: none;
     display: flex;
     align-items: center;
     gap: var(--lf-sp-2);
     min-inline-size: 0;
     padding: var(--lf-sp-1) var(--lf-sp-2);
-    border-block-end: 1px solid var(--lf-ok);
-    background: var(--lf-ok-tint);
+    border-block-end: 1px solid var(--lf-rule);
+    background: var(--lf-surface);
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-sweep-count {
+  .lf-fleet-line-on {
     flex: none;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
+    min-inline-size: 5rem;
+    justify-content: center;
+    border: 1px solid var(--lf-rule);
+    font: var(--lf-font-small);
+  }
+
+  /* Once nothing on the page waits, going on is all that is left to do there. */
+  .lf-fleet-line-on[data-lf-next] {
+    border-color: var(--lf-ok);
+    background: var(--lf-ok-tint);
     color: var(--lf-ok-ink);
   }
 
-  .lf-fleet-sweep-text {
-    flex: 0 1 auto;
+  .lf-fleet-line-text {
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font: var(--lf-font-small);
     color: var(--lf-ink);
   }
 
-  .lf-fleet-sweep-left {
+  .lf-fleet-line-says {
     flex: none;
     color: var(--lf-muted);
   }
 
-  .lf-fleet-sweep-actions {
+  .lf-fleet-line-count {
     flex: none;
     margin-inline-start: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-  }
-
-  .lf-fleet-sweep-park {
-    font: var(--lf-font-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-muted);
   }
 
   .lf-fleet-stage-wrap {

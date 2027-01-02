@@ -96,7 +96,7 @@ nothing in hand may still have a pull request in review, and look at its page wh
 listing doesn't say. The "why" of a finished session says what came of it, such as "your
 pick, merged". An order that leaves the mark out takes it away.
 
-Group the sessions under "goals", which the sidebar and Fleet's summary show them by: a
+Group the sessions under "goals", which Fleet's summary shows them by, as the sidebar can: a
 few broad things the user is working towards, that someone who has forgotten the sessions
 would recognize as theirs. A goal outlives the sessions under it, so keep the last ones,
 with their ids, while they fit, and add, split or drop one when the work changes. The user's

@@ -679,6 +679,35 @@ test("⌘Z right after Reopen resolves the thread again", async ({ page, serve }
   await expect(page.locator(PANEL).locator(".lf-reopen")).toBeVisible();
 });
 
+test("words unsent in a resolved thread stay in view as its passage goes", async ({
+  page,
+  serve,
+}) => {
+  const html = ATTACHED_THREAD_PAGE;
+  const served = await serve(html);
+  await appendComment(served, "Which budget?", { anchor: { element: "passage" } });
+  await openPage(page, served.baseUrl);
+  await resized(page, 1440, 900);
+  const card = page.locator(".lf-margin-preview");
+  await commentMarker(page).click();
+  const reply = card.locator('leaf-text[name="reply"]');
+  await reply.click();
+  await page.keyboard.type("Half a thought");
+  // The revision waits for the press to end, and lands on the resolved thread.
+  await card.locator(".lf-resolve").first().hover();
+  await page.mouse.down();
+  fs.writeFileSync(
+    path.join(served.pageDir, "index.html"),
+    html.replace(/<p id="passage".*?<\/p>/, ""),
+    "utf8",
+  );
+  await told(page);
+  await page.mouse.up();
+  await expect(page.locator("#passage")).toHaveCount(0);
+  await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "Half a thought");
+  await expect(page.locator(PANEL_REPLY)).toBeVisible();
+});
+
 test("r settles the thread shown for the element the user stands on", async ({
   page,
   serve,

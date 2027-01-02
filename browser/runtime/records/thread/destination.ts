@@ -457,7 +457,7 @@ export const leave = (key: string) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in, and an open one where the user was in its card (`inCard`), stay open
+ *  being written in or holding an unsent reply, and an open one where the user was in its card (`inCard`), stay open
  *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
  *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
  *  the user asked for, or closes where there is none. One resolved elsewhere with the
@@ -472,7 +472,8 @@ export const leaveMargin = (
 ): "stays" | "steps" | "travels" | "closes" => {
   const threads = get(threadStateAtom);
   const thread = threadNamed(key, threads);
-  const editing = replyIsEditing(get, key);
+  const editing =
+    replyIsEditing(get, key) || draftedThreads(get(draftsAtom), threads).has(key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(outletThreadsAtom).has(thread.id)) return "stays";
   if (open && (editing || inCard)) return "stays";

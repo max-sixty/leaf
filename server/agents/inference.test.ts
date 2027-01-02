@@ -92,6 +92,9 @@ describe("agents/inference pure formatting and validation", () => {
     );
     assert.strictEqual(titleText(null, null, "September sales"), "");
     assert.include(titleText(null, `x${"🍃".repeat(2000)}`), `x${"🍃".repeat(1999)}\n`);
+    const long = Array.from({ length: 300 }, (_, i) => `Thread ${i}`);
+    const [listed] = titleText(null, "m", "", long).split("\n</threads>");
+    assert.match(listed!, /\nThread \d{3}$/);
 
     // Markdown reference paragraph extraction: line-0, 4-backtick & tilde fences, CRLF.
     const doc = [

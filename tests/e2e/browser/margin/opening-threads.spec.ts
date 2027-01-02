@@ -802,7 +802,10 @@ test("a card open across a revision opens where its passage stands", async ({
         expect(
           (await page.evaluate(() => performance.timeOrigin)) !== firstDocument,
         ).toBe(installation === "fresh");
-        if (passage === "drawn") {
+        // A revision installed in place opens the tab its card's passage moved into; one
+        // that reloads the page leaves the tab closed and the thread to the panel.
+        if (passage === "drawn" || installation === "in-place") {
+          await expect(page.locator("#moved-words")).toBeVisible();
           await expect(card).toBeVisible();
           await expect(page.locator(".lf-margin-preview-close")).toBeFocused();
           await expect(page.locator(PANEL_THREAD)).toHaveCount(0);

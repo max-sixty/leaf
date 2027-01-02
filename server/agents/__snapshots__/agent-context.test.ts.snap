@@ -435,12 +435,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
             {
               "not": {
                 "properties": {
+                  "detail": {
+                    "properties": {
+                      "outcome": {
+                        "enum": [
+                          "accept",
+                          "reject",
+                        ],
+                      },
+                    },
+                    "required": [
+                      "outcome",
+                    ],
+                  },
                   "verb": {
                     "const": "decide",
                   },
                 },
                 "required": [
                   "verb",
+                  "detail",
                 ],
               },
             },
@@ -490,12 +504,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "when": [
         {
           "properties": {
+            "detail": {
+              "properties": {
+                "outcome": {
+                  "enum": [
+                    "accept",
+                    "reject",
+                  ],
+                },
+              },
+              "required": [
+                "outcome",
+              ],
+            },
             "verb": {
               "const": "decide",
             },
           },
           "required": [
             "verb",
+            "detail",
           ],
         },
       ],

@@ -117,20 +117,21 @@ Check `.["$data"].contracts["<id>"]` when an element's `inputs` name a data cont
 
 ## Style the page
 
-Write a complete HTML document with explicit `<head>` and `<body>`, a `<title>` around 24
-characters so browser tabs show it whole, the same subject in full in `<h1>`, and
-`<meta name="description" content="…">` for link previews. Close custom tags explicitly.
-Leaf supplies the viewport, runtime, and selected themes. Beyond a short draft, put CSS
-and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focused.
+Write a complete HTML document with explicit `<head>` and `<body>`, a `<title>` around
+24 characters so browser tabs show it whole, an `<h1>` that, read alone, says what the
+page is about and what you found, and `<meta name="description" content="…">` for link
+previews. Close custom tags explicitly. Leaf supplies the viewport, runtime, and
+selected themes. Beyond a short draft, put CSS and scripts in `page/`, linked as
+`/page/styles.css`, so later edits stay focused.
 
-- **Unthemed pages**: Leaf adds no default styling, so set typography, colors, image
-  bounds, and spacing in page CSS. Leave about 8px of horizontal padding on a table's
-  first and last columns so row highlights align with the edges. Set `--lf-paper`,
-  `--lf-ink`, and `--lf-accent` on `:root` so Leaf controls follow your palette;
-  `--lf-muted` and `--lf-rule` derive automatically, and `--lf-serif`, `--lf-sans`,
-  `--lf-mono`, and `$public-styling` cover the rest. Declare `color-scheme: light dark`
-  with `light-dark(<light>, <dark>)` colors, or pin one scheme explicitly, so pages do not
-  flash white in dark browsers.
+- **Unthemed pages**: Leaf adds no default styling, so what you leave unstyled shows in
+  the browser's black Times. Set typography, colors, image bounds, and spacing in page
+  CSS. Leave about 8px of horizontal padding on a table's first and last columns so row
+  highlights align with the edges. Set `--lf-paper`, `--lf-ink`, and `--lf-accent` on
+  `:root` so Leaf controls follow your palette; `--lf-muted` and `--lf-rule` derive
+  automatically, and `--lf-serif`, `--lf-sans`, `--lf-mono`, and `$public-styling` cover
+  the rest. Declare `color-scheme: light dark` with `light-dark(<light>, <dark>)`
+  colors, or pin one scheme explicitly, so pages do not flash white in dark browsers.
 - **Themed pages**: Native buttons, text fields, selects, and labeled radios and
   checkboxes already match Leaf's controls, with an accent outline on submit buttons.
   Leave their look alone unless redesigning, and scope custom styles with a class

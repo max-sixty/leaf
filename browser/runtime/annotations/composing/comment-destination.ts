@@ -22,6 +22,7 @@
    action claims the slot. The maintainer chose visible-focus `c` plus the panel hint so
    `c` never silently targets an unmarked control. Focus scrolled out of sight leaves `c`
    on the page (`focusedPlace`). */
+import { spell } from "../../dom/keyboard/bindings.js";
 import {
   Atom,
   AtomRegistry,
@@ -408,7 +409,7 @@ type Shown = { box: Element | null; label: string };
 const shownFrom = weakFamily((here: Here) =>
   Atom.make((get): Shown => ({
     box: get(reachFrom(here)).box,
-    label: commentKeys(get).join(" "),
+    label: commentKeys(get).map(spell).join(" "),
   })).pipe(Atom.withEquality<Shown>((a, b) => a.box === b.box && a.label === b.label)),
 );
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it

@@ -117,6 +117,10 @@ export const shellQuote = (value: string): string => {
   return `'${value.replaceAll("'", "'\"'\"'")}'`;
 };
 
+/** A command to run in a shell, from its words. */
+export const shellJoin = (...words: ReadonlyArray<string>): string =>
+  words.map(shellQuote).join(" ");
+
 /** Exponential backoff ladder: 1s, 2s, 4s, 8s, 16s, capped at 30s. */
 export const retryDelaySeconds = (attempt: number): number =>
   Math.min(30, 2 ** Math.max(0, attempt - 1));
@@ -179,4 +183,4 @@ export const parseJsonObject = (
 
 /** Guidance appended when a command requires a text or JSON body that was omitted. */
 export const NO_BODY =
-  "pass --text, --file PATH or a pipe on stdin; --file - reads any stdin";
+  "pass --text, or a pipe or a file (`< PATH`) on stdin, not a socket";

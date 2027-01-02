@@ -731,16 +731,17 @@ export class HookTransport extends Context.Service<
         const protocols = [
           ...new Set(reasons.map(([, p]) => p).filter((p): p is string => p !== null)),
         ];
-        const attention: Array<string> =
-          reasons.length > 0
+        const attention: Array<string> = [
+          ...(reasons.length > 0
             ? [
                 ATTENTION_OPENING,
                 ...reasons.map(([line]) => `- ${line}`),
                 ...protocols.map((p) => `\n${p}`),
-                ...told,
-                ...changed,
               ]
-            : [...told, ...changed];
+            : []),
+          ...told,
+          ...changed,
+        ];
 
         let message: string | null = null;
         if (batches.length > 0 && expected !== null) {

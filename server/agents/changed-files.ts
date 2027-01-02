@@ -17,10 +17,11 @@ import { namedBindings } from "../source/file-bindings";
  *  has changed since. An unreadable list of files never holds the input back. */
 export const changedFilesLine = Effect.fn("changedFiles.line")(
   function* (pageDir: string, revised: string) {
+    const since = Date.parse(revised);
     const changes: Array<string> = [];
     for (const { granted, path } of (yield* namedBindings(pageDir)).values()) {
       const at = granted ? yield* fileCtimeMs(path) : undefined;
-      if (at === undefined || at <= Date.parse(revised)) continue;
+      if (at === undefined || at <= since) continue;
       const when = formatLocalIsoFromMs(at).slice(0, 16).replace("T", " ");
       changes.push(`${path} changed at ${when}`);
     }

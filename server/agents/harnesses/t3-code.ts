@@ -48,16 +48,6 @@ import {
 export const T3_CODE_SPEC: HarnessSpec = {
   name: "t3-code",
   defaultAgent: "T3 Code",
-  sessionVariables: ["T3CODE_THREAD_ID"],
-  identityVariables: [
-    "T3CODE_THREAD_ID",
-    "T3CODE_CLI_PATH",
-    "T3CODE_DESKTOP_HOST_SCOPE",
-    "T3_ACP_MCP_ENDPOINT",
-    "T3_ACP_MCP_AUTHORIZATION",
-    "T3_ACP_MCP_NODE",
-    "T3_ACP_MCP_ENTRYPOINT",
-  ],
   deliveryAck: "none",
   adapter: false,
   stopContinues: false,

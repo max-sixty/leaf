@@ -56,15 +56,6 @@ import {
 export const ANTIGRAVITY_SPEC: HarnessSpec = {
   name: "antigravity",
   defaultAgent: "Antigravity",
-  sessionVariables: ["ANTIGRAVITY_CONVERSATION_ID"],
-  identityVariables: [
-    "ANTIGRAVITY_CONVERSATION_ID",
-    "ANTIGRAVITY_AGENT",
-    "ANTIGRAVITY_LS_ADDRESS",
-    "ANTIGRAVITY_CSRF_TOKEN",
-    "ANTIGRAVITY_AGENTAPI_EXE",
-    "ANTIGRAVITY_APP_DATA_DIR",
-  ],
   deliveryAck: "on_return",
   adapter: false,
   stopContinues: true,

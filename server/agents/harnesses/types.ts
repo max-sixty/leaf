@@ -17,7 +17,7 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
+import { HARNESS_ENV, HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, errorMessage } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
@@ -47,7 +47,7 @@ export const HOOK_HARNESS_NAMES = [
 ] as const;
 export type HookHarnessName = (typeof HOOK_HARNESS_NAMES)[number];
 
-export type EnvironmentHarnessName = HookHarnessName | "t3-code";
+export type EnvironmentHarnessName = keyof typeof HARNESS_ENV;
 
 export type HarnessName = EnvironmentHarnessName | "embedded";
 
@@ -126,8 +126,6 @@ export const decodeHookPayloadJson = (
 export interface HarnessSpec {
   readonly name: HarnessName;
   readonly defaultAgent?: string | undefined;
-  readonly sessionVariables: ReadonlyArray<string>;
-  readonly identityVariables: ReadonlyArray<string>;
   readonly deliveryAck: DeliveryAckMode;
   readonly adapter: boolean;
   readonly stopContinues: boolean;

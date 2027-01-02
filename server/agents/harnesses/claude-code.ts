@@ -58,13 +58,6 @@ const PROMPT_TURN_MARK = "#";
 export const CLAUDE_CODE_SPEC: HarnessSpec = {
   name: "claude-code",
   defaultAgent: "Claude",
-  sessionVariables: ["CLAUDE_CODE_SESSION_ID"],
-  identityVariables: [
-    "CLAUDE_CODE_SESSION_ID",
-    "CLAUDE_PID",
-    "CLAUDE_JOB_DIR",
-    "CLAUDE_CODE_HOST_SESSION_ID",
-  ],
   deliveryAck: "transcript",
   adapter: false,
   stopContinues: false,

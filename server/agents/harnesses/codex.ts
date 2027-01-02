@@ -74,8 +74,6 @@ const unwrapHookPrompts = (text: string): string => {
 export const CODEX_SPEC: HarnessSpec = {
   name: "codex",
   defaultAgent: "Codex",
-  sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
-  identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   deliveryAck: "transcript",
   adapter: true,
   stopContinues: true,

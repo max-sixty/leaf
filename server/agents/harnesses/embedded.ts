@@ -11,8 +11,6 @@ import type { HarnessInstance, HarnessRuntime, HarnessSpec } from "./types";
 
 export const EMBEDDED_SPEC: HarnessSpec = {
   name: "embedded",
-  sessionVariables: [],
-  identityVariables: [],
   deliveryAck: "none",
   adapter: false,
   stopContinues: true,

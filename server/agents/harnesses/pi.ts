@@ -14,8 +14,6 @@ import {
 export const PI_SPEC: HarnessSpec = {
   name: "pi",
   defaultAgent: "Pi",
-  sessionVariables: ["PI_SESSION_ID"],
-  identityVariables: ["PI_SESSION_ID", "LEAF_PI_PID"],
   deliveryAck: "on_return",
   adapter: false,
   stopContinues: true,

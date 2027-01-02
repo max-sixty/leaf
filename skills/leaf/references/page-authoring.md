@@ -20,8 +20,7 @@ words, and add nothing around it.
 - **A file it loads or links to** goes under `page/`, and the link to it names
   `/page/…`. Copy the whole folder where it links within itself.
 - **Markdown or text**: show each file with `leaf file bind` in a text document widget
-  (`authoring-evidence.md`, "Source files and media"). The page then shows each edit to
-  the file as it is saved, the user's own included.
+  (`authoring-evidence.md`, "Source files and media").
 
 ## Show the subject
 

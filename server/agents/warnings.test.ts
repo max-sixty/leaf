@@ -750,15 +750,29 @@ describe("agents/warnings", () => {
         const pathService = yield* Path.Path;
         const { page, run, write } = yield* makePage("<p>Soon.</p>");
         const href = "./src/main.html#L10";
-        yield* write(document(`<p>See <a href="${href}">line 10</a>.</p>`));
+        const home = "index.html";
+        yield* write(
+          document(`<p>See <a href="${href}">line 10</a>, or <a href="${home}">all</a>.</p>`),
+        );
         const dead = yield* run("page", "check", page);
         assert.deepStrictEqual(
           dead.findings?.map(({ code, values }) => [code, values]),
-          [["dead-link", { links: [{ href, line: 1 }] }]],
+          [
+            [
+              "dead-link",
+              {
+                links: [
+                  { href, line: 1 },
+                  { href: home, line: 1 },
+                ],
+              },
+            ],
+          ],
         );
         const folder = pathService.join(page, "page", "src");
         yield* fs.makeDirectory(folder, { recursive: true });
         yield* fs.writeFileString(pathService.join(folder, "main.html"), "<p>10</p>");
+        yield* fs.writeFileString(pathService.join(page, "page", home), "<p>All</p>");
         assert.deepStrictEqual((yield* run("page", "check", page)).findings, []);
       }),
     ),

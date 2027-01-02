@@ -299,7 +299,7 @@ const deadLinks = (document: SourceDocument, { resources }: RevisionArtifact) =>
     const path = reference.success;
     return (
       path !== null &&
-      !/^\/(?:(?:index\.html)?$|media\/|versions\/)/.test(path) &&
+      !/^\/(?:$|media\/|versions\/)/.test(path) &&
       !resources.has(pageFilePath(path))
     );
   });

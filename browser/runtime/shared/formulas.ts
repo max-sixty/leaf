@@ -77,7 +77,7 @@ math.tml-display:has(> mtable :is(.tml-tag, .tml-eqn)) {
   width: min-content;
   min-width: 100%;
 }
-math:not(.tml-display) .tml-eqn {
+.lf-echo :is(mtr ~ mtr:not(mtable mtable *), .tml-eqn) {
   display: none;
 }`;
 
@@ -125,19 +125,8 @@ export const loadFormulas = (
 
 // Leaf echoes a formula among words, as in the head of a thread about it. There it is
 // drawn without its number, which LaTeX refuses among words, and one LaTeX sets only as a
-// display is set as one and then loses a display's width.
+// display is set as one, then loses a display's width and every row after its first.
 const unnumbered = () => ({ "\\tag@literal": { tokens: [], numArgs: 1 } });
-
-/** The bottom of the last row of the drawn `formula` that stands whole above `limit`. */
-export function lastWholeRow(formula: Element, limit: number): number | undefined {
-  const drawn = formula.querySelector("span")?.shadowRoot;
-  const rows = [
-    ...(drawn?.querySelectorAll("mtr:not(:has(mtr)), math > :not(:has(mtr))") ?? []),
-  ].map((row) => row.getBoundingClientRect());
-  const cut = (end: number) => rows.some((r) => r.top < end - 1 && r.bottom > end + 1);
-  const ends = rows.map(({ bottom }) => bottom).sort((a, b) => b - a);
-  return ends.find((end) => end <= limit && !cut(end));
-}
 
 /** Typeset `latex` into a shadow-hosted `<span>` using the loaded Temml bundle.
  *  Returns `null` before Temml has loaded or when Temml refuses the source. */
@@ -167,7 +156,7 @@ export function formulaElement(
   // would break stands in one of its own (browser-support.md, "A long formula in WebKit").
   const [math] = into.children;
   if (echo && display) {
-    math!.removeAttribute("class");
+    math!.setAttribute("class", "lf-echo");
     math!.removeAttribute("display");
     for (const el of [math!, ...math!.children]) el.removeAttribute("style");
   }
@@ -178,6 +167,8 @@ export function formulaElement(
       into.append(next);
     }
   const host = document.createElement("span");
+  // WebKit's line clamp, as on a thread's head, cuts into a formula that isn't a box.
+  if (WEBKIT && echo) host.style.display = "inline-block";
   const stage = host.attachShadow({ mode: "open" });
   stage.adoptedStyleSheets = [sheet];
   stage.append(...into.childNodes);

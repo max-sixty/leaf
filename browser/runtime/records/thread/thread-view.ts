@@ -34,7 +34,6 @@ import { renderInline, inlineText, type Inline } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
-import { isFormula, lastWholeRow, loadFormulas } from "../../shared/formulas.js";
 import { ReplyBox } from "./reply-box.js";
 import { SendFootSchema } from "./reply-landing.js";
 import { ThreadMessages, type TranscriptProps } from "./transcript.js";
@@ -150,23 +149,7 @@ type H = Html.H<Msg>;
 // next frame rather than inside the observer's delivery. A change of size misses two
 // cases, so a change of its words or of whether it stands open is read too: new words
 // in a shut quote keep its height of three lines, and a quote that fits whole once
-// open, as after the window widens, folds back to the height it had. A quote that is one
-// formula ends after the last row that stands whole in that height. Line clamping can't
-// do that: it takes a formula's rows for one line, or in WebKit cuts it to the first.
-function endAtWholeRow(quote: HTMLElement): boolean {
-  const formula = quote.querySelector("code[data-lf-formula]");
-  const alone = formula?.textContent === quote.textContent;
-  const set = (name: "display" | "height", value: string) => {
-    if (quote.style[name] !== value) quote.style[name] = value;
-  };
-  set("display", alone ? "block" : "");
-  const { top } = quote.getBoundingClientRect();
-  const room = Number.parseFloat(getComputedStyle(quote).maxHeight);
-  const over = alone && quote.scrollHeight > room;
-  const end = over && lastWholeRow(formula!, top + room);
-  set("height", end ? `${Math.ceil(end - top)}px` : "");
-  return quote.scrollHeight > quote.clientHeight;
-}
+// open, as after the window widens, folds back to the height it had.
 const MeasureQuote = Mount.makeStream(
   "ThreadCardView.quote",
   { args: { open: Schema.Boolean, words: Schema.String } },
@@ -178,7 +161,9 @@ const MeasureQuote = Mount.makeStream(
           if (!drawn.open)
             Queue.offerUnsafe(
               queue,
-              ThreadCardMessage.MeasuredQuote({ cut: endAtWholeRow(quote) }),
+              ThreadCardMessage.MeasuredQuote({
+                cut: quote.scrollHeight > quote.clientHeight,
+              }),
             );
         };
         yield* Effect.acquireRelease(
@@ -186,9 +171,6 @@ const MeasureQuote = Mount.makeStream(
             const sizes = sizeObserver(() => nextRender(fit));
             sizes.observe(quote);
             measure(quote, fit);
-            // Drawn rows may stand as tall as the source they replace.
-            if ([...quote.querySelectorAll("code")].some(isFormula))
-              void loadFormulas().then(() => nextRender(fit));
             return sizes;
           }),
           (sizes) => Effect.sync(() => sizes.disconnect()),

@@ -132,6 +132,8 @@ export interface HarnessSpec {
   /** Set where nothing the agent does outlasts its turn, so the turn is its last chance to
    *  answer a message, even one it has marked running. */
   readonly endsWithTurn?: true | undefined;
+  /** Set where Leaf can end a running turn, as Esc does in the harness's own window. */
+  readonly interrupts?: true | undefined;
   readonly hookContextBytes: number | null;
   readonly inference: InferenceTransport | null;
   readonly sandboxBridge: boolean;

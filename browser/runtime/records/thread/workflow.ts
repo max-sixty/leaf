@@ -89,6 +89,9 @@ export const waitWords = ({ waits_on }: Workflow, agent: string) =>
 export const busyWords = (agent: string) =>
   leafText(`${agent} is busy and hasn’t seen this yet.`);
 
+// The same line once the user has pressed Interrupt in it, until the turn ends.
+export const INTERRUPTING = leafText("Interrupting…");
+
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a

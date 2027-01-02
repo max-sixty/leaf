@@ -1148,14 +1148,26 @@ summary {
    (records/thread/transcript.js, `holdStepRoom`). */
 .lf-msg-wait {
   min-block-size: var(--lf-step-room, 0);
-  & > span:not(:empty) {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    overflow: hidden;
+  /* Interrupt stands at the end of the first line, where a change of the words leaves it. */
+  & > div:not(:empty) {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1ch;
     padding-block-start: var(--lf-msg-body-gap);
-    color: var(--lf-muted);
     font: var(--lf-font-small);
+    > span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+      color: var(--lf-muted);
+    }
+
+    > button {
+      flex: none;
+      margin-inline-end: var(--lf-msg-text-end, 0px);
+    }
   }
 }
 .lf-thread-working-words {

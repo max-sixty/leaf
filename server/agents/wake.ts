@@ -43,6 +43,7 @@ import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
+import { Completions } from "./completions";
 import { Thread, type ThreadError } from "./thread";
 import { Delivery, quotedInput, reminded, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -307,6 +308,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     | Sessions
     | Harnesses
     | Claims
+    | Completions
     | Presence
     | Delivery
     | Thread
@@ -319,6 +321,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
+      const completions = yield* Completions;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
       const thread = yield* Thread;
@@ -388,6 +391,14 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
       const inputLine: WakeService["inputLine"] = Effect.fn("Wake.inputLine")(
         function* (pageDir, events, inputs) {
+          // Whether the user has just pressed Interrupt on the page, read before the turn
+          // whose end takes over from it (`WakeNotifier.interrupt`).
+          const session = (yield* claims.holder(pageDir))?.claim.id;
+          const pressed =
+            session !== undefined &&
+            (yield* completions.pending(session)).some(
+              ({ do: asked }) => asked === "abort",
+            );
           const holder = yield* claims.holder(pageDir);
           const harness =
             holder !== null ? harnesses.fromClaim(holder.claim, holder.session) : null;
@@ -424,21 +435,24 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const quoted = quotedInput(events, inputs);
           if (quoted.length > 0) {
             const turn = holder?.session?.turn;
-            if (live?.state === "idle" && turn?.kind === "closed" && turn.cut) {
-              const { closedAt } = turn;
+            const closedAt = turn?.kind === "closed" && turn.cut ? turn.closedAt : null;
+            if (live !== null && (closedAt !== null || pressed)) {
               // Claude Code tells the model that the user hasn't written since a stop,
               // until they type in the terminal, and not to go on with what they stopped.
               // Only what the user did after the stop answers it.
               line += inputs.some(
                 ({ author, ts }) =>
                   author === "user" &&
+                  closedAt !== null &&
                   DateTime.isGreaterThan(DateTime.makeUnsafe(ts), closedAt),
               )
                 ? " The user acted on the page after you were stopped, and that counts as" +
                   " their next message here: a note that they have not written since the" +
                   " stop sees only what they type in the terminal."
-                : " The user is waiting on the page for your answer, whatever you were" +
-                  " stopped doing in the terminal.";
+                : " The user stopped your last turn after their latest message in the" +
+                  " terminal, so that request is over, even where it stands below this in" +
+                  " your context: do no more of it unless what they wrote here asks for it." +
+                  " They are waiting on the page for your answer.";
             }
             line += ` ${quoted}`;
           }

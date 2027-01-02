@@ -15,7 +15,11 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { takeBrowserErrors } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  httpErrorConsole,
+  takeBrowserErrors,
+} from "../../harness/watches.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { interactionLogged, readObservations } from "../../harness/interaction-log.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
@@ -379,7 +383,7 @@ test("what the agent is doing moves no one reading below its thread @firefox @we
     anchor: { element: "jobs" },
   });
   await served.postReply({ responds: root }, "Reading the jobs.", { progress: true });
-  let waits_on: { call: string | null } | null = null;
+  let waits_on: { call: string | null; interruptible: boolean } | null = null;
   await page.route("**/api/state*", async (route) => {
     const { response, body } = await fetchWholeState<ServedState>(route);
     const workflows = body.workflows.map((each) => ({
@@ -411,7 +415,7 @@ test("what the agent is doing moves no one reading below its thread @firefox @we
   let before = await top();
 
   await turns(
-    { call },
+    { call, interruptible: true },
     "Comparing the mounts, the bird bath and the camera by frost date.",
   );
   await expect(line).toHaveText("");
@@ -421,13 +425,13 @@ test("what the agent is doing moves no one reading below its thread @firefox @we
   const reply = thread.locator("leaf-text");
   await reply.click();
   await expect(line).toContainText(call);
-  await turns({ call: null }, "Reading.");
-  const busy = "Claude is busy and hasn’t seen this yet.";
+  await turns({ call: null, interruptible: true }, "Reading.");
+  const busy = "Claude is busy and hasn’t seen this yet.Interrupt";
   await expect(line).toHaveText(busy);
   await below.click();
   await rendered(page);
   before = await top();
-  await turns({ call }, "Reading on.");
+  await turns({ call, interruptible: true }, "Reading on.");
   await expect(line).toHaveText(busy);
   expect(await top()).toBe(before);
   await reply.click();
@@ -491,6 +495,69 @@ test("a new step shows at once in the thread being written in (scrolls)", async 
 
 test.describe("agent replies", () => {
   test.use({ watchShifts: false });
+
+  test("Interrupt ends the turn a message waits for @firefox @webkit", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(SEATED_QUESTION_PAGE);
+    const root = await appendComment(served, "Stop", { anchor: { element: "jobs" } });
+    let interruptible = false;
+    await page.route("**/api/state*", async (route) => {
+      const { response, body } = await fetchWholeState<ServedState>(route);
+      const workflows = body.workflows.map((each) => ({
+        ...each,
+        delivered: false,
+        waits_on: { call: "Run the tally", interruptible },
+      }));
+      await route.fulfill({
+        status: response.status(),
+        json: { ...body, workflows },
+      });
+    });
+    const asked: Array<unknown> = [];
+    let answers: PromiseWithResolvers<{ status: number; json: unknown }>;
+    await page.route("**/api/interrupt", async (route) => {
+      asked.push(route.request().postDataJSON());
+      await route.fulfill(await answers.promise);
+    });
+    await openPage(page, served.url);
+    const thread = page.locator("#jobs .lf-page-thread");
+    const line = thread.locator(".lf-msg-wait");
+    const press = line.getByRole("button", { name: "Interrupt" });
+    const waiting = "“Run the tally” is running. Claude hasn’t seen this yet.";
+    // The page reads its state again with each step posted.
+    await thread.locator("leaf-text").click();
+    await served.postReply({ responds: root }, "Reading.", { progress: true });
+    await expect(line).toHaveText(waiting);
+    await expect(press).toHaveCount(0);
+
+    interruptible = true;
+    await served.postReply({ responds: root }, "Reading on.", { progress: true });
+    await expect(press).toBeVisible();
+
+    // A session that doesn't answer leaves the press to be made again.
+    answers = Promise.withResolvers();
+    await press.click();
+    await expect(line).toHaveText("Interrupting…");
+    answers.resolve({ status: 504, json: { error: "no answer" } });
+    await expect(page.locator(".lf-live").first()).toContainText(
+      "Claude couldn’t be interrupted",
+    );
+    await consumeBrowserErrors(page, httpErrorConsole(504));
+    await expect(line).toHaveText(`${waiting}Interrupt`);
+
+    answers = Promise.withResolvers();
+    await press.focus();
+    await page.keyboard.press("Enter");
+    await expect(line).toHaveText("Interrupting…");
+    answers.resolve({ status: 200, json: { interrupted: true } });
+    await rendered(page);
+    await expect(line).toHaveText("Interrupting…");
+    expect(asked).toEqual([{ input: root }, { input: root }]);
+    // The keyboard stays in the thread as the button goes.
+    await expect(page.locator("#jobs .lf-page-thread:focus-within")).toBeAttached();
+  });
 
   test("an open margin card says what its last message waits for @firefox @webkit", async ({
     page,

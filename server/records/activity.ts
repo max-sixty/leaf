@@ -115,6 +115,7 @@ export interface PresenceReading {
   readonly listening: boolean;
   readonly turn_takes_input: boolean;
   readonly input_wakes: boolean;
+  readonly interruptible?: boolean;
   readonly claim_session?: string | null;
   readonly claimed_at?: string | null;
   readonly session_began?: string | null;
@@ -831,7 +832,12 @@ export const canonicalActivity = (
   // Input reaches a working session only between its steps. Like `doing`, the call's words
   // show only on a page with work in hand: anyone with the page's link can read them.
   const waitsOn =
-    turn.step?.kind === "working" ? { call: called?.open ? called.text : null } : null;
+    turn.step?.kind === "working"
+      ? {
+          call: called?.open ? called.text : null,
+          interruptible: present.interruptible ?? false,
+        }
+      : null;
   const servedWorkflowsList: Array<ServedWorkflow> = mutableWorkflows.map(
     ({ queued: _q, handling: _h, ...wf }) => ({
       ...wf,

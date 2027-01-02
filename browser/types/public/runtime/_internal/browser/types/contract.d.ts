@@ -63,6 +63,7 @@ export type ServedReading = {
     "session_began": string | null;
     "claimed_at": string | null;
     "turn_takes_input": boolean;
+    "interruptible": boolean;
     "input_wakes": boolean;
     "session_cwd": string | null;
     "activity": ServedActivity;
@@ -301,6 +302,7 @@ export type ServedWorkflow = {
     "delivered": boolean;
     "waits_on": {
         "call": string | null;
+        "interruptible": boolean;
     } | null;
     "ts": string | null;
     "delivery_seq": number | null;
@@ -339,6 +341,7 @@ export type ServedWorkflow = {
     "delivered": boolean;
     "waits_on": {
         "call": string | null;
+        "interruptible": boolean;
     } | null;
     "ts": string | null;
     "delivery_seq": number | null;

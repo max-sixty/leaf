@@ -596,10 +596,16 @@ describe("a comment the agent posted a progress line under", () => {
       activityOf(events, rest).workflows.find((item) => item.input === "c1")?.waits_on;
     expect(waitsOn([task, asked], calledAt("11:50"))).toEqual({
       call: "Push the branch",
+      interruptible: false,
     });
-    expect(waitsOn([task, asked], calledAt("11:50", false))).toEqual({ call: null });
+    expect(
+      waitsOn([task, asked], { ...calledAt("11:50"), interruptible: true }),
+    ).toMatchObject({ interruptible: true });
+    expect(waitsOn([task, asked], calledAt("11:50", false))).toMatchObject({
+      call: null,
+    });
     // A page with no work in hand names no call, since anyone with its link can read it.
-    expect(waitsOn([asked], calledAt("11:50"))).toEqual({ call: null });
+    expect(waitsOn([asked], calledAt("11:50"))).toMatchObject({ call: null });
     const turn_closed = "2026-12-24T11:59:00.000+00:00";
     expect(waitsOn([task, asked], { ...calledAt("11:50"), turn_closed })).toBeNull();
   });

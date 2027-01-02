@@ -104,6 +104,7 @@ import { SaidTime } from "../../state/said-time.js";
 import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";
+import { ServerClient } from "../../transport/server-client.js";
 import { Notifications } from "../../transport/notifications.js";
 import { contents, keepsFocus, objectSchema, Press } from "../../lib/effect-helpers.js";
 import {
@@ -132,7 +133,7 @@ import { messageLink } from "./address.js";
 import { landSent } from "./landing.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
-import { NOT_ANSWERED } from "./workflow.js";
+import { INTERRUPTING, NOT_ANSWERED } from "./workflow.js";
 import {
   heldNoticeView,
   HeldNoticeSchema,
@@ -365,7 +366,7 @@ const FaceArrival = Mount.make(
 
 const WaitRoom = Mount.make("ThreadMessages.wait", {}, (box: HTMLElement) =>
   Effect.acquireRelease(
-    Effect.sync(() => holdStepRoom(box, box.querySelector<HTMLElement>("span")!)),
+    Effect.sync(() => holdStepRoom(box, box.querySelector<HTMLElement>("div")!)),
     (letGo) => Effect.sync(letGo),
   ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
@@ -442,6 +443,9 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClickedNews: {},
   // A press on a link to a place the shown revision lacks (message-links.js).
   PressedMissingLink: { href: Schema.String },
+  // A press to end the turn this message waits for, and that the turn couldn't be.
+  ClickedInterrupt: {},
+  FailedInterrupt: {},
 });
 type MessageMsg = (typeof ThreadMessageMessage)["Type"];
 type MessageH = Html.H<MessageMsg>;
@@ -511,6 +515,40 @@ const messageActLayer = MessageAct.toLayer(
             void errors.raiseError(missingReference(act.href));
             return;
         }
+      });
+  }),
+);
+
+// Ends the agent's turn as Esc does in its own window; what waits then starts the next
+// one. A turn that had just ended by itself needs no word, since the message is being read.
+class Interrupt extends Command.Service<Interrupt>()("ThreadMessage.interrupt", {
+  args: { input: Schema.String, agent: Schema.String },
+  /** Whether the session answered. */
+  success: Schema.Boolean,
+}) {}
+const interruptLayer = Interrupt.toLayer(
+  Effect.gen(function* () {
+    const { requestJson } = yield* ServerClient;
+    const errors = yield* Errors;
+    return ({ input, agent }) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const node = Option.getOrNull(yield* refs.lookup(MessageRef));
+        // The button goes as it is pressed, so the user stands where a sent reply puts them.
+        const home = node?.closest(THREAD);
+        if (home) landSent(home);
+        return yield* requestJson("POST /api/interrupt", {
+          body: { input },
+          what: "interrupt",
+        }).pipe(
+          Effect.as(true),
+          Effect.catch(() =>
+            Effect.sync(() => {
+              errors.raiseError(`${agent} couldn’t be interrupted`);
+              return false;
+            }),
+          ),
+        );
       });
   }),
 );
@@ -1055,6 +1093,8 @@ const ThreadMessageNoDeps = Html.component({
     surface: Schema.String,
     // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
     reacting: Schema.Boolean,
+    // Whether the user has asked to end the turn this message waits for.
+    interrupting: Schema.Boolean,
   }),
   message: ThreadMessageMessage,
   events: ThreadMessageEvent,
@@ -1078,6 +1118,7 @@ const ThreadMessageNoDeps = Html.component({
   init: () => ({
     surface: `lf-msg-s-${++nextSurface}`,
     reacting: false,
+    interrupting: false,
   }),
   update: {
     PressedKey: ($, { command }) => {
@@ -1153,6 +1194,19 @@ const ThreadMessageNoDeps = Html.component({
       return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
+    ClickedInterrupt: ($) => {
+      const { wait } = $.props.message;
+      return wait && !$.model.interrupting
+        ? $.evolve({ interrupting: true }).run(
+            Interrupt.make(wait).pipe(
+              Command.map((answered) =>
+                answered ? Component.noop : ThreadMessageMessage.FailedInterrupt(),
+              ),
+            ),
+          )
+        : $.model;
+    },
+    FailedInterrupt: ($) => $.evolve({ interrupting: false }),
   },
   subscriptions: ({ model, props }) => [
     props.message.reactions &&
@@ -1376,9 +1430,26 @@ const ThreadMessageNoDeps = Html.component({
               .class("lf-msg-wait")
               .onMount(WaitRoom({}))
               .children(
-                h.span
-                  .onMount(TitleWhereCut({}))
-                  .children(message.waitWords && voicedNodes(h, message.waitWords)),
+                h.div.children(
+                  message.waitWords &&
+                    h.span
+                      .onMount(TitleWhereCut({}))
+                      .children(
+                        voicedNodes(
+                          h,
+                          model.interrupting ? INTERRUPTING : message.waitWords,
+                        ),
+                      ),
+                  message.waitWords &&
+                    message.wait?.interruptible &&
+                    !model.interrupting
+                    ? buttonView(h, "inline", undefined, undefined, {}, (press) =>
+                        press
+                          .on("click", ThreadMessageMessage.ClickedInterrupt())
+                          .children("Interrupt"),
+                      )
+                    : null,
+                ),
               )
           : null,
         reactKeys(h, message, copying, { palette, reacting: model.reacting }),
@@ -1396,6 +1467,7 @@ const ThreadMessageNoDeps = Html.component({
 export const ThreadMessage = Component.provide(ThreadMessageNoDeps, [
   messageActLayer,
   rewritingLayer,
+  interruptLayer,
 ]);
 
 // ---------------------------------------------------------------------------

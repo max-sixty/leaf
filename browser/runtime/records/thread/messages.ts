@@ -986,6 +986,14 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     waitWords: workflow && waitWords(workflow, agent),
+    // What an Interrupt under the message names, where it waits.
+    wait: workflow?.waits_on
+      ? {
+          input: workflow.input,
+          agent,
+          interruptible: workflow.waits_on.interruptible,
+        }
+      : null,
     // An own task's word opens Tasks at the task's row (`showTask`).
     opens: "Open Tasks",
     body: Object.freeze({

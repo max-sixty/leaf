@@ -399,6 +399,10 @@ const ServedReading = named(
       Schema.Boolean,
       "Whether an open turn of the claimant's takes new input before it ends (`Harness.turn_takes_input`).",
     ),
+    interruptible: doc(
+      Schema.Boolean,
+      "Whether the page can end the claimant's turn (`POST /api/interrupt`), as where its harness offers that and a follower in the session can be asked.",
+    ),
     input_wakes: doc(
       Schema.Boolean,
       "Whether the nudge the claimant's next input gets would start a turn of its session's, or a wake is already opening one (`Harness.input_wakes`).",
@@ -617,6 +621,12 @@ export const ServedSampleReleaseResponse = named(
   "The response `POST /api/samples/<segment>/api/release` gives once the sample is closed (`routes.ts`).",
 );
 export type ServedSampleReleaseResponse = typeof ServedSampleReleaseResponse.Type;
+
+export const ServedInterruptResponse = named(
+  "InterruptResponse",
+  Schema.Struct({ interrupted: Schema.Boolean }),
+  "The response `POST /api/interrupt` gives: whether the agent's running turn ended (`routes.ts`).",
+);
 
 export const ServedMediaResponse = named(
   "MediaResponse",

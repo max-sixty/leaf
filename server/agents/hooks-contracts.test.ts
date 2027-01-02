@@ -38,6 +38,7 @@ import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
 import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
+import { WakeNotifier } from "../serving/services";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { LAYER_FILE, readLayerRecord, writeLayerRecord } from "../source/layer";
 import { latestRevision, type RevisionCache } from "../source/revisions";
@@ -886,6 +887,48 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       }),
     ),
   );
+
+  it.live("Interrupt on the page ends the turn that a comment waits for", () =>
+    withTempEnv("leaf-hc-interrupt-", ({ at, stateHome }) =>
+      Effect.gen(function* () {
+        const hooks = yield* Hooks;
+        const sessions = yield* Sessions;
+        const completions = yield* Completions;
+        const page = yield* initPage(at("page"));
+        yield* writeClaudeRegistry(at("claude-cfg"), {
+          sessionId: "s1",
+          status: "busy",
+          statusUpdatedAt: yield* Clock.currentTimeMillis,
+        });
+        yield* sessions.promptTurn("s1", "turn-1");
+        const comment = yield* say(page, "Stop");
+        const { interrupt } = yield* WakeNotifier.pipe(
+          Effect.provide(Layer.fresh(WakeNotifier.liveLayer)),
+        );
+        // No follower runs that could end the turn.
+        assert.isFalse(yield* interrupt(page, comment.id));
+
+        const leasePath = (yield* StateHome).sessionLeasePath("s1", "fork-lane");
+        yield* (yield* Leases).takeLease(leasePath);
+        assert.isFalse(yield* interrupt(page, "another"));
+        const press = yield* Effect.forkChild(interrupt(page, comment.id));
+        while ((yield* completions.pending("s1")).length === 0) {
+          yield* Effect.sleep("10 millis");
+        }
+        const [instruction] = yield* completions.listed("s1");
+        assert.strictEqual(instruction!.do, "abort");
+        const report = {
+          ...instruction,
+          session_id: "s1",
+          ended_at: (yield* Clock.currentTimeMillis) / 1000,
+        };
+        yield* hooks.cmdFork(report);
+        assert.isTrue(yield* Fiber.join(press));
+        const { turn } = (yield* sessions.readLifecycle("s1"))!;
+        assert.isTrue(turn.kind === "closed" && turn.cut);
+      }).pipe(inSession(stateHome, { extra: { CLAUDE_CONFIG_DIR: at("claude-cfg") } })),
+    ),
+  );
 });
 
 describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", () => {
@@ -1654,8 +1697,10 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.deepStrictEqual(nudged, [
               `leaf wake: ${page} has new input, which arrives with this message. ` +
-                "The user is waiting on the page for your answer, whatever you were stopped " +
-                "doing in the terminal. The user wrote “which ships first?”",
+                "The user stopped your last turn after their latest message in the terminal, " +
+                "so that request is over, even where it stands below this in your context: do " +
+                "no more of it unless what they wrote here asks for it. They are waiting on " +
+                "the page for your answer. The user wrote “which ships first?”",
             ]);
 
             // Stopped again before it takes the comment, it waits for the user's next.

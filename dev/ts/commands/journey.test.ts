@@ -23,6 +23,7 @@ import { composeDocument, deliveryAddress } from "../../../server/serving/delive
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/platform/session-paths.ts";
+import { RATE_LIMITED } from "../../../worker/server/constants.ts";
 import { runArmLeaf, spawnTempServer } from "../lib/arms.ts";
 import { decodeDeliveryJson } from "../lib/delivery-json.ts";
 import { recordRunContext } from "../lib/fixtures.ts";
@@ -381,7 +382,7 @@ describe("deploy gate & turn checks", () => {
     for (const text of [
       "deployment verified",
       "The agent could not be started. Send it again to retry.",
-      "This public demo is busy right now. Wait a minute, then send it again.",
+      RATE_LIMITED,
     ]) {
       const answer = {
         kind: "reply",

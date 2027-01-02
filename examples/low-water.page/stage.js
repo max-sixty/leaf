@@ -11,7 +11,7 @@ import {
   nextRender,
   sizeObserver,
 } from "/runtime/lib/frame-pass.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { holdRevisions } from "/runtime/lib/widget-events.js";
 import { DAY, HOUR } from "./clock.js";
 import { derive } from "./look.js";
 import { RANGE } from "./shore.js";
@@ -320,7 +320,7 @@ export const makeStage = (Msg) =>
           moved: false,
           trail: [],
         };
-        drag.release = hold(root);
+        drag.release = holdRevisions(root);
       };
       const end = () => {
         drag?.release();

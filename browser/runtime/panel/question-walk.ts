@@ -31,7 +31,7 @@ import { createQuestionArrival } from "../features/question-view.js";
 import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { registered } from "../lib/effect-helpers.js";
-import { under } from "../lib/composed-tree.js";
+import { isWithin } from "../lib/composed-tree.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { drawnWidget } from "../readings/references.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
@@ -156,7 +156,7 @@ function seatAt(get: AtomRead, at: WalkOrigin | null) {
     asking(questionAt(get, at.place)?.id) ||
     seats.findLast((one) => {
       const element = one.kind === "subject" && stopElement(get, one);
-      return element && under(at.place, element);
+      return element && isWithin(at.place, element);
     });
   return seat ? seat.key : null;
 }
@@ -170,7 +170,7 @@ const walkOver = (region: Element | null): ActiveWalk => {
     const work = readWork(get, region);
     const held = new Set([...work.all, ...work.user].map(({ id }) => id));
     return all.filter(
-      ({ record, place }) => held.has(record.id) || (place && under(place, region)),
+      ({ record, place }) => held.has(record.id) || (place && isWithin(place, region)),
     );
   });
   const stops = Atom.make((get) => get(seats).filter(({ waits }) => waits));
@@ -299,7 +299,7 @@ export const pageNavigationLayer = Layer.effect(
         walks.step(inRegion, 1, from);
       const here = walkOrigin();
       const on = here.kind === "current-location" || here.kind === "enter";
-      if (on && under(here.place, region)) return step(here);
+      if (on && isWithin(here.place, region)) return step(here);
       if (last && readAtom(inRegion.seats!).some(({ key }) => key === last))
         return step({ stop: last });
       const reading = readingBlock(readingRegionFor(region) ?? null, region);

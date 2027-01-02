@@ -8,8 +8,8 @@
  *
  * - `nav.sitenav`: the site's routes (`SITE_NAV`), the page's own marked current;
  * - an `<img>` inside a link to `/examples/<name>/`: that example's catalog preview;
- * - a catalog link's (`a.example-link`) `id`, `example-<name>`, its `.example-description`,
- *   and its `.example-packages`;
+ * - a catalog link's (`a.example-link`) `id`, `example-<name>`, and its
+ *   `.example-description`;
  * - `table#all-verbs > tbody`: every verb (`verbs`) the kernel and bundled packages
  *   declare, in registry order;
  * - `nav.reference-index` and `div.reference-list`: the core layer's `$keys`
@@ -235,22 +235,6 @@ const verbRows = (): Array<string> => {
     }
   }
   return rows;
-};
-
-const examplePackages = (source: string): string => {
-  const doc = parseSourceDocument(fs.readFileSync(source, "utf8"));
-  const presentTags = new Set(
-    [...htmlElements(doc.tree, { enterTemplates: true })].map((el) => el.tagName),
-  );
-  const used: Array<string> = [];
-  for (const [pkg, regPath] of bundledRegistries().slice(1)) {
-    const raw = readJsonObject(regPath);
-    const tags = Object.keys(raw).filter(isElementName);
-    if (tags.some((tag) => presentTags.has(tag))) {
-      used.push(pkg);
-    }
-  }
-  return used.join(" · ");
 };
 
 const registryKeys = (): Array<readonly [key: string, text: string]> => {
@@ -806,7 +790,6 @@ export const productDocInputs = (source: string): Array<string> => {
   const examples: Array<string> = [];
   let hasComposed = false;
   let hasSchemas = false;
-  let hasPackaged = false;
   let hasQuoted = false;
 
   for (const el of htmlElements(doc.tree)) {
@@ -814,13 +797,6 @@ export const productDocInputs = (source: string): Array<string> => {
     if (el.tagName === "a" && hasClass(attrs, "example-link")) {
       const name = exampleName(attrs);
       if (name !== null) examples.push(path.join(examplesDir, `${name}.html`));
-      if (
-        [...htmlElements(el)].some((child) =>
-          hasClass(elementAttrs(child), "example-packages"),
-        )
-      ) {
-        hasPackaged = true;
-      }
     }
     if (
       (el.tagName === "table" && attrs["id"] === "all-verbs") ||
@@ -839,7 +815,7 @@ export const productDocInputs = (source: string): Array<string> => {
 
   return [
     ...examples,
-    ...(hasComposed || hasPackaged
+    ...(hasComposed
       ? bundledRegistries().map(([, regPath]) => regPath)
       : []),
     ...(hasSchemas
@@ -941,9 +917,6 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
             const childAttrs = elementAttrs(child);
             if (hasClass(childAttrs, "example-description")) {
               fill(child, escapeHtml(description, false));
-            }
-            if (hasClass(childAttrs, "example-packages")) {
-              fill(child, examplePackages(exampleFile));
             }
           }
         });

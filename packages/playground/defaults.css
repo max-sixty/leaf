@@ -732,7 +732,8 @@ lf-playground[controls="rail"] {
   }
   /* A screenshot is often the page's own color, so without an edge its words read on
    * from the page's. */
-  :where(figure > img, figure > picture > img) {
+  :where(figure > img),
+  :where(figure > picture > img) {
     outline: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     box-shadow: var(--lf-raise-1);

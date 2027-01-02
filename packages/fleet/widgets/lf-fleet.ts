@@ -164,9 +164,11 @@ import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted, signedCount } from "/runtime/lib/text-format.js";
 import {
   addressedPage,
+  type AgentOrder,
   agentOrder,
   agentGoals,
   agentReason,
+  asSeen,
   buildRailSections,
   dedupedUnreadThreads,
   entryPlaceParts,
@@ -205,11 +207,13 @@ import {
   sectionRows,
   sessionKey,
   sessionPlace,
+  sessionsWithoutPage,
   steppingOrder,
   SUMMARY,
   goalsByNeed,
   heldGoals,
   summaryGoals,
+  type SummaryGoal,
   sweepStops,
   syncRailOrder,
   type ThreadStatuses,
@@ -217,7 +221,6 @@ import {
   unreadIn,
   visiblePagesInSections,
   waitingTitle,
-  withGone,
 } from "./model.js";
 import { bandToggle } from "./bands.js";
 import { GlideRows } from "./glide.js";
@@ -226,7 +229,7 @@ import { usualHarness } from "./listing.js";
 import { ChatNews } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
-import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
+import { Summary, SummaryShows } from "./summary.js";
 
 export const LivePages = UiAtom.share(
   Atom.make((get) => {
@@ -264,30 +267,29 @@ const RailBandSchema = Schema.Literals([
   "finished",
   "stranded",
   "quiet",
+  "since",
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
   seq: Schema.Number,
 });
-const WaitingSchema = Schema.Struct({
-  questions: Schema.Array(Schema.String),
-  unread: Schema.Array(Schema.String),
-});
-const EntriesSchema = Schema.declare((value): value is readonly RailEntry[] =>
-  Array.isArray(value),
+/** The rail as the reader found it on coming among the entries (`inEntries`), which the
+ *  rows, their bands and the summary keep their places by while they stay: its entries,
+ *  with those come since, its requests, the sessions without a page, and the agent's
+ *  ranks and goals. `asked` is what the summary has shown since, or null before the
+ *  listing came. */
+type Held = Readonly<{
+  entries: readonly RailEntry[];
+  requests: readonly FleetRequest[];
+  unpaged: readonly FleetSession[];
+  ranks: AgentOrder;
+  goals: readonly Goal[];
+  asked: readonly SummaryGoal[] | null;
+}>;
+const ReadingSchema = Schema.declare(
+  (value): value is Pick<RailReading, "props" | "reads"> => value instanceof Object,
 );
-const AgentPlaceSchema = Schema.Struct({
-  rank: Schema.Number,
-  why: Schema.String,
-  goal: Schema.NullOr(Schema.String),
-  finished: Schema.NullOr(Schema.Struct({ turn: Schema.NullOr(Schema.String) })),
-  waiting: WaitingSchema,
-});
-const GoalSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  says: Schema.NullOr(Schema.String),
-});
+const HeldSchema = Schema.declare((value): value is Held => value instanceof Object);
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 // A request of Fleet's agent about one page or session, made from a press.
 const RequestSpec = Schema.Union([
@@ -372,8 +374,11 @@ const FleetModel = Schema.Struct({
   search: Schema.NullOr(Schema.String),
   summaryAt: Schema.Number,
   railOverlayOpen: Schema.Boolean,
-  // The row whose menu is open, and the section that drew it then.
-  popover: Schema.NullOr(Schema.Struct({ key: Schema.String, section: Schema.String })),
+  // The row whose menu is open, the section that drew it then, and what Fleet read then,
+  // which the rail draws from while the menu is open, so nothing in it moves.
+  popover: Schema.NullOr(
+    Schema.Struct({ key: Schema.String, section: Schema.String, at: ReadingSchema }),
+  ),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
   railSeq: Schema.Number,
   // Which of the two that show the entries the pointer was last over, or null once it is
@@ -383,20 +388,7 @@ const FleetModel = Schema.Struct({
   focusInRail: Schema.Boolean,
   // Whether the reader has left the window or hidden the tab.
   away: Schema.Boolean,
-  // The entries, the agent's order and goals, what waited on the user in each row, and the
-  // requests and which needed them, as they stood when the reader last entered the sidebar
-  // or the summary (`inEntries`), with the questions the summary has shown since, or null before
-  // the listing came.
-  held: Schema.NullOr(
-    Schema.Struct({
-      entries: EntriesSchema,
-      order: Schema.Record(Schema.String, AgentPlaceSchema),
-      waiting: Schema.Record(Schema.String, WaitingSchema),
-      goals: Schema.Array(GoalSchema),
-      asked: Schema.NullOr(SummaryGoals),
-      requests: Schema.Record(Schema.String, Schema.Boolean),
-    }),
-  ),
+  held: Schema.NullOr(HeldSchema),
   glide: Schema.Number,
   parkedKeys: Schema.Array(Schema.String),
   // The visible pages in order as the reader went into the shown one while it needed
@@ -727,14 +719,19 @@ function railOf(
   const held = heldFor(model);
   const latest = agentOrder(props.order?.value);
   const listed = railEntries(pages, launchedSessions(props.state, answers), latest);
-  const entries = held ? withGone(listed, held.entries) : listed;
-  const sessions = reads.pages ? runningSessions(props) : [];
-  const agent = props.sessions?.value?.agent ?? null;
+  const entries = held ? asSeen(held.entries, listed, parked) : listed;
+  const unpaged =
+    held?.unpaged ??
+    sessionsWithoutPage(reads.pages ? runningSessions(props) : [], [
+      props.sessions?.value?.agent ?? null,
+      ...entries.map(({ session }) => session),
+    ]);
   const requests = fleetRequests(
     props.state,
     answers,
     reads.threads,
     entries.map(({ session }) => session),
+    held?.requests,
   );
   const synced = syncRailOrder(
     entries,
@@ -743,7 +740,7 @@ function railOf(
     model.railSeq,
     held !== null,
   );
-  const ranks = held?.order ?? latest;
+  const ranks = held?.ranks ?? latest;
   const goals =
     held?.goals ?? goalsByNeed(entries, parked, agentGoals(props.order?.value), ranks);
   const { kept } = reads;
@@ -756,16 +753,17 @@ function railOf(
     agentOrder: ranks,
     goals,
     requests,
-    heldRequests: held?.requests ?? null,
     finishedOpen: kept.finishedOpen,
     quietOpen: kept.quietOpen,
     strandedOpen: kept.strandedOpen,
     parkedOpen: kept.parkedOpen,
-    sessions,
-    agent,
+    sessions: unpaged,
     sessionsOpen: kept.sessionsOpen,
   });
-  const visible = visiblePagesInSections(sections);
+  const listing = new Set(pages.map((page) => page.page_key));
+  const visible = visiblePagesInSections(sections).filter((page) =>
+    listing.has(page.page_key),
+  );
   return {
     ...synced,
     pages,
@@ -773,6 +771,9 @@ function railOf(
     shut: parkedPages(entries, parked),
     requests,
     entries,
+    /** The entries as they stand, whatever the reader goes on seeing. */
+    listed,
+    unpaged,
     ranks,
     /** The agent's order as it stands, by which an entry's band is its own while `ranks`
      *  hold the rows. */
@@ -786,7 +787,7 @@ function railOf(
     rows: [...(model.search?.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
     summary: () => {
-      const now = summaryGoals(entries, parked, goals, ranks);
+      const now = summaryGoals(listed, parked, goals, ranks);
       return held?.asked ? heldGoals(held.asked, now) : now;
     },
   };
@@ -794,51 +795,36 @@ function railOf(
 
 type RailPresence = Pick<
   FleetModel,
-  | "pointerAt"
-  | "focusInRail"
-  | "railOverlayOpen"
-  | "selectedKey"
-  | "focusSurface"
-  | "away"
+  "pointerAt" | "focusInRail" | "railOverlayOpen" | "selectedKey" | "away"
 >;
 
 /** Whether the reader is among the entries: in the sidebar, or in the summary, which
  *  shows the same entries in the same order. An open drawer counts, and so does a summary
- *  they have touched, since a finger rests nowhere between the look that finds a row and
- *  the tap on it. One who has left the window aims at no row, wherever the pointer rests. */
+ *  on show, since a finger rests nowhere between the look that finds a row and the tap on
+ *  it. One who has left the window aims at no row, wherever the pointer rests. */
 const inEntries = (at: RailPresence) =>
   !at.away &&
   (at.pointerAt !== null ||
     at.focusInRail ||
     at.railOverlayOpen ||
-    (at.selectedKey === SUMMARY && at.focusSurface === "page"));
+    at.selectedKey === SUMMARY);
 
 /** What the rows and the summary go on showing while the reader is among them, from the
  *  first listing they see there. */
 const heldFor = (model: FleetModel) =>
   inEntries(model) && model.held?.asked ? model.held : null;
 
-/** The Model's fields that hold the rail as it now stands: every entry's slot, the
- *  agent's order, what waits on the user in each entry, and the requests and which need
- *  them. */
+/** The Model's fields that hold the rail as it now stands (`Held`). */
 function holding(reading: RailReading) {
-  const { order, seq, ranks, goals, entries, requests, summary } = railOf({
+  const { order, seq, entries, requests, unpaged, ranks, goals, summary } = railOf({
     ...reading,
     model: { ...reading.model, held: null },
   });
+  const asked = reading.reads.pages ? summary() : null;
   return {
     railOrder: () => order,
     railSeq: seq,
-    held: () => ({
-      entries,
-      order: ranks,
-      waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
-      goals,
-      asked: reading.reads.pages ? summary() : null,
-      requests: Object.fromEntries(
-        requests.map((request) => [request.id, requestNeedsUser(request)]),
-      ),
-    }),
+    held: () => ({ entries, requests, unpaged, ranks, goals, asked }),
   };
 }
 
@@ -855,7 +841,7 @@ function inRail(reading: RailReading, now: Partial<RailPresence>) {
 /** The Model's fields once `pageKey` is shown. Focus moves into the page where the user
  *  picked it (`focus`) or a deep link names a place on it. */
 function showing(
-  model: FleetModel,
+  reading: RailReading,
   pageKey: string,
   {
     target = null,
@@ -867,36 +853,40 @@ function showing(
     readonly focus?: boolean;
   } = {},
 ) {
+  const { model } = reading;
   const entering = focus || target !== null || thread !== null;
   return {
-    selectedKey: pageKey,
+    ...inRail(reading, {
+      selectedKey: pageKey,
+      railOverlayOpen: false,
+      // The summary goes with the pointer in it, which isn't heard leaving.
+      pointerAt:
+        pageKey !== SUMMARY && model.pointerAt === "summary" ? null : model.pointerAt,
+    }),
     entered: () => (pageKey === model.selectedKey ? model.entered : null),
     target,
     thread,
     focusSeq: entering ? model.focusSeq + 1 : model.focusSeq,
-    railOverlayOpen: false,
     popover: null,
-    // The summary goes with the pointer in it, which isn't heard leaving, and comes with the
-    // reader's focus yet to enter it.
-    ...(pageKey !== SUMMARY
-      ? model.pointerAt === "summary" && { pointerAt: null }
-      : pageKey !== model.selectedKey && { focusSurface: "hub" as const }),
+    // The summary comes with the reader's focus yet to enter it.
+    ...(pageKey === SUMMARY &&
+      pageKey !== model.selectedKey && { focusSurface: "hub" as const }),
   };
 }
 
 /** The Model's fields once the Sweep shows its stop `index`, at its question, where its
  *  page is still listed. */
 function sweepStopFields(
-  pages: readonly FleetPage[],
-  model: FleetModel,
+  reading: RailReading,
   stops: readonly SweepStop[],
   index: number,
 ) {
   const stop = stops[index];
-  const listed = stop && pages.some((page) => page.page_key === stop.pageKey);
+  const listed =
+    stop && reading.reads.pages?.some((page) => page.page_key === stop.pageKey);
   return {
     ...(listed
-      ? showing(model, stop.pageKey, {
+      ? showing(reading, stop.pageKey, {
           target: stop.target,
           thread: stop.thread,
           focus: true,
@@ -912,7 +902,7 @@ function sweepStopFields(
  *  that needs attention, with its row focused. */
 function parking(reading: RailReading, entry: RailEntry) {
   const { model } = reading;
-  const { pages, entries, parked, selectedKey: shown } = railOf(reading);
+  const { entries, parked, selectedKey: shown } = railOf(reading);
   const nowParked = !isParked(entry, parked);
   const as = nowParked ? entry.parkSignature : null;
   const nextParked = { ...parked, [entry.key]: as };
@@ -931,9 +921,9 @@ function parking(reading: RailReading, entry: RailEntry) {
     railOrder: () => order,
     railSeq: seq,
     ...(sweep && stop !== null
-      ? sweepStopFields(pages, model, sweep.stops, stop)
+      ? sweepStopFields(reading, sweep.stops, stop)
       : next
-        ? showing(model, next.page_key)
+        ? showing(reading, next.page_key)
         : {}),
     ...(atStop && stop === null ? { sweep: null } : {}),
     popover: null,
@@ -1213,6 +1203,8 @@ type RowOptions = {
   // it is about speaks for.
   readonly requests: readonly FleetRequest[];
   readonly running: readonly FleetSession[];
+  // The pages as they stand, by which an open menu dims what has gone.
+  readonly listing: readonly FleetPage[];
 };
 
 /** What an entry's own row draws beside its pages: whether it is held above its band,
@@ -1442,7 +1434,7 @@ function renderPageRow(
         .join(" · "),
       meta: entry ? pageMetaParts(page) : [],
       standing,
-      items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, readonly),
+      items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, options),
       acts: (popId) => [
         ...(entry
           ? entryActs(h, popId, entry.entry, entry.options, request)
@@ -1652,8 +1644,9 @@ function pageMenuItems(
   page: FleetPage,
   entry: RailEntry | null,
   popId: string,
-  readonly: boolean,
+  { readonly, listing }: RowOptions,
 ) {
+  const now = listing.find(({ page_key }) => page_key === page.page_key);
   const waits = entry?.standing.mark === "awaiting_user" ? entry.standing.text : null;
   const unread = dedupedUnreadThreads(page);
   const item = (
@@ -1662,12 +1655,13 @@ function pageMenuItems(
     text: string,
     kind: string | null,
     place: { readonly target: string | null; readonly thread: string | null },
+    stands = true,
   ) =>
     h.button
       .key(key)
       .attrs(buttonAttributes("row"))
       .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-      .attr("disabled", readonly ? "" : undefined)
+      .attr("disabled", readonly || !stands ? "" : undefined)
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
       .children(
         h.span.class("lf-row-lead").attr("aria-hidden", "true").children(glyph),
@@ -1703,6 +1697,7 @@ function pageMenuItems(
                   ? "Send it again"
                   : "Answer",
               { target, thread },
+              now?.questions.some((one) => one.id === id) ?? false,
             ),
           ),
         )
@@ -1714,10 +1709,14 @@ function pageMenuItems(
             .attr("data-lf-tone", "accent")
             .children("Unread threads"),
           unread.map(({ id, title }) =>
-            item(`thread:${id}`, "•", title || id, null, {
-              target: null,
-              thread: id,
-            }),
+            item(
+              `thread:${id}`,
+              "•",
+              title || id,
+              null,
+              { target: null, thread: id },
+              now?.unread_threads.some((one) => one.id === id) ?? false,
+            ),
           ),
         )
       : null,
@@ -1912,8 +1911,12 @@ export const Fleet = Html.component({
         railSeq: seq,
         held: () =>
           held
-            ? { ...held, asked: $.reads.pages ? summary() : null }
-            : inEntries($.model)
+            ? {
+                ...held,
+                entries: [...held.entries, ...entries.slice(held.entries.length)],
+                asked: $.reads.pages ? summary() : null,
+              }
+            : inEntries({ ...$.model, selectedKey })
               ? holding($).held()
               : null,
         popover: () => openPopover(sections, $.model),
@@ -1927,11 +1930,11 @@ export const Fleet = Html.component({
     SelectPage: ($, { pageKey, target, thread }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
-      return $.evolve(showing($.model, pageKey, { target, thread, focus: true })).run(
+      return $.evolve(showing($, pageKey, { target, thread, focus: true })).run(
         showRow(pageKey),
       );
     },
-    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
+    ShowSummary: ($) => $.evolve(showing($, SUMMARY)).run(focusSummary()),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -1941,7 +1944,7 @@ export const Fleet = Html.component({
       const at = selectedKey === null ? -1 : order.indexOf(selectedKey);
       const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
-      const step = $.evolve(showing($.model, next, { focus: enter }));
+      const step = $.evolve(showing($, next, { focus: enter }));
       if (!enter) return step.run(...focusRow(next));
       return next === SUMMARY ? step.run(focusSummary()) : step;
     },
@@ -1966,9 +1969,7 @@ export const Fleet = Html.component({
       if (thread) return $.run(OpenThread.make({ thread }));
       // A session's own row shows its first page.
       const session = entries.find(({ key }) => key === first);
-      return $.evolve(
-        showing($.model, session?.pages[0].page_key ?? first, { focus: true }),
-      );
+      return $.evolve(showing($, session?.pages[0].page_key ?? first, { focus: true }));
     },
     SetGroup: ($, { group }) =>
       $.evolve({ popover: null }).run(
@@ -2022,7 +2023,10 @@ export const Fleet = Html.component({
       if (!open)
         return $.model.popover?.key === key ? $.evolve({ popover: null }) : $.model;
       const section = openSectionOf(railOf($).sections, key);
-      return $.evolve({ popover: () => (section ? { key, section } : null) });
+      return $.evolve({
+        popover: () =>
+          section ? { key, section, at: { props: $.props, reads: $.reads } } : null,
+      });
     },
     TogglePark: ($, { key }) => {
       const entry = railOf($).entries.find((each) => each.key === key);
@@ -2033,7 +2037,7 @@ export const Fleet = Html.component({
     // End session names one of the session's pages, by which Fleet's agent finds the
     // session (`scripts/end.ts`).
     EndSession: ($, { key }) => {
-      const entry = railOf($).entries.find((each) => each.key === key);
+      const entry = railOf($).listed.find((each) => each.key === key);
       if (!entry) return $.model;
       const { title, pages } = entry;
       return $.run(
@@ -2089,20 +2093,18 @@ export const Fleet = Html.component({
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
-      const { pages, entries, parked } = railOf($);
-      const stops = sweepStops(entries, parked);
+      const { listed, parked } = railOf($);
+      const stops = sweepStops(listed, parked);
       if (stops.length === 0) return $.model;
-      return $.evolve(sweepStopFields(pages, $.model, stops, 0)).run(
-        showRow(stops[0]!.pageKey),
-      );
+      return $.evolve(sweepStopFields($, stops, 0)).run(showRow(stops[0]!.pageKey));
     },
     StepSweep: ($, { delta }) => {
       const { sweep } = $.model;
       if (!sweep) return $.model;
-      const { pages, shut } = railOf($);
+      const { shut } = railOf($);
       const index = nextSweepStop(sweep.stops, sweep.index, delta > 0 ? 1 : -1, shut);
       if (index === null) return $.evolve({ sweep: null });
-      return $.evolve(sweepStopFields(pages, $.model, sweep.stops, index)).run(
+      return $.evolve(sweepStopFields($, sweep.stops, index)).run(
         showRow(sweep.stops[index]!.pageKey),
       );
     },
@@ -2110,7 +2112,7 @@ export const Fleet = Html.component({
       const { selectedKey } = railOf($);
       if (selectedKey === null) return $.model;
       if (selectedKey === SUMMARY) return $.run(focusSummary());
-      return $.evolve(showing($.model, selectedKey, { focus: true }));
+      return $.evolve(showing($, selectedKey, { focus: true }));
     },
     FocusSearch: ($) =>
       $.evolve({ search: $.model.search ?? "", popover: null }).run(
@@ -2128,13 +2130,14 @@ export const Fleet = Html.component({
       ),
     FocusChanged: ($, { surface }) => {
       if (surface === $.model.focusSurface) return $.model;
-      if (surface === "hub") return $.evolve(inRail($, { focusSurface: surface }));
+      if (surface === "hub") return $.evolve({ focusSurface: surface });
       const { visible, selectedKey } = railOf($);
       const shown = visible.find((page) => page.page_key === selectedKey);
       return $.evolve({
         // Focus on the framed page is outside the sidebar, which also lets go of a hold
         // whose focused row was removed without a `focusout`.
-        ...inRail($, { focusSurface: surface, focusInRail: false }),
+        ...inRail($, { focusInRail: false }),
+        focusSurface: surface,
         entered: () =>
           shown && needsAttention(shown)
             ? visible.map((page) => page.page_key)
@@ -2144,15 +2147,15 @@ export const Fleet = Html.component({
     Pointed: ($, { at }) => $.evolve(inRail($, { pointerAt: at })),
     FocusInRail: ($, { inside }) => $.evolve(inRail($, { focusInRail: inside })),
     AddressChanged: ($, { id, fromPage }) => {
-      if (id === SUMMARY) return $.evolve(showing($.model, SUMMARY));
+      if (id === SUMMARY) return $.evolve(showing($, SUMMARY));
       const named = addressedPage($.reads.pages ?? NO_PAGES, id);
       return named
-        ? $.evolve(showing($.model, named.page_key, { focus: fromPage }))
+        ? $.evolve(showing($, named.page_key, { focus: fromPage }))
         : $.model;
     },
     ReturnedFromPage: ($) =>
       $.evolve({
-        ...inRail($, { focusSurface: "hub" }),
+        focusSurface: "hub",
         target: null,
         thread: null,
       }).run(focusHost("return")),
@@ -2221,16 +2224,20 @@ export const Fleet = Html.component({
       visible,
       selectedKey,
       entries,
+      listed,
       rows,
       summary,
-    } = railOf({ model, props: h.props, reads: h.reads });
+    } = railOf({
+      model,
+      ...(model.popover?.at ?? { props: h.props, reads: h.reads }),
+    });
     const onSummary = selectedKey === SUMMARY;
     const selected = pages.find((page) => page.page_key === selectedKey);
     const finding = model.search !== null;
     const searching = Boolean(model.search?.trim());
     const popoverKey = openPopover(sections, model)?.key ?? null;
     const popoverOpen = popoverKey !== null;
-    const questions = sweepStops(entries, parked).length;
+    const questions = sweepStops(listed, parked).length;
 
     // Fleet's stepping keys don't reach into a framed page, nor into the summary, where
     // the arrows scroll.
@@ -2437,9 +2444,8 @@ export const Fleet = Html.component({
         popoverKey,
         readonly,
         shownRow,
-        requests: requests.filter(
-          (request) => !requestJoins(request, heldFor(model)?.requests ?? null),
-        ),
+        requests: requests.filter((request) => !requestJoins(request)),
+        listing: h.reads.pages ?? NO_PAGES,
         running: runningSessions(h.props),
       };
       const drawEntry = (entry: RailEntry) => {
@@ -2461,11 +2467,8 @@ export const Fleet = Html.component({
             (group !== "repo" &&
             !entryParked &&
             (band === "new" || band === "needs_attention" || band === "unread")
-              ? (agentReason(
-                  entry.key,
-                  ranks,
-                  heldFor(model)?.waiting[entry.key] ?? entry.waiting,
-                ) ?? waitingTitle(entry.pages))
+              ? (agentReason(entry.key, ranks, entry.waiting) ??
+                waitingTitle(entry.pages))
               : null),
         };
         return entry.pages.length > 1
@@ -2767,7 +2770,7 @@ export const Fleet = Html.component({
                       : null,
                   ),
                   model.sweep
-                    ? renderSweep(h, model.sweep, entries, parked, readonly)
+                    ? renderSweep(h, model.sweep, listed, parked, readonly)
                     : null,
                   // Keyed, so the Sweep's strip coming and going above it keeps the
                   // loaded pages.

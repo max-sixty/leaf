@@ -615,45 +615,39 @@ test("after a page's last answer leaves Needs attention, StepPage steps from whe
   });
 });
 
-test("a row keeps its popover open as its session gains and loses a page, switching Close page <-> End session", () => {
+test("an open menu keeps what it opened with, and what has gone since does nothing", () => {
   const poles = "d".repeat(32);
   const baffles = "b".repeat(32);
-  const survey = "c".repeat(32);
   const prose = { session: "prose", name: "Campaign: prose" };
-  const onePage = fleetPages(
-    rawPage(poles, "Mount the poles", { questions: ["q1"], ...prose }),
-    rawPage(survey, "Survey notes", { state: "running" }),
-  );
-  const twoPages = fleetPages(
-    rawPage(poles, "Mount the poles", { questions: ["q1"], ...prose }),
-    rawPage(baffles, "Fit the baffles", prose),
-    rawPage(survey, "Survey notes", { state: "running" }),
-  );
-
+  const asking = (...questions) =>
+    rawPage(poles, "Mount the poles", { questions, ...prose });
   sceneTest(Fleet, fleetProps(), (s) => {
-    setupFleetScene(s, { pages: onePage });
+    setupFleetScene(s, { pages: fleetPages(asking("Which bolt?", "Which gate?")) });
     const pop = popoverFor("Mount the poles");
+    const presses = () =>
+      s
+        .all(Locator.inside(pop, Locator.tag("button")))
+        .map((press) => [Locator.textOf(press), press.attrs.disabled === ""]);
     s.fire(pop, "toggle", { open: true });
-    s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
-    s.expect(popAct("Mount the poles", "End session")).toExist();
 
-    // Second page joins the session -> session head appears, popover stays open, action becomes Close page.
-    s.shared(FleetLivePages, twoPages);
-    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveText(
-      /Campaign: prose/,
+    // One question is answered elsewhere, and the session opens a second page.
+    s.shared(
+      FleetLivePages,
+      fleetPages(asking("Which gate?"), rawPage(baffles, "Fit the baffles", prose)),
     );
-    s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
-    s.expect(popAct("Mount the poles", "Close page")).toExist();
+    assert.deepEqual(presses(), [
+      ["↳Which bolt?Answer", true],
+      ["↳Which gate?Answer", false],
+      ["Park", false],
+      ["End session", false],
+    ]);
 
-    // Second page leaves -> session head goes, popover stays open, action returns to End session.
-    s.shared(FleetLivePages, onePage);
-    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveCount(0);
-    s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
-    s.expect(popAct("Mount the poles", "End session")).toExist();
-
-    // Closing popover clears open flag.
+    // Shut, the row catches up.
     s.fire(pop, "toggle", { open: false });
-    s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(0);
+    assert.deepEqual(presses(), [
+      ["↳Which gate?Answer", false],
+      ["Close page", false],
+    ]);
   });
 });
 
@@ -840,6 +834,53 @@ test("an ended session's row holds its place until the reader leaves the sidebar
     s.fire(rail, "pointerleave", { pointerType: "mouse" });
     assert.equal(rows().length, 1);
     assert.match(rows()[0], /Mount the poles/);
+  });
+});
+
+test("no row moves under the reader as sessions start and pages open and close above it", () => {
+  const [north, south, last, more, fresh] = ["a", "b", "c", "d", "e"].map((key) =>
+    key.repeat(32),
+  );
+  const aviary = { session: "aviary", name: "Aviary" };
+  const order = {
+    goals: [],
+    order: ["aviary", "last"].map((session) => ({
+      session,
+      title: session,
+      why: "merged",
+      finished: { turn: null },
+      waiting: { questions: [], unread: [] },
+    })),
+  };
+  const northWall = rawPage(north, "North wall", aviary);
+  const mine = rawPage(last, "Mount the poles", { session: "last" });
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, {
+      pages: fleetPages(northWall, rawPage(south, "South wall", aviary), mine),
+    });
+    const titles = () =>
+      s.all(Locator.className("lf-fleet-row-title")).map((row) => Locator.textOf(row));
+    const stood = ["Summary", "Aviary", "North wall", "South wall", "Mount the poles"];
+    assert.deepEqual(titles(), stood);
+    s.fire(Locator.className("lf-fleet-rail"), "pointerenter", {
+      pointerType: "mouse",
+    });
+
+    const asks = rawPage(fresh, "New feeder", { questions: ["Which seed?"] });
+    for (const listed of [
+      [northWall, mine],
+      [northWall, rawPage(more, "East wall", aviary), mine, asks],
+    ]) {
+      s.shared(FleetLivePages, fleetPages(...listed));
+      assert.deepEqual(titles().slice(0, 5), stood);
+    }
+    assert.equal(titles().at(-1), "New feeder");
+    s.click(Locator.attr("aria-label", "End Mount the poles"));
+    resolveDateRequest(s, {
+      subject: "last",
+      spec: { verb: "end", detail: { page_key: last, title: "Mount the poles" } },
+      says: "Asked to end Mount the poles",
+    });
   });
 });
 
@@ -1321,14 +1362,20 @@ test("Fleet groups by goals, holds summary questions under pointer until the rea
     );
   });
 
-  // 4. Focus in the summary holds it with the pointer elsewhere, until focus leaves.
+  // 4. The summary holds from the moment it shows, before a finger has touched it, until
+  //    the reader opens a page.
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "ShowSummary" }).resolve(Focus, Component.noop);
-    s.send({ _tag: "FocusChanged", surface: "page" }).expectNone();
     s.shared(FleetLivePages, pages2);
-    assert.equal(s.model.held?.asked?.length, 3);
-    s.send({ _tag: "FocusChanged", surface: "hub" }).expectNone();
+    assert.deepEqual(
+      s.model.held?.asked?.map(({ id }) => id),
+      ["survey", "squirrels", "_since"],
+    );
+    s.send({ _tag: "SelectPage", pageKey: POLES, target: null, thread: null }).resolve(
+      HtmlCommand.ScrollIntoView,
+      { found: true },
+    );
     assert.equal(s.model.glide, 1);
   });
 });

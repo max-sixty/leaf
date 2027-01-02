@@ -44,7 +44,7 @@ import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
 type SummaryShows = typeof SummaryShows.Type;
 
-export const SummaryGoals = Schema.Array(
+const SummaryGoals = Schema.Array(
   Schema.Struct({
     id: Schema.String,
     title: Schema.String,

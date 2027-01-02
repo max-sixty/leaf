@@ -47,7 +47,8 @@ Pick the form that fits the material:
   follows at once, and you hear of it with their next message. A comment would have them
   wait for you each time.
 - **Quantities compared by length, position, or slope** → a chart widget, which draws
-  scales, value tooltips, and commentable points rather than hand-sized CSS bars.
+  scales and commentable points, rather than hand-sized CSS bars. Where the reader wants
+  the amounts too, as with money, print each beside its mark.
 - **Exact lookup values** → a table.
 - **Networks or flows** → a diagram package, or inline `svg.lf-drawing` for a handful of
   boxes whose places carry the meaning. Say on each line what it means, put each fact on

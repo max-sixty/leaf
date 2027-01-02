@@ -34,6 +34,7 @@ import {
   readThreads,
   type WidgetComponent,
   renderHost,
+  reveal,
   Focus,
   Kept,
   scrollIntoView,
@@ -554,12 +555,10 @@ const GoToSection = Command.make(
       const target = readAtom(drawnAtom({ id, maxLevel })).starts[row];
       if (!(target instanceof HTMLElement)) return Component.noop;
       history.pushState(null, "");
-      for (let at: Element | null = target; at; at = at.parentElement)
-        if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
-        else if (at.getAttribute("hidden") === "until-found")
-          at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      scrollIntoView(target, { block: "start" });
-      Focus.to(target, "move");
+      reveal(target, () => {
+        scrollIntoView(target, { block: "start" });
+        Focus.to(target, "move");
+      });
       return Component.noop;
     }),
 );

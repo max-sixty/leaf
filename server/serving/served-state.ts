@@ -465,12 +465,6 @@ export const ServedState = Schema.Struct({
     }),
     "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity a tab compares with each answer's, and the serving Leaf that composes it, its producer (`page-source.ts`).",
   ),
-  tunnel: Schema.optionalKey(
-    doc(
-      Schema.String,
-      "The command that carries a browser on another computer here, in which `HOST` is the name its user reaches this machine by over SSH; absent where the page's server was started neither over SSH nor in a container (`service-record.ts`, `pageLink`).",
-    ),
-  ),
   reading: doc(
     Schema.String,
     "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a freshness event names is compared with. No other page moves it.",

@@ -1,9 +1,6 @@
 # Verbs, `state`, questions, and bound data
 
-What a widget records, hears and shows of a verb, its typed words, its rows of bound data,
-and places it draws on demand. See [`extending-leaf.md`](extending-leaf.md) for packages,
-declarations, widget components, where a widget keeps its state, coordination, and
-keyboard commands.
+[`extending-leaf.md`](extending-leaf.md) covers the rest of a package.
 
 **What a verb records.** `record: { attr: "choice" }` keeps one value in an attribute,
 and `record: { kind: "attribute", attr }` a list of the members that carry it. Words and
@@ -27,6 +24,11 @@ presses. To clear one, record `{ value: null }`, also before a pick after Done. 
 verb has an `attribute` record, another page, such as Fleet, can offer each member by its
 name, and a press there records it without running your code. An element whose answer can
 be several takes `multiple`, which stops that.
+
+**In a copy** made with `leaf page export --runtime`, `available` is false and an action
+records nothing. Where the reader of a copy should still try a control, such as a tick
+that changes a total, keep its value in `Kept` there and record it on the page. A value
+held only in `Model` goes back to its start at each reload.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
@@ -132,6 +134,12 @@ nothing. Values are frozen, so copy before you sort. A widget that draws a value
 as after parsing it, draws it with the `origin` it came with. A widget that shows one
 part of a large value exports `select` (`WidgetMeta["select"]`), so that other parts
 changing doesn't redraw it.
+
+For a JSON file, declare a contract of your own and run `leaf data set` each time the
+file changes. Where nothing can run that command, a `leaf file bind` source follows the
+file by itself. Its contract is `text-document`, a string or an object with the words in
+`text`, for the widget to parse. `package check` draws that contract with a line of
+prose, so check the widget on a page that binds the file.
 
 **Places drawn on demand.** Where a row, page, or visual part is drawn only in another
 state, a link to `#<widget id>:<key>` or a thread can't reach it until the widget answers

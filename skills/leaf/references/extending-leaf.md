@@ -285,8 +285,8 @@ reading, mount `HoldReading` from `/runtime/leaf.js`, as `lf-activity.ts` does. 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
-Words drawn inside a control are left out of comments and search unless the element has
-`data-lf-said`.
+Words drawn inside a control are left out of comments, search and print unless the
+element has `data-lf-said`, as a name the user presses to open it needs.
 
 ## Keyboard commands, focus, and input
 

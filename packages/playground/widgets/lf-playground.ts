@@ -182,6 +182,15 @@ const isSelect = (control: Control | undefined): control is HTMLSelectElement =>
 
 const Field = Schema.Struct({
   name: Schema.String,
+  /** The page's own words for it, or null for a hidden field: its setting's name, with a
+   *  `SLOT` where its value stands among them, and the words of each option. One with no
+   *  name on the page goes by the name it is sent under. */
+  says: Schema.NullOr(
+    Schema.Struct({
+      name: Schema.String,
+      options: Schema.Record(Schema.String, Schema.String),
+    }),
+  ),
   kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text", "value"]),
   value: Schema.Json,
   /** The values a list may hold, in the page's order. */
@@ -389,6 +398,51 @@ const elementsOf = (form: HTMLFormElement) =>
     ) as HTMLFormControlsCollection),
   ].filter((each): each is Control => each.matches("input, select, textarea"));
 
+const SLOT = "\0";
+/** What an element says, less what explains or draws it. */
+const ownWords = (element: Element) => {
+  const copy = element.cloneNode(true) as Element;
+  for (const part of copy.querySelectorAll(
+    "small, svg, canvas, select, textarea, [aria-hidden=true]",
+  ))
+    part.remove();
+  for (const output of copy.querySelectorAll("output")) output.replaceWith(SLOT);
+  return copy.textContent.replace(/\s+/g, " ").trim();
+};
+/** What the author named a control or a group of them, as a screen reader finds it. */
+const nameOn = (element: Element) => {
+  const by = element.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
+  const source = drawnFrom(element);
+  const label = source ? source.attrs["aria-label"] : element.ariaLabel;
+  const named = by.length
+    ? by.flatMap((id) => document.getElementById(id) ?? [])
+    : ((element as Control).labels ?? element.querySelectorAll(":scope > legend"));
+  return (!by.length && label) || [...named].map(ownWords).join(" ");
+};
+const saysOf = (controls: readonly Control[]): Field["says"] => {
+  const [first] = controls as [Control];
+  if (first.type === "hidden") return null;
+  const picks = /^(radio|checkbox)$/.test(first.type);
+  const group = picks && first.closest("fieldset, [role=group], [role=radiogroup]");
+  const heading = group ? nameOn(group) : "";
+  const box = kindOf(controls) === "box";
+  const name = picks && !(box && !heading) ? heading : nameOn(first);
+  const options = box
+    ? heading
+      ? { true: nameOn(first), false: "" }
+      : { true: "on", false: "off" }
+    : Object.fromEntries(
+        controls.flatMap((control) =>
+          isSelect(control)
+            ? [...control.options].map(({ value, text }) => [value, text])
+            : picks
+              ? [[control.value, nameOn(control) || control.value]]
+              : [],
+        ),
+      );
+  return { name: name.replace(/:$/, "") || (picks ? "" : first.name), options };
+};
+
 /** The controls of each field, by name. A name the sent form has is its own. */
 const fieldsIn = (host: Element) => {
   const sent = sentForm(host);
@@ -479,19 +533,25 @@ const reading = (
       // shrink as the user drags, and could move the slider from under the pointer. In an
       // `<output name>` it is part of a sentence, which would show the room as a gap.
       const said = new WeakMap<Element, { text: string; over: string } | null>();
+      // The field an `<output for>` names, by its name or id.
+      const shownBy = (slot: Element) => {
+        const key = (slot.getAttribute("for") ?? "").trim();
+        return (
+          host.querySelector(`[id="${CSS.escape(key)}"]`)?.getAttribute("name") ?? key
+        );
+      };
       const say = () => {
         const fields = fieldsIn(host);
         const shows = { ...last, ...args.aimed };
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
-          const key = (slot.getAttribute("for") ?? "").trim();
-          const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
+          const name = shownBy(slot);
           const source = drawnFrom(slot);
           const over = source ? sourceText(source) : "";
           const own = said.get(slot);
           // Words a new version writes over Leaf's are no script's.
           const theirs =
             own === null || (own?.over === over && slot.textContent !== own.text);
-          const control = fields.get(name ?? key)?.[0];
+          const control = fields.get(name)?.[0];
           const slides =
             !theirs &&
             control?.type === "range" &&
@@ -501,11 +561,11 @@ const reading = (
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
           );
-          const value = shows[name ?? key];
+          const value = shows[name];
           setAttrIfChanged(
             slot,
             "data-lf-playground-would",
-            same(value, last[name ?? key]) ? null : "on",
+            same(value, last[name]) ? null : "on",
           );
           if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
@@ -592,6 +652,7 @@ const reading = (
         const all = forms();
         const fields = [...fieldsIn(host)].map(([name, controls]): Field => ({
           name,
+          says: saysOf(controls),
           kind: kindOf(controls),
           options: optionsIn(controls),
           value: read(controls),
@@ -943,12 +1004,20 @@ const reading = (
                   button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
                   entered,
                   spoken: Object.fromEntries(
-                    ownIn<HTMLOutputElement>(host, "output[name]")
+                    ownIn<HTMLOutputElement>(host, "output")
                       .filter((output) => !output.form || output.form === form)
-                      .map((output) => [
-                        output.name,
-                        wordsOf(get, output, { format: "lines" }).trim(),
-                      ]),
+                      .flatMap((output) => {
+                        // A script's words for a value, such as “$7.50”, are its name's.
+                        const shown = shownBy(output);
+                        const controls = fieldsIn(host).get(shown);
+                        const theirs =
+                          controls &&
+                          /number|value/.test(kindOf(controls)) &&
+                          !said.get(output);
+                        const name = output.name || (theirs && shown);
+                        const text = wordsOf(get, output, { format: "lines" }).trim();
+                        return name ? [[name, text]] : [];
+                      }),
                   ),
                 }),
               );
@@ -2096,6 +2165,7 @@ export const Playground = Html.component({
       const { says: said = "", value = "" } =
         model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
+      const before = props.state.choose.detail?.values ?? {};
       return $.evolve({
         ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
       }).run(
@@ -2109,8 +2179,7 @@ export const Playground = Html.component({
             ),
             ...(Object.keys(says).length && { says }),
           },
-          summary:
-            answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
+          summary: answerIn(model.fields, values, says, before).join(" · ") || said,
         }),
       );
     },
@@ -2577,14 +2646,48 @@ export const Playground = Html.component({
   },
 });
 
-// What is sent, in the words the page showed where it had some.
-const answerIn = (values: Values, says: Readonly<Record<string, string>>) => {
-  const rest = Object.entries(values)
-    .filter(([name, item]) => !(name in says) && words(item))
-    .map(([name, item]) => `${name}: ${words(item, ", ")}`);
-  return [...Object.values(says).map((said) => words(said)), rest.join(", ")]
+/** The value `held` of a field, in the page's words. */
+const valueSaid = ({ says }: Field, held: Json | undefined) =>
+  [held ?? ""]
+    .flat()
+    .map((each) => says?.options[words(each)] ?? words(each))
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
+
+/** A setting and its value, as the page would put them. */
+const settingSaid = (name: string, value: string) =>
+  name.includes(SLOT)
+    ? name.replace(SLOT, value)
+    : [name, value || "none"].filter(Boolean).join(": ");
+
+/** What is sent, in the page's words: those sent with it, then each setting, first the
+ *  ones that differ from the answer `before` it, or from how the page started. */
+const answerIn = (
+  fields: readonly Field[],
+  values: Values,
+  says: Readonly<Record<string, string>>,
+  before: Values,
+) => {
+  const said = fields.filter((field) => field.says && field.name in values);
+  const settings = [...Map.groupBy(said, ({ says }) => says!.name)].map(
+    ([name, all]) => {
+      const held = all.map(
+        (field) => says[field.name] ?? valueSaid(field, values[field.name]),
+      );
+      const value = held.filter(Boolean).join(", ");
+      const moved = all.some(
+        (field) => !same(values[field.name], before[field.name] ?? field.start),
+      );
+      // One the page started empty says nothing until the user fills it.
+      return { moved, text: value || moved ? settingSaid(name, value) : "" };
+    },
+  );
+  return [
+    ...Object.entries(says).flatMap(([name, text]) => (name in values ? [] : [text])),
+    ...settings
+      .toSorted((a, b) => Number(b.moved) - Number(a.moved))
+      .map(({ text }) => text),
+  ].filter(Boolean);
 };
 
 const leaving = Subscription.make(

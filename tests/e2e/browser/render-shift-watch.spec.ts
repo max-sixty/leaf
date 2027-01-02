@@ -1596,6 +1596,8 @@ test("widget preparations own their late landing only when begun by trusted inpu
     leafPage(
       "Preparation",
       `<button id="press">Elsewhere</button><lf-diff id="patch" collapsed><pre>${escapeAttr(patch)}</pre></lf-diff><button id="control">Control</button>`,
+      // The words that hold an undrawn file's room leave it, so its rows move what follows.
+      { head: "<style>.lf-diff-undrawn { position: absolute !important; }</style>" },
     ),
   );
 

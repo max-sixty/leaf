@@ -608,13 +608,13 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       // many, as a diff draws the rows of a file that a match in it opens, they go on to
       // the one in its place.
       const follow = () => {
-        const { found, active } = search.peek();
+        const { found, active } = read(search.atom);
         const was = found[active];
-        const replaced = was && !matchIsRangeable(was) && following();
+        const replaced = was && !was[0]!.node.isConnected && following();
         const open = pageSearchOpen(read);
         if (!open && !replaced) return;
         refresh();
-        const now = search.peek();
+        const now = read(search.atom);
         const standing = now.found[now.active];
         if (!replaced || !standing || now.found.length !== found.length) return;
         show(standing);
@@ -623,9 +623,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       // Each change is heard in the task that made it, and answered in a later one, when
       // the first of them finds again and the rest find nothing stale.
       yield* Stream.runForEach(walk.changes, () =>
-        search.peek().query
-          ? Effect.andThen(Effect.yieldNow, Effect.sync(follow))
-          : Effect.void,
+        Effect.andThen(Effect.yieldNow, Effect.sync(follow)),
       ).pipe(Effect.forkScoped({ startImmediately: true }));
 
       // Stands the search on the match at `index`, with the user on it where it `lands`.

@@ -244,9 +244,8 @@ lf-rehearsal lf-icon {
     font-size: 0.875rem;
     text-wrap: balance;
 
-    & .beat,
-    & .at-time {
-      white-space: nowrap;
+    & > span {
+      display: inline-block;
     }
   }
 }

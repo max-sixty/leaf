@@ -168,6 +168,70 @@ test("a key runs its command on a keyboard of another script, and by its charact
   assert.equal(await press("ㅊ", "KeyC"), "c");
 });
 
+test("a letter a list or a nearer command keeps is never read by its key's position", async (t) => {
+  /** @type {string | undefined} */
+  let prevented;
+  const ran = await drawn(
+    t,
+    () => [
+      row("key.comment", ["c"]),
+      row("key.undo", ["z"]),
+      row("key.fold", ["."]),
+      row("key.search", ["/"]),
+      row("key.save", ["Mod+."]),
+    ],
+    {
+      scope: "card",
+      title: "Card",
+      stands: "page",
+      rows: [
+        row("card.own", ["с"], { native: true }),
+        row("card.away", ["я"], { does: "unavailable" }),
+      ],
+    },
+  );
+  /** @param {string} key @param {string} code @param {object} [held] */
+  const press = async (key, code, held) => {
+    const before = ran() ?? "";
+    const event = new KeyboardEvent("keydown", {
+      key,
+      code,
+      bubbles: true,
+      cancelable: true,
+      ...held,
+    });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    await settled();
+    prevented = String(event.defaultPrevented);
+    return (ran() ?? "").slice(before.length).trim();
+  };
+  // The card binds Cyrillic с and leaves the browser its answer, so the page's c never runs.
+  assert.equal(await press("с", "KeyC"), "");
+  assert.equal(prevented, "false");
+  // Nor does its z while the card's own я can't run.
+  assert.equal(await press("я", "KeyZ"), "");
+  assert.equal(await press("ю", "Period"), "key.fold");
+
+  const list = document.createElement("div");
+  list.innerHTML = '<div role="option" tabindex="0">юг</div>';
+  list.setAttribute("role", "listbox");
+  document.body.append(list);
+  t.after(() => list.remove());
+  /** @type {HTMLElement} */ (list.firstElementChild).focus();
+  await settled();
+  for (const [key, code] of [
+    ["ظ", "Slash"],
+    ["ю", "Period"],
+    ["ψ", "KeyC"],
+  ]) {
+    assert.equal(await press(key, code), "", key);
+    assert.equal(prevented, "false", key);
+  }
+  // Ctrl types nothing, and punctuation names no item.
+  assert.equal(await press("ю", "Period", { ctrlKey: true }), "key.save");
+  assert.equal(await press("/", "Slash"), "key.search");
+});
+
 test("a command asked for with no key reaches its owner, each time it is asked", async (t) => {
   const ran = await drawn(t, () => [row("page.fold", ["."], { touch: "Fold" })]);
   askKey({ scope: "page", command: "page.fold" });

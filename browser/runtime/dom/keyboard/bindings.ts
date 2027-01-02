@@ -19,7 +19,6 @@ import {
   Schema,
   UiAtom,
   type Html,
-  type HtmlSubscription,
 } from "/vendor/effect-ui.js";
 import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -223,11 +222,15 @@ export const latinPress = <P extends Html.KeyPayload>(press: P): P => ({
 });
 /** Reads a press against `rows`, by the character it typed and then, where no row binds
  *  that, by its key (`latinPress`), so a page may still bind a letter of its own script.
+ *  A press whose character `spokenFor` says something else keeps is read by that alone.
  *  Every binding, a widget's included, is matched here. */
-export const matching = <Msg>(rows: readonly HtmlKeyboard.Shortcut<Msg>[]) => {
+export const matching = <Msg>(
+  rows: readonly HtmlKeyboard.Shortcut<Msg>[],
+  spokenFor: (press: Html.KeyPayload) => boolean = () => false,
+) => {
   const table = HtmlKeyboard.shortcuts(rows);
-  return (press: Html.KeyPayload | HtmlSubscription.GlobalPayload<Html.KeyPayload>) =>
-    table(press) ?? table(latinPress(press));
+  return (press: Html.KeyPayload) =>
+    table(press) ?? (spokenFor(press) ? undefined : table(latinPress(press)));
 };
 /** Whether `press` makes `binding`, wherever it was typed and however often it repeats. */
 export const answers = (binding: string, press: Html.KeyPayload) =>

@@ -340,8 +340,12 @@ const documentRevisionFromReferer = Effect.fnUntraced(function* (
   return activeRev;
 });
 
+/** One of the page's files: a request for what the page loads has the copy of the revision
+ *  that asked, and the address a link opens (`latest`) the active revision's. A reload
+ *  repeats the `Referer` of the page the link was pressed on, so it can't say which. */
 export const servePageFile = Effect.fn("assets.servePageFile")(function* (
   logicalPath: string,
+  { latest = false }: { readonly latest?: boolean } = {},
 ): Effect.fn.Return<
   HttpServerResponse.HttpServerResponse,
   PageSourceError,
@@ -349,10 +353,9 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
 > {
   const ctx = yield* PageRequest;
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const revision = yield* documentRevisionFromReferer(
-    ctx,
-    request.headers["referer"] ?? "",
-  );
+  const revision = yield* latest
+    ? ctx.source.activeRevision
+    : documentRevisionFromReferer(ctx, request.headers["referer"] ?? "");
   if (revision === null) return yield* notFound;
   return yield* Effect.gen(function* () {
     const artifact = yield* ctx.source.executingFor(revision);

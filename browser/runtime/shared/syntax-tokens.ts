@@ -4,6 +4,7 @@
    composes into a page, and a failure is the caller's to report. Leaf colors the
    page's own blocks itself (`highlightCode` in the package API), and `langForPath` there
    names the language a file path means, by the page's composed `$languages` table. */
+import { isElement, isText } from "./shadow-tree.js";
 import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 
 // The language a block of code names, by HTML's own convention for it: a class prefixed
@@ -185,8 +186,9 @@ type Tokenized = {
 
 // Each token color's CSS Custom Highlight, registered lazily in `CSS.highlights` as
 // `${prefix}${var}`: `lf-token-<var>` for windowed text documents (`text-document.css`)
-// and `lf-syntax-<var>` for plain code blocks (`marks.css`). Separate highlight sets
-// keep windowed document scrolling independent of the rest of the page's code blocks.
+// and `lf-syntax-<var>` for plain code blocks (`marks.css`) and diffs (`diff-drawn.css`).
+// Separate highlight sets keep windowed document scrolling independent of the rest of the
+// page's code.
 // A highlight carries only layout-free properties (css-highlight-api-1), so tokens keep
 // their theme color without font style (browser/browser-support.md, "Font style in
 // syntax highlights"). A token whose color is no `--lf-*` variable, or that has none,
@@ -206,6 +208,60 @@ export function tokenHighlight(
     CSS.highlights.set(name, highlight);
   }
   return highlight;
+}
+
+/** Non-empty text nodes under `parent` in tree order, matching `textContent`. */
+export function textNodes(parent: Node, out: Text[] = []): Text[] {
+  for (let node = parent.firstChild; node; node = node.nextSibling) {
+    if (isText(node)) {
+      if (node.data.length) out.push(node);
+    } else if (isElement(node)) {
+      textNodes(node, out);
+    }
+  }
+  return out;
+}
+
+export const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
+
+export type PaintedRange = readonly [Highlight, StaticRange];
+
+/** Paints `tokens` over the text of `nodes`, which they spell in order, registering one
+ * `StaticRange` per text-node slice on its color's `lf-syntax-*` `Highlight`, and returns
+ * what it registered, for the caller to take off. The nodes stay untouched. */
+export function paintTokens(
+  nodes: readonly Text[],
+  tokens: readonly SyntaxToken[],
+): PaintedRange[] {
+  const ranges: PaintedRange[] = [];
+  let index = 0;
+  let offset = 0;
+  for (const node of nodes) {
+    let pos = 0;
+    let remaining = node.data.length;
+    for (let token; remaining > 0 && (token = tokens[index]);) {
+      const length = Math.min(remaining, token.text.length - offset);
+      const highlight = tokenHighlight(token.style, SYNTAX_HIGHLIGHT_PREFIX);
+      if (highlight) {
+        const range = new StaticRange({
+          startContainer: node,
+          startOffset: pos,
+          endContainer: node,
+          endOffset: pos + length,
+        });
+        highlight.add(range);
+        ranges.push([highlight, range]);
+      }
+      pos += length;
+      remaining -= length;
+      offset += length;
+      if (offset === token.text.length) {
+        index++;
+        offset = 0;
+      }
+    }
+  }
+  return ranges;
 }
 
 // Tokens re-cut so none crosses a newline: one array of {text, style} per line, in source

@@ -36,12 +36,10 @@
  * Rendering. An open file's lines are drawn by a Subscription the component holds
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
  * come back as data, each line's attributes and markup, which the Model keeps by path
- * (`rendered`) and the view draws. A file's first lines come in plain ink, so the page
- * shows them before any highlighting, and their syntax colors follow in batches of files
- * (`landing`), without moving a line. Each file's `DiffHunksRenderer` stays cached
- * beside its parse (`prepared`), so the Subscription that draws a file again with more
- * of its hidden lines re-slices the already highlighted rows rather than
- * highlighting them anew. Every line draws whole, so the reader, find in page and a
+ * (`rendered`) and the view draws. Their syntax colors are painted over the lines' text
+ * once the reader nears the file (`PaintSyntax`), so coloring replaces no node. Each file's `DiffHunksRenderer` stays cached beside its parse
+ * (`prepared`), so the Subscription that draws a file again with more of its hidden lines
+ * re-slices the rows it has. Every line draws whole, so the reader, find in page and a
  * comment's passage reach all of its words. A line too long for Leaf to color in a code
  * block (`maxLineLength`), such as minified code, draws without syntax colors or marks
  * on its changed words, since finding either can take seconds. A press on a separator
@@ -146,6 +144,7 @@ import {
   Tell,
   WalkStop,
   type WidgetKeys,
+  whenNear,
   widgetProps,
   withKeys,
 } from "/runtime/leaf.js";
@@ -167,7 +166,15 @@ import {
 } from "/runtime/lib/effect-helpers.js";
 import { setAttrIfChanged, layoutPx } from "/runtime/lib/dom-diff.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
+import {
+  ensureSyntaxLanguage,
+  hangColumns,
+  type PaintedRange,
+  paintTokens,
+  syntax,
+  textNodes,
+  tokenLines,
+} from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -578,9 +585,20 @@ function sourceLines(file: FileDiffMetadata): SourceLine[] {
   return lines;
 }
 
-// Each side's lines by the names a comment keeps them by (`lineNames`): those of the
-// patch's hunks, or every line where the file came whole, so expanding hidden lines
-// renames none. Only a removed line goes by its name in the old text.
+// A side's lines by number: those of the patch's hunks, or every line where the file
+// came whole.
+function sideLines(file: ParsedFile, side: "old" | "new"): [number, string][] {
+  const words = side === "old" ? file.deletionLines : file.additionLines;
+  const numbers = file.isPartial
+    ? sourceLines(file).flatMap(
+        (line) => (side === "old" ? line.oldLine : line.newLine) ?? [],
+      )
+    : words.map((_, index) => index + 1);
+  return numbers.map((line, index) => [line, words[index]!.replace(/\r?\n$/, "")]);
+}
+
+// Each side's lines by the names a comment keeps them by (`lineNames`), so expanding
+// hidden lines renames none. Only a removed line goes by its name in the old text.
 type LineNames = Readonly<Record<"old" | "new", ReadonlyMap<number, string>>> & {
   /** The line each name is, by its numbers. */
   readonly lines: ReadonlyMap<string, DiffCoordinate>;
@@ -590,24 +608,13 @@ function namesOf(file: ParsedFile): LineNames {
   let found = namesByFile.get(file);
   if (!found) {
     const path = file.name;
-    const given = sourceLines(file);
-    const named = (side: "old" | "new", words: readonly string[]) => {
-      const numbers = file.isPartial
-        ? given.flatMap((line) => (side === "old" ? line.oldLine : line.newLine) ?? [])
-        : words.map((_, index) => index + 1);
-      return lineNames(
-        path,
-        side,
-        numbers.map((line, index) => [line, words[index]!.replace(/\r?\n$/, "")]),
-      );
-    };
-    const removed = named("old", file.deletionLines);
-    const current = named("new", file.additionLines);
+    const removed = lineNames(path, "old", sideLines(file, "old"));
+    const current = lineNames(path, "new", sideLines(file, "new"));
     const old = new Map<number, string>();
     const lines = new Map<string, DiffCoordinate>();
     for (const [newLine, name] of current)
       lines.set(name, { path, side: "new", newLine });
-    for (const line of given) {
+    for (const line of sourceLines(file)) {
       const name =
         line.side === "old" ? removed.get(line.oldLine!)! : current.get(line.newLine!)!;
       if (line.side === "old") old.set(line.oldLine!, name);
@@ -937,8 +944,6 @@ type Rendering = {
   readonly digits: number;
   readonly columns: 1 | 2;
   readonly rows: readonly Row[];
-  /** Whether the rows have the syntax colors they will ever have. */
-  readonly colored: boolean;
 };
 
 const OPTIONS: Readonly<DiffHunksRendererOptions> = Object.freeze({
@@ -954,24 +959,6 @@ const OPTIONS: Readonly<DiffHunksRendererOptions> = Object.freeze({
 type HastElement = RowSpec["content"];
 type HastContent = HastElement["children"][number];
 type PierreModule = typeof import("/vendor/pierre-diffs.esm.js");
-
-function isSyntaxStyle(style: string, foreground: string): boolean {
-  for (const decl of style.split(";")) {
-    const colon = decl.indexOf(":");
-    if (colon < 0) continue;
-    const prop = decl.slice(0, colon).trim().toLowerCase();
-    const value = decl.slice(colon + 1).trim();
-    if (!value) continue;
-    if (
-      (prop === "color" && value !== foreground) ||
-      prop === "font-style" ||
-      prop === "font-weight" ||
-      prop === "text-decoration"
-    )
-      return true;
-  }
-  return false;
-}
 
 function rowAttrs(
   properties: HastElement["properties"],
@@ -994,24 +981,9 @@ function hastText(nodes: readonly HastContent[]): string {
   return text;
 }
 
-// Keep Shiki styles intact; `data-lf-syn` lets the render check inspect themed glyphs.
-function markSyntax(nodes: readonly HastContent[], foreground: string): void {
-  for (const node of nodes) {
-    if (node.type !== "element") continue;
-    if (
-      node.tagName === "span" &&
-      typeof node.properties.style === "string" &&
-      isSyntaxStyle(node.properties.style, foreground)
-    )
-      node.properties["data-lf-syn"] = true;
-    markSyntax(node.children, foreground);
-  }
-}
-
 type PreparedFile = {
   readonly renderer: PierreDiffHunksRenderer;
   readonly module: PierreModule;
-  readonly foreground: string;
   readonly digits: number;
 };
 
@@ -1052,23 +1024,15 @@ function lineFromAttrs(attrs: Attributes): {
 
 // The file as its renderer draws it in `lang`. Pierre keeps the words it last marked up
 // for as long as it is asked for the same `cacheKey`.
-const inLanguage = (file: ParsedFile, lang: string): FileDiffMetadata => ({
-  ...file,
-  lang,
-  cacheKey: lang,
-});
-
 function drawRows(
   source: ParsedSource,
-  { renderer, module, foreground, digits }: PreparedFile,
-  lang: string,
+  { renderer, module, digits }: PreparedFile,
   expanded: FileExpansion,
-  colored: boolean,
 ): Rendering {
   const { attributeFor, hastToHtml, i18n } = module;
   const expandedMap = toExpandedMap(source.file, expanded);
   renderer.setExpandedHunksMap(expandedMap);
-  const result = renderer.renderDiff(inLanguage(source.file, lang));
+  const result = renderer.renderDiff({ ...source.file, lang: "text" });
   if (!result) throw new Error(`Pierre drew no rows of ${source.path}`);
   const { file } = source;
   const headSet = new Set(hunkHeads(file));
@@ -1088,7 +1052,6 @@ function drawRows(
       if (head) matchedHeads++;
       lineCount++;
       const text = hastText(node.children);
-      markSyntax(node.children, foreground);
       rows.push({
         kind: "line",
         key,
@@ -1124,7 +1087,6 @@ function drawRows(
         continue;
       }
     }
-    markSyntax(node.children, foreground);
     rows.push({
       kind: "chrome",
       attrs,
@@ -1149,15 +1111,15 @@ function drawRows(
   const columns: 1 | 2 =
     file.deletionLines.length > 0 && file.additionLines.length > 0 ? 2 : 1;
   const expandedKey = fileExpandedKey(file, expanded);
-  return { fileKey, expandedKey, digits, columns, rows, colored };
+  return { fileKey, expandedKey, digits, columns, rows };
 }
 
-// Pierre owns parsing, highlighting and word differences. Leaf gives each source line
+// Pierre owns parsing and word differences. Leaf gives each source line
 // one native row, drawn from what Pierre made of it: its attributes and its marked-up
 // words. Leaf's own block layout needs neither Pierre's parallel-column DOM nor its
 // layout stylesheet and resize manager.
 async function prepareFile(file: ParsedFile): Promise<PreparedFile> {
-  const [module, { themeName, foreground, maxLineLength }] = await Promise.all([
+  const [module, { themeName, maxLineLength }] = await Promise.all([
     pierre(),
     ensureSyntaxLanguage(null),
   ]);
@@ -1183,7 +1145,6 @@ async function prepareFile(file: ParsedFile): Promise<PreparedFile> {
   return {
     renderer,
     module,
-    foreground,
     digits: String(largest).length,
   };
 }
@@ -1194,55 +1155,30 @@ async function prepare(file: ParsedFile) {
   return ready;
 }
 
-async function loadLanguage({ renderer }: PreparedFile, lang: string) {
-  await ensureSyntaxLanguage(lang);
-  await renderer.initializeHighlighter([lang]);
+async function renderFile(source: ParsedSource, expanded: FileExpansion) {
+  return drawRows(source, await prepare(source.file), expanded);
 }
 
-// Highlights a file, which Pierre keeps for the drawing in color that follows. That
-// holds the main thread, so each file's is a task of its own, which input can come
-// between. One whose language fails to load says so as it draws (`renderFile`).
-async function highlight(file: ParsedFile, signal: AbortSignal) {
-  const lang = langForPath(file.name);
-  if (!lang) return;
-  const ready = await prepare(file);
-  await loadLanguage(ready, lang);
-  await new Promise((resolve) => setTimeout(resolve));
-  if (!signal.aborted) ready.renderer.renderDiff(inLanguage(file, lang));
-}
-
-// A language whose colors failed to load fails the same way on every later draw, since
-// its load stays rejected, so it is reported once and its files draw plain from then on.
-// A failed draw concerns only its own file, so it is reported and never joins the set.
-const failedLanguages = new Set<string>();
-
-async function languageLoads(ready: PreparedFile, lang: string) {
-  if (failedLanguages.has(lang)) return false;
-  try {
-    await loadLanguage(ready, lang);
-    return true;
-  } catch (error) {
-    if (!failedLanguages.has(lang)) reportError(error);
-    failedLanguages.add(lang);
-    return false;
+type LineTokens = ReturnType<typeof tokenLines>[number];
+type SideTokens = ReadonlyMap<number, LineTokens>;
+// Each file's tokens by side and line number.
+const tokensByFile = new WeakMap<
+  ParsedFile,
+  Promise<Readonly<Record<"old" | "new", SideTokens>>>
+>();
+function tokensOf(file: ParsedFile, lang: string) {
+  let found = tokensByFile.get(file);
+  if (!found) {
+    const side = async (name: "old" | "new"): Promise<SideTokens> => {
+      const lines = sideLines(file, name);
+      const { tokens } = await syntax(lines.map(([, text]) => text).join("\n"), lang);
+      const cut = tokenLines(tokens);
+      return new Map(lines.map(([line], index) => [line, cut[index] ?? []]));
+    };
+    found = (async () => ({ old: await side("old"), new: await side("new") }))();
+    tokensByFile.set(file, found);
   }
-}
-
-// A file whose colors fail stays readable in plain ink.
-async function renderFile(
-  source: ParsedSource,
-  expanded: FileExpansion,
-  colored: boolean,
-) {
-  const lang = langForPath(source.file.name);
-  const ready = await prepare(source.file);
-  if (colored && lang && (await languageLoads(ready, lang)))
-    try {
-      return drawRows(source, ready, lang, expanded, true);
-    } catch (error) {
-      reportError(error);
-    }
-  return drawRows(source, ready, "text", expanded, colored || !lang);
+  return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -1326,8 +1262,7 @@ const Press = Schema.Struct({
 // the user or a datum reveal opened, and `threadExpanded` those an unresolved thread
 // opened in this tab (retained across remote resolution so a line and its seat stay put
 // while the user reads or replies); `active` the file `view="file"` shows; `rendered`
-// and `refused` what Pierre made of each file's parse; `highlighted` the parses, by
-// `fileKey`, whose colors came ready after their plain rows, in the order they did;
+// and `refused` what Pierre made of each file's parse;
 // `pending` a step awaiting its destination or a separator press awaiting the rows it
 // showed, whichever the user made last, since either ends the other's gesture, and `walk`
 // the stop the last step reached, numbered from one count (`steps`); `trip` the last trip
@@ -1341,7 +1276,6 @@ const DiffModel = Schema.Struct({
   expanded: ExpandedRecord,
   threadExpanded: ExpandedRecord,
   rendered: Schema.Record(Schema.String, RenderingSchema),
-  highlighted: Schema.Array(Schema.String),
   refused: Schema.Record(
     Schema.String,
     Schema.Struct({ fileKey: Schema.String, message: Schema.String }),
@@ -1371,7 +1305,6 @@ export const DiffMessage = UiSchema.TaggedEnum({
   },
   Asked: { id: Schema.Number, key: Schema.String },
   RenderedFile: { path: Schema.String, rendering: RenderingSchema },
-  Highlighted: { fileKey: Schema.String },
   FailedRenderFile: {
     path: Schema.String,
     fileKey: Schema.String,
@@ -1417,10 +1350,6 @@ type Entry = {
   readonly rendering: Rendering | null;
   /** Whether `rendering` is of the file's current parse. */
   readonly current: boolean;
-  /** Whether the rows last drawn for the file have the colors they will ever have. */
-  readonly colored: boolean;
-  /** Whether the colors of the file's parse are ready to draw. */
-  readonly highlighted: boolean;
   readonly wanted: boolean;
 };
 
@@ -1434,9 +1363,6 @@ type Derived = {
   readonly tools: boolean;
   /** Whether every file the user wants drawn is drawn from its current parse. */
   readonly settled: boolean;
-  /** The parses, by `fileKey`, whose colors are drawn now. Each landing lays the page
-   *  out again, so they land once 1, 2, 4, 8 and so on are ready, and once all are. */
-  readonly landing: ReadonlySet<string>;
 };
 
 const needleOf = (query: string) => query.trim().toLocaleLowerCase();
@@ -1494,7 +1420,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     authoredNotes(props).map(noteCoordinate),
     files,
   );
-  const highlighted = new Set(model.highlighted);
   const entries = files.map((source): Entry => {
     const { path } = source;
     const parsed = "file" in source ? source : null;
@@ -1546,19 +1471,10 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       // An earlier parse's rows stand only in an open file the reader can see.
       rendering: current || (open && !filtered) ? drawn : null,
       current,
-      colored: drawn?.colored ?? false,
-      highlighted: parsed !== null && highlighted.has(parsed.fileKey),
       wanted,
     };
   });
   const wanted = entries.filter((entry) => entry.wanted);
-  const parses = new Set(
-    wanted.flatMap(({ source }) => ("file" in source ? [source.fileKey] : [])),
-  );
-  const ready = model.highlighted.filter((fileKey) => parses.has(fileKey));
-  const batch = wanted.every((entry) => entry.colored || entry.highlighted)
-    ? ready.length
-    : 2 ** Math.floor(Math.log2(ready.length));
   const derived = {
     records,
     origins: originsOf(props),
@@ -1567,7 +1483,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     active,
     tools: !props.singleFile && entries.length > 1,
     settled: wanted.every((entry) => entry.current),
-    landing: new Set(ready.slice(0, batch)),
   };
   derivations.set(model, { props, derived });
   return derived;
@@ -2018,6 +1933,70 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
   }),
 );
 
+// A language whose grammar failed to load fails the same way for every file in it.
+const failures = new WeakSet<object>();
+
+// Paints the syntax colors of a file's rows over their text, once the reader nears the
+// file and again as its rows change. Colors that fail leave the text in plain ink.
+const PaintSyntax = Mount.make(
+  "PaintDiffSyntax",
+  { args: { file: objectRef<ParsedFile>(), rendering: objectRef<Rendering>() } },
+  (pre: HTMLElement, _initial, changes) =>
+    Effect.gen(function* () {
+      let painted: PaintedRange[] = [];
+      const clear = () => {
+        for (const [highlight, range] of painted) highlight.delete(range);
+      };
+      yield* Effect.addFinalizer(() => Effect.sync(clear));
+      yield* Effect.callback<void>((resume) =>
+        Effect.sync(whenNear(pre, () => resume(Effect.void))),
+      );
+      const paint = async ({
+        file,
+        rendering,
+      }: {
+        file: ParsedFile;
+        rendering: Rendering;
+      }) => {
+        const lang = langForPath(file.name);
+        // Each file's first colors are a task of its own, which input can come between.
+        if (!painted.length) await new Promise((resolve) => setTimeout(resolve));
+        const tokens = lang ? await tokensOf(file, lang) : null;
+        return () => {
+          clear();
+          const lines = pre.querySelectorAll(
+            ":scope > code > .lf-diff-rows > .lf-diff-line",
+          );
+          const rows = rendering.rows.filter((row) => row.kind === "line");
+          painted = rows.flatMap(({ side, oldLine, newLine }, index) => {
+            const line =
+              side === "old" ? tokens?.old.get(oldLine!) : tokens?.new.get(newLine!);
+            const words = lines[index]?.querySelector(":scope > [data-line]");
+            return line && words ? paintTokens(textNodes(words), line) : [];
+          });
+        };
+      };
+      yield* changes.pipe(
+        Stream.switchMap((args) =>
+          Stream.fromEffect(
+            Effect.tryPromise(() => afterPresentation(() => paint(args))).pipe(
+              Effect.andThen((land) => Effect.sync(land)),
+              Effect.catch(({ cause }) =>
+                Effect.sync(() => {
+                  if (cause instanceof Error && failures.has(cause)) return;
+                  if (cause instanceof Error) failures.add(cause);
+                  reportError(cause);
+                }),
+              ),
+            ),
+          ),
+        ),
+        Stream.runDrain,
+      );
+      return Component.noop;
+    }),
+);
+
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 // The files as threads stand in them: those the filter shows, each with whether its rows
@@ -2166,7 +2145,7 @@ const coordinateOf = (
   ...(newLine !== null && { newLine }),
 });
 
-// A source line's row: its numbers, and the line Pierre highlighted, which is the datum,
+// A source line's row: its numbers, and the line Pierre drew, which is the datum,
 // of the page source `source`.
 function lineRow(
   h: H,
@@ -2319,7 +2298,7 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
 function fileRows(
   h: H,
   rendering: Rendering,
-  path: string,
+  source: ParsedSource,
   opener: boolean,
   origins: Origins,
   seats: readonly string[],
@@ -2327,6 +2306,7 @@ function fileRows(
   walk: FileWalk | null,
 ) {
   const { digits, columns } = rendering;
+  const { path } = source;
   // While a hunk of this file holds the walk stop, the heads that bound its hunks bear
   // the ids its place names them by.
   const headId = (key: string) =>
@@ -2371,12 +2351,22 @@ function fileRows(
       seat ? threadOutlet(h, row.key, coordinateOf(path, row)) : null,
     ];
   });
+  // Whether the rows are only lines and bars, whose height the stylesheet knows.
+  const sized = !notes.length && seats.every((seat) => seat === fileKey(path));
+  const bars = rendering.rows.filter(({ kind }) => kind === "separator").length;
   // The block is its source's overlay focus face (surfaces.css, `data-lf-focus-face="over"`):
   // the ring stands over the rows the source scrolls, outside its scrollport.
   return h.pre
     .key("rows")
-    .class("lf-diff-code")
+    .class(
+      `lf-diff-code${sized ? " lf-diff-sized" : ""}${bars ? " lf-diff-barred" : ""}`,
+    )
+    .style({
+      "--lf-diff-lines": `${rendering.rows.length}`,
+      "--lf-diff-bars": `${bars}`,
+    })
     .attr("data-lf-focus-face", "over")
+    .onMount(PaintSyntax({ file: source.file, rendering }))
     .children(
       h.code
         .attr("data-code", "")
@@ -2493,11 +2483,11 @@ function fileEntry(h: H, props: FileProps) {
                 .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
                 .children(`Couldn’t be shown: ${error}`)
-            : rendering
+            : rendering && "file" in source
               ? fileRows(
                   h,
                   rendering,
-                  path,
+                  source,
                   opener,
                   { before, after },
                   seats,
@@ -3085,60 +3075,20 @@ function view(h: H, props: DiffProps, model: DiffModel) {
 // The component
 // ---------------------------------------------------------------------------
 
-// Whether the user has words of the file at `path` selected, or is pressing on one of its
-// lines, as at the start of the drag that selects them.
-const heldByUser = (path: string) => {
-  const selection = getSelection();
-  const ends = selection?.isCollapsed
-    ? []
-    : [selection?.anchorNode, selection?.focusNode].map((node) =>
-        node instanceof Element ? node : node?.parentElement,
-      );
-  return [document.querySelector(".lf-diff-line:active"), ...ends].some(
-    (node) => node?.closest<HTMLElement>(".lf-diff-file")?.dataset.lfPath === path,
-  );
-};
-
-// Colors replace the nodes that hold a line's words, which would cut short a selection
-// ending in them, so a file the user has one in keeps its plain ink until it goes.
-const userLeaves = (path: string) =>
-  Stream.mergeAll(
-    ["selectionchange", "pointerup", "pointercancel", "keyup"].map((type) =>
-      Stream.fromEventListener(document, type),
-    ),
-    { concurrency: "unbounded" },
-  ).pipe(
-    // A line is `:active` until the event that ends the press has been handled.
-    Stream.tap(() => Effect.yieldNow),
-    Stream.merge(Stream.succeed(null)),
-    Stream.takeUntil(() => !heldByUser(path)),
-    Stream.runDrain,
-  );
-
 const attempt = <A>(work: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: describeFailure });
 
 // A file's rows drawn by Pierre while the file is wanted and its rows of its current
 // text and expansion state are missing, in a Subscription named by that text
 // (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
-// it lands. Once the colors of plain rows land, another draws the rows in them. Rows
-// that replace colored ones come colored, in the task their text arrives in, since Leaf
-// keeps the user's place only until the next frame.
-// An expansion of plain rows stays plain, since the user may have words of them selected.
-const renderOne = (
-  { expanded, expandedKey, current, colored }: Entry,
-  source: ParsedSource,
-) => {
+// it lands.
+const renderOne = ({ expanded, expandedKey }: Entry, source: ParsedSource) => {
   const { fileKey, path } = source;
   return Subscription.make(
-    `${current ? "color" : "render"}:${fileKey}:${expandedKey}`,
-    Stream.suspend(() => {
-      const first = current ? userLeaves(path) : Effect.void;
-      return Stream.fromEffect(
-        first.pipe(
-          Effect.andThen(
-            attempt(() => renderFile(source, expanded, current || colored)),
-          ),
+    `render:${fileKey}:${expandedKey}`,
+    Stream.suspend(() =>
+      Stream.fromEffect(
+        attempt(() => renderFile(source, expanded)).pipe(
           Effect.match({
             onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
             onFailure: (message) =>
@@ -3149,24 +3099,10 @@ const renderOne = (
               }),
           }),
         ),
-      );
-    }),
-  );
-};
-
-// Gets ready the colors of a file whose rows stand in plain ink.
-const highlightOne = ({ file, fileKey }: ParsedSource) =>
-  Subscription.make(
-    `highlight:${fileKey}`,
-    Stream.suspend(() =>
-      Stream.fromEffect(
-        attempt((signal) => afterPresentation(() => highlight(file, signal))).pipe(
-          Effect.ignore,
-          Effect.as(DiffMessage.Highlighted({ fileKey })),
-        ),
       ),
     ),
   );
+};
 
 /** `model.rendered` once `paths` come into view: a file that was closed or filtered
  *  out across a revision drops the rows its earlier parse drew, so it shows its
@@ -3383,7 +3319,6 @@ export const Diff = Html.component({
     expanded: DiffExpanded.read(props),
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
-    highlighted: [],
     refused: {},
     steps: 0,
     walk: null,
@@ -3405,15 +3340,8 @@ export const Diff = Html.component({
     const derived = derive($.props, $.model);
     return [
       ...derived.entries.flatMap((entry) => {
-        const { source, wanted, current, colored, highlighted, rendering } = entry;
-        if (!("file" in source) || !wanted) return [];
-        const { fileKey } = source;
-        const lands = !colored && derived.landing.has(fileKey);
-        const plain = !colored && !highlighted && rendering?.fileKey === fileKey;
-        return [
-          ...(!current || lands ? [renderOne(entry, source)] : []),
-          ...(plain ? [highlightOne(source)] : []),
-        ];
+        const { source, wanted, current } = entry;
+        return "file" in source && wanted && !current ? [renderOne(entry, source)] : [];
       }),
       ...stepSubscriptions($.model, derived),
     ];
@@ -3492,8 +3420,6 @@ export const Diff = Html.component({
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
-    Highlighted: ($, { fileKey }) =>
-      $.evolve({ highlighted: (highlighted) => [...highlighted, fileKey] }),
     FailedRenderFile: ($, { path, fileKey, message }) =>
       $.evolve({
         refused: (refused) => ({ ...refused, [path]: { fileKey, message } }),

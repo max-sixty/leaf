@@ -205,7 +205,9 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's route past presentation declares the arrival so a widget cannot defer
 // without the page knowing: `afterPresentation` waits for presentation and runs its
 // callback, which may return work the widget has already started (counted from its call).
-export { afterPresentation } from "./readings/presentation.js";
+// `whenNear(node, start)` starts work once the reader nears `node`, as painting a file far
+// down a patch, and starts it all for a check that reads the whole page.
+export { afterPresentation, whenNear } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value, named by
 // `noun` in what Leaf says once pressed ("Code copied"). A function reads the value from
 // the pressed button, for words a page's script writes.

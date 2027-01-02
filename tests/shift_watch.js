@@ -332,6 +332,41 @@ export function watchShifts({
   // Asked of the platform at each call, since a test holds the watch's frames by
   // replacing the platform's `frame` once the page has loaded.
   const nativeFrame = (callback) => window.lfWatchPlatform.frame(callback);
+  // Frame readings are taken after the frame's layout, in a ResizeObserver delivery of
+  // a mark observed afresh in each frame, so they find what that frame paints. A
+  // reading in `requestAnimationFrame`, as in a task before the frame, finds a box that
+  // CSS anchor positioning places where its anchor stood before the latest scroll
+  // (Chrome updates the anchor's scroll snapshot in the frame's layout), so it reported
+  // moves no frame painted. A fresh observation is active in the delivery's first pass,
+  // so no page observer's resize can leave it undelivered. Its box is shallow, so a
+  // page observer that resizes a box in its delivery has that box delivered in a
+  // later pass where, without the watch, the browser could report a loop error. A page
+  // whose styles leave the mark no box gets no delivery, and the reading falls to a
+  // task after the frame, as it reads before it's attached.
+  let afterLayout = null;
+  const laidOut = new ResizeObserver(() => {
+    const run = afterLayout;
+    afterLayout = null;
+    run?.();
+  });
+  const layoutMark = document.createElement("lf-shift-layout");
+  layoutMark.style.cssText =
+    "all:initial;position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none";
+  const readFrame = (callback) =>
+    nativeFrame((time) => {
+      if (!layoutMark.isConnected && document.documentElement)
+        document.documentElement.append(layoutMark);
+      if (!layoutMark.isConnected) return callback(time);
+      const run = () => callback(time);
+      afterLayout = run;
+      laidOut.unobserve(layoutMark);
+      laidOut.observe(layoutMark);
+      nativeTask(() => {
+        if (afterLayout !== run) return;
+        afterLayout = null;
+        run();
+      });
+    });
   // Whether an IntersectionObserver delivery is running: the browser's report of the
   // rendering before it, which no callback source carries (Each trusted gesture, above).
   // `lateLanding` is the landing a late delivery opened for the input it reports.
@@ -1212,7 +1247,7 @@ export function watchShifts({
   // origin, so displacement of the measured holder cannot pick another camera.
   // Fixed, empty and hidden, it cannot reflow content, paint or receive focus.
   const cameras = new Map();
-  const cameraNodes = new Set();
+  const cameraNodes = new Set([layoutMark]);
   const readCameras = (selections) => {
     for (const [owner, camera] of cameras)
       if (!selections.has(owner) || !owner.isConnected) {
@@ -1927,8 +1962,9 @@ export function watchShifts({
       animations.some((animation, i) => animation !== seenAnimations[i]);
     if (frame) fresh = false;
     const announced = unread || window !== top || active;
-    // Native anchoring follows its scroller one frame late, so the frame after the
-    // one that reads an announced change reads completely too.
+    // A reading between frames can find an anchored box where its anchor stood before
+    // a scroll (`laggedTravel`), so the frame after the one that reads an announced
+    // change reads completely too.
     const changing = announced || (frame && owed > 0);
     if (frame && owed > 0) owed--;
     if (announced) owed = frame ? 1 : 2;
@@ -2478,7 +2514,7 @@ export function watchShifts({
     standingMotion();
     standingTyping();
     judge(waiting.splice(0));
-    nativeFrame(tick);
+    readFrame(tick);
   };
   window.lfInputWork.subscribeEdits(({ node: field, event }) => {
     // Edits that share a frame are read from where the page last showed the field: what
@@ -3692,15 +3728,14 @@ export function watchShifts({
     (selection.edges[axis] === axis ? 0 : size[axis === "left" ? "width" : "height"]);
   // How far `anchor` traveled by scrolling alone while `node`, a box it carries, kept
   // its offset from it between `from` and `to`. Chrome applies an anchor's scroll to
-  // what it carries in the next rendering update, after the frame's callbacks, where
-  // the watch reads, so a reading that finds the anchor scrolled can find the box
-  // where the anchor stood at the frame before, whatever a script wrote to the box
-  // meanwhile. Readings between frames, as a paint entry's delivery takes, find the
-  // anchor scrolled and the box not yet, so the frame after them can too. So the node
-  // at each end may stand by the anchor as it stood then, or as it stood before a
-  // reading since the previous frame moved it: the reading at that end, or the one
-  // that last placed the node, which precedes the end where the anchor scrolled again
-  // before the node caught up. The first pairing that keeps the node's offset, the
+  // what it carries in the next frame's layout, so a reading between frames, such as
+  // one an input or a paint entry's delivery takes, can find the anchor scrolled and
+  // the box where the anchor stood before, whatever a script wrote to the box
+  // meanwhile. So the node at an end read between frames may stand by the anchor as it
+  // stood before a reading since the previous frame moved it: the reading at that end,
+  // or the one that last placed the node, which precedes the end where the anchor
+  // scrolled again before the node caught up. A frame reading follows the frame's
+  // layout (`readFrame`) and finds the node where that frame paints it. The first pairing that keeps the node's offset, the
   // anchor keeping its layout place, answers; null where the node or the anchor moved
   // otherwise.
   const laggedTravel = (node, anchor, from, to, axis) => {
@@ -3713,7 +3748,8 @@ export function watchShifts({
         // The anchor moved at `read` or since the frame before it.
         const frame = frames.findLast((entry) => entry.at < read)?.at;
         const moved = samples[i]?.at === read || samples[i]?.at > frame;
-        if (moved && before < read) times.push(before);
+        if (moved && before < read && !frames.some((entry) => entry.at === read))
+          times.push(before);
       }
       return times;
     };
@@ -5378,7 +5414,7 @@ export function watchShifts({
       subtree: true,
       attributeFilter: ["data-lf-presented"],
     });
-    nativeFrame(tick);
+    readFrame(tick);
     checkpoint();
   });
   // The fixture awaits actual paint and observer drainage. An outer hang watchdog

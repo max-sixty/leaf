@@ -2265,7 +2265,7 @@ test("CSS anchor positioning credits valid scroll declarations and rejects overr
       await page.evaluate(
         mode === "zero-travel"
           ? `target.style.marginTop="60.8px";portal.style.marginTop="0.9px"`
-          : `new Promise((d)=>{scroller.scrollTop=40;requestAnimationFrame(()=>{portal.style.setProperty("--y","50px");requestAnimationFrame(()=>{portal.style.setProperty("--y","10px");requestAnimationFrame(d);});});})`,
+          : `new Promise((d)=>{scroller.scrollTop=40;requestAnimationFrame(()=>requestAnimationFrame(()=>{portal.style.setProperty("--y","30px");requestAnimationFrame(d);}));})`,
       );
       await paint(page);
       await expectMoved(page, "button#portal");

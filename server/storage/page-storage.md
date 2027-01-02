@@ -49,11 +49,12 @@ In the page directory:
   and `leaf data clear` removes. The page holds a source exactly while its file exists.
 
 - `earlier-data/` — each value of a data source that stood while the user did something
-  on the page, such as a pick or a comment, kept as it was replaced or removed. It is
-  the source's file, compressed and named `<source>@<seq>.json.gz` by the last event of
-  the log then. So what the user saw as they wrote event N is the file with the lowest
-  `seq` from N up, or the current value where there is none. Nothing removes one, and
-  no reading of the page rests on them.
+  on the page, such as a pick or a comment, as a visit of theirs ended, or as a version
+  was published, kept as it was replaced or removed. It is the source's file, compressed
+  and named `<source>@<seq>.json.gz` by the last event of the log then. So what the page
+  showed at such an event N is the file with the lowest `seq` from N up, or the current
+  value where there is none (`valuesAt`, `records/page-data.ts`), which a comparison
+  reads. Nothing removes one.
 
 - `files.json` — which local text files the page may show and save, as `leaf file bind`
   granted them (`source/file-bindings.ts`). The files themselves stay where they are,

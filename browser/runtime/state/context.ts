@@ -165,6 +165,9 @@ const statePart = selectPart((root) => root.authoritative);
 const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
 const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
+const seenDataMovedPart = selectPart(
+  (root) => root.authoritative?.seen_data_moved ?? false,
+);
 const lastVisitPart = selectPart((root) => root.authoritative?.last_visit ?? null);
 const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
@@ -195,6 +198,7 @@ export const runtimeAtoms = Object.freeze({
   versions: versionsPart.atom,
   revisionLabels: revisionLabelsPart.atom,
   seen: seenPart.atom,
+  seenDataMoved: seenDataMovedPart.atom,
   lastVisit: lastVisitPart.atom,
   view: viewPart.atom,
   undo: undoPart.atom,

@@ -25,7 +25,7 @@ import { makeTestAgentsLayer, makeTestPage } from "./contract-test-helpers";
 import { EARLIER_DATA_DIR } from "../storage/files";
 import { TEST_PAGE, appendComment, appendEvent } from "./test-helpers";
 import { readEvents } from "./events";
-import { cmdDataClear, cmdDataSet } from "./page-data";
+import { cmdDataClear, cmdDataSet, valuesAt } from "./page-data";
 import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
 
@@ -378,6 +378,31 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it.live(
+    "says what the page showed as a visit ended, and as a version was stamped",
+    () =>
+      Effect.gen(function* () {
+        const { pageDir, stateHome } = yield* makeDataPage({
+          source: "speeds",
+          schema: { type: "array" },
+        });
+        yield* Effect.gen(function* () {
+          assert.isNull((yield* activateSource(pageDir)).error);
+          const seen = { kind: "seen", author: "user", revision: 1 } as const;
+          const before = yield* appendEvent(pageDir, seen);
+          yield* cmdDataSet(pageDir, "speeds", ["one"]);
+          const first = yield* appendEvent(pageDir, seen);
+          yield* cmdDataSet(pageDir, "speeds", ["passed by"]);
+          yield* cmdDataSet(pageDir, "speeds", ["two"]);
+          const second = yield* appendEvent(pageDir, seen);
+
+          assert.deepStrictEqual(yield* valuesAt(pageDir, before), {});
+          assert.deepStrictEqual(yield* valuesAt(pageDir, first), { speeds: ["one"] });
+          assert.deepStrictEqual(yield* valuesAt(pageDir, second), { speeds: ["two"] });
+        }).pipe(Effect.provide(makeTestAgentsLayer(stateHome)));
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live("keeps each value the user acted on once it is replaced or cleared", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -399,8 +424,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
           return (JSON.parse(text) as { readonly value: unknown }).value;
         });
 
-        yield* cmdDataSet(pageDir, "speeds", ["only looked at"]);
-        yield* appendEvent(pageDir, { kind: "seen", author: "user", revision: 1 });
+        yield* cmdDataSet(pageDir, "speeds", ["never looked at"]);
         yield* cmdDataSet(pageDir, "speeds", ["B is faster"]);
         assert.isFalse(yield* fs.exists(kept));
 

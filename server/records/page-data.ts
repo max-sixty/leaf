@@ -12,6 +12,7 @@ import {
   DATA_SOURCE_RECORD,
   DataContractError,
   type DataDocumentReading,
+  type DataSourcePublication,
   type StoredData,
   authoredReadings,
   dataBindings,
@@ -33,7 +34,12 @@ import {
   kindsDeclaring,
 } from "../source/registry";
 import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
-import { EARLIER_DATA_DIR, atomicReplaceFiles, isAbsentError } from "../storage/files";
+import {
+  DATA_DIR,
+  EARLIER_DATA_DIR,
+  atomicReplaceFiles,
+  isAbsentError,
+} from "../storage/files";
 import type { EventRecord, PageLog } from "./events";
 import { type CheckFinding, conflictToCheckFinding } from "./findings";
 import { replacedBindings } from "./projection";
@@ -265,12 +271,69 @@ interface DataClearResult {
 // What the browser sends of the user with nothing done by them, such as what they read.
 const BOOKKEEPING = kindsDeclaring("bookkeeping");
 
+// A moment a later reading may ask for the page's values at: an act of the user's, the
+// end of a visit, or a version's stamp.
+const isMoment = ({ author, kind }: EventRecord) =>
+  kind === "seen" ||
+  kind === "version" ||
+  (author === "user" && !BOOKKEEPING.has(kind));
+
+const microsOf = (ts: string) => Option.getOrElse(parseRfc3339Micros(ts), () => 0n);
+
+/** Each data source's value as the log's event `at` was written, by source: what the page
+ *  showed then. `at` is a moment `keepStanding` keeps values for (`isMoment`). A source
+ *  first set later isn't there, and neither is a bound file, whose earlier words Leaf
+ *  doesn't hold. */
+export const valuesAt = Effect.fn("pageData.valuesAt")(function* (
+  pageDir: string,
+  at: Pick<EventRecord, "seq" | "ts">,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const names = (dir: string) =>
+    fs
+      .readDirectory(pathService.join(pageDir, dir))
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as string[])));
+  const kept = new Map<string, number>();
+  for (const name of yield* names(EARLIER_DATA_DIR)) {
+    const [, source, seq] = /^(.+)@(\d+)\.json\.gz$/.exec(name) ?? [];
+    if (!source || Number(seq) < at.seq) continue;
+    kept.set(source, Math.min(Number(seq), kept.get(source) ?? Infinity));
+  }
+  const sources = new Set(kept.keys());
+  for (const name of yield* names(DATA_DIR))
+    if (name.endsWith(".json")) sources.add(name.slice(0, -".json".length));
+  const then = microsOf(at.ts);
+  const values: Record<string, unknown> = {};
+  for (const source of sources) {
+    const seq = kept.get(source);
+    const held =
+      seq === undefined
+        ? yield* DATA_SOURCE_RECORD.read(sourceFilePath(pageDir, source, pathService))
+        : (JSON.parse(
+            new TextDecoder().decode(
+              Bun.gunzipSync(
+                (yield* fs.readFile(
+                  pathService.join(
+                    pageDir,
+                    EARLIER_DATA_DIR,
+                    `${source}@${seq}.json.gz`,
+                  ),
+                )) as Uint8Array<ArrayBuffer>,
+              ),
+            ),
+          ) as DataSourcePublication);
+    if (held && microsOf(held.updated) <= then) values[source] = held.value;
+  }
+  return values;
+});
+
 /**
- * Keep the value `source` holds, which is about to go, where the user did something
- * while it stood, so that a later reader can see what the page showed them
+ * Keep the value `source` holds, which is about to go, where the page stood at a moment
+ * (`isMoment`) with it, so that a later reader can see what the page showed then
  * (`../storage/page-storage.md`, `earlier-data/`).
  */
-const keepActedOn = Effect.fnUntraced(function* (
+const keepStanding = Effect.fnUntraced(function* (
   { pageDir, events }: PageLog & { readonly pageDir: string },
   source: string,
 ) {
@@ -280,10 +343,11 @@ const keepActedOn = Effect.fnUntraced(function* (
   const since = Option.fromNullishOr(yield* DATA_SOURCE_RECORD.read(held)).pipe(
     Option.flatMap(({ updated }) => parseRfc3339Micros(updated)),
   );
-  const acted = Option.fromNullishOr(
-    events.findLast(({ author, kind }) => author === "user" && !BOOKKEEPING.has(kind)),
-  ).pipe(Option.flatMap(({ ts }) => parseRfc3339Micros(ts)));
-  if (Option.isNone(since) || Option.isNone(acted) || acted.value < since.value) return;
+  const moment = Option.fromNullishOr(events.findLast(isMoment)).pipe(
+    Option.flatMap(({ ts }) => parseRfc3339Micros(ts)),
+  );
+  if (Option.isNone(since) || Option.isNone(moment) || moment.value < since.value)
+    return;
   const kept = pathService.join(pageDir, EARLIER_DATA_DIR);
   yield* fs.makeDirectory(kept, { recursive: true });
   yield* atomicReplaceFiles([
@@ -365,7 +429,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
       }
 
       const now = yield* localNowIso;
-      yield* keepActedOn(tx, source);
+      yield* keepStanding(tx, source);
       yield* writeData(tx.pageDir, {
         [source]: {
           contract: selected,
@@ -406,7 +470,7 @@ export const cmdDataClear = Effect.fn("pageData.cmdDataClear")(function* (
     Effect.gen(function* () {
       yield* requirePublishableSource(tx.pageDir, source);
       const target = sourceFilePath(tx.pageDir, source, pathService);
-      yield* keepActedOn(tx, source);
+      yield* keepStanding(tx, source);
       const cleared = yield* fs.remove(target).pipe(
         Effect.as(true),
         Effect.catchIf(isAbsentError, () => Effect.succeed(false)),

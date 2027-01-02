@@ -843,6 +843,69 @@ test("a page with no version counts changes from the user's last visit", async (
   await expect(changeBars(page)).toHaveCount(0);
 });
 
+test("values set while the user was away are changes, with what each was", async ({
+  page,
+  serve,
+}) => {
+  const source = PAGE.replace(
+    '<p id="c">Gamma stays as it was.</p>',
+    '<p id="c">Gamma seats <lf-metric id="seats" source="counts" key="seats"></lf-metric>.</p>\n<p id="e">Echo calls <lf-metric id="calls" source="counts" key="calls"></lf-metric>.</p>',
+  );
+  const counts = (seats: number, calls: number) => ({
+    at: "2026-01-05T09:00:00Z",
+    metrics: { seats: { value: seats }, calls: { value: calls } },
+  });
+  const served = await serve(source, { packages: ["default", "monitoring"] });
+  await served.setData("counts", counts(11, 4));
+  await openPage(page, served.baseUrl);
+  await expect(page.locator("#c")).toContainText("11");
+  const live = page.locator(".lf-live");
+
+  await test.step("a return to new values alone counts them, and its card says each", async () => {
+    await attention(page, false);
+    await waitForSeen(served, [1]);
+    await served.setData("counts", counts(14, 4));
+    await expect(page.locator("#c")).toContainText("14");
+    await attention(page, true);
+    await expect(live).toHaveText("1 change since your last visit");
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(1);
+    expect(await barredIds(page)).toEqual(["seats"]);
+    await page.locator('[data-lf-kinds~="change"]').click();
+    const card = page.locator("#lf-change-card");
+    await expect(card.locator("del")).toHaveText("11");
+    await expect(card.locator("ins")).toHaveText("14");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(changeBars(page)).toHaveCount(0);
+  });
+
+  await test.step("values watched as they came are no news", async () => {
+    await attention(page, false);
+    await waitForSeen(served, [1, 1]);
+    await attention(page, true);
+    await pressKeys(page, "g", "Shift+V");
+    await expect(page.getByRole("button", { name: "Compare with Your" })).toHaveCount(
+      0,
+    );
+    await pressKeys(page, "Escape", "Escape");
+  });
+
+  await test.step("beside a rewrite, both count", async () => {
+    await attention(page, false);
+    await served.setData("counts", counts(14, 9));
+    await revise(served, BETA);
+    await waitForRevision(page, 2);
+    await expect(page.locator("#e")).toContainText("9");
+    await attention(page, true);
+    await expect(live).toHaveText(/^2 changes since/);
+    await pressKeys(page, "g", "Shift+V", "v");
+    await expect(changeBars(page)).toHaveCount(2);
+    expect(await barredIds(page)).toEqual(["b", "calls"]);
+  });
+});
+
 test("returning to drafts says the last one's first words once, and a press on them opens it", async ({
   page,
   serve,

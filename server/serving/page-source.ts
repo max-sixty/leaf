@@ -45,6 +45,7 @@ import {
 } from "../records/activation";
 import { sourceHandedOff, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
+import { valuesAt } from "../records/page-data";
 import { viewedAt } from "../records/reader";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
@@ -92,7 +93,12 @@ import {
   type ServingResource,
   ServingRuntime,
 } from "./runtime";
-import { buildServedReading, neededRevisions, servedView } from "./served-page";
+import {
+  buildServedReading,
+  neededRevisions,
+  servedView,
+  valuesMoment,
+} from "./served-page";
 import { makeDeltaStore } from "./delta";
 
 export type PageSourceError =
@@ -348,7 +354,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const loadEvents = provideAll(readEvents(canonicalDir));
   const loadDrafts = provideAll(readDrafts(canonicalDir));
-  const filesMeta = unleasedPageFingerprintMeta(canonicalDir, { canonical: true });
+  const filesMeta = unleasedPageFingerprintMeta(canonicalDir, {
+    canonical: true,
+  });
   type FilesMeta = Effect.Success<typeof filesMeta>;
   const lastFilesRef = yield* Ref.make<FilesMeta | null>(null);
 
@@ -427,7 +435,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     );
 
   const notifyDrafts = (drafts: DraftsSummary): Effect.Effect<void> =>
-    updateFreshness((cur) => ({ reading: cur.reading, drafts: draftsSummary(drafts) }));
+    updateFreshness((cur) => ({
+      reading: cur.reading,
+      drafts: draftsSummary(drafts),
+    }));
 
   // Shared single-reading SSE pumps: lazily started on first subscriber and torn down
   // by `RcRef` when the last disconnects (zero idle I/O or `page-listings` watch).
@@ -445,7 +456,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
                 ? loadDrafts.pipe(Effect.flatMap(notifyDrafts))
                 : heartbeatFreshnessToken.pipe(
                     Effect.flatMap((reading) =>
-                      updateFreshness((cur) => ({ reading, drafts: cur.drafts })),
+                      updateFreshness((cur) => ({
+                        reading,
+                        drafts: cur.drafts,
+                      })),
                     ),
                   ),
           )
@@ -562,7 +576,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             ),
         );
         const token = yield* keepFiles(files);
-        return yield* use({ ...moment, files: activated ? token : `${token}-unread` });
+        return yield* use({
+          ...moment,
+          files: activated ? token : `${token}-unread`,
+        });
       }),
     );
 
@@ -591,7 +608,17 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         now,
         load: (rev) => revisionCache.load(canonicalDir, rev, events),
       });
-      return { files, events, allRevs, activeRev, now, present, claim, live, ...base };
+      return {
+        files,
+        events,
+        allRevs,
+        activeRev,
+        now,
+        present,
+        claim,
+        live,
+        ...base,
+      };
     });
 
   const stateFor = (
@@ -683,7 +710,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           });
         }
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return servedView(loaded.reading, events, revision, throughSeq);
+        const moment = valuesMoment(events, revision, throughSeq);
+        return {
+          ...servedView(loaded.reading, events, revision, throughSeq),
+          ...(moment ? { values: yield* valuesAt(canonicalDir, moment) } : {}),
+        };
       }),
     );
 

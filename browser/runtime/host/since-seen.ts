@@ -25,6 +25,10 @@
    visit". A comparison with a visit follows that row, so coming back to a newer
    revision marks what changed since they left.
 
+   A data source moves no revision, so `seen` is posted too where one was set since the
+   last, and a return to new values alone counts from that visit (`moved`). A comparison
+   reads the values as that event found them (server/records/page-data.ts, `valuesAt`).
+
    What the user did themselves is no news to them, so whichever of these the arrival
    finds is compared as the log stood then (`through`), with their edits and answers up to
    it. What they do after coming back is a change since it. The log doesn't say when a
@@ -90,7 +94,7 @@ import {
   sawLast,
   selectedBaseAtom,
 } from "../features/version.js";
-import { comparableAt } from "../features/version-picker.js";
+import { sinceSeen } from "../features/version-picker.js";
 import {
   type BaseRevision,
   type ComparisonBase,
@@ -103,7 +107,8 @@ import type { ServedReading, ServedRevision } from "../../types/contract.js";
 // that loads next in it, or the one Leaf's own reload brings a user who is there.
 const handedOn = tabValue("lf-seen-handoff");
 
-type Seen = ServedRevision;
+// With the version of the page's data it showed then.
+type Seen = ServedRevision & { data?: string | null };
 
 const hasStateAtom = Atom.make((get) => get(runtimeAtoms.state) !== null);
 const seenContextAtom = Atom.make((get) => ({
@@ -111,6 +116,7 @@ const seenContextAtom = Atom.make((get) => ({
   current: get(runtimeAtoms.revision),
   active: get(runtimeAtoms.active),
   seen: get(runtimeAtoms.seen),
+  dataMoved: get(runtimeAtoms.seenDataMoved),
   lastVisit: get(runtimeAtoms.lastVisit),
   versions: get(runtimeAtoms.versions),
 }));
@@ -183,7 +189,7 @@ export const sinceSeenLayer = ({
         const holds = (get: AtomRead) =>
           mine === get(arrival.atom) &&
           !get(selectedBaseAtom) &&
-          comparableAt(base.revision, get(runtimeAtoms.revision));
+          sinceSeen(base, get(runtimeAtoms.revision));
         return Effect.gen(function* () {
           if (!pagePresented())
             yield* Effect.promise(() => afterPresentation(() => undefined));
@@ -215,6 +221,7 @@ export const sinceSeenLayer = ({
           current,
           active,
           seen,
+          dataMoved,
           lastVisit,
           versions: versionEntries,
         } = registry.get(seenContextAtom);
@@ -226,13 +233,18 @@ export const sinceSeenLayer = ({
           const mine = arrival.peek() + 1;
           arrival.set(mine);
           const latestSeen = newestSeen(seen);
-          const missed = latestSeen !== null && latestSeen.revision < current;
+          const newer = latestSeen !== null && latestSeen.revision < current;
+          // A value this tab showed as the user left it is no news.
+          const moved =
+            !newer && dataMoved && shown?.data !== read(runtimeAtoms.data).version;
+          const missed = newer || moved;
           const left = missed ? latestSeen : lastVisit;
           const last: BaseRevision | null =
-            versionAt(latestSeen, versionEntries) ??
+            (moved ? null : versionAt(latestSeen, versionEntries)) ??
             (left && {
               ...left,
               visit: missed ? "your last visit" : "an earlier visit",
+              moved,
             });
           const since = last && { ...last, through: read(runtimeAtoms.seq) };
           sawLast(since);
@@ -241,7 +253,7 @@ export const sinceSeenLayer = ({
             compared?.visit &&
             (compared.revision !== since?.revision || compared.visit !== since.visit)
           )
-            if (since && comparableAt(since.revision, current))
+            if (since && sinceSeen(since, current))
               versions.showComparison(revisionBase(since));
             else versions.endComparison({ spoken: false });
           const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
@@ -258,14 +270,17 @@ export const sinceSeenLayer = ({
       function leave() {
         const watched = !arriving;
         arriving = true;
-        const { hasState, active, seen } = registry.get(seenContextAtom);
+        const { hasState, active, seen, dataMoved } = registry.get(seenContextAtom);
         if (!shown || !takesPart(hasState)) return;
+        const { version } = read(runtimeAtoms.data);
+        const newValues = watched && dataMoved && shown.data !== version;
+        if (watched) shown = { ...shown, data: version };
         const next = (watched && serverClient.leafReloads() && active) || shown;
         // Unloading hides the page after `pagehide`, so this runs again as `arriving`
         // and must keep the newer revision.
         const held = read(handedOn) as Seen | undefined;
         if (!held || held.revision <= next.revision) registry.set(handedOn, next);
-        if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
+        if (newValues || shown.revision > Math.max(seen?.revision ?? 0, posted)) {
           posted = shown.revision;
           markSeen(shown.revision);
         }

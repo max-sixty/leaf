@@ -20,7 +20,7 @@ import { immutable } from "../base/snapshot.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { valueDigest } from "../lib/digest.js";
 import { runtimeAtoms } from "../state/context.js";
-import { registry, type InputBinding } from "../state/registry.js";
+import { registry, valueAt, type InputBinding } from "../state/registry.js";
 import { applicationState } from "../state/semantic-state.js";
 import { type OutputScope } from "../state/page-source.js";
 import { readWidgetOutput } from "../state/widget-output.js";
@@ -75,16 +75,10 @@ export type InputReading<T = unknown> = {
 type ReadingResult = AsyncResult.AsyncResult<InputReading, ReadingFailed>;
 
 /** The reading of an input nothing supplies. */
-export const NO_READING: InputReading = immutable({ value: null, origin: null });
-
-const valueAt = (value: unknown, path: DataPath) => {
-  let at = value;
-  for (const step of path) {
-    if (at === null || typeof at !== "object" || !Object.hasOwn(at, step)) return null;
-    at = (at as Record<string, unknown>)[step];
-  }
-  return at ?? null;
-};
+export const NO_READING: InputReading = immutable({
+  value: null,
+  origin: null,
+});
 
 // Two readings of one place in a source are one where they hold the same value, and a
 // reading from a source equals none from a source that holds no value.

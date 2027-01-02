@@ -131,6 +131,16 @@ export const inputBinding = (
   return { source, widget, contract: declaration.contract, path };
 };
 
+/** The value at `path` (`InputBinding`) in a source's value or a widget's output, or null. */
+export const valueAt = (value: unknown, path: readonly string[]) => {
+  let at = value;
+  for (const step of path) {
+    if (at === null || typeof at !== "object" || !Object.hasOwn(at, step)) return null;
+    at = (at as Record<string, unknown>)[step];
+  }
+  return at ?? null;
+};
+
 /** What a decision in force did: its `outcome`, and the tag of the slot that left the
  *  page under it (`retires`). */
 export type Settlement = Readonly<{ outcome: string; retires: string }>;

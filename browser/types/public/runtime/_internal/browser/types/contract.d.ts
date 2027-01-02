@@ -15,6 +15,7 @@ export type ServedReading = {
         [key: string]: string;
     };
     "seen": ServedRevision | null;
+    "seen_data_moved": boolean;
     "last_visit": ServedRevision | null;
     "source_error": string | null;
     "data": {

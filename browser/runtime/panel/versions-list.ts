@@ -31,8 +31,12 @@ import { PanelRowRef, walkRow } from "./panel-helpers.js";
 type Entry = VersionsReading["rows"][number];
 // Each row is named by the revision it is (`versionKey`), so the row the user stood on comes
 // back as they left it (records/history.js), whichever versions the list has gained.
-export const versionKey = (entry: { version: number | null; revision: number }) =>
-  `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
+export const versionKey = (entry: {
+  version: number | null;
+  revision: number;
+  visit?: true;
+}) =>
+  `${entry.visit ? "visit" : entry.version === null ? "draft" : "version"}:${entry.revision}`;
 /** What pressing a version's row, or its name in the menu's search, says. */
 export const pressedVersion = ({ revision, current, active }: Entry) =>
   PanelEvents.PressedVersion({ revision, current, active });

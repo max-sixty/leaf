@@ -93,7 +93,9 @@ const ServedThread = named(
     ),
     resolved: doc(
       Schema.NullOr(
-        logged(["resolve", "action"], { agent: Schema.optionalKey(Schema.String) }),
+        logged(["resolve", "action"], {
+          agent: Schema.optionalKey(Schema.String),
+        }),
       ),
       "What resolved the thread, an agent's named by `agent` (`events.agentName`), or null while it is open.",
     ),
@@ -172,7 +174,15 @@ export type ServedViewDocument = typeof ServedViewDocument.Type;
 
 export const ServedViewResponse = named(
   "ViewResponse",
-  Schema.Struct({ document: ServedViewDocument }),
+  Schema.Struct({
+    document: ServedViewDocument,
+    values: Schema.optionalKey(
+      doc(
+        Schema.Record(Schema.String, Schema.Unknown),
+        "Each data source's value then, by source (`page-data.valuesAt`): for a view `through_seq`, at the end of the user's last visit to the revision, and otherwise at its version's stamp. Absent where it has neither.",
+      ),
+    ),
+  }),
   "The response `GET /api/view` gives (`page-source.ts`): what a comparison folds of one revision, a stamped one as it stood at its stamp.",
 );
 export type ServedViewResponse = typeof ServedViewResponse.Type;
@@ -304,6 +314,10 @@ const ServedReading = named(
     seen: doc(
       Schema.NullOr(ServedRevision),
       "The newest revision a tab showed the user while they were there, posted as they left (`read-state.seenRevision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
+    ),
+    seen_data_moved: doc(
+      Schema.Boolean,
+      "Whether a data source has been set since `seen` was posted, which moves no revision (`served-page.ts`).",
     ),
     last_visit: doc(
       Schema.NullOr(ServedRevision),
@@ -847,7 +861,10 @@ export type ServedTraceResponse = typeof ServedTraceResponse.Type;
 
 export const ServedPagesEvent = named(
   "PagesEvent",
-  Schema.Struct({ reading: Schema.String, pages: Schema.Array(ServedLivePage) }),
+  Schema.Struct({
+    reading: Schema.String,
+    pages: Schema.Array(ServedLivePage),
+  }),
   "The data of a `pages` event on the stream `GET /api/stream?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 

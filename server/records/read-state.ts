@@ -27,7 +27,10 @@ const contentVersions = (
 };
 
 export const readContractError = (
-  messages: ReadonlyArray<{ readonly message: string; readonly version: string }>,
+  messages: ReadonlyArray<{
+    readonly message: string;
+    readonly version: string;
+  }>,
   events: ReadonlyArray<EventRecord>,
 ): AdmissionFinding | null => {
   const versions = contentVersions(events);
@@ -88,15 +91,22 @@ export const unreadContent = (
   return unread;
 };
 
-export const seenRevision = (
+/** The last `seen` event naming the newest revision the user saw, of those older than
+ *  `before`. */
+export const lastSeen = (
   events: ReadonlyArray<EventRecord>,
   before = Infinity,
-): number | null => {
-  let latest: number | null = null;
+): Extract<EventRecord, { kind: "seen" }> | null => {
+  let latest: Extract<EventRecord, { kind: "seen" }> | null = null;
   for (const event of events) {
     if (event.kind === "seen" && event.revision < before) {
-      if (latest === null || event.revision > latest) latest = event.revision;
+      if (latest === null || event.revision >= latest.revision) latest = event;
     }
   }
   return latest;
 };
+
+export const seenRevision = (
+  events: ReadonlyArray<EventRecord>,
+  before = Infinity,
+): number | null => lastSeen(events, before)?.revision ?? null;

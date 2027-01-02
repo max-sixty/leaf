@@ -18,7 +18,9 @@
  * Both sides are sources: the base version's and this revision's, each painted with
  * the widget state it shows (`paintedSource`). What a module wrote into the page is in
  * neither, so it can't read as a change, marked or not. A changed block then marks the
- * live node its source node stands for (`standingFor`).
+ * live node its source node stands for (`standingFor`). What a widget draws from a data
+ * source is in neither source too, and compares by the value it reads there instead: the
+ * place its input selects, then and now (`changedValues`).
  *
  * The change's card (margin-bars.js draws it) answers what a change replaced without
  * travel to the other version and back, and without moving the page under the reader:
@@ -58,14 +60,19 @@ import { buildPageSource } from "../records/leaf-root.js";
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
-import { pageUrl } from "../state/context.js";
+import { readAtom } from "../base/state-atom.js";
+import { pageUrl, runtimeAtoms } from "../state/context.js";
+import { widgetMetaAtom } from "../state/widget-output.js";
 import { foldWidgetStates } from "../state/projection/model.js";
 import {
   elementDeclarations,
+  inputBinding,
   registry,
   sameRecord,
   tagsDeclaring,
   upgrades,
+  valueAt,
+  type InputDeclaration,
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
@@ -79,6 +86,9 @@ export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> 
   visit?: "your last visit" | "an earlier visit";
   /** On the one the user last saw, the log's sequence as they came back to the page. */
   through?: number | null;
+  /** On the revision being read, as the user last saw it, where a data source has been
+   *  set since: only its values can differ. */
+  moved?: boolean;
 };
 
 /** A comparison's base: the revision the page is compared with, its document's address,
@@ -116,8 +126,7 @@ export type Change = Readonly<{
 /** What the comparison holds of a marked block: what it said at the base and says now, or
  * for one the page draws from its source, how that source differs (`sourceEdit`). */
 export type ComparisonWords =
-  | { was: string | null; is: string | null }
-  | { source: TextRun[] };
+  { was: string | null; is: string | null } | { source: TextRun[] };
 export type VersionSource = readonly SourceNode[];
 type RedlineBlock = { kind: "heading" | "code" | "text"; runs: TextRun[] };
 
@@ -188,27 +197,84 @@ function sourceEdit(was: Element, is: Element): TextRun[] {
         .map((line) => line.trim())
         .filter(Boolean),
     ) as [string[], string[]];
-    let gone = "";
-    for (const part of diffArrays(before, after, {
-      maxEditLength: MAX_BLOCK_EDITS,
-    }) ?? [
-      { value: before, removed: true, added: false },
-      { value: after, removed: false, added: true },
-    ]) {
-      const text = part.value.join("\n");
-      if (part.removed) {
-        gone = text;
-        continue;
-      }
-      if (part.added) lines.push(alignInlineText(gone, text));
-      else if (gone) lines.push([{ kind: "delete", text: gone }]);
-      gone = "";
-    }
-    if (gone) lines.push([{ kind: "delete", text: gone }]);
+    lines.push(...lineEdits(before, after));
   }
-  return lines.flatMap((line, i) =>
+  return onLines(lines);
+}
+
+const onLines = (lines: readonly TextRun[][]): TextRun[] =>
+  lines.flatMap((line, i) =>
     i ? [{ kind: "same", text: "\n" } as const, ...line] : line,
   );
+
+// Each run of lines that differs, as the words it lost and gained.
+function lineEdits(before: string[], after: string[]) {
+  const lines: TextRun[][] = [];
+  let gone = "";
+  for (const part of diffArrays(before, after, {
+    maxEditLength: MAX_BLOCK_EDITS,
+  }) ?? [
+    { value: before, removed: true, added: false },
+    { value: after, removed: false, added: true },
+  ]) {
+    const text = part.value.join("\n");
+    if (part.removed) {
+      gone = text;
+      continue;
+    }
+    if (part.added) lines.push(alignInlineText(gone, text));
+    else if (gone) lines.push([{ kind: "delete", text: gone }]);
+    gone = "";
+  }
+  if (gone) lines.push([{ kind: "delete", text: gone }]);
+  return lines;
+}
+
+// A value as the lines a card compares: a field to a line, without JSON's punctuation.
+const valueLines = (value: unknown) =>
+  value === null || value === undefined
+    ? []
+    : JSON.stringify(value, null, 1)
+        .split("\n")
+        .map((line) => line.trim().replace(/^"([^"]*)": /, "$1: "))
+        .map((line) => line.replace(/,$/, "").replace(/(^|: )"(.*)"$/, "$1$2"))
+        .filter((line) => /[^[\]{}]/.test(line));
+
+/** Each widget whose inputs read another value from the page's data sources than they
+ *  did in `values`, with how the value differs as its change's card reads it. A widget
+ *  in `changed` reads from where its author now points it, which its own mark says. */
+function changedValues(
+  values: Readonly<Record<string, unknown>>,
+  changed: ReadonlySet<Element>,
+) {
+  const edits = new Map<Element, TextRun[]>();
+  const { sources } = readAtom(runtimeAtoms.data);
+  const files = readAtom(runtimeAtoms.state)?.files ?? {};
+  const tags = tagsDeclaring(({ inputs }) =>
+    Object.values(inputs ?? {}).some(({ source }) => source),
+  );
+  if (!tags.length) return edits;
+  for (const widget of pageDocument().querySelectorAll(tags.join(","))) {
+    const node = drawnFrom(widget);
+    if (!node || changed.has(widget) || inChrome(widget) || quoted(widget)) continue;
+    const meta = readAtom(widgetMetaAtom(node.tag));
+    const lines = Object.entries<InputDeclaration>(
+      registry[node.tag]?.inputs ?? {},
+    ).flatMap(([input, declaration]) => {
+      const binding = inputBinding(declaration, input, node.attrs, meta);
+      const source = binding?.source;
+      // A bound file has no earlier value to compare with.
+      if (!source || Object.hasOwn(files, source)) return [];
+      const reading = sources[source];
+      const now = reading && "value" in reading ? reading.value : null;
+      const [was, is] = [values[source], now].map((value) =>
+        valueLines(valueAt(value, binding.path)),
+      ) as [string[], string[]];
+      return lineEdits(was, is);
+    });
+    if (lines.length) edits.set(widget, onLines(lines));
+  }
+  return edits;
 }
 
 // A containing prose block owns its words, not an opaque child's rendered data.
@@ -797,6 +863,7 @@ export function diffWith(
   baseDocument: ServedViewResponse["document"],
   currentVersion: VersionSource,
   widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
+  values?: Readonly<Record<string, unknown>>,
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
   // its authored values under the projection the server read for it. A report in force
@@ -878,6 +945,8 @@ export function diffWith(
       mark(picked ?? widget);
     }
   }
+  const valueEdits = values ? changedValues(values, marked) : new Map<never, never>();
+  for (const widget of valueEdits.keys()) mark(widget);
   // One pass over everything marked, after both halves, because the two halves mark
   // for different reasons and a block reached by either is a block a user can ask
   // about. The words are taken here rather than at the press: this is the one moment
@@ -902,6 +971,10 @@ export function diffWith(
       was: was ? ownWords(was, opaque) : null,
       is: is ? ownWords(is, opaque) : null,
     });
+  }
+  for (const [widget, source] of valueEdits) {
+    paired.set(widget, paired.get(widget) ?? null);
+    words.set(widget, { source });
   }
   // What each base block a hunk took out said, read while its source is in hand.
   const takenOut = (blocks: Element[]) =>
@@ -938,13 +1011,14 @@ export function loadBase(
   ) => Effect.Effect<HTMLElement, VersionLoadError, ServerClient>,
 ) {
   return Effect.gen(function* () {
-    const [source, { document }] = yield* Effect.all(
+    const [source, { document, values }] = yield* Effect.all(
       [fetchDocument(base.url), baseReading(base)],
       { concurrency: 2 },
     );
     return {
       source,
       baseDocument: document,
+      values,
       baseAuthored: stageAuthoredStates(source),
     };
   });
@@ -1036,7 +1110,10 @@ function redlineOf(
   if (words?.was != null && words.is != null && words.was !== words.is)
     return { kind, runs: alignInlineText(words.was, words.is) };
   const text = ownWords(block) || comparisonWords(block) || kindWord(block);
-  return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
+  return {
+    kind,
+    runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }],
+  };
 }
 
 /** What a change's card reads: each of its blocks as `redlineOf` reads it, and each base

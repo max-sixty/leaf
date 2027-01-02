@@ -47,6 +47,8 @@ type VersionRow = {
   current: boolean;
   active: boolean;
   comparable: boolean;
+  /** The user's visit, which can share the live page's revision. */
+  visit?: true;
 };
 
 // The latest control's words, or null while it isn't offered: the save hasn't failed
@@ -70,6 +72,14 @@ const latestVersionLabel = ({
 // is which rows the menu builds a press onto.
 export const comparableAt = (revision: number, currentRevision: number | null) =>
   currentRevision !== null && revision < currentRevision;
+/** Whether the page being read has changed since the base the user last saw: by a revision,
+ *  or by its data alone. */
+export const sinceSeen = (
+  seen: Pick<BaseRevision, "revision" | "moved">,
+  currentRevision: number | null,
+) =>
+  comparableAt(seen.revision, currentRevision) ||
+  (Boolean(seen.moved) && seen.revision === currentRevision);
 export const comparable = (get: AtomRead, revision: number) =>
   comparableAt(revision, get(runtimeAtoms.revision));
 
@@ -135,7 +145,7 @@ const shownBehind = (
 // The base the user last saw (version.js, `sawLast`) while the page being read is newer than it, which Versions offers first,
 // or null.
 const seenBaseFor = (seen: BaseRevision | null, currentRevision: number | null) =>
-  seen && comparableAt(seen.revision, currentRevision) ? seen : null;
+  seen && sinceSeen(seen, currentRevision) ? seen : null;
 // What a version's name says it is after its number, as in "v3 (latest, last seen)". It is
 // the latest only while it is the page Open latest opens, not once an edit follows it.
 const parenthesized = (roles: (string | false)[]) => {
@@ -205,6 +215,7 @@ function menuRows(
       current: false,
       active: false,
       comparable: true,
+      visit: true,
     });
   // While the latest save can't be shown, Versions says so over the rows, and the live
   // page is the one before that edit rather than the current one.

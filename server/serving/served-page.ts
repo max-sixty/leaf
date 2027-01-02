@@ -34,7 +34,7 @@ import type {
   ServedTask,
 } from "../records/served-readings";
 import { answered } from "../records/work-status";
-import { seenRevision, unreadContent } from "../records/read-state";
+import { lastSeen, seenRevision, unreadContent } from "../records/read-state";
 import type { WorkReading } from "../records/workflows";
 import {
   type FoldedThread,
@@ -167,8 +167,23 @@ export const servedView = (
   )?.seq ?? Infinity,
 ): ServedViewResponse => {
   const standing = events.filter((event) => event.seq <= throughSeq);
-  return { document: browserDocument(pageReading(reading, standing, revision)) };
+  return {
+    document: browserDocument(pageReading(reading, standing, revision)),
+  };
 };
+
+/** The event a comparison with `revision` reads the page's data at (`page-data.valuesAt`):
+ *  by event `throughSeq`, the end of the user's last visit to it, or else its version's
+ *  stamp. */
+export const valuesMoment = (
+  events: ReadonlyArray<EventRecord>,
+  revision: number,
+  throughSeq = 0,
+) =>
+  events.findLast(
+    (event) =>
+      event.kind === "seen" && event.revision === revision && event.seq <= throughSeq,
+  ) ?? events.find((event) => event.kind === "version" && event.revision === revision);
 
 /**
  * The user's undoable events this document can withdraw, newest first.
@@ -567,7 +582,7 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     revisionLabelMap[rev] = label;
   }
 
-  const seenRev = input.publication === undefined ? seenRevision(events) : null;
+  const seen = input.publication === undefined ? lastSeen(events) : null;
   const lastVisitRev =
     input.publication === undefined && activeRevision !== null
       ? seenRevision(events, activeRevision)
@@ -604,7 +619,14 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
     active,
     versions: versionDescriptors(events),
     revision_labels: revisionLabelMap,
-    seen: descriptorFor(seenRev),
+    seen: descriptorFor(seen?.revision ?? null),
+    seen_data_moved:
+      seen !== null &&
+      Object.entries(input.data.sources).some(
+        ([name, { updated }]) =>
+          !Object.hasOwn(input.files, name) &&
+          Date.parse(updated) > Date.parse(seen.ts),
+      ),
     last_visit: descriptorFor(lastVisitRev),
     source_error: input.sourceError ?? null,
     data: input.data,

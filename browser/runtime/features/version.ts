@@ -462,10 +462,14 @@ const loadedAtom = Atom.make((get) => {
   const request = get(comparedWith.atom);
   const drawn = get(pageSourceDrawn.atom);
   const widgets = get(foldedWidgetsAtom);
+  // Read for the widgets' values too, which move no revision.
+  get(runtimeAtoms.data);
   if (!request || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
-    const { source, baseAuthored, baseDocument } = yield* get.result(request.load);
-    const diff = diffWith(source, baseAuthored, baseDocument, drawn, widgets);
+    const { source, baseAuthored, baseDocument, values } = yield* get.result(
+      request.load,
+    );
+    const diff = diffWith(source, baseAuthored, baseDocument, drawn, widgets, values);
     return Object.freeze<Comparison>({ base: request.base, ...diff });
   }).pipe(withRenderingHold);
 });
@@ -536,7 +540,10 @@ const tellComparison = ({
           changes.length
             ? `${counted(changes.length, "change")} since ${base.name}`
             : `No changes since ${base.name}`,
-          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+          {
+            about: "comparison",
+            stands: (get) => get(comparisonBaseAtom) === base,
+          },
         );
       }),
     ),
@@ -633,6 +640,7 @@ export function changesSince(base: ComparisonBase) {
           loaded.baseDocument,
           yield* Atom.get(pageSourceAtom),
           yield* Atom.get(foldedWidgetsAtom),
+          loaded.values,
         ).changes.length;
     }
   });
@@ -817,7 +825,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         function showComparison(base: ComparisonBase, { keepsView = false } = {}) {
           // Claim the shared page-mode slot before starting the comparison so any other
           // page mode exits and open views yield (`dom/page-modes.js`).
-          modes.enter({ id: "changes", keepsView, ended: () => compareWith(null) });
+          modes.enter({
+            id: "changes",
+            keepsView,
+            ended: () => compareWith(null),
+          });
           compareWith({
             base,
             load: Atom.make(
@@ -861,7 +873,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             latestAsked.set(true);
         }
         function showVersion(
-          entry: Readonly<{ revision: number; current: boolean; active: boolean }>,
+          entry: Readonly<{
+            revision: number;
+            current: boolean;
+            active: boolean;
+          }>,
         ) {
           if (entry.current) {
             endComparison();
@@ -920,7 +936,9 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           );
           yield* Effect.callback<void>((resume) => {
             for (const ended of ["load", "error"])
-              sheet.addEventListener(ended, () => resume(Effect.void), { once: true });
+              sheet.addEventListener(ended, () => resume(Effect.void), {
+                once: true,
+              });
           });
           return [link, sheet] as const;
         });

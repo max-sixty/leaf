@@ -115,7 +115,7 @@ import { passingWords, readField, separated } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
 import { ThreadWalk } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
-import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
+import { addressOf, pressesOf, quickKeysReach } from "./page-keys/touch-controls.js";
 import { ledStatusNodes } from "./panel-helpers.js";
 import { turns } from "../state/thread/model.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
@@ -162,12 +162,17 @@ const pressKeys = (press: FieldPress, get: AtomRead) => {
   const command = commandOf(press, get);
   return command === null ? [] : pressesOf(get, command);
 };
+// Whether the press acts from current focus, its keys turned off or not.
+const pressActs = (press: FieldPress, get: AtomRead) => {
+  const command = commandOf(press, get);
+  return command !== null && quickKeysReach(get, command);
+};
 // Whether a notice's press acts now. A Resolve offers its walk's press before its
 // landing, so the press acts only while that walk would take the user anywhere
 // (records/walks.ts, `walkLeads`): not once the Resolve has moved them on to the last
 // stop. Whether it stands at the field's end is the
 // field readings' (`stands`); whether the notice offers it, so its words show, is
-// `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
+// `noticeRuns`, which asks whether it acts from there (`pressActs`).
 const noticeActs = (
   press: FieldPress,
   get: AtomRead,
@@ -184,7 +189,7 @@ const noticeRuns = (
   press: FieldPress,
   get: AtomRead,
   threadWalk?: Omit<Walk<Stop>, "arrive">,
-) => pressKeys(press, get).length > 0 && noticeActs(press, get, threadWalk);
+) => pressActs(press, get) && noticeActs(press, get, threadWalk);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
 const pressCommand = (id: string | null, binding: string | null = null) => {
   const at = id && addressOf(readAtom, id);
@@ -213,7 +218,7 @@ export const pressReading = (
   word: actionName(press.action),
   keys: pressKeys(press, get),
   run: press.run ?? (() => pressCommand(commandOf(press, readAtom))),
-  ...(press.anywhere ? { anywhere: true } : {}),
+  keyless: press.anywhere || pressActs(press, get),
   ...(press.tone ? { tone: press.tone } : {}),
 });
 
@@ -648,6 +653,7 @@ export const createField = Effect.fnUntraced(function* (
   const reopenPress = (get: AtomRead): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     keys: inPanel(get) ? pressKeys(REOPEN_THREAD, get) : [],
+    keyless: inPanel(get) && pressActs(REOPEN_THREAD, get),
     reopens: true,
   });
 
@@ -697,7 +703,7 @@ export const createField = Effect.fnUntraced(function* (
         message: error.message,
         press:
           error.press?.stands(get) &&
-          (error.press.anywhere || pressKeys(error.press, get).length > 0)
+          (error.press.anywhere || pressActs(error.press, get))
             ? pressReading(error.press, get)
             : null,
       },

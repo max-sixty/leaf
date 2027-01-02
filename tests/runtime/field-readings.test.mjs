@@ -58,12 +58,12 @@ test("the status is the page field's own words, after where the user stands", ()
   assert.equal(readField(facts()).end, "Comment…");
 });
 
-// A press none of whose keys would make it now leaves the end, unless it acts the same
-// from anywhere, as Open latest does while the caret is in a box.
-test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {
+// A press none of whose keys would make it now leaves the end, unless it stands without
+// one, as Open latest does while the caret is in a box.
+test("a press stands at the end where a key of its runs, or where it needs none", () => {
   const keyless = { ...NEXT_QUESTION, keys: [] };
   assert.equal(readField(facts({ pagePress: () => keyless })).end, "Comment…");
-  const latest = { word: "Open latest", keys: [], anywhere: true, run: () => {} };
+  const latest = { word: "Open latest", keys: [], keyless: true, run: () => {} };
   assert.equal(readField(facts({ pagePress: () => latest })).end, latest);
   // A notice's own press holds the end even while it can't run, which then offers
   // nothing.

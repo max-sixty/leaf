@@ -30,10 +30,24 @@ import { readAtom, type AtomRead } from "../../base/state-atom.js";
  *  each as its binding: its first key, else the keys of the doors that
  *  lead to it, as `g T` leads to Threads. Empty where none does, as while a text box
  *  keeps the command's letter for its typing. A field's end and a menu row show these. */
-export const pressesOf = (get: AtomRead, id: string): readonly string[] => {
-  const listed = keyReading(get).reading.commands.find(({ at }) => at.command === id);
+export const pressesOf = (
+  get: AtomRead,
+  id: string,
+  commands = keyReading(get).reading.commands,
+): readonly string[] => {
+  const listed = commands.find(({ at }) => at.command === id);
   return listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? []);
 };
+const withQuickKeys = Atom.make((get) =>
+  get(quickShortcutsAtom)
+    ? keyReading(get).reading.commands
+    : readKeys(keyReading(get).input, true).commands,
+);
+/** Whether a key would reach the command `id` from where the user is if quick keyboard
+ *  shortcuts were on. A button that leaves where its key doesn't run asks this, so a user
+ *  who turned the keys off keeps the button. */
+export const quickKeysReach = (get: AtomRead, id: string) =>
+  pressesOf(get, id, get(withQuickKeys)).length > 0;
 // The page itself, with nothing on it focused.
 const ON_THE_PAGE: KeyLocation = {
   on: [],

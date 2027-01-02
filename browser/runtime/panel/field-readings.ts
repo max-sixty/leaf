@@ -54,7 +54,8 @@
  *
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
  * (`data-lf-control`). On every surface, a press stands only while one of its keys would
- * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
+ * run from where focus sits right now if quick keyboard shortcuts were on
+ * (`quickKeysReach`), and
  * otherwise the end clears (`stands`): a caret in a text box, a type-ahead widget, or a
  * modal clears the field end, and Send or Escape returning
  * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
@@ -115,7 +116,8 @@ export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
-  anywhere?: boolean;
+  // Whether it stands with no key to show.
+  keyless?: boolean;
   tone?: "user" | "thread";
 } & ({ run: () => unknown } | { reopens: true });
 
@@ -363,7 +365,6 @@ function endOf(
   );
 }
 
-/** A press that stands at the field's end (the header): one a key of its would make from
- *  where focus sits now, or one that acts the same from anywhere; else nothing. */
+/** A press that stands at the field's end (the header), else nothing. */
 const stands = (press: BoxPress | null | undefined) =>
-  press && (press.keys.length > 0 || press.anywhere) ? press : null;
+  press && (press.keys.length > 0 || press.keyless) ? press : null;

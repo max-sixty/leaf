@@ -42,7 +42,14 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
-import { Choice } from "./choice-schema.js";
+
+/** A `choice` value, as the registry's `$data.contracts` declares it. */
+export const Choice = Schema.Struct({
+  value: Schema.String,
+  options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
+  disabled: Schema.Boolean,
+});
+export type Choice = typeof Choice.Type;
 
 /** Which of a card's grip rows the board's drawing makes available: a grab, and the
  *  steps, drop and cancel of a keyboard grab. */

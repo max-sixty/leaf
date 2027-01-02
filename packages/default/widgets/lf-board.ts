@@ -68,13 +68,13 @@ import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
-import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
   BOARD_CARD_TAGS,
   BoardCardShare,
   CardChoiceReport,
   CardFace,
+  Choice,
 } from "./lf-card.js";
 
 /** Every column's cards in order, by id. */

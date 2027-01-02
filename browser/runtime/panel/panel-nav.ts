@@ -1,19 +1,19 @@
 /* The floating panel's navigation: the acts that turn, open and put away its views over
    the store's trail (panel-state.js), and what each does to the user standing there. It
-   keeps the place the list under the view was left at (`place`), which only its own
-   acts write. The
-   view's events, the page's keys and doors, history and the thread views all act through
-   these, so a view opens, holds the user's place in the list it opened over and hands
-   them back the same way whichever of them asked. What happened outside the view that
-   lands the user in it goes to the view as a `PanelAct` (panel-events.js). The box
-   moves as the state these acts leave changes (box-motion.js), so no act here moves it. */
+   keeps the place the list under the view was left at (`place`), which only its own acts
+   write. The view's events, the page's keys and doors, history and the thread
+   views all act through these, so a view opens, holds the user's place in the list it
+   opened over and hands them back the same way whichever of them asked. What happened
+   outside the view that lands the user in it goes to the view as a `PanelAct`
+   (panel-events.js). The box moves as the state these acts leave changes (box-motion.js),
+   so no act here moves it. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
-import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
-import { modeSays } from "../dom/keyboard/shown-keys.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { isLocationWithin, focusDestination, focused, pressLed } from "../dom/focus.js";
 import { blurToReading } from "../readings/focus-return.js";
+import { keysLeft } from "../readings/keys-left.js";
 import { PageModes } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { earlierEntries, type EntryRecord } from "../records/history.js";
@@ -21,6 +21,8 @@ import { urlThreadId } from "../records/thread/address.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { ChromeRest } from "../state/storage.js";
+import { capitalized } from "../lib/text-format.js";
+import { leaveMode } from "./page-keys/touch-controls.js";
 import { contentTop } from "./box-motion.js";
 import {
   panelRouteKey,
@@ -47,6 +49,12 @@ export type ListPlace = { row: string | null; rowTop: number | null; scroll: num
 export const focusIcon = () => {
   const button = drawnPanelIcon();
   if (button) focusDestination(button, "return");
+};
+/** Takes a user in the panel back to the widget they left for it (readings/keys-left.ts),
+ *  so its keys go on, else to where they read. */
+export const leavePanel = (get: AtomRead) => {
+  const back = keysLeft(get);
+  if (!back || !focusDestination(back, "return")) blurToReading();
 };
 // The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
 // excluding Versions' horizontal Compare column).
@@ -165,7 +173,6 @@ const makePanelNav = Effect.gen(function* () {
     registry,
   });
   const keepPlace = (list: PanelRoute, at: ListPlace) => place.set({ list, at });
-
   // A list the panel opens, resolving with whether it stands once its arrival
   // completes (`transition`); a thread's view opens as the reading puts the thread here
   // (`arrive`).
@@ -268,12 +275,12 @@ const makePanelNav = Effect.gen(function* () {
     });
     return transition(before);
   }
-  // A press that puts the view away, the icon's or a door's, takes a user standing in
+  // A press that puts the view away, its ✕'s, the icon's or a door's, takes a user standing in
   // it back to the page, as Escape does (the `floating panel` rung), rather than
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putPanelAway() {
     const opened = panelNodes()?.opened;
-    if (opened && isLocationWithin(read, opened)) blurToReading();
+    if (opened && isLocationWithin(read, opened)) leavePanel(read);
     closePanel();
   }
   function closePanel() {
@@ -382,20 +389,15 @@ const makePanelNav = Effect.gen(function* () {
   // stands, on the page, in a thread and under the menu alike. An open view's Close stands
   // on the view's own line; the menu's search, which holds the field while the menu
   // stands, has no ✕ of its own, so a mode the menu opened over keeps its ✕ in view. It
-  // asks the keyboard's reading whether a mode stands now (`modeSays`), so the draw a
+  // asks the keyboard's reading whether a mode stands now, so the draw a
   // search's close makes, which no longer names the search, draws no ✕ for it.
   function fieldExit(get: AtomRead) {
     const search = panel.search(get);
     if (search === "threads")
       return { label: "Close search", press: closeThreadSearch, disabled: false };
-    if (modeSays(get) === null) return null;
-    const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
-    return exit
-      ? {
-          label: exit.label,
-          press: () => exit.press?.(null),
-          disabled: Boolean(exit.disabled),
-        }
+    const { mode } = keyReading(get).reading;
+    return mode
+      ? { label: capitalized(mode.title), press: leaveMode, disabled: !mode.runs }
       : null;
   }
 

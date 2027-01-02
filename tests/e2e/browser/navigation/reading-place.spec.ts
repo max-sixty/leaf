@@ -19,6 +19,8 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  evaluateProbe,
+  holdRoutes,
   marginsLaidOut,
   openPage,
   PANEL,
@@ -193,6 +195,111 @@ test("the edge holds the part of a tall picture it cuts", async ({ page, serve }
     await scrollSettled(page);
     expect(Math.abs((await topOf(page, id)) + 300), id).toBeLessThanOrEqual(2);
   }
+});
+
+// Each fills a phone's screen with nothing whose words can name a place.
+const FIELDS = (version: number) =>
+  `<form id="filled">${times(40, (n) => `<p><input aria-label="Field ${n}, version ${version}"></p>`)}</form>`;
+const DIAGRAM = (version: number) =>
+  '<lf-diagram id="filled"><pre>flowchart TB\n  accTitle: The plan\n' +
+  `  accDescr: Its steps in order\n  A0[Version ${version}]\n` +
+  `${times(24, (n) => `  A${n} --> A${n + 1}[Step ${n + 1}]\n`)}</pre></lf-diagram>`;
+test.describe("a screen of no words", () => {
+  // A frame shows the page with its new diagram still empty.
+  test.use({ watchShifts: false });
+  for (const [fills, filled, packages] of [
+    ["a form", FIELDS, []],
+    ["a diagram drawn again", DIAGRAM, ["diagram"]],
+  ] as const)
+    test(
+      `a revision that replaces ${fills} filling the screen keeps the place in it`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const words = (from: number) =>
+          times(15, (n) => `<p>${sentences(from + n, 4)}</p>`);
+        const plan = (version: number, added: string, holder: string) =>
+          leafPage(
+            "A plan on a phone",
+            `<h1>A plan</h1>${added}${words(0)}<${holder}>${filled(version)}</${holder}>${words(15)}`,
+          );
+        const served = await serve(plan(1, "", "div"), { packages });
+        await openPage(page, served.baseUrl);
+        await resized(page, 390, 700);
+        await scrollBy(page, (await topOf(page, "filled")) + 500);
+        const before = await topOf(page, "filled");
+        const height = () =>
+          page
+            .locator("#filled")
+            .evaluate((node) => node.getBoundingClientRect().height);
+        const tall = await height();
+        const added = times(5, (n) => `<p>${sentences(n + 50, 4)}</p>`);
+        await served.publish(2, plan(2, added, "section"), "Replaced it");
+        await waitForRevision(page, 2);
+        await expect.poll(height).toBeCloseTo(tall, 0);
+        await waitUntilReady(page);
+        await rendered(page);
+        expect(Math.abs((await topOf(page, "filled")) - before)).toBeLessThanOrEqual(1);
+      },
+    );
+
+  test(
+    "a revision keeps the place in a picture that loads after the words below it",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const words = (from: number) =>
+        times(15, (n) => `<p>${sentences(from + n, 4)}</p>`);
+      const plan = (version: number, holder: string) =>
+        leafPage(
+          "A picture on a phone",
+          `<h1>A picture</h1>${words(0)}<${holder}><section id="pictured">` +
+            `<img alt="" style="width:100%" src="/page/picture-${version}.svg">${words(15)}</section></${holder}>`,
+        );
+      const picture =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="2000"><rect width="390" height="2000" fill="#ddd"/></svg>';
+      const served = await serve(plan(1, "div"), {
+        files: { "page/picture-1.svg": picture, "page/picture-2.svg": picture },
+      });
+      await openPage(page, served.baseUrl);
+      await resized(page, 390, 700);
+      await scrollBy(page, (await topOf(page, "pictured")) + 500);
+      const before = await topOf(page, "pictured");
+      const height = () =>
+        page.locator("img").evaluate((node) => node.getBoundingClientRect().height);
+      const tall = await height();
+      await holdRoutes(page, "**/picture-2.svg*", async (held) => {
+        await served.publish(2, plan(2, "article"), "Replaced it");
+        await held;
+        await waitForRevision(page, 2);
+        // Leaf has stopped holding the place against the revision's own layout.
+        await expect.poll(() => evaluateProbe<boolean>(page, "pageSettled")).toBe(true);
+        expect(await height()).toBeLessThan(tall);
+      });
+      await expect.poll(height).toBeCloseTo(tall, 0);
+      await rendered(page);
+      expect(Math.abs((await topOf(page, "pictured")) - before)).toBeLessThanOrEqual(1);
+    },
+  );
+
+  test("a form a later revision brings back leaves the reader where they are", async ({
+    page,
+    serve,
+  }) => {
+    const words = times(40, (n) => `<p id="p${n}">${sentences(n, 4)}</p>`);
+    const form = (version: number) => leafPage("A form", words + FIELDS(version));
+    const served = await serve(leafPage("A form", FIELDS(1) + words));
+    await openPage(page, served.baseUrl);
+    await resized(page, 390, 700);
+    await scrollBy(page, (await topOf(page, "filled")) + 500);
+    await served.publish(2, leafPage("A form", words), "Removed the form");
+    await waitForRevision(page, 2);
+    await rendered(page);
+    const before = await topOf(page, "p10");
+    await served.publish(3, form(3), "Brought it back at the end");
+    await waitForRevision(page, 3);
+    await expect(page.locator("#filled")).toBeAttached();
+    await rendered(page);
+    expect(Math.abs((await topOf(page, "p10")) - before)).toBeLessThanOrEqual(1);
+  });
 });
 
 test(
@@ -1537,6 +1644,59 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       },
     );
 
+  // The browser skips far lines until a scroll brings them near, and a version that draws
+  // them anew puts the reader back before it has.
+  for (const kind of ["diff", "text document"] as const)
+    test(
+      `a far line of a ${kind} holds as a version draws it anew`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const lines = (sign: string) => times(600, (n) => `${sign}value ${n + 1}\n`);
+        const evidence =
+          kind === "diff"
+            ? '<lf-diff id="evidence"><pre>diff --git a/a.py b/a.py\nnew file mode 100644\n' +
+              `--- /dev/null\n+++ b/a.py\n@@ -0,0 +1,600 @@\n${lines("+")}</pre></lf-diff>`
+            : `<lf-text-document id="evidence" label="a.log"><pre>\n${lines("")}</pre></lf-text-document>`;
+        const plan = (joined: number, body: string) =>
+          leafPage(
+            "Plan",
+            `<h1 id="top">Plan</h1><p><a href="#top">Top</a></p>` +
+              `${times(joined, (n) => `<p>New ${n}.</p>`)}` +
+              `${times(40, (n) => `<p>Before ${n}.</p>`)}${body}`,
+          );
+        const served = await serve(plan(0, evidence), {
+          packages: ["default", "diff"],
+        });
+        await openPage(page, served.baseUrl);
+        const line = page.locator("#evidence").getByText("value 500", { exact: true });
+        // The first scroll goes by the sizes of lines not yet drawn.
+        await expect(async () => {
+          await line.evaluate((at) => at.scrollIntoView({ block: "center" }));
+          await scrollSettled(page);
+          await expect(line).toBeInViewport({ timeout: PROBE_POLL_MS });
+        }).toPass();
+        await served.publish(2, plan(30, `<section>${evidence}</section>`), "moved");
+        await waitForRevision(page, 2);
+        await waitUntilReady(page);
+        await scrollSettled(page);
+        await expect(line).toBeInViewport();
+        // A step Back leaves a box that scrolls on its own where it stands.
+        if (kind === "text document") return;
+        await page.evaluate(() =>
+          document.querySelector<HTMLElement>('a[href="#top"]')!.click(),
+        );
+        await expect(page.locator("#top")).toBeInViewport();
+        await waitNavIdle(page);
+        await served.publish(3, plan(60, evidence), "moved again");
+        await waitForRevision(page, 3);
+        await waitUntilReady(page);
+        await page.goBack();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        await expect(line).toBeInViewport();
+      },
+    );
+
   for (const hidden of [true, false])
     test(
       `back goes to the place where the block read is gone (hidden since=${hidden})`,
@@ -1875,7 +2035,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         '<div id="plain" style="width: 60px">Words</div>' +
         '<div id="blank" style="width: 60px"><div style="height: 40px"></div></div></div>' +
         '<div id="wide">Words that stand in a box of no text element.</div>' +
-        '<p id="thin" style="position: absolute; left: 158px; width: 16px">7</p>' +
+        '<p id="thin" style="position: absolute; left: 158px; width: 16px; margin: 0">7</p>' +
         '<div id="cut" style="width: 100px; overflow: hidden; white-space: nowrap">' +
         '<div id="past" style="padding-left: 200px">Words past the edge.</div></div>' +
         '<div id="under" style="height: 40px">Words under a cover.</div>' +
@@ -2704,7 +2864,7 @@ ${context}
         [false, false],
       ]);
       expect(r.landed).toBe(true);
-      expect(Math.abs(r.top - r.band)).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.top - r.clear)).toBeLessThanOrEqual(1);
     });
 
     await test.step("a box whole in a pane below the window", async () => {
@@ -2719,9 +2879,9 @@ ${context}
       const r = await reading.call("landLongerThanPane", page);
       expect(r.before.seen).toBe(150);
       expect(r.before.shown).toBe(false);
-      expect(r.pane).toBe(100);
-      expect(r.seen).toBe(250);
-      expect(r.top).toBe(r.before.top);
+      expect(r.pane).toBe(100 - r.room);
+      expect(r.seen).toBe(250 - r.room);
+      expect(r.top).toBe(r.before.top + r.room);
       expect(r.after).toBe(true);
     });
 

@@ -25,12 +25,12 @@ old until the script asks for it by another URL, such as one with a new query, s
 the markup where you can.
 A change to the registry, to any captured JavaScript file under `page/` (a preview's or
 a stripped `page/widgets/*.ts` included), or to a data file on a page with a script
-reloads the page, which clears script variables
-but keeps reading position, drafts, focus, and the state of each `<details>` and form
-control, hidden inputs included, that keeps its `id` in your markup. That state is back
-before your script runs, and each control the reader set then sends `input`, so draw from
-them. A playground keeps a hidden input only as a named field of a form inside it, as its
-instructions say.
+reloads the page, which clears script variables but keeps reading position, drafts,
+focus, and the state of each `<details>`, form control, hidden inputs included, and
+`<video>` or `<audio>` with `controls`, that keeps its `id` in your markup. That state
+is back before your script runs, and each form control the reader set then sends
+`input`, so draw from them. A playground keeps a hidden input only as a named field of a
+form inside it, as its instructions say.
 
 ## A page script
 
@@ -67,9 +67,11 @@ Leaf asks this of page code:
   about it, and unless they select words, you are told only the nearest element's `id`,
   with the mark's title or its place among the others, as `circle 14 of 62`. So
   draw a row, dot, block or region as its own element, with an `id` that says which it is
-  and stays through redraws. On a canvas or a photo that can be an empty box over the part
-  that takes the pointer. Where the parts are too many to cover, or are places the user can
-  zoom to, see `picture-parts.md`.
+  and stays through redraws. Where your script sets an `id` only for an ARIA attribute,
+  such as `aria-activedescendant`, start it with `lf-`, so that Leaf doesn't take it for a
+  part. On a canvas or a photo that can be an empty box over the part that takes the
+  pointer. Where the parts are too many to cover, or are places the user can zoom to, see
+  `picture-parts.md`.
 - **Hide a part so that Leaf can show it**: where your script shows one part at a time,
   such as a slide, a step or a tab, give each hidden part `hidden="until-found"`, which
   needs no CSS of yours. When one gets `beforematch`, which bubbles from it, show that
@@ -78,12 +80,20 @@ Leaf asks this of page code:
 - **Persist user answers through widgets**: send every answer through a widget that
   declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
   calls `RecordAction` (`extending-verbs.md`).
-- **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
-  `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
-  `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
-  and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
-  `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes.
+- **Coordinate keyboard shortcuts**: put a page's shortcuts on `document` or `window`,
+  without `capture`, where they hear only the keys Leaf leaves unhandled and none typed in
+  Leaf's own comment, draft and search boxes. A listener with `capture` hears every key
+  before Leaf does, so have it skip a key whose target is in
+  `input, textarea, select, [contenteditable]`, which finds Leaf's boxes as well as the
+  page's fields. Leaf listens after page elements, so calling `preventDefault()` on a
+  focused element (or `body`) blocks Leaf's binding. Leaf leaves letters and digits to
+  focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
+  `role="application"`. In a frame that shows one of the page's own files, Leaf takes only
+  `c`, which comments on the frame. To keep `c` there, call `preventDefault()` from a
+  listener on an element or the frame's `document`, or on its `window` if added before the
+  frame loads.
+- **Count a double click on a toggle once**: Leaf drops the second click of a double click
+  on the page's own toggle (`aria-pressed`, `aria-checked`).
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
   a widget drawing its element anew (as its code arrives, and as it fails or recovers),
   and act only on events whose target is in your own content, such as
@@ -97,6 +107,10 @@ Leaf asks this of page code:
   inside an embedded frame. Take the user to a section with a link to its `id`: Leaf puts
   the page back when a script scrolls it just after the user sets a control, such as a
   radio.
+- **Keep the control the user pressed**: a redraw that replaces, hides or disables it
+  drops their keyboard focus, and their next Space scrolls the page. Change that element in
+  place, and where it can go no further, give it `aria-disabled`, leave it in view and
+  ignore the press.
 - **Place focus, reveal and ask for frames through Leaf**: in the page's own scripts, put
   focus with `Focus.to(node, "move")` and reveal with `scrollIntoView(node)`, both from
   `/runtime/leaf.js`, since a plain `focus()` reads as the user's own move. Ask for a frame

@@ -29,8 +29,13 @@ leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page
   as an `lf-suggestion` wrapping only the changed words, linked to its thread when
   requested. Write straight in only words they gave you. Re-read any backing file before
   editing in case they edited it directly.
-- **Drafts they are writing**: use an editable draft widget such as `lf-draft`. Their saved
-  edits survive revisions.
+- **Drafts they are writing**: use an editable draft widget such as `lf-draft`, unless a
+  file holds the words (`authoring-files.md`). Their saved edits survive revisions.
+- **Messages you wrote for them to send**, such as an email or a team update: nobody tells
+  you when one goes. One handed over to post at once may have gone out without a word, and
+  once events move on, it is the record of what its readers were told, so news for them
+  goes in a message of its own. One the user is still shaping or checking hasn't gone, so
+  correct it where it stands.
 - **Everything else**, new content and corrections included: edit directly, and name a
   rewrite in the version note (`page-checkpoints.md`, "Publish checkpoints").
 
@@ -50,10 +55,10 @@ work is still to come.
 
 Follow a widget answer's `handling` clause for page updates and settling, fold decided
 suggestions into prose, keep element `id`s stable, and preserve the meaning of user
-decisions. Whenever later work or a thread changes a fact, status, or recommendation in an
-answered question, update it there too, settled or not; an anchored thread unfolds a
-settled question beside it. To ask again about a decision, mark the element `invalidated`
-(registry `$invalidated`).
+decisions. Whenever later work or a thread changes a fact, status, or recommendation you
+wrote in an answered question, update it there too, settled or not; an anchored thread
+unfolds a settled question beside it. To ask again about a decision, mark the element
+`invalidated` (registry `$invalidated`).
 
 ## Make changes easy to find
 

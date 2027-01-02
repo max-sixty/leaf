@@ -1,6 +1,8 @@
 Third-party licenses for turndown
 
 ===== turndown 7.2.5 (MIT) =====
+Source: https://github.com/mixmark-io/turndown
+
 MIT License
 
 Copyright (c) 2017 Dom Christie

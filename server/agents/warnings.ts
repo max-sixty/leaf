@@ -13,11 +13,8 @@ import {
   Result,
 } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import {
-  type RefusedError,
-  type StructuredFinding,
-  toStructuredFinding,
-} from "../platform/refusals";
+import { BOUND_FILE_RE } from "../../browser/runtime/shared/bound-file";
+import { type RefusedError, type StructuredFinding } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
 import { makeCheckFinding } from "../records/findings";
@@ -32,10 +29,10 @@ import {
 } from "../records/threads";
 import { PageServices } from "../serving/service-record";
 import { drawnReadings, readData } from "../source/data";
+import { linkedFile, namedBindings } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
-import { declarationWarnings } from "../source/registry";
 import {
   type RevisionArtifact,
   type RevisionCache,
@@ -287,13 +284,22 @@ const droppedCss = Effect.fnUntraced(function* (
 });
 
 /**
- * Links to a file that the revision doesn't hold, so a press opens an error, and to a
- * `file:` address, which no browser opens from a served page. A path from the root, as
- * `/using/`, may name a page of the site this one is published to.
+ * Links to a file that the revision doesn't hold, or that `bound` doesn't name among the
+ * page's bound files, so a press opens an error, and to a `file:` address, which no
+ * browser opens from a served page. Another path from the root, as `/using/`, may name a
+ * page of the site this one is published to.
  */
-const deadLinks = (document: SourceDocument, { resources }: RevisionArtifact) => {
+const deadLinks = (
+  document: SourceDocument,
+  { resources }: RevisionArtifact,
+  bound: ReadonlySet<string>,
+) => {
   const links = document.authoring.linked.filter(({ href }) => {
     if (/^\s*file:/i.test(href)) return true;
+    if (BOUND_FILE_RE.test(href))
+      return (
+        !bound.has(href.slice("/files/".length)) && !resources.has(pageFilePath(href))
+      );
     const reference = resourceReference(href, "/");
     if (href.trim().startsWith("/") || Result.isFailure(reference)) return false;
     const path = reference.success;
@@ -322,27 +328,22 @@ const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
 
 const sourceWarnings = Effect.fnUntraced(function* (
   pageDir: string,
-  { reading: { document }, registry, declarations, notes, artifact }: SourceCheck,
+  { reading: { document }, registry, notes, artifact }: SourceCheck,
 ) {
-  const pathService = yield* Path.Path;
   const { sources } = yield* readData(pageDir, registry);
+  const bound = new Set<string>();
+  for (const [name, entry] of yield* namedBindings(pageDir))
+    if ((yield* linkedFile(entry)) !== undefined) bound.add(name);
   return [
     ...notes,
     ...(yield* droppedCss(pageDir, document)),
-    ...(registry === null
-      ? []
-      : declarationWarnings(
-          declarations,
-          registry,
-          pathService.join(pageDir, "page", "registry.json"),
-        ).map(toStructuredFinding)),
     ...Object.entries(sources).flatMap(([source, { error }]) =>
       error === undefined
         ? []
         : [makeCheckFinding("unreadable-data", "", { source, error })],
     ),
     ...unpointableBlocks(document),
-    ...(artifact === null ? [] : deadLinks(document, artifact)),
+    ...(artifact === null ? [] : deadLinks(document, artifact, bound)),
     ...(yield* otherServingLeaf(pageDir)),
   ];
 });

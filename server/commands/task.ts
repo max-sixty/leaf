@@ -6,6 +6,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import {
   PAGE_SUBJECT,
   agentFindings,
+  changedMeanwhile,
   pageSubject,
   refusedFromFindings,
   taskFields,
@@ -20,7 +21,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { shellQuote } from "../platform/util";
+import { shellJoin } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
 import { namedQuestion } from "../records/questions";
@@ -118,15 +119,19 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
           question.next_actor === "user" && !options?.blocks?.includes(question.id),
       );
       if (standing.length > 0) {
-        const line =
-          options?.text === undefined ? "" : ` --text ${shellQuote(options.text)}`;
-        // `task status` replaces a task's blocks, so the command repeats those it has.
-        const held = (options?.blocks ?? []).map((id) => ` --blocks ${id}`).join("");
+        const again = [
+          "leaf",
+          "task",
+          "status",
+          tx.pageDir,
+          record.id,
+          status,
+          ...(options?.text === undefined ? [] : ["--text", options.text]),
+          // `task status` replaces a task's blocks, so the command repeats those it has.
+          ...(options?.blocks ?? []).flatMap((id) => ["--blocks", id]),
+        ];
         yield* noteFindings(
-          agentFindings.openQuestions(
-            `leaf task status ${tx.pageDir} ${record.id} ${status}${line}${held}`,
-            standing.map(namedQuestion),
-          ),
+          agentFindings.openQuestions(shellJoin(...again), standing.map(namedQuestion)),
         );
       }
       return record;
@@ -146,7 +151,13 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 ): Effect.fn.Return<
   EventRecord,
   TaskCmdError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Harnesses | Sessions
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | Presence
+  | Harnesses
+  | Sessions
 > {
   if ((status === "failed" || status === "dropped") && options?.text === undefined) {
     return yield* new RefusedError({
@@ -163,27 +174,35 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 
   const harnesses = yield* Harnesses;
   const sessions = yield* Sessions;
+  const presence = yield* Presence;
 
   const identity = yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
 
-  return yield* withActivatedPage(pageDir, ({ tx, activation }) =>
-    Effect.gen(function* () {
-      if (status === "done" && activation.error !== null) {
-        return yield* refusedFromFindings([
-          agentFindings.invalidSource("mark this done", activation.error),
-        ]);
-      }
-      const { record } = yield* tx.appendAdmitted({
-        kind: "task_status",
-        author: "agent",
-        ...(identity ?? {}),
-        ...(turn !== null ? { turn } : {}),
-        item,
-        ...taskFields(status, options?.text, options?.blocks),
-      });
-      return record;
-    }),
+  return yield* withActivatedPage(
+    pageDir,
+    ({ tx, activation, activeReading, checked }) =>
+      Effect.gen(function* () {
+        if (status === "done" && activation.error !== null) {
+          return yield* refusedFromFindings([
+            agentFindings.invalidSource("mark this done", activation.error),
+          ]);
+        }
+        const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
+          preloaded: activeReading,
+        });
+        const meanwhile = changedMeanwhile(tx.pageDir, work);
+        const { record } = yield* tx.appendAdmitted({
+          kind: "task_status",
+          author: "agent",
+          ...(identity ?? {}),
+          ...(turn !== null ? { turn } : {}),
+          item,
+          ...taskFields(status, options?.text, options?.blocks),
+        });
+        yield* noteFindings(...(checked?.broken ?? []), ...meanwhile);
+        return record;
+      }),
   );
 });
 

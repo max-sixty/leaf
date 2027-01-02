@@ -26,7 +26,6 @@ import {
   foldedValue,
   pageReading,
 } from "../records/projection";
-import type { DocumentReading } from "../records/questions";
 import type {
   ServedEvent,
   ServedMessage,
@@ -175,7 +174,7 @@ export const servedView = (
  */
 const browserUndoCandidates = (
   events: ReadonlyArray<EventRecord>,
-  document: DocumentReading,
+  page: PageReading,
   threadProjection: StateProjection,
   undoReading: UndoReading,
 ): ServedView["undo"] => {
@@ -218,8 +217,8 @@ const browserUndoCandidates = (
 
     let coordinate: ReadonlyArray<string> | undefined;
     if (event.kind === "action") {
-      if (document.projection.classified.has(event.id)) {
-        if (!document.projection.inForce.has(event.id)) continue;
+      if (page.projection.classified.has(event.id)) {
+        if (!page.projection.inForce.has(event.id)) continue;
       } else if (!threadProjection.classified.has(event.id)) {
         continue;
       }
@@ -415,10 +414,6 @@ export const buildBrowserState = (
         ? activePage
         : pageReading(loaded.reading, events, revision);
     const viewed = durable.viewing(page);
-    const docReading = viewed.document;
-    if (docReading === null) {
-      throw new Error(`Missing document reading for revision r${revision}`);
-    }
     const questions: ReadonlyArray<ServedQuestion> = viewed.questions.all.map(
       (record) => ({
         ...record,
@@ -453,13 +448,8 @@ export const buildBrowserState = (
       },
       questions,
       tasks,
-      undo: browserUndoCandidates(
-        events,
-        docReading,
-        viewed.thread.projection,
-        undoReading,
-      ),
-      work_lists: workLists(workflows, records, durable.threads, docReading.within),
+      undo: browserUndoCandidates(events, page, viewed.thread.projection, undoReading),
+      work_lists: workLists(workflows, records, durable.threads, page.within),
     };
   }
 
@@ -596,7 +586,7 @@ export const buildServedReading = (input: BuildServedReadingInput): ServedReadin
   } = work.activity;
   // What the page shows of the session's calls is in `activity`. One with no work in hand
   // shows no word of what its session does elsewhere.
-  const { doing: _doing, held: _held, ...presence } = input.presence;
+  const { doing: _doing, held: _held, failure: _failure, ...presence } = input.presence;
 
   return {
     now: input.now,

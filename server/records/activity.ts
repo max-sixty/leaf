@@ -7,14 +7,19 @@
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
-import { isTask, rowList, waitsOnStep } from "../../browser/runtime/shared/work-status";
+import {
+  answeredInWords,
+  isTask,
+  rowList,
+  waitsOnStep,
+} from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
-import { getOrInsert } from "../platform/util";
+import { getOrInsert, shellJoin } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, acknowledged } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
-import { answeredInWords, discussedBy, threadTopics } from "./questions";
+import { discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
   ServedCompactActivity,
@@ -27,10 +32,10 @@ import type {
   ServedWorkListRow,
   ServedWorkReason,
   ServedWorkflow,
-  ServedWorkflowLine,
   ServedWorkflowState,
 } from "./served-readings";
 import {
+  type DistributiveOmit,
   STRANDED,
   type WorkStatusState,
   type WorkRecord,
@@ -64,7 +69,8 @@ export type { ServedWorkflow };
 // ============================================================================
 
 const WORKING_GRACE = Duration.minutes(15);
-const PICKUP_GRACE = Duration.minutes(2);
+/** How long an update may wait for a turn to take it in before it counts as stalled. */
+export const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
 export const AWAITING_USER = "awaiting_user";
 
@@ -101,6 +107,9 @@ const isQuiet = (
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
 
+/** What the agent said of a call it made, and whether that call has yet to return. */
+export type SessionCall = ServedDoing & { readonly open: boolean };
+
 export interface PresenceReading {
   readonly session_alive: boolean | null;
   readonly listening: boolean;
@@ -113,6 +122,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly turn_cut?: boolean;
+  readonly failure?: string | null;
   readonly held?: Readonly<{
     readonly call: ServedCall;
     readonly refused_turn?: string | null;
@@ -124,7 +134,7 @@ export interface PresenceReading {
     readonly state: string | null;
     readonly since: string | null;
   }> | null;
-  readonly doing?: ServedDoing | null;
+  readonly doing?: SessionCall | null;
   readonly cursor?: number;
   readonly [key: string]: unknown;
 }
@@ -159,12 +169,13 @@ export interface Turn {
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
-  /** The turn was cut short, by the user's interrupt or a request that failed, and the
-   *  harness shows no subagent or fork of the session's still at work. */
+  /** The turn was cut short, by the user's interrupt, a request that failed or the end of
+   *  the process that ran it, and the harness shows no subagent or fork of the session's
+   *  still at work. */
   readonly cut: boolean;
 }
 
-export type ServedAnswer = ServedWorkflow & {
+export type ServedAnswer = DistributiveOmit<ServedWorkflow, "waits_on"> & {
   readonly task: string;
   readonly queued: boolean;
   readonly handling: boolean;
@@ -195,13 +206,14 @@ const replyCommand = (
   pageDir: string,
   mayReceive: boolean,
 ): string => {
-  if (answer.ref !== undefined) return `\`leaf thread reply ${answer.ref}\``;
+  if (answer.ref !== undefined)
+    return `\`${shellJoin("leaf", "thread", "reply", answer.ref)}\``;
   const claim = mayReceive
     ? ""
-    : ` (\`leaf page claim ${pageDir}\` first, since this session does not hold the page)`;
+    : ` (\`${shellJoin("leaf", "page", "claim", pageDir)}\` first, since this session does not hold the page)`;
   return (
     "`leaf thread reply <answer.ref>` with the `answer.ref` that " +
-    `\`leaf wait ${pageDir}\` delivers for ${answer.responds}${claim}`
+    `\`${shellJoin("leaf", "wait", pageDir)}\` delivers for ${answer.responds}${claim}`
   );
 };
 
@@ -212,7 +224,7 @@ export const answerCommand = (
 ): string =>
   answer.kind === "reply"
     ? replyCommand(answer, pageDir, mayReceive)
-    : `\`leaf task status ${pageDir} ${answer.action} done\``;
+    : `\`${shellJoin("leaf", "task", "status", pageDir, answer.action, "done")}\``;
 
 export const startHolds = (
   start: Readonly<{ readonly ts: string; readonly turn?: string | null }>,
@@ -364,7 +376,7 @@ const startLapse = (
   return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
-type WorkflowStatus = Types.Mutable<ServedWorkflow> & {
+type WorkflowStatus = Types.Mutable<DistributiveOmit<ServedWorkflow, "waits_on">> & {
   queued: boolean;
   handling: boolean;
 };
@@ -394,7 +406,6 @@ const resolveWorkflowStatuses = (
       subject: rawSubject,
       revision: rawRevision,
       detail: rawDetail,
-      detail_seq: rawDetailSeq,
       ...rest
     } = raw;
     let state: ServedWorkflowState = "waiting";
@@ -402,10 +413,7 @@ const resolveWorkflowStatuses = (
     let takenIn = pickup === "opened";
     let handling = false;
     let ts = rest.ts;
-    let line: ServedWorkflowLine =
-      rawDetail !== null
-        ? { detail: rawDetail, detail_seq: rawDetailSeq }
-        : { detail: null, detail_seq: null };
+    let detail = rawDetail;
     let agent = rest.agent;
     let session = rest.session;
 
@@ -425,7 +433,7 @@ const resolveWorkflowStatuses = (
       }
     } else {
       if (start !== null) {
-        line = { detail: null, detail_seq: null };
+        detail = null;
         agent = null;
         session = null;
       }
@@ -436,7 +444,14 @@ const resolveWorkflowStatuses = (
         handling = inTurn && turn.running;
         if (!handling && owed.has(rest.task)) {
           state = "stalled";
-          reason = inTurn && turn.ended !== null ? "stopped" : "quiet";
+          // A cut turn without an id is the end of the session's process (`takeUp`),
+          // which ended all of that session's turns and no other's.
+          const withProcess =
+            present.turn_cut === true &&
+            (present.turn ?? null) === null &&
+            rest.delivery_session === (present.claim_session ?? null);
+          const ended = turn.ended !== null && (inTurn || withProcess);
+          reason = ended ? "stopped" : "quiet";
         }
       } else if (pickup === null) {
         sent.push(ts);
@@ -454,7 +469,7 @@ const resolveWorkflowStatuses = (
 
     const common = {
       ...rest,
-      ...line,
+      detail,
       ts,
       agent,
       session,
@@ -792,8 +807,10 @@ export const canonicalActivity = (
   const lineAt = detail === "" ? null : parseMoment(ts);
   const calledAt = parseMoment(called?.since);
   const doing =
-    calledAt !== null && (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
-      ? called
+    called !== null &&
+    calledAt !== null &&
+    (lineAt === null || DateTime.isGreaterThan(calledAt, lineAt))
+      ? { text: called.text, since: called.since }
       : null;
 
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({
@@ -812,8 +829,15 @@ export const canonicalActivity = (
     else if (bucket === "undelivered") counts.undelivered++;
   }
 
+  // Input reaches a working session only between its steps. Like `doing`, the call's words
+  // show only on a page with work in hand: anyone with the page's link can read them.
+  const waitsOn =
+    turn.step?.kind === "working" ? { call: called?.open ? called.text : null } : null;
   const servedWorkflowsList: Array<ServedWorkflow> = mutableWorkflows.map(
-    ({ queued: _q, handling: _h, ...wf }) => wf,
+    ({ queued: _q, handling: _h, ...wf }) => ({
+      ...wf,
+      waits_on: wf.delivered ? null : waitsOn,
+    }),
   );
   const nextTransition = earliestMoment(deadlines);
   const shared = {
@@ -826,6 +850,7 @@ export const canonicalActivity = (
       nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     refused: unanswered.length > 0 ? present.held!.call : null,
+    failure: reason === "stopped" ? (present.failure ?? null) : null,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: resolveRecordStatuses(updates, servedWorkflowsList),

@@ -801,7 +801,7 @@ describe("server/pages/hosting", () => {
               content: "empty",
             },
           }),
-          "widgets/lf-local.js": "export function upgrade() {}\n",
+          "widgets/lf-local.js": "export default null;\n",
           "controller.js": "export const mode = 'authored';\n",
           "theme.css": ".authored { color: rebeccapurple; }\n",
           "config.json": '{"title": "Authored configuration"}\n',
@@ -874,7 +874,6 @@ describe("server/pages/hosting", () => {
           previewPage,
           parseSourceDocument(BASIC_HTML),
           1,
-          { url: "/" },
         );
         yield* Effect.scoped(
           Effect.gen(function* () {
@@ -934,8 +933,8 @@ describe("server/pages/hosting", () => {
           {
             id: "registry",
             file: "registry.json",
-            contents: '{".note": {"description": "A note."}}\n',
-            named: "names no widget",
+            contents: '{"$reactions": {"emoji": "👍"}}\n',
+            named: "$reactions.emoji",
             readable: false,
           },
           {

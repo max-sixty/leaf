@@ -147,6 +147,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "stalled";
@@ -164,6 +165,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "waiting";
@@ -181,6 +183,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 } | {
     "presence": "here" | "away" | "gone";
     "state": "idle";
@@ -198,6 +201,7 @@ export type ServedCompactActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
 };
 export type ServedActivity = {
     "presence": "here" | "away";
@@ -216,6 +220,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -238,6 +243,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -260,6 +266,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -282,6 +289,7 @@ export type ServedActivity = {
     "next_transition_at": string | null;
     "step": ServedStep | null;
     "refused"?: ServedCall | null;
+    "failure"?: string | null;
     "detail_source": {
         "event_id": string;
         "item": string;
@@ -290,6 +298,7 @@ export type ServedActivity = {
 };
 export type ServedWorkflow = {
     "id": string;
+    "detail": string | null;
     "input": string;
     "message": string | null;
     "seq": number;
@@ -298,6 +307,9 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
+    "waits_on": {
+        "call": string | null;
+    } | null;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -322,10 +334,9 @@ export type ServedWorkflow = {
         "id": string;
     };
     "revision": number;
-    "detail": string;
-    "detail_seq": number;
 } | {
     "id": string;
+    "detail": string | null;
     "input": string;
     "message": string | null;
     "seq": number;
@@ -334,42 +345,9 @@ export type ServedWorkflow = {
     "state": ServedWorkflowState;
     "reason": ServedWorkReason;
     "delivered": boolean;
-    "ts": string | null;
-    "delivery_seq": number | null;
-    "delivery_session": string | null;
-    "delivery_turn": string | null;
-    "handed_seq": number | null;
-    "agent": string | null;
-    "session": string | null;
-    "failure": {
-        "id": string;
+    "waits_on": {
+        "call": string | null;
     } | null;
-    "started_by": ReadonlyArray<{
-        "item": string;
-        "session": string | null;
-        "turn": string | null;
-        "seq": number;
-        "ts": string;
-        "text": string | null;
-    }>;
-    "thread": string | null;
-    "subject": {
-        "kind": "widget";
-        "id": string;
-    };
-    "revision": number;
-    "detail": null;
-    "detail_seq": null;
-} | {
-    "id": string;
-    "input": string;
-    "message": string | null;
-    "seq": number;
-    "coordinate": ReadonlyArray<string>;
-    "task": string;
-    "state": ServedWorkflowState;
-    "reason": ServedWorkReason;
-    "delivered": boolean;
     "ts": string | null;
     "delivery_seq": number | null;
     "delivery_session": string | null;
@@ -394,44 +372,6 @@ export type ServedWorkflow = {
         "id": string;
     };
     "revision": number | null;
-    "detail": string;
-    "detail_seq": number;
-} | {
-    "id": string;
-    "input": string;
-    "message": string | null;
-    "seq": number;
-    "coordinate": ReadonlyArray<string>;
-    "task": string;
-    "state": ServedWorkflowState;
-    "reason": ServedWorkReason;
-    "delivered": boolean;
-    "ts": string | null;
-    "delivery_seq": number | null;
-    "delivery_session": string | null;
-    "delivery_turn": string | null;
-    "handed_seq": number | null;
-    "agent": string | null;
-    "session": string | null;
-    "failure": {
-        "id": string;
-    } | null;
-    "started_by": ReadonlyArray<{
-        "item": string;
-        "session": string | null;
-        "turn": string | null;
-        "seq": number;
-        "ts": string;
-        "text": string | null;
-    }>;
-    "thread": string | null;
-    "subject": {
-        "kind": "thread";
-        "id": string;
-    };
-    "revision": number | null;
-    "detail": null;
-    "detail_seq": null;
 };
 export type ServedStart = {
     "id": string;

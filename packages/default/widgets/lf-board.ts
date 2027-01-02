@@ -68,7 +68,7 @@ import type { LfBoard } from "../registry.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
-import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
+import { holdRevisions, layoutChanged } from "/runtime/lib/widget-events.js";
 import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
@@ -138,14 +138,20 @@ const BoardModel = Schema.Struct({
 });
 type Model = typeof BoardModel.Type;
 
-export const BoardMessage = UiSchema.TaggedEnum({
+// What a card's slot tells the board: the card's own messages, and the `choice` a card
+// with `for` currently reports.
+const SLOT_MESSAGES = {
   ...BOARD_CARD_MESSAGES,
+  CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
+};
+const CardSlotEvent = UiSchema.TaggedEnum(SLOT_MESSAGES);
+
+export const BoardMessage = UiSchema.TaggedEnum({
+  ...SLOT_MESSAGES,
   Dragged: { event: Sortable.Event },
   LeftGrip: {},
   // The move's record settled, admitted, refused or unrecorded (`landed`).
   CompletedRecordAction: {},
-  // A `<lf-card>` reported its current bound `choice` through `BoardCardShare`.
-  CardChoice: { card: Schema.String, choice: Schema.NullOr(Choice) },
   // Another widget asks for a card's column, as form data: `gym=cancel`.
   Asked: { query: Schema.String, label: Schema.String },
   // The board's writing direction, read on mount when right-to-left.
@@ -155,7 +161,7 @@ type Message = typeof BoardMessage.Type;
 
 // The user's hand on the board while it holds a card (`lf-hold`).
 const Holding = Subscription.make("BoardHold", null, () =>
-  listenEvents<Message>(() => hold(document)),
+  listenEvents<Message>(() => holdRevisions(document)),
 );
 
 // Focus leaving the grip of a card grabbed by keyboard, where it stands while the grab
@@ -165,7 +171,8 @@ const Holding = Subscription.make("BoardHold", null, () =>
 const LeavingGrip = Subscription.make("BoardLeftGrip", null, () =>
   listenEvents<Message>((send) => {
     const stop = onLocationChange((node, cause, left) => {
-      if (cause !== "drop" && node !== left && left) send(BoardMessage.LeftGrip());
+      if (cause !== "drop" && node !== left && left)
+        send(BoardMessage.LeftGrip());
     });
     return () => void stop();
   }),
@@ -207,7 +214,8 @@ function parseBoard(
 
 // Whether `--set` takes `value`: the empty pick, or the one option carrying it.
 const takes = (choice: Choice, value: string) =>
-  !value || choice.options.filter((option) => option.value === value).length === 1;
+  !value ||
+  choice.options.filter((option) => option.value === value).length === 1;
 
 const available = (props: Props) => Boolean(props.state?.move?.available);
 
@@ -248,11 +256,15 @@ function placementOf(
   const placed = new Map<string, string>();
   if (pending) placed.set(pending.unit, pending.value);
   for (const card of cards) {
-    const target = card.shows && card.choice && columnFor(columns, card.choice.value);
+    const target =
+      card.shows && card.choice && columnFor(columns, card.choice.value);
     if (target && target.id in value) placed.set(card.id, target.id);
   }
   const byColumn: Record<string, string[]> = Object.fromEntries(
-    Object.entries(value).map(([id, list]) => [id, list.filter((c) => !placed.has(c))]),
+    Object.entries(value).map(([id, list]) => [
+      id,
+      list.filter((c) => !placed.has(c)),
+    ]),
   );
   for (const [card, column] of placed) byColumn[column]!.push(card);
   const order = byRank(ranksOf(props, landed));
@@ -284,7 +296,8 @@ const drawn = ({ card, to, placement, pointer }: Drag): Placement =>
         }),
       );
 
-const sameSlot = (a: Slot, b: Slot) => a.column === b.column && a.index === b.index;
+const sameSlot = (a: Slot, b: Slot) =>
+  a.column === b.column && a.index === b.index;
 
 // Whether the card can stand in `column`: any column for a card the board places,
 // and for a card showing a choice one holding a value its `--set` takes.
@@ -356,11 +369,6 @@ const markOf = ({ card, to, placement, pointer }: Drag) => {
 
 // ---------- Per-card share scope & childMany slot ----------
 
-const CardSlotEvent = UiSchema.TaggedEnum({
-  ...BOARD_CARD_MESSAGES,
-  ChoiceChanged: { card: Schema.String, choice: Schema.NullOr(Choice) },
-});
-
 const ScopeMsg = UiSchema.TaggedEnum({
   ...BOARD_CARD_MESSAGES,
   Collected: { reports: Schema.Array(CardChoiceReport) },
@@ -391,27 +399,13 @@ const BoardCardScope = Html.component({
     if (msg._tag !== "Collected") return $.emit(msg);
     const match = msg.reports.find((r) => r.id === $.props.cardId);
     return $.emit(
-      CardSlotEvent.ChoiceChanged({
+      CardSlotEvent.CardChoice({
         card: $.props.cardId,
         choice: match?.choice ?? null,
       }),
     );
   },
-  parts: () => ({}),
 });
-
-const wrapBoardCardScope = (
-  h: Html.H<typeof CardSlotEvent.Type>,
-  cardId: string,
-  face: CardFace | null,
-  content: () => unknown,
-) =>
-  BoardCardScope(h, {
-    key: "scope",
-    props: { cardId, face },
-    onEmit: (event) => event,
-    view: content as never,
-  });
 
 const BoardCardSlot = Html.component({
   name: "BoardCardSlot",
@@ -430,16 +424,20 @@ const BoardCardSlot = Html.component({
   update: ($, msg) => $.emit(msg),
   view: (h) => {
     const { cardId, node, face, wears, hand } = h.props;
-    return wrapBoardCardScope(h, cardId, face, () =>
-      renderSource(h, node, {
-        attrs: {
-          role: "listitem",
-          class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
-          [Sortable.item]: cardId,
-          "data-lf-hand": hand,
-        },
-      }),
-    );
+    return BoardCardScope(h, {
+      key: "scope",
+      props: { cardId, face },
+      onEmit: (event) => event,
+      view: () =>
+        renderSource(h, node, {
+          attrs: {
+            role: "listitem",
+            class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
+            [Sortable.item]: cardId,
+            "data-lf-hand": hand,
+          },
+        }),
+    });
   },
 });
 
@@ -551,7 +549,12 @@ function taken(
   const placement = placementOf(props, columns, cards, landed);
   const shown = cardOf(cards, card);
   const from = placement && slotOf(placement, card);
-  if (!placement || !shown || !from || !movable(props, columns, shown, from.column))
+  if (
+    !placement ||
+    !shown ||
+    !from ||
+    !movable(props, columns, shown, from.column)
+  )
     return null;
   return { card, from, to: from, placement, ranks: ranksOf(props, landed) };
 }
@@ -620,7 +623,10 @@ export const Board = Html.component({
           outputs: {
             values: Object.fromEntries(
               columns.flatMap((column) =>
-                (placement[column.id] ?? []).map((card) => [card, nameOf(column)]),
+                (placement[column.id] ?? []).map((card) => [
+                  card,
+                  nameOf(column),
+                ]),
               ),
             ),
           },
@@ -658,10 +664,7 @@ export const Board = Html.component({
           wears: wears(cardId),
           hand: hand(cardId),
         }),
-        onEmit: (event): Message =>
-          event._tag === "ChoiceChanged"
-            ? BoardMessage.CardChoice({ card: event.card, choice: event.choice })
-            : event,
+        onEmit: (event): Message => event,
       }),
     };
   },
@@ -680,7 +683,8 @@ export const Board = Html.component({
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
       const { columns, cards } = parseBoard(props.children, model.choices);
-      const grab = !model.drag && taken(props, model.landed, columns, cards, card);
+      const grab =
+        !model.drag && taken(props, model.landed, columns, cards, card);
       if (!grab) return model;
       return $.evolve({ drag: { ...grab, pointer: false } }).run(
         Announce.make({
@@ -699,7 +703,8 @@ export const Board = Html.component({
       const shown = drag && !drag.pointer && cardOf(cards, drag.card);
       const at = drag?.to;
       if (!drag || !shown || !at) return $.model;
-      const end = (column: string) => others(drag.placement, column, drag.card).length;
+      const end = (column: string) =>
+        others(drag.placement, column, drag.card).length;
       const index = at.index + dRow;
       const within = index >= 0 && index <= end(at.column);
       const ids =
@@ -709,14 +714,18 @@ export const Board = Html.component({
             : []
           : takesOf(columns, shown, at.column);
       const column =
-        dRow && within ? at.column : ids[ids.indexOf(at.column) + (dRow || dCol)];
+        dRow && within
+          ? at.column
+          : ids[ids.indexOf(at.column) + (dRow || dCol)];
       if (!column) return $.model;
       const to = landing(drag, shown, {
         column,
         index: within ? index : dRow > 0 ? 0 : end(column),
       });
       return $.evolve({ drag: { ...drag, to } }).run(
-        Announce.make({ words: `${shown.title} — ${where(columns, drag, to)}` }),
+        Announce.make({
+          words: `${shown.title} — ${where(columns, drag, to)}`,
+        }),
       );
     },
     PressedDrop: ($) => {
@@ -760,7 +769,8 @@ export const Board = Html.component({
     LeftGrip: ($) => ($.model.drag?.pointer ? $.model : cancel($)),
     CardChoice: ($, { card, choice }) => {
       const prior = $.model.choices[card] ?? null;
-      if (JSON.stringify(prior) === JSON.stringify(choice ?? null)) return $.model;
+      if (JSON.stringify(prior) === JSON.stringify(choice ?? null))
+        return $.model;
       return $.evolve({ choices: { ...$.model.choices, [card]: choice } });
     },
     MeasuredDirection: ($, { rtl }) =>
@@ -778,13 +788,18 @@ export const Board = Html.component({
     const columnViews = columns.map((column) => {
       const order = placement
         ? (placement[column.id] ?? []).filter((id) => cardIds.has(id))
-        : cards.filter((card) => card.column === column.id).map((card) => card.id);
+        : cards
+            .filter((card) => card.column === column.id)
+            .map((card) => card.id);
       return renderSource(h, column.node, {
         attrs: {
           role: "list",
           "aria-label": column.label,
           class:
-            [column.node.attrs.class, mark?.column === column.id ? "lf-lands-in" : ""]
+            [
+              column.node.attrs.class,
+              mark?.column === column.id ? "lf-lands-in" : "",
+            ]
               .filter(Boolean)
               .join(" ") || false,
           [Sortable.list]: column.id,
@@ -834,10 +849,16 @@ const TrackCards = Mount.makeStream(
           Effect.sync(() => layoutChanged(host)),
         ).pipe(Effect.forkScoped);
         if (host.matches(":dir(rtl)"))
-          Queue.offerUnsafe(queue, BoardMessage.MeasuredDirection({ rtl: true }));
+          Queue.offerUnsafe(
+            queue,
+            BoardMessage.MeasuredDirection({ rtl: true }),
+          );
         const args = yield* Queue.unbounded<Sortable.TrackDragArgs>();
         const refuse = () =>
-          void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
+          void Queue.offerAllUnsafe(args, [
+            { disabled: true },
+            { disabled: false },
+          ]);
         let rested = 0;
         let latest: PointerEvent | undefined;
         let dragging = false;
@@ -856,7 +877,8 @@ const TrackCards = Mount.makeStream(
               if (!isPrimary) return;
               pressed = (target as Element).closest<HTMLElement>("lf-card");
               rested = pointerType === "touch" ? timeStamp + FINGER_REST_MS : 0;
-              if (!(target as Element).closest(`[${Sortable.handle}]`)) refuse();
+              if (!(target as Element).closest(`[${Sortable.handle}]`))
+                refuse();
             },
             { signal },
           );
@@ -883,7 +905,8 @@ const TrackCards = Mount.makeStream(
               }
               if (!dragging) return;
               Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
-              const ended = event._tag === "Dropped" || event._tag === "Cancelled";
+              const ended =
+                event._tag === "Dropped" || event._tag === "Cancelled";
               if (ended) dragging = false;
               const grip = host.querySelector<HTMLElement>(
                 `#${CSS.escape(event.id)} > .lf-grip`,

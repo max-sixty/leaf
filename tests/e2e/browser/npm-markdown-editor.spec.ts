@@ -76,6 +76,18 @@ test("the Markdown editor's npm package draws and continues a list in an app's o
     );
     expect(await below.boundingBox()).toEqual(before);
 
+    // The package holds no maths font, and the app's server would answer 404 for Leaf's.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Area $`x^2`$ and more");
+    await expect(editor.locator("math")).toBeVisible();
+    const styles = await page.evaluate(() =>
+      document.adoptedStyleSheets
+        .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
+        .join(),
+    );
+    expect(styles).toContain("LeafMath");
+    expect(styles).not.toContain("/vendor/");
+
     expect(
       await page.evaluate(() => {
         const { renderMarkdown } = window as unknown as {

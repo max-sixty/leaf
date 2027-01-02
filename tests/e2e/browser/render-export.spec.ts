@@ -35,11 +35,11 @@ import { claimPage } from "./margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
-const DRAWING_ORIGIN = "https://leaf.invalid";
+const DRAWING_ORIGIN = "http://leaf.localhost";
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
 const COPY =
-  "This is a copy, so its controls don’t work. " +
-  "To answer, reply to the message it came with.";
+  "This is a copy, so its controls and its links to files don’t work. " +
+  "To answer, or to ask for a file, reply to the message it came with.";
 const OFFLINE_WIDGET = widgetFixture("offline-choice");
 const OFFLINE_REGISTRY = {
   "lf-offline-test": {
@@ -630,6 +630,42 @@ test("a control that only a script answers is shut and says why in a copy", asyn
   }
 });
 
+test(
+  "a link to a file on the page's server is shut and says why in a copy",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, isolatedSession: session, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Your letter",
+        `<h1>Your letter</h1><p><a href="/files/letter">Word file</a></p>
+        <lf-draft id="note"><pre>\nSend the [letter](/files/letter).</pre></lf-draft>
+        <div><template shadowrootmode="open"><a href="/files/letter">Signed file</a></template></div>`,
+      ),
+    );
+    const letter = path.join(session.dir, "letter.docx");
+    fs.writeFileSync(letter, Buffer.from([0x50, 0x4b, 0, 0xff]));
+    await served.run(["file", "bind", served.pageDir, "letter", letter]);
+    const still = await openStatic(browser, session, served.pageDir, "still.html");
+    await openExport(page, session, served.pageDir, "live.html");
+    for (const [copy, names] of [
+      [still.page, ["Word file", "letter", "Signed file"]],
+      // A copy opened from disk writes no Markdown link to a path, so it holds the words.
+      [page, ["Word file", "Signed file"]],
+    ] as const) {
+      for (const name of names) {
+        const link = copy.getByRole("link", { name, exact: true });
+        await expect(link).toHaveAttribute("aria-disabled", "true");
+        await expect(link).toHaveAttribute("tabindex", "0");
+        await link.hover({ force: true });
+        await expect.poll(() => saysWhy(copy, link)).toBe(true);
+        await copy.mouse.down();
+        await copy.mouse.up();
+        await expect(copy.getByRole("heading", { name: "Your letter" })).toBeVisible();
+      }
+    }
+  },
+);
+
 test("a recorded pick cannot be changed in a copy", async ({
   browser,
   isolatedSession: session,
@@ -803,6 +839,32 @@ test("an export without scripts holds every file its navigator opened", async ({
   await expect(page.getByRole("treeitem", { name: "file69.py" })).toHaveCount(1);
   for (const name of [names[0]!, names[1]!, names[59]!])
     await expect(page.getByText(`new = "${name}"`)).toBeVisible();
+});
+
+test("an export without scripts colors a diff far down the page", async ({
+  browser,
+  isolatedSession: session,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Patch",
+      '<h1>Patch</h1><div style="height: 6000px"></div>' +
+        '<lf-diff id="patch" source="change"></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  await served.setData(
+    "change",
+    'diff --git a/ship.py b/ship.py\n--- a/ship.py\n+++ b/ship.py\n@@ -1 +1 @@\n-old = 1\n+new = "ship"\n',
+  );
+  const { page } = await openStatic(browser, session, served.pageDir, "patch.html");
+  const word = page.locator('#patch [data-lf-highlight~="lf-syntax-syn-string"]');
+  await expect(word).toHaveText('"ship"');
+  const [painted, plain] = await word.evaluate((el) =>
+    [el, el.parentElement!].map((node) => getComputedStyle(node).color),
+  );
+  expect(painted).not.toBe(plain);
 });
 
 test("an export without scripts rings nothing the page put the user on", async ({
@@ -1519,6 +1581,38 @@ test("a link and a frame open the files beside the page", async ({
   expect((await download("#script")).text).toBe("export const passed = true;");
   expect((await download("#importer")).text).not.toContain(DRAWING_ORIGIN);
 });
+
+for (const [ground, style, property, printed] of [
+  ["color", "background: #111; color: #eee", "background-color", "rgb(17, 17, 17)"],
+  [
+    "gradient",
+    "background-image: linear-gradient(#111, #222); color: rgb(255 255 255 / 0.87)",
+    "background-image",
+    /gradient/,
+  ],
+] as const)
+  test(`the copy of a page on a dark ${ground} prints its words dark, its marks in color and its boxes whole`, async ({
+    browser,
+    isolatedSession: session,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Dark",
+        `<style>body { ${style}; }</style>
+        <p id="words">Words <i id="chip" style="background:#b33">Late</i></p>
+        <div id="down" style="overflow-y:auto;height:30px"><p>First</p><p>Last</p></div>`,
+      ),
+    );
+    const { page } = await openStatic(browser, session, served.pageDir, "dark.html");
+    await page.emulateMedia({ media: "print" });
+    // The browser darkens no words where the user prints backgrounds, so they need it.
+    await expect(page.locator("body")).toHaveCSS(property, printed);
+    await expect(page.locator("#words")).toHaveCSS("print-color-adjust", "economy");
+    await expect(page.locator("#chip")).toHaveCSS("print-color-adjust", "exact");
+    await expect(page.locator("#down")).toHaveCSS("overflow", "visible");
+    await page.close();
+  });
 
 test("a gloss keeps its explanation in print", async ({ page, serve }) => {
   const served = await serve(

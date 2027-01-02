@@ -40,12 +40,12 @@ import {
   Leaf,
   Tell,
   type WidgetComponent,
+  type WidgetKeys,
   type RenderedKeys,
   renderHost,
   renderSource,
   Focus,
   ReadingRegions,
-  type ScopeKeysParts,
   scrollIntoView,
   type SourceElement,
   type SourceNode,
@@ -56,8 +56,8 @@ import {
   withKeys,
 } from "/runtime/leaf.js";
 import {
-  actionPress,
-  offerAttributes,
+  buttonView,
+  controlAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
@@ -529,42 +529,36 @@ const Bar = (
   return h.div
     .key("bar")
     .ref(BarRef)
-    .attrs(offerAttributes("div", "lf-tabbar"))
+    .attrs(controlAttributes("div", "lf-tabbar"))
     .attr("data-lf-root-header", flow ? "" : undefined)
     .children(
-      actionPress(
-        h,
-        "word",
-        "lf-tabbar-toggle",
-        undefined,
-        { key: "toggle" },
-        (press) =>
-          press
-            .attrs({
-              popovertarget: stripId,
-              // Leaf keeps this current as the popover toggles (dom/layer-stack.js).
-              "aria-expanded": "false",
-              "aria-description": row?.description || undefined,
-            })
-            .children(
-              symbolSvg(h, "sidebar", "lf-tabbar-symbol"),
-              panel?.group && h.span.class("lf-tabbar-group").children(panel.group),
-              panel?.group &&
-                h.span.class("lf-tabbar-sep").attr("aria-hidden", "true").children("·"),
-              h.span.class("lf-tabbar-label").children(panel?.label ?? ""),
-              row?.standing === "user" &&
-                h.span
-                  .class("lf-tab-status lf-tabbar-question")
-                  .attr("aria-hidden", "true")
-                  .children(statusSvg(h, row.standing)),
-              panel &&
-                h.span.class("lf-tabbar-count").children(`${at + 1}/${panels.length}`),
-              symbolSvg(h, "down", "lf-tabbar-chevron"),
-            ),
+      buttonView(h, "word", "lf-tabbar-toggle", undefined, { key: "toggle" }, (press) =>
+        press
+          .attrs({
+            popovertarget: stripId,
+            // Leaf keeps this current as the popover toggles (dom/layer-stack.js).
+            "aria-expanded": "false",
+            "aria-description": row?.description || undefined,
+          })
+          .children(
+            symbolSvg(h, "sidebar", "lf-tabbar-symbol"),
+            panel?.group && h.span.class("lf-tabbar-group").children(panel.group),
+            panel?.group &&
+              h.span.class("lf-tabbar-sep").attr("aria-hidden", "true").children("·"),
+            h.span.class("lf-tabbar-label").children(panel?.label ?? ""),
+            row?.standing === "user" &&
+              h.span
+                .class("lf-tab-status lf-tabbar-question")
+                .attr("aria-hidden", "true")
+                .children(statusSvg(h, row.standing)),
+            panel &&
+              h.span.class("lf-tabbar-count").children(`${at + 1}/${panels.length}`),
+            symbolSvg(h, "down", "lf-tabbar-chevron"),
+          ),
       ),
       panels.length > 1 &&
         steps.map(([action, by]) =>
-          actionPress(
+          buttonView(
             h,
             "symbol",
             "lf-tabbar-step",
@@ -645,7 +639,7 @@ export const TabViews = Html.component({
     const { walked } = model;
     const stripId = h.id("strip");
 
-    const tabs = (keys: ScopeKeysParts) =>
+    const tabs = (keys: WidgetKeys) =>
       panels.map((panel, index) => {
         const tab = Tab(h, panel, h.props, { index, open: panel.id === open });
         return keys.control(
@@ -664,7 +658,7 @@ export const TabViews = Html.component({
         );
       });
 
-    const column = (keys: ScopeKeysParts) => {
+    const column = (keys: WidgetKeys) => {
       const rows = tabs(keys);
       const starts = panels.flatMap(({ group }, index) =>
         index && panels[index - 1]!.group === group ? [] : [index],
@@ -699,13 +693,16 @@ export const TabViews = Html.component({
             .control(keys.scope(side ? region(h.div, { name: "list" }) : h.div))
             .ref(StripRef)
             .attrs(
-              offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"),
+              controlAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"),
             )
             .attrs({
               id: side ? stripId : undefined,
               role: "tablist",
               "aria-label": label || undefined,
               "data-lf-top-level-views": root ? "" : undefined,
+              "data-lf-one-mark": side
+                ? undefined
+                : '[aria-selected="true"] > .lf-tab-name',
             })
             .onMount(FollowStrip({ side }));
           return side

@@ -6,8 +6,10 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Aims from "../../../in_page/aims.ts";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
+import type * as Recorder from "../../../in_page/recorder.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
+  appendComment,
   boxOf,
   commentOn,
   dispatchTouch,
@@ -48,6 +50,7 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
 import {
@@ -67,6 +70,7 @@ const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
 );
+const recorder = inPage<typeof Recorder>("tests/in_page/recorder.js");
 const workListsInPage = inPage<typeof WorkLists>("tests/in_page/work_lists.js");
 
 const PLAYGROUND_PAGE = cardPlaygroundPage("top", {
@@ -1787,6 +1791,56 @@ test("an artifact that changes height leaves the stage where it stands", async (
   expect((await boxOf(first)).y).toBe(before);
 });
 
+test("comment markers pass under the buttons the settings scroll beneath", async ({
+  page,
+  serve,
+}) => {
+  const settings = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `<p id="note-${i}">What setting ${i} does</p><label>Setting ${i} <input name="s${i}" value="${i}"></label>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Many settings",
+      `<h1>Many settings</h1><lf-playground id="many" label="Which settings?" controls="rail"><form>
+${settings}<footer><button>Use these settings</button><button type="reset">Reset</button></footer></form>
+<div>Preview</div></lf-playground>`,
+    ),
+  );
+  for (let i = 0; i < 12; i += 1)
+    await appendComment(served, `Why ${i}?`, { anchor: { element: `note-${i}` } });
+  await openPage(page, served.url);
+  for (const [width, height] of [
+    [1400, 700],
+    [390, 844],
+  ] as const) {
+    await resized(page, width, height);
+    const form = page.locator("#many > form");
+    for (const top of [0, 40, 80, 120]) {
+      await form.evaluate(
+        (el, to) => el.scrollTo({ top: to, behavior: "instant" }),
+        top,
+      );
+      await marginsLaidOut(page);
+      const over = () =>
+        page.locator("#many > form > footer").evaluate((foot) => {
+          const at = foot.getBoundingClientRect();
+          return [...document.querySelectorAll(".lf-margin-entry")].filter((entry) => {
+            const box = entry.getBoundingClientRect();
+            const y = (Math.max(box.top, at.top) + Math.min(box.bottom, at.bottom)) / 2;
+            return (
+              box.bottom > at.top + 2 &&
+              box.top < at.bottom &&
+              entry.contains(document.elementFromPoint((box.left + box.right) / 2, y))
+            );
+          }).length;
+        });
+      await expect.poll(over, `${width} px, scrolled ${top}`).toBe(0);
+    }
+  }
+});
+
 test("a recorded setting leaves the preview beside the rail where it stands", async ({
   page,
   serve,
@@ -2165,7 +2219,7 @@ test("a preset under the pointer or the keys shows the settings and the preview 
         (
           controls,
         ) => `<lf-group id="${controls}-q" label="Which tone?"><lf-playground id="${controls}" controls="${controls}"><form>
-<button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button>
+<fieldset><button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;gap=7">Loud</button></fieldset>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small <small>Fits a card</small></label><label><input type="radio" name="size" value="large"> Large <small>Fills a page</small></label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
@@ -2774,10 +2828,14 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     position: relative;
     display: block;
     overflow: hidden;
-    inline-size: 120px;
-    block-size: 54px;
+    inline-size: 80px;
+    block-size: 33px;
     border: 1px solid var(--lf-border);
+    text-align: center;
   }
+  /* As wide in every font, and nearly as wide as the tile. */
+  .tile-choice b { display: inline-block; inline-size: 50px; overflow: hidden; }
+  .shrunk-choice input { appearance: none; inline-size: 0; block-size: 0; margin: 0; }
   .tile-choice input {
     position: absolute;
     inset: 0;
@@ -2799,8 +2857,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     <fieldset>
       <legend>Tile radio</legend>
       <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
-      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>B</b></label>
+      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>At once</b></label>
     </fieldset>
+    <label id="shrunk" class="shrunk-choice"><input type="radio" name="shrunk" value="a" checked />Shrunk</label>
     <button type="submit">Pick</button>
   </form>
 </lf-playground>`,
@@ -2864,6 +2923,9 @@ test("plain choice sent marks track their input, stay together on hidden-input t
     else expect(g.beforeRadius).toBe("50%");
   }
 
+  // An input that page CSS shrinks out of sight still carries a mark the user can see.
+  expect((await badgeGeometry("#shrunk")).beforeSize).toBe(12);
+
   // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so
   // it never reads as still checked or floats a badge over neighboring rows.
   await page.locator("#flag-on").click();
@@ -2873,14 +2935,20 @@ test("plain choice sent marks track their input, stay together on hidden-input t
   expect(uncheckedFlag.afterContent).toBe("none");
 
   // Hidden position:absolute radio tile falls back inside its trailing top corner with
-  // ::before and ::after locked together, staying clear of the top-left label.
+  // ::before and ::after locked together, clear of words that nearly fill the tile.
   await page.locator("#tile-a").click();
   await rendered(page);
   const tile = await badgeGeometry("#tile-b");
-  expect(tile.beforeSize).toBeGreaterThanOrEqual(16);
+  const wordsEnd = await page
+    .locator("#tile-b")
+    .evaluate(
+      (label) =>
+        label.querySelector("b")!.getBoundingClientRect().right -
+        label.getBoundingClientRect().left,
+    );
   expectNear(tile.afterLeft, tile.beforeLeft, 1);
   expectNear(tile.afterTop, tile.beforeTop, 1);
-  expect(tile.beforeLeft).toBeGreaterThan(tile.labelWidth / 2);
+  expect(tile.beforeLeft).toBeGreaterThanOrEqual(wordsEnd);
   expect(tile.beforeLeft + tile.beforeSize).toBeLessThanOrEqual(tile.labelWidth);
   expect(tile.beforeTop).toBeGreaterThanOrEqual(0);
 });
@@ -3383,55 +3451,59 @@ test(
   },
 );
 
-test("a form held back goes to the first setting without an answer and says so", async ({
-  page,
-  serve,
-}) => {
-  const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
+test(
+  "a form held back goes to the first setting without an answer, opens the fold or tab it is in, and says so",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const group = (id: string) => `<fieldset id="${id}"><legend>${id}</legend>
   <label>Yes <input type="radio" name="${id}" value="yes" required></label>
   <label>No <input type="radio" name="${id}" value="no" required></label></fieldset>`;
-  const served = await openServed(
-    serve,
-    page,
-    leafPage(
-      "Two stalls",
-      `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
-  ${group("Prints")}${group("Maps")}<div style="height: 200vh"></div>
+    const served = await openServed(
+      serve,
+      page,
+      leafPage(
+        "Two stalls",
+        `<h1>Two stalls</h1><lf-playground id="stalls" label="Which stalls?"><form>
+  <details id="first"><summary>First stall</summary>${group("Prints")}</details>
+  <lf-tabs id="rest"><lf-tab id="about" label="About"><p>The second stall</p></lf-tab>
+  <lf-tab id="second" label="Second stall">${group("Maps")}</lf-tab></lf-tabs>
+  <div style="height: 200vh"></div>
   <button>Send it</button></form></lf-playground>
 <script>
   // Asks whether the form is complete as the reader goes, which is no press.
   const form = document.querySelector("form");
   form.addEventListener("input", () => (form.dataset.complete = form.checkValidity()));
 </script>`,
-    ),
-  );
-  const send = btn(page, "Send it");
-  const tip = page.locator(".lf-preview");
-  for (const [id, reducedMotion] of [
-    ["Prints", "no-preference"],
-    ["Maps", "reduce"],
-  ] as const) {
-    await page.emulateMedia({ reducedMotion });
-    await send.click();
-    await expect(tip).toHaveText("Needs an answer");
-    await expect(tip).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(`#${id} input`).first()).toBeFocused();
-    await scrollSettled(page);
-    await page.locator(`#${id}`).getByLabel("Yes").check();
-    await expect(page.locator("form")).toHaveAttribute(
-      "data-complete",
-      String(id === "Maps"),
+      ),
     );
-    await expect(tip).toHaveCount(0);
-  }
-  expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
-  await sending(page, "the form", () => send.click());
-  expect((await lastAction(served)).detail.values).toEqual({
-    Prints: "yes",
-    Maps: "yes",
-  });
-});
+    const send = btn(page, "Send it");
+    const tip = page.locator(".lf-preview");
+    for (const [id, reducedMotion] of [
+      ["Prints", "no-preference"],
+      ["Maps", "reduce"],
+    ] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await send.click();
+      await expect(tip).toHaveText("Needs an answer");
+      await expect(tip).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(`#${id} legend`)).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(`#${id} input`).first()).toBeFocused();
+      await scrollSettled(page);
+      await page.locator(`#${id}`).getByLabel("Yes").check();
+      await expect(page.locator("form")).toHaveAttribute(
+        "data-complete",
+        String(id === "Maps"),
+      );
+      await expect(tip).toHaveCount(0);
+    }
+    expect((await actions(served)).filter((e) => e.verb === "choose")).toEqual([]);
+    await sending(page, "the form", () => send.click());
+    expect((await lastAction(served)).detail.values).toEqual({
+      Prints: "yes",
+      Maps: "yes",
+    });
+  },
+);
 
 test("a page's own check holds the form back in its own words", async ({
   page,
@@ -3785,7 +3857,9 @@ test(
       `<h1>Frost</h1><lf-playground id="frost" label="Which cover?"><form>
 <fieldset><legend>Cover</legend>
 <label id="fleece"><input type="radio" name="cover" value="fleece" checked> Fleece overnight</label>
-<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label></fieldset>
+<label id="glass"><input type="radio" name="cover" value="glass"> Glass cloches</label>
+<label id="straw"><input type="radio" name="cover" value="straw"> Straw
+  <small>Free from the farm</small></label></fieldset>
 <label id="water"><input type="checkbox" name="water"> Water first</label>
 <input type="radio" name="when" value="dusk" id="at-dusk"><label id="dusk" for="at-dusk">Before dusk</label>
 <input type="hidden" name="cost" value="4"><button>Use it</button></form></lf-playground>
@@ -3826,6 +3900,15 @@ test(
       await onWord("water", "Water", 1);
       await expect(page.getByLabel("Water first")).toBeChecked();
       await expect(page.getByLabel("Glass cloches")).toBeChecked();
+    });
+    await test.step("two clicks that select no word pick", async () => {
+      const straw = page.locator("#straw");
+      const word = await wordBox(straw, "Straw");
+      await page.mouse.dblclick(word.x + word.width - 1, word.y + word.height / 2);
+      // At a name's end Chromium selects the space after it, and the others the name.
+      const selected = await page.evaluate(() => getSelection()!.toString().trim());
+      await roundTrip(page);
+      await expect(straw.getByRole("radio")).toBeChecked({ checked: !selected });
     });
   },
 );
@@ -4818,6 +4901,7 @@ test(
           name: name && { middle: middle(name), left: name.left },
           top: track?.top ?? control.top,
           left: track?.left ?? (box ?? control).left,
+          right: control.right,
           middle: middle(control),
           words: words && { top: words.top, left: words.left },
           track,
@@ -4826,7 +4910,7 @@ test(
     for (const kind of Object.keys(SETTINGS))
       await test.step(kind, async () => {
         const [it, other] = await Promise.all([read(kind), read(`${kind} beside`)]);
-        expect(it.left, "they share a row").toBeLessThan(other.left);
+        expect(it.right, "they stand side by side").toBeLessThan(other.left);
         const level = TALL.includes(kind) ? "top" : "middle";
         expectNear(it[level], other[level], 1);
         if (it.name) expectNear(it.name.middle, other.name!.middle, 1);
@@ -5085,6 +5169,29 @@ test("an option's ⓘ pictures it alone, a press keeps it open, and neither chan
   await page.keyboard.press("Escape");
   await expect(shown).toHaveCount(0);
   await expect(infoOf(page, "calm")).toBeFocused();
+});
+
+test("a page whose script imports Leaf's has its pictures while it is recorded", async ({
+  page,
+  serve,
+}) => {
+  const look = lookPage('<p id="said"></p>', DRAWS, GOLD);
+  const served = await serve(
+    look.replace(
+      "<script>",
+      '<script type="module">import { Focus } from "/runtime/leaf.js";',
+    ),
+  );
+  await openPage(page, served.url);
+  await recorder.call("recording", page);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+  // Chromium drew some of them all the same.
+  for (const option of ["loud", "plain", "loud", "plain"]) {
+    await infoOf(page, option).hover();
+    await expect(visible).toHaveCount(1);
+    await page.locator("h1").hover();
+    await expect(visible).toHaveCount(0);
+  }
 });
 
 test("Escape puts the picture away before it closes the panel", async ({
@@ -5782,7 +5889,11 @@ test("a second press of the ⓘ that kept a picture closes it", async ({
   await expect(shown).toHaveCount(0);
   await loud.click();
   await expect(shown).toBeVisible();
-  await loud.press("Enter");
+  await loud.focus();
+  await page.keyboard.down("Enter");
+  // Held, it repeats.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(shown).toHaveCount(0);
 });
 

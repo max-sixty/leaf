@@ -27,7 +27,7 @@
    revision's, the count waiting on the user and the settings the sample's host offered
    with the port as its props (`LeafDocument`), and a revision's from
    `authoredRootAtom`. In a live sample it subscribes to `hostMessages`
-   (host/sample-child.ts) to hear appearance, window layout, and other host messages.
+   (base/sample-port.ts) to hear appearance, window layout, and other host messages.
    Its own `head` stays the only one in the tree, since Effect UI folds the head by
    walking every instance below the root once any other instance has one
    (`effect/src/ui/internal/headRun.ts`, `Folding.run`).
@@ -66,18 +66,16 @@ import {
 import { labelWords } from "./lib/text-format.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
-import type { ParentMessage, SampleConnection } from "./base/sample-protocol.js";
-import {
-  Appearance,
-  appearanceHead,
-  HearHost,
-  hostMessages,
-  hostedSampleLayer,
-} from "./host/sample-child.js";
+import { hostMessages } from "./base/sample-port.js";
+import type { SampleConnection } from "./base/sample-protocol.js";
+import { Appearance, appearanceHead, HearHost } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
+import { keysLeftLayer } from "./readings/keys-left.js";
+import { chosenMarkLayer } from "./dom/chosen-mark.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
+import { documentFramesLayer } from "./dom/keyboard/framed-comment.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
@@ -162,7 +160,7 @@ import { ResumeWritingKeys } from "./records/draft-resume.js";
 import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { inspectorLayer } from "./host/inspector.js";
-import { pageDressingLayer } from "./host/presentation-claims.js";
+import { finishDrawingLayer } from "./readings/code-highlighting.js";
 import { AboutDialog } from "./panel/page-about.js";
 import { PageViewsDialog, pageViewsLayer } from "./panel/page-views/dialog.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
@@ -420,12 +418,17 @@ const DocumentMessage = UiSchema.TaggedEnum({
   Heard: { message: Schema.Unknown },
 });
 
-const sampleMessages = hostMessages((message: ParentMessage) =>
-  message.type === "appearance"
-    ? DocumentMessage.Dressed({ appearance: message.detail ?? null })
-    : message.type === undefined && message.method === "window"
-      ? DocumentMessage.Framed({ window: message.detail.window, message })
-      : DocumentMessage.Heard({ message }),
+const sampleMessages = Subscription.make(
+  "leaf/Host",
+  hostMessages.pipe(
+    Stream.map((message) =>
+      message.type === "appearance"
+        ? DocumentMessage.Dressed({ appearance: message.detail ?? null })
+        : message.type === undefined && message.method === "window"
+          ? DocumentMessage.Framed({ window: message.detail.window, message })
+          : DocumentMessage.Heard({ message }),
+    ),
+  ),
 );
 
 /** Works around Effect: `HtmlHead.dir` takes only `ltr` and `rtl`.
@@ -457,31 +460,51 @@ const scriptsTitle = (waiting: number, written: string) => {
  *  says nothing. A script writing the page's current title again gives the head nothing
  *  new to draw, and Effect UI hands the document a head only when it changes
  *  (`effect/src/ui/internal/headRun.ts`, `Folding.run`), so the watch puts the count
- *  back itself. */
+ *  back itself. It also takes the count off while the page prints, when a browser writes
+ *  the title at the head of every sheet and names a saved PDF by it, and hears a title
+ *  written meanwhile once the page is back. */
 const TitleWrites = (waiting: number, title: string) =>
   Subscription.make("leaf/TitleWrites", [waiting, title], ([waiting, title]) =>
     Stream.callback<typeof DocumentMessage.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const shown = tabTitle(waiting, title);
-          const watch = new MutationObserver(() => {
-            if (document.title === shown) return;
-            const written = scriptsTitle(waiting, labelWords(document.title));
+          let printing = false;
+          const hear = () => {
+            if (printing || document.title === shown) return;
+            const words = labelWords(document.title);
+            const written = words === title ? title : scriptsTitle(waiting, words);
             if (written === title) document.title = shown;
             else
               Queue.offerUnsafe(
                 queue,
                 DocumentMessage.TitleWritten({ title: written }),
               );
-          });
+          };
+          const watch = new MutationObserver(hear);
+          const listening = new AbortController();
+          const { signal } = listening;
+          const beforePrint = () => {
+            printing = true;
+            if (document.title !== title) document.title = title;
+          };
+          const afterPrint = () => {
+            printing = false;
+            hear();
+          };
+          addEventListener("beforeprint", beforePrint, { signal });
+          addEventListener("afterprint", afterPrint, { signal });
           watch.observe(document.head, {
             childList: true,
             characterData: true,
             subtree: true,
           });
-          return watch;
+          return () => {
+            watch.disconnect();
+            listening.abort();
+          };
         }),
-        (watch) => Effect.sync(() => watch.disconnect()),
+        (end) => Effect.sync(end),
       ),
     ),
   );
@@ -654,7 +677,8 @@ export const coreServicesLayer = Layer.mergeAll(
     Layer.provideMerge(coreHistoryLayer),
   ),
   DocumentLayout.layer,
-  pageDressingLayer,
+  // For code drawn outside every seat, as a paragraph's formula or a message's code block.
+  finishDrawingLayer("page:dressing"),
   pendingTasksLayer,
 );
 
@@ -665,11 +689,13 @@ export const coreServicesLayer = Layer.mergeAll(
 const pageInputsLayer = Layer.mergeAll(
   pressLayer,
   currentLocationLayer,
+  keysLeftLayer,
   placeInputLayer,
   userInputsLayer,
   scrollAimLayer,
   fieldCaretsLayer,
   searchFieldsLayer,
+  chosenMarkLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root
@@ -683,19 +709,18 @@ const chromeCommands = Layer.mergeAll(
 );
 
 /** The Layers the document's root provides itself as the page shows: the chrome's
- *  Commands, the readers of the user's inputs, the keys Leaf hears in capture, a live
- *  sample's port and the log the inspector hears the root through. Each is built in this
- *  order, so the captured keys listen on the window after the readers of the inputs, and
- *  a key one lets go of is counted, its caret read and its scroll aimed before it moves
- *  the user (dom/user-inputs.js). */
-const rootLayers = (port: MessagePort | undefined) =>
-  Layer.mergeAll(
-    chromeCommands,
-    pageInputsLayer,
-    capturedKeys,
-    hostedSampleLayer(port),
-    inspectorLayer,
-  );
+ *  Commands, the readers of the user's inputs, the keys Leaf hears in capture, and the
+ *  log the inspector hears the root through. Each is built in this order, so the captured
+ *  keys listen on the window after the readers of the inputs, and a key one lets go of is
+ *  counted, its caret read and its scroll aimed before it moves the user
+ *  (dom/user-inputs.js). */
+const rootLayers = Layer.mergeAll(
+  chromeCommands,
+  pageInputsLayer,
+  capturedKeys,
+  documentFramesLayer,
+  inspectorLayer,
+);
 
 /** What the root's views and its own Layers ask of the page's application, beyond the
  *  document's registry: each requirement of every component the root draws, as its
@@ -704,10 +729,8 @@ type RootRequirements = Exclude<
   | BoundaryServices
   | Component.Requirements<typeof LeafRoot>
   | Component.Requirements<typeof ChromeRoot>
-  | Layer.Services<ReturnType<typeof rootLayers>>,
-  | Layer.Success<ReturnType<typeof rootLayers>>
-  | AtomRegistry.AtomRegistry
-  | ChromeFeature
+  | Layer.Services<typeof rootLayers>,
+  Layer.Success<typeof rootLayers> | AtomRegistry.AtomRegistry | ChromeFeature
 >;
 
 /** What a Feature's implementation among the application's Layers may leave to the tree
@@ -745,14 +768,14 @@ export const mountDocument = <Provided = never>(
   first: Effect.Effect<
     void,
     unknown,
-    Provided | RootRequirements | Layer.Success<ReturnType<typeof rootLayers>>
+    Provided | RootRequirements | Layer.Success<typeof rootLayers>
   >,
   startup: Layer.Layer<
     never,
     never,
     | Provided
     | RootRequirements
-    | Layer.Success<ReturnType<typeof rootLayers>>
+    | Layer.Success<typeof rootLayers>
     | AtomRegistry.AtomRegistry
   >,
 ): Effect.Effect<void, unknown, Scope.Scope> =>
@@ -781,10 +804,7 @@ export const mountDocument = <Provided = never>(
         : null,
     };
     const docContext = yield* openDocumentLayer<
-      | Layer.Success<ReturnType<typeof rootLayers>>
-      | RootRequirements
-      | Provided
-      | ChromeFeature,
+      Layer.Success<typeof rootLayers> | RootRequirements | Provided | ChromeFeature,
       TreeProvided
     >(
       document,
@@ -793,7 +813,7 @@ export const mountDocument = <Provided = never>(
       // `rootLayers` and `rootLayer` keep the document's async Scheduler.
       ChromeFeature.toLayer(ChromeRoot).pipe(
         Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
-        Layer.provideMerge(rootLayers(connection?.port)),
+        Layer.provideMerge(rootLayers),
         Layer.provideMerge(rootLayer),
       ),
       bindDocumentBoundary,

@@ -2,8 +2,26 @@ import { stuckBox, clippingAxes, closedOver, isText } from "/runtime/check-api.j
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/text-format.js";
-import { at, atItem, place, type Place, unique } from "./locate.js";
+import { at, atItem, AUTHORED_PANE, place, type Place, unique } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
+
+/** The page's words drawn in the browser's default font family. A page with such words
+ *  usually leaves its tables and spacing unset too. */
+export function defaultFont() {
+  const unset = document.createElement("i");
+  unset.style.setProperty("font-family", "initial", "important");
+  document.head.append(unset);
+  const initial = getComputedStyle(unset).fontFamily;
+  unset.remove();
+  const found = drawnPage().filter(
+    (el) =>
+      [...el.childNodes].some((node) => isText(node) && node.data.trim()) &&
+      getComputedStyle(el).fontFamily === initial,
+  );
+  return found.length
+    ? [{ code: "default-font", at: at(found[0]!), others: found.length - 1 }]
+    : [];
+}
 
 // Words the page draws in the same place as other words, such as a settled group's
 // cards laid across the heading above them, which the user sees in the first second
@@ -130,10 +148,23 @@ export function coveredWords({
       words: a.text,
       under: atItem(b.el),
       covered: b.text,
+      ...(inOnePane(a.el, b.el) && { pane: true }),
     });
   }
   return unique(found);
 }
+
+// Whether two elements stand in different body blocks of one pane the page wrote, which
+// draws every body block in one grid cell.
+const inOnePane = (a: Element, b: Element): boolean => {
+  const pane = a.closest(AUTHORED_PANE);
+  const blockOf = (el: Element) =>
+    [...(pane?.children ?? [])].find(
+      (child) => child.contains(el) && !child.matches("header, footer"),
+    );
+  const [over, under] = [blockOf(a), blockOf(b)];
+  return Boolean(over && under && over !== under);
+};
 
 // Two boxes share more than the two pixels a line's leading or a rounding can account
 // for, across and down (`coveredWords`'s header).

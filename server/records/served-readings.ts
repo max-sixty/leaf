@@ -298,6 +298,10 @@ const CompactActivityBase = {
     Schema.optionalKey(Schema.NullOr(ServedCall)),
     "The call the harness refused in the last turn, while that turn owes an answer, or null.",
   ),
+  failure: doc(
+    Schema.optionalKey(Schema.NullOr(Schema.String)),
+    "While `stopped`, what the harness told the user in its own window of the request that failed, such as a usage limit and when it resets, or null.",
+  ),
 };
 
 const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
@@ -367,24 +371,12 @@ export const ServedActivity = named(
 );
 export type ServedActivity = typeof ServedActivity.Type;
 
-const WorkflowLinePresent = {
-  detail: Schema.String,
-  detail_seq: doc(
-    Schema.Int,
-    "The log position of the start whose line `detail` is, which places the thread's working message among its messages.",
-  ),
-};
-const WorkflowLineAbsent = { detail: Schema.Null, detail_seq: Schema.Null };
-
-export const ServedWorkflowLine = named(
-  "WorkflowLine",
-  Schema.Union([Schema.Struct(WorkflowLinePresent), Schema.Struct(WorkflowLineAbsent)]),
-  "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.ts`); a failed delivery has neither.",
-);
-export type ServedWorkflowLine = typeof ServedWorkflowLine.Type;
-
 const WorkflowBase = {
   id: Schema.String,
+  detail: doc(
+    NullableString,
+    "The line the agent last gave for the work, from its start record (`workflows.ts`); a failed delivery has none.",
+  ),
   input: Schema.String,
   message: doc(
     NullableString,
@@ -401,6 +393,10 @@ const WorkflowBase = {
   delivered: doc(
     Schema.Boolean,
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
+  ),
+  waits_on: doc(
+    Schema.NullOr(Schema.Struct({ call: NullableString })),
+    "While no turn has taken it in and the session is at work: the call the session has to finish first, in the agent's own words, or null where the page has no work in hand or the session runs no call it described.",
   ),
   ts: NullableString,
   delivery_seq: NullableInt,
@@ -449,10 +445,8 @@ const ThreadSubjectFields = {
 export const ServedWorkflow = named(
   "Workflow",
   Schema.Union([
-    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields, ...WorkflowLinePresent }),
-    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields, ...WorkflowLineAbsent }),
-    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLinePresent }),
-    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLineAbsent }),
+    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields }),
+    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields }),
   ]),
   "One update the user handed over that has not settled, as its delivery (`workflows.ts`), standing where `activity.ts` reads it.",
 );
@@ -704,18 +698,6 @@ export const ServedMessage = named(
   "A logged comment or reply as a served thread holds it, with its latest edit's words, and its current content version (`threads.contentVersion`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`events.agentName`).",
 );
 export type ServedMessage = typeof ServedMessage.Type;
-
-named(
-  "ContentVersion",
-  Schema.Struct({
-    message: doc(Schema.String, "The message's event id."),
-    version: doc(
-      Schema.String,
-      "The content version's id, which a `read` event names.",
-    ),
-  }),
-  "One version of an agent message's content: the message, and its latest edit's id or else its own (`threads.contentVersion`).",
-);
 
 // --- Questions, tasks, and work lists ---
 

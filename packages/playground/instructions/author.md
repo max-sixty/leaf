@@ -13,8 +13,8 @@ answer.
 A preset is a bundle: it sets several choices together, for a whole proposal that no
 single option gives.
 
-Mark the answer you advise as in any question, with `lf-recommended` round its name: an
-option's, or a preset's where you advise the whole bundle.
+Mark the answer you advise as in any question, with the class `lf-recommended` on its name:
+an option's, or a preset's where you advise the whole bundle.
 
 ## What reaches you
 
@@ -29,14 +29,16 @@ The example's button sends:
 
 `values` holds the enabled, named fields of that form, an empty one as `""`, or as
 `null` for a number, or a radio group or select with none picked. `changed` lists the
-fields that differ from what the page started them on. It doesn't say what the reader
+fields that differ from what the reader last sent, or from what the page started them on
+where they have sent none. It doesn't say what the reader
 decided: go ahead with the others, which the reader may never have looked at, and name
 them in your reply. Give starting values only to the settings of one thing, such as a
 gap and a type size. Where you need a decision on each row, write radio buttons with
 none picked.
 
 Leaf sends the form itself, past a handler's `preventDefault()`, so only the browser's
-validation, such as `required` or `setCustomValidity`, holds it back. What no field
+validation, such as `required` or `setCustomValidity`, holds it back. Leaf then takes
+the reader to the first such field, opening a fold or tab around it. What no field
 holds, such as the order of a list, can go as JSON in a hidden field, with a bubbling
 `input` event from it on each change. A value your script writes after its first run, as
 once a `fetch` returns, counts as a change. In page state, `scripted` names the settings

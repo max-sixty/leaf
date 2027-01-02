@@ -17,6 +17,9 @@
    on a control of the page's own widget, which wears `.lf-ui` beside it. Some widgets'
    controls, such as a contents link or a filter's row, wear only a class of Leaf's own,
    because `.lf-ui` would keep their words out of a quote (readings/passages.js).
+   `.lf-recommended` draws a chip after an element and leaves its face to the page's
+   rules, so the guard leaves alone whatever wears it, and a heading that wears any
+   idiom for words.
 
    On a symbol in the page, and on the shapes in it, it weighs an id, which the unmatched
    `#\#` gives it, since a page scopes the rules for its own drawings to what holds them
@@ -54,24 +57,14 @@
    property on them crashed Chrome 155's renderer at any zoom but 100%. */
 .lf-chrome,
 .lf-chrome *,
-:is(
-  a,
-  button,
-  code,
-  details,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  input,
-  label,
-  pre,
-  select,
-  summary,
-  textarea
-):where(.lf-ui, [class^="lf-"], [class*=" lf-"]),
+:is(a, button, code, details, input, label, pre, select, summary, textarea):where(
+    .lf-ui,
+    [class^="lf-"],
+    [class*=" lf-"]
+  ):where(:not(.lf-recommended)),
+:is(h1, h2, h3, h4, h5, h6):where(.lf-ui, [class^="lf-"], [class*=" lf-"]):where(
+    :not(.lf-lede, .lf-recommended, .lf-tag)
+  ),
 svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#),
 svg[data-lf-symbol][class^="lf-"]:not(.lf-chrome *, #\#) * {
   all: revert-layer;

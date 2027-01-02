@@ -38,9 +38,10 @@ export const latinDigits = (text: string) =>
  *  punctuation some other-script layouts put on a letter's key, as Hebrew types / with Q,
  *  since AZERTY types ? with the key a US keyboard marks M, and a press doesn't tell which
  *  layout made it. `navigator.keyboard` wouldn't either: only Chromium has it, and it
- *  describes the user's first Latin layout rather than the one in use. */
+ *  describes the user's first Latin layout rather than the one in use. Chromium sends a
+ *  field it autofills a `keydown` and a `keyup` with no key, which say nothing. */
 export const latinKey = (
-  { key, code }: Pick<Html.KeyPayload, "key" | "code">,
+  { key = "", code = "" }: Partial<Pick<Html.KeyPayload, "key" | "code">>,
   shift = false,
 ) => {
   const digits = latinDigits(key);

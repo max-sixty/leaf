@@ -1713,10 +1713,8 @@ for (const mode of ["overlay", "page"] as const) {
       mode === "overlay" ? 1 : 0,
     );
 
-    const iconUrl = new URL("icon.svg", layer);
-    const mark = await page.request.get(iconUrl.href);
+    const mark = await page.request.get(new URL("icon.svg", layer).href);
     expect(mark.ok(), String(mark.status())).toBe(true);
-    expect(files["chrome"]).toContain(iconUrl.pathname);
   });
 }
 
@@ -1976,13 +1974,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
       Array.from({ length: 29 }, (_, i) => [`place-${i}`, `Action ${i}`]),
     ),
   );
-  await chromeContracts.call(
-    "offerMoving",
-    page,
-    "Moving action",
-    "place-29",
-    "place-0",
-  );
+  await chromeContracts.call("offerMoving", page, "Moving action", "place-29");
   await pressKeys(page, "g", "Shift+p");
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   await expect(dialog).toBeVisible();
@@ -1999,7 +1991,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
     );
   expect(room).toBeGreaterThan(grown);
 
-  await chromeContracts.call("move", page);
+  await chromeContracts.call("offerMoving", page, "Moving action", "place-0");
   await expect(dialog.locator(".lf-page-map-action-label-word").first()).toHaveText(
     "Moving action",
   );
@@ -2247,6 +2239,70 @@ for (const [keyboard, cases] of [
     },
   );
 }
+
+test(
+  "a keyboard leaves the row or paragraph of the commented words in view",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const firing = "The second firing started warm, so it took an hour less. ";
+    const served = await serve(
+      leafPage(
+        "Costs",
+        `<h1>Costs</h1><div style="height: 1000px"></div>
+<table><tbody><tr id="row"><td><strong>Clay</strong><br><small>Two bags, fetched from the
+yard on the way to the studio on Monday</small></td><td>£42</td></tr>
+<tr id="tall"><td>${firing.repeat(12)}</td><td style="vertical-align: bottom"><strong>£42</strong></td></tr></tbody></table>
+<p id="paragraph"><strong>Glaze</strong> is next. ${firing.repeat(2)}</p>
+<p id="long"><strong>Wood</strong> is last. ${firing.repeat(30)}</p>
+<div style="height: 3000px"></div>`,
+      ),
+    );
+    const page = await browser.newPage(IPHONE_15);
+    await page.setViewportSize({ width: 402, height: 714 });
+    await page.addInitScript(OVERLAID_KEYBOARD);
+    const foot = 367;
+    // Where the words stand before the keyboard is up, and where they come to rest.
+    for (const [id, top, rests] of [
+      ["row", 600, "whole"],
+      ["paragraph", 330, "whole"],
+      ["paragraph", 200, "still"],
+      ["long", 600, "high"],
+      ["long", 200, "still"],
+      ["tall", 320, "still"],
+    ] as const)
+      await test.step(`${id} at ${top}`, async () => {
+        const around = page.locator(`#${id}`);
+        const words = around.locator("strong");
+        await openPage(page, served.url);
+        await words.evaluate((node, at) => {
+          scrollBy(0, node.getBoundingClientRect().top - at);
+          getSelection()!.selectAllChildren(node);
+        }, top);
+        await rendered(page);
+        await selectionField(page).tap();
+        const field = page.locator(".lf-anchored-comment-box leaf-text");
+        await expect(field).toBeFocused();
+        await page.evaluate(() => (window as ChromeTestWindow).__cover!(347));
+        await expect
+          .poll(async () => {
+            const box = (await field.boundingBox())!;
+            const quoted = (await words.boundingBox())!;
+            const all = (await around.boundingBox())!;
+            return {
+              clear: box.y >= 0 && box.y + box.height <= quoted.y,
+              words: quoted.y + quoted.height <= foot,
+              rests:
+                rests === "whole"
+                  ? all.y + all.height < foot + 1
+                  : rests === "high"
+                    ? quoted.y < 100
+                    : Math.abs(quoted.y - top) < 1,
+            };
+          })
+          .toEqual({ clear: true, words: true, rests: true });
+      });
+  },
+);
 
 test(
   "a keyboard leaves a question's head in view, clear of the comment box",

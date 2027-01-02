@@ -534,7 +534,7 @@ test("a question walk parks via seats and let-go without stands, survives ArrowD
   assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
   assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
   keep([]);
-  assert.equal(positionOf(questionWalk, readAtom), null);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 0);
 });
 
 test("closing a thread question parks the walk on it and the next step returns to that question", async (t) => {
@@ -650,7 +650,10 @@ test("empty thread and question walks announce No open threads and No questions"
   const sharedLayers = Layer.mergeAll(
     notificationsLayer,
     Layer.succeed(ThreadWalk, emptyWalk),
-    Layer.succeed(PageNavigation, { questions: emptyWalk }),
+    Layer.succeed(PageNavigation, {
+      questions: emptyWalk,
+      openQuestions: emptyWalk,
+    }),
     Layer.succeed(AnchorTravel, { arrive: () => Promise.resolve(false) }),
     Layer.succeed(Versions, { endComparison: () => {} }),
     documentRuntime.layer,

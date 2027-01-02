@@ -73,7 +73,9 @@ sequenceDiagram
               The first HTML response sets an HTTP-only cookie holding a random 128-bit
               id. The cookie ends with the browser session until the visitor changes a
               page; from then it lasts seven days after their last visit to a page they
-              changed. The 12-digit session reference copied by
+              changed. A browser that refuses it reads every page, and its visitor is
+              told to allow cookies where they would need a copy of their own. The
+              12-digit session reference copied by
               <em>About this page</em> is derived from it for support only; no endpoint
               accepts it as identity.
             </p>
@@ -373,15 +375,16 @@ sequenceDiagram
               later using the same browser profile can see cached pages there.
             </p>
             <p id="state-records">
-              Analytics Engine keeps a row for each comment, choice or other change a
-              visitor makes to a page, for three months, with its page, its kind and the
-              visitor’s 12-digit session reference, and without content, widget ids, IP
-              addresses, or cookies. Workers Logs hold, for at most seven days, each
-              request’s headers, how long the Worker and container took, and what the
-              visitor’s tab observed: clicks, scrolling, when something was selected and
-              when keys were pressed, without the words selected or typed. An error’s
-              details can quote something the visitor entered (details in the Worker
-              README).
+              Analytics Engine keeps a row, for three months, each time a visitor
+              changes a page, as by a comment or a choice, and, once they have, each
+              time a reply or a new version is shown to them or the page reports an
+              error. It holds the page, the kind and the visitor’s 12-digit session
+              reference, without content, widget ids, IP addresses, or cookies. Workers
+              Logs hold, for at most seven days, each request’s headers, how long the
+              Worker and container took, and what the visitor’s tab observed: clicks,
+              scrolling, when something was selected and when keys were pressed, without
+              the words selected or typed. An error’s details can quote something the
+              visitor entered (details in the Worker README).
             </p>
           </details>
         </section>

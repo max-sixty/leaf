@@ -2,7 +2,7 @@
    probe widget (keyboard.ts, `giveKeys`), and how often they have run; and the native
    controls a page's script offers there. */
 import { giveKeys } from "./keyboard.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { controlAttributes } from "/runtime/lib/controls.js";
 
 let runs = 0;
 
@@ -30,14 +30,14 @@ export function outerRuns(): number {
 }
 
 /** A `tag` with id `id` reading `words`, marked as Leaf marks the controls it builds
- *  (`offerAttributes`), as a widget's own script builds one after load. */
+ *  (`controlAttributes`), as a widget's own script builds one after load. */
 function offered<K extends "summary" | "a">(
   tag: K,
   id: string,
   words: string,
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(offerAttributes(tag)))
+  for (const [name, value] of Object.entries(controlAttributes(tag)))
     node.setAttribute(name, value);
   node.id = id;
   node.textContent = words;

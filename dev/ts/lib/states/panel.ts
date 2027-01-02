@@ -147,6 +147,22 @@ export async function pagePlace(
   await page.locator(".lf-page-views .lf-dialog-title").hover();
 }
 
+/** Time, the page's history with the story of its latest thread. */
+export async function pageTime(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await pageAbout(page);
+  await page
+    .locator(".lf-about-dialog")
+    .getByRole("button", { name: "Time", exact: true })
+    .click();
+  await ctx
+    .expect(page.getByRole("group", { name: "The page’s history" }))
+    .toBeVisible();
+  await page.locator(".lf-page-views .lf-dialog-title").hover();
+}
+
 /** Life with the page's first passage held, as the keyboard reaches it. */
 export async function pageLife(
   page: Playwright.Page,
@@ -247,7 +263,7 @@ export async function panelStatusTerminal(
   const client = ctx.requireServed().client;
   const asked = await client.post({
     kind: "comment",
-    attempt: "stills-status-terminal",
+    attempt: "stills-terminal-wait",
     text: ASKED_README,
   });
   await asAgent(ctx, "task", "status", [
@@ -954,7 +970,7 @@ const agentOnAComment = async (
   const client = await watched(ctx);
   const asked = await client.post({
     kind: "comment",
-    attempt: "stills-on-it-comment-1",
+    attempt: "stills-on-it-comment",
     text: ASKED_README,
   });
   for (const line of ["Reading the README", "Cutting the install section"]) {

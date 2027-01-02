@@ -41,7 +41,12 @@ import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { agentFindings } from "./page-ops";
-import { type PageClaim, type ResolvedClaim, inOtherTerminal } from "./schemas";
+import {
+  type PageClaim,
+  type ResolvedClaim,
+  inOtherTerminal,
+  terminalPid,
+} from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
@@ -373,7 +378,12 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           owner !== undefined &&
           !Equal.equals(holder, owner)
         ) {
-          yield* sessions.takeUp(record, owner);
+          const pid = terminalPid(holder);
+          const running =
+            pid !== undefined &&
+            inOtherTerminal(holder, owner) &&
+            (yield* harnesses.ownerLives({ kind: "pid", pid }, record, record.id));
+          yield* sessions.takeUp(record, owner, { running });
           if (record.providerNamedTurns) {
             yield* sessions.recordHookSeen(harness.session);
           }

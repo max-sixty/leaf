@@ -122,6 +122,7 @@ export declare const workListsAtom: Atom.Atom<{
         };
         readonly workflow: {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -129,6 +130,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: {
+                readonly call: string | null;
+            } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -153,8 +157,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number;
-            readonly detail: string;
-            readonly detail_seq: number;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -163,6 +165,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly unsent?: boolean;
         } | {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -170,47 +173,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
+            readonly waits_on: {
+                readonly call: string | null;
             } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "widget";
-                readonly id: string;
-            };
-            readonly revision: number;
-            readonly detail: null;
-            readonly detail_seq: null;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -235,49 +200,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number | null;
-            readonly detail: string;
-            readonly detail_seq: number;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
-            } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "thread";
-                readonly id: string;
-            };
-            readonly revision: number | null;
-            readonly detail: null;
-            readonly detail_seq: null;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -413,6 +335,7 @@ export declare const workListsAtom: Atom.Atom<{
         };
         readonly workflow: {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -420,6 +343,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: {
+                readonly call: string | null;
+            } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -444,8 +370,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number;
-            readonly detail: string;
-            readonly detail_seq: number;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -454,6 +378,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly unsent?: boolean;
         } | {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -461,47 +386,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
+            readonly waits_on: {
+                readonly call: string | null;
             } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "widget";
-                readonly id: string;
-            };
-            readonly revision: number;
-            readonly detail: null;
-            readonly detail_seq: null;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -526,49 +413,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number | null;
-            readonly detail: string;
-            readonly detail_seq: number;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
-            } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "thread";
-                readonly id: string;
-            };
-            readonly revision: number | null;
-            readonly detail: null;
-            readonly detail_seq: null;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -696,6 +540,7 @@ export declare const workListsAtom: Atom.Atom<{
         };
         readonly workflow: {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -703,6 +548,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: {
+                readonly call: string | null;
+            } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -727,8 +575,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number;
-            readonly detail: string;
-            readonly detail_seq: number;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -737,6 +583,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly unsent?: boolean;
         } | {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -744,47 +591,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
+            readonly waits_on: {
+                readonly call: string | null;
             } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "widget";
-                readonly id: string;
-            };
-            readonly revision: number;
-            readonly detail: null;
-            readonly detail_seq: null;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -809,49 +618,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number | null;
-            readonly detail: string;
-            readonly detail_seq: number;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
-            } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "thread";
-                readonly id: string;
-            };
-            readonly revision: number | null;
-            readonly detail: null;
-            readonly detail_seq: null;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -987,6 +753,7 @@ export declare const workListsAtom: Atom.Atom<{
         };
         readonly workflow: {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -994,6 +761,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: {
+                readonly call: string | null;
+            } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1018,8 +788,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number;
-            readonly detail: string;
-            readonly detail_seq: number;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -1028,6 +796,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly unsent?: boolean;
         } | {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -1035,47 +804,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
+            readonly waits_on: {
+                readonly call: string | null;
             } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "widget";
-                readonly id: string;
-            };
-            readonly revision: number;
-            readonly detail: null;
-            readonly detail_seq: null;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1100,49 +831,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number | null;
-            readonly detail: string;
-            readonly detail_seq: number;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
-            } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "thread";
-                readonly id: string;
-            };
-            readonly revision: number | null;
-            readonly detail: null;
-            readonly detail_seq: null;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -1270,6 +958,7 @@ export declare const workListsAtom: Atom.Atom<{
         };
         readonly workflow: {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -1277,6 +966,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: {
+                readonly call: string | null;
+            } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1301,8 +993,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number;
-            readonly detail: string;
-            readonly detail_seq: number;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -1311,6 +1001,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly unsent?: boolean;
         } | {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -1318,47 +1009,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
+            readonly waits_on: {
+                readonly call: string | null;
             } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "widget";
-                readonly id: string;
-            };
-            readonly revision: number;
-            readonly detail: null;
-            readonly detail_seq: null;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1383,49 +1036,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number | null;
-            readonly detail: string;
-            readonly detail_seq: number;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
-            } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "thread";
-                readonly id: string;
-            };
-            readonly revision: number | null;
-            readonly detail: null;
-            readonly detail_seq: null;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -1561,6 +1171,7 @@ export declare const workListsAtom: Atom.Atom<{
         };
         readonly workflow: {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -1568,6 +1179,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
+            readonly waits_on: {
+                readonly call: string | null;
+            } | null;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1592,8 +1206,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number;
-            readonly detail: string;
-            readonly detail_seq: number;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;
@@ -1602,6 +1214,7 @@ export declare const workListsAtom: Atom.Atom<{
             readonly unsent?: boolean;
         } | {
             readonly id: string;
+            readonly detail: string | null;
             readonly input: string;
             readonly message: string | null;
             readonly seq: number;
@@ -1609,47 +1222,9 @@ export declare const workListsAtom: Atom.Atom<{
             readonly state: import("../../types/contract.js").ServedWorkflowState;
             readonly reason: import("../../types/contract.js").ServedWorkReason;
             readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
+            readonly waits_on: {
+                readonly call: string | null;
             } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "widget";
-                readonly id: string;
-            };
-            readonly revision: number;
-            readonly detail: null;
-            readonly detail_seq: null;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
             readonly ts: string | null;
             readonly delivery_seq: number | null;
             readonly delivery_session: string | null;
@@ -1674,49 +1249,6 @@ export declare const workListsAtom: Atom.Atom<{
                 readonly id: string;
             };
             readonly revision: number | null;
-            readonly detail: string;
-            readonly detail_seq: number;
-            readonly coordinate: readonly (string | null)[] | null;
-            readonly local?: boolean;
-            readonly launching?: boolean;
-            readonly unclaimed?: boolean;
-            readonly away?: boolean;
-            readonly unsent?: boolean;
-        } | {
-            readonly id: string;
-            readonly input: string;
-            readonly message: string | null;
-            readonly seq: number;
-            readonly task: string;
-            readonly state: import("../../types/contract.js").ServedWorkflowState;
-            readonly reason: import("../../types/contract.js").ServedWorkReason;
-            readonly delivered: boolean;
-            readonly ts: string | null;
-            readonly delivery_seq: number | null;
-            readonly delivery_session: string | null;
-            readonly delivery_turn: string | null;
-            readonly handed_seq: number | null;
-            readonly agent: string | null;
-            readonly session: string | null;
-            readonly failure: {
-                readonly id: string;
-            } | null;
-            readonly started_by: readonly {
-                readonly item: string;
-                readonly session: string | null;
-                readonly turn: string | null;
-                readonly seq: number;
-                readonly ts: string;
-                readonly text: string | null;
-            }[];
-            readonly thread: string | null;
-            readonly subject: {
-                readonly kind: "thread";
-                readonly id: string;
-            };
-            readonly revision: number | null;
-            readonly detail: null;
-            readonly detail_seq: null;
             readonly coordinate: readonly (string | null)[] | null;
             readonly local?: boolean;
             readonly launching?: boolean;

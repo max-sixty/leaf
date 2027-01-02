@@ -354,7 +354,9 @@ test("a failed widget's saved draft can be copied", async ({ page, serve }) => {
   const error = page.locator("#notes .lf-error");
   await expect(error).toBeVisible();
   await consumeBrowserErrors(page, '<lf-draft id="notes"> failed:');
-  await expect(error.locator(".lf-error-head")).toHaveText("<lf-draft> failed");
+  await expect(error.locator(".lf-error-head")).toHaveText(
+    "This part of the page stopped working",
+  );
   await expect(error.locator(".lf-error-draft-label")).toHaveText("Your draft");
   await expect(error.locator("pre.lf-unsent")).toHaveText(saved);
   await error.getByRole("button", { name: "Copy draft", exact: true }).click();
@@ -639,7 +641,7 @@ test("a control a widget built is told from a label it wrote", async ({
   ).toBe(true);
 });
 
-test("diagram unifies edge tone, node vars, and dispatches node click", async ({
+test("diagram unifies edge tone, node vars, and lets a page hear a click on a box", async ({
   page,
   serve,
 }) => {
@@ -703,9 +705,13 @@ test("diagram unifies edge tone, node vars, and dispatches node click", async ({
   });
   expect(styles.hollowMarkerFill).not.toBe("rgb(220, 38, 38)");
 
-  await lifecycleInPage.call("hearNodeClicks", page);
+  // A page script hears a click on a box as the diagram's instructions say.
+  await page.evaluate(() => {
+    document.body.addEventListener("click", ({ target }) => {
+      const box = (target as Element).closest<SVGElement>("#flow .pele-node[data-id]");
+      document.body.dataset["clicked"] = box?.dataset["id"] ?? "";
+    });
+  });
   await page.locator('#flow .pele-node[data-id="beta"]').click();
-  expect(await lifecycleInPage.call("nodeClicks", page)).toEqual([
-    { id: "beta", target: "flow" },
-  ]);
+  await expect(page.locator("body")).toHaveAttribute("data-clicked", "beta");
 });

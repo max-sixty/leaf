@@ -38,9 +38,13 @@
  * or open comment whose complete authored anchor scope it changes
  * (annotations/composing/engagement.js, `midComposition`). What it would replace is
  * read from the plan its install draws (records/leaf-root.js, `planRevision`). A fresh
- * document also waits while the user types, or has only just stopped using the page
- * (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
- * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * document also waits while the user can be typing, with the caret in a text field and
+ * this window holding the keys (`dom/focus.js`, `documentHoldsKeysAtom`), and until they
+ * have rested from the page for a moment (dom/user-inputs.js, `handsBusy`). Someone who
+ * leaves the caret in a field and asks for a change from another window so returns to the
+ * new version, rather than pressing a control of the old one. Runtime chrome stands
+ * through a revision and follows its own editor continuation. Unresolved delivery holds
+ * either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
  * document failed to load waits for the clock's next tick (state/clock.js). Open latest,
@@ -70,6 +74,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { layerRoot } from "../shared/runtime-resource.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { withRenderingHold } from "../base/rendering.js";
 import {
@@ -80,7 +85,7 @@ import {
 } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focused, midUse } from "../dom/focus.js";
+import { documentHoldsKeysAtom, focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
@@ -107,6 +112,7 @@ import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
+import { pointedPassage } from "../readings/reading-place.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import {
   captureCarry,
@@ -122,18 +128,13 @@ import {
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { AnchorPlacement } from "../records/thread/anchor-placement.js";
+import { reportRevision } from "../records/thread/destination.js";
 import {
   drawDescriptors,
   stageWidgetDescriptors,
 } from "../records/widget-descriptors.js";
 import { warmWidgetModules } from "../records/widget-loader.js";
-import {
-  LIVE_ROOT,
-  PAGE_ROOT,
-  layerRoot,
-  pageUrl,
-  runtimeAtoms,
-} from "../state/context.js";
+import { LIVE_ROOT, PAGE_ROOT, pageUrl, runtimeAtoms } from "../state/context.js";
 import { Clock } from "../state/clock.js";
 import { servedReloadDigest } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
@@ -973,7 +974,8 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         ): Install {
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
-          const view = continuity.captureView();
+          const captured = continuity.captureView();
+          const view = { ...captured, pointed: pointedPassage(captured.page) };
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown();
@@ -1023,6 +1025,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               descriptors,
             },
             draw: Effect.gen(function* () {
+              reportRevision(currentIntent);
               if (arriving?.revision === target.revision) {
                 const { scope } = arriving;
                 arriving = null;
@@ -1070,14 +1073,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               restoreCarryScroll = restoreCarry(carry.records, inputs, carry.held);
               currentIntent.handoff(restoreFocus);
               show({ ...shown(), source, root: layerRoot(doc) });
-            }),
+            }).pipe(Effect.onError(() => Effect.sync(() => reportRevision(null)))),
             land: Effect.promise(() =>
               continuity.landContinuity(async () => {
                 continuity.releaseHolds();
                 documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
-                  continuity.restoreView(view, currentIntent);
+                  await continuity.restoreThroughRevision(view, currentIntent);
+                  reportRevision(null);
                   restoreCarryScroll();
                   const control = underPointer();
                   unseen =
@@ -1100,7 +1104,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 });
                 notifications.gesture("version");
               }),
-            ),
+            ).pipe(Effect.ensuring(Effect.sync(() => reportRevision(null)))),
           };
         }
 
@@ -1174,8 +1178,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             };
           if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
             return admitted(
-              (get) => host.midComposition(get) || typesText(focused(get)),
-              midUse,
+              (get) =>
+                host.midComposition(get) ||
+                (typesText(focused(get)) && get(documentHoldsKeysAtom)),
+              (get) => pressHeld(get) || handsBusy(get),
               reloadInto,
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;

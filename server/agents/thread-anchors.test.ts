@@ -684,7 +684,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
       const [own] = yield* p.comment("note", { quote: "Ship dark" });
       const mistakenOwn = yield* Effect.flip(p.comment("more", { element: own.id }));
       expect(failureText(mistakenOwn)).toContain(
-        `${own.id} is a comment in this page's log, and nothing is owed for it \u2014 \`leaf thread reply <page> ${own.id}\` replies to it`,
+        `${own.id} is a comment in this page's log, and nothing is owed for it \u2014 \`leaf thread reply ${p.pageDir} ${own.id}\` replies to it`,
       );
       yield* p.reply(own.id, { text: "more" });
 
@@ -984,7 +984,7 @@ describe("agents/thread: visual parts", () => {
       const refused = (part: string) =>
         on(part).pipe(Effect.flip, Effect.map(failureText));
       expect(yield* refused("line:2")).toContain(
-        "`leaf page check <page> --render` draws it",
+        `\`leaf page check ${p.pageDir} --render\` draws it`,
       );
 
       const anchor = { element: "sent", item: "line:2", identity: "second" };
@@ -1000,7 +1000,7 @@ describe("agents/thread: visual parts", () => {
       // A widget that binds no data draws items too, which only its drawing tells.
       const onNote = (part: string) => p.comment("x", { element: "note", part });
       expect(failureText(yield* Effect.flip(onNote("row")))).toContain(
-        "nothing has drawn #note as the page now stands; `leaf page check <page> --render` draws it",
+        `nothing has drawn #note as the page now stands; \`leaf page check ${p.pageDir} --render\` draws it`,
       );
       const row = { element: "note", item: "row" };
       const items = [{ id: "row", label: "", anchor: row }];
@@ -1047,7 +1047,7 @@ describe("agents/thread: visual parts", () => {
       expect(uncheckedNotes).toHaveLength(1);
       expect(uncheckedNotes[0]?.text).toContain("Leaf didn't check part 'node:C'");
       expect(uncheckedNotes[0]?.text).toContain(
-        "`leaf page state <page> flow` draws it",
+        `\`leaf page state ${pUnchecked.pageDir} flow\` draws it`,
       );
       expect(uncheckedEv.anchor).toEqual({ element: "flow", part: "node:C" });
 

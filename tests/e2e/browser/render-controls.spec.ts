@@ -1,6 +1,6 @@
 /** Control badge geometry and turn colors, merge film play-from-displayed-moment, and
  *  Safari search-input clear mark. */
-import type { Locator } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import type * as RenderControls from "../../in_page/render_controls.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -78,6 +78,44 @@ async function expectWholeAndApart(marks: readonly Locator[]): Promise<void> {
   }
 }
 
+/** How far inside `box` each of the icon's badges stands, and how far each one's end is
+ *  centered off its outline. */
+const iconBadgesIn = (page: Page, box: string) =>
+  page.evaluate((sel) => {
+    const card = document.querySelector(sel)!;
+    const { left, top } = card.getBoundingClientRect();
+    // Inside its edge, which the floating card's stands outside of.
+    const edge = card.clientLeft;
+    const k = new DOMRect(left + edge, top + edge, card.clientWidth, card.clientHeight);
+    const r = Number.parseFloat(getComputedStyle(card).borderTopLeftRadius) - edge;
+    const outline = (x: number, y: number) => {
+      const qx = Math.abs(x - (k.left + k.right) / 2) - (k.width / 2 - r);
+      const qy = Math.abs(y - (k.top + k.bottom) / 2) - (k.height / 2 - r);
+      return (
+        Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r
+      );
+    };
+    const clear: number[] = [];
+    const centers: number[] = [];
+    for (const sel of [".lf-fp-badge", ".lf-fp-news-dot", ".lf-fp-error-dot"]) {
+      const b = document
+        .querySelector(`.lf-fp-icon > .lf-badges ${sel}`)!
+        .getBoundingClientRect();
+      clear.push(
+        Math.min(
+          b.left - k.left,
+          k.right - b.right,
+          b.top - k.top,
+          k.bottom - b.bottom,
+        ),
+      );
+      const cap = b.height / 2;
+      const x = b.right - cap < (k.left + k.right) / 2 ? b.left + cap : b.right - cap;
+      centers.push(outline(x, b.top + cap));
+    }
+    return { clear, outline: centers };
+  }, box);
+
 test("a control's badges stand apart whichever show", async ({ browser, serve }) => {
   const events: SeedEvents = [
     ...Array.from({ length: 12 }, (_, n) => agentNote("answered", `Answer ${n}.`)),
@@ -130,40 +168,7 @@ test("a control's badges stand apart whichever show", async ({ browser, serve })
         for (const mark of marks) await expect(mark).toBeVisible();
         await expectWholeAndApart(marks);
 
-        const stands = await page.evaluate(() => {
-          const card = document.querySelector(".lf-fp-card")!;
-          const k = card.getBoundingClientRect();
-          const r = Number.parseFloat(getComputedStyle(card).borderTopLeftRadius);
-          const outline = (x: number, y: number) => {
-            const qx = Math.abs(x - (k.left + k.right) / 2) - (k.width / 2 - r);
-            const qy = Math.abs(y - (k.top + k.bottom) / 2) - (k.height / 2 - r);
-            return (
-              Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) +
-              Math.min(Math.max(qx, qy), 0) -
-              r
-            );
-          };
-          const clear: number[] = [];
-          const centers: number[] = [];
-          for (const sel of [".lf-fp-badge", ".lf-fp-news-dot", ".lf-fp-error-dot"]) {
-            const b = document
-              .querySelector(`.lf-fp-icon > .lf-badges ${sel}`)!
-              .getBoundingClientRect();
-            clear.push(
-              Math.min(
-                b.left - k.left,
-                k.right - b.right,
-                b.top - k.top,
-                k.bottom - b.bottom,
-              ),
-            );
-            const cap = b.height / 2;
-            const x =
-              b.right - cap < (k.left + k.right) / 2 ? b.left + cap : b.right - cap;
-            centers.push(outline(x, b.top + cap));
-          }
-          return { clear, outline: centers };
-        });
+        const stands = await iconBadgesIn(page, ".lf-fp-card");
         if (rest === "row")
           expect(
             stands.clear.every((c) => c >= 3.5),
@@ -174,6 +179,32 @@ test("a control's badges stand apart whichever show", async ({ browser, serve })
             stands.outline.every((off) => Math.abs(off) <= 1),
             JSON.stringify(stands),
           ).toBe(true);
+      }
+
+      // Where a page places it, the icon has a box of its own, or stands clear inside a
+      // seat drawn without one, as where it fills a bar's corner.
+      for (const style of [
+        "",
+        "border: 0; border-radius: 0; --lf-badge-corner: initial",
+      ]) {
+        const placed = await serve(
+          source.replace(
+            '<p id="answered">',
+            `<header style="display: flex; padding: 12px"><lf-icon style="${style}"></lf-icon></header>$&`,
+          ),
+          { events },
+        );
+        await openPage(page, placed.url);
+        await raisedErrors.call("raiseAll", page, ["Not saved", "Not sent"]);
+        for (const mark of marks) await expect(mark).toBeVisible();
+        await expectWholeAndApart(marks);
+        const stands = await iconBadgesIn(page, "lf-icon");
+        expect(
+          style
+            ? stands.clear[0]! >= 3.5
+            : stands.outline.every((off) => Math.abs(off) <= 1),
+          JSON.stringify(stands),
+        ).toBe(true);
       }
     });
   }
@@ -369,18 +400,21 @@ test("merge film play continues from the displayed moment", async ({ page, serve
     );
 
   await listenFirstPlay();
-  const arrival = await slider.inputValue();
-  expect(Number(arrival)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Next step", exact: true }).click();
+  const shown = await slider.inputValue();
+  expect(Number(shown)).toBeGreaterThan(0);
   await play.click();
-  expect(await readFirstPlay()).toBe(arrival);
+  expect(await readFirstPlay()).toBe(shown);
   await play.click();
 
   await page.reload();
   await waitUntilReady(page);
   await page.locator(".film-settings summary").click();
+  await page.getByRole("button", { name: "Next step", exact: true }).click();
   await page.locator("input[name=film-flag-moved]").uncheck();
   await listenFirstPlay();
   const changed = await slider.inputValue();
+  expect(Number(changed)).toBeGreaterThan(0);
   await play.click();
   expect(await readFirstPlay()).toBe(changed);
   await play.click();

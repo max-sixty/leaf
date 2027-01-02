@@ -87,7 +87,7 @@ export async function caretTruthfulProbe(
   if (inCaretBand || before.blankLine || before.roomRight > 30) {
     const moved = rect.left - (before.left + kernDelta);
     // Words right under a list or a quote join it, so the first one there can land right of
-    // an empty line's caret, or of one after a marker's first keys (PRINCIPLES.md, 6).
+    // an empty line's caret, or of one after a marker's first keys (PRINCIPLES.md, 2).
     const lines = before.value.slice(0, before.head).split("\n");
     const line = lines.pop()!;
     const block = lines.slice(lines.findLastIndex((above) => !above.trim()) + 1);

@@ -1272,7 +1272,7 @@ lf-low-water .flag.talked.on {
   }
   lf-low-water .hours {
     width: auto;
-    height: 74px;
+    height: 66px;
   }
   lf-low-water .hours .name {
     top: 0;
@@ -1280,7 +1280,7 @@ lf-low-water .flag.talked.on {
     font-size: 15px;
   }
   lf-low-water .hours .bar {
-    inset: 40px 0 auto;
+    inset: 28px 0 auto;
     width: auto;
     height: 26px;
   }

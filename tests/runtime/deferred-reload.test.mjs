@@ -51,7 +51,7 @@ const { fieldCaretsLayer } = await import("/runtime/dom/focus-targets.js");
 const { pressLayer } = await import("/runtime/dom/press.js");
 const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { hold } = await import("/runtime/lib/widget-events.js");
+const { holdRevisions } = await import("/runtime/lib/widget-events.js");
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -184,7 +184,7 @@ test("a user holding something in a widget by keys is in the middle of something
 
   try {
     assert.equal(busy(), false);
-    const release = hold(board);
+    const release = holdRevisions(board);
     assert.equal(busy(), true);
     release();
     await new Promise((resolve) => setTimeout(resolve));

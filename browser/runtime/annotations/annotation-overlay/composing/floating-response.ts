@@ -295,13 +295,16 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     });
     const sizes = sizeObserver((entries) => {
       // An open box that changes size, as a typed line pushes it into the window's foot,
-      // is placed in this delivery, so it lands clamped before it paints.
+      // is placed in this delivery, so it lands clamped before it paints, unless the
+      // input that grew it has placed it at this size (`typed`).
       if (
         isOpen() &&
         get(placed.atom) !== null &&
         entries.every(({ target }) => target === floating)
-      )
-        return place();
+      ) {
+        if (boxPosition.resized()) place();
+        return;
+      }
       update();
     });
     sizes.observe(drawingOf(reference));

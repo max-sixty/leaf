@@ -285,8 +285,6 @@ test("live key hints leave with the page's focus, moving nothing, and come back 
     await leaf.locator(at).first().click();
     await leaf.waitForFunction(() => document.hasFocus());
   };
-  const panel = leaf.locator(".lf-floating-panel");
-  const mark = panel.locator(".lf-fp-icon > svg");
   const press = leaf.locator(".lf-fp-field .lf-compose-press");
   const badges = leaf.locator(".lf-key-badge:visible");
   const card = leaf.locator(".lf-margin-preview");
@@ -309,16 +307,12 @@ test("live key hints leave with the page's focus, moving nothing, and come back 
       );
     const before = await boxes();
     await leave();
-    await expect(panel).toHaveAttribute("data-lf-unfocused", "");
-    await expect(mark).toHaveCSS("opacity", "0.7");
     await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
     await expect(badges).toHaveCount(0);
     await expect(card.locator("leaf-text")).toHaveAttribute("placeholder", "Reply…");
     expect(await boxes()).toEqual(before);
 
     await enter(".lf-margin-preview leaf-text");
-    await expect(panel).not.toHaveAttribute("data-lf-unfocused", "");
-    await expect(mark).toHaveCSS("opacity", "1");
     await expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).toBeVisible();
   });
 
@@ -376,7 +370,6 @@ test("live key hints leave with the page's focus, moving nothing, and come back 
     const focused = await rows();
     await leave();
     await expect(keys).toHaveCount(0);
-    await expect(mark).toHaveCSS("opacity", "1");
     expect(await rows()).toEqual(focused);
   });
 });

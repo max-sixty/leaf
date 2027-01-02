@@ -457,7 +457,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         // Bump protocol in badProtoDir's layer.json to simulate a newer-protocol page.
         yield* fs.writeFileString(
           pathService.join(badProtoDir, LAYER_FILE),
-          JSON.stringify({ format: "leaf-layer/9999", packages: ["default"] }),
+          JSON.stringify({ format: "leaf-layer/9999.0", packages: ["default"] }),
         );
 
         // Set data holding Leaf-looking paths to verify tail responses keep them verbatim.
@@ -531,16 +531,17 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         expect(besideRes.headers.get("Leaf-Session")).toBe("active");
         expect(besideRes.headers.get("Leaf-Release")).toBe("0".repeat(64));
 
-        // Protocol mismatch returns 500 + "Use a newer Leaf" + page_fault log.
-        const protoRes = yield* Effect.promise(() =>
-          fetch(`${server.origin}/examples/future/api/state`),
-        );
-        expect(protoRes.status).toBe(500);
-        expect(protoRes.headers.get("Leaf-Session")).toBe("active");
-        const protoJson = (yield* Effect.promise(() => protoRes.json())) as {
-          error: string;
-        };
-        expect(protoJson.error).toContain("Use a newer Leaf");
+        // A page a later release saved is kept for it, and the visitor told so.
+        for (const path of ["", "/api/state"]) {
+          const kept = yield* Effect.promise(() =>
+            fetch(`${server.origin}/examples/future${path}`),
+          );
+          expect(kept.status).toBe(503);
+          expect(kept.headers.get("Leaf-Session")).toBe("active");
+          expect(yield* Effect.promise(() => kept.text())).toContain(
+            "A newer release of leaf.page saved this page.",
+          );
+        }
 
         // Data URLs preserved in both whole and tail answers.
         const whole = (yield* Effect.promise(() =>

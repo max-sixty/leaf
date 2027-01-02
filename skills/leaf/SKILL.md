@@ -144,13 +144,17 @@ page state and the browser. Only Leaf writes revisions and version mappings.
 
 For work that runs past the current turn, whether the user asked for it in chat or you
 began it, open a task. The page shows it with its line, so write a new line whenever your
-phase changes, and end the task when its work ends:
+phase changes, in the same command as the work, and end the task when its work ends:
 
 ```bash
 leaf task create <page> page --title "Add a glossary" --status running --text "Drafting the glossary entries"
-leaf task status <page> <task> running --text "Checking its links in Firefox"
+leaf task status <page> <task> running --text "Checking its links in Firefox" && <command>
 leaf task status <page> <task> done --text "<where the result is>"
 ```
+
+In Claude Code the page shows a Bash call's `description` instead, so give every Bash call
+one in the user's words, with what you are on first, since a long one is cut. There, write
+the line only for what no call says, such as what the work waits on.
 
 Where the user asked a question, tell them the answer in one short line as soon as you
 know it. Then write the page, which shows the figures and reasons behind it.
@@ -239,10 +243,9 @@ Whenever the user returns, the page should be the one you would write today for 
 work as it now stands. Each time the work moves on, as when the user redirects it
 or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
-sentences that mention the change: open work and open questions fill the column,
-answered questions become settled records, and finished work shrinks to
-its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
-current"). Keep open threads current too: when work promised in one finishes or changes, reply
+sentences that mention the change: open work and open questions fill the column, and
+finished work they have read shrinks to its outcome out of the way
+(`references/authoring-revisions.md`, "Keep the current page current"). Keep open threads current too: when work promised in one finishes or changes, reply
 there with the outcome. Where a message of yours was wrong when you wrote it, edit it to
 what you would write now (`leaf thread edit`), which marks it edited and unread, or reply
 if the user has already answered it (`references/threads.md`, "Keeping a thread current").

@@ -69,6 +69,7 @@ type MarkSpec = {
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
+const PICTURE_TAGS = new Set(["img", "svg", "video", "canvas"]);
 
 const MARKABLE = {
   tagOf: (node: MarkableElement) => node.tag,
@@ -85,6 +86,25 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   if (roleValue !== "group") return "";
   const heading = openingTitle(MARKABLE, node, true);
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
+};
+
+/** The width an `available` block's one picture is drawn at, as its markup states it:
+ *  the picture's `width` attribute, or an SVG's `viewBox` width where `width` is
+ *  omitted. A widget states its own (`--lf-natural-width`). */
+const pictureWidth = ({ tag, attrs, children }: MarkableElement): number => {
+  if (PICTURE_TAGS.has(tag)) {
+    if (Object.hasOwn(attrs, "width")) return Number(attrs.width);
+    if (tag !== "svg") return NaN;
+    return Number(attrs.viewBox?.trim().split(/[\s,]+/)[2]);
+  }
+  if (isElementName(tag)) return NaN;
+  const shown = children.filter((child) =>
+    typeof child === "string"
+      ? /\S/.test(child)
+      : child.tag !== "figcaption" && child.tag !== "source",
+  );
+  const [only] = shown;
+  return shown.length === 1 && typeof only === "object" ? pictureWidth(only) : NaN;
 };
 
 const ownMarks = (
@@ -136,6 +156,11 @@ const ownMarks = (
     layoutNames(attrs.class).length === 0
   ) {
     painted[KERNEL_MARKS.flow.attribute] = "";
+  }
+  // Written into the element's style, since Safari 26 has no typed `attr()`.
+  if (surface === "page" && painted[KERNEL_MARKS.space.attribute] === "available") {
+    const width = pictureWidth(node);
+    if (width > 0) painted.style = `--lf-media-width: ${width}px;`;
   }
   return painted;
 };

@@ -882,7 +882,9 @@ test(
     await page.locator(".lf-fleet-thread").tap();
     await expect(page.locator(".lf-fleet-log")).toBeVisible();
     await shows();
-    // Leaf's icon stands on the pretend keyboard, which rises by no input of theirs.
+    // Leaf's icon and the chat stand on the pretend keyboard, which moves by no input of
+    // theirs.
+    await rendered(page);
     drainBrowserErrors(page, { code: "moved-without-input" });
   },
 );

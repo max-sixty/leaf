@@ -1,14 +1,11 @@
 /* The two sides of the page's work, a question on the user and a task on the agent,
    and source-kind selection over them, the indexes of where a list's questions stand by
-   the ids their sources name, and the server's own spellings of a task this tab writes
-   before the server reads its gesture. The source owns the answer's shape, so selection
+   the ids their sources name. The source owns the answer's shape, so selection
    preserves that relationship for every reader. */
-import { on } from "../../shared/work-status.js";
 import type {
   CompleteUnion,
   ServedQuestion,
   ServedTask,
-  ServedWorkflow,
 } from "../../../types/contract.js";
 
 /** A question on the user, which a widget or an agent's message asks
@@ -17,27 +14,6 @@ export type Question = ServedQuestion;
 /** A task on the agent, which an update opened or the agent opened itself
  * (server/records/tasks.ts). */
 export type Task = CompleteUnion<ServedTask>;
-
-/** The task an update the user handed over opens while someone owes it a move
- * (server/records/tasks.ts, `updateTask`): `source` is the input's id, which is the
- * task's id too, and `subject` the thread or widget it stands on. */
-export const updateTask = (
-  source: string,
-  subject: ServedWorkflow["subject"],
-  thread: string | null,
-  message: string | null,
-) => ({
-  id: source,
-  source: { kind: "update" as const, id: source, subject },
-  thread,
-  message,
-  prompt: { text: null, target: subject.id },
-  answer: null,
-  end: null,
-  ...on("agent"),
-  delivered: false,
-  workflow: null,
-});
 
 export const hasSource = <T extends Question | Task, K extends T["source"]["kind"]>(
   item: T | null | undefined,

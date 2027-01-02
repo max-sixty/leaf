@@ -184,7 +184,6 @@ describe("ServingRuntime.identity", () => {
         digest: "sha256:0000000000000000",
         html: new TextEncoder().encode("<p>Hi</p>"),
         packages: ["./kit"],
-        hasLayerPackages: true,
         manifestBytes: new Uint8Array(0),
         resources: new Map(),
       };
@@ -220,7 +219,6 @@ describe("ServingRuntime.identity", () => {
         digest: `sha256:${n.toString(16).padStart(16, "0")}`,
         html: new TextEncoder().encode(`<p>Rev ${n}</p>`),
         packages: [] as ReadonlyArray<string>,
-        hasLayerPackages: false,
         manifestBytes: new Uint8Array(0),
         resources: new Map(),
       });
@@ -271,7 +269,6 @@ describe("ServingRuntime.identity", () => {
           digest: "sha256:abcdef0123456789",
           html: new TextEncoder().encode("<p>Hi</p>"),
           packages: ["./kit"] as ReadonlyArray<string>,
-          hasLayerPackages: true,
           manifestBytes: new Uint8Array(0),
           resources: new Map(),
         });

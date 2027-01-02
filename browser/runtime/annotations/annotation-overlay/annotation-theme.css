@@ -81,6 +81,40 @@
   .lf-margin-cluster[data-lf-place="pin"]:not([data-lf-revealed]) {
   visibility: hidden;
 }
+/* On a phone, a pin that would cover words stands as a dot between the lines, where its
+ * words end (margin-layout.js, `pinOverWords`). Its controls are transparent rather than
+ * hidden, so the keyboard and a screen reader reach them as they reach any other's. */
+.lf-margin-cluster[data-lf-dot]:not(
+    :focus-within,
+    [data-lf-folded][data-lf-options-open]
+  ) {
+  align-items: start;
+  pointer-events: none;
+  & .lf-margin-entry {
+    opacity: 0;
+    pointer-events: none;
+  }
+  &::before {
+    --lf-dot-reach: 28px;
+    content: "";
+    position: absolute;
+    inline-size: var(--lf-dot-reach);
+    block-size: var(--lf-dot-reach);
+    translate: calc(var(--lf-dot-x) - 50%) calc(var(--lf-dot-y) - 50% + 3px);
+    background: radial-gradient(
+      circle closest-side,
+      var(--lf-dot-ink, var(--lf-mark-ink)) 3.5px,
+      transparent 4px
+    );
+    pointer-events: auto;
+  }
+}
+.lf-margin-cluster[data-lf-dot="waiting"] {
+  --lf-dot-ink: var(--lf-accent);
+}
+.lf-margin-cluster[data-lf-dot="settled"] {
+  --lf-dot-ink: var(--lf-muted);
+}
 /* What a hovered or focused item says about the target it acts on is said on the target:
  * `highlight` (margin-projection.js) hands every item to target paint, which traces the
  * region's own shape. The item draws no leader out to it.

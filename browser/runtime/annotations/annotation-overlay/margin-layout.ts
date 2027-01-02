@@ -138,6 +138,9 @@ import {
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
+import { overlaps } from "../../shared/rect.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
@@ -145,7 +148,13 @@ import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { marginLaidOut, standMount } from "../../readings/target-paint-geometry.js";
-import { SURFACES, passFolds, placePins, placePinEntry } from "./pin-placement.js";
+import {
+  SURFACES,
+  partsOf,
+  passFolds,
+  placePins,
+  placePinEntry,
+} from "./pin-placement.js";
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
 import type { Box } from "../../base/box.js";
@@ -193,6 +202,8 @@ type RowOptions = {
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
   answers: RowAnswers;
+  // Whether a dot can stand for the row where its pin would cover words (`pinOverWords`).
+  dots: boolean;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -1670,6 +1681,35 @@ function standLayout(
     foldsState.set(context.folds.publish());
   }
 
+  // On a phone a pin with no clear seat would hide letters of the text, so it stands as a
+  // dot between the lines, where its words end, until the user taps the dot or reaches the
+  // pin by the keyboard (annotation-theme.css, `data-lf-dot`; margin-projection.ts,
+  // `openDot`).
+  function pinOverWords({ rect, pin, read }: PlacedRow) {
+    const { options, block, place } = read;
+    if (!pin || place !== "pin" || windowHoldsCard() || !options.dots) return false;
+    if (!block && options.answers !== "settled") return false;
+    const reach = pin.inset ?? 0;
+    const face = {
+      left: rect.left + reach,
+      right: rect.right - reach,
+      top: rect.top + reach,
+      bottom: rect.bottom - reach,
+    };
+    return pin.words.some((word) => overlaps(word, face));
+  }
+  function writeDots(placed: readonly PlacedRow[]) {
+    for (const entry of placed) {
+      const { key: row, read, rect, visualLeft, dx = 0, dy = 0 } = entry;
+      const dot = pinOverWords(entry);
+      setAttrIfChanged(row, "data-lf-dot", dot ? (read.options.answers ?? "") : null);
+      if (!dot) continue;
+      const end = read.words?.at(-1) ?? partsOf(read.target).at(-1) ?? read.extent;
+      setStyle(row, "--lf-dot-x", layoutPx(end.right + dx - (visualLeft ?? rect.left)));
+      setStyle(row, "--lf-dot-y", layoutPx(end.bottom + dy - rect.top));
+    }
+  }
+
   // A pass prepares fresh seats only where a row has no usable record (`seatings`).
   // It still walks and packs every row, including rows carried from their records, and
   // checks each seat for writes. That work grows with the page: after a page move, a
@@ -1692,6 +1732,7 @@ function standLayout(
     watchGeometry(geometry);
     covered = crossed;
     writeLayout(placed, taken, context);
+    writeDots(placed);
     // The rows of a page still loading came together, however many passes they took.
     if (!pagePresented()) came.clear();
     publishHomes(homes);

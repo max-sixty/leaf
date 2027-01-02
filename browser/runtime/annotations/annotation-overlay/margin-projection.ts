@@ -535,6 +535,10 @@ export class MarginOverlay extends Context.Service<
           },
           held,
           answers: answersOf(row.entry),
+          // A failure, work in hand or unread words show on the pin alone.
+          dots:
+            !entryEngaged(row.entry) &&
+            row.entry.items.every((item) => !item.unread && item.kind !== "draft"),
         };
       }
 
@@ -760,6 +764,19 @@ export class MarginOverlay extends Context.Service<
               ? { kind: "reading", items: first.choice.items.map(contributionItemKey) }
               : null;
         pageMap.open(entry, { invoker: spill, spilled });
+      }
+
+      // A tap on the dot that stands for a row (margin-layout.js, `pinOverWords`) brings the
+      // row up with the user on its first control, as a press on its toggle does.
+      function openDot(event: MouseEvent) {
+        const row = rowsInOrder().find(({ element }) => element === event.target);
+        if (!row?.element.hasAttribute("data-lf-dot")) return;
+        if (readAtom(foldedRowsAtom).has(row.element))
+          setOptionsOpen(row.entry, true, { focusOption: "first" });
+        else {
+          const control = clusterMarginEntries(row.element)[0];
+          if (control) roving.focusForNavigation(control, "press");
+        }
       }
 
       const marginEntryHost = (target: Element | null) =>
@@ -1891,6 +1908,10 @@ export class MarginOverlay extends Context.Service<
             syncOpener();
           }
 
+          yield* registered(() => {
+            document.addEventListener("click", openDot);
+            return () => document.removeEventListener("click", openDot);
+          });
           // What the card's place follows: the inventory, the room the window leaves,
           // the seats, the threads and which options stand open, which change whether the
           // control the card hangs from shows.

@@ -319,7 +319,22 @@ export const MARGIN_ACTIONS_PAGE = leafPage(
   for the practice session.</p>`,
 );
 
+/** Bring up a pin that waits for a press because it would cover words on a phone
+ *  (`pinOverWords`), by a press on the dot that stands for it. */
+export async function bringUp(item: Locator): Promise<void> {
+  const at = await item.evaluate((row) => {
+    if (getComputedStyle(row, "::before").content === "none") return null;
+    row.scrollIntoView({ block: "nearest" });
+    const box = row.getBoundingClientRect();
+    const moved = (name: string) =>
+      parseFloat(getComputedStyle(row).getPropertyValue(name));
+    return { x: box.x + moved("--lf-dot-x"), y: box.y + moved("--lf-dot-y") };
+  });
+  if (at) await item.page().mouse.click(at.x, at.y);
+}
+
 export async function unfold(item: Locator): Promise<void> {
+  await bringUp(item);
   if (
     (await item.getAttribute("data-lf-folded")) !== null &&
     (await item.getAttribute("data-lf-options-open")) === null

@@ -45,6 +45,7 @@ import {
   paneScrollBehavior,
   pressVisible,
   rendered,
+  sending,
   resized,
   told,
   waitUntilReady,
@@ -52,6 +53,7 @@ import {
 import {
   claimPage,
   contributions,
+  bringUp,
   rowFor,
   scrollInstant,
   wheelStep,
@@ -1483,6 +1485,44 @@ test.describe("pin seating, folding, and controls", () => {
           ),
         );
       expect(await away("a")).toBeLessThan(await away("b"));
+    },
+  );
+
+  test(
+    "on a phone a dot stands for a pin that would cover words, and a tap on it brings the pin up",
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, serve }) => {
+      const words = "The river rose in the night and took the footbridge with it. ";
+      const served = await serve(
+        leafPage(
+          "Talk",
+          `<h1 id="top">Talk</h1>
+<p>${words.repeat(3)}It took <lf-suggestion id="swap"><lf-old>a third</lf-old><lf-new>two thirds</lf-new></lf-suggestion> of the town. ${words.repeat(3)}</p>
+<p>${words.repeat(3)}It was <lf-suggestion id="cut"><lf-old>really very </lf-old></lf-suggestion>cold. ${words.repeat(3)}</p>`,
+          { layout: null },
+        ),
+      );
+      const page = await openNewPage(browser, served.url, {
+        viewport: PHONE.viewport,
+        hasTouch: true,
+      });
+      await marginsLaidOut(page);
+      const entry = (id: string, key: string) =>
+        rowFor(page, id).locator(`[data-lf-margin-entry-key="${key}"]`);
+      for (const id of ["swap", "cut"]) {
+        const shown = rowFor(page, id).locator(".lf-margin-entry:visible").first();
+        await expect(shown).toHaveCSS("opacity", "0");
+        await bringUp(rowFor(page, id));
+        await expect(shown).toHaveCSS("opacity", "1");
+        await sending(page, "the decision", () => entry(id, "accept").tap());
+        await expect(entry(id, "undo")).toBeFocused();
+        await page.locator("#top").tap();
+        await expect(shown).toHaveCSS("opacity", "0");
+        await bringUp(rowFor(page, id));
+        await expect(shown).toHaveCSS("opacity", "1");
+        await sending(page, "the undo", () => entry(id, "undo").tap());
+        await expect(page.locator(`#${id}`)).not.toHaveAttribute("data-lf-state");
+      }
     },
   );
 

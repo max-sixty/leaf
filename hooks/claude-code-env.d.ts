@@ -59,6 +59,12 @@ declare module "claude-code" {
         readonly transcriptPath?: string;
         readonly promptId?: string;
       }>;
+      messages(): Promise<
+        readonly {
+          readonly role: "user" | "assistant";
+          readonly toolUses: readonly unknown[];
+        }[]
+      >;
     };
     readonly command: {
       run(input: {

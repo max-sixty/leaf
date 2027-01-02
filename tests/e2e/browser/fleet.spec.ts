@@ -756,11 +756,11 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await page.keyboard.press("j");
   await expect(shown).toContainText("Mount the poles");
 
-  // ...and from a comment on Fleet, whose box returns the user to Fleet.
+  // ...and from a comment on Fleet, whose box returns the user to the row they left.
   await page.keyboard.press("c");
   await expect(page.locator("leaf-text:focus")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("lf-fleet")).toBeFocused();
+  await expect(shown).toBeFocused();
   await page.keyboard.press("k");
   await expect(shown).toContainText("Fit the baffles");
 

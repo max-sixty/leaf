@@ -32,6 +32,7 @@ import {
 import {
   type FoldedThread,
   coordinateKey,
+  removedPicks,
   unansweredAgentTurn,
   updatesToAnswer,
 } from "./threads";
@@ -283,6 +284,9 @@ const reduceQuestions = (params: {
         value: spec.record ? foldedValue(answer, spec) : answer.detail,
         event: eventReference(answer),
         ...(ownWords(answer).length > 0 ? { words: ownWords(answer) } : {}),
+        ...(Object.keys(removedPicks(answer)).length > 0
+          ? { removed: removedPicks(answer) }
+          : {}),
         ...(answer.summary !== undefined ? { summary: answer.summary } : {}),
       },
       end: null,

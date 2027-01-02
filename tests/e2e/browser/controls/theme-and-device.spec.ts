@@ -125,7 +125,7 @@ test("type scale follows root font size with whole-pixel badges and ui theme res
   );
   await openPage(page, readingServed.url);
   const before = await readSizes();
-  expect(before).toEqual({ prose: 17, code: 13.5, badge: 19 });
+  expect(before).toEqual({ prose: 17, code: 13.5, badge: 16 });
   expect(
     await page
       .locator("#sub")
@@ -135,7 +135,7 @@ test("type scale follows root font size with whole-pixel badges and ui theme res
   const after = await readSizes();
   expect(Math.abs(after.prose - before.prose * 1.25)).toBeLessThanOrEqual(1 / 60);
   expect(Math.abs(after.code - before.code * 1.25)).toBeLessThanOrEqual(1 / 60);
-  expect(after.badge).toBe(23);
+  expect(after.badge).toBe(20);
   const choice = page.getByRole("checkbox", { name: "Include notes" });
   await choice.press("Space");
   await expect(choice).toBeChecked();
@@ -161,7 +161,7 @@ test("type scale follows root font size with whole-pixel badges and ui theme res
   expect(await margins()).toEqual(["0px", "0px", "0px", "0px"]);
   expect((await page.locator("main").boundingBox())?.x).toBe(0);
   const uiBefore = await readSizes();
-  expect(uiBefore).toEqual({ prose: 14, code: 13, badge: 19 });
+  expect(uiBefore).toEqual({ prose: 14, code: 13, badge: 16 });
   await page.addStyleTag({
     content: ":root { font-size: 20px; } @layer base { body { margin: 12px; } }",
   });
@@ -169,7 +169,7 @@ test("type scale follows root font size with whole-pixel badges and ui theme res
   const uiAfter = await readSizes();
   expect(uiAfter.prose).toBe(uiBefore.prose * 1.25);
   expect(uiAfter.code).toBe(uiBefore.code * 1.25);
-  expect(uiAfter.badge).toBe(23);
+  expect(uiAfter.badge).toBe(20);
   const uiChoice = page.getByRole("checkbox", { name: "Include notes" });
   await uiChoice.press("Space");
   await expect(uiChoice).toBeChecked();

@@ -1555,6 +1555,7 @@ describe("server/serving/delivery modulepreloads", () => {
       ],
       ["/widgets/lf-used.js", js("export {};")],
       ["/widgets/lf-hidden.js", js("export {};")],
+      ["/registry.json", { data: new Uint8Array(2), mime: "application/json" }],
     ]);
     const registry = {
       $modules: {

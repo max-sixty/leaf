@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Stale deploy approvals</title>
+    <meta
+      name="description"
+      content="Audit of stale deployment approval requests in ops-bot."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1 id="title">Stale deploy approvals in ops-bot</h1>
+
+      <section id="audit-findings">
+        <h2>Audit findings</h2>
+        <p>
+          Over the past 30 days, 14 of 52 deployment approval requests stayed open after
+          their pull requests had already merged or closed. Reviewers saw outdated
+          requests in the queue and had to check each pull request by hand.
+        </p>
+        <table id="findings-table">
+          <thead>
+            <tr>
+              <th scope="col">Pull request state</th>
+              <th scope="col">Open requests</th>
+              <th scope="col">Median age when noticed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Merged</td>
+              <td>9</td>
+              <td>3.4 days</td>
+            </tr>
+            <tr>
+              <td>Closed without merge</td>
+              <td>5</td>
+              <td>4.1 days</td>
+            </tr>
+            <tr>
+              <td>Still open</td>
+              <td>38</td>
+              <td>0.6 days</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="webhook-fix">
+        <h2>Settled webhook change</h2>
+        <p>
+          We agreed to update <code>ops-bot</code>'s pull request webhook handler so a
+          <code>merged</code> or <code>closed</code> event marks matching pending
+          approval requests as superseded and posts the closing pull request link in the
+          request thread.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

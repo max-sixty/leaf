@@ -321,7 +321,7 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     forced-color-adjust: none;
     --lf-ink: Highlight;
     --lf-table-answered: CanvasText;
-    --lf-table-left: color-mix(in srgb, CanvasText 30%, Canvas);
+    --lf-table-left: GrayText;
   }
 }
 

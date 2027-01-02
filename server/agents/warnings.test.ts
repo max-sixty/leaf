@@ -126,7 +126,8 @@ describe("agents/warnings", () => {
           assert.deepStrictEqual(heard(placed), []);
           assert.deepStrictEqual(yield* check, []);
 
-          // An answer says nothing of the lines its page gained.
+          // An answer says nothing of the lines its page gained, only of the user's edit,
+          // which no delivery has handed over.
           const asked = yield* user({
             kind: "comment",
             revision: 3,
@@ -144,7 +145,10 @@ describe("agents/warnings", () => {
             "--text",
             "Shipped.",
           );
-          assert.deepStrictEqual(heard(said), []);
+          assert.deepStrictEqual(
+            heard(said).map(([code]) => code),
+            ["changed-meanwhile"],
+          );
         }),
       ),
     { tags: ["integration"] },
@@ -675,13 +679,15 @@ describe("agents/warnings", () => {
         Effect.gen(function* () {
           const { page, run, write } = yield* makePage("<p>Soon.</p>");
           const start = run("server", "start", "--lifetime", "persistent", page);
-          const { source_error } = yield* Effect.acquireRelease(start, () =>
+          const live = yield* Effect.acquireRelease(start, () =>
             run("server", "stop", page).pipe(Effect.orDie),
           );
-          assert.isNull(source_error);
+          assert.isNull(live.source_error);
+          assert.property(live, "next");
           yield* write(document('<p id="a">One</p><p id="a">Two</p>'));
           const refused = yield* start;
           assert.include(refused.source_error, '"a"');
+          assert.notProperty(refused, "next");
           // No session hears what a handoff tells one.
           assert.notProperty(refused, "questions");
           assert.notProperty(refused, "findings");
@@ -759,7 +765,7 @@ describe("agents/warnings", () => {
           });
           yield* fs.writeFileString(
             pathService.join(own, "widgets", "lf-parts.js"),
-            "export {};\n",
+            "export default null;\n",
           );
           yield* fs.writeFileString(
             pathService.join(own, "registry.json"),
@@ -861,36 +867,41 @@ describe("agents/warnings", () => {
     ),
   );
 
-  it.live("names a link to a bound file until the page is given it", () =>
-    scoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { page, run, write } = yield* makePage("<p>Soon.</p>");
-        const href = "/files/letter";
-        yield* write(
-          document(
-            `<p><a href="${href}">The letter</a>, or <a href="/files/own">mine</a>.</p>`,
-          ),
-        );
-        const own = pathService.join(page, "page", "files");
-        yield* fs.makeDirectory(own, { recursive: true });
-        yield* fs.writeFileString(pathService.join(own, "own"), "Mine");
-        const dead = [["dead-link", { links: [{ href, line: 1 }] }]];
-        const found = run("page", "check", page).pipe(
-          Effect.map(({ findings }) =>
-            findings?.map(({ code, values }) => [code, values]),
-          ),
-        );
-        assert.deepStrictEqual(yield* found, dead);
-        const letter = pathService.join(pathService.dirname(page), "letter.docx");
-        yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
-        yield* run("file", "bind", page, "letter", letter);
-        assert.deepStrictEqual(yield* found, []);
-        yield* run("file", "unbind", page, "letter");
-        assert.deepStrictEqual(yield* found, dead);
-      }),
-    ),
+  it.live(
+    "names a link to a bound file until the page is given it, and once it is moved",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run, write } = yield* makePage("<p>Soon.</p>");
+          const href = "/files/letter";
+          yield* write(
+            document(
+              `<p><a href="${href}">The letter</a>, or <a href="/files/own">mine</a>.</p>`,
+            ),
+          );
+          const own = pathService.join(page, "page", "files");
+          yield* fs.makeDirectory(own, { recursive: true });
+          yield* fs.writeFileString(pathService.join(own, "own"), "Mine");
+          const dead = [["dead-link", { links: [{ href, line: 1 }] }]];
+          const found = run("page", "check", page).pipe(
+            Effect.map(({ findings }) =>
+              findings?.map(({ code, values }) => [code, values]),
+            ),
+          );
+          assert.deepStrictEqual(yield* found, dead);
+          const letter = pathService.join(pathService.dirname(page), "letter.docx");
+          yield* fs.writeFile(letter, Uint8Array.of(0x50, 0x4b, 0, 0xff));
+          yield* run("file", "bind", page, "letter", letter);
+          assert.deepStrictEqual(yield* found, []);
+          yield* fs.rename(letter, `${letter}.old`);
+          assert.deepStrictEqual(yield* found, dead);
+          yield* fs.rename(`${letter}.old`, letter);
+          yield* run("file", "unbind", page, "letter");
+          assert.deepStrictEqual(yield* found, dead);
+        }),
+      ),
   );
 
   it.live("says why a widget can't show a bound file that isn't UTF-8", () =>

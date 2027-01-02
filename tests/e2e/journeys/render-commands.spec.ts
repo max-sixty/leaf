@@ -178,7 +178,7 @@ ${repeat(2, (i) => question(`part-${i}`, `Ship part ${i}?`))}
     "1280px-question-2.png",
     "1280px-question-3.png",
   ]);
-  expect(next).toContain('"Pre-handoff review"');
+  expect(next).toContain('"Full review"');
   const labels = Object.values(shows);
   for (const said of [
     "each press of `q`",

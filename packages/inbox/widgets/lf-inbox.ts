@@ -35,10 +35,10 @@ import {
 } from "/runtime/leaf.js";
 import type { LfInbox } from "../registry.js";
 import {
-  actionPress,
+  buttonView,
   buttonAttributes,
   buttonFace,
-  offerAttributes,
+  controlAttributes,
   optionsMenu,
   radioGroup,
   searchFieldMarks,
@@ -526,7 +526,7 @@ export const Inbox = Html.component({
                         onClear: InboxMessage.ClearedSearch(),
                       }).key("search")
                     : null,
-                  actionPress(
+                  buttonView(
                     h,
                     "symbol",
                     "lf-inbox-find",
@@ -654,7 +654,7 @@ export const Inbox = Html.component({
                                 ),
                               openPageUrl
                                 ? h.a
-                                    .attrs(offerAttributes("a", buttonFace("word")))
+                                    .attrs(controlAttributes("a", buttonFace("word")))
                                     .attr("href", openPageUrl)
                                     .attr("target", "_blank")
                                     .attr("rel", "noopener noreferrer")

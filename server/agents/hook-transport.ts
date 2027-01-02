@@ -39,6 +39,7 @@ import { RevisionCache } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
+import { changedFilesLine } from "./changed-files";
 import { Claims } from "./claims";
 import {
   Delivery,
@@ -89,6 +90,8 @@ export interface PagePlan {
   readonly preview: boolean;
   readonly unwritable: SourceFinding | null;
   readonly unready: SourceFinding | null;
+  /** When the page's active revision went live. */
+  readonly revised: string | null;
 }
 
 const taskItemIds = (task: OwnTaskRecord): ReadonlySet<string> => new Set([task.id]);
@@ -353,6 +356,7 @@ export class HookTransport extends Context.Service<
               preview,
               unwritable,
               unready,
+              revised: reading.active?.activatedAt ?? null,
             } satisfies PagePlan;
           }).pipe(
             Effect.map((plan) => ({ ok: true as const, plan })),
@@ -709,6 +713,14 @@ export class HookTransport extends Context.Service<
           return true;
         }
 
+        const changed: Array<string> = [];
+        for (const plan of plans) {
+          const handed = prompted || batches.some(({ page }) => page === plan.page);
+          if (!handed || plan.revised === null) continue;
+          const line = yield* changedFilesLine(plan.page, plan.revised);
+          if (line !== null) changed.push(line);
+        }
+
         const reminding = boundary ? [] : plans;
         const reasons: Array<readonly [string, string | null]> = [
           ...options.unserved.map((f) => [f.text, null] as const),
@@ -719,15 +731,17 @@ export class HookTransport extends Context.Service<
         const protocols = [
           ...new Set(reasons.map(([, p]) => p).filter((p): p is string => p !== null)),
         ];
-        const attention: Array<string> =
-          reasons.length > 0
+        const attention: Array<string> = [
+          ...(reasons.length > 0
             ? [
                 ATTENTION_OPENING,
                 ...reasons.map(([line]) => `- ${line}`),
                 ...protocols.map((p) => `\n${p}`),
-                ...told,
               ]
-            : [...told];
+            : []),
+          ...told,
+          ...changed,
+        ];
 
         let message: string | null = null;
         if (batches.length > 0 && expected !== null) {

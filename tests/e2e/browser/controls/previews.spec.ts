@@ -403,6 +403,7 @@ test(
           `<button id="button">${answer("Merge")}</button> ` +
           `<button id="titled" title="Once it passes">${answer("Wait")}</button> ` +
           '<button id="itself" class="lf-recommended">Merge</button></p>' +
+          `<p><button id="described">${answer("Merge")}<br><small>Once it passes</small></button></p>` +
           '<fieldset class="lf-radio-group"><legend>Ring</legend>' +
           `<label id="option"><input type="radio" name="ring" checked> ${answer("Still")}</label>` +
           '<label id="option-twin"><input type="radio" name="ring"> Still</label></fieldset>' +
@@ -434,7 +435,10 @@ test(
     // Their chips already say the word.
     await rests("plain", null);
     await rests("itself", null);
+    // A notch under the name would cover the description.
+    await rests("described", null);
     expect(await width("itself")).toBeGreaterThan((await width("twin")) + 40);
+    expect(await width("described")).toBeGreaterThan((await width("twin")) + 40);
 
     await at("away").hover();
     await tabOnto(at("button"));

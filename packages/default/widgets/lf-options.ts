@@ -120,7 +120,7 @@ function picksAt(
 /** What the user has picked, sent or not. A group that takes one has no marks to add to
  *  its answer, though it may hold some from when it took several. */
 const picksOf = ({ attrs, state }: OptionsProps): Picks | null =>
-  (Object.hasOwn(attrs ?? {}, "multiple") ? picksAt(state, "mark") : null) ??
+  (Object.hasOwn(attrs, "multiple") ? picksAt(state, "mark") : null) ??
   picksAt(state, "choose") ??
   picksAt(state, "mark");
 const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
@@ -274,7 +274,7 @@ type GroupConfig = Readonly<{
 }>;
 
 const groupConfig = (props: OptionsProps): GroupConfig => {
-  const attrs = props.attrs ?? {};
+  const attrs = props.attrs;
   const id = props.id ?? attrs.id ?? "";
   const authored = authoredOptionsOf(props.children);
   const choosable = !props.readonly;
@@ -370,14 +370,14 @@ const optionsFilterReport = (
   picked: ReadonlySet<string>,
 ): FilterReport => {
   const groupData: Record<string, string> = {};
-  for (const [k, v] of Object.entries(props.attrs ?? {})) {
-    if (k.startsWith("data-")) groupData[k] = v;
+  for (const [k, v] of Object.entries(props.attrs)) {
+    if (k === "lang" || k.startsWith("data-")) groupData[k] = v;
   }
   return options.map((option) => {
     const { node } = option;
     const attrs: Record<string, string> = { ...groupData };
     for (const [k, v] of Object.entries(node.attrs)) {
-      if (k.startsWith("data-")) attrs[k] = v;
+      if (k === "lang" || k.startsWith("data-")) attrs[k] = v;
     }
     return {
       key: node.key,

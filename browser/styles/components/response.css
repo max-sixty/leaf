@@ -662,14 +662,16 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   border-width: 0;
   padding: 1px;
 }
-.lf-msg-editor leaf-composition-field > .lf-compose-field:not(:has(> leaf-text:focus)) {
+.lf-msg-editor
+  leaf-composition-field
+  > .lf-compose-field:not(:has(> leaf-text:state(words-focused))) {
   box-shadow: inset 0 0 0 1px var(--lf-rule);
 }
 /* A forced palette drops shadows, so there the frame is an outline on the field's edge. */
 @media (forced-colors: active) {
   .lf-msg-editor
     leaf-composition-field
-    > .lf-compose-field:not(:has(> leaf-text:focus)) {
+    > .lf-compose-field:not(:has(> leaf-text:state(words-focused))) {
     outline: 1px solid;
   }
 }
@@ -853,7 +855,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 :is(.lf-margin-preview, [data-lf-thread-surface])
   .lf-thread-reply
-  .lf-compose-field:has(> leaf-text:focus) {
+  .lf-compose-field:has(> leaf-text:state(words-focused)) {
   --lf-field-ground: var(--lf-card);
   background: var(--lf-card);
 }

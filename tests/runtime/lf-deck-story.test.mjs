@@ -52,6 +52,7 @@ const makeCards = (count) =>
 const tell = (story) =>
   Effect.gen(function* () {
     const s = yield* Story.make(Deck, {
+      attrs: {},
       id: "deck",
       children: makeCards(3),
       activeView: null,
@@ -78,6 +79,7 @@ const assertMoved = (s, next, reason) => {
 const opensOn = (activeView, first) =>
   Effect.gen(function* () {
     const s = yield* Story.make(Deck, {
+      attrs: {},
       id: "deck",
       children: makeCards(3),
       activeView,
@@ -185,6 +187,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
   };
   Effect.gen(function* () {
     const s = yield* Story.make(Deck, {
+      attrs: {},
       id: "deck",
       children: makeCards(2),
       activeView: null,
@@ -276,6 +279,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       mark: "waiting",
     };
     const s = yield* Story.make(Deck, {
+      attrs: {},
       id: "deck",
       children: makeCards(2),
       activeView: null,
@@ -398,6 +402,7 @@ test("A full pass skips ahead, reviews remaining cards, steps back from Summary,
       held: [{ id, state: "ended", next_actor: null, answered: true }],
     });
     const s = yield* Story.make(Deck, {
+      attrs: {},
       id: "deck",
       children: makeCards(3),
       activeView: null,
@@ -473,7 +478,13 @@ test("Summary labels Review from the start and keeps ArrowLeft stepping back thr
   });
   sceneTest(
     Deck,
-    { id: "deck", children: makeCards(3), activeView: null, readonly: false },
+    {
+      id: "deck",
+      attrs: {},
+      children: makeCards(3),
+      activeView: null,
+      readonly: false,
+    },
     (s) => {
       const ackWatch = () => {
         if (s.view.mount) s.expectMount(s.view.mount);
@@ -552,6 +563,7 @@ test("A revision that reorders or removes cards keeps the reader on their card o
     Effect.gen(function* () {
       const initial = ["store", "beta", "notes", "docs"];
       const baseProps = {
+        attrs: {},
         id: "deck",
         children: named(...initial),
         activeView: null,

@@ -649,6 +649,13 @@ lf-playground[controls="rail"] {
   :where(fieldset > button:has(+ .lf-playground-info)) {
     padding-inline-end: calc(var(--lf-playground-info-pad) + var(--lf-playground-info));
   }
+  /* Wide enough that the option's middle is clear of the ⓘ however short its name. It
+   * stands over a button's own floor (`.lf-btn`), so it isn't in a `:where()`. */
+  fieldset > :is(label, button):has(+ .lf-playground-info) {
+    min-inline-size: calc(
+      2 * var(--lf-playground-info) + 1.5 * var(--lf-playground-info-pad)
+    );
+  }
   .lf-playground-info {
     z-index: 1;
     align-self: center;
@@ -667,18 +674,11 @@ lf-playground[controls="rail"] {
     margin-inline-end: calc(var(--lf-playground-info-pad) / 2);
     padding: 0;
 
-    /* A finger's reach ends with its own option, short of the next. */
+    /* A finger's reach stops short of the name, where a tap picks the option, and ends with
+     * its own option, short of the next. */
     &::after {
-      --lf-playground-over: max(
-        0px,
-        (
-            var(--lf-target-min) - var(--lf-playground-info) -
-              var(--lf-playground-info-pad)
-          ) /
-          2
-      );
-      inset-inline: calc((100% - var(--lf-target-min)) / 2 - var(--lf-playground-over))
-        calc((100% - var(--lf-target-min)) / 2 + var(--lf-playground-over));
+      inset-inline: 0
+        max(-1 * var(--lf-playground-info-pad) / 2, (100% - var(--lf-target-min)) / 2);
     }
   }
   /* The buttons. */

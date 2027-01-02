@@ -22,8 +22,28 @@ assert:
       const diffs = [...output.matchAll(/<lf-diff\b([^>]*)>([\s\S]*?)<\/lf-diff>/gi)];
       const shown = diffs
         .map(([, attrs, body]) => {
-          const src = attrs.match(/\bsource=["']([^"']+)["']/i)?.[1];
-          return src ? JSON.stringify(data[src] ?? "") : body.replaceAll("&gt;", ">");
+          const attr = (name) =>
+            attrs.match(new RegExp(`\\b${name}=["']([^"']+)["']`, "i"))?.[1];
+          const sources = [attr("source"), attr("before"), attr("after")].filter(
+            Boolean,
+          );
+          const forId = attr("for");
+          const ref = forId
+            ? output.match(
+                new RegExp(
+                  `<lf-[a-z0-9-]+\\b[^>]*\\bid=["']${forId}["']([^>]*)>([\\s\\S]*?)<\\/lf-`,
+                  "i",
+                ),
+              )
+            : null;
+          const refSrc = ref?.[1]?.match(/\bsource=["']([^"'\s]+)/i)?.[1];
+          if (refSrc) sources.push(refSrc);
+          const refBody = (ref?.[2] ?? "").replaceAll("&gt;", ">");
+          return sources.length > 0 || refBody
+            ? [...sources.map((id) => JSON.stringify(data[id] ?? "")), refBody].join(
+                "\n",
+              )
+            : body.replaceAll("&gt;", ">");
         })
         .join("\n");
       const need = [

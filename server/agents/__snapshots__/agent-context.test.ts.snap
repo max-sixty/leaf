@@ -27,7 +27,7 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "summary_fork_handed": 170,
       "summary_fork_told": 281,
       "turn_end_check_found_fixed": 256,
-      "turn_end_check_found_overtaken": 1150,
+      "turn_end_check_found_overtaken": 1311,
       "turn_end_check_found_unfixed_current": 356,
       "turn_end_check_found_unfixed_earlier": 381,
       "turn_end_check_owed": 341,
@@ -934,9 +934,11 @@ It rests on these words in this session's transcript (session s1):
 > The rollout reaches 12 hosts.
 Your guidance for it (threads.md):
 Keep every thread accurate from top to bottom so returning readers see where its subject
-stands—leave each of yours ending there, with no answer standing that you have since found
-wrong. Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such
-as a miscount or misquoted result, or when facts or your advice change on a message that
+stands—leave each of yours ending there, with no answer standing that you have since
+found wrong. When you ask something new in one, retitle it too (\`leaf thread edit <page>
+<message> --title "…"\`), since lists show the new question under the thread's title.
+Edit a message in place (\`leaf thread edit\`) when it was wrong when written, such as a
+miscount or misquoted result, or when facts or your advice change on a message that
 still asks the user to pick. Leaf labels it \`edited\` and marks it unread while keeping
 history in the log. Reply instead for genuine progress after a message that was true at
 the time, or for a correction that changes something the user has already answered. Fold

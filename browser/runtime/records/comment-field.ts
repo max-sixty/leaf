@@ -72,8 +72,8 @@ import {
   Stream,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
-import { Atom } from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
+import { Atom } from "/vendor/effect.js";
 import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { buttonView, selectableAttributes } from "../lib/controls.js";
@@ -264,12 +264,14 @@ export type ShelfDrawing = typeof ShelfDrawing.Type;
 
 /** The one press a box offers at rest at its field's end, such as Next question or a
  *  passing notice's Undo: its word, the keys that make it now, whether it is a quiet
- *  shortcut hint (duplicate mode exit `Close [esc]`), and an optional tone. */
+ *  shortcut hint (duplicate mode exit `Close [esc]`), an optional tone, and whether it is
+ *  the notice's (`notice`), which then stays while a pointer rests on it. */
 export const RestPressSchema = Schema.Struct({
   word: Schema.String,
   keys: Schema.Array(Schema.String),
   hint: Schema.optional(Schema.Boolean),
   tone: Schema.optional(Schema.Literals(["user", "thread"])),
+  notice: Schema.optional(Schema.Boolean),
 });
 type RestPress = typeof RestPressSchema.Type;
 
@@ -1590,7 +1592,7 @@ export const StandsWhereTheUserIs = Mount.make(
       return Component.noop;
     }),
 );
-const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
+const restPress = (h: Html.H<Msg>, { word, keys, hint, tone, notice }: RestPress) =>
   h.span
     .key("rest")
     .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
@@ -1599,7 +1601,7 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
     .attr("data-lf-control", hint ? undefined : "")
     .attr("data-lf-tone", !hint && tone ? tone : undefined)
     .attr("tabindex", "-1")
-    .attr(NOTICE_PRESS, "")
+    .attr(NOTICE_PRESS, notice ? "" : undefined)
     .on("mousedown", () => undefined, keepsFocus)
     .on("click", FieldMessage.PressedRest())
     .onMount(StandsWhereTheUserIs({}))

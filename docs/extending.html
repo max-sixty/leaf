@@ -744,8 +744,8 @@ leaf package check packages/signoff --render</code></pre>
               <code>"task": true</code>. For one that should work while the agent is
               busy, name a script of the package instead, as in
               <code>"runs": "start.ts"</code>. The page’s server runs it on each press,
-              with the page’s directory and the event’s id. Only a package selected by
-              name can declare one, and previews and exported copies run none.
+              with the page’s directory and the event’s id. It runs only on a page that
+              selects the package by name; previews and exported copies run none.
             </p>
             <p id="record-invalidated">
               Answers carry over to later versions of the page. To ask again, the agent
@@ -793,8 +793,8 @@ h3 {
             <p>
               <code>PAGE</code> is a directory for Leaf to create. Give the package’s
               path relative to where you run the command, or starting with
-              <code>~</code>. A path holds a <code>/</code>, as in
-              <code>./signoff</code>.
+              <code>~</code>. Write a path that has no slash as <code>./signoff</code>,
+              since a bare word is a package’s name.
             </p>
             <pre
               id="page-init-command"

@@ -49,10 +49,8 @@ export type ServedReading = {
     "live_turn": {
         "state": "busy" | "awaiting_user" | "idle";
         "since": string;
-        "doing"?: {
-            "text": string;
-            "since": string;
-        };
+        "background"?: true;
+        "cut"?: true;
     } | null;
     "cursor": number;
     "user_unacknowledged": number;
@@ -61,6 +59,7 @@ export type ServedReading = {
     "session_name": string | null;
     "turn": string | null;
     "turn_closed": string | null;
+    "turn_cut": boolean;
     "turn_opened": string | null;
     "session_began": string | null;
     "claimed_at": string | null;
@@ -122,10 +121,10 @@ export type ServedOutcome = "done" | "failed" | "dropped" | null;
 export type ServedStep = {
     "kind": "working" | "background" | "awaiting_user";
     "since": string | null;
-    "doing": {
-        "text": string;
-        "since": string;
-    } | null;
+};
+export type ServedDoing = {
+    "text": string;
+    "since": string;
 };
 export type ServedCompactActivity = {
     "presence": "here" | "away";
@@ -133,6 +132,7 @@ export type ServedCompactActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -148,6 +148,7 @@ export type ServedCompactActivity = {
     "reason": ServedStallReason;
     "intervention": "nudge" | "reclaim" | null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -163,6 +164,7 @@ export type ServedCompactActivity = {
     "reason": null;
     "intervention": "reclaim" | null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -178,6 +180,7 @@ export type ServedCompactActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -194,6 +197,7 @@ export type ServedActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -214,6 +218,7 @@ export type ServedActivity = {
     "reason": ServedStallReason;
     "intervention": "nudge" | "reclaim" | null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -234,6 +239,7 @@ export type ServedActivity = {
     "reason": null;
     "intervention": "reclaim" | null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;
@@ -254,6 +260,7 @@ export type ServedActivity = {
     "reason": null;
     "intervention": null;
     "detail": string;
+    "doing": ServedDoing | null;
     "counts": {
         "running": number;
         "waiting": number;

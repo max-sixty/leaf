@@ -352,12 +352,8 @@ const ServedReading = named(
         Schema.Struct({
           state: Schema.Literals(["busy", "awaiting_user", "idle"]),
           since: Schema.String,
-          doing: Schema.optionalKey(
-            doc(
-              Schema.Struct({ text: Schema.String, since: Schema.String }),
-              "What the agent said of the tool call it is running, and when it made the call; absent where the harness records neither.",
-            ),
-          ),
+          background: Schema.optionalKey(Schema.Literal(true)),
+          cut: Schema.optionalKey(Schema.Literal(true)),
         }),
       ),
       "What the claimant's harness says of its turn now (`Harness.live_turn`), or null.",
@@ -383,6 +379,10 @@ const ServedReading = named(
     turn_closed: doc(
       NullableString,
       "When the claimant's current turn closed, or null while it is open or nothing claims the page.",
+    ),
+    turn_cut: doc(
+      Schema.Boolean,
+      "Whether that turn was cut short, by the user's interrupt or a request that failed.",
     ),
     turn_opened: doc(
       NullableString,

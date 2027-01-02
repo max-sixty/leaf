@@ -26,6 +26,7 @@ import { ProcessInfo } from "../../platform/process-info";
 import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
+import type { ServedDoing } from "../../records/served-readings";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, Sessions } from "../sessions";
 import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
@@ -147,6 +148,10 @@ export interface HarnessesService {
   readonly liveTurn: (
     harness: HarnessInstance,
   ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
+  readonly doing: (
+    harness: HarnessInstance,
+    opened: DateTime.DateTime,
+  ) => Effect.Effect<ServedDoing | null>;
   readonly lastAnswer: (
     harness: HarnessInstance,
     opened: DateTime.Utc,
@@ -196,6 +201,7 @@ export interface HarnessesService {
   ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly standsAside: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly watcherLive: (
     harness: HarnessInstance,
@@ -474,6 +480,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             : Effect.succeed(null),
         liveTurn: (harness) =>
           runtimes[harness.name].liveTurn?.(harness) ?? Effect.succeed(null),
+        doing: (harness, opened) =>
+          runtimes[harness.name].doing?.(harness, opened) ?? Effect.succeed(null),
         lastAnswer: (harness, opened, closed) =>
           runtimes[harness.name].lastAnswer?.(harness, opened, closed) ??
           Effect.succeed(null),
@@ -508,6 +516,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         transcriptPath: (harness) =>
           runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
         hooksCarry,
+        standsAside: (harness) =>
+          runtimes[harness.name].standsAside?.(harness) ?? Effect.succeed(false),
         hooksSilent: (harness) =>
           runtimes[harness.name].hooksSilent?.() ?? Effect.succeed(false),
         turnTakesInput: (harness) => hooksRanFor(harness.session),

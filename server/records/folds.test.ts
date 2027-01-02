@@ -562,23 +562,53 @@ describe("a comment the agent posted a progress line under", () => {
     expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
-  test("a task's line stands until the agent makes a described call after it", () => {
-    const task = said("task", "k1", 2, "agent", {
-      title: "Ship it",
-      subject: { kind: "page" },
-      state: "running",
-      detail: "waiting for CI",
-      session: "s1",
-      turn: "t1",
-      ts: "2026-12-24T11:57:00.000+00:00",
-    });
-    const line = (since: string) => {
-      const live_turn = { ...present.live_turn!, doing: { text: "Run tests", since } };
-      return workState("/tmp/p", [task], source, 1, { ...present, live_turn }, NOW)
-        .activity.detail;
+  const task = said("task", "k1", 2, "agent", {
+    title: "Ship it",
+    subject: { kind: "page" },
+    state: "running",
+    detail: "waiting for the link check in CI",
+    session: "s1",
+    turn: "t1",
+    ts: "2026-12-24T11:57:00.000+00:00",
+  });
+  const activityOf = (events: ReadonlyArray<EventRecord>, rest: object) =>
+    workState("/tmp/p", events, source, 1, { ...present, ...rest }, NOW).activity;
+  const calledAt = (since: string) => ({
+    doing: { text: "Push the branch", since: `2026-12-24T${since}:00.000Z` },
+  });
+
+  test("the newer of a task's line and the turn's call says what the agent is doing", () => {
+    const activity = activityOf([task], calledAt("11:58"));
+    expect(activity.doing?.text).toBe("Push the branch");
+    expect(activity.detail).toBe("waiting for the link check in CI");
+    expect(activityOf([task], calledAt("11:56")).doing).toBeNull();
+  });
+
+  test("a page with no work in hand says nothing of the session's call", () => {
+    const activity = activityOf([], calledAt("11:58"));
+    expect([activity.step?.kind, activity.doing]).toEqual(["working", null]);
+  });
+
+  test("a call that waits on the user's permission stays named", () => {
+    const live_turn = {
+      state: "awaiting_user",
+      since: "2026-12-24T11:59:00.000+00:00",
     };
-    expect(line("2026-12-24T11:56:00.000Z")).toBe("waiting for CI");
-    expect(line("2026-12-24T11:58:00.000Z")).toBe("");
+    const activity = activityOf([task], { ...calledAt("11:58"), live_turn });
+    expect([activity.step?.kind, activity.doing?.text]).toEqual([
+      "awaiting_user",
+      "Push the branch",
+    ]);
+  });
+
+  test("once only background work is left, the agent's line says what it waits on", () => {
+    const turn_closed = "2026-12-24T11:59:00.000+00:00";
+    const activity = activityOf([task], { ...calledAt("11:58"), turn_closed });
+    expect([activity.step?.kind, activity.doing, activity.detail]).toEqual([
+      "background",
+      null,
+      "waiting for the link check in CI",
+    ]);
   });
 
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
@@ -767,19 +797,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(termTurn.step?.kind).toBe("awaiting_user");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
-
-    // What the agent said of its running call stands, and so does the last turn's until
-    // this one makes a call.
-    for (const since of ["2026-12-24T11:57:00.000Z", "2026-12-24T11:54:00.000Z"]) {
-      const doing = { text: "Run the tests", since };
-      const live_turn = {
-        state: "busy",
-        since: "2026-12-24T11:58:00.000+00:00",
-        doing,
-      };
-      const turn = claimantTurn({ ...terminalPresent, live_turn }, [], now);
-      expect(turn.step?.doing).toEqual(doing);
-    }
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
 
     // Rolled-over calendar dates are rejected rather than rolling to March 3.
@@ -1073,7 +1090,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     ]);
     expect(revisionLabels(revLog, [1, 2])).toEqual({
       1: "v1",
-      2: "Unpublished after v1",
+      2: "Edited since v1",
     });
 
     const groupReg: ComposedRegistry = {

@@ -1746,6 +1746,11 @@
   .lf-fp-failed {
     padding: 6px 8px 8px;
     color: var(--lf-danger-ink);
+    > :is(p, details) {
+      margin: 4px 0 0;
+      color: var(--lf-ink);
+      font: var(--lf-font-small);
+    }
   }
   .lf-fp-failed-error {
     margin: 4px 0 0;
@@ -2262,6 +2267,9 @@
   .lf-fp-peek[data-lf-kind="error"] {
     color: var(--lf-danger-ink);
   }
+  .lf-floating-panel[data-lf-asks] .lf-fp-peek[data-lf-kind="status"] {
+    color: var(--lf-fp-asks);
+  }
   /* The press filling it where the notice opens something (transport/notifications.ts,
      `opens`). */
   .lf-fp-peek > .lf-fp-peek-press {
@@ -2477,7 +2485,11 @@
     .lf-floating-panel {
       --lf-fp-peek-room: 0px;
     }
-    .lf-fp-peek:is([data-lf-kind="ready"], [data-lf-kind="error"]) {
+    .lf-fp-peek:is(
+      [data-lf-kind="ready"],
+      [data-lf-kind="error"],
+      [data-lf-kind="status"]
+    ) {
       display: none;
     }
   }

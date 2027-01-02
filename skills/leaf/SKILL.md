@@ -143,19 +143,18 @@ immutable revision. An invalid save leaves the last valid one live and reports t
 page state and the browser. Only Leaf writes revisions and version mappings.
 
 For work that runs past the current turn, whether the user asked for it in chat or you
-began it, open a task, and end it when its work ends:
+began it, open a task. The page shows it with its line, so write a new line whenever your
+phase changes, in the same command as the work, and end the task when its work ends:
 
 ```bash
-leaf task create <page> page --title "Add a glossary" --status running --text "drafting the glossary entries"
-leaf task status <page> <task> running --text "waiting for the link check in CI"
+leaf task create <page> page --title "Add a glossary" --status running --text "Drafting the glossary entries"
+leaf task status <page> <task> running --text "Checking its links in Firefox" && <command>
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
-The page's status says what you are doing. In Claude Code it shows the `description` of
-the Bash call you are running, so give every Bash call one, in the user's words and with
-what you are on first, since a long one is cut ("Convert the tag plugins, then run the
-tests"). Write the task a new line only for what no call says, such as what it waits on.
-Other harnesses show only the task's line, so there write one whenever your phase changes.
+In Claude Code the page shows a Bash call's `description` instead, so give every Bash call
+one in the user's words, with what you are on first, since a long one is cut. There, write
+the line only for what no call says, such as what the work waits on.
 
 Where the user asked a question, tell them the answer in one short line as soon as you
 know it. Then write the page, which shows the figures and reasons behind it.

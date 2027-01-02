@@ -74,6 +74,7 @@ describe("agents/presence pure helpers", () => {
       ...openPresent,
       turn_closed: "2026-12-24T12:08:00.000Z",
       live_turn: null,
+      doing: null,
     };
     const closed = claimantTurn(closedPresent, [], now);
     assert.strictEqual(closed.running, false);
@@ -85,6 +86,7 @@ describe("agents/presence pure helpers", () => {
       unanswered_wake: null,
       session_alive: true,
       live_turn: null,
+      doing: null,
       session_name: "Demo",
       input_wakes: true,
     });
@@ -93,6 +95,7 @@ describe("agents/presence pure helpers", () => {
       unanswered_wake: null,
       session_alive: true,
       live_turn: null,
+      doing: null,
       session_name: "Demo",
       input_wakes: true,
     });
@@ -272,6 +275,7 @@ it.layer(
               reason: null,
               intervention: null,
               detail: "",
+              doing: null,
               step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
@@ -320,6 +324,7 @@ it.layer(
               reason: null,
               intervention: null,
               detail: "Dreaming",
+              doing: null,
               step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
@@ -344,6 +349,7 @@ it.layer(
           reason: null,
           intervention: null,
           detail: "",
+          doing: null,
           step: null,
           counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
           ts: null,

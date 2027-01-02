@@ -90,7 +90,6 @@ questions and tasks, and the lists that show them are the work lists.
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
-| **Call's words** | What the agent said of the tool call it is running; the page's status shows the newer of these and the status line | `step.doing`, a Bash call's `description` |
 | **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
 | **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
 | **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
@@ -165,7 +164,7 @@ the events that activate and publish them.
 | **Page history** | Every passage of every revision, where a passage is a whole block of the page, numbered for as long as it lasts (`server/source/page-history.ts`) | `GET /api/history`, `historyAtom` |
 | **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
-| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
+| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Current”, “Current · edited since v1” and, on an older one, “Edited since v1” or “Unnumbered” |
 | **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |

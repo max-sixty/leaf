@@ -9,8 +9,8 @@
 import {
   BARE,
   carried,
-  inFence,
   type ContainerPlacement,
+  isCode,
   item,
   lineParts,
   markerOn,
@@ -30,14 +30,15 @@ const nextItem = (c: ContainerPlacement) =>
 //
 // On a line that holds only markers, or only an item's indent, Return ends the innermost
 // quote or list instead, as it does in most editors that continue one, and the line goes
-// on in the one around it. So Return alone always leads out of every list and quote.
+// on in the one around it. So Return alone always leads out of every list and quote. Words
+// right under a quote or a list read on into it, so an empty line stays between them.
 export function newLine(view: StateTarget) {
   const { state } = view;
   if (state.readOnly) return false;
   const { from, empty } = state.selection.main;
   const line = state.doc.lineAt(from);
-  const { containers, markers } = lineParts(state, line);
-  const code = inFence(state, from);
+  const { containers, markers, block } = lineParts(state, line);
+  const code = isCode(block);
   const put = (change: TransactionSpec) => {
     view.dispatch(state.update(change, { scrollIntoView: true, userEvent: "input" }));
     return true;
@@ -46,9 +47,10 @@ export function newLine(view: StateTarget) {
   if (from === line.from || from < markers) return put(state.replaceSelection("\n"));
   if (empty && !code && containers.length && line.text && BARE.test(line.text)) {
     const around = containers.slice(0, -1);
-    const insert = around
+    const begin = around
       .map((c) => (item(c) && c === around.at(-1) ? nextItem(c) : carried(c)))
       .join("");
+    const insert = item(around.at(-1)) ? begin : `${begin.trimEnd()}\n${begin}`;
     return put({
       changes: { from: line.from, to: line.to, insert },
       selection: { anchor: line.from + insert.length },

@@ -34,7 +34,6 @@ import {
   type SessionLifecycle,
   STATE_SUFFIX,
 } from "./schemas";
-import { describedCall } from "./harnesses/claude-code";
 import { Sessions } from "./sessions";
 import { DeadHttpLayer, makeAgentTestLayer } from "./test-helpers";
 
@@ -1004,45 +1003,6 @@ console.log(resp);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it("names the Claude Code call that is running, by what the agent said of it", () => {
-    const line = (at: number, content: ReadonlyArray<object>, more = {}) =>
-      JSON.stringify({
-        timestamp: `2026-12-24T12:00:0${at}.000Z`,
-        message: { content },
-        ...more,
-      });
-    const call = (id: string, description?: string) => ({
-      type: "tool_use",
-      id,
-      input: { command: "true", description },
-    });
-    const result = (id: string) => ({ type: "tool_result", tool_use_id: id });
-    const said = (...lines: ReadonlyArray<string>) =>
-      describedCall(lines.join("\n"))?.text;
-
-    // One message's calls are recorded together and run in order.
-    const two = [line(1, [call("a", "Run the tests")]), line(2, [call("b", "Commit")])];
-    assert.strictEqual(said(...two), "Run the tests");
-    assert.strictEqual(said(...two, line(3, [result("a")])), "Commit");
-    // Between calls, and through one the agent said nothing of, the last one stands.
-    assert.strictEqual(said(...two, line(3, [result("a"), result("b")])), "Commit");
-    assert.strictEqual(
-      said(...two, line(3, [result("a"), result("b")]), line(4, [call("c")])),
-      "Commit",
-    );
-    // A call that a crash cut short never brings a result, and later ones go on.
-    assert.strictEqual(
-      said(...two, line(3, [result("b")]), line(4, [call("c", "Push")])),
-      "Push",
-    );
-    // A subagent's calls aren't the session's, and a tail can start inside a line.
-    assert.strictEqual(
-      said(line(1, [call("s", "Read the docs")], { isSidechain: true })),
-      undefined,
-    );
-    assert.strictEqual(said('ol_use","id":"z"}]}}', two[0]!), "Run the tests");
-  });
-
   it.live("sees a Claude Code session as soon as it registers", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1065,61 +1025,6 @@ console.log(resp);
           }),
         );
         assert.strictEqual((yield* harnesses.liveTurn(harness))?.state, "idle");
-      }).pipe(
-        Effect.provide(
-          makeTestLayer({
-            XDG_STATE_HOME: pathService.join(dir, "state"),
-            CLAUDE_CONFIG_DIR: dir,
-          }),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("keeps a session's last described call past the pictures it opens", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-described-" });
-      const transcript = pathService.join(dir, "transcript.jsonl");
-      const entry = (block: object) =>
-        JSON.stringify({
-          timestamp: "2026-12-24T12:00:01.000Z",
-          message: { content: [block] },
-        }) + "\n";
-      const input = { description: "Check the page" };
-      yield* fs.writeFileString(
-        transcript,
-        entry({ type: "tool_use", id: "a", input }) +
-          entry({ type: "tool_result", tool_use_id: "a" }),
-      );
-      yield* fs.makeDirectory(pathService.join(dir, "sessions"));
-      yield* fs.writeFileString(
-        pathService.join(dir, "sessions", `${process.pid}.json`),
-        JSON.stringify({
-          pid: process.pid,
-          sessionId: "s",
-          status: "busy",
-          statusUpdatedAt: 1,
-        }),
-      );
-      yield* Effect.gen(function* () {
-        const harnesses = yield* Harnesses;
-        const sessions = yield* Sessions;
-        const harness = { name: "claude-code", session: "s", agent: "Claude" } as const;
-        const record = yield* sessions.ensure("s", { kind: "pid", pid: process.pid });
-        yield* sessions.recordTranscript(record, transcript);
-        const said = harnesses
-          .liveTurn(harness)
-          .pipe(Effect.map((live) => live?.doing?.text));
-        assert.strictEqual(yield* said, "Check the page");
-        const picture = {
-          type: "tool_result",
-          tool_use_id: "b",
-          data: "x".repeat(300_000),
-        };
-        yield* fs.writeFileString(transcript, entry(picture), { flag: "a" });
-        assert.strictEqual(yield* said, "Check the page");
       }).pipe(
         Effect.provide(
           makeTestLayer({

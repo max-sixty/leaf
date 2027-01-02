@@ -526,6 +526,47 @@ test("a region of the Source holds a message's widget where the widget seating i
   }
 });
 
+test("the page's main holds every question waiting on the user, and a section its own", async () => {
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  const markup =
+    '<main id="whole"><section id="menu"><div id="wine"></div></section></main>';
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  documentRuntime.registry.set(pageSourceAtom, walkSource(template.content));
+  document.body.innerHTML = markup;
+  // A widget in a message of a thread about the page as a whole, and an update about it.
+  const inThread = served("dessert", { thread: "t-page" });
+  const resend = {
+    ...served("resend"),
+    id: "u-page",
+    source: { kind: "update", id: "u-page", subject: { kind: "page" } },
+  };
+  publish(
+    [served("wine"), inThread, resend],
+    [
+      servedThread(
+        [{ id: "t-page", kind: "comment", author: "user", revision: 1, text: "And?" }],
+        { leading: inThread.id },
+      ),
+    ],
+  );
+  const held = (/** @type {string | HTMLElement} */ region) =>
+    readWork(readAtom, region).user.map((item) => item.id);
+  const every = ["widget:wine", "widget:dessert", "u-page"];
+  try {
+    assert.deepEqual(held("whole"), every);
+    assert.deepEqual(held(document.body), every);
+    assert.deepEqual(held("menu"), ["widget:wine"]);
+    assert.deepEqual([...readWork(readAtom, "whole").places.keys()], ["widget:wine"]);
+  } finally {
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+    publish([]);
+    document.body.replaceChildren();
+  }
+});
+
 test("a subject stands at the element it names, or nowhere", () => {
   document.body.innerHTML =
     '<main><section id="notes"><h2>Notes</h2><p>Words.</p></section></main>';

@@ -35,14 +35,16 @@
      its thread's resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s
      quote index) for a row about an anchored thread; a widget an agent's message holds is
      matched where the page draws it in `userBy`, just as `heldBy` matches `inMessages`.
-     Page comments and page-wide tasks stand in no region. `places` maps each question id
-     in `user` or `all` to its resolved `Element` inside `region`, as the page stands when
-     it is read. Because the work lists' `questions` already groups conversational
-     questions onto their unanswered page widget via `also` while keeping independent
-     thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-deck`, `lf-toc`,
-     and `Navigate`) agree with the panel badge and Questions. `user` and `places` are
-     among the names annotations/thread-widgets.ts's header keeps public for a package that draws its own
-     markers.
+     A row that stands nowhere on the page, as one in a thread about the page as a whole,
+     is the page's `main`'s alone, so `main` holds every row the badge counts. `places`
+     maps each question id in `user` or `all` that stands somewhere to its resolved
+     `Element` inside `region`, as the page stands when it is read. Because the work
+     lists' `questions` already groups conversational questions onto their unanswered
+     page widget via `also` while keeping independent thread widgets separate, regional
+     counts (`lf-tally`, `lf-tabs`, `lf-deck`, `lf-toc`, and `Navigate`) agree with the
+     panel badge and Questions. `user` and `places` are among the names
+     annotations/thread-widgets.ts's header keeps public for a package that draws its
+     own markers.
    A region's reading also says whether its markup asks the user something (`asks`): its
    Source holds a widget declaring `question`, which a widget can read before the first
    reading lists the question. It searches that Source as it is asked.
@@ -69,6 +71,7 @@ import { registry } from "../../state/registry.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import {
   PAGE_OUTPUT_SCOPE,
+  readPageSource,
   sourceHolds,
   type SourceElement,
 } from "../../state/page-source.js";
@@ -294,15 +297,18 @@ export const subjectPlace = (subject: ServedSubject, get?: AtomRead) =>
 // by the canonical place of each row: its widget's or its subject's Source for a page
 // widget or a page-widget resend, and where placement stands its thread
 // (`resolveThreadPlace`) for a row about an anchored thread, with each such place
-// (`threadPlaces`). So it follows the page's Source, the inventory, the work lists and
-// placement, and reads nothing of the page but where placement stands a thread.
-// Unanchored threads and page-wide tasks stand in no region, and a widget an agent's
-// message holds stands where the page draws it (`drawnInMessages`). The one walk of
-// Questions here also keeps its rows' questions in order (`rows`) and those a message's
-// widget stands for (`inMessages`), so a region's reading walks Questions no further.
+// (`threadPlaces`). A row with none of these is filed under `main`. So it follows the
+// page's Source, the inventory, the work lists and placement, and reads nothing of the
+// page but where placement stands a thread. A widget an agent's message holds also
+// stands where the page draws it (`drawnInMessages`). The one walk of Questions here
+// also keeps its rows' questions in order (`rows`) and those a message's widget stands
+// for (`inMessages`), so a region's reading walks Questions no further.
 const filedOnPage = Atom.make((get) => {
   const { byId, parents: sourceParents } = readPageSourceIndex(get);
   const sourceOf = (id: string) => byId.get(id) ?? null;
+  const main = readPageSource(get).find(
+    (node) => typeof node !== "string" && node.tag === "main",
+  ) as SourceElement | undefined;
   const widgets = filedForRegions(
     get(workAtom).liveWidgets.onPage,
     () => null,
@@ -311,7 +317,6 @@ const filedOnPage = Atom.make((get) => {
   );
   const threadPlaces = new Map<string, Element>();
   const sources = new Map<string, SourceElement>();
-  const placedItems: (Question | Task)[] = [];
   const rows: (Question | Task)[] = [];
   const inMessages: (Question | Task)[] = [];
   for (const item of get(workListsAtom).questions) {
@@ -325,18 +330,15 @@ const filedOnPage = Atom.make((get) => {
       );
       if (place) {
         threadPlaces.set(record.id, place);
-        placedItems.push(record);
+        continue;
       }
-      continue;
     }
-    const source = sourceOf(rowSubject(item) ?? "");
-    if (source) {
-      sources.set(record.id, source);
-      placedItems.push(record);
-    }
+    const own = item.thread === null ? sourceOf(rowSubject(item) ?? "") : null;
+    const source = own ?? main;
+    if (source) sources.set(record.id, source);
   }
   const regions = filedForRegions(
-    placedItems,
+    rows,
     (item) => threadPlaces.get(item.id) ?? null,
     (item) => sources.get(item.id) ?? null,
     sourceParents,
@@ -472,7 +474,7 @@ function userBy(
     key,
     regions,
     rows,
-    (item) => threadPlaces.get(item.id) ?? onPagePlace(item),
+    (item) => threadPlaces.get(item.id) ?? onPagePlace(item) ?? document.body,
   );
   const drawn = drawnInMessages(get, inMessages, region, key);
   if (!drawn.length) return { items: onPage, inMessages: NO_ITEMS };

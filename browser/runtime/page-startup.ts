@@ -40,12 +40,10 @@ import {
   Layer,
 } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
-import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
-import { focusDestination, focused } from "./dom/focus.js";
-import { drawn } from "./dom/focus-targets.js";
+import { focusDestination, focused, opensOn } from "./dom/focus.js";
 import { onScreenKeyboardLayer } from "./dom/on-screen-keyboard.js";
 import { closeReader, drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
@@ -232,13 +230,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           : history.beginArrival(navigationKind);
         const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
         const landAutofocus = () => {
-          let host: Element | null = null;
-          for (const candidate of document.querySelectorAll("[autofocus]")) {
-            if (!inChrome(candidate) && drawn(candidate)) {
-              host = candidate;
-              break;
-            }
-          }
+          const host = opensOn();
           if (!host) return;
           const target = (!config.offlineInteractive && arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");

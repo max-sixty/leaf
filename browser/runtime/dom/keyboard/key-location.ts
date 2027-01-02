@@ -12,9 +12,10 @@
    element two owners give commands carries both names, the nearer first.
 
    After a press on a control the browser gave no focus, as Safari, and Firefox on a Mac,
-   give a button none, the climb begins at that control (dom/focus.ts, `pressedAt`). So a
+   give a button none, the climb begins at that control (dom/focus.ts, `keysFrom`). So a
    widget's keys work after a click on its button, while the keys a control keeps for
-   itself are still the focused one's.
+   itself are still the focused one's. While the user is at nothing, it begins at the
+   element the page opens on, so the last Escape leaves a page's one tool its keys.
 
    A page's own controls carry no name, so what a focused one keeps for itself, and
    whether it is a disclosure standing open, is read off the element (text-entry.ts), as
@@ -48,7 +49,7 @@
    tab list's own navigation and activation keys take precedence. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
-import { focused, pressedAt } from "../focus.js";
+import { focused, keysFrom } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { isHint, nativeLayers } from "../layer-stack.js";
 import { selectedPanel } from "../../shared/controls.js";
@@ -173,7 +174,7 @@ function locationAt(
 
 /** Where the user is now. */
 export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get) =>
-  locationAt(get, focused(get), get(pressedAt) ?? undefined),
+  locationAt(get, focused(get), get(keysFrom) ?? undefined),
 ).pipe(Atom.withEquality(Equal.equals));
 
 /** Whether a user at a location is in the element carrying the scope's name. */

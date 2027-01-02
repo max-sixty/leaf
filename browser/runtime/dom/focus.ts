@@ -65,6 +65,7 @@ import { coarsePointer } from "../base/pointer.js";
 import { TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
 import { registered } from "../lib/effect-helpers.js";
 import { hostIn } from "../lib/composed-tree.js";
+import { inChrome } from "../base/ui-marks.js";
 import {
   eachRenderedElement,
   exitingTopLayer,
@@ -290,13 +291,15 @@ export const pressedUnfocused = () => {
   const { node, panel, pressed } = readAtom(here.atom);
   return !node && browserAt() === panel ? standsPressed(pressed?.on) : null;
 };
-/** Leave the control they pressed, once a key finds it out of sight. The words pressed stay
- *  where a Tab goes on from. */
+/** Leave the control they pressed, or the element the page opens on, once a key finds it
+ *  out of sight (`keysFrom`). The words pressed stay where a Tab goes on from. */
 export const leavePressed = () => {
   const place = readAtom(here.atom);
   const { node, cause, pressed } = place;
-  if (!pressed?.focuses.length) return;
-  here.set(put(node, cause, { ...place, pressed: { ...pressed, focuses: [] } }));
+  if (pressed && !pressed.focuses.length) return;
+  here.set(
+    put(node, cause, { ...place, pressed: { on: pressed?.on ?? [], focuses: [] } }),
+  );
   invalidate(focusMoved);
 };
 // The first of `pressed` still drawn after a redraw, or after a click that hid it.
@@ -315,6 +318,25 @@ export const pressedAt = Atom.make((get) => {
   get(focusMoved);
   const at = standsPressed(get.once(here.atom).pressed?.focuses);
   return at && renderedUnder(at, on) ? at : null;
+});
+/** The element the page opens on: the first drawn one of its own it marks with HTML
+ *  `autofocus`. */
+export const opensOn = () =>
+  [...document.querySelectorAll("[autofocus]")].find(
+    (at) => !inChrome(at) && drawn(at),
+  ) ?? null;
+/** Where the climb for the user's keys begins when it isn't the focused element: the
+ *  control they pressed, or, while they are at nothing, as Escape leaves them, the element
+ *  the page opens on, where it takes focus itself (`tabindex`). So the keys of a widget
+ *  that is the page's one tool work until the user goes to something else, by a press on
+ *  nothing too, after which Leaf's own letters answer. A deck or a question passes the
+ *  opening focus to an answer, and one let go of isn't answered by a key. */
+export const keysFrom = Atom.make((get) => {
+  const pressed = get(pressedAt);
+  if (pressed || get(focusedAtom) !== document.body) return pressed;
+  get(focusMoved);
+  const at = get.once(here.atom).pressed ? null : opensOn();
+  return at?.matches("[tabindex]") ? at : null;
 });
 /** Where the user's keys start from: the control they pressed, whether or not the browser
  *  focused it, else the node that holds focus. */
@@ -634,7 +656,7 @@ export const currentLocationLayer = Layer.effectDiscard(
     let blurred = false;
     const removed = new MutationObserver((changes) => {
       // A redraw took what they pressed, which the nearest thing around it stands in for.
-      if (read(pressedAt)?.isConnected === false) invalidate(focusMoved);
+      if (read(keysFrom)?.isConnected === false) invalidate(focusMoved);
       const { node, cause } = read(here.atom);
       if (cause === "drop" || !node) return;
       if (!node.isConnected) {

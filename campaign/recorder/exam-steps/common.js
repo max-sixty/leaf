@@ -1,0 +1,10 @@
+const vals=()=>page.evaluate(()=>{const o={};for(const f of document.querySelectorAll("lf-playground form"))for(const [k,v] of new FormData(f))o[k]=String(v).slice(0,200);return o});
+const focus=()=>page.evaluate(()=>{const a=document.activeElement;return a===document.body?"body":`${a.localName}#${a.id} ${(a.ariaLabel||a.innerText||a.value||"").slice(0,40)}`});
+const sent=async()=>{const e=(await log()).filter(e=>e.kind==="action"&&(e.verb==="choose"||e.action==="choose")).at(-1);return e&&(e.detail??e)};
+const kinds=async()=>(await log()).map(e=>[e.kind,e.verb??e.action??"",e.author].join(":"));
+const t={};
+const dbl=async(l)=>{await l.scrollIntoViewIfNeeded();const q=await l.boundingBox();const at=[q.x+q.width/2,q.y+q.height/2];await page.mouse.move(...at);await page.mouse.down();await page.waitForTimeout(60);await page.mouse.up();await page.waitForTimeout(150);
+ const r=await l.boundingBox();await page.waitForTimeout(450);const z=await l.boundingBox();
+ const over=await page.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y)?.closest("button,a,label")??document.elementFromPoint(x,y);return (e.className||e.id)+" «"+(e.innerText||"").slice(0,40)+"»"},at);
+ return {moved:[z.x-q.x,z.y-q.y],soon:r.y-q.y,over}};
+const sentRow=page.locator(".lf-playground-sent");

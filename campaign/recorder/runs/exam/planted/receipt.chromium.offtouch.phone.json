@@ -1,0 +1,231 @@
+{
+ "page": "receipt.chromium.offtouch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 402,
+  "height": 626
+ },
+ "hold": 620,
+ "off": true,
+ "elements": 166,
+ "frames": 0,
+ "holds": true,
+ "controls": 4,
+ "acts": [
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1473,
+   "frames": 87,
+   "watched": 137,
+   "read": 185.8,
+   "worst": 6.6,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      33,
+      684
+     ],
+     "from": 39,
+     "until": 715,
+     "for": 676,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.offtouch.phone-000-words.jpg",
+     "drew": [
+      15.61,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1487,
+   "frames": 89,
+   "watched": 137,
+   "read": 160.8,
+   "worst": 3.9,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      24,
+      751
+     ],
+     "from": 32,
+     "until": 783,
+     "for": 751,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.offtouch.phone-000-words.jpg",
+     "drew": [
+      15.61,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1456,
+   "frames": 87,
+   "watched": 137,
+   "read": 163.8,
+   "worst": 3.3,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      21,
+      685
+     ],
+     "from": 32,
+     "until": 717,
+     "for": 685,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.offtouch.phone-000-words.jpg",
+     "drew": [
+      15.61,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#row-logo>label.part-name:1",
+   "name": "Logo",
+   "setting": "Parts, top to bottom",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "",
+   "ms": 1467,
+   "frames": 87,
+   "watched": 138,
+   "read": 166.3,
+   "worst": 5.2,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      23,
+      685
+     ],
+     "from": 33,
+     "until": 716,
+     "for": 683,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.offtouch.phone-001-words.jpg",
+     "drew": [
+      15.61,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "seconds": 7.2,
+ "perControl": 1471
+}

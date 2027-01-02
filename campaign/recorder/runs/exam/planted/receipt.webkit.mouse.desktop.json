@@ -1,0 +1,293 @@
+{
+ "page": "receipt.webkit.mouse.desktop",
+ "route": "mouse",
+ "engine": "webkit",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 620,
+ "off": false,
+ "elements": 166,
+ "frames": 0,
+ "holds": true,
+ "controls": 4,
+ "acts": [
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1639,
+   "frames": 89,
+   "watched": 137,
+   "read": 227,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      245,
+      912
+     ],
+     "from": 288,
+     "until": 957,
+     "for": 669,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.webkit.mouse.desktop-000-words.jpg",
+     "drew": [
+      16.49,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1809,
+   "frames": 88,
+   "watched": 138,
+   "read": 237,
+   "worst": 7,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      254,
+      895
+     ],
+     "from": 281,
+     "until": 1010,
+     "for": 729,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.webkit.mouse.desktop-000-words.jpg",
+     "drew": [
+      16.49,
+      0
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      254,
+      895
+     ],
+     "from": 1010,
+     "until": null,
+     "count": 8,
+     "most": 33,
+     "mates": 0,
+     "names": [
+      "Loyalty points",
+      "Move Loyalty points up",
+      "Move Loyalty points down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      188,
+      414,
+      185.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.webkit.mouse.desktop-001-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1694,
+   "frames": 88,
+   "watched": 138,
+   "read": 299,
+   "worst": 17,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      245,
+      891
+     ],
+     "from": 276,
+     "until": 983,
+     "for": 707,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.webkit.mouse.desktop-000-words.jpg",
+     "drew": [
+      16.49,
+      0
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      245,
+      891
+     ],
+     "from": 983,
+     "until": null,
+     "count": 16,
+     "most": 165,
+     "mates": 0,
+     "names": [
+      "Address",
+      "Move Address up",
+      "Move Address down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      188,
+      447,
+      185.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.webkit.mouse.desktop-001-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#row-logo>label.part-name:1",
+   "name": "Logo",
+   "setting": "Parts, top to bottom",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "",
+   "ms": 1711,
+   "frames": 85,
+   "watched": 141,
+   "read": 298,
+   "worst": 18,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      214,
+      849
+     ],
+     "from": 239,
+     "until": 982,
+     "for": 743,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.webkit.mouse.desktop-002-words.jpg",
+     "drew": [
+      16.49,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "seconds": 8.3,
+ "perControl": 1713
+}

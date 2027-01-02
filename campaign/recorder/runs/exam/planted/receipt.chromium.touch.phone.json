@@ -1,0 +1,298 @@
+{
+ "page": "receipt.chromium.touch.phone",
+ "route": "touch",
+ "engine": "chromium",
+ "size": {
+  "width": 402,
+  "height": 626
+ },
+ "hold": 620,
+ "off": false,
+ "elements": 166,
+ "frames": 0,
+ "holds": true,
+ "controls": 4,
+ "acts": [
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1170,
+   "frames": 68,
+   "watched": 137,
+   "read": 161.1,
+   "worst": 7.8,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      34,
+      683
+     ],
+     "from": 45,
+     "until": 724,
+     "for": 679,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.touch.phone-000-words.jpg",
+     "drew": [
+      15.61,
+      0.06
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1274,
+   "frames": 65,
+   "watched": 138,
+   "read": 182.1,
+   "worst": 15.8,
+   "found": [
+    {
+     "kind": "words",
+     "sure": false,
+     "phase": "held",
+     "press": [
+      39,
+      695
+     ],
+     "from": 58,
+     "until": 868,
+     "for": 810,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.touch.phone-000-words.jpg",
+     "drew": [
+      0.04,
+      0.02
+     ],
+     "unseen": true
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      39,
+      695
+     ],
+     "from": 868,
+     "until": null,
+     "count": 8,
+     "most": 33,
+     "mates": 0,
+     "names": [
+      "Loyalty points",
+      "Move Loyalty points up",
+      "Move Loyalty points down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {
+      "rest": "2220 → 2007"
+     },
+     "box": [
+      40,
+      469.5,
+      235.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.chromium.touch.phone-001-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1122,
+   "frames": 65,
+   "watched": 138,
+   "read": 131.3,
+   "worst": 3.7,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      19,
+      649
+     ],
+     "from": 31,
+     "until": 727,
+     "for": 696,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.touch.phone-000-words.jpg",
+     "drew": [
+      15.61,
+      0
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      19,
+      649
+     ],
+     "from": 727,
+     "until": null,
+     "count": 16,
+     "most": 165,
+     "mates": 0,
+     "names": [
+      "Address",
+      "Move Address up",
+      "Move Address down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {
+      "rest": "2007 → 2220"
+     },
+     "box": [
+      40,
+      502.5,
+      235.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.chromium.touch.phone-001-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#row-logo>label.part-name:1",
+   "name": "Logo",
+   "setting": "Parts, top to bottom",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "",
+   "ms": 1123,
+   "frames": 65,
+   "watched": 141,
+   "read": 141.5,
+   "worst": 3.3,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      23,
+      668
+     ],
+     "from": 33,
+     "until": 757,
+     "for": 724,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      16,
+      274.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.touch.phone-002-words.jpg",
+     "drew": [
+      15.61,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "seconds": 6.1,
+ "perControl": 1172
+}

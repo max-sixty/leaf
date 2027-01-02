@@ -1,0 +1,112 @@
+diff --git a/packages/playground/defaults.css b/packages/playground/defaults.css
+index 74c6ddde55..f897a0f76f 100644
+--- a/packages/playground/defaults.css
++++ b/packages/playground/defaults.css
+@@ -17,6 +17,8 @@ lf-playground {
+   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
+   inline-size: 100%;
+   contain: inline-size;
++  min-block-size: calc(2lh + 2 * var(--lf-sp-1));
++  font: var(--lf-font-small);
+ 
+   & > button:not([aria-pressed="true"]) {
+     border-color: var(--lf-rule);
+diff --git a/packages/playground/widgets/follow.ts b/packages/playground/widgets/follow.ts
+index 2d164b2812..999a11e364 100644
+--- a/packages/playground/widgets/follow.ts
++++ b/packages/playground/widgets/follow.ts
+@@ -7,7 +7,6 @@
+ 
+ import { scrollIntoView } from "/runtime/leaf.js";
+ import { nextFrame } from "/runtime/lib/frame-pass.js";
+-import { union } from "/runtime/lib/rect.js";
+ import { changesBetween, type Look, lookAt } from "./pictures.js";
+ 
+ // Past this many elements a look would hold up the press it answers.
+@@ -44,19 +43,20 @@ export const followChanges = (host: HTMLElement, signal: AbortSignal) => {
+     const foot = deck()!.getBoundingClientRect().top;
+     const showing = ({ top, bottom }: { top: number; bottom: number }) =>
+       Math.min(bottom + corner, foot) - Math.max(top + corner, 0);
+-    const all = union(changes.map(({ then }) => then));
++    const height = ({ then }: (typeof changes)[number]) => then.bottom - then.top;
++    const [most] = changes.toSorted((a, b) => height(b) - height(a));
+     // Something of it shows, and half of it all, or of the room there is.
+     if (
+-      !all ||
+-      (changes.some(({ then }) => showing(then) > 0) &&
+-        showing(all) >= Math.min(all.bottom - all.top, foot) / 2)
++      !most ||
++      changes.some(
++        (each) => showing(each.then) > Math.min(height(each), foot) / 2,
++      )
+     )
+       return;
+     const range = document.createRange();
+-    range.setStartBefore(changes[0]!.node);
+-    range.setEndAfter(changes.at(-1)!.node);
++    range.selectNode(most.node);
+     // As much of it as fits, from its start.
+-    const fits = all.bottom - all.top <= foot;
++    const fits = height(most) <= foot;
+     scrollIntoView(range, { block: fits ? "nearest" : "start" });
+     nextFrame(() => (scrolled = -Infinity));
+   };
+diff --git a/packages/playground/widgets/lf-playground.ts b/packages/playground/widgets/lf-playground.ts
+index 85001039f4..0ca9158b37 100644
+--- a/packages/playground/widgets/lf-playground.ts
++++ b/packages/playground/widgets/lf-playground.ts
+@@ -934,7 +934,7 @@ const reading = (
+             at &&
+             at !== host &&
+             host.contains(at) &&
+-            !at.closest("form") &&
++            !((at as Control).form ?? at.closest("form")) &&
+             // A sample whose page has nothing focused holds no one there.
+             (args.sampleFocused || !at.matches("lf-sample iframe")),
+           );
+@@ -1692,6 +1692,7 @@ const Model = Schema.Struct({
+ });
+ type Model = typeof Model.Type;
+ 
++const Now = Command.make("PlaygroundNow", {}, () => Effect.succeed(Message.Paused()));
+ const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
+   Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
+ );
+@@ -2013,13 +2014,14 @@ export const Playground = Html.component({
+       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
+       if (holds(valuesOf(model.fields), sets)) return $;
+       const settings = settingsWith(sets);
+-      return set(
++      const next = set(
+         $,
+         { ...model, tip: null, pictured: null },
+         whole ? { ...model.mine, ...settings } : over(props, model, settings),
+         false,
+         !whole,
+       );
++      return whole ? next.run(Now.make()) : next;
+     },
+     // Keeps the choices' settings, named by what the user changed by hand, or stops
+     // keeping the ones that stand.
+@@ -2304,7 +2306,7 @@ export const Playground = Html.component({
+         ({ query }) => !marked || !holds(sent, settingsOf(query, model.fields)),
+       );
+       return (
+-        (marked || rest.length > 0) &&
++        (!laidOut || marked || rest.length > 0) &&
+         h.div
+           .key("versions")
+           .class("lf-playground-versions")
+@@ -2386,7 +2388,11 @@ export const Playground = Html.component({
+         .on("focus", ({ focusVisible }) =>
+           focusVisible ? Message.AimedInfo({ tip: aim(), near: null }) : undefined,
+         )
+-        .on("blur", () => Message.AimedInfo({ tip: null, near: null }))
++        .on("blur", () =>
++          option.node.key === tip?.option
++            ? Message.AimedInfo({ tip: null, near: null })
++            : undefined,
++        )
+         .on("click", () => Message.PressedInfo({ tip: aim() }));
+     };
+     // An option that says the pointer or the keys are on it. Pressing one takes focus from

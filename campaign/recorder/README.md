@@ -25,6 +25,11 @@ node campaign/recorder/sum.mjs /tmp/sweep --all
 - `judge.mjs` says what is a fault. It has no browser in it and takes a record.
 - `runs/` holds each run's JSON, and `runs/round-2/` that of the ten pages recorded after it.
 
+`exam.mjs` ran the last check: the pages of `held/` and `exam/`, with presses of 620 ms and
+with each press let go off its control (`FAULTS_HOLD`, `FAULTS_OFF`). `play-exam.mjs` keeps
+one page open for an agent to use a step at a time, and `exam-steps/` holds the steps it was
+sent. Its runs are in `runs/exam/`, and `campaign/reports/exam.md` says what they found.
+
 Three narrower probes do what the recorder's one pass can't, each a `--journey` too, with
 its settings in its header. Their round-3 readings are in `runs/round-3-probes/`.
 

@@ -1,0 +1,147 @@
+{
+ "page": "receipt.webkit.touch.phone",
+ "route": "touch",
+ "engine": "webkit",
+ "size": {
+  "width": 402,
+  "height": 626
+ },
+ "hold": 620,
+ "off": false,
+ "elements": 166,
+ "frames": 0,
+ "holds": false,
+ "controls": 4,
+ "acts": [
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 509,
+   "frames": 25,
+   "watched": 137,
+   "read": 62,
+   "worst": 4,
+   "found": []
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 566,
+   "frames": 22,
+   "watched": 138,
+   "read": 62,
+   "worst": 9,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      8,
+      13
+     ],
+     "from": 146,
+     "until": null,
+     "count": 8,
+     "most": 33,
+     "mates": 0,
+     "names": [
+      "Loyalty points",
+      "Move Loyalty points up",
+      "Move Loyalty points down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {
+      "rest": "2246 → 2033"
+     },
+     "box": [
+      40,
+      469.5,
+      235.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.webkit.touch.phone-000-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 531,
+   "frames": 23,
+   "watched": 138,
+   "read": 56,
+   "worst": 12,
+   "found": [
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      6,
+      11
+     ],
+     "from": 137,
+     "until": null,
+     "count": 16,
+     "most": 165,
+     "mates": 0,
+     "names": [
+      "Address",
+      "Move Address up",
+      "Move Address down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {
+      "rest": "2033 → 2246"
+     },
+     "box": [
+      40,
+      502.5,
+      235.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.webkit.touch.phone-000-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#row-logo>label.part-name:1",
+   "name": "Logo",
+   "setting": "Parts, top to bottom",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "",
+   "ms": 496,
+   "frames": 22,
+   "watched": 140,
+   "read": 46,
+   "worst": 8,
+   "found": []
+  }
+ ],
+ "seconds": 3.5,
+ "perControl": 526
+}

@@ -1,0 +1,139 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfaf7, #17191a);
+  --lf-ink: light-dark(#20282a, #e6e7e4);
+  --lf-accent: light-dark(#0f6b5c, #6cc7b4);
+  --site-back: light-dark(#e9eef0, #202527);
+  --site-card: light-dark(#ffffff, #2a3032);
+  --site-bar: light-dark(#1f3c4d, #122530);
+  --site-soft: light-dark(#55646b, #a9b5b9);
+  --site-line: light-dark(#d3dbde, #3b4447);
+}
+body {
+  margin: 0;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+main {
+  container-type: inline-size;
+  box-sizing: border-box;
+  max-inline-size: 88rem;
+  margin-inline: auto;
+  padding: 1.25rem 1.5rem 4rem;
+}
+h1 {
+  margin: 0 0 0.35rem;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.lede {
+  max-inline-size: 46rem;
+  margin: 0 0 1.25rem;
+}
+#site-figure {
+  margin: 0;
+}
+#site-figure figcaption {
+  margin-block-end: 0.6rem;
+  font-size: 0.9rem;
+}
+#site-figure figcaption p {
+  margin: 0;
+}
+#site {
+  container-type: inline-size;
+  overflow: clip;
+  border: 1px solid var(--site-line);
+  border-radius: 10px;
+  background: var(--site-back);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+#site .bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  align-items: baseline;
+  padding: 0.6rem 1rem;
+  background: var(--site-bar);
+  color: #f3f7f8;
+}
+#site .bar b {
+  font-size: 1.05rem;
+}
+#site .houses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+  align-items: start;
+  padding: 0.9rem;
+}
+#site article {
+  overflow: clip;
+  border: 1px solid var(--site-line);
+  border-radius: 8px;
+  background: var(--site-card);
+}
+#site svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+#site .about {
+  padding: 0.75rem 0.9rem 0.9rem;
+}
+#site .price {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+#site h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+#site .spec,
+#site .agent {
+  margin: 0;
+  color: var(--site-soft);
+  font-size: 0.82rem;
+}
+#site .words {
+  margin-block: 0.6rem;
+}
+#site .words p {
+  margin: 0 0 0.55rem;
+}
+/* As a results page does, run the description on and cut it. */
+@media (width < 40rem) {
+  main {
+    padding-inline: 1rem;
+  }
+}
+@container style(--lf-playground-field-shows: results) {
+  #site .words {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  #site .words p {
+    display: inline;
+  }
+  #site .words p[hidden] {
+    display: none;
+  }
+}
+@container (width >= 40rem) {
+  /* Room for a long description, so that picking a shorter one doesn’t shorten the page. */
+  #site .houses {
+    min-block-size: 75rem;
+  }
+}
+@container (width < 40rem) {
+  #site .houses {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

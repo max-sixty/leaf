@@ -1,0 +1,293 @@
+{
+ "page": "receipt.chromium.mouse.desktop",
+ "route": "mouse",
+ "engine": "chromium",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 620,
+ "off": false,
+ "elements": 166,
+ "frames": 0,
+ "holds": true,
+ "controls": 4,
+ "acts": [
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1621,
+   "frames": 94,
+   "watched": 137,
+   "read": 209.6,
+   "worst": 5.8,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      262,
+      932
+     ],
+     "from": 317,
+     "until": 954,
+     "for": 637,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      156.5,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.mouse.desktop-000-words.jpg",
+     "drew": [
+      15.69,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1617,
+   "frames": 94,
+   "watched": 138,
+   "read": 180.2,
+   "worst": 4.3,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      221,
+      853
+     ],
+     "from": 234,
+     "until": 915,
+     "for": 681,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      156.5,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.mouse.desktop-000-words.jpg",
+     "drew": [
+      15.69,
+      0
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      221,
+      853
+     ],
+     "from": 915,
+     "until": null,
+     "count": 8,
+     "most": 33,
+     "mates": 0,
+     "names": [
+      "Loyalty points",
+      "Move Loyalty points up",
+      "Move Loyalty points down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      180.5,
+      414,
+      185.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.chromium.mouse.desktop-001-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1574,
+   "frames": 92,
+   "watched": 138,
+   "read": 185.1,
+   "worst": 4.1,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      220,
+      853
+     ],
+     "from": 235,
+     "until": 905,
+     "for": 670,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      156.5,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.mouse.desktop-000-words.jpg",
+     "drew": [
+      15.69,
+      0
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      220,
+      853
+     ],
+     "from": 905,
+     "until": null,
+     "count": 16,
+     "most": 165,
+     "mates": 0,
+     "names": [
+      "Address",
+      "Move Address up",
+      "Move Address down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      180.5,
+      447,
+      185.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.chromium.mouse.desktop-001-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#row-logo>label.part-name:1",
+   "name": "Logo",
+   "setting": "Parts, top to bottom",
+   "tag": "label",
+   "type": "checkbox",
+   "kind": "",
+   "layout": "",
+   "ms": 1590,
+   "frames": 91,
+   "watched": 141,
+   "read": 199.9,
+   "worst": 4.4,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      221,
+      857
+     ],
+     "from": 237,
+     "until": 940,
+     "for": 703,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      156.5,
+      219,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.chromium.mouse.desktop-002-words.jpg",
+     "drew": [
+      15.71,
+      0.01
+     ]
+    }
+   ]
+  }
+ ],
+ "seconds": 7.8,
+ "perControl": 1601
+}

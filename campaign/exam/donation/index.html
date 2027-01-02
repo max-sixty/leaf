@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Donation form</title>
+<meta name="description" content="Choose the amounts, the first choice, the wording and the number of questions on the food bank's donation form, and try the form that results.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/form.js"></script>
+</head>
+<body>
+<main class="layout-column">
+  <header id="intro">
+    <h1>Which donation form should I build?</h1>
+    <p>Change the choices and fill in the form as a donor would. Nothing in it is sent or charged. I’d start from Explained: meals make an amount mean something, and Gift Aid adds 25p per £1 for two more questions. I haven’t seen your current form, so the name, colours, pounds and Gift Aid are my stand-ins.</p>
+  </header>
+
+  <lf-playground id="donation" label="Which donation form should I build?" controls="rail" data-width="available">
+    <form>
+      <fieldset>
+        <button id="preset-quick" commandfor="donation" command="--set" value="first=oneoff&amp;oneoff-1=5&amp;oneoff-2=10&amp;oneoff-3=25&amp;monthly-1=3&amp;monthly-2=5&amp;monthly-3=10&amp;buys=no&amp;questions=2">Quick</button>
+        <button id="preset-explained" commandfor="donation" command="--set" value="first=oneoff&amp;oneoff-1=10&amp;oneoff-2=25&amp;oneoff-3=50&amp;monthly-1=5&amp;monthly-2=10&amp;monthly-3=20&amp;buys=yes&amp;questions=4"><span class="lf-recommended">Explained</span></button>
+        <button id="preset-regular" commandfor="donation" command="--set" value="first=monthly&amp;oneoff-1=20&amp;oneoff-2=50&amp;oneoff-3=100&amp;monthly-1=8&amp;monthly-2=15&amp;monthly-3=25&amp;buys=yes&amp;questions=6">Regular</button>
+      </fieldset>
+      <fieldset>
+        <fieldset id="set-first">
+          <legend>Picked first</legend>
+          <label id="first-oneoff"><input type="radio" name="first" value="oneoff" checked> One-off <small>A monthly giver has to switch</small></label>
+          <label id="first-monthly"><input type="radio" name="first" value="monthly"> Monthly <small>A one-off giver has to notice and switch</small></label>
+        </fieldset>
+        <fieldset id="set-oneoff" class="amounts">
+          <legend>One-off amounts, £</legend>
+          <input type="number" id="oneoff-1" name="oneoff-1" aria-label="One-off amount 1, £" min="1" max="9999" step="1" value="10" required>
+          <input type="number" id="oneoff-2" name="oneoff-2" aria-label="One-off amount 2, £" min="1" max="9999" step="1" value="25" required>
+          <input type="number" id="oneoff-3" name="oneoff-3" aria-label="One-off amount 3, £" min="1" max="9999" step="1" value="50" required>
+        </fieldset>
+        <fieldset id="set-monthly" class="amounts">
+          <legend>Monthly amounts, £</legend>
+          <input type="number" id="monthly-1" name="monthly-1" aria-label="Monthly amount 1, £" min="1" max="9999" step="1" value="5" required>
+          <input type="number" id="monthly-2" name="monthly-2" aria-label="Monthly amount 2, £" min="1" max="9999" step="1" value="10" required>
+          <input type="number" id="monthly-3" name="monthly-3" aria-label="Monthly amount 3, £" min="1" max="9999" step="1" value="20" required>
+        </fieldset>
+        <fieldset id="set-buys">
+          <legend>Beside each amount</legend>
+          <label id="buys-yes"><input type="radio" name="buys" value="yes" checked> What it buys <small>You have to keep the meal cost below true</small></label>
+          <label id="buys-no"><input type="radio" name="buys" value="no"> Nothing <small>Shorter on a phone, and no figure to keep up</small></label>
+        </fieldset>
+        <label id="set-meal" for="meal-cost">One meal costs you, £ (2 is my guess)
+          <input type="number" id="meal-cost" name="meal-cost" min="0.05" max="99" step="0.05" value="2" required>
+        </label>
+        <fieldset id="set-questions">
+          <legend>Questions before the card</legend>
+          <label id="questions-2"><input type="radio" name="questions" value="2"> 2 <small>Name and email. You can’t claim Gift Aid</small></label>
+          <label id="questions-4"><input type="radio" name="questions" value="4" checked> 4 <small>Adds Gift Aid, worth 25p per £1, and the home address it needs</small></label>
+          <label id="questions-6"><input type="radio" name="questions" value="6"> 6 <small>Adds a phone number and why they gave</small></label>
+        </fieldset>
+      </fieldset>
+      <footer>
+        <button>Build this form</button>
+        <button type="reset">Reset</button>
+      </footer>
+    </form>
+
+    <form>
+      <fieldset>
+        <fieldset id="set-screen">
+          <legend>Screen</legend>
+          <label id="screen-phone"><input type="radio" name="screen" value="phone" checked> Phone</label>
+          <label id="screen-laptop"><input type="radio" name="screen" value="laptop"> Laptop</label>
+        </fieldset>
+      </fieldset>
+    </form>
+
+    <div id="preview">
+      <div id="preview-head"><strong>Proposed</strong> <span>Use any details. The card is a test one.</span> <button type="button" id="again">Start again</button></div>
+      <div id="stage" class="lf-scroll">
+        <div id="site">
+          <div id="site-bar">Your Food Bank</div>
+          <div id="give">
+            <h2 id="give-title">Give to the food bank</h2>
+            <section id="part-amount" aria-labelledby="amount-title">
+              <h3 id="amount-title">Your gift</h3>
+              <div id="often" role="radiogroup" aria-label="How often">
+                <label id="often-oneoff"><input type="radio" id="often-oneoff-in" name="donor-often" value="oneoff"> One-off</label>
+                <label id="often-monthly"><input type="radio" id="often-monthly-in" name="donor-often" value="monthly"> Monthly</label>
+              </div>
+              <div id="amounts" role="radiogroup" aria-labelledby="amount-title">
+                <label id="amount-1" class="amount"><input type="radio" id="amount-1-in" name="donor-amount" value="1"><b id="amount-1-pounds"></b><span id="amount-1-buys" class="buys"></span></label>
+                <label id="amount-2" class="amount"><input type="radio" id="amount-2-in" name="donor-amount" value="2"><b id="amount-2-pounds"></b><span id="amount-2-buys" class="buys"></span></label>
+                <label id="amount-3" class="amount"><input type="radio" id="amount-3-in" name="donor-amount" value="3"><b id="amount-3-pounds"></b><span id="amount-3-buys" class="buys"></span></label>
+              </div>
+              <div id="other-row"><label for="other">Or another amount, £</label><input id="other" type="text" inputmode="decimal" autocomplete="off"><span id="other-buys" class="buys"></span></div>
+            </section>
+            <section id="part-about" aria-labelledby="about-title">
+              <h3 id="about-title">About you</h3>
+              <div class="q" id="q-name"><label for="donor-name">Full name</label><input id="donor-name" type="text" autocomplete="off"></div>
+              <div class="q" id="q-email"><label for="donor-email">Email, for your receipt</label><input id="donor-email" type="text" inputmode="email" autocomplete="off"></div>
+              <div class="q tick" id="q-giftaid"><label for="donor-giftaid"><input id="donor-giftaid" type="checkbox"> <span><b>Add Gift Aid.</b> I pay UK tax, so you can claim 25p for every £1 I give.</span></label></div>
+              <div class="q" id="q-address"><label for="donor-address">Home address, if you add Gift Aid</label><input id="donor-address" type="text" autocomplete="off"></div>
+              <div class="q" id="q-phone"><label for="donor-phone">Phone, if you’d like a call</label><input id="donor-phone" type="text" inputmode="tel" autocomplete="off"></div>
+              <div class="q" id="q-why"><label for="donor-why">What made you give today? (optional)</label><input id="donor-why" type="text" autocomplete="off"></div>
+            </section>
+            <section id="part-card" aria-labelledby="card-title">
+              <h3 id="card-title">Card details</h3>
+              <div class="q" id="q-card"><label for="card-number">Card number</label><input id="card-number" type="text" inputmode="numeric" autocomplete="off" value="4242 4242 4242 4242" readonly></div>
+              <div id="card-pair">
+                <div class="q" id="q-expiry"><label for="card-expiry">Expiry</label><input id="card-expiry" type="text" autocomplete="off" value="12 / 30" readonly></div>
+                <div class="q" id="q-code"><label for="card-code">Security code</label><input id="card-code" type="text" autocomplete="off" value="123" readonly></div>
+              </div>
+              <p id="give-note" role="status"></p>
+              <button type="button" id="donate"></button>
+            </section>
+          </div>
+          <div id="thanks">
+            <h2 id="thanks-title" tabindex="-1">Thank you</h2>
+            <p id="thanks-words"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </lf-playground>
+</main>
+</body>
+</html>

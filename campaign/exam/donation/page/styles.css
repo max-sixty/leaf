@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f7f6f2, #1b1c1a);
+  --lf-ink: light-dark(#23261f, #e9e9e3);
+  --lf-accent: light-dark(#2c6a45, #84c79f);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 16px/1.5 system-ui, sans-serif; }
+#intro h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .4rem; }
+#intro p { margin: 0 0 1.25rem; max-inline-size: 46rem; }
+#donation .amounts input { inline-size: 4.5rem; }
+#donation #meal-cost { inline-size: 5.5rem; }
+
+#preview { min-inline-size: 0; }
+#preview-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0 0 .6rem; max-inline-size: none; font-size: .9rem; }
+#again { margin-inline-start: auto; font: inherit; padding: .25rem .7rem; border: 1px solid var(--lf-rule); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+#donation[data-lf-playground-field-screen="phone"] #preview-head { max-inline-size: 390px; margin-inline: auto; }
+#donation[data-lf-playground-field-screen="phone"] #preview-head span { flex: 1 1 9rem; }
+
+/* The food bank's own site, light in either scheme */
+#site {
+  color-scheme: light; container: site / inline-size; box-sizing: border-box; margin-inline: auto;
+  background: #fff; color: #1f2a22; border: 1px solid #b9c1ba; overflow: clip;
+  font: 16px/1.4 system-ui, sans-serif; --green: #1f6b3f; --line: #7d8a80; --pale: #e9f3ec;
+}
+#donation[data-lf-playground-field-screen="phone"] #site { inline-size: 390px; max-inline-size: 100%; border-radius: 22px; }
+#donation[data-lf-playground-field-screen="laptop"] #site { inline-size: 100%; min-inline-size: 760px; border-radius: 8px; }
+#site-bar { background: var(--green); color: #fff; font-weight: 700; padding: .8rem 1.25rem; }
+#give, #thanks { padding: 1.1rem 1.25rem 1.5rem; }
+#site h2 { font-size: 1.45rem; line-height: 1.2; margin: 0 0 .9rem; }
+#site h3 { font-size: 1.05rem; margin: 0 0 .6rem; }
+#site section + section { margin-block-start: 1.5rem; }
+
+#often { display: grid; grid-template-columns: 1fr 1fr; margin-block-end: .75rem; border: 1px solid var(--line); border-radius: 8px; overflow: clip; }
+#often label { display: flex; justify-content: center; align-items: center; min-block-size: 44px; cursor: pointer; position: relative; font-weight: 600; }
+#often label:has(:checked) { background: var(--green); color: #fff; }
+#often input, .amount input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#often label:has(:focus-visible) { outline: 3px solid #e0a100; outline-offset: -3px; }
+
+#amounts { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.amount { position: relative; display: flex; align-items: center; justify-content: center; gap: .75rem; min-block-size: 50px; padding: 0 .9rem; box-sizing: border-box; box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; cursor: pointer; }
+.amount b { font-size: 1.2rem; }
+.amount:has(:checked) { box-shadow: inset 0 0 0 3px var(--green); background: var(--pale); }
+.amount:has(:focus-visible) { outline: 3px solid #e0a100; outline-offset: 2px; }
+#donation[data-lf-playground-field-buys="yes"] #amounts { grid-template-columns: 1fr; }
+#donation[data-lf-playground-field-buys="yes"] .amount { justify-content: space-between; }
+#donation[data-lf-playground-field-buys="no"] .buys { display: none; }
+#other-row { display: flex; align-items: center; gap: .6rem; margin-block-start: .6rem; }
+#other-row input { inline-size: 5.5rem; }
+#other-row .buys { flex: 1; text-align: end; }
+
+.q { margin-block-end: .8rem; }
+.q > label { display: block; margin-block-end: .25rem; }
+#site input[type="text"] { box-sizing: border-box; min-block-size: 44px; font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 0 .7rem; }
+.q input[type="text"] { inline-size: 100%; }
+#site input[readonly] { background: #f2f4f2; }
+#site input[type="text"]:focus-visible { outline: 3px solid #e0a100; }
+#site input[aria-invalid="true"] { border-color: #b3261e; box-shadow: 0 0 0 1px #b3261e; }
+.tick > label { display: flex; gap: .7rem; align-items: start; padding: .7rem .8rem; background: var(--pale); border-radius: 8px; }
+.tick input { inline-size: 22px; block-size: 22px; flex: none; margin: 0; accent-color: var(--green); }
+#donation[data-lf-playground-field-questions="2"] :is(#q-giftaid, #q-address, #q-phone, #q-why),
+#donation[data-lf-playground-field-questions="4"] :is(#q-phone, #q-why) { display: none; }
+#card-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+#give-note { min-block-size: 2.8em; margin: 0 0 .5rem; display: flex; align-items: end; }
+#give-note[data-wrong] { color: #b3261e; font-weight: 600; }
+#donate { inline-size: 100%; min-block-size: 50px; font: inherit; font-weight: 700; font-size: 1.1rem; color: #fff; background: var(--green); border: 0; border-radius: 8px; cursor: pointer; }
+#donate:hover { background: #18552f; }
+#donate:focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+#thanks { min-block-size: 24rem; }
+#thanks-title:focus { outline: none; }
+#site:not([data-screen="thanks"]) #thanks, #site[data-screen="thanks"] #give { display: none; }
+
+@container site (width >= 640px) {
+  #give { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 2.5rem; padding: 1.5rem 2rem 2rem; }
+  #give-title { grid-column: 1 / -1; }
+  #part-card { grid-column: 2; grid-row: 2 / span 2; }
+  #site #part-card { margin-block-start: 0; }
+  #donation[data-lf-playground-field-buys="yes"] #amounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #donation[data-lf-playground-field-buys="yes"] .amount { flex-direction: column; justify-content: center; gap: 0; padding: .6rem; text-align: center; }
+}

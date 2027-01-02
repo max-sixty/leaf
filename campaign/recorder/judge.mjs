@@ -61,6 +61,8 @@ const KINDS = {
   "preview-blink": "the preview changed and changed back at once",
   "preview-held": "the preview differs only while the press lasts",
   "preview-plays": "the preview changed and changed back after the press",
+  "off-acts": "a press let go off the control still set something",
+  "off-selects": "a press let go off the control selected words",
   "slider-off": "the slider's thumb isn't under the pointer",
 };
 export const says = (kind) => KINDS[kind];

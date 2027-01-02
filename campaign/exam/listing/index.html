@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>How our listings read</title>
+    <meta
+      name="description"
+      content="Try the opening, length, tone and honesty of a listing for a made-up terrace, beside two rival houses."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/listing.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>How should our listings read?</h1>
+      <p class="lede" id="lede">
+        Your listings all read the same, so try a new way on this made-up terrace. Send the
+        version you like, then paste your other listings in our chat and I’ll rewrite them that
+        way.
+      </p>
+
+      <lf-playground
+        id="voice"
+        label="How should our listings read?"
+        controls="rail"
+      >
+        <form>
+          <fieldset>
+            <fieldset id="opening">
+              <legend>Opens with</legend>
+              <label id="opening-facts"
+                ><input type="radio" name="opening" value="facts" /> The facts
+                <small>Size, age, tenure and council tax</small></label
+              >
+              <label id="opening-room"
+                ><input type="radio" name="opening" value="room" checked /> The best room
+                <small>Here, the kitchen</small></label
+              >
+              <label id="opening-place"
+                ><input type="radio" name="opening" value="place" /> What’s nearby
+                <small>Station, market and schools</small></label
+              >
+              <label id="opening-moment"
+                ><input type="radio" name="opening" value="moment" /> A moment there
+                <small>Here, a summer evening in the garden</small></label
+              >
+            </fieldset>
+            <fieldset id="length">
+              <legend>Length</legend>
+              <label id="length-short"
+                ><input type="radio" name="length" value="short" /> Short
+                <small>About 80 words</small></label
+              >
+              <label id="length-medium"
+                ><input type="radio" name="length" value="medium" checked /> Medium
+                <small>About 140 words</small></label
+              >
+              <label id="length-long"
+                ><input type="radio" name="length" value="long" /> Long
+                <small>About 230 words</small></label
+              >
+            </fieldset>
+            <fieldset id="tone">
+              <legend>Tone</legend>
+              <label id="tone-plain"
+                ><input type="radio" name="tone" value="plain" /> Plain
+                <small>States what is there</small></label
+              >
+              <label id="tone-friendly"
+                ><input type="radio" name="tone" value="friendly" checked /> Friendly
+                <small>Talks to the buyer as “you”</small></label
+              >
+              <label id="tone-warm"
+                ><input type="radio" name="tone" value="warm" /> Warm
+                <small>Describes living there</small></label
+              >
+            </fieldset>
+            <fieldset id="road">
+              <legend>The noisy road</legend>
+              <label id="road-none"
+                ><input type="radio" name="road" value="none" /> Leave it out
+                <small>Buyers hear it at the viewing. Check you aren’t obliged to say</small></label
+              >
+              <label id="road-say"
+                ><input type="radio" name="road" value="say" /> Say it
+                <small>When it’s noisy, and in which rooms</small></label
+              >
+              <label id="road-help"
+                ><input type="radio" name="road" value="help" checked />
+                <span class="lf-recommended">Say it, and what helps</span>
+                <small>Then the new glazing and the quiet rooms</small></label
+              >
+            </fieldset>
+          </fieldset>
+          <footer>
+            <button>Send this version</button>
+            <button type="reset">Reset</button>
+          </footer>
+        </form>
+        <form>
+          <fieldset>
+            <fieldset id="shows">
+              <legend>Buyer is looking at</legend>
+              <label id="shows-whole"
+                ><input type="radio" name="shows" value="whole" checked /> Whole descriptions</label
+              >
+              <label id="shows-results"
+                ><input type="radio" name="shows" value="results" /> Search results</label
+              >
+            </fieldset>
+          </fieldset>
+        </form>
+        <figure id="site-figure">
+          <figcaption><p id="count"></p></figcaption>
+          <div id="site">
+            <div class="bar"><b>Easterby Homes</b> <span>3-bed houses for sale, 3 found</span></div>
+            <div class="houses">
+              <article id="mill-road">
+                <svg id="mill-road-picture" viewBox="0 0 320 170" role="img" aria-label="Brick mid-terrace with a green door and a bay window, on a road with a bus">
+                  <rect width="320" height="170" fill="#cfe1ea" />
+                  <path d="M0 46H320V140H0z" fill="#a9604a" />
+                  <path d="M0 46 10 24H310L320 46z" fill="#55606a" />
+                  <path d="M96 24h18V8H96zM214 24h18V8h-18z" fill="#8c4c3a" />
+                  <path d="M96 46H224V140H96z" fill="#bd7257" />
+                  <g fill="#f4efe4">
+                    <path d="M112 56h30v26h-30zM176 56h30v26h-30zM108 92h50v42h-50zM20 56h30v26H20zM20 96h34v32H20zM268 56h30v26h-30zM268 96h34v32h-34z" />
+                  </g>
+                  <g fill="#53707f">
+                    <path d="M115 59h24v20h-24zM179 59h24v20h-24zM112 96h12v34h-12zM127 96h12v34h-12zM142 96h12v34h-12zM23 59h24v20H23zM23 99h28v26H23zM271 59h24v20h-24zM271 99h28v26h-28z" />
+                  </g>
+                  <path d="M178 94h26v46h-26z" fill="#1f6b52" />
+                  <path d="M66 94h22v46H66zM234 94h22v46h-22z" fill="#6b4535" />
+                  <path d="M0 140H320V148H0z" fill="#b9b7ae" />
+                  <path d="M0 148H320V170H0z" fill="#5a6065" />
+                  <path d="M222 128h86v32h-86z" fill="#c9402f" />
+                  <path d="M228 133h74v12h-74z" fill="#dcebf2" />
+                  <circle cx="240" cy="160" r="6" fill="#22282b" />
+                  <circle cx="290" cy="160" r="6" fill="#22282b" />
+                </svg>
+                <div class="about">
+                  <p class="price">£285,000</p>
+                  <h2>Mill Road, Easterby</h2>
+                  <p class="spec">3-bed mid-terrace, 936 sq ft</p>
+                  <div class="words" id="our-words"></div>
+                  <p class="agent">Your agency</p>
+                </div>
+              </article>
+              <article id="alder-grove">
+                <svg id="alder-grove-picture" viewBox="0 0 320 170" role="img" aria-label="White-rendered semi-detached house with a drive">
+                  <rect width="320" height="170" fill="#d5e6ee" />
+                  <path d="M50 62H270V144H50z" fill="#efe9dc" />
+                  <path d="M38 64 84 26H236L282 64z" fill="#8a4f3d" />
+                  <path d="M151 26h18V10h-18z" fill="#7a4434" />
+                  <path d="M159 64h2v80h-2z" fill="#c9c1b0" />
+                  <g fill="#5e7c8b">
+                    <path d="M64 72h40v22H64zM64 106h46v28H64zM122 72h24v22h-24zM216 72h40v22h-40zM210 106h46v28h-46zM174 72h24v22h-24z" />
+                  </g>
+                  <path d="M122 106h24v38h-24zM174 106h24v38h-24z" fill="#33475a" />
+                  <path d="M0 144H320V170H0z" fill="#8fae78" />
+                  <path d="M118 144h34l16 26H98z" fill="#c8c3b7" />
+                  <circle cx="26" cy="118" r="22" fill="#5f8a58" />
+                  <path d="M23 130h6v20h-6z" fill="#6b5340" />
+                </svg>
+                <div class="about">
+                  <p class="price">£295,000</p>
+                  <h2>Alder Grove, Easterby</h2>
+                  <p class="spec">3-bed semi-detached, 980 sq ft</p>
+                  <div class="words" id="alder-words">
+                    <p>
+                      Hartwell &amp; Pike are delighted to bring to the market this stunning and
+                      beautifully presented three bedroom semi-detached family home, ideally situated
+                      in a highly sought after residential location.
+                    </p>
+                    <p>
+                      The property briefly comprises entrance hallway, spacious lounge, modern fitted
+                      kitchen/diner, three well proportioned bedrooms and contemporary family
+                      bathroom. Externally, the property benefits from a driveway and enclosed rear
+                      garden.
+                    </p>
+                    <p>
+                      Close to local amenities and excellent transport links. Early viewing is highly
+                      recommended to avoid disappointment!
+                    </p>
+                  </div>
+                  <p class="agent">Hartwell &amp; Pike</p>
+                </div>
+              </article>
+              <article id="canal-street">
+                <svg id="canal-street-picture" viewBox="0 0 320 170" role="img" aria-label="Yellow-brick end terrace with a blue door">
+                  <rect width="320" height="170" fill="#dfe6e4" />
+                  <path d="M0 52H232V144H0z" fill="#cdb27c" />
+                  <path d="M0 52V30H222L232 52z" fill="#4d565c" />
+                  <path d="M196 30h18V12h-18z" fill="#a88f5d" />
+                  <path d="M110 52h2v92h-2z" fill="#a88f5d" />
+                  <g fill="#f4efe4">
+                    <path d="M124 62h32v26h-32zM184 62h32v26h-32zM124 100h40v32h-40zM14 62h32v26H14zM66 62h32v26H66zM14 100h40v32H14z" />
+                  </g>
+                  <g fill="#567080">
+                    <path d="M127 65h26v20h-26zM187 65h26v20h-26zM127 103h34v26h-34zM17 65h26v20H17zM69 65h26v20H69zM17 103h34v26H17z" />
+                  </g>
+                  <path d="M186 98h26v46h-26z" fill="#2f5f93" />
+                  <path d="M70 98h26v46H70z" fill="#7a3b3b" />
+                  <path d="M0 144H320V170H0z" fill="#a9aaa4" />
+                  <path d="M232 108h88v36h-88z" fill="#8a7a5c" />
+                  <circle cx="284" cy="92" r="26" fill="#6b9262" />
+                </svg>
+                <div class="about">
+                  <p class="price">£279,950</p>
+                  <h2>Canal Street, Easterby</h2>
+                  <p class="spec">3-bed end terrace, 905 sq ft</p>
+                  <div class="words" id="canal-words">
+                    <p>
+                      A rare opportunity to acquire this deceptively spacious three bedroom end
+                      terrace property, offering a wealth of character and charm throughout and
+                      boasting fantastic potential.
+                    </p>
+                    <p>
+                      The accommodation comprises two reception rooms, fitted kitchen, three
+                      bedrooms and bathroom, with the added benefit of gas central heating and a
+                      low maintenance courtyard garden.
+                    </p>
+                    <p>
+                      Conveniently located for an array of shops and schools. Internal inspection is
+                      essential to fully appreciate the accommodation on offer.
+                    </p>
+                  </div>
+                  <p class="agent">Northgate Sales</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </figure>
+      </lf-playground>
+    </main>
+  </body>
+</html>

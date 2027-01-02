@@ -6,6 +6,8 @@
 //   FAULTS_TAG    the report's name
 //   FAULTS_ONLY   a pattern: use only the controls whose name it matches
 //   FAULTS_LIMIT  the most controls to use
+//   FAULTS_HOLD   how long a press lasts, in ms (160)
+//   FAULTS_OFF    1: press, move off the control, and let go there
 //
 // It reads the page after each frame it draws (`in_page.mjs`), films the window at the
 // same time, and judges the two together (`judge.mjs`), so a fault of one frame is found
@@ -23,7 +25,8 @@ const ONLY = env("ONLY", "") ? new RegExp(env("ONLY", ""), "i") : null;
 // How often one fault is drawn in a run. The rest name the picture of the first.
 const DRAWN = Number(env("DRAWN", 1));
 
-const HOLD = 160; // ms a press lasts
+const HOLD = Number(env("HOLD", 160)); // ms a press lasts
+const OFF = env("OFF", "") === "1";
 const TIP = 720; // ms before Leaf's and most pages' tooltips open
 
 const engineOf = (page) => page.context().browser().browserType().name();
@@ -152,7 +155,7 @@ export async function run(page) {
   await page.evaluate(quietly);
   await page.evaluate(install);
   const call = (name, ...args) => page.evaluate(([name, args]) => window.faults[name](...args), [name, args]);
-  const report = { page: TAG, route: ROUTE, engine, size: view, elements: await call("elements"), frames: await call("frames"), holds: touch ? touch.holds : true, controls: 0, acts: [] };
+  const report = { page: TAG, route: ROUTE, engine, size: view, hold: HOLD, off: OFF, elements: await call("elements"), frames: await call("frames"), holds: touch ? touch.holds : true, controls: 0, acts: [] };
   const camera = await film(page);
   const strips = [];
   const checks = [];
@@ -221,6 +224,19 @@ export async function run(page) {
     return { left: open, back: back?.key === ctl.key, holds };
   };
 
+  /** What every form holds, and the words selected. */
+  const settings = () =>
+    page.evaluate(() => ({
+      values: [...document.querySelectorAll("lf-playground form")].map((f) => new URLSearchParams([...new FormData(f)].map(([k, v]) => [k, String(v)])).toString()).join(" | "),
+      picked: String(getSelection() ?? "").trim().slice(0, 80),
+    }));
+  const leaveBy = async (move, x, y, [X, Y]) => {
+    for (let step = 1; step <= 4; step++) {
+      await move(x + ((X - x) * step) / 4, y + ((Y - y) * step) / 4);
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(160);
+  };
   const began = Date.now();
   // What moves by itself, such as a clock or a looping animation, is no answer to an act.
   await call("begin", null, { order: [] });
@@ -240,7 +256,9 @@ export async function run(page) {
       const ctl = all.find((c) => !used.has(c.key));
       if (!ctl || used.size >= LIMIT) break;
       used.add(ctl.key);
-      if (["color", "file", "date", "time"].includes(ctl.type)) {
+      // A slider's press is its drag, and a field's or a list's does its work as it starts.
+      if (OFF && (/^(range|text|number|search|url|email|tel|password|select-one|select-multiple)$/.test(ctl.type) || /^(textarea|select)$/.test(ctl.tag))) continue;
+      if (["color", "file", "date", "time"].includes(ctl.type) && !OFF) {
         report.acts.push({ ...ctl, skip: "opens the browser's own picker", found: [] });
         continue;
       }
@@ -277,6 +295,9 @@ export async function run(page) {
         const [left, wide] = [spot.box[0] + thumb, spot.box[2] - 2 * thumb];
         if (slider) x = left + wide * (spot.rtl ? 1 - spot.value : spot.value);
         const stood = await call("open");
+        const sat = OFF ? await settings() : null;
+        // Just outside the control, and off it along the line a finger doesn't scroll.
+        const away_ = [spot.box[0] + spot.box[2] + 14 < view.width ? spot.box[0] + spot.box[2] + 12 : Math.max(2, spot.box[0] - 12), y];
         const before = { holds: await call("holds"), name: (await call("focused"))?.name };
         camera.cut();
         await call("begin", ctl.key, { order: ["down", "up"], touch: Boolean(touch) });
@@ -287,6 +308,7 @@ export async function run(page) {
           await touch.down(x, y);
           if (touch.holds) await page.waitForTimeout(HOLD);
           if (slider && touch.holds) goal = await slide(touch.move, x, y);
+          if (OFF) await leaveBy(touch.move, x, y, away_);
           await touch.up();
         } else {
           await page.mouse.move(x - 2, y);
@@ -299,6 +321,7 @@ export async function run(page) {
           await page.mouse.down();
           await page.waitForTimeout(HOLD);
           if (slider) goal = await slide((x, y) => page.mouse.move(x, y), x, y);
+          if (OFF) await leaveBy((x, y) => page.mouse.move(x, y), x, y, away_);
           await page.mouse.up();
         }
         pressed = Date.now();
@@ -333,6 +356,15 @@ export async function run(page) {
         const rec = await call("end");
         const drag = slider && (!touch || touch.holds) ? { value, at: spot.rtl ? 1 - (goal - left) / wide : (goal - left) / wide, step: 0.05 } : slider ? { value: 0, at: 0, step: 1 } : null;
         const found = judge(rec, ctl, { route: ROUTE, engine, before, after, drag });
+        if (OFF) {
+          // The pointer left by itself, so what it is over now is no fault.
+          for (let i = found.length - 1; i >= 0; i--) if (found[i].kind === "aim-lost") found.splice(i, 1);
+          const now = await settings();
+          const span = { phase: "after", from: HOLD, until: null, box: spot.box };
+          if (now.values !== sat.values) found.push({ kind: "off-acts", sure: true, ...span, was: sat.values.slice(0, 300), became: now.values.slice(0, 300) });
+          if (now.picked && !sat.picked) found.push({ kind: "off-selects", sure: false, ...span, became: now.picked });
+          await page.evaluate(() => getSelection()?.removeAllRanges());
+        }
         const took = Date.now() - started;
         const closed = await putAway(ctl, stood);
         if (closed?.holds === "body" && !touch && engine !== "webkit") found.push({ kind: "focus-back", sure: false, phase: "closed", from: 0, until: 0, had: ctl.name });
@@ -359,7 +391,7 @@ export async function run(page) {
       if (arrives) await page.keyboard.press(key);
       else {
         await page.keyboard.down(key);
-        await page.waitForTimeout(HOLD - 40);
+        await page.waitForTimeout(Math.max(120, HOLD));
         await page.keyboard.up(key);
       }
       await page.waitForTimeout(40);

@@ -1,0 +1,351 @@
+{
+ "page": "receipt.firefox.keys.desktop",
+ "route": "keys",
+ "engine": "firefox",
+ "size": {
+  "width": 1440,
+  "height": 900
+ },
+ "hold": 620,
+ "off": false,
+ "elements": 166,
+ "frames": 0,
+ "holds": true,
+ "controls": 3,
+ "acts": [
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 638,
+   "frames": 23,
+   "watched": 138,
+   "read": 67,
+   "worst": 17,
+   "found": []
+  },
+  {
+   "key": "#start-all",
+   "name": "Everything",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1132,
+   "frames": 63,
+   "watched": 138,
+   "read": 199,
+   "worst": 16,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      7,
+      650
+     ],
+     "from": 41,
+     "until": 731,
+     "for": 690,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.firefox.keys.desktop-000-words.jpg",
+     "drew": [
+      15.77,
+      15.77
+     ]
+    }
+   ]
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 664,
+   "frames": 26,
+   "watched": 138,
+   "read": 108,
+   "worst": 32,
+   "found": [
+    {
+     "kind": "words",
+     "sure": false,
+     "phase": "arriving",
+     "from": 157,
+     "until": 205,
+     "for": 48,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.firefox.keys.desktop-001-words.jpg",
+     "drew": [
+      0,
+      15.91
+     ],
+     "unseen": true
+    }
+   ]
+  },
+  {
+   "key": "#start-short",
+   "name": "Short",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1481,
+   "frames": 58,
+   "watched": 139,
+   "read": 207,
+   "worst": 35,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      16,
+      675
+     ],
+     "from": 78,
+     "until": 828,
+     "for": 750,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.firefox.keys.desktop-000-words.jpg",
+     "drew": [
+      15.77,
+      15.77
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      16,
+      675
+     ],
+     "from": 828,
+     "until": null,
+     "count": 8,
+     "most": 33,
+     "mates": 0,
+     "names": [
+      "Loyalty points",
+      "Move Loyalty points up",
+      "Move Loyalty points down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      188,
+      414,
+      185.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.firefox.keys.desktop-002-others-move.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 572,
+   "frames": 27,
+   "watched": 127,
+   "read": 119,
+   "worst": 45,
+   "found": [
+    {
+     "kind": "words",
+     "sure": false,
+     "phase": "arriving",
+     "from": 88,
+     "until": 106,
+     "for": 18,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "unseen": true,
+     "picture": "receipt.firefox.keys.desktop-001-words.jpg"
+    }
+   ]
+  },
+  {
+   "key": "#start-book",
+   "name": "Book first",
+   "setting": "Start from",
+   "tag": "button",
+   "type": "button",
+   "kind": "preset",
+   "layout": "",
+   "ms": 1545,
+   "frames": 60,
+   "watched": 139,
+   "read": 157,
+   "worst": 20,
+   "found": [
+    {
+     "kind": "words",
+     "sure": true,
+     "phase": "held",
+     "press": [
+      30,
+      683
+     ],
+     "from": 75,
+     "until": 958,
+     "for": 883,
+     "was": [
+      "Parts, top to bottom"
+     ],
+     "became": [
+      "Parts, as held"
+     ],
+     "count": 1,
+     "where": [
+      "#parts>legend:1"
+     ],
+     "names": [
+      "Parts, top to bottom"
+     ],
+     "box": [
+      164,
+      219.5,
+      142.5,
+      22
+     ],
+     "says": "words or a part changed and changed back",
+     "picture": "receipt.firefox.keys.desktop-000-words.jpg",
+     "drew": [
+      15.77,
+      15.77
+     ]
+    },
+    {
+     "kind": "others-move",
+     "sure": false,
+     "phase": "after",
+     "press": [
+      30,
+      683
+     ],
+     "from": 958,
+     "until": null,
+     "count": 16,
+     "most": 165,
+     "mates": 0,
+     "names": [
+      "Address",
+      "Move Address up",
+      "Move Address down",
+      "Returns policy",
+      "Move Returns policy up"
+     ],
+     "below": false,
+     "why": {},
+     "box": [
+      188,
+      447,
+      185.5,
+      25.5
+     ],
+     "says": "other controls moved",
+     "picture": "receipt.firefox.keys.desktop-002-others-move.jpg"
+    }
+   ]
+  }
+ ],
+ "seconds": 7.6,
+ "perControl": 1005
+}

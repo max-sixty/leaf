@@ -100,10 +100,15 @@ const focus = command("focus", { at: Schema.String }, (root, { at }) =>
   go(root.querySelector(at)),
 );
 const onPhone = () => matchMedia("(width < 52rem)").matches;
-/** Where a phone's list stood when an email was opened from it, and what was opened since. */
+/** Where the page stood at the last press in the list, whether that was on a link, and
+ *  the emails opened since. */
 const listLeft = new WeakMap();
-const leaveList = ({ currentTarget: root }) => {
-  if (!root.hasAttribute("data-reading")) listLeft.set(root, { top: scrollY });
+const leaveList = ({ currentTarget: root, target, key = "Enter" }) => {
+  const link = key === "Enter" && Boolean(target.closest?.(".list a"));
+  const left = root.hasAttribute("data-reading")
+    ? listLeft.get(root)
+    : { top: scrollY };
+  listLeft.set(root, { ...left, link });
 };
 /** Back to the list: on a phone where they left it, and at the row of the email open now
  *  where they went on to others. */
@@ -128,7 +133,9 @@ const show = command(
     const left = listLeft.get(root);
     if (left) left.mails = new Set(left.mails).add(mail);
     if (how === "step") go(row);
-    else if (row?.checkVisibility()) scrollIntoView(row, { block: "nearest" });
+    // A link in the list, such as a meeting of today's, leaves the list where it is.
+    else if (row?.checkVisibility() && !left?.link)
+      scrollIntoView(row, { block: "nearest" });
   },
 );
 /** Opens a reply for typing by its own pencil, and given `words` saves them in it: no
@@ -179,10 +186,11 @@ const atKey = (event) => {
   const reply = target.closest?.(".reply");
   if (reply && key === "Enter" && (MAC ? event.metaKey : event.ctrlKey))
     nextRender(() => reply.querySelector(".send")?.click());
-  // Enter in an address line is done with it: the name typed there becomes an address.
+  // Enter in an address line makes the name typed there an address, and the line stays
+  // open for the next: letters typed outside one are the list's keys.
   else if (reply && key === "Enter" && /^(to|cc|subject)$/.test(target.name)) {
     event.preventDefault();
-    target.blur();
+    target.dispatchEvent(new Event("change", { bubbles: true }));
   }
   if (target.type === "search" && (key === "Enter" || key === "ArrowDown")) {
     event.preventDefault();
@@ -218,8 +226,11 @@ const GROUPS = {
 };
 /** How many lines a day has in the week. */
 const FIT = 4;
-/** Who of these lists is named with no address. */
-const placeless = (lists) => lists.flatMap(people).filter((one) => !one.includes("@"));
+/** Who of these lists is named with no address, or with more than one. */
+const placeless = (lists) =>
+  lists
+    .flatMap(people)
+    .filter((one) => !/^([^<>]*<[^<>\s@]+@[^<>\s@]+>|[^<>\s@]+@[^<>\s@]+)$/.test(one));
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const formatted = (options) => (day) =>
   new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(
@@ -492,11 +503,11 @@ const Triage = Html.component({
         .attrs({ ...buttonAttributes(role, cls), disabled: can ? undefined : "" })
         .on("click", message)
         .children(name);
-    /** Choices of a day: the next two weeks, the Mondays after them, and the one chosen where that is later. */
+    /** Choices of a day: the next three weeks, the Mondays after them, and the one chosen where that is later. */
     const picker = (fact, name, value, before = []) => {
       const days = Array.from({ length: 70 }, (_, at) =>
         dayAfter(today, at + 1),
-      ).filter((day, at) => at < 14 || weekday(day) === "Mon");
+      ).filter((day, at) => at < 21 || weekday(day) === "Mon");
       if (value > days.at(-1) && value < "a") days.push(value);
       return h.select
         .key(fact)
@@ -637,14 +648,13 @@ const Triage = Html.component({
     const when = ({ back, due, group, sent, archived, answered }) => {
       if (archived) return "Archived";
       const state = sent ? "Sending" : answered && "Picked";
-      if (!due || state === "Picked" || group === "nothing" || group === "done")
-        return state || null;
+      if (!due || group === "nothing" || group === "done") return state || null;
       const late = !due.startsWith(today)
         ? dayOf(due)
         : due[10]
           ? clock(due)
           : "tonight";
-      return sent ? `Sending, by ${late}` : `By ${late}`;
+      return state ? `${state}, by ${late}` : `By ${late}`;
     };
     const came = ({ back, newest: { date } }) =>
       back
@@ -864,6 +874,7 @@ const Triage = Html.component({
                   ""),
           )
           .on("input", ({ value }) => Msg.Typed({ name, text: value }))
+          .on("change", Msg.Headed())
           .on("blur", Msg.Headed()),
       );
     /** A reply, in the agent's draft of it or, where there is none, in a plain field. */

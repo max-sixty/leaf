@@ -236,20 +236,21 @@ function aim(el: Element, floor = Infinity): Aim {
     // still offers a large independent target in the middle.
     const faceW = Math.min(box.width, floor);
     const faceH = Math.min(box.height, floor);
+    // A press covers the pixel after its point, and Chromium draws what stuck boxes hold
+    // on whole pixels, which puts them up to a pixel and a half from where it measures
+    // them inside a box it may skip (`content-visibility: auto`), as a diff's rows are.
+    const inside = 2;
     const sides: [inside: boolean, ...Point][] = [
-      [y - faceH / 2 >= view.top, x, y - faceH / 2 + 1],
-      [y + faceH / 2 <= view.bottom, x, y + faceH / 2 - 1],
-      [x - faceW / 2 >= view.left, x - faceW / 2 + 1, y],
-      [x + faceW / 2 <= view.right, x + faceW / 2 - 1, y],
+      [y - faceH / 2 >= view.top, x, y - faceH / 2 + inside],
+      [y + faceH / 2 <= view.bottom, x, y + faceH / 2 - inside],
+      [x - faceW / 2 >= view.left, x - faceW / 2 + inside, y],
+      [x + faceW / 2 <= view.right, x + faceW / 2 - inside, y],
     ];
     const edges = sides
       .filter(([inside]) => inside)
       .map(([, px, py]): Point => [px, py]);
     const over = edges.find(([px, py]) => reachedBy(el, px, py));
     if (over) return { box, w: 0, h: 0, by: landed(...over) };
-    // A press covers the pixel after its point, and Chromium draws what stuck boxes hold
-    // on whole pixels, up to a pixel from where it measures them.
-    const inside = 2;
     const [top, bottom] = [y - h / 2 + inside, y + h / 2 - inside];
     const [left, right] = [x - w / 2 + inside, x + w / 2 - inside];
     let by: string | undefined;

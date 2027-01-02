@@ -308,7 +308,16 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     sizes.observe(floating);
     watchedRegion = { sizes, region: pageScroller };
     watchRegion();
+    // A typed line that grows a box standing in the document is placed in the input's
+    // own task too: Firefox reveals the caret before the size observer hears the
+    // growth, and would scroll the page to the caret of a box that grew past the
+    // window's foot.
+    const typed = () => {
+      if (isOpen() && get(placed.atom) !== null && boxPosition.resized()) place();
+    };
+    floating.addEventListener("input", typed);
     return () => {
+      floating.removeEventListener("input", typed);
       stopSize();
       sizes.disconnect();
       if (watchedRegion?.sizes === sizes) watchedRegion = null;

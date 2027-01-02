@@ -393,6 +393,9 @@ for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.
+The build that the new copy's first command starts in the background ends by deleting
+replaced copies, and keeps any that a Claude Code process holds or a process runs from
+(`../platform/build.ts`).
 Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
 
 A page server, the Codex adapter and Pi's watch outlive the hooks that start them. None
@@ -415,6 +418,11 @@ checkout started, and a developer preview's. The server keeps its address. A pag
 new copy can't serve stays with the server it has, and the prompt says why. A page no
 session holds stays on the Leaf that serves it until `leaf server start` or a session
 claims it.
+
+Claude Code's sandbox bridge (`bridge.ts`) serves every session on the machine, and runs
+each command with the copy that sent it, so an update needn't move it. Where a hook's
+copy can't read the running bridge's address, the hook starts another, which takes over
+new commands while the last one finishes those it has.
 
 **Whose page it is to change.** While a session holding a page is open, only it serves
 the page or changes its layer record, whether the page's server is up or down
@@ -494,7 +502,7 @@ first, the adapter retires as soon as no live claims remain, rechecking once aft
 releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
 Long-lived process leases (`server.lock`, `viewer.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
-`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+`bridge/<key>.lease`) stay outside the short data locks below: a server or adapter holds
 its own lease while running page transactions, and nothing acquires a process lease while
 holding a data lock. Short data locks are taken in this order, and nothing is taken under
 the leaves:
@@ -511,5 +519,4 @@ Page claims are written and removed atomically without a global claims lock.
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
-answer waits and sandbox bridge address discovery default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
+answer waits default to 30 s (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).

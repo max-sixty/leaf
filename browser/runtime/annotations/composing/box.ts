@@ -687,7 +687,9 @@ const make = Effect.gen(function* () {
    *  first. */
   const commentOn = ({ anchor, revision, element = null, point = null }: Target) => {
     if (element && !seenRect(element, new Map())) scrollToElement(element);
-    clearSelection(getSelection());
+    // The caret of a user already writing in the field stays: focus alone, already there,
+    // wouldn't put it back.
+    if (!get(inField)) clearSelection(getSelection());
     open(anchor, revision ? { revision, point: element } : { point });
   };
   /** Takes the user into the open box's field, brought back into view. */

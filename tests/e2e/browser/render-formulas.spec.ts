@@ -22,6 +22,9 @@ const LONG = Array.from({ length: 30 }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).j
   " + ",
 );
 
+const display = (id: string, latex: string) =>
+  `<pre id="${id}"><code class="language-math">${latex.replaceAll("&", "&amp;")}</code></pre>`;
+
 const FORMULAS = leafPage(
   "Formulas",
   '<h1>Cost</h1><p id="cost">Each request costs <code class="language-math">' +
@@ -155,20 +158,20 @@ test(
   "a numbered formula has its number at the block's right edge",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    const display = (id: string, latex: string) =>
-      `<pre id="${id}"><code class="language-math">${latex}</code></pre>`;
     const served = await serve(
       leafPage(
         "Numbered formulas",
         "<h1>Cost</h1>" +
           display("short", "a = b \\tag{1}") +
           display("longer", "J(X) = \\frac{\\int_K^X c(x)\\,dx}{X - K} \\tag{2}") +
-          display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}"),
+          display("rows", "\\begin{align} a &= b \\\\ c &= d \\end{align}") +
+          display("wide", `${LONG} \\tag{3}`),
       ),
     );
     await openPage(page, served.url);
     const gaps = await page.evaluate(() =>
       [...document.querySelectorAll("pre > code")].flatMap((block) => {
+        block.scrollLeft = block.scrollWidth;
         const edge = block.getBoundingClientRect().right;
         const root = block.querySelector("span")!.shadowRoot!;
         return [...root.querySelectorAll("mtr > :last-child > mtext")].map((number) =>
@@ -176,18 +179,18 @@ test(
         );
       }),
     );
-    expect(gaps).toHaveLength(4);
+    expect(gaps).toHaveLength(5);
     expect(Math.max(...gaps)).toBeLessThan(2);
 
     // Copy stands over the end of a code block's first line, and clear of a number.
-    await page.locator("#short").hover();
     const copy = page.locator(".lf-chrome .lf-code-copy");
-    await expect(copy).toBeVisible();
-    const number = await page
-      .locator("#short mtext")
-      .filter({ hasText: "1" })
-      .evaluate((el) => el.getBoundingClientRect().right);
-    expect(number).toBeLessThan((await copy.boundingBox())!.x);
+    for (const id of ["short", "wide"]) {
+      await page.locator(`#${id}`).hover();
+      const { x, width } = (await page.locator(`#${id} > code`).boundingBox())!;
+      await expect
+        .poll(async () => (await copy.boundingBox())?.x, { message: id })
+        .toBeGreaterThan(x + width);
+    }
   },
 );
 

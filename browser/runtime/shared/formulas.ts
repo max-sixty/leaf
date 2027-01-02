@@ -31,11 +31,11 @@ export const isFormula = (element: Element): boolean =>
 // A typeset formula's `<code>`, and a display formula's `<pre>`, only wrap its source, so
 // they draw nothing of their own: a formula takes the size and ink of the words around
 // it rather than code's face, and a display formula stands in no code block's frame,
-// keeping the block's room and scrolling in it where it is too wide for the column. A
-// formula can't wrap, so the block is contained: it asks what holds it for no width,
-// and a wide formula scrolls rather than widening a flex item or a grid track.
-// Copy stands over the end of a code block's first line, where a formula has its number,
-// so the formula ends before Copy's seat (`.lf-code-copy`, integration.css).
+// keeping the block's room. A formula can't wrap, so the block is contained: it asks what
+// holds it for no width, and a wide formula scrolls rather than widening a flex item or a
+// grid track. Copy stands over the end of a code block's first line, where a formula has
+// its number, so the formula ends before Copy's seat (`.lf-code-copy`, integration.css),
+// and it is the `<code>` inside that room that scrolls.
 const WRAPPING = `
 code[${FORMULA_PAINT}] {
   font: inherit;
@@ -53,12 +53,14 @@ pre:has(> code[${FORMULA_PAINT}="display"]) {
     var(--lf-block-control-inset) + var(--lf-code-copy-box) + var(--lf-clear)
   );
   white-space: normal;
-  overflow-x: auto;
   contain: inline-size;
 }
 code[${FORMULA_PAINT}="display"],
 code[${FORMULA_PAINT}="display"] > * {
   display: block;
+}
+code[${FORMULA_PAINT}="display"] {
+  overflow: auto hidden;
 }`;
 
 // Temml sets a numbered formula as a table as wide as its block, with the number in the

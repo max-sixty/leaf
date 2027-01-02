@@ -6,13 +6,15 @@
 
 > **Early days, not yet officially launched, but ready to experiment with.**
 
-**A living page between you and your agent**
+**Get on the same page as your agent**
 
-<!-- This line, which the home page (docs/index.html) shares, still isn't great: it isn't
-     expansive enough. A better one would sell the practicality but also the dream. -->
+<!-- The home page (docs/index.html) has the same headline and line under it. They have to
+     be concrete, saying what someone does on a page, and visionary, saying what that opens
+     up. -->
 
-Explorable plans, reviews and designs, composed by your agent and revised live as you
-think them through. Leaf works with Claude Code, Codex and Antigravity.
+An interface for every piece of work. Ask your coding agent for a plan, a review or a
+design, and it builds a live web page around it. Point at anything, try things out, and
+the page changes with you. Leaf works with Claude Code, Codex and Antigravity.
 
 <p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/732bc118600efc4e39093792a5b1e50554f3dc0b/demo/demo.gif"></p>
 

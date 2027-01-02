@@ -1205,17 +1205,14 @@ test("a chart that fails on a redraw recovers once drawn again", async ({
   ).toHaveLength(1);
 });
 
-test(
-  "a chart draws what the user sets in the playground it names",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Signups",
-        "<h1>Signups</h1>" +
-          chartMarkup(
-            "signups",
-            `{
+const SETTINGS = `<lf-playground id="settings" settled><form>
+<label><input type="radio" name="month" value="April" checked> April</label>
+<label><input type="radio" name="month" value="May"> May</label>
+<label>Growth <input type="range" name="growth" min="0" max="100" value="0"></label>
+</form></lf-playground>`;
+const SIGNUPS = chartMarkup(
+  "signups",
+  `{
   ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
   y: {domain: [0, 100]},
   marks: [Plot.barY(
@@ -1223,14 +1220,15 @@ test(
     {x: "plan", y: (d) => d.n * (1 + values.growth / 100)},
   )],
 }`,
-            'for="settings"',
-          ) +
-          `<lf-playground id="settings" settled><form>
-<label><input type="radio" name="month" value="April" checked> April</label>
-<label><input type="radio" name="month" value="May"> May</label>
-<label>Growth <input type="range" name="growth" min="0" max="100" value="0"></label>
-</form></lf-playground>`,
-      ),
+  'for="settings"',
+);
+
+test(
+  "a chart draws what the user sets in the playground it names",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Signups", `<h1>Signups</h1>${SIGNUPS}${SETTINGS}`),
     );
     await openPage(page, served.baseUrl);
     const chart = page.locator("#signups");
@@ -1263,6 +1261,117 @@ test(
     expect(await bars()).toEqual(april);
   },
 );
+
+// The axis rises with the numbers, so a bar whose number rose is drawn shorter than before.
+const MOVING_PAGE = leafPage(
+  "Signups",
+  `<h1>Signups</h1>${SETTINGS}` +
+    chartMarkup(
+      "signups",
+      `{
+  ariaLabel: \`Signups by plan in \${values.month}, at \${values.growth}% growth\`,
+  marks: [
+    Plot.barY(SIGNUPS, {x: "plan", y: "n"}),
+    Plot.text(SIGNUPS, {x: "plan", y: "n", text: "n", dy: -6}),
+  ],
+}`.replaceAll(
+        "SIGNUPS",
+        `{April: [{plan: "Free", n: 80}, {plan: "Team", n: 10}], May: [{plan: "Free", n: 200 + values.growth}, {plan: "Team", n: 700}]}[values.month]`,
+      ),
+      'for="settings"',
+    ),
+  // A move lasting a minute stays under way, so each reading places it by hand.
+  { head: "<style>:root { --lf-motion-fold: 60s; }</style>" },
+);
+
+test(
+  "a chart's bars move to the numbers the user sets, and stay under a dragged slider",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(MOVING_PAGE);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPage(page, served.baseUrl);
+    const chart = page.locator("#signups");
+    const named = (month: string, growth: number) =>
+      expect(chart).toHaveAccessibleName(
+        `Signups by plan in ${month}, at ${growth}% growth`,
+      );
+    // Each bar's height, and how far its amount stands above it, at \`progress\` of the
+    // move; null where nothing moves.
+    const drawnAt = (progress: number) =>
+      chart.locator("svg[role=img]").evaluate((svg, at) => {
+        const moves = svg.getAnimations({ subtree: true });
+        for (const move of moves) {
+          move.pause();
+          move.currentTime = at * Number(move.effect!.getTiming().duration);
+        }
+        const amounts = [...svg.querySelectorAll("[data-lf-plot=text] text")];
+        if (!moves.length) return null;
+        return [...svg.querySelectorAll("[data-lf-plot=bar] rect")].map((bar, i) => {
+          const { top, height } = bar.getBoundingClientRect();
+          return { height, above: top - amounts[i]!.getBoundingClientRect().bottom };
+        });
+      }, progress);
+    await named("April", 0);
+    expect(await drawnAt(0)).toBeNull();
+
+    await page.getByRole("radio", { name: "May" }).check();
+    await named("May", 0);
+    const [start, end] = [(await drawnAt(0))!, (await drawnAt(0.99999))!];
+    const [free, team] = [0, 1].map((i) => end[i]!.height / start[i]!.height);
+    expect(free).toBeCloseTo(200 / 80, 1);
+    expect(team! / 70).toBeCloseTo(1, 1);
+    for (const i of [0, 1])
+      expect(start[i]!.above, "an amount rides on its bar").toBeCloseTo(
+        end[i]!.above,
+        0,
+      );
+
+    const slider = (await page.getByRole("slider", { name: "Growth" }).boundingBox())!;
+    const y = slider.y + slider.height / 2;
+    await page.mouse.move(slider.x + slider.width / 4, y);
+    await page.mouse.down();
+    await page.mouse.move(slider.x + slider.width / 2, y);
+    await expect(chart).toHaveAccessibleName(/in May, at [45]\d% growth/);
+    expect(await drawnAt(0), "a drag's numbers show at once").toBeNull();
+    await page.mouse.up();
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("radio", { name: "April" }).check();
+    await expect(chart).toHaveAccessibleName(/in April/);
+    expect(await drawnAt(0)).toBeNull();
+  },
+);
+
+test("a chart's bars stay under a finger on a slider, and move at a tap", async ({
+  browser,
+  serve,
+}) => {
+  const page = await mobilePage(browser, (await serve(MOVING_PAGE)).url);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const chart = page.locator("#signups");
+  const moves = () =>
+    chart
+      .locator("svg[role=img]")
+      .evaluate((svg) => svg.getAnimations({ subtree: true }).length);
+  await page.getByRole("radio", { name: "May" }).tap();
+  await expect(chart).toHaveAccessibleName(/in May, at 0%/);
+  expect(await moves()).toBe(4);
+
+  const slider = await boxOf(page.getByRole("slider", { name: "Growth" }));
+  const y = slider.y + slider.height / 2;
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [[slider.x + 10, y]]);
+  for (const share of [0.25, 0.5, 0.75])
+    await dispatchTouch(cdp, "touchMove", [[slider.x + slider.width * share, y]]);
+  await expect(chart).toHaveAccessibleName(/in May, at 7\d%/);
+  expect(await moves()).toBe(0);
+  await dispatchTouch(cdp, "touchEnd", []);
+
+  await page.getByRole("radio", { name: "April" }).tap();
+  await expect(chart).toHaveAccessibleName(/in April/);
+  expect(await moves()).toBe(4);
+});
 
 test("a chart in a closed thread draws at its visible width when opened", async ({
   page,
@@ -2067,7 +2176,9 @@ test("Alt off a chart's marks takes the whole chart", async ({ page, serve }) =>
   expect(await said(page)).toEqual(["week 3", "sessions 8,412"]);
   await page.mouse.click(x, y + 25);
   await page.keyboard.up("Alt");
-  await expect(page.locator("#lf-anchored-comment-box-quote")).not.toHaveText(/week/);
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
+    "\u00a7 chart \u00b7 Sessions by week, rising from 4,100 to 9,300",
+  );
   await page.keyboard.type("Why does it rise?");
   await sending(page, "the chart's comment", () => page.keyboard.press("Enter"));
   expect(await commentAnchors(served)).toEqual([{ element: "p-dots" }]);

@@ -21,7 +21,7 @@ import {
   sourceText,
   widgetProps,
 } from "/runtime/leaf.js";
-import { actionPress } from "/runtime/lib/controls.js";
+import { buttonView } from "/runtime/lib/controls.js";
 
 const EMPTY_THREADS = Object.freeze({ commentable: false, writing: false });
 const EMPTY_THREADS_ATOM = Atom.make(EMPTY_THREADS);
@@ -102,7 +102,7 @@ export const AtlasTask = Html.component({
               })
             : null,
           talk
-            ? actionPress(
+            ? buttonView(
                 h,
                 "symbol",
                 "atlas-task-comment",

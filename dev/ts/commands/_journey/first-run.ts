@@ -169,8 +169,8 @@ const bareMachine = Effect.fn("journey.bareMachine")(function* () {
 const installed = Effect.fn("journey.firstRun.installed")(function* (machine: Machine) {
   const archive = yield* runCheckedBytes("git", ["archive", "HEAD"]);
   const commit = yield* machine.run(
-    "This checkout, as max-sixty/leaf",
-    "mkdir leaf && cd leaf && tar -x && git init -q -b main && git add -Af" +
+    "This checkout, as the release branch of max-sixty/leaf",
+    "mkdir leaf && cd leaf && tar -x && git init -q -b release && git add -Af" +
       " && git -c user.name=new -c user.email=new@localhost commit -qm checkout" +
       ' && git config --global "url.file://$PWD.insteadOf"' +
       " https://github.com/max-sixty/leaf.git && git rev-parse HEAD",
@@ -179,7 +179,7 @@ const installed = Effect.fn("journey.firstRun.installed")(function* (machine: Ma
   yield* machine.run("Claude Code", "curl -fsSL https://claude.ai/install.sh | bash");
   yield* machine.run(
     "The plugin",
-    "~/.local/bin/claude plugin install leaf --marketplace max-sixty/leaf",
+    "~/.local/bin/claude plugin install leaf --marketplace max-sixty/leaf@release",
   );
   const listed = JSON.parse(
     yield* machine.run(

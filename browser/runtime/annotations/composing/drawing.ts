@@ -13,9 +13,9 @@
  * (`subjects`). One the user opened on something stays about that, whatever they draw. The
  * box comes to each stroke (box.js, `standingAnchor`) and names what its comment is about
  * where that is something else. In Draw mode strokes go on joining the last one's draft
- * with its box put away. Any other stroke starts a comment of its own. A ring is about what it goes round (`ringed`), and a line,
- * such as an arrow, about what is under its first point, or the target nearest a point in
- * empty space.
+ * with its box put away. Any other stroke starts a comment of its own. A ring is about
+ * what it goes round (`ringed`), and a line, such as an arrow, about what is under its
+ * first point, or the target nearest a point in empty space.
  *
  * Lifting a stroke opens the draft's box. After a finger's stroke the box waits for a tap
  * to take the user, since the on-screen keyboard would come up over the page and take the

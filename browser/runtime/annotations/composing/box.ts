@@ -152,6 +152,9 @@ type Passage = Readonly<{
   blank: AnchoredCommentBoxDraft;
   /** The row inside the target the gesture pointed at (readings/anchor-line.js). */
   point: Element | null;
+  /** What the newest stroke drawn since the box opened is about, which the box stands
+   *  beside (`standingAnchor`), or null where none was. */
+  stroke: Anchor | null;
   /** Whether a capture opened it, whose picture of the page is drawn as it stands. */
   captured: boolean;
 }>;
@@ -217,11 +220,12 @@ export const draftDrawing = (get: AtomRead, anchor: Anchor | null) =>
 /** The target the open box stands on, read through `get`, or null. */
 export const boxAnchor = (get: AtomRead): Anchor | null =>
   get(boxDraftAtom)?.anchor ?? null;
-/** What the open box stands beside, read through `get`: what the last stroke of its
- *  drawing is about, which is where the user is looking, else its target. So the box comes
- *  to a stroke drawn far from the comment's target, and the page stays where it is. */
+/** What the open box stands beside, read through `get`: what the user last put their hand
+ *  to. That is what the newest stroke of this opening is about, and stays so once they
+ *  take that stroke off, or else the target they opened the box on. So the box comes to a
+ *  stroke drawn far from the target, and the page stays where it is. */
 export const standingAnchor = (get: AtomRead): Anchor | null =>
-  get(boxDraftAtom)?.drawing?.subjects?.at(-1)?.anchor ?? boxAnchor(get);
+  get(box.atom).on?.stroke ?? boxAnchor(get);
 /** That, by the name of the draft it would have, or null while the box is shut. */
 export const standsBy = (get: AtomRead) =>
   get(box.atom).on ? anchoredCommentBoxCtx(standingAnchor(get)) : null;
@@ -638,8 +642,8 @@ const make = Effect.gen(function* () {
    *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
-   *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
-   *  the words its place showed when it was begun. */
+   *  there. `drawing` is the draft's with a stroke just drawn, which its history holds and
+   *  the box comes to. A kept draft keeps the words its place showed when it was begun. */
   const open = (
     to: Anchor | null,
     {
@@ -680,6 +684,7 @@ const make = Effect.gen(function* () {
         drawing: null,
       }),
       point: point === undefined ? (same?.on.point ?? null) : point,
+      stroke: drawing?.subjects?.at(-1)?.anchor ?? null,
       captured: captured || (same?.on.captured ?? false),
     };
     if (takes) arrive(on);

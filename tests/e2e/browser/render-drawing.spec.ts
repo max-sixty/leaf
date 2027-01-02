@@ -2281,10 +2281,41 @@ test(
       await page.mouse.move(x + 100, y + 60);
       await page.mouse.move(x, y);
       await expect(page.getByText("Remove this stroke")).toBeVisible();
+      // Taking that ring off leaves the box where the user is, as putting it back does.
+      await pressOff([x, y]);
+      await expect(field).toBeInViewport();
+      await expect(about).toHaveText("On i · Due 5 January");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(ink).toHaveAttribute("d", TWO);
+      await previewed();
+      expect(await scrolled()).toBe(from);
       // The card stands where the comment was filed, so sending goes there.
       await field.press("Enter");
       await expect(page.locator("#due")).toBeInViewport();
       expect((await lastEvent(served))["anchor"]).toEqual({ element: "due" });
+    });
+
+    await test.step("a comment with rings far apart reopens where the user presses", async () => {
+      await page.keyboard.press("Escape");
+      await ring(page.locator("#due"));
+      await page.keyboard.type("Same again");
+      await page.locator("#note").scrollIntoViewIfNeeded();
+      await ring(page.locator("#note"));
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveCount(0);
+      await page.evaluate(() => scrollTo(0, 0));
+      await rendered(page);
+      const [x, y] = await center(page.locator("#due"));
+      await page.keyboard.down("Alt");
+      await page.mouse.click(x, y);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport();
+      await expect(about).toHaveCount(0);
+      await page.keyboard.type("!");
+      await expect(field).toHaveJSProperty("value", "Same again!");
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      await previewed();
     });
   },
 );

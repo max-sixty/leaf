@@ -265,21 +265,8 @@ const LiveTurnSchema = Schema.Struct({
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
 
-const BridgeAddressRecordSchema = Schema.Struct({
-  port: Schema.Int,
-  token: Schema.NonEmptyString,
-  pid: Schema.Int,
-});
-
-export const BRIDGE_ADDRESS = defineRecord({
-  kind: "bridge",
-  schema: BridgeAddressRecordSchema,
-  mode: 0o600,
-});
-
 const BridgeSessionRecordSchema = Schema.Struct({
-  id: Schema.NonEmptyString,
-  owner: SessionOwnerSchema,
+  pid: Schema.Int,
 });
 
 export const BRIDGE_SESSION = defineRecord({

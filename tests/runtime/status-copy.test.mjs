@@ -89,6 +89,19 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   ]);
 });
 
+test("a newer call says what the agent is doing in place of its line", () => {
+  const doing = { text: "Push the branch", since: minutesAgo(2) };
+  const work = {
+    ...WORKING,
+    detail: "drafting the entries",
+    ts: minutesAgo(30),
+    doing,
+  };
+  assert.deepEqual(said(work), ["Push the branch", "Push the branch (2m ago)"]);
+  const [waiting] = said({ ...work, ...TERMINAL });
+  assert.equal(waiting, "Waiting for you in Claude — Push the branch");
+});
+
 test("authored activity detail retains its exact source only in the words that show it", () => {
   const source = { event_id: "progress-1", item: "question-1" };
   const activity = {

@@ -464,6 +464,55 @@ export const readTail = Effect.fn("events.readTail")(function* (
   return advanced;
 });
 
+const BACK_BLOCK_BYTES = 256 * 1024;
+
+/**
+ * Read a growing JSONL file back from its end, a block at a time, until a block holds a
+ * record `reaches` accepts: the records read whose line matches `prefilter`, in order, and
+ * the state from which `readTail` goes on.
+ */
+export const readBack = Effect.fnUntraced(function* (
+  file: FileSystem.File,
+  prefilter: RegExp,
+  reaches: (record: unknown) => boolean,
+): Effect.fn.Return<
+  { readonly state: TailState; readonly records: ReadonlyArray<unknown> },
+  PlatformError.PlatformError
+> {
+  const { ino, size } = yield* file.stat;
+  let state: TailState = {
+    ...initialTailState(),
+    inode: Option.getOrElse(ino, () => 0n),
+  };
+  const records: Array<unknown> = [];
+  let position = Number(size);
+  let lineEnd: Uint8Array = new Uint8Array(0);
+  let reached = false;
+  while (position > 0 && !reached) {
+    const start = Math.max(0, position - BACK_BLOCK_BYTES);
+    let block = Buffer.concat([
+      yield* readRange(file, start, position - start),
+      lineEnd,
+    ]);
+    position = start;
+    if (state.offset === 0) {
+      block = block.subarray(0, block.lastIndexOf("\n") + 1);
+      if (block.length === 0) continue;
+      state = {
+        ...state,
+        offset: start + block.length,
+        lastLine: new Uint8Array(block.subarray(-1024)),
+      };
+    }
+    const whole = start === 0 ? 0 : block.indexOf("\n") + 1 || block.length;
+    lineEnd = block.subarray(0, whole);
+    const read = parseJsonlObjects(block.subarray(whole), { prefilter });
+    records.unshift(...read.map(({ record }) => record));
+    reached = read.some(({ record }) => reaches(record));
+  }
+  return { state, records };
+});
+
 interface EventLogSnapshot {
   readonly tail: TailState;
   readonly events: ReadonlyArray<EventRecord>;

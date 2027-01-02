@@ -3,7 +3,7 @@
 import type * as RenderAnchors from "../../in_page/render_anchors.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { runLeaf } from "../harness/serve.ts";
+import { execLeaf } from "../harness/serve.ts";
 import { openPage, rendered, waitUntilReady } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -51,25 +51,31 @@ for (const source of [
     // must not find one either.
     for (const { quote, element } of nonexact) {
       expect(quote).toBeTruthy();
-      const opened = JSON.parse(
-        await runLeaf(
-          [
-            "thread",
-            "create",
-            served.pageDir,
-            "--title",
-            "Quoted",
-            "--text",
-            "Quoted.",
-            `--quote=${quote}`,
-            ...(element ? [`--element=${element}`] : []),
-          ],
-          env,
-        ),
-      ) as { findings?: { code: string }[] };
-      expect(opened.findings?.map(({ code }) => code) ?? [], String(quote)).toContain(
-        "unplaced-quote",
+      const { stdout } = await execLeaf(
+        [
+          "thread",
+          "create",
+          served.pageDir,
+          "--title",
+          "Quoted",
+          "--text",
+          "Quoted.",
+          `--quote=${quote}`,
+          ...(element ? [`--element=${element}`] : []),
+        ],
+        env,
       );
+      // Words found nowhere are noted, and words found more than once refused.
+      const { error, findings = [] } = JSON.parse(stdout) as {
+        error?: string;
+        findings?: { code: string }[];
+      };
+      if (error !== undefined) expect(error).toContain("times on the page");
+      else
+        expect(
+          findings.map(({ code }) => code),
+          String(quote),
+        ).toContain("unplaced-quote");
     }
   });
 }

@@ -12,8 +12,14 @@
   inherits: false;
 }
 /* `--lf-natural-width`: the width past which a block with `available` space has nothing
- * more to draw, as two screenshots at the size they were captured at. */
+ * more to draw, as two screenshots at the size they were captured at.
+ * `--lf-media-width`: intrinsic width painted from markup by `declared-marks.ts` for
+ * native visual media, kept separate so page CSS setting `--lf-natural-width` still wins. */
 @property --lf-natural-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --lf-media-width {
   syntax: "*";
   inherits: false;
 }
@@ -323,8 +329,12 @@
     inherits: false;
     initial-value: 0;
   }
-  [data-lf-space] {
+  /* Replaced visual elements derive their auto height from their intrinsic ratio, which
+   * `contain: inline-size` zeroes out (falling back to 150px on bare SVGs). */
+  [data-lf-space]:not(img, svg, video, canvas) {
     contain: inline-size;
+  }
+  [data-lf-space] {
     inline-size: 100%;
     max-inline-size: 100%;
     box-sizing: border-box;
@@ -402,7 +412,7 @@
           );
           --lf-breakout-width: clamp(
             100%,
-            var(--lf-natural-width, var(--lf-available-width)),
+            var(--lf-natural-width, var(--lf-media-width, var(--lf-available-width))),
             var(--lf-available-width)
           );
           --lf-breakout-margin: min(

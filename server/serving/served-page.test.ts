@@ -342,10 +342,15 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
-      presence: UNCLAIMED,
+      presence: {
+        ...UNCLAIMED,
+        doing: { text: "Fix the other project", since: NOW },
+      },
     });
 
     expect(state.message_sessions).toEqual({});
+    // Someone else may hold this page's link, and nothing on it is in hand.
+    expect(JSON.stringify(state)).not.toContain("Fix the other project");
     expect(state.active?.revision).toBe(1);
     expect(state.seen?.revision).toBe(1);
     expect(state.last_visit).toBeNull();

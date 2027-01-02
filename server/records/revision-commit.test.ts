@@ -411,7 +411,11 @@ describe("server/records/revision-commit", () => {
                   Effect.flatMap((s) => s.stateFor(undefined)),
                 )
               : Effect.flatMap(Thread, (t) =>
-                  t.postReply(pageDir, { parent: q.id }, { text: "Reworded." }),
+                  t.postReply(
+                    pageDir,
+                    { parent: q.id },
+                    { text: "Reworded.", done: true },
+                  ),
                 )
           ).pipe(Effect.forkChild);
 

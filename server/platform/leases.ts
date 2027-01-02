@@ -5,7 +5,7 @@
  * `supersede`) live on `FileLock` directly. This module owns the Leaf-specific
  * semantics layered on top: writing protocol or adapter provenance metadata
  * into a lease (`takeLease`, `supersede`), verifying protocol currency
- * (`leaseSpeaksHere`), and reading held adapter provenance (`readAdapterLeaf`).
+ * (`leaseSpeaksHere`), and reading the JSON a holder wrote (`readLeaseRecord`).
  */
 import {
   Context,
@@ -26,13 +26,36 @@ export const SERVER_LOCK = "server.lock";
 export const WAITER_LOCK = "waiter.lock";
 export const VIEWER_LOCK = "viewer.lock";
 
-/** Default budget for cross-process lifecycle waits (detached startup answers, bridge address discovery). */
+/** Default budget for cross-process lifecycle waits (detached startup answers). */
 export const LIFECYCLE_WAIT_TIMEOUT = Duration.seconds(30);
 
-export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
+/** This Leaf's page protocol, `major.minor` (`../source/layer-registry.md`, "Page protocol"). */
+export const KERNEL_PROTOCOL: string = kernelRegistry.$events.protocol;
+
+/** A page protocol's two numbers. */
+export const protocolNumbers = (protocol: string): readonly [number, number] => {
+  const [major = 0, minor = 0] = protocol.split(".").map(Number);
+  return [major, minor];
+};
+
+/** Below 0 where `a` is an earlier page protocol than `b`, and above 0 where it is later. */
+export const protocolOrder = (a: string, b: string): number => {
+  const [[major, minor], [otherMajor, otherMinor]] = [
+    protocolNumbers(a),
+    protocolNumbers(b),
+  ];
+  return major - otherMajor || minor - otherMinor;
+};
+
+/** The protocols whose pages one Leaf's successors promise to open: its major version's,
+ *  or before 1.0 only its own. */
+export const protocolRange = (protocol: string): string => {
+  const [major] = protocolNumbers(protocol);
+  return major === 0 ? protocol : String(major);
+};
 
 export type AdapterLeaseContent = {
-  readonly protocol: number;
+  readonly protocol: string;
   readonly [key: string]: unknown;
 };
 
@@ -56,10 +79,10 @@ const readHeldText = Effect.fnUntraced(function* (
 });
 
 /**
- * Read JSON provenance from a held lease (distinguishing a Codex adapter's
- * `.wait` lease from a plain protocol watcher's).
+ * Read the JSON object the holder of a lease wrote in it, such as a Codex adapter's
+ * provenance, which tells its `.wait` lease from a plain protocol watcher's.
  */
-export const readAdapterLeaf = Effect.fn("leases.readAdapterLeaf")(function* (
+export const readLeaseRecord = Effect.fn("leases.readLeaseRecord")(function* (
   leasePath: string,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>> | undefined,
@@ -75,7 +98,7 @@ export const readAdapterLeaf = Effect.fn("leases.readAdapterLeaf")(function* (
 });
 
 const encodeContent = (content: LeaseContent | undefined): string => {
-  if (content === undefined) return String(KERNEL_PROTOCOL);
+  if (content === undefined) return KERNEL_PROTOCOL;
   return typeof content === "string" ? content : JSON.stringify(content);
 };
 
@@ -152,7 +175,7 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
         if (leasePath === undefined || leasePath.length === 0) return false;
         const trimmed = yield* readHeldText(locks, fsService, leasePath);
         if (trimmed === undefined) return false;
-        if (trimmed === String(KERNEL_PROTOCOL)) return true;
+        if (trimmed === KERNEL_PROTOCOL) return true;
         const decoded = decodeJsonObject(trimmed);
         return Option.isSome(decoded) && decoded.value["protocol"] === KERNEL_PROTOCOL;
       });

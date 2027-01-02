@@ -22,9 +22,9 @@
  * user's activation, and Firefox 135 and later skip such entries, so an entry added
  * without a gesture would cost the user the Back steps they made. A rename waits for a
  * navigation under way to end (`replaceEntry`), since a history write aborts it. A
- * reload's rename doesn't wait (`reloadAt`): the reload ends any navigation under way
- * anyway, and an intercepted navigation commits its URL at once, so the address the
- * reload marks is the entry the user is on.
+ * reload's rename doesn't wait (transport/server-client.js, `reloadDocument`): the reload
+ * ends any navigation under way anyway, and an intercepted navigation commits its URL at
+ * once, so the address the reload marks is the entry the user is on.
  *
  * Which thread view an entry shows is its URL's (`?thread=`, thread/address.js). Where
  * the user was on it is the entry's record (`readRecord`). A step within the document
@@ -80,7 +80,7 @@
  *
  * Every reload returns to this one record, the checkpoint, whoever asked for it: the
  * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
- * the root's own failure (`reloadAt`, transport/server-client.js `reloadDocument`). What
+ * the root's own failure (transport/server-client.js, `reloadDocument`). What
  * the record doesn't hold, such as an open popover, the comparison or the pointer, a
  * reload loses whoever asked for it (the maintainer's pick). The record's thread opens
  * where the user stands, moving no scroller, so a card whose passage the revision hid
@@ -406,7 +406,6 @@ export type HistoryService = Readonly<{
   replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
   retarget: () => void;
   holdCheckpoint: () => void;
-  reloadAt: (url: URL) => void;
   prepareNavigationStep: (url?: URL) => NavigationStep;
   beginArrival: (navigation?: NavigationKind) => Restoration;
   pendingRestoration: () => Restoration | null;
@@ -681,14 +680,6 @@ export class History extends Context.Service<History, HistoryService>()(
         heldCheckpoint = readCheckpoint();
       }
 
-      /** Rename the entry the user is on to `url`, which names the thread its view shows as the
-       *  caller read it, and reload it as Leaf's own reload (transport/server-client.js,
-       *  `reloadDocument`), without waiting for a navigation under way. */
-      function reloadAt(url: URL) {
-        write("replaceState", history.state, url);
-        serverClient.reloadDocument();
-      }
-
       // A route can reveal or hydrate before it knows whether arrival will succeed. Read
       // where the user is now, before anything moves, and write it to the entry they leave
       // only as the step is pushed, on success (`leaving`).
@@ -843,6 +834,21 @@ export class History extends Context.Service<History, HistoryService>()(
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
         const restoration = beginRestoration(record, 0);
+        // Just after `load`, Chromium puts the page back at the offset the entry saved,
+        // whatever has changed above it, and the record may have placed the page by then.
+        // So every arrival with a record, by a reload or a step from another document, turns
+        // that restoration off for the one moment. An entry added while it was off would keep
+        // it off, and Firefox would put a later return to one with no record at the top (the
+        // header's "Rejected").
+        if (record && document.readyState !== "complete")
+          addEventListener(
+            "load",
+            () => {
+              history.scrollRestoration = "manual";
+              setTimeout(() => (history.scrollRestoration = "auto"));
+            },
+            { once: true },
+          );
         // Firefox goes on putting the page at the offset the entry saved as it grows,
         // until a scroll moves it. A press or a key ends the arrival but moves nothing,
         // so the first of them stops that scroll where the page stands
@@ -959,7 +965,8 @@ export class History extends Context.Service<History, HistoryService>()(
                   state: leaving ?? readRecord(),
                 });
               // Any navigation but this document's own rename ends the restoration under way.
-              if (!writing || event.navigationType !== "replace") restoring?.abort();
+              const renames = writing || serverClient.leafReloads();
+              if (!renames || event.navigationType !== "replace") restoring?.abort();
               if (event.navigationType === "traverse") {
                 const stepSignal = AbortSignal.any([event.signal, scopeSignal]);
                 // What holds focus as the browser applies the step is its move and not the
@@ -1088,7 +1095,6 @@ export class History extends Context.Service<History, HistoryService>()(
         replaceEntry,
         retarget,
         holdCheckpoint,
-        reloadAt,
         prepareNavigationStep,
         beginArrival,
         pendingRestoration: () => restoring,

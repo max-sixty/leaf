@@ -540,12 +540,16 @@
             "allOf": [
               {
                 "not": {
-                  "required": ["verb", "detail"],
+                  "required": ["meaning"],
                   "properties": {
-                    "verb": { "const": "decide" },
-                    "detail": {
-                      "required": ["outcome"],
-                      "properties": { "outcome": { "enum": ["accept", "reject"] } }
+                    "meaning": {
+                      "required": ["state"],
+                      "properties": {
+                        "state": {
+                          "required": ["origin"],
+                          "properties": { "origin": { "const": "lf-suggestion" } }
+                        }
+                      }
                     }
                   }
                 }
@@ -577,12 +581,16 @@
         },
         {
           "when": {
-            "required": ["verb", "detail"],
+            "required": ["meaning"],
             "properties": {
-              "verb": { "const": "decide" },
-              "detail": {
-                "required": ["outcome"],
-                "properties": { "outcome": { "enum": ["accept", "reject"] } }
+              "meaning": {
+                "required": ["state"],
+                "properties": {
+                  "state": {
+                    "required": ["origin"],
+                    "properties": { "origin": { "const": "lf-suggestion" } }
+                  }
+                }
               }
             }
           },

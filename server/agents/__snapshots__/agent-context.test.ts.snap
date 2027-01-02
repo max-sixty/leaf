@@ -435,26 +435,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
             {
               "not": {
                 "properties": {
-                  "detail": {
+                  "meaning": {
                     "properties": {
-                      "outcome": {
-                        "enum": [
-                          "accept",
-                          "reject",
+                      "state": {
+                        "properties": {
+                          "origin": {
+                            "const": "lf-suggestion",
+                          },
+                        },
+                        "required": [
+                          "origin",
                         ],
                       },
                     },
                     "required": [
-                      "outcome",
+                      "state",
                     ],
-                  },
-                  "verb": {
-                    "const": "decide",
                   },
                 },
                 "required": [
-                  "verb",
-                  "detail",
+                  "meaning",
                 ],
               },
             },
@@ -504,26 +504,26 @@ exports[`agents/agent-context > agent-context catalog matches snapshot across cl
       "when": [
         {
           "properties": {
-            "detail": {
+            "meaning": {
               "properties": {
-                "outcome": {
-                  "enum": [
-                    "accept",
-                    "reject",
+                "state": {
+                  "properties": {
+                    "origin": {
+                      "const": "lf-suggestion",
+                    },
+                  },
+                  "required": [
+                    "origin",
                   ],
                 },
               },
               "required": [
-                "outcome",
+                "state",
               ],
-            },
-            "verb": {
-              "const": "decide",
             },
           },
           "required": [
-            "verb",
-            "detail",
+            "meaning",
           ],
         },
       ],

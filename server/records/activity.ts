@@ -63,7 +63,8 @@ export type { ServedWorkflow };
 // ============================================================================
 
 const WORKING_GRACE = Duration.minutes(15);
-const PICKUP_GRACE = Duration.minutes(2);
+/** How long an update may wait for a turn to take it in before it counts as stalled. */
+export const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
 export const AWAITING_USER = "awaiting_user";
 
@@ -158,8 +159,9 @@ export interface Turn {
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
   readonly step: ServedStep | null;
-  /** The turn was cut short, by the user's interrupt or a request that failed, and the
-   *  harness shows no subagent or fork of the session's still at work. */
+  /** The turn was cut short, by the user's interrupt, a request that failed or the end of
+   *  the process that ran it, and the harness shows no subagent or fork of the session's
+   *  still at work. */
   readonly cut: boolean;
 }
 
@@ -431,7 +433,14 @@ const resolveWorkflowStatuses = (
         handling = inTurn && turn.running;
         if (!handling && owed.has(rest.task)) {
           state = "stalled";
-          reason = inTurn && turn.ended !== null ? "stopped" : "quiet";
+          // A cut turn without an id is the end of the session's process (`takeUp`),
+          // which ended all of that session's turns and no other's.
+          const withProcess =
+            present.turn_cut === true &&
+            (present.turn ?? null) === null &&
+            rest.delivery_session === (present.claim_session ?? null);
+          const ended = turn.ended !== null && (inTurn || withProcess);
+          reason = ended ? "stopped" : "quiet";
         }
       } else if (pickup === null) {
         sent.push(ts);

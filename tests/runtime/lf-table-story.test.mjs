@@ -115,6 +115,8 @@ const resolveWalk = (s, binding) => {
   return s.resolve(walk.command, Component.noop);
 };
 
+const nextLeft = Locator.className("lf-table-next");
+
 const ackMounts = (s) => {
   if (s.view.mount) s.expectMount(s.view.mount);
 };
@@ -306,7 +308,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
     s.expect(Locator.attr("data-lf-key-for", "table.agree")).toHaveCount(0);
     s.expect(tax).toHaveAttribute("tabindex", "0");
 
-    // Answering #nav updates its description, mark, and footer summary + links.
+    // Answering #nav updates its description, its mark, and the bar.
     s.props(makeProps({ detailsOnNav: true, grouped: true, marks: { nav: "Keep" } }));
     s.expect(nav).toHaveAttribute("data-lf-table-row", "answered");
     s.expect(nav).toHaveAttribute("aria-description", "answered Keep");
@@ -314,17 +316,8 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
       "aria-checked",
       "true",
     );
-    s.expect(Locator.className("lf-table-sum")).toHaveText(
-      /1 answered: 1 Keep.*1 changed.*3 left/,
-    );
-    s.expect(HtmlLocator.role("link", { name: "1 changed" })).toHaveAttribute(
-      "href",
-      "#nav",
-    );
-    s.expect(HtmlLocator.role("link", { name: "3 left" })).toHaveAttribute(
-      "href",
-      "#csv",
-    );
+    s.expect(Locator.className("lf-table-count")).toHaveText("3 left");
+    s.expect(nextLeft).toHaveAttribute("href", "#pdf");
     s.expect(HtmlLocator.role("button", { name: "Done" })).toHaveAttribute(
       "aria-pressed",
       "false",
@@ -334,7 +327,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
       false,
     );
 
-    // Done matching current rulings sets aria-pressed="true" and updates summary to "Done:".
+    // Done matching current rulings sets aria-pressed="true", says so, and goes on counting.
     s.props(
       makeProps({
         detailsOnNav: true,
@@ -347,7 +340,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
       "aria-pressed",
       "true",
     );
-    s.expect(Locator.className("lf-table-sum")).toHaveText(/Done: 1 Keep.*3 left/);
+    s.expect(Locator.className("lf-table-count")).toHaveText("Sent, 3 left");
 
     // Clearing marks and Done restores the initial un-done state cleanly.
     s.props(makeProps({ detailsOnNav: true, grouped: true, marks: {} }));
@@ -479,15 +472,9 @@ test("hidden rows stay counted and sent by Done, split hidden unanswered from vi
     withKeysShown(s);
     s.given({ at: null, hidden: ["csv", "tax"] });
     ackMounts(s);
-    const sum = Locator.className("lf-table-sum");
-    s.expect(sum).toHaveText(/2 answered: 2 Keep.*1 changed.*1 left.*1 hidden/);
-    // Visible unanswered row gets a link; hidden unanswered and hidden changed do not.
-    s.expect(HtmlLocator.role("link", { name: "1 left" })).toHaveAttribute(
-      "href",
-      "#nav",
-    );
-    s.expect(HtmlLocator.role("link", { name: "1 hidden" })).toHaveCount(0);
-    s.expect(HtmlLocator.role("link", { name: "1 changed" })).toHaveCount(0);
+    // Next goes to a visible row, and the hidden ones are counted apart.
+    s.expect(Locator.className("lf-table-count")).toHaveText("1 left · 1 hidden");
+    s.expect(nextLeft).toHaveAttribute("href", "#nav");
     // Focus stop moves to the first visible unanswered row (#nav).
     s.expect(Locator.attr("id", "nav")).toHaveAttribute("tabindex", "0");
     s.expect(Locator.attr("id", "csv")).toHaveAttribute("tabindex", "-1");
@@ -503,6 +490,32 @@ test("hidden rows stay counted and sent by Done, split hidden unanswered from vi
         ),
       )
       .resolve(RecordAction, Component.noop);
+  }));
+
+test("the bar counts what is left, goes round to the next of them, and points to Done at none", () =>
+  sceneTest(Table, makeProps({ marks: { nav: "Delete" } }), (s) => {
+    withKeysShown(s);
+    const count = Locator.className("lf-table-count");
+    // From #tax the next row left is #pdf, and from #pdf it comes round to #csv.
+    s.given({ at: "tax", hidden: [] });
+    ackMounts(s);
+    s.expect(count).toHaveText("3 left");
+    s.expect(nextLeft).toHaveAttribute("href", "#pdf");
+    s.given({ at: "pdf", hidden: [] });
+    ackMounts(s);
+    s.expect(nextLeft).toHaveAttribute("href", "#csv");
+    // A screen reader hears the count rather than a mark for each row.
+    s.expect(Locator.className("lf-table-track")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+
+    const marks = { csv: "Delete", nav: "Delete", tax: "Keep", pdf: "Keep" };
+    s.props(makeProps({ marks }));
+    s.expect(count).toHaveText("None left: press Done");
+    s.expect(nextLeft).toHaveCount(0);
+    s.props(makeProps({ marks, done: marks }));
+    s.expect(count).toHaveText("Sent, none left");
   }));
 
 // ---------- 3. HtmlPlay: real clicks wired to RecordAction ----------

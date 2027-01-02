@@ -18,9 +18,10 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { ringsDrawn, samplePng, tokenColor } from "../harness/rings.ts";
+import { ringsDrawn, samplePng, sampleRect, tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
+  contentFrameOf,
   openPage,
   readTraffic,
   rendered,
@@ -1135,6 +1136,69 @@ test("a Sweep started from a row puts the user on a loaded page's thread", async
   await expect(framed.locator(".lf-page-thread")).toBeFocused();
 });
 
+test(
+  "a click into the page from Fleet's search leaves what is open there, and the next closes it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    // A card fading away is still visible, and reduced motion takes it off at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const plan = await serve(
+      leafPage(
+        "Plan",
+        `<p id="floor">Sweep the floor.</p><p id="roof">Mend the roof.</p>
+<div id="log" style="block-size: 4rem; overflow: auto">${"<p>Swept.</p>".repeat(9)}</div>`,
+      ),
+    );
+    await appendComment(plan, "Which broom?", {
+      anchor: { element: "floor", quote: "Sweep the floor." },
+    });
+    await appendComment(plan, "Who is coming?");
+    const served = await serve(FLEET, ON_FLEET);
+    const [row] = sessionPages({ Plan: {} });
+    await listPages(page, [{ ...row, url: plan.baseUrl }]);
+    await openPage(page, served.url);
+    const shown = page.locator("lf-fleet iframe:not([inert])");
+    await shown.contentFrame().locator("#roof").click();
+    const frame = await contentFrameOf(shown);
+    const roof = frame.locator("#roof");
+    const words = { position: { x: 20, y: 8 } };
+    await page.getByRole("button", { name: "Find" }).click();
+    const search = page.locator("lf-fleet input");
+    for (const [name, surface, open] of [
+      [
+        "a thread beside its words",
+        frame.locator(".lf-page-thread").getByText("Which broom?"),
+        () => frame.locator("#floor").click(words),
+      ],
+      [
+        "a thread in the panel",
+        frame.locator(".lf-page-thread").getByText("Who is coming?"),
+        () => page.keyboard.press("t"),
+      ],
+      [
+        "a comment being written",
+        frame.locator(".lf-anchored-comment-box"),
+        async () => {
+          await roof.dblclick(words);
+          await page.keyboard.press("c");
+          await page.keyboard.type("With slate?");
+        },
+      ],
+    ] as const)
+      await test.step(name, async () => {
+        await open();
+        await expect(surface).toBeVisible();
+        await search.click();
+        // A block that scrolls takes focus from the click, where plain words take none.
+        await frame.locator("#log").click();
+        await rendered(frame);
+        await expect(surface).toBeVisible();
+        await roof.click();
+        await expect(surface).toBeHidden();
+      });
+  },
+);
+
 test("a row's tooltip says what its session works on, beside the sidebar", async ({
   page,
   serve,
@@ -1394,7 +1458,7 @@ test("a band arriving above a scrolled list anchors rows and keeps the pinned he
   expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
-test("a working session wears a halo, and its counts look like any other", async ({
+test("a working session wears a halo no larger than a finished one's mark, and its counts look like any other", async ({
   page,
   serve,
 }) => {
@@ -1413,6 +1477,7 @@ test("a working session wears a halo, and its counts look like any other", async
       state: "running",
       ...prose,
     }),
+    listed("f".repeat(32), "Count the nests", { questions: ["q1"] }),
   ]);
   await openPage(page, served.url);
 
@@ -1425,7 +1490,38 @@ test("a working session wears a halo, and its counts look like any other", async
     .locator(".lf-fleet-row", { hasText: "Campaign: prose" })
     .locator(".lf-fleet-mark");
   await expect(mark).toHaveAttribute("data-lf-mark-kind", "running");
-  await expect(mark.locator("svg")).toBeVisible();
+  // Halfway through a pulse, where it is brightest, the halo looks no larger than the
+  // mark of a session that waits on the user. Its light fades out past the mark, so each
+  // is measured where it is at least half as strong as at its strongest. At the size the
+  // maintainer set by eye, that reaches a pixel more than the mark.
+  await mark.locator("svg").evaluate((halo) => {
+    const [pulse] = halo.getAnimations();
+    pulse!.pause();
+    pulse!.currentTime = Number(pulse!.effect!.getComputedTiming().duration) / 2;
+  });
+  const drawnSize = async (shape: Locator) => {
+    const box = (await shape.boundingBox())!;
+    const side = Math.round(box.width) + 12;
+    const clip = { x: box.x - 6, y: box.y - 6, width: side, height: side };
+    const shot = await page.screenshot({ clip, scale: "css" });
+    const { width, pixels } = await sampleRect(page, shot, [0, 0, side, side]);
+    const strength = pixels.map((pixel) =>
+      Math.max(...pixel.map((channel, n) => Math.abs(channel - pixels[0]![n]!))),
+    );
+    const half = Math.max(...strength) / 2;
+    const drawn = strength.flatMap((strong, at) => (strong >= half ? [at] : []));
+    const span = (along: number[]) => Math.max(...along) - Math.min(...along) + 1;
+    return Math.max(
+      span(drawn.map((at) => at % width)),
+      span(drawn.map((at) => Math.floor(at / width))),
+    );
+  };
+  const waiting = page
+    .locator('.lf-fleet-mark[data-lf-mark-kind="waiting_me"]')
+    .first();
+  const halo = await drawnSize(mark);
+  expect(halo).toBeGreaterThan(4);
+  expect(halo).toBeLessThanOrEqual((await drawnSize(waiting)) + 1);
   const minutesCount = page
     .locator(".lf-fleet-row", { hasText: "Draft the minutes" })
     .locator(".lf-fleet-count");

@@ -25,6 +25,7 @@
  * | `report` | nothing | nothing more |
  * | `light-fork` | `$.model.fork` (`lightFork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` |
  * | `spawn-fork` | `$.agent.spawn` with `subagentType: "fork"` (`spawnFork`), only in the permission modes that keep the fork's calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`) | once the fork ends, `answer`, its final text, or `failed`; `usage`, `elapsed_ms` |
+ * | `prompt` | `$.prompt.submit` with `asUser`, which starts a turn on the user's own words once the session is idle (`promptInstruction`) | nothing more, or why it was refused (`failed`) |
  * | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
  *
  * A report is a run of `leaf hook --fork` (`Hooks.cmdFork`). Its payload carries
@@ -83,6 +84,12 @@ export type ForkInstruction =
     }
   | {
       readonly id: string;
+      readonly do: "prompt";
+      readonly request: Readonly<{ readonly text: string }>;
+      readonly basis: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly id: string;
       readonly do: "complete";
       readonly request: Readonly<Record<string, unknown>>;
       readonly basis: Readonly<Record<string, unknown>>;
@@ -119,6 +126,28 @@ export const spawnFork = (
   do: "spawn-fork",
   request: { prompt },
   basis,
+});
+
+/**
+ * Start a turn on words the user typed on a page, in a session where a call was refused
+ * in the turn that took them in.
+ *
+ * In auto mode Claude Code's check judges a call by what the user said, and it takes
+ * nothing that a plugin adds to a running turn as theirs: a hook's context, a wake and
+ * `$.prompt.submit` with `wait: false` all arrive as the system's (measured at 2.1.358).
+ * `asUser` is Claude Code's way for a plugin to pass on what the person typed, and it
+ * waits for the turn to end.
+ *
+ * `text` is the user's typed messages and nothing else. A picked option's label is the
+ * agent's writing, so Leaf never submits one as the user's. Whatever can post on the page
+ * as the user can also speak to the check as them this way. Leaf submits only after a
+ * refusal, since otherwise the turn that took the words in could act on them.
+ */
+export const promptInstruction = (id: string, text: string): ForkInstruction => ({
+  id,
+  do: "prompt",
+  request: { text },
+  basis: { kind: "prompt" },
 });
 
 /** Extract optional `{ usage, elapsedMs }` diagnostics from a module report payload. */

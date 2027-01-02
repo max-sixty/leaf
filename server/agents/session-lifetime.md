@@ -233,6 +233,11 @@ wakes the idle session for input ("Nudging a session with no watcher"). Its mess
 names `leaf wait`, which hands the input over, if no hook has run or its last wake
 opened no turn.
 
+**After a refused call, the user's words come again as their own prompt.** Claude Code's
+auto mode takes nothing a plugin adds to a running turn as the user's, so it can refuse
+what they asked for on the page. When that turn ends, the module submits the messages
+they typed that the turn took in, each once (`promptInstruction` in `instructions.ts`).
+
 **When Stop keeps a turn going.** Elsewhere it does so for a page whose layer record
 could not be renewed, or whose source fails the checks once it was
 (`../source/layer-registry.md`). It also does so for a page whose next input nothing

@@ -351,17 +351,11 @@ export const reminded = (
 const formatQuotedWords = (words: ReadonlyArray<string>): string =>
   words.map((said) => `“${said.trim().replace(/\s+/g, " ")}”`).join(" and ");
 
-/**
- * Quote what the user wrote, chose, sent, or took back in standing `inputs`
- * for wake/nudge messages, using canonical
- * `actionSummary`, `rewrite`, and `ownWords` from `server/records/facts.ts`.
- */
-export const quotedInput = (
+/** Which of `inputs` the user hasn't since edited, replaced or taken back. */
+const standingInputs = (
   events: ReadonlyArray<EventRecord>,
   inputs: ReadonlyArray<EventRecord>,
-): string => {
-  const byId = new Map<string, EventRecord>();
-  for (const event of events) byId.set(event.id, event);
+): ReadonlyArray<EventRecord> => {
   const withdrawn = withdrawnIds(events);
 
   const standingMap = new Map<string, string>();
@@ -376,10 +370,34 @@ export const quotedInput = (
     standingMap.set(key, event.id);
   }
   const standing = new Set(standingMap.values());
+  return inputs.filter((event) => standing.has(event.id));
+};
+
+/** The messages the user typed among standing `inputs`, each word for word. */
+export const typedMessages = (
+  events: ReadonlyArray<EventRecord>,
+  inputs: ReadonlyArray<EventRecord>,
+): ReadonlyArray<string> =>
+  standingInputs(events, inputs).flatMap(({ kind, text }) =>
+    (kind === "comment" || kind === "reply" || kind === "edit") && text?.trim()
+      ? [text]
+      : [],
+  );
+
+/**
+ * Quote what the user wrote, chose, sent, or took back in standing `inputs`
+ * for wake/nudge messages, using canonical
+ * `actionSummary`, `rewrite`, and `ownWords` from `server/records/facts.ts`.
+ */
+export const quotedInput = (
+  events: ReadonlyArray<EventRecord>,
+  inputs: ReadonlyArray<EventRecord>,
+): string => {
+  const byId = new Map<string, EventRecord>();
+  for (const event of events) byId.set(event.id, event);
 
   const said: Array<string> = [];
-  for (const event of inputs) {
-    if (!standing.has(event.id)) continue;
+  for (const event of standingInputs(events, inputs)) {
     const acted = event.kind === "undo" ? (byId.get(event.undoes) ?? event) : event;
     const facts = Predicate.isObject(acted["facts"])
       ? (acted["facts"] as Record<string, unknown>)

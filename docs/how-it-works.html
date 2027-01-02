@@ -647,7 +647,9 @@
           ask you first, Leaf allows its own commands, and reading and changing the
           page’s files, unless a rule of yours asks about them. You’re still asked
           before Claude reads any other file outside your project, and before a Leaf
-          command copies files into a page.
+          command copies files into a page. In auto mode, when Claude Code refuses a
+          call, Leaf waits for the turn to end and submits the comments Claude took up
+          in it again, as prompts of yours. Claude Code can then allow the call.
         </p>
         <p id="access-others">
           <strong>Another website open in your browser</strong> can’t read your pages or

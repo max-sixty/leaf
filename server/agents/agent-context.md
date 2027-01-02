@@ -43,6 +43,9 @@ keeps a turn going.
   such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`. To a
   Claude Code conversation whose terminal was closed, it adds what to say of something
   nobody is there to approve (`printArgs` in `harnesses/claude-code.ts`).
+- **The user's messages again, as their own prompt**, on Claude Code, once a turn ends in
+  which auto mode refused a call: every message they typed that the turn took in, word
+  for word, with nothing of Leaf's (`promptInstruction` in `instructions.ts`).
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).

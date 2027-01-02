@@ -72,7 +72,7 @@ const FIXED_NOW_MS = Date.parse(FIXED_NOW_ISO);
 // Hook events registered in harness configs / Pi extension that manage turn or
 // session lifetime without injecting agent-facing context.
 const NON_CONTEXT_EVENTS = new Set([
-  ...["PreToolUse", "SessionEnd", "Interrupt"],
+  ...["PreToolUse", "SessionEnd", "Interrupt", "TurnStart"],
   "PermissionDenied",
   ...[
     "session_start",

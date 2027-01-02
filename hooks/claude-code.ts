@@ -25,7 +25,8 @@
  * It runs `leaf hook` too before each `leaf` command, which opens the turn the
  * command's claim joins, and as a turn ends, which closes it, and `leaf session-end` as
  * the session ends. Nothing it returns continues a turn, so what arrives as one ends
- * waits for the background watch to open the next. Claude Code records the context as
+ * waits for the background watch to open the next. The one prompt the module submits is
+ * the user's own words after a refused call (`prompt`). Claude Code records the context as
  * it does a command hook's (`hook_additional_context`), and names a turn by the same
  * prompt in every event as to a command hook (measured at 2.1.354).
  *
@@ -263,6 +264,7 @@ type Instruction = { id: string; do: string; basis: unknown; request?: unknown }
 // fork, its prompt.
 type LightForkRequest = Parameters<EngineInterface["model"]["fork"]>[0];
 type SpawnForkRequest = { prompt: string };
+type PromptRequest = { text: string };
 
 // What Leaf answers a report with: the instructions to run next, and a line for Claude
 // Code's debug log.
@@ -595,7 +597,7 @@ let handing: Promise<unknown> = Promise.resolve();
  * nothing. */
 async function deliver(
   $: EngineInterface,
-  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "Interrupt",
+  event: "UserPromptSubmit" | "TurnStart" | "PostToolBatch" | "Stop" | "Interrupt",
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
@@ -902,10 +904,25 @@ async function perform(
       return timed($, () => spawnFork($, instruction.request as SpawnForkRequest));
     case "complete":
       return timed($, () => complete($, instruction.request as ModelCompleteRequest));
+    case "prompt":
+      return prompt($, instruction.request as PromptRequest);
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
   }
+}
+
+// The module's own prompts whose turns haven't started.
+const prompting = new Set<string>();
+
+/** Start a turn on `text`, the user's words from a page, as their own
+ * (`promptInstruction` in `server/agents/instructions.ts`), once the session is idle.
+ * Claude Code runs none of the module's `prompt.submit` hooks for a prompt the module
+ * submits, so the turn's start tells Leaf of the turn. */
+async function prompt($: EngineInterface, { text }: PromptRequest) {
+  prompting.add(text);
+  const { drop } = await $.prompt.submit({ text, asUser: true });
+  return drop === undefined ? {} : { failed: drop };
 }
 
 /** What `call` came to, or the error it threw (`failed`), such as the engine's for a
@@ -1125,6 +1142,7 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) return next(e);
     turning = turnOf($);
     calling = undefined;
+    if (prompting.delete(e.text)) void deliver($, "TurnStart", undefined, [], turning);
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });

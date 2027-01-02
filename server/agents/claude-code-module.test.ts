@@ -185,6 +185,7 @@ const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
     steps: yield* Queue.unbounded<Obj>(),
     completions: yield* Queue.unbounded<Obj>(),
     spawns: yield* Queue.unbounded<Obj>(),
+    prompted: yield* Queue.unbounded<Obj>(),
     environ: yield* Queue.unbounded<Record<string, string | null>>(),
     delivers: yield* Queue.unbounded<string | null>(),
     cleared: yield* Queue.unbounded<string | null>(),
@@ -214,6 +215,7 @@ const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
       if ("report" in r) return Queue.offer(q.steps, r["report"] as Obj);
       if ("completed" in r) return Queue.offer(q.completions, r["completed"] as Obj);
       if ("spawned" in r) return Queue.offer(q.spawns, r["spawned"] as Obj);
+      if ("prompted" in r) return Queue.offer(q.prompted, r["prompted"] as Obj);
       if ("command" in r) return Queue.offer(q.commands, r["command"] as Obj);
       if ("copied" in r || "toast" in r) return Queue.offer(q.pressed, r);
       if (typeof r["environ"] === "object" && r["environ"] !== null) {
@@ -1396,6 +1398,72 @@ withClaudeCode("agents/claude-code-module", (it) => {
       );
       expect(note["usage"]).toEqual(FORK_USAGE);
       expect(Number(note["elapsedMs"])).toBeGreaterThanOrEqual(0);
+    }),
+  );
+
+  it.effect("after a refused call, the user's messages come again as their own", () =>
+    Effect.gen(function* () {
+      const held = yield* withHeldPage("cc-refused", { promptId: "p1" });
+      const { cc } = held;
+      const refuse = (promptId: string) =>
+        cc.emit(
+          "tool.call",
+          call(
+            `echo '${JSON.stringify({
+              hook_event_name: "PermissionDenied",
+              session_id: cc.session,
+              prompt_id: promptId,
+              tool_name: "Bash",
+              tool_input: { command: "git push" },
+            })}' | bin/leaf ${HOOK}`,
+            "denied",
+            { runs: true },
+          ),
+        );
+      const reported = () =>
+        takeUntil(cc.steps, (step) => Boolean(step["turn_end"]), "the turn's end");
+
+      // Nothing was refused, so the turn that took the message in could act on it.
+      yield* held.admit({ kind: "comment", author: "user", text: "Add a total." });
+      yield* cc.emit("prompt.submit", { text: "hi" });
+      yield* cc.emit("turn.complete", ENDED);
+      yield* reported();
+      yield* takeDebug(cc, "Leaf: the turn-end check");
+      yield* expectEmpty(cc.prompted);
+
+      const go = "Go ahead,\n  push `main` now.";
+      const taken = yield* held.admit({
+        kind: "comment",
+        author: "user",
+        text: "Wait.",
+      });
+      yield* held.admit({
+        kind: "edit",
+        author: "user",
+        message: taken.id,
+        base: taken.id,
+        text: go,
+      });
+      yield* held.admit({ kind: "comment", author: "agent", text: "May I push?" });
+      yield* cc.emit("prompt.submit", { text: "hi" });
+      yield* refuse("p1");
+      yield* cc.emit("turn.complete", ENDED);
+      expect(yield* take(cc.prompted)).toEqual({ text: go, asUser: true });
+      yield* takeDebug(cc, "Leaf: the user's words as a prompt: submitted");
+      // The page shows the agent at work on the turn they start.
+      yield* waitFor(
+        Sessions.use((s) => s.readLifecycle(cc.session)),
+        (session) => session?.turn.kind === "open" && session.turn.id === "prompted-1",
+        "Leaf never heard of the turn",
+      );
+
+      // A refusal there has nothing new of the user's to go on.
+      yield* drain(cc.steps);
+      yield* refuse("prompted-1");
+      yield* cc.emit("turn.complete", ENDED);
+      yield* reported();
+      yield* takeDebug(cc, "Leaf: the turn-end check");
+      yield* expectEmpty(cc.prompted);
     }),
   );
 

@@ -40,8 +40,10 @@
 // whose timeout it passes in the same way; time alone stops none, so no result rests on
 // how fast a process started. Each `$.agent.spawn` prints its
 // request as `{"spawned": <request>}` and starts an agent whose id is `agent-<n>`,
-// counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
-// registered with a `.catch` handler answers, where it throws, with that handler's
+// counting from 1; a line emitting that agent's `turn.complete` ends it. Each
+// `$.prompt.submit` prints its input as `{"prompted": <input>}` and starts a turn on
+// prompt `prompted-<n>`, counting from 1, with none of the module's own `prompt.submit`
+// hooks, as in Claude Code. A hook registered with a `.catch` handler answers, where it throws, with that handler's
 // answer over the same input. Each redraw the
 // module asks for prints `{"band": {terminal, desktop}}`, the band above
 // the prompt as its render hook draws it for each surface, each element `{tag,
@@ -80,6 +82,8 @@ const now = () => Date.now() + ahead;
 const running = new Set();
 // How many agents the module has spawned.
 let agents = 0;
+// How many prompts it has submitted.
+let prompts = 0;
 
 /** Whether `options.stepFails` picks out the `leaf hook --fork` payload `payload`. */
 const fails = (payload) =>
@@ -182,6 +186,15 @@ const $ = {
     run: async (input) => {
       print({ command: input });
       return {};
+    },
+  },
+  prompt: {
+    submit: async (input) => {
+      print({ prompted: input });
+      prompts += 1;
+      options.promptId = `prompted-${prompts}`;
+      await chainOf("turn.start")({ text: input.text, turnId: options.promptId });
+      return input;
     },
   },
   env: {
@@ -392,6 +405,24 @@ lines.on("line", (line) => {
     for (const run of running) if (run.due <= now()) run.stop("timed out");
   }
 });
+/** The module's hooks on `event`, over a bottom that answers with what reached it. */
+const chainOf = (event) =>
+  (hooks.get(event) ?? []).reduceRight(
+    (next, hook) => (input) =>
+      hook($, input, Object.assign(next, { signal: cancelling.signal })),
+    async (input) => {
+      if (input.runs) {
+        const shell = ["/bin/sh", "-c", input.command];
+        await stream({
+          argv: shell,
+          cwd: ROOT,
+          env: { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: String(process.pid) },
+        }).result;
+      }
+      return input;
+    },
+  );
+
 for await (const line of lines) {
   const { emit, e, behind, flush, press, cancel, elapse } = JSON.parse(line);
   if (cancel || elapse) continue;
@@ -404,22 +435,6 @@ for await (const line of lines) {
     print({ flushed: true });
     continue;
   }
-  const chainOf = (event) =>
-    (hooks.get(event) ?? []).reduceRight(
-      (next, hook) => (input) =>
-        hook($, input, Object.assign(next, { signal: cancelling.signal })),
-      async (input) => {
-        if (input.runs) {
-          const shell = ["/bin/sh", "-c", input.command];
-          await stream({
-            argv: shell,
-            cwd: ROOT,
-            env: { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: String(process.pid) },
-          }).result;
-        }
-        return input;
-      },
-    );
   const chain = chainOf(emit);
   const started = async ({ after, ...input }) => {
     while (

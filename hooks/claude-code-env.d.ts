@@ -60,6 +60,12 @@ declare module "claude-code" {
         readonly promptId?: string;
       }>;
     };
+    readonly prompt: {
+      submit(input: {
+        readonly text: string;
+        readonly asUser?: true;
+      }): Promise<{ readonly drop?: string }>;
+    };
     readonly command: {
       run(input: {
         readonly command: string;
@@ -182,6 +188,7 @@ declare module "claude-code" {
   }
 
   export interface TurnStartEvent {
+    readonly text: string;
     readonly agentId?: string;
     readonly [field: string]: unknown;
   }

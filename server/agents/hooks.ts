@@ -48,7 +48,7 @@ import { queuedAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
-import { Delivery, type DeliveryWriteError } from "./delivery";
+import { Delivery, type DeliveryWriteError, typedMessages } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { claudeCodePrompt } from "./harnesses/claude-code";
 import { Harnesses } from "./harnesses/index";
@@ -59,6 +59,7 @@ import {
   type HookPayload,
 } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
+import { promptInstruction } from "./instructions";
 import { recordFollower } from "./page-ops";
 import type { SessionState } from "./schemas";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
@@ -786,6 +787,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         if (payload.turn_end) {
           const held = yield* claims.held(sid);
           const facts: Array<PageFacts> = [];
+          const turn = turnIdOf(yield* sessions.readLifecycle(sid));
+          const refused =
+            turn !== null &&
+            (yield* sessions.readState(sid))?.refused?.refused_turn === turn;
+          const typed: Array<string> = [];
           for (const resolved of held) {
             const pageDir = resolved.claim.page;
             // The user can't meet anything left on a stopped page.
@@ -795,6 +801,17 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               Effect.catchIf(isPermissionDenied, () => Effect.undefined),
             );
             if (events === undefined) continue;
+            if (refused) {
+              // By the first delivery alone, so that no message is submitted twice.
+              const taken = new Map<string, string | null>();
+              for (const event of events) {
+                if (event.kind !== "delivery") continue;
+                for (const id of event.events)
+                  if (!taken.has(id)) taken.set(id, event.turn);
+              }
+              const inputs = events.filter((event) => taken.get(event.id) === turn);
+              typed.push(...typedMessages(events, inputs));
+            }
             const reading = yield* presence.readWork(pageDir, events).pipe(
               Effect.catchTag("RefusedError", () => Effect.undefined),
               Effect.catchIf(
@@ -806,7 +823,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             facts.push(yield* pageFacts(reading));
           }
           const result = yield* turnEnded(sid, facts);
-          return result !== null ? { ...result } : null;
+          if (typed.length === 0) return result !== null ? { ...result } : null;
+          const prompt = promptInstruction(`prompt:${turn}`, typed.join("\n\n"));
+          return { do: [prompt, ...(result?.do ?? [])] };
         }
 
         const kind = payload.basis?.kind ?? "";
@@ -822,6 +841,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* completions.replied(sid, payload);
             return { log: "recorded completion reply" };
           }
+          case "prompt":
+            return {
+              log: `the user's words as a prompt: ${payload.failed ?? "submitted"}`,
+            };
           case "line":
             return yield* lineStep(sid, payload);
           case "summary":

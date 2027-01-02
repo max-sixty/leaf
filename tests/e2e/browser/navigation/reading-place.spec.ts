@@ -2704,7 +2704,7 @@ ${context}
         [false, false],
       ]);
       expect(r.landed).toBe(true);
-      expect(Math.abs(r.top - r.band)).toBeLessThanOrEqual(1);
+      expect(Math.abs(r.top - r.clear)).toBeLessThanOrEqual(1);
     });
 
     await test.step("a box whole in a pane below the window", async () => {
@@ -2719,9 +2719,9 @@ ${context}
       const r = await reading.call("landLongerThanPane", page);
       expect(r.before.seen).toBe(150);
       expect(r.before.shown).toBe(false);
-      expect(r.pane).toBe(100);
-      expect(r.seen).toBe(250);
-      expect(r.top).toBe(r.before.top);
+      expect(r.pane).toBe(100 - r.room);
+      expect(r.seen).toBe(250 - r.room);
+      expect(r.top).toBe(r.before.top + r.room);
       expect(r.after).toBe(true);
     });
 

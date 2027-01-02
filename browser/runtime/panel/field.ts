@@ -77,7 +77,6 @@ import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft } from "../records/draft-resume.js";
 import { agentAtom, unsentAtom } from "../state/semantic-state.js";
-import { NEXT_THREAD } from "../records/thread/folding.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
@@ -583,7 +582,7 @@ export const createField = Effect.fnUntraced(function* (
         : walkLeads(QUESTION_WALK, get)
           ? NEXT_QUESTION
           : threadList(get).some(isNews) && walkLeads(threadWalk, get)
-            ? NEXT_THREAD
+            ? threadWalk.press
             : null,
     ),
   );

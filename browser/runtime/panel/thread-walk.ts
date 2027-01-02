@@ -133,9 +133,7 @@ export class ThreadWalk extends Context.Service<ThreadWalk, Walk<ThreadStop>>()(
             : { noun: drafts ? "Draft" : "Thread", qualifier: "" };
         },
         // A thread's target, with the thread's card beside it, is at the thread, not on it.
-        on: (get, at) =>
-          draftStoodAt(get) ??
-          (at?.kind === "current-location" ? stopOf(get, at.thread) : null),
+        on: (get, at) => draftStoodAt(get) ?? stopOf(get, at?.thread),
         near: (at) =>
           at.kind === "enter"
             ? null

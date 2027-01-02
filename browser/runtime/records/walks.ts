@@ -543,7 +543,7 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
           const stop = stops.find(({ key }) => key === near) ?? null;
           const next =
             (at.kind === "at" && !pressLed() ? stop : null) ??
-            neighbor(at.kind === "at" ? near : on) ??
+            neighbor(on) ??
             stepFrom(stops, at, dir, ({ place }) => place, stop);
           return next ? go(walk, next) : Promise.resolve(false);
         },

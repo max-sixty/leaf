@@ -193,6 +193,21 @@ function backToWords(ctx: string) {
   if (field) focusDestination(field, "move", { caret: writingCaret(ctx) });
 }
 
+/** The generation a field of the widget asks it to send, for the task that asks. */
+export const asked = Atom.family((_widget: string) =>
+  Atom.writable<string | null, string>(
+    () => null,
+    (ctx, attempt) => {
+      ctx.setSelf(attempt);
+      queueMicrotask(() => ctx.setSelf(null));
+    },
+  ).pipe(Atom.keepAlive),
+);
+/** Set by a widget's field as it asks its widget to send a generation of its draft. What
+ *  the widget records or posts in answer, in that task, sends that generation, though the
+ *  widget doesn't name it. */
+export const AskToSend = UiAtom.family(asked, { name: "AskToSend" });
+
 // A message, whose result is the words themselves. `post` stages and paints it before it
 // returns, so the caller continues against a thread the user can already see and the
 // round trip happens behind them.

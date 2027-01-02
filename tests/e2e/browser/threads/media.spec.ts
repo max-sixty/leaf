@@ -1817,6 +1817,26 @@ test("authored non-decorative images zoom by click and keyboard regardless of pa
   expect(await seriousAxeViolations(page)).toEqual([]);
 });
 
+test("a page that closes its menu at any click still opens its images", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Spots",
+      `<h1>Spots</h1><p id="menu">Menu</p><img id="map" src="${SHOT_SRC.before}" width="180" height="90" alt="Map">
+      <script type="module">
+        document.addEventListener("click", () => { document.querySelector("#menu").hidden = true; });
+      </script>`,
+    ),
+    { files: shotFiles() },
+  );
+  await openPage(page, served.url);
+  await page.locator("#map").click();
+  await expect(page.locator("#menu")).toBeHidden();
+  await expect(viewerOf(page)).toBeVisible();
+});
+
 test(
   "going back under the viewer lands where going back does",
   { tag: "@webkit" },

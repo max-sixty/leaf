@@ -253,7 +253,7 @@ import {
   undoneFrom,
   widgetDraft,
 } from "./drafts.js";
-import { readEditorsForContext, shownIn } from "./draft-editors.js";
+import { editorsForContext, readEditorsForContext, shownIn } from "./draft-editors.js";
 import { latinKey } from "../shared/latin-key.js";
 import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
@@ -590,12 +590,15 @@ function settleActionWords(
     declaredWords({ detail, meaning });
   const held = standing?.detail ? saidBy({ detail: standing.detail }) : [];
   const shown = standingActs(readAtom, widget, unitIn(event)).flatMap(saidBy);
+  // A field that records what it holds would record the words again.
+  const saves = [...editorsForContext(ctx)].some((editor) => editor.saves);
+  const back = saves ? undoneDraft(ctx, event) : ctx;
   if (!wrote.length && sent)
-    return giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
+    return giveBackWords(back, sent.text, sent.payload as object | undefined);
   const lost = wrote.filter((said) => !shown.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
-    if (over === null) return giveBackWords(ctx, text);
+    if (over === null) return giveBackWords(back, text);
     // What the action said beside its words goes back beside them.
     const { value: _value, ...beside } = event.detail as Record<string, unknown>;
     // The box's edit may hold them still, whole, and one waiting stands for them.
@@ -608,10 +611,10 @@ function settleActionWords(
     return giveBackWords(undoneDraft(ctx, event), text, { ...beside, over });
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
-  const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
+  const stands = held.filter((said) => !wrote.includes(said)).join("\n\n");
   const kept = activeDraftRecord(ctx);
-  if (!back || !kept || !`${kept.text}\n\n`.startsWith(`${back}\n\n`)) return;
-  const rest = kept.text.slice(back.length + 2);
+  if (!stands || !kept || !`${kept.text}\n\n`.startsWith(`${stands}\n\n`)) return;
+  const rest = kept.text.slice(stands.length + 2);
   if (rest) saveDraft(ctx, rest, kept.payload);
   else clearDraft(ctx);
 }
@@ -1430,7 +1433,7 @@ export const makeUndo = Effect.gen(function* () {
   // (records/draft-delivery.js, `giveBackWords`), and the user is put in their box where Resume writing
   // opens it, which is tinted once they stand in it. The box is the discard's place, so
   // the route travels where it stood out of view, as for any undo.
-  async function takeDiscard(held: Discard) {
+  const takeDiscard = Effect.fnUntraced(function* (held: Discard) {
     const intent = retainUserIntent();
     const undone = undoSays(read, "Undone", held);
     const before = heldNow(read);
@@ -1440,19 +1443,19 @@ export const makeUndo = Effect.gen(function* () {
       holds: true,
       stands: (get) => undoIsLatest(get, before),
     });
-    await resumeDraft(held.ctx, { intent });
+    // A widget may draw the box only while its draft holds words.
+    yield* nextDraw;
+    yield* Effect.promise(() => resumeDraft(held.ctx, { intent }));
     const box = focused(read);
     if (intent() && box) backgroundFlash(box);
-  }
+  });
   const undoLast = Effect.gen(function* () {
     if (replaced(read))
       notify("Undo failed: it’s too late to undo this", { holds: true });
     const event = available(read) ? read(nextAtom) : null;
     if (!event) return;
     if (event.kind === "discard")
-      yield* Effect.promise(() => takeDiscard(event)).pipe(
-        Effect.ignoreCause({ log: "Unhandled" }),
-      );
+      yield* takeDiscard(event).pipe(Effect.ignoreCause({ log: "Unhandled" }));
     else yield* walkTo(event);
   });
 

@@ -1033,6 +1033,7 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // `words` beside it, shares the question's draft, so words half typed stay in their field
 // as a revision has the widget record by the other, as a question that comes to take
 // several answers does.
+export const isWidgetDraft = (ctx: string) => ctx.startsWith(PREFIX.widget);
 const descriptorOf = (widget: string) => readAtom(descriptorsAtom).get(widget);
 export const widgetDraft = (widget: string, verb: string, unit?: string) => {
   if (!widget)
@@ -1051,8 +1052,9 @@ export const undoneDraft = (ctx: string, act: { attempt?: string; id: string }) 
 /** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
 export const undoneFrom = (ctx: string) =>
   UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
+const contextsNow = () => readAtom(contexts);
 export const undoneDrafts = (ctx: string) =>
-  readAtom(contexts).filter((each) => undoneFrom(each) === ctx);
+  contextsNow().filter((each) => undoneFrom(each) === ctx);
 const widgetIn = (name: string) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0]!;
 
 type CommentAnchor = NonNullable<EventMap["comment"]["anchor"]>;
@@ -1322,6 +1324,14 @@ export const draftsOfWidget = (get: AtomRead, id: string) =>
   get(draftsAtom)
     .filter((draft) => draft.part === "widget" && draft.widget === id)
     .map(({ context }) => context);
+/** The draft of widget `id`, whichever verb and unit it is under, that holds the unsent
+ *  generation `attempt`. */
+export const widgetDraftHolding = (id: string, attempt: string) =>
+  contextsNow().find((ctx) => {
+    const { part, name } = draftSubject(ctx) ?? {};
+    const holds = activeDraftRecord(ctx)?.attempt === attempt;
+    return holds && part === "widget" && widgetIn(name ?? "") === id;
+  });
 /** Whether a draft is only the passage's own words, as Suggest starts it, with nothing
  *  of the user's in it. */
 export const isQuoteAlone = (

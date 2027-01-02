@@ -68,14 +68,23 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
+import {
+  documentHoldsKeysAtom,
+  focusDestination,
+  focused,
+  onLocationChange,
+} from "../dom/focus.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
-import { entryInputCount } from "../dom/user-inputs.js";
+import { aimedAt, entryInputCount, writingIn } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
-import { closestAcross, nativeLayerHolding } from "../shared/shadow-tree.js";
+import {
+  closestAcross,
+  nativeLayerHolding,
+  renderedUnder,
+} from "../shared/shadow-tree.js";
 import { runtimeAtoms } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -88,6 +97,7 @@ import {
   draftAtom,
   draftHasContent,
   isReply,
+  isWidgetDraft,
   saveDraft,
 } from "./drafts.js";
 import type { DraftPayload } from "./drafts.js";
@@ -188,6 +198,30 @@ export const writingAt = (get: AtomRead, node: Element | null) => {
   return session === null
     ? typesText(node)
     : get(engagedAtom).has(session) || activeDraft(get, session) !== null;
+};
+// Whether the user is typing in a field `widget` draws for itself, or has only just stopped.
+const typesIn = (get: AtomRead, widget: Element) => {
+  const field = writingIn(get);
+  return field !== null && sessionAt(field) === null && renderedUnder(field, widget);
+};
+/** Whether new data drawn in `widget` now could move or take away what the user has in
+ *  hand: a press or a drag, a control they move the pointer over, or the field of the
+ *  widget's they are writing in. One it draws for itself counts as long as they stand in
+ *  it in a row (`itemMarks`), which data moves and removes, and elsewhere only while they
+ *  type, since a filter keeps the focus. A comment or reply written there is Leaf's, which
+ *  keeps the user in it as its seat goes. */
+export const holdsData = (get: AtomRead, widget: Element) => {
+  const at = focused(get);
+  const aim = aimedAt(get);
+  if (pressHeld(get) || dragHeld(get) || typesIn(get, widget)) return true;
+  if (aim && renderedUnder(aim, widget)) return true;
+  if (!at || !renderedUnder(at, widget) || !writingAt(get, at)) return false;
+  // One who has gone to another window has nothing in hand here.
+  if (!get(documentHoldsKeysAtom)) return false;
+  const session = sessionAt(at);
+  return session
+    ? isWidgetDraft(session)
+    : closestAcross(at, "[data-lf-item]") !== null;
 };
 /** What the user has in hand, which has to stand where it is until they let go:
  *  `"press"` while they press or hold something in a widget; else the node with focus

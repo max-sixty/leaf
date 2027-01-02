@@ -142,7 +142,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
 import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
-import { pointerAt, pointerRestsAt } from "../base/pointer.js";
+import { pointerAt, pointerRestsAt, standsStill } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { scrollLimit } from "../shared/scroll-range.js";
 import { SetByLeaf } from "../shared/widget-events.js";
@@ -237,10 +237,7 @@ export const placeInputLayer = Layer.effectDiscard(
     const read: AtomRead = (atom) => registry.get(atom);
     yield* Atom.mount(outOfSight);
     const point = (event: MouseEvent) => {
-      const { x, y } = pointerAt();
-      // WebKit sends a move where the pointer already stands as a scroll or a layout
-      // passes under it. The window hears a move before `pointerAt` takes its position.
-      if (event.type !== "pointermove" || event.clientX !== x || event.clientY !== y)
+      if (!standsStill(event))
         pointed.set({
           focus: new WeakRef(focused(read) ?? document.body),
           scrolls: scrollChoices(),

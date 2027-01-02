@@ -100,18 +100,19 @@ const standOnQuestion = Focus.make({ ref: OptionsRoot, cause: "return" });
 const records =
   (verb) =>
   /** @param {string[] | null} value @param {string} summary @param {string[]} [words]
-   * @param {string} [attempt] */
+   * @param {string | null} [attempt] */
   (value, summary, words, attempt) =>
     RecordAction.make({
       verb,
       detail: { value, ...(words && { words }) },
       summary,
-      ...(attempt && { attempt }),
+      ...(attempt !== undefined && { attempt }),
     });
 // An answer summarizes itself, as Questions then shows it, and a mark what it changed.
 const chose = records("choose");
 const marks = records("mark");
-const cleared = (summary = "Cleared selection") => chose(null, summary);
+const cleared = (summary = "Cleared selection") =>
+  chose(null, summary, undefined, null);
 
 test("a pick in a group taking one replaces the pick in force", () =>
   tell({ state: reading(["ship"]) }, (s) => {

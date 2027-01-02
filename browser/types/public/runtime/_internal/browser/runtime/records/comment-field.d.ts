@@ -15,7 +15,13 @@ import { Notifications } from "../transport/notifications.js";
  *  chose, in the draft's `payload`, which lasts and leaves with its words, and names it in
  *  `chosen`, which stands in the ⋯'s place and opens the row as it does. A field given no
  *  `chosen`, not even an empty one, has no ⋯. Opened by a pointer, the row leaves the
- *  caret in the words. Writing on closes it. */
+ *  caret in the words. Writing on closes it.
+ *
+ *  A field takes `sends`, what its Send does, or else `saved`, the words its verb holds
+ *  now. With `saved` it shows those until the user changes them, draws no Send, and asks
+ *  to send the change as they leave it, or as it is drawn where a closed tab left one,
+ *  so words at rest in it are always recorded; `text` is empty where the user cleared
+ *  them. */
 export declare const WidgetField: Component.Component<"WidgetField", {
     readonly widget: string;
     readonly verb: string;
@@ -24,7 +30,8 @@ export declare const WidgetField: Component.Component<"WidgetField", {
     readonly name: string;
     readonly label: string;
     readonly hint: string;
-    readonly sends: string;
+    readonly sends?: string | undefined;
+    readonly saved?: string | undefined;
     readonly refusesMedia?: string | null | undefined;
     readonly busy?: boolean | undefined;
     readonly cornerAtRest?: boolean | undefined;

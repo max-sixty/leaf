@@ -6,11 +6,9 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* The versions of the settings, sent and kept, in one row under the buttons, or over them
- * where that keeps them still (`placeVersions`, lf-playground.ts), whatever row the author
- * stood them in, which their words never widen. What doesn't fit two lines scrolls. */
+/* The versions of the settings, sent and kept, in one row under the buttons, whatever row
+ * the author stood them in, which their words never widen. */
 .lf-playground-versions {
-  order: 0;
   box-sizing: border-box;
   flex: none;
   grid-column: 1 / -1;
@@ -18,13 +16,6 @@ lf-playground {
   flex-wrap: wrap;
   gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height));
   inline-size: 100%;
-  /* Two lines and their box. */
-  --lf-playground-sent: calc(2.9 * var(--lf-text-xs) + 2 * var(--lf-sp-1) + 2px);
-  max-block-size: calc(
-    var(--lf-playground-sent) +
-      max(var(--lf-control-height) + var(--lf-sp-1), var(--lf-target-min))
-  );
-  overflow-y: auto;
   contain: inline-size;
 
   & > button {
@@ -49,7 +40,7 @@ lf-playground {
     align-content: center;
     padding-block: var(--lf-sp-1);
     block-size: auto;
-    min-block-size: var(--lf-playground-sent);
+    min-block-size: calc(2lh + 2 * var(--lf-sp-1) + 2px);
     color: var(--lf-ink);
     font: var(--lf-font-small);
 
@@ -68,8 +59,14 @@ lf-playground {
 :where(:has(> .lf-playground-versions)) {
   flex-wrap: wrap;
 }
+/* Where coming under the buttons would lift them (`KeepStill`, lf-playground.ts), and on a
+ * phone, whose settings stand on the window's foot. */
+.lf-playground-versions[data-lf-playground-over] {
+  order: -1;
+}
 @container (width < 44rem) {
   lf-playground[controls] > form:first-of-type > footer > .lf-playground-versions {
+    order: -1;
     flex-wrap: nowrap;
     overflow: auto hidden;
     scrollbar-width: none;
@@ -199,10 +196,6 @@ lf-playground[controls] {
   & > form ~ form,
   & > :not(form) {
     --lf-top: calc(var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px));
-  }
-  /* As tall as it stood before the versions came over its buttons. */
-  & > form:first-of-type {
-    block-size: var(--lf-playground-held, auto);
   }
   & > form {
     --lf-surface: var(--lf-card);
@@ -948,7 +941,7 @@ lf-playground[controls="rail"] {
       position: sticky;
       inset-block-end: calc(-1 * var(--lf-sp-3));
       z-index: 1;
-      margin: auto calc(-1 * var(--lf-playground-pad)) calc(-1 * var(--lf-sp-3));
+      margin: 0 calc(-1 * var(--lf-playground-pad)) calc(-1 * var(--lf-sp-3));
       padding: var(--lf-sp-3) var(--lf-playground-pad);
       padding-block-end: calc(var(--lf-sp-3) + var(--lf-playground-foot, 0px));
       border-block-start: 1px solid var(--lf-rule);

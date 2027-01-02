@@ -341,8 +341,9 @@ const documentRevisionFromReferer = Effect.fnUntraced(function* (
 });
 
 /** One of the page's files: a request for what the page loads has the copy of the revision
- *  that asked, and the address a link opens (`latest`) the active revision's. A reload
- *  repeats the `Referer` of the page the link was pressed on, so it can't say which. */
+ *  that asked, and the address a link opens (`latest`) the active revision's, where the
+ *  page still has the file. A reload repeats the `Referer` of the page the link was
+ *  pressed on, so it can't say which. */
 export const servePageFile = Effect.fn("assets.servePageFile")(function* (
   logicalPath: string,
   { latest = false }: { readonly latest?: boolean } = {},
@@ -353,24 +354,29 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
 > {
   const ctx = yield* PageRequest;
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const revision = yield* latest
-    ? ctx.source.activeRevision
-    : documentRevisionFromReferer(ctx, request.headers["referer"] ?? "");
-  if (revision === null) return yield* notFound;
+  const asking = yield* documentRevisionFromReferer(
+    ctx,
+    request.headers["referer"] ?? "",
+  );
+  const revisions = latest ? [yield* ctx.source.activeRevision, asking] : [asking];
   return yield* Effect.gen(function* () {
-    const artifact = yield* ctx.source.executingFor(revision);
-    const customAssetRoot =
-      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
-    const assetRoot =
-      customAssetRoot ??
-      `${ctx.pageRoot.replace(/\/+$/, "")}/${revisionPath(artifact.identity)}`;
-    const resource = deliveredResource(
-      artifact,
-      logicalPath,
-      deliveryAddress(ctx.pageRoot, assetRoot),
-    );
-    if (resource === undefined) return yield* notFound;
-    return yield* resourceResponse(resource, { "Leaf-Layer": artifact.layerIdentity });
+    for (const revision of revisions) {
+      if (revision === null) continue;
+      const artifact = yield* ctx.source.executingFor(revision);
+      const customAssetRoot =
+        ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
+      const assetRoot =
+        customAssetRoot ??
+        `${ctx.pageRoot.replace(/\/+$/, "")}/${revisionPath(artifact.identity)}`;
+      const resource = deliveredResource(
+        artifact,
+        logicalPath,
+        deliveryAddress(ctx.pageRoot, assetRoot),
+      );
+      if (resource !== undefined)
+        return yield* resourceResponse(resource, { "Leaf-Layer": artifact.layerIdentity });
+    }
+    return yield* notFound;
   }).pipe(catchRefused(404));
 });
 

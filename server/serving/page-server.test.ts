@@ -2274,6 +2274,13 @@ it.layer(PageServerTestLayer, {
           expect(second.frame).not.toBe(first.frame);
           expect(second.framed).toBe("23 days");
           expect(yield* second.at(first.frame)).toBe("15 days");
+
+          // The version that links to a file the page has dropped still opens its own.
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(`${pageDir}/page/planner.html`);
+          yield* fs.writeFileString(`${pageDir}/index.html`, SAMPLE_PAGE_HTML);
+          yield* activateSource(pageDir);
+          expect(yield* second.at(first.link)).toBe("15 days");
         }),
       (pageDir) =>
         Effect.gen(function* () {

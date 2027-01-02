@@ -124,7 +124,7 @@ const SERVED_PATH_RE = new RegExp(
   ].join("|")})$`,
 );
 const PAGE_RESOURCE_RE = new RegExp(
-  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
+  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${LATEST_DIR}|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 const refuseEvent = (

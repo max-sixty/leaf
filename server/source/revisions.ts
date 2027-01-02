@@ -688,8 +688,8 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       layerPaths,
     });
 
+    const unique = dedupFindings([...refused, ...faults]);
     if (refused.length > 0) {
-      const unique = dedupFindings([...refused, ...faults]);
       return yield* new RefusedError({
         reason: formatFindingsMessage(unique),
         findings: unique,
@@ -713,7 +713,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       packages,
       manifestBytes: manifest,
       digest: sha256Digest(manifest),
-      faults: dedupFindings(faults),
+      faults: unique,
     };
   },
 );

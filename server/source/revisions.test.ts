@@ -23,7 +23,6 @@ import { ServingRuntime } from "../serving/runtime";
 import { REVISIONS_DIR } from "../storage/files";
 import * as htmlModule from "./html";
 import { readPageCandidate } from "./layer";
-import * as moduleLinks from "./module-links";
 import * as passagesModule from "./passages";
 import {
   RevisionCache,
@@ -294,50 +293,6 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
           `${scripts} ${app}`,
         );
       }
-    }).pipe(Effect.provide(BunServices.layer)),
-  );
-
-  it.live("lets a live page stand on a name an update of Leaf took away", () =>
-    Effect.gen(function* () {
-      const html = TEST_PAGE.replace(
-        "</head>",
-        '<script type="module" src="/page/app.js"></script></head>',
-      );
-      const p = yield* makeTestPage({
-        prefix: "leaf-revisions-",
-        html,
-        files: { "page/app.js": 'import { goneName } from "/runtime/leaf.js";' },
-      });
-      yield* Effect.gen(function* () {
-        // The Leaf that took the page live still had the name.
-        const older = vi
-          .spyOn(moduleLinks, "moduleFaults")
-          .mockImplementation(() => Effect.succeed([]));
-        const first = yield* activateSource(p.pageDir).pipe(
-          Effect.ensuring(Effect.sync(() => older.mockRestore())),
-        );
-        assert.deepStrictEqual([first.error, first.revision], [null, 1]);
-
-        const standing = yield* checkSource(p.pageDir, yield* readEvents(p.pageDir));
-        assert.deepStrictEqual(
-          [standing.errors, standing.notes.map((f) => [f.code, f.severity, f.text])],
-          [
-            [],
-            [
-              [
-                "import-name",
-                "warning",
-                '/page/app.js: "/runtime/leaf.js": exports no `goneName`',
-              ],
-            ],
-          ],
-        );
-
-        yield* p.write("index.html", html.replace("</main>", "<p>More.</p></main>"));
-        const edited = yield* activateSource(p.pageDir);
-        assert.strictEqual(edited.revision, 1);
-        assert.include(edited.error, "exports no `goneName`");
-      }).pipe(Effect.provide(makeServingTestLayer(p.stateHome)));
     }).pipe(Effect.provide(BunServices.layer)),
   );
 

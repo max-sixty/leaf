@@ -1012,22 +1012,20 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   if (pageCandidate !== null) {
     const { declarations, packages, registry: composed } = pageCandidate;
     const path = pathService.join(pageDir, "page", "registry.json");
-    // A change to the page is refused while it declares a name Leaf doesn't know, or runs
-    // a script no browser could load. A revision that already stands, as on a page opened
-    // after Leaf was updated, goes on with a warning: refusing it would keep no better
-    // page, and would hold back the agent's replies.
-    for (const finding of declarationFindings(declarations, composed, path))
-      allFindings.push(
-        toStructuredFinding(
-          rev.unchanged ? { ...finding, severity: "warning" } : finding,
-        ),
-      );
-    for (const fault of artifact?.faults ?? [])
+    // What an update of Leaf can break on a page nobody has changed refuses a change to
+    // the page, and only warns on a revision that is already live: refusing that would
+    // keep no better page, and would hold back the agent's replies.
+    for (const found of [
+      ...declarationFindings(declarations, composed, path),
+      ...(artifact?.faults ?? []),
+    ]) {
+      const finding = toStructuredFinding(found);
       allFindings.push(
         rev.unchanged
-          ? { ...fault, severity: "warning", refuses: false, text: fault.said }
-          : fault,
+          ? { ...finding, severity: "warning", refuses: false, text: finding.said }
+          : finding,
       );
+    }
     allFindings.push(...(yield* packageAdvice(packages, composed)));
   }
   const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));

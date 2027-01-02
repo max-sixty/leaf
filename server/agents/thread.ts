@@ -56,7 +56,7 @@ import {
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
-import { movedThreadEntries, revisionWarnings } from "./warnings";
+import { movedThreadEntries, revisionWarnings, takeLeafChange } from "./warnings";
 import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -919,6 +919,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                   events: beforeEvents,
                   activation: record,
                   after: last,
+                  leafChanged: yield* takeLeafChange(canonicalDir).pipe(
+                    Effect.orElseSucceed(() => false),
+                  ),
                   settled: placed ? threadId : undefined,
                 }).pipe(Effect.orElseSucceed(() => []))),
               );

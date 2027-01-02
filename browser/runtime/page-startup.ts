@@ -189,13 +189,14 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             ? { id: open.id, reader: open.at }
             : null;
         });
+        const putAway: typeof floatingPanel.putThreadAway = (list, from) => {
+          margin.closeCard();
+          closeReader();
+          return floatingPanel.putThreadAway(list, from);
+        };
         const threadAddress = yield* createThreadAddress({
           shown: openThreadAtom,
-          putAway: (list, from) => {
-            margin.closeCard();
-            closeReader();
-            return floatingPanel.putThreadAway(list, from);
-          },
+          putAway,
           openPageThread: anchorTravel.openPageThread,
         });
         yield* history.attach({
@@ -281,6 +282,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* Layer.build(
           focusModeLayer({
             openThread: (threadId) => void anchorTravel.openPageThread(threadId),
+            closeThread: () => void putAway(null, null),
             landSlice: (slice) => {
               const target = !config.offlineInteractive ? arrivalFocusIn(slice) : null;
               if (!target) return false;

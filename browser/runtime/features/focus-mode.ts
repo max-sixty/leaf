@@ -90,9 +90,11 @@ function outside(slice: Element) {
  *  `parentFocusAtom` and perform zero DOM scans on page updates or teardown. */
 export const focusModeLayer = ({
   openThread,
+  closeThread,
   landSlice,
 }: {
   readonly openThread: (threadId: string) => void;
+  readonly closeThread: () => void;
   readonly landSlice: (slice: Element) => boolean;
 }) =>
   Layer.effectDiscard(
@@ -103,10 +105,10 @@ export const focusModeLayer = ({
       const markHidden = syncAttrMap("data-lf-focus-hidden");
       const mark = ({ target, expanded }: Focus, slice: Element | null) => {
         const root = document.documentElement;
-        setAttrIfChanged(root, "data-lf-focus", target);
-        setAttrIfChanged(root, "data-lf-focus-expanded", expanded ? "1" : null);
         const shown = slice === document.body ? null : slice;
         const alone = expanded ? null : shown;
+        setAttrIfChanged(root, "data-lf-focus", target);
+        setAttrIfChanged(root, "data-lf-focus-expanded", expanded ? "1" : null);
         markSlice(shown);
         markHidden(new Map((alone ? outside(alone) : []).map((el) => [el, "1"])));
         if (alone) reveal(alone, () => true);
@@ -139,14 +141,20 @@ export const focusModeLayer = ({
         ({ focus, slice, threadId, waiting }) =>
           Effect.sync(() => {
             mark(focus, slice);
-            if (
-              focus.target?.startsWith("thread:") &&
-              threadId &&
-              threadId !== opened
-            ) {
-              opened = threadId;
-              openThread(threadId);
+            // A thread's question is answered in the thread, so opening it lands the user
+            // there. In its slice stands another question, if any, whose digits would
+            // answer that one.
+            const thread = focus.target?.startsWith("thread:") ? threadId : null;
+            if (thread) {
+              if (thread !== opened || registry.get(landingDue.atom)) {
+                landingDue.set(false);
+                openThread(thread);
+              }
+              opened = thread;
+              return;
             }
+            if (opened) closeThread();
+            opened = null;
             if (!slice || !registry.get(landingDue.atom)) return;
             reveal(slice, () => true);
             // Once initial state has arrived, stop retrying even if this slice holds no

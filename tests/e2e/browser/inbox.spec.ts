@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
 import { openPage, tabOnto } from "../harness/waits.ts";
+import { consumeBrowserErrors } from "../harness/watches.ts";
 
 test.use({ watchShifts: false });
 
@@ -257,6 +258,61 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
     "Indexer Benchmark",
   );
   await expect(provenance).toContainText("Left queue");
+});
+
+test("a question asked in a thread is answered in the thread", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
+  const review = await open(MULTI_PAGE_HTML);
+  const { id } = await review.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    title: "Release notes",
+    text: "Who signs off the release notes?",
+    question: true,
+  });
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await openPage(page, queue.baseUrl);
+  const frame = page.frameLocator("lf-inbox iframe:not([inert])");
+  const back = page.getByRole("button", { name: "Queue", exact: true });
+  const thread = frame.locator(".lf-fp-view");
+  const row = (text: string) =>
+    page.locator("lf-inbox .lf-inbox-row").filter({ hasText: text });
+
+  // The page's first question stands behind the thread. Its digits must not reach it.
+  await row("Release notes").click();
+  await expect(thread).toContainText("Who signs off the release notes?");
+  await expect(thread).toBeFocused();
+  await page.keyboard.press("1");
+  await page.keyboard.press("c");
+  await page.keyboard.type("Priya");
+
+  await back.click();
+  await row("Default client timeout?").click();
+  await expect(frame.locator("#dec-timeout")).toBeFocused();
+  await expect(thread).toBeHidden();
+  // The press that left the thread was in the page around the frame.
+  await consumeBrowserErrors(page, { code: "words-left-screen", words: "Priya" });
+
+  await back.click();
+  await row("Release notes").click();
+  await expect(thread).toBeFocused();
+  await page.keyboard.press("c");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.locator("lf-inbox .lf-inbox-provenance")).toContainText(
+    "Left queue",
+  );
+  const events = await review.readEvents();
+  expect(events.filter(({ verb }) => verb === "choose")).toEqual([]);
+  expect(events.filter(({ parent }) => parent === id).map(({ text }) => text)).toEqual([
+    "Priya",
+  ]);
 });
 
 test("the queue is one Tab stop, on the row the user is at", async ({

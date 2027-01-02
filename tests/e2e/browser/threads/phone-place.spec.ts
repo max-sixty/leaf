@@ -675,7 +675,12 @@ test(
     await appendAgentReply(served, root, "The reports read it. ".repeat(12));
     await told(page);
     const save = message.getByRole("button", { name: "Save" });
-    for (const words of [", in weeks", ", or in days where that is simpler for you"]) {
+    for (const words of [
+      ", in weeks",
+      ", or in days where that is simpler for you",
+      // More than the panel shows at once.
+      ", since each one is read on its own".repeat(12),
+    ]) {
       await page.keyboard.insertText(words);
       await rendered(page);
       const at = (await save.boundingBox())!;

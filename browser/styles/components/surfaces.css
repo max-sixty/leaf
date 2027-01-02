@@ -791,6 +791,28 @@ summary {
     --lf-more-down: initial;
     scroll-padding-block-end: 0;
   }
+  /* An open rewrite's head stays at the top while its message passes under it, so Discard
+     and Save stay in reach however long the message is. Under a finger they are the only
+     way to end the rewrite, since Return makes a new line. Its ground runs over the
+     field's frame at the sides, and up over a panel's padding. */
+  &[data-lf-more-above]:has(.lf-msg-editor) {
+    --lf-more-up: initial;
+    scroll-padding-block-start: calc(var(--lf-msg-head-height) + 10px);
+  }
+  &[data-lf-more-above] .lf-msg:has(> .lf-msg-body > .lf-msg-editor) > .lf-msg-head {
+    position: sticky;
+    z-index: 1;
+    inset-block-start: 0;
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset-block: -11px 0;
+      /* Past the field's focus ring at the end, and no further, which would scroll. */
+      inset-inline: -1rem -3px;
+      background: var(--lf-msg-ground);
+    }
+  }
   &:focus-within {
     --lf-more-mask: initial;
   }

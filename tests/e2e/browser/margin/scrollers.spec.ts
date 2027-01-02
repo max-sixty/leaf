@@ -30,7 +30,7 @@ import {
   SUBJECT_MARK,
   wheelStep,
 } from "./helpers.ts";
-import { commentOn, readEdges, rectsMeet } from "../../harness/actions.ts";
+import { boxOf, center, commentOn, readEdges, rectsMeet } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -858,6 +858,42 @@ test(
     await rendered(page);
     await page.mouse.move(600, 500);
     await assertFollowsInEveryFrame(page, ":root");
+  },
+);
+
+test(
+  "a marker in a log takes its press after the pane around the log scrolls",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const lines = (id: string) =>
+      Array.from(
+        { length: 30 },
+        (_, n) => `<p id="${id}-${n}">The export wrote tenant ${n} to its archive.</p>`,
+      ).join("");
+    const served = await serve(
+      leafPage(
+        "Export log",
+        `<lf-pane id="findings" label="Findings"><div id="findings-body">${lines("before")}
+<div id="log" data-scrollable="start" style="--lf-scroll-height: 10rem">${lines("line")}</div>
+${lines("after")}</div></lf-pane>`,
+        { layout: "workspace" },
+      ),
+      { events: [commentOn("line-6", "Which tenant?")] },
+    );
+    await openPage(page, served.url);
+    const marker = rowFor(page, "line-6").locator(".lf-margin-marker");
+    const turn = async (box: string, by: number, y: number) => {
+      await page.mouse.move(200, y);
+      await page.mouse.wheel(0, by);
+      await scrollSettled(page, box);
+      await rendered(page);
+    };
+    await turn("#findings-body", 960, 200);
+    await turn("#log", 200, (await boxOf(page.locator("#log"))).y + 60);
+    await turn("#findings-body", -200, 120);
+    // Playwright's own click waits for the marker to take a press.
+    await page.mouse.click(...(await center(marker)));
+    await expect(page.locator(".lf-margin-preview .lf-msg")).toHaveText(/Which tenant\?/);
   },
 );
 

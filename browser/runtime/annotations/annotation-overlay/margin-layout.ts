@@ -138,6 +138,7 @@ import { proseMeasure, proseRect, railStands } from "../../readings/content-layo
 import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
+import { WEBKIT } from "../../shared/webkit.js";
 import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
@@ -1724,8 +1725,24 @@ function standLayout(
       if (scrollY < readWindow.top || scrollY > readWindow.bottom) scheduleRowLayout();
     } else if (!inChrome(source)) pageMoved = pass;
   });
+  // WebKit hears a press on a row in a scroller inside `box` where the row stood before
+  // `box` scrolled, until a style on the row or around it changes
+  // (browser/browser-support.md, "A press on a box anchored in nested scrollers, in
+  // WebKit").
+  let carried = 0;
+  const carryPresses = (box: Element) => {
+    const moved = new Set<string | undefined>();
+    for (const [scroller, lane] of carriers.lanes)
+      if (scroller !== box && renderedUnder(scroller, box)) moved.add(lane);
+    if (!moved.size) return;
+    carried += 1;
+    for (const { row } of rows.values())
+      if (moved.has(carriers.stoodAt(row.element)?.lane))
+        inlineStyle(row.element).setProperty("--lf-carried", String(carried));
+  };
   const stopScrollEnds = watchScrollEnds((box) => {
     if (inChrome(box)) return;
+    if (WEBKIT) carryPresses(box);
     if (box === pageScroller) {
       if (scrollX !== laidOutScrollX && carriers.hasVerticalCarriers())
         scheduleMarginLayout();

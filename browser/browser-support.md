@@ -225,6 +225,21 @@ in Playwright's WebKit 2413 on January 1, 2027; a plain page with the same boxes
 width, so what sets it off isn't known. Recheck: take the width out and run
 `a press inside a full view sample leaves the sample its width` in WebKit.
 
+### A press on a box anchored in nested scrollers, in WebKit
+
+Where a fixed box is anchored to a row in a scroller, and the fixed box holding it is
+anchored to that scroller, a scroll of the box around the scroller leaves WebKit taking
+presses where the box stood before. It draws the box in the right place. So a comment's
+marker beside a row of a log or table that scrolls inside a pane couldn't be pressed once
+the pane had scrolled. Any style change on the box or around it ends it, so in WebKit the
+margin writes a property on those markers at the end of such a scroll (`margin-layout.ts`,
+`carryPresses`).
+
+Recheck:
+`a marker in a log takes its press after the pane around the log scrolls`
+(`tests/e2e/browser/margin/scrollers.spec.ts`) fails in WebKit without that write. Once it
+passes, delete the write. Seen on January 2, 2027 in WebKit build 2413.
+
 ### An anchor inside an SVG foreignObject in Chromium
 
 A box anchored to HTML inside an SVG `<foreignObject>` takes its `anchor()` fallback,

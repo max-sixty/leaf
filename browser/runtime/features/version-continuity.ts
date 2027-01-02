@@ -13,11 +13,11 @@
  * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
  * (`captureView`), the thread view and where they were in it, which reader the margin's
  * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
- * panel's list, focus with its caret, and the values typed into authored
- * controls and their disclosures, but for a control the user has changed since the
- * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
- * it: an open popover, the comparison, the pointer's place and a resolved thread's
- * reply session (the maintainer's pick).
+ * panel's list, focus with its caret, the values typed into authored controls and their
+ * disclosures, but for a control the user has changed since the document started, and
+ * where each recording was. What the checkpoint doesn't hold, a reload loses whoever
+ * asked for it: an open popover, the comparison, the pointer's place and a resolved
+ * thread's reply session (the maintainer's pick).
  *
  * An in-place patch is no navigation, so it restores the page's place, focus by the
  * control's name (readings/control-name.js), and the selected question by id itself.
@@ -83,6 +83,7 @@ import {
   fragmentAddress,
   fragmentShown,
   fragmentTarget,
+  revealAnchor,
   revealFragment,
   elementOf,
 } from "../readings/anchor-resolution.js";
@@ -97,6 +98,7 @@ import { bringBackSurfaceOf } from "../readings/off-flow.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
+  foldedPassage,
   hasLandmark,
   leftPlace,
   pageReadingBlock,
@@ -394,6 +396,29 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         if (scroller) recordPlaces([scroller], { currentLocation: located });
       }
     });
+  }
+
+  // A revision can fold the passage the user points at, as a review's next round folds the
+  // one before it, or the line at the window's top. One of them opens where they are, and
+  // what they weren't reading stays folded.
+  async function restoreThroughRevision(
+    { pointed, ...view }: CapturedView & { pointed: ReadingPlace | null },
+    currentIntent: UserIntent,
+  ) {
+    const [read] = [pointed, view.page].flatMap((page) => {
+      const folded = page && foldedPassage(page);
+      return folded ? [{ page, folded }] : [];
+    });
+    if (!read) return restoreView(view, currentIntent);
+    const { page, folded } = read;
+    const reading = { ...view, page };
+    const shown = folded.words && reveal(folded.words, currentIntent);
+    restoreView(reading, currentIntent);
+    // A widget draws what opens in it, such as a tab's view, after the reveal returns.
+    if (folded.widget) await revealAnchor(folded.widget, folded.anchor, currentIntent);
+    else if (shown?.pending) await shown.ready;
+    else return;
+    if (currentIntent()) restoreOnceDrawn(reading, currentIntent);
   }
 
   // An arrival's view can name words the page's own script has yet to draw, as one that
@@ -1321,7 +1346,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   return {
     departing,
     captureView,
-    restoreView,
+    restoreThroughRevision,
     releaseHolds: () => holds.clear(),
     captureEditingContinuity,
     landContinuity,

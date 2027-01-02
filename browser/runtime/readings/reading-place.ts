@@ -45,6 +45,11 @@
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
  *   that replaces one of its boxes takes the offset back too.
  *
+ * A revision can fold what the user points at, which the line at the edge says nothing of.
+ * So a revision also takes the passage under the pointer, or the one a surface they are on
+ * is about (`pointedPassage`), and where it folds that, opens it and keeps it as their
+ * place. Where it doesn't, the place above stands, wherever the pointer rests.
+ *
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace` returns
  * the user to it. The live nodes in one are held weakly, so a revision that replaces them
  * leaves the line or the section to stand for them, as does writing the place to history. A
@@ -78,6 +83,7 @@ import { contentsRects, DRAWING, draws } from "../shared/shown-box.js";
 import { isWithin, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
+  closedOver,
   eachRenderedElement,
   isText,
   renderedOrder,
@@ -93,6 +99,7 @@ import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
   anchorForPassage,
+  awaitsDrawing,
   quoteRepeats,
   resolveAnchor,
   elementOf,
@@ -127,6 +134,7 @@ import {
   recentPlaceInput,
   underPointer,
   pointsAt,
+  pointsInPage,
   readingAt,
   readingLine,
   scrolledSinceFocus,
@@ -872,12 +880,77 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   return view;
 }
 
-// The quote's words where the page draws every one of them, else none.
+/** The passage the user points at, or that the surface they are on is about, as a place
+ *  read where `page`, the place the page is at, was. Null where neither names words. */
+export function pointedPassage(page: ReadingPlace | null): ReadingPlace | null {
+  const band = landingBand(pageScroller);
+  const body = pageDocument();
+  const column = band && columnIn(null, body);
+  if (!page || !band || !column) return null;
+  const held = recentPlaceInput() === "focus" ? focusInSight() : null;
+  const about = held && subjectOf(held);
+  const point = about ? null : pointsInPage();
+  const at = about
+    ? placeHolder(about)
+    : point && elementsAt(point.x, point.y, document).find(standsIn(column, false));
+  if (!at || (about && !seenAtRest(about))) return null;
+  const y = about ? placeBox(about).top : point!.y;
+  // The margin beside a passage names nothing in it.
+  const names = ({ block }: Line) => {
+    if (!point) return isWithin(at, block) || isWithin(block, at);
+    const { left, right, top, bottom } = placeBox(block);
+    return point.x >= left && point.x < right && y >= top && y < bottom;
+  };
+  // In the space between two lines the pointer names the lower, and under a block's last
+  // line, that one.
+  const lines = [...linesDown(column)];
+  const named = lines.filter(names);
+  const first = named.find(({ box }) => y < box.bottom) ?? named.at(-1);
+  if (!first) return null;
+  // A line whose words can't be told from others like them, as a diff's file name, leaves it
+  // to the next that can.
+  for (const { segments } of lines.slice(lines.indexOf(first))) {
+    const quoted = lineAnchor(segments);
+    if (quoted)
+      return {
+        ...quoted.anchor,
+        y: page.y,
+        scroller: page.scroller,
+        width: page.width,
+        revision: page.revision,
+        quoteTop: segmentsBox(segments).top - band.top,
+      };
+  }
+  return null;
+}
+/** What a revision folded of the words a place names, for its caller to open: the element
+ *  holding them, or the widget to ask for them where it holds them undrawn. Null where the
+ *  page shows them, where nothing can open them or its widget's data holds them no more,
+ *  and for a page left at its top. */
+export function foldedPassage(view: ReadingPlace) {
+  if (!view.quote || view.start) return null;
+  if (focusedPlace(view) || drawnPlace(view[DRAWN_PLACE])) return null;
+  const anchor = { ...view, quote: view.quote, element: view.element ?? null };
+  const at = resolveAnchor(anchor);
+  const [words] = targetSegments(at);
+  if (words) return closedOver(words.node) && { words: renderedParent(words.node) };
+  const widget = awaitsDrawing(anchor, at) && elementOf(view);
+  // A widget on show that is still drawing has folded nothing.
+  if (!widget || (widget.ariaBusy === "true" && widget.checkVisibility())) return null;
+  return { widget, anchor };
+}
+
+// The quote's words where the page shows every one of them, else none. Words that a
+// `content-visibility: auto` box leaves undrawn until it comes near the window are shown:
+// they have a place to go to, which is what draws them.
 const drawnQuote = (view: ReadingPlace) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
-  return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
+  const shown = (holder: Element | null) =>
+    drawsText(holder) ||
+    holder?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  return segments.every(({ node }) => shown(renderedParent(node))) ? segments : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
 // drawing the edge cut, the passage's drawn words, or what stands for the line's block.

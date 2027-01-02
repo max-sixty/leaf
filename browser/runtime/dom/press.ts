@@ -178,6 +178,10 @@ export const claimReleaseClick = () => {
 // count as that press either. Tab and Shift+Tab also move focus into a frame, and a box
 // holding typed words closes only on a key or press meant to close it
 // (browser/AGENTS.md, "Typed words survive").
+//
+// The maintainer asked that the mouse press bringing the user back to a page, as from
+// Fleet's side panel, leave an open thread in place. Of what goes on a press away, only
+// menus go at that press, as the browser's own popovers do. A tap acts from the first.
 const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);
@@ -210,7 +214,10 @@ export const onMenuPressAway = (
   onPress((start, begun) => {
     const from = pressedAt(begun);
     if (start.button !== 0 || !away(from)) return null;
-    const claims = start.pointerType === "touch" && menu();
+    const isMenu = menu();
+    // Read as the press begins, before it brings focus in (dom/user-inputs.js).
+    if (!isMenu && start.pointerType === "mouse" && !document.hasFocus()) return null;
+    const claims = start.pointerType === "touch" && isMenu;
     if (claims) claimReleaseClick();
     if (!dismiss) return null;
     return (end, completed) => {

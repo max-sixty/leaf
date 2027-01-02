@@ -21,7 +21,7 @@ import {
   Stream,
 } from "effect";
 import { Base64Url, Hex } from "effect/encoding";
-import { NetAddress } from "effect/net";
+import { IpNetwork, NetAddress } from "effect/net";
 
 const textEncoder = new TextEncoder();
 
@@ -82,6 +82,20 @@ export const isLoopbackIp = (host: string): boolean => {
   return Result.isSuccess(parsed)
     ? NetAddress.isLoopback(NetAddress.toCanonical(parsed.success))
     : false;
+};
+
+// Carrier-grade NAT's addresses, from which Tailscale numbers machines.
+const SHARED = IpNetwork.fromStringUnsafe("100.64.0.0/10");
+
+/** Whether `address` is an IP address that only machines on its own network can reach. */
+export const isPrivateIp = (address: string): boolean => {
+  const parsed = NetAddress.ipFromString(address);
+  if (Result.isFailure(parsed)) return false;
+  const ip = NetAddress.toCanonical(parsed.success);
+  if (NetAddress.isLinkLocal(ip) || IpNetwork.contains(SHARED, ip)) return true;
+  return NetAddress.isIpv4Address(ip)
+    ? NetAddress.isPrivate(ip)
+    : NetAddress.isUniqueLocal(ip);
 };
 
 /** Constant-time UTF-8 string comparison for bearer/bridge/key verification. */

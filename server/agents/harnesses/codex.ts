@@ -17,7 +17,7 @@ import { homeDir } from "../../platform/fs-ops";
 import { readLeaseRecord } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
-import { readEnv, shellQuote } from "../../platform/util";
+import { readEnv, shellJoin } from "../../platform/util";
 import { htmlElements, isHtmlText } from "../../source/html";
 import type { StateHomeService } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
@@ -364,11 +364,11 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       inputUnpicked: (pageDir, listening) =>
         listening
           ? `Poll ${POLL_UNIFIED_EXEC}.`
-          : `Run \`leaf page claim ${shellQuote(pageDir)}\`, which hands them to this task in a new turn or says how else to get them.`,
+          : `Run \`${shellJoin("leaf", "page", "claim", pageDir)}\`, which hands them to this task in a new turn or says how else to get them.`,
       nothingListening: (pageDir, listening) =>
         listening
           ? `the Codex page is still live. Keep this turn active and poll ${POLL_UNIFIED_EXEC}.`
-          : `no delivery adapter. Start \`leaf page claim ${shellQuote(pageDir)}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
+          : `no delivery adapter. Start \`${shellJoin("leaf", "page", "claim", pageDir)}\` so this turn can finish and later updates start new turns; or run \`${shellJoin("leaf", "page", "close", pageDir)}\` if the page is done.`,
     };
 
     return { runtime, chatExists };

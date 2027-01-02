@@ -29,7 +29,7 @@ import {
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { getOrInsert, providing, randomHex, shellQuote } from "../platform/util";
+import { getOrInsert, providing, randomHex, shellJoin } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
@@ -218,7 +218,7 @@ export const pointerContext = (delivery: DeliveredBatches): string => {
   const updates = count === 1 ? "1 update" : `${count} updates`;
   const opening =
     `Leaf has ${updates} from the user on ${pages} for your turn. Read them with ` +
-    `\`leaf delivery read ${shellQuote(delivery.id)}\` before answering.`;
+    `\`${shellJoin("leaf", "delivery", "read", delivery.id)}\` before answering.`;
   return `${opening}\n\n${deliveryPointerXml(delivery.id)}`;
 };
 
@@ -1611,7 +1611,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             return yield* new DeliveryRefusedError({
               reason:
                 `only a session that holds ${txn.pageDir} can take this delivery; ` +
-                `\`leaf page claim ${shellQuote(txn.pageDir)}\` in an agent session takes the page`,
+                `\`${shellJoin("leaf", "page", "claim", txn.pageDir)}\` in an agent session takes the page`,
             });
           }
           const refusal = yield* withFsPathLock(writeRefusal(txn.pageDir)).pipe(
@@ -1623,7 +1623,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           const replaced =
             `the log of ${txn.pageDir} has been replaced since this delivery; ` +
-            `\`leaf page state ${shellQuote(txn.pageDir)}\` lists the answers you owe there`;
+            `\`${shellJoin("leaf", "page", "state", txn.pageDir)}\` lists the answers you owe there`;
           const expected = new Map<number, string>();
           for (const ev of batch.events) expected.set(ev.seq, ev.id);
           const delivered = new Map<number, EventRecord>();
@@ -1866,7 +1866,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         if (options?.noAck) {
           return presented(
             yield* readDelivery(deliveryId),
-            `Acknowledge this delivery with \`leaf delivery ack ${shellQuote(deliveryId)}\` before handling its input.`,
+            `Acknowledge this delivery with \`${shellJoin("leaf", "delivery", "ack", deliveryId)}\` before handling its input.`,
             { printed: true },
           );
         }

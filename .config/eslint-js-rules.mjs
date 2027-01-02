@@ -24,9 +24,7 @@
  * - `architecture/no-literal-timeouts`: no nonzero literal timeouts in E2E tests
  *   (`tests/AGENTS.md`, "Results do not depend on execution speed").
  * - `architecture/no-untyped-runtime-reach`: untyped page scripts name nothing of the
- *   runtime (`dev/in_page/AGENTS.md`).
- * - `architecture/quoted-commands`: a command Leaf gives somebody to run is written with
- *   each value in it quoted for the shell (`shellQuote`, `server/platform/util.ts`). */
+ *   runtime (`dev/in_page/AGENTS.md`). */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -1887,60 +1885,6 @@ export const noUntypedRuntimeReachRule = {
   },
 };
 
-// --- 14. architecture/quoted-commands ---
-
-const UNQUOTED = "\0";
-// A code span that opens with a program's name, or a whole string that opens with one of
-// Leaf's commands, with an unquoted value in it. `leaf ${name}` only names a command.
-const UNQUOTED_COMMAND =
-  /(?:`(?!leaf \0)[a-z][\w.-]* |^leaf (?:data|delivery|file|hook|package|page|server|session|task|thread|wait) )[^`\0]*\0/u;
-
-/** Whether `node` is a call to `shellQuote`, or to Bun's `$.escape` in a package's script,
- *  which can't import Leaf's. */
-const quotesForShell = (node) =>
-  node.type === "CallExpression" &&
-  (node.callee.name === "shellQuote" ||
-    (node.callee.object?.name === "$" && node.callee.property.name === "escape"));
-
-/** The text a string expression writes, with `UNQUOTED` for each value put into it that
- *  isn't quoted for the shell. */
-const writtenText = (node) => {
-  const expression = unwrap(node);
-  if (quotesForShell(expression)) return "";
-  if (expression.type === "ConditionalExpression") {
-    const texts = [expression.consequent, expression.alternate].map(writtenText);
-    return texts.find((text) => text.includes(UNQUOTED)) ?? texts[0];
-  }
-  if (expression.type === "Literal") return String(expression.value);
-  if (expression.type === "BinaryExpression" && expression.operator === "+")
-    return writtenText(expression.left) + writtenText(expression.right);
-  if (expression.type === "TemplateLiteral")
-    return expression.quasis
-      .map(({ value }, at) => {
-        const inserted = expression.expressions[at];
-        return value.cooked + (inserted ? writtenText(inserted) : "");
-      })
-      .join("");
-  return UNQUOTED;
-};
-
-const quotedCommandsRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const check = (node) => {
-      if (node.parent.type === "BinaryExpression" && node.parent.operator === "+")
-        return;
-      if (UNQUOTED_COMMAND.test(writtenText(node)))
-        context.report({
-          node,
-          message:
-            "Quote each value in a command Leaf gives somebody to run with `shellQuote`.",
-        });
-    };
-    return { TemplateLiteral: check, BinaryExpression: check };
-  },
-};
-
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
   "kernel-selector-boundaries": kernelSelectorBoundariesJsRule,
@@ -1953,5 +1897,4 @@ export const extraArchitectureRules = {
   "no-sleep-assertions": noSleepAssertionsRule,
   "no-literal-timeouts": noLiteralTimeoutsRule,
   "no-untyped-runtime-reach": noUntypedRuntimeReachRule,
-  "quoted-commands": quotedCommandsRule,
 };

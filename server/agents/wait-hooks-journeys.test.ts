@@ -216,7 +216,7 @@ describe("agents/wait-hooks-journeys", () => {
                 decision: "block",
                 reason:
                   "Leaf needs attention:\n" +
-                  `- ${codexPage}: no delivery adapter. Start \`leaf page claim ${codexPage}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
+                  `- ${codexPage}: no delivery adapter. Start \`leaf page claim ${codexPage}\` so this turn can finish and later updates start new turns; or run \`leaf page close ${codexPage}\` if the page is done.`,
               });
 
               const waitScope = yield* Scope.make();

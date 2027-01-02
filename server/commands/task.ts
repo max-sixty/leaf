@@ -20,7 +20,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { shellQuote } from "../platform/util";
+import { shellJoin } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
 import { namedQuestion } from "../records/questions";
@@ -119,16 +119,18 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
       );
       if (standing.length > 0) {
         const again = [
-          ...["leaf", "task", "status", tx.pageDir, record.id, status],
+          "leaf",
+          "task",
+          "status",
+          tx.pageDir,
+          record.id,
+          status,
           ...(options?.text === undefined ? [] : ["--text", options.text]),
           // `task status` replaces a task's blocks, so the command repeats those it has.
           ...(options?.blocks ?? []).flatMap((id) => ["--blocks", id]),
         ];
         yield* noteFindings(
-          agentFindings.openQuestions(
-            again.map(shellQuote).join(" "),
-            standing.map(namedQuestion),
-          ),
+          agentFindings.openQuestions(shellJoin(...again), standing.map(namedQuestion)),
         );
       }
       return record;

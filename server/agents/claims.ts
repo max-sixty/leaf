@@ -18,7 +18,7 @@ import {
   type PlatformError,
 } from "effect";
 import { sandboxRemedy } from "../platform/sandbox";
-import { providing, randomHex, shellQuote } from "../platform/util";
+import { providing, randomHex, shellJoin } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
 import {
@@ -151,8 +151,8 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         if (yield* pageServices.isPreview(pageDir)) return;
         const behindRoot = yield* sessions.hooksBehind(harness.session);
         if (behindRoot === undefined) return;
-        const own = shellQuote(pathService.join(behindRoot, "bin", "leaf"));
-        const currentLauncher = shellQuote(yield* launcher());
+        const own = shellJoin(pathService.join(behindRoot, "bin", "leaf"));
+        const currentLauncher = shellJoin(yield* launcher());
         return yield* new RefusedError({
           reason:
             "this session's hooks run an older Leaf, which can't read pages at this " +
@@ -356,7 +356,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           reason:
             `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +
             "its layer. Work on the page through that session, or take it over first by " +
-            `running \`leaf page claim ${shellQuote(pageDir)}\` in an agent session`,
+            `running \`${shellJoin("leaf", "page", "claim", pageDir)}\` in an agent session`,
         });
       });
 

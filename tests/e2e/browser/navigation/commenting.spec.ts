@@ -321,6 +321,41 @@ test("comment enters the selected passage's field and takes its letters", async 
   await page.keyboard.press("Escape");
 });
 
+test("a key held past the box it opens types nothing there until it is pressed again", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(TARGETS_PAGE)).url);
+  await selectProse(page);
+  // Playwright sends each later `down` of a key still held as a repeat.
+  await page.keyboard.down("c");
+  const field = page.locator(".lf-response-control");
+  await expect(field).toBeFocused();
+  await page.keyboard.down("c");
+  await page.keyboard.down("c");
+  await page.keyboard.up("c");
+  await expect(field).toHaveJSProperty("value", "");
+  await page.keyboard.down("c");
+  await page.keyboard.down("c");
+  await page.keyboard.up("c");
+  await expect(field).toHaveJSProperty("value", "cc");
+
+  // Tab held goes on through the field.
+  await page.keyboard.press("Tab");
+  await expect(field).not.toBeFocused();
+  await page.keyboard.down("Shift");
+  await expect
+    .poll(async () => {
+      await page.keyboard.down("Tab");
+      return field.evaluate((node) => node.matches(":focus, :focus-within"));
+    })
+    .toBe(true);
+  await page.keyboard.down("Tab");
+  await expect(field).not.toBeFocused();
+  await page.keyboard.up("Tab");
+  await page.keyboard.up("Shift");
+});
+
 test("leaving a passage's field for another target or its holding element drops c from the passage", async ({
   page,
   serve,

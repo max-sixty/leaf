@@ -1686,6 +1686,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* An ephemeral afterimage of a taken hint chip (readings/key-badges/hints.ts,
      `flashChip`), held at the chip's viewport seat while the action runs immediately. */
   .lf-hint-confirm {
+    display: flex;
     position: fixed;
     pointer-events: none;
     z-index: var(--lf-z-key-badges);

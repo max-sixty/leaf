@@ -439,6 +439,13 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
       .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().right));
     expect(ends.length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...ends) - Math.min(...ends)).toBeLessThanOrEqual(0.5);
+    const middle = async (part: string) => {
+      const { y, height } = await boxOf(row.locator(part));
+      return y + height / 2;
+    };
+    const name = await middle(".lf-fp-label");
+    expectNear(await middle(".lf-binding-sequence"), name, 0.5);
+    expectNear(await middle(".lf-fp-value"), name, 0.5);
 
     await row.click();
     await expect(view).toBeVisible();

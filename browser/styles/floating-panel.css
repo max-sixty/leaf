@@ -1619,10 +1619,11 @@
   }
   /* Every row keeps the same final column for its submenu arrow, so its shortcut ends at
      the same edge even when that column is empty. The column stands centered on the name's
-     first line, its value with its keys and symbols, so the smaller value's baseline
-     stands a little above the name's, a gap Leaf leaves (browser/AGENTS.md, "Words share
-     a baseline by layout alone"). */
+     first line, whose font it takes for that, its value with its keys and symbols, so the
+     smaller value's baseline stands a little above the name's, a gap Leaf leaves
+     (browser/AGENTS.md, "Words share a baseline by layout alone"). */
   .lf-fp-end {
+    font: inherit;
     display: grid;
     grid-template-columns: auto auto 16px;
     align-self: start;

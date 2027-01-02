@@ -1309,6 +1309,11 @@ test("a request stands from its press until it is settled, and a launch until it
     undefined,
     ["Fix the flake"],
   ]);
+  // One settled there keeps its row until they leave.
+  const settled = { ...threads, t1: thread({ resolved: true }) };
+  const stands = (was) =>
+    fleetRequests(state, data, settled, [], was).some(({ id }) => id === "r1");
+  assert.deepEqual([stands(requests), stands(null)], [true, false]);
   assert.deepEqual(sections({ group: "repo" }).slice(0, 2), [
     ["New", undefined, asked],
     ["Requests", undefined, ["Fix the flake"]],

@@ -885,6 +885,29 @@ test("no row moves under the reader as sessions start and pages open and close a
   });
 });
 
+test("a session marked finished under the reader gains its × once they leave", () => {
+  const key = "a".repeat(32);
+  const at = (state) => fleetPages(rawPage(key, "Mount the poles", { state }));
+  const place = { session: `session-${key}`, title: "Poles", why: "merged" };
+  const finished = { turn: null };
+  const waiting = { questions: [], unread: [] };
+  sceneTest(Fleet, fleetProps(), (s) => {
+    setupFleetScene(s, { pages: at("running") });
+    const rail = Locator.className("lf-fleet-rail");
+    const cross = Locator.className("lf-fleet-end-btn");
+    s.fire(rail, "pointerenter", { pointerType: "mouse" });
+    s.shared(FleetLivePages, at("idle"));
+    s.props(
+      fleetProps({ order: { goals: [], order: [{ ...place, finished, waiting }] } }),
+    );
+    s.expect(cross).toHaveCount(0);
+    s.fire(Locator.className("lf-fleet-shell"), "pointerleave", {
+      pointerType: "mouse",
+    });
+    s.expect(cross).toHaveCount(1);
+  });
+});
+
 // ---------- 4. Fleet Scene & Story: held rail/drawer order, folded Quiet wake-up, parks, Sweep, unpaged sessions ----------
 
 test("open drawer, pointer, and focus hold rows still until released, then settle and surface requests", () => {

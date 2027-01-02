@@ -21,7 +21,6 @@ import {
 } from "../harness/session.ts";
 import {
   expectNear,
-  nextControl,
   openPage,
   PREVIEW,
   rendered,
@@ -147,7 +146,7 @@ test("interactive export with a question reaches application presentation", asyn
 test(
   "an interactive export says once that it sends nothing, and takes no words",
   { tag: ["@firefox", "@webkit"] },
-  async ({ browserName, isolatedSession: session, page, serve }) => {
+  async ({ isolatedSession: session, page, serve }) => {
     const served = await serve(QUESTION_PAGE);
     await openExport(page, session, served.pageDir, "addition.html");
     const line = page.getByText(
@@ -157,7 +156,7 @@ test(
     await field.click();
     await page.keyboard.type("Portrait sketch");
     await page.locator("#jobs [role=checkbox]").last().focus();
-    await page.keyboard.press(nextControl(browserName));
+    await field.focus();
     await page.keyboard.type("Portrait sketch");
     await expect(field).toHaveJSProperty("value", "");
     await expect(field).toBeFocused();

@@ -713,3 +713,192 @@ test("paper keeps a heading with what follows and wraps plain preformatted text"
   const pdf = (await page.pdf({ width: "800px", height: "1000px" })).toString("latin1");
   expect(pdf.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(1);
 });
+
+test(
+  "paper shows all that scrolls on screen, and the page comes back as it was",
+  ALL_ENGINES,
+  async ({ browserName, page, serve }) => {
+    const cells = (tag: string) =>
+      Array.from({ length: 20 }, (_, i) => `<${tag}>Trampolining ${i}</${tag}>`).join(
+        "",
+      );
+    const served = await serve(
+      leafPage(
+        "Paper",
+        `<table id="table"><thead><tr>${cells("th")}</tr></thead><tbody><tr>${cells("td")}</tr></tbody></table>
+      <div id="board" style="overflow-x:auto"><div style="display:flex">${'<p class="column" style="min-width:260px;overflow-y:auto">Column</p>'.repeat(5)}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 100px"><div id="across" style="overflow-x:auto;zoom:0.9"><p style="width:2000px;text-align:end"><span>The far end</span></p></div><p id="beside">Beside</p></div>
+      <div id="floated" style="overflow-x:auto;float:left;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>
+      <div id="panel" style="display:flex;flex-direction:column;height:60px;min-height:50px"><div id="held" style="flex:1;min-height:0;overflow-y:auto"><p>One</p><p>Two</p><p>Three</p></div><p id="after">After</p></div>
+      <div style="display:flex;height:200px;min-height:100px"><div style="overflow-y:auto;flex:1"><p>A note</p></div><i id="bar" style="width:40px;height:90%"></i></div>
+      <div style="position:relative;min-height:200px" id="framed"><div style="position:absolute;inset:10px;overflow:auto"><p>Placed</p></div></div>
+      <div id="down" style="overflow-y:auto;height:60px"><p>First</p><p>Second</p><p><span>The last line</span></p></div>
+      <div id="narrow" style="overflow-x:auto;max-width:300px"><p style="width:900px;text-align:end"><span>The far end</span></p></div>`,
+      ),
+    );
+    // A print dialog opens once and lays the page out for each setting tried in it: the
+    // first `beforeprint` and the last `afterprint` are all the page hears of it.
+    await page.addInitScript(() => {
+      Object.assign(window, { dialog: "" });
+      for (const name of ["beforeprint", "afterprint"])
+        addEventListener(name, (event) => {
+          if ("dialog" in window && window.dialog === name)
+            event.stopImmediatePropagation();
+        });
+    });
+    await openPage(page, served.url);
+    const author = await page.locator("#across").getAttribute("style");
+
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    for (const id of ["table", "across", "down"])
+      await expect(page.locator(`#${id}`)).toHaveCSS("overflow-y", "visible");
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("#across")).toHaveCSS("overflow-x", "auto");
+    await expect(page.locator("#across")).toHaveAttribute("style", author!);
+    await expect(page.locator("#down")).toHaveCSS("height", "60px");
+    const scrolled = () =>
+      page.evaluate(() =>
+        ["#table", "#across", "#down", "#narrow"].map((selector) => {
+          const { scrollLeft, scrollTop } = document.querySelector(selector)!;
+          return [scrollLeft, scrollTop];
+        }),
+      );
+    await page.evaluate(() => {
+      document.querySelector("#table")!.scrollLeft = 150;
+      document.querySelector("#across")!.scrollLeft = 180;
+      document.querySelector("#down")!.scrollTop = 20;
+      document.querySelector("#narrow")!.scrollLeft = 90;
+    });
+    const reading = await scrolled();
+    expect(reading.every(([x, y]) => x! + y! >= 20)).toBe(true);
+
+    test.skip(browserName !== "chromium", "Only Chromium prints to a PDF");
+    // What the sheet shows is read in its own layout, which the query's change brings: how
+    // wide it is, where a browser shrinking the whole page lays out a wider one, and how
+    // far the last words of the two wide boxes stand past the room they have.
+    const print = async (width: number, silenced: string) => {
+      await page.evaluate((dialog) => Object.assign(window, { dialog }), silenced);
+      const printed = page.evaluate(
+        () =>
+          new Promise<{
+            sheet: number;
+            past: number[];
+            down: number;
+            over: number;
+            own: number[];
+            zoom: string;
+          }>((done) => {
+            const right = (selector: string) =>
+              document.querySelector(selector)!.getBoundingClientRect().right;
+            const read = () =>
+              done({
+                sheet: document.documentElement.clientWidth,
+                past: [
+                  right("#table td:last-child") - document.documentElement.clientWidth,
+                  right("#across span") - right("#across"),
+                  right("#beside") - document.documentElement.clientWidth,
+                  right("#floated span") - document.documentElement.clientWidth,
+                  right("#board .column:last-child") - right("#board"),
+                  right("#narrow span") - right("#narrow"),
+                ],
+                down: document.querySelector("#down")!.clientHeight,
+                own: ["#bar", "#framed"].map(
+                  (selector) => document.querySelector(selector)!.clientHeight,
+                ),
+                over:
+                  document.querySelector("#held p:last-child")!.getBoundingClientRect()
+                    .bottom -
+                  document.querySelector("#after")!.getBoundingClientRect().top,
+                zoom: getComputedStyle(document.querySelector("#narrow")!).zoom,
+              });
+            matchMedia("print").addEventListener("change", read, { once: true });
+          }),
+      );
+      await page.pdf({ width: `${width}px`, height: "1000px" });
+      const { sheet, past, down, over, own, zoom } = await printed;
+      expect(sheet).toBe(width);
+      expect(Math.max(...past)).toBeLessThanOrEqual(1);
+      expect(down).toBeGreaterThan(60);
+      expect(over).toBeLessThanOrEqual(0);
+      expect(own).toEqual([180, 200]);
+      return Number(zoom);
+    };
+    const portrait = await print(600, "afterprint");
+    const landscape = await print(800, "beforeprint");
+    // The narrow box takes the sheet's room, and is measured for each sheet.
+    expect(portrait).toBeGreaterThan(0.5);
+    expect(landscape).toBeGreaterThan(portrait);
+    await expect(page.locator("[data-lf-opens-on-paper]")).toHaveCount(0);
+    await expect(page.locator("#across")).toHaveAttribute("style", author!);
+    await expect.poll(scrolled).toEqual(reading);
+  },
+);
+
+test(
+  "paper keeps the colors that say something and saves the ink of large grounds",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Paper",
+        `<style>body { background: #faf7ef; }</style>
+      <p id="tint" style="background:#f6e2a8">Free</p>
+      <p id="dark" style="background:#111;color:#fff">Dark words</p>
+      <div id="panel" style="background:#1d2b4a;color:#fff"><p>Words</p><i id="chip" style="background:#b33">Late</i></div>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    const adjust = (selector: string) =>
+      page
+        .locator(selector)
+        .evaluate((el) => getComputedStyle(el).getPropertyValue("print-color-adjust"));
+    expect(await adjust("#tint")).toBe("exact");
+    expect(await adjust("#dark")).toBe("economy");
+    expect(await adjust("#panel")).toBe("economy");
+    expect(await adjust("#chip")).toBe("exact");
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgb(250, 247, 239)",
+    );
+  },
+);
+
+test(
+  "the title leaves out what waits on the user while the page prints",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "(1) Paper",
+        '<lf-group id="which" label="Which?"><lf-options id="pick"><lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option></lf-options></lf-group>',
+      ),
+    );
+    await openPage(page, served.url);
+    await expect(page).toHaveTitle("(1) (1) Paper");
+    const printing = (name: string) =>
+      page.evaluate((name) => {
+        dispatchEvent(new Event(name));
+        return document.title;
+      }, name);
+    expect(await printing("beforeprint")).toBe("(1) Paper");
+    expect(await printing("afterprint")).toBe("(1) (1) Paper");
+    await printing("beforeprint");
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(() => (document.title = "Renamed"));
+    await rendered(page);
+    await expect(page).toHaveTitle("Renamed");
+    await printing("afterprint");
+    await expect(page).toHaveTitle("(1) Renamed");
+    await page.emulateMedia({ media: null });
+  },
+);

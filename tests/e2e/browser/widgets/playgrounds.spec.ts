@@ -1054,6 +1054,28 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
   }
 });
 
+test("a slider set past a new version's end stands at that end, as the user's", async ({
+  page,
+  serve,
+}) => {
+  const look = (max: number) =>
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="How round?"><form><label>Radius <input type="range" name="radius" min="0" max="${max}" value="4"></label><button>Send</button></form></lf-playground>`,
+    );
+  const served = await openLive(serve, page, look(20));
+  const radius = page.getByLabel("Radius");
+  await sending(page, "the radius", () => radius.fill("14"));
+  const { revision } = await served.publish(2, look(10), "10 at most");
+  await waitForRevision(page, revision);
+  await expect(radius).toHaveValue("10");
+  await reloadReady(page);
+  await expect(radius).toHaveValue("10");
+  await sending(page, "the answer", () => btn(page.locator("#look"), "Send").click());
+  const sent = (await served.readEvents()).filter((e) => e["verb"] === "choose").at(-1);
+  expect(sent?.["detail"]).toEqual({ values: { radius: 10 }, changed: ["radius"] });
+});
+
 test("a sent form with one setting asked again keeps the rest", async ({
   page,
   serve,

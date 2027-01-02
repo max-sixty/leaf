@@ -284,10 +284,11 @@ const write = (controls: readonly Control[], value: Json) =>
       // Of a radio group, the one picked speaks, or the one that was when none is.
       return checked || box.type === "checkbox" || value === null;
     }
+    const was = control.value;
     const next = words(own);
-    if (control.value === next) return false;
+    if (was === next) return false;
     control.value = next;
-    return true;
+    return control.value !== was;
   });
 
 /** The longest numbers a slider can take, one to a line: its ends, with the decimals of a
@@ -580,10 +581,13 @@ const reading = (
           if (!setting && !loaded && !same(had, shown[name]?.value)) return [];
           const want = setting ? setting.value : start;
           const moved = write(all, want);
-          // A list holds the options it still has; an option gone from the rest leaves
+          // A list holds the options it still has, and a slider goes to the nearest value
+          // it still reaches, as the browser puts it. An option gone from the rest leaves
           // what the page starts on, or what a script put there.
           const held = read(all);
-          return same(held, want) || (Array.isArray(held) && held.length)
+          return same(held, want) ||
+            (Array.isArray(held) && held.length) ||
+            all[0]!.type === "range"
             ? moved
             : write(all, only === undefined ? start : had);
         });
@@ -996,7 +1000,11 @@ const reading = (
           const fields = [...fieldsIn(host)];
           for (const [name, all] of fields) {
             const start = read(all);
-            if (!same(start, args.mine[name]?.value))
+            const own = args.mine[name];
+            // A slider may reach less far than the user had it.
+            const filled = copies(all);
+            if (own) write(filled, own.value);
+            if (!own || !same(start, read(filled)))
               starts.set(name, { markup: authored(all), start });
           }
           fill();

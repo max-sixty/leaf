@@ -851,12 +851,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     row-gap: 4px;
     max-width: calc(2 * var(--lf-key-badge-size) + 14px);
   }
-  .lf-command-reference .lf-binding-sequence > kbd {
-    max-width: 100%;
-    height: auto;
-    min-height: var(--lf-key-badge-size);
-    white-space: normal;
-  }
   .lf-command-reference-scope {
     flex: none;
     color: var(--lf-muted);
@@ -1054,6 +1048,12 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-self: start;
     max-width: 100%;
     overflow-x: auto;
+    /* So that they stay on one line on a phone. */
+    @media (width <= 40rem) {
+      & > button {
+        padding-inline: var(--lf-sp-2);
+      }
+    }
   }
   /* Time (panel/page-views/time.ts). */
   .lf-page-views-stage:has(> .lf-time) {
@@ -1553,6 +1553,25 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       border-radius: 50%;
     }
   }
+  /* Playback (panel/page-views/playback.ts), whose player draws the rest itself. */
+  .lf-playback {
+    height: 100%;
+    &[data-lf-opening] {
+      visibility: hidden;
+    }
+    & > .lf-page-view-quiet {
+      flex: 1;
+      text-align: end;
+      @media (width <= 40rem) {
+        order: 1;
+        flex-basis: 100%;
+        text-align: start;
+      }
+    }
+    & > button {
+      margin-inline-start: auto;
+    }
+  }
   /* Unseen (panel/page-views/unseen.ts). */
   .lf-unseen-strip {
     position: absolute;
@@ -1741,6 +1760,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* An ephemeral afterimage of a taken hint chip (readings/key-badges/hints.ts,
      `flashChip`), held at the chip's viewport seat while the action runs immediately. */
   .lf-hint-confirm {
+    display: flex;
     position: fixed;
     pointer-events: none;
     z-index: var(--lf-z-key-badges);

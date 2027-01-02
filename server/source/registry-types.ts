@@ -177,9 +177,14 @@ function verbType(entry: ElementDeclaration, verb: string, spec: VerbSpec): stri
   if (spec.unit !== "widget") {
     return `{ kind: "unit"; detail: ${detail};${action} }`;
   }
+  // A reading sets apart what the user picked that the page no longer holds.
+  const kept =
+    spec.record?.kind === "attribute"
+      ? `${detail} & { "removed"?: { [key: string]: string; }; }`
+      : detail;
   const held = !spec.record
     ? [`Partial<${detail}>`, ...cleared]
-    : [detail, ...(spec.record.kind === "value" ? ['{ "value": null; }'] : cleared)];
+    : [kept, ...(spec.record.kind === "value" ? ['{ "value": null; }'] : cleared)];
   return `{ kind: "widget"; detail: ${held.join(" | ")};${action} }`;
 }
 

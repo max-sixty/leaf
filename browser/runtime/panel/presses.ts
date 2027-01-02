@@ -165,7 +165,6 @@ export const pressesOn = ({
         // A press on a line opens its card, or folds it; the view keeps its height where the
         // list allows (work-lists.js, `fitter`).
         ToggledItem: ({ key }) => workLists.toggleItem(key),
-        PressedComment: ({ key, target }) => workLists.comment(key, target),
         PressedShow: ({ key }) => workLists.show(key),
         PressedUndo: ({ key }) => workLists.undo(key),
 

@@ -10,13 +10,13 @@ import {
   landingBand,
   readingBlock,
   readingRegionFor,
-  reloadAt,
   replaceEntry,
   restorePlace,
   scrollAxes,
   scrollersOf,
   sectionsInView,
   seenRect,
+  serverClient,
   shownBox,
 } from "/runtime/check-api.js";
 import { scrollIntoView, shownWindow } from "/runtime/leaf.js";
@@ -493,17 +493,15 @@ export async function renameDuringNavigation(): Promise<void> {
   await slow.finished.catch(() => {});
 }
 
-/** Start a push navigation that never ends, then, in a later task, reload at the
- *  page's address marked as revision `revision`, as a revision's reload does. */
-export function reloadDuringNavigation(revision: string): void {
+/** Start a push navigation that never ends, then, in a later task, reload as Leaf does
+ *  for a revision. */
+export function reloadDuringNavigation(): void {
   navigation.addEventListener("navigate", (event) => {
     if (event.navigationType === "push")
       event.intercept({ handler: () => new Promise(() => {}) });
   });
   navigation.navigate("#slow").finished.catch(() => {});
-  const url = new URL(location.href);
-  url.searchParams.set("_leaf-revision", revision);
-  setTimeout(() => reloadAt(url));
+  setTimeout(() => serverClient().reloadDocument());
 }
 
 /** The browser's boxes and hit tests a place, the block read and the sections in view ask

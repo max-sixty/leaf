@@ -127,9 +127,9 @@
    and passes under what the page stacks over the box as the box's own words do.
 
    Tier 2 — About this (subordinate reference marks): open 1.5px brackets (`8px` lips on
-   top and bottom, punched open by `clip-path: polygon(evenodd, ...)`), giving an
-   unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
-   Forced Colors alike.
+   top and bottom, punched open by `clip-path: polygon(evenodd, ...)` or drawn open in a
+   border image), giving an unmistakable shape contrast against Tier 1's closed 2px focus
+   ring in light, dark, and Forced Colors alike.
    - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
      targets (`[data-lf-mark="action"]`): quiet warm-gray (`--lf-target-trace-ink`,
      1.5px brackets).
@@ -198,7 +198,10 @@
    outside the box or on its edge, never further in, so the band's edge stops at 0. The
    image takes the place of any border the box draws of its own while the mark shows.
    Focus alone keeps the outline, so a page's `:focus { outline: none }` still hides
-   it. */
+   it. The image runs one ink from end to end, or leaves the middle of its top and
+   bottom to `--lf-band-between` for open brackets (below). Its one-pixel corner slices
+   stretch to the band's width, so a lip that ends 8px from the band's end ends at
+   `9px - band` in the image. */
 :where([data-lf-beside-marker="left"]) {
   --lf-band-reach-left: var(--lf-list-inset);
 }
@@ -220,8 +223,11 @@
   --lf-band-edge: max(0px, var(--lf-band-gap) + var(--lf-band-w, 1.5px));
   outline-style: none !important;
   border-image: linear-gradient(
-      var(--lf-band-ink, var(--lf-mark-ink)),
-      var(--lf-band-ink, var(--lf-mark-ink))
+      to right,
+      var(--lf-band-ink, var(--lf-mark-ink)) calc(9px - var(--lf-band-w, 1.5px)),
+      var(--lf-band-between, var(--lf-band-ink, var(--lf-mark-ink)))
+        calc(9px - var(--lf-band-w, 1.5px)) calc(100% - 9px + var(--lf-band-w, 1.5px)),
+      var(--lf-band-ink, var(--lf-mark-ink)) calc(100% - 9px + var(--lf-band-w, 1.5px))
     )
     1 / var(--lf-band-w, 1.5px) / var(--lf-band-edge)
     calc(var(--lf-band-edge) + var(--lf-band-reach-right)) var(--lf-band-edge)
@@ -342,6 +348,14 @@
     calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px
   );
+  /* A box whose band is a border image draws its brackets open in the image (above),
+     so the clip, which also cuts whatever the box holds, as a control's focus ring on
+     its edge, stays only where it bounds the aim's veil. */
+  --lf-band-between: transparent;
+  &:where([data-lf-beside-marker]:not([data-lf-aimed])),
+  &:where([data-lf-flush="words"]:not([data-lf-aimed])) {
+    clip-path: none;
+  }
   &:where([data-lf-aimed]):where([data-lf-beside-marker], [data-lf-flush="words"]) {
     --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
     --lf-aim-veil-shift: calc(
@@ -382,6 +396,7 @@
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
+  --lf-band-between: initial;
   --lf-band-over: 0px;
 }
 /* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from

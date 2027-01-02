@@ -1970,7 +1970,7 @@ test("scene trigger buttons wear a framed face beside scene radios and stack on 
   await openDoc(
     serve,
     page,
-    "Scene triggers",
+    "View triggers",
     `<div style="container-type: inline-size">${playgroundMarkup("pg-top", "top")}${playgroundMarkup("pg-rail", "rail")}</div>`,
   );
   await resized(page, 1280, 900);
@@ -5156,7 +5156,7 @@ test(
 test(
   "the words of an option stay as the mouse presses it, and follow the keys",
   { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
+  async ({ page, serve, browserName }) => {
     const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD));
     await openPage(page, served.url);
     const words = wordsOf(page.locator("#look fieldset").first());
@@ -5178,6 +5178,10 @@ test(
       await press(option);
     }
     // The keys take the line from the pointer, and a press where it still is takes it back.
+    // WebKit on a Mac, as Safari does, leaves a radio the mouse presses without focus, so
+    // the keys reach it by Tab there.
+    if (browserName === "webkit" && process.platform === "darwin")
+      await tabOnto(page.locator("#plain input"));
     await page.keyboard.press("ArrowUp");
     await expect(page.locator("#loud input")).toBeChecked();
     await expect(words).toHaveText("loud means this");

@@ -74,8 +74,9 @@ leaf-text:not([body]) {
 .lf-msg-body :is(p, ul, ol, pre, blockquote, table, hr) {
   margin: 6px 0;
 }
-/* A message keeps its source's spaces and line breaks, wrapped as its draft's editor
-   wraps them (annotations/composing/text-field.js), a space at a line's end hanging past it. */
+/* A message keeps its line breaks and the spaces typed among its words, wrapped as its
+   draft's editor wraps them (annotations/composing/text-field.js), a space at a line's end
+   hanging past it. */
 .lf-msg-text > p {
   font: inherit;
   white-space: pre-wrap;

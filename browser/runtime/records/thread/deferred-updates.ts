@@ -719,20 +719,19 @@ export const plain = (
   });
 
 // The working message as `drawn`, held while `now` would draw other words or none. Its
-// words and room wait, but whether work is under way is a claim about now, so its sheen
-// and the condition beside its time read as they stand, in the head row, which keeps its
-// size. Once the thread has no work in hand, the line says it ended: work the agent has
-// yet to say a line for draws no working message, and is in hand all the same.
+// words and room wait, but whether work is under way is a claim about now, so the
+// condition beside its time reads as it stands, in the head row, which keeps its size.
+// Once the thread has no work in hand, the line says it ended: work the agent has yet to
+// say a line for draws no working message, and is in hand all the same.
 const ENDED = leafText("Ended");
 const heldWorking = (
   drawn: ThreadReading["working"],
   { working, source }: ThreadReading,
 ): ThreadReading["working"] => {
   if (!drawn) return drawn;
-  const work = [...source.workflows, ...source.tasks].find(inHand);
+  const work = [...source.workflows, ...source.tasks].some(inHand);
   return Object.freeze({
     ...drawn,
-    live: working?.live ?? work?.reason === null,
     condition: working ? working.condition : work ? null : ENDED,
   });
 };

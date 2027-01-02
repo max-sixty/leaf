@@ -63,6 +63,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   overMark: "data-lf-over-mark",
   overItem: "data-lf-over-item",
   crosshair: "data-lf-crosshair",
+  // On a change whose words stand for its controls on a phone, `waiting` or `settled`
+  // (annotations/annotation-overlay/margin-layout.js, `pinOverWords`; elements.css).
+  carries: "data-lf-carries",
   // The block a control stands over (readings/block-anchors.js), which its control finds
   // it by and the margin likewise does not hear.
   block: "data-lf-block",

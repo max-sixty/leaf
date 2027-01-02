@@ -137,7 +137,11 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { inlineStyle, layoutPx } from "../../shared/dom-diff.js";
+import { inlineStyle, layoutPx, syncAttrMap } from "../../shared/dom-diff.js";
+import { overlaps } from "../../shared/rect.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../shared/widget-events.js";
 import { registry } from "../../state/registry.js";
@@ -193,6 +197,9 @@ type RowOptions = {
   // Whether the row's own state holds it (`HOLDS_ROW`).
   held: boolean;
   answers: RowAnswers;
+  // Whether the row's words can stand for it where its pin would cover words
+  // (`pinOverWords`): they say all it does at rest.
+  carried: boolean;
 };
 type TargetRead = CarriedTargetRead & {
   options: RowOptions;
@@ -1670,6 +1677,39 @@ function standLayout(
     foldsState.set(context.folds.publish());
   }
 
+  // On a phone a pin with no clear seat would hide letters of the text, so the words it is
+  // about stand for it: the row isn't painted and takes no press until the user taps them
+  // or reaches it by the keyboard (annotation-theme.css, `data-lf-carried`;
+  // margin-projection.ts, `openCarried`). A change is marked while it does (elements.css),
+  // since a decided one wears nothing of its own.
+  function pinOverWords({ rect, pin, read }: PlacedRow) {
+    const { options, block, place, words } = read;
+    if (!pin || place !== "pin" || windowHoldsCard() || !options.carried) return false;
+    // Only a comment's marked words and a change's answer a tap.
+    if (!words && !options.answers) return false;
+    // A change that left no words still stands where they were.
+    if (!block && options.answers !== "settled") return false;
+    const reach = pin.inset ?? 0;
+    const face = {
+      left: rect.left + reach,
+      right: rect.right - reach,
+      top: rect.top + reach,
+      bottom: rect.bottom - reach,
+    };
+    return pin.words.some((word) => overlaps(word, face));
+  }
+  const markCarriers = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.carries);
+  function writeCarried(placed: readonly PlacedRow[]) {
+    const marked = new Map<Element, string>();
+    for (const entry of placed) {
+      const carried = pinOverWords(entry);
+      setAttrIfChanged(entry.key, "data-lf-carried", carried ? "" : null);
+      const { target, options } = entry.read;
+      if (carried && options.answers) marked.set(target, options.answers);
+    }
+    markCarriers(marked);
+  }
+
   // A pass prepares fresh seats only where a row has no usable record (`seatings`).
   // It still walks and packs every row, including rows carried from their records, and
   // checks each seat for writes. That work grows with the page: after a page move, a
@@ -1692,6 +1732,7 @@ function standLayout(
     watchGeometry(geometry);
     covered = crossed;
     writeLayout(placed, taken, context);
+    writeCarried(placed);
     // The rows of a page still loading came together, however many passes they took.
     if (!pagePresented()) came.clear();
     publishHomes(homes);

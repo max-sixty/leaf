@@ -81,6 +81,19 @@
   .lf-margin-cluster[data-lf-place="pin"]:not([data-lf-revealed]) {
   visibility: hidden;
 }
+/* On a phone, a pin that would cover words isn't painted while those words stand for it
+ * (margin-layout.js, `pinOverWords`). Transparent rather than hidden, so the keyboard and
+ * a screen reader reach its controls as they reach any other's. */
+.lf-margin-cluster[data-lf-carried]:not(
+    :focus-within,
+    [data-lf-folded][data-lf-options-open]
+  ) {
+  opacity: 0;
+  &,
+  & .lf-margin-entry {
+    pointer-events: none;
+  }
+}
 /* What a hovered or focused item says about the target it acts on is said on the target:
  * `highlight` (margin-projection.js) hands every item to target paint, which traces the
  * region's own shape. The item draws no leader out to it.

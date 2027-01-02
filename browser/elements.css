@@ -65,6 +65,35 @@ lf-new {
   border-radius: var(--lf-r-s);
   padding: 0 3px;
 }
+/* On a phone a change's words stand for controls that would cover others
+ * (margin-layout.js, `pinOverWords`), and a tap on them brings those up. Safari on an
+ * iPhone sends no click for a tap on words unless they wear the hand, nor does Firefox
+ * for one on a span that draws no box, as the one around an author's text. A decided
+ * change, which wears no other mark, takes a wash, and where the decision left no words,
+ * a caret under the line in a target a finger finds. */
+[data-lf-carries] {
+  cursor: pointer;
+}
+[data-lf-carries] [data-lf-authored="text"] {
+  display: inline !important;
+}
+[data-lf-carries="settled"] {
+  background: color-mix(in srgb, var(--lf-muted) 14%, transparent);
+  border-radius: var(--lf-r-s);
+}
+lf-suggestion[data-lf-carries]:not(
+    :has(> :is(lf-old, lf-new):not([data-lf-retired]))
+  )::after {
+  --lf-caret: var(--lf-target-min);
+  content: "";
+  position: absolute;
+  inline-size: var(--lf-caret);
+  block-size: var(--lf-caret);
+  margin-inline-start: calc(var(--lf-caret) / -2);
+  background: conic-gradient(from 153deg at 50% 0, var(--lf-muted) 54deg, transparent 0)
+    50% calc(50% + 0.9em) / 8px 6px no-repeat;
+  translate: 0 calc((1lh - var(--lf-caret)) / 2);
+}
 /* The words an edit drops and adds, wherever Leaf's core shows one: in a suggestion's
  * slots, and in the `del` and `ins` of a box that wears `.lf-redline`. As in a word
  * processor's tracked changes, the dropped words are struck and the added ones

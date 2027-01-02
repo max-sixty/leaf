@@ -208,6 +208,9 @@ import { pointerModeStands } from "../composing/aim.js";
 import { isDesignModeActive } from "../design-mode.js";
 import { putAwayReactions } from "../reactions.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { eventSource } from "../../base/pointer.js";
+import { WORKS } from "../../dom/control-selectors.js";
+import { clicksPage } from "../composing/page-selection.js";
 import { AnchorTravel } from "../../records/app-services.js";
 import {
   annotationInventory,
@@ -535,6 +538,10 @@ export class MarginOverlay extends Context.Service<
           },
           held,
           answers: answersOf(row.entry),
+          // A failure, work in hand or unread words show on the pin alone.
+          carried:
+            !entryEngaged(row.entry) &&
+            row.entry.items.every((item) => !item.unread && item.kind !== "draft"),
         };
       }
 
@@ -760,6 +767,29 @@ export class MarginOverlay extends Context.Service<
               ? { kind: "reading", items: first.choice.items.map(contributionItemKey) }
               : null;
         pageMap.open(entry, { invoker: spill, spilled });
+      }
+
+      // A tap on the words that stand for a row (margin-layout.js, `pinOverWords`) brings it
+      // up with the user on its first control, as a press on its toggle does. Words with a
+      // thread open that too (annotations/comment-marks.js).
+      function openCarried(event: MouseEvent) {
+        if (!clicksPage(event) || event.defaultPrevented || isDesignModeActive())
+          return;
+        const tapped = eventSource(event);
+        if (closestAcross(tapped, WORKS)) return;
+        const row = rowsInOrder().findLast(
+          ({ element, target, entry }) =>
+            element.hasAttribute("data-lf-carried") &&
+            answersOf(entry) !== null &&
+            under(tapped, target),
+        );
+        if (!row) return;
+        if (readAtom(foldedRowsAtom).has(row.element))
+          setOptionsOpen(row.entry, true, { focusOption: "first" });
+        else {
+          const control = clusterMarginEntries(row.element)[0];
+          if (control) roving.focusForNavigation(control, "press");
+        }
       }
 
       const marginEntryHost = (target: Element | null) =>
@@ -1891,6 +1921,10 @@ export class MarginOverlay extends Context.Service<
             syncOpener();
           }
 
+          yield* registered(() => {
+            document.addEventListener("click", openCarried);
+            return () => document.removeEventListener("click", openCarried);
+          });
           // What the card's place follows: the inventory, the room the window leaves,
           // the seats, the threads and which options stand open, which change whether the
           // control the card hangs from shows.

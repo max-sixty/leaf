@@ -155,8 +155,10 @@ serve the new one with the same lifetime, and close and stop the old one.
 
 1. Run `leaf page list` to find the page. It leaves out a page its session closed, whose
    directory is still there.
-2. Run `leaf server start <page>`, which serves the page and claims it. If another live
-   session holds it, that is refused: once the user asks for the page here, take it over
-   with `leaf page claim <page>`.
+2. Take the page before any other work, since until then the user's input goes to the
+   other session, and wakes one whose terminal they closed. If the user asks for the page
+   here, or says that they closed the other session or that its work is now yours, run
+   `leaf page claim <page>`. Then run `leaf server start <page>`, which serves the page,
+   and claims it unless another live session holds it.
 3. Read `leaf page state <page>` and the file `active.file` names
    (`authoring-revisions.md`, "Read before editing").

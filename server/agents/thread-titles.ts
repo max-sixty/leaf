@@ -17,7 +17,10 @@ import {
   type Scope,
 } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
-import { quotedWords } from "../../browser/runtime/shared/thread-readings";
+import {
+  quotedWords,
+  withoutPlace,
+} from "../../browser/runtime/shared/thread-readings";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { providing } from "../platform/util";
@@ -118,7 +121,8 @@ const quotedInSentence = (anchor: FoldedThread["anchor"]): string => {
  */
 const passageWords = (thread: FoldedThread): string | null => {
   const { shown, name } = thread.anchor ?? {};
-  const item = [shown?.label, shown?.excerpt].filter(Boolean).join("\n");
+  const words = withoutPlace(shown?.excerpt ?? "");
+  const item = [shown?.label, words].filter(Boolean).join("\n");
   return (
     thread.root.drawing?.excerpt ||
     quotedInSentence(thread.anchor) ||

@@ -7,6 +7,7 @@
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
 import { isQuiet } from "../../browser/runtime/shared/question";
+import { namesWhole } from "../../browser/runtime/shared/thread-readings";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName } from "../source/passages";
@@ -316,12 +317,7 @@ export const anchorContext = (
   thread: FoldedThread,
 ): Readonly<Record<string, string>> | null => {
   const about = currentAnchor(thread);
-  if (
-    about === null ||
-    ["quote", "item", "part", "name"].some((key) => Object.hasOwn(about, key))
-  ) {
-    return null;
-  }
+  if (about === null || !namesWhole(about)) return null;
   const named = about.element;
   if (!Predicate.isString(named) || named.length === 0) return null;
   const placing = placingMessage(thread, named);

@@ -158,7 +158,11 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   }
   & > :is(lf-option, [part~="write"]):nth-child(1 of lf-option, [part~="write"]),
   & > lf-option[data-lf-filter-edge~="start"],
-  &[data-lf-filter-empty] > :nth-child(1 of lf-option[data-lf-gen], [part~="write"]) {
+  &[data-lf-filter-empty]
+    > :is(lf-option, [part~="write"]):nth-child(
+      1 of lf-option[data-lf-gen],
+      [part~="write"]
+    ) {
     margin-block-start: 0;
     border-start-start-radius: var(--lf-r);
     border-start-end-radius: var(--lf-r);

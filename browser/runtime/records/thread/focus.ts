@@ -1,5 +1,5 @@
 /* Focus readings shared by thread paint and commands. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
 import {
   invalidate,

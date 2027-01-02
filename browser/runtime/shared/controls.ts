@@ -25,7 +25,7 @@
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
 import type { View } from "effect/ui";
-import { Mount, RadioGroup, type Html } from "/vendor/effect-ui.js";
+import { Mount, RadioGroup, type Html } from "/vendor/effect.js";
 import { setAttrIfChanged } from "./dom-diff.js";
 import { keepsFocus, listenEvents } from "../lib/effect-helpers.js";
 import { composingKey } from "../lib/keys.js";
@@ -163,7 +163,8 @@ export function searchFieldView<Msg, R = never>(
 }
 // Leaf's segmented radio group as an Effect UI view: headless `RadioGroup` (`effect/ui/kit`)
 // wearing Leaf's `.lf-radio-group` and word-role `<button role="radio">` face, with
-// roving `tabindex`, RTL-aware arrow navigation and host focus.
+// roving `tabindex`, RTL-aware arrow navigation and host focus. `disabled` as a function
+// says which items the user can't pick, which the arrows step over.
 export function radioGroup<Msg, T, R = never>(
   h: Html.H<Msg>,
   {
@@ -186,7 +187,7 @@ export function radioGroup<Msg, T, R = never>(
     optionClass?: string | undefined;
     value: (item: T, index: number) => string;
     checked: (item: T, index: number) => boolean;
-    disabled?: boolean | undefined;
+    disabled?: boolean | ((item: T, index: number) => boolean) | undefined;
     onPick: (item: T, index: number) => Msg | undefined;
     root?: (
       group: ReturnType<Html.H<Msg>["div"]["attrs"]>,
@@ -202,6 +203,7 @@ export function radioGroup<Msg, T, R = never>(
     item,
     index,
     value: value(item, index),
+    disabled: typeof disabled === "function" && disabled(item, index),
   }));
   const selected =
     entries.find(({ item, index }) => checked(item, index))?.value ?? null;
@@ -210,8 +212,8 @@ export function radioGroup<Msg, T, R = never>(
     ...(key === undefined ? {} : { key }),
     props: {
       value: selected,
-      items: entries.map(({ value: itemValue }) => ({ value: itemValue })),
-      disabled,
+      items: entries.map((entry) => ({ value: entry.value, disabled: entry.disabled })),
+      disabled: disabled === true,
     },
     onEmit: {
       Picked: ({ value: picked }) => {

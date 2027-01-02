@@ -50,7 +50,7 @@
    Everything else asks here where they are (lint: `js-focus-listener` and
    `architecture/current-location-reads`). A component asks about its own elements with
    its view's `focusin` and `focusout`. */
-import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
   createStateAtom,

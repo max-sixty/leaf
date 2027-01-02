@@ -14,7 +14,7 @@ import {
   commentReference,
   commentSide,
 } from "/runtime/annotations/annotation-overlay/comment-placement.js";
-import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { floatingPlacement } from "/runtime/annotations/annotation-overlay/floating.js";
 

@@ -185,7 +185,7 @@ import {
   Schema,
   UiAtom,
   UiSchema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import {
   KeyScope,
   type KeyRow,
@@ -1170,7 +1170,6 @@ const unsentLayer = Layer.effectDiscard(
               press: {
                 action: "show",
                 command: null,
-                anywhere: true,
                 stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
                 // The error then waits in the menu, as one the user has come to.
                 run: () => {
@@ -1224,7 +1223,6 @@ const unsentLayer = Layer.effectDiscard(
                 press: {
                   action: "show",
                   command: null,
-                  anywhere: true,
                   stands,
                   run: () => {
                     errors.passErrors([id]);

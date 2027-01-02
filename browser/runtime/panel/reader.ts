@@ -11,7 +11,7 @@ import {
   FiberSet,
   HttpClientRequest,
   Layer,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";

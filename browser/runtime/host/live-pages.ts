@@ -20,7 +20,7 @@
    would then have two sources, this list and the framed page, and the framing page
    would need ordered updates to tell which is newer. If this list proves slow in use,
    that route is worth trying. */
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
   type AtomRead,

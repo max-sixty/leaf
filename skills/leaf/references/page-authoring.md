@@ -3,74 +3,81 @@
 ## Design
 
 Start from what makes the page immediately useful to the person opening it. Keep titles,
-introductions, callouts, and navigation compact so the opening desktop screen already
-shows the main finding, visual, comparison, or decision controls. Signal hierarchy with
-size, weight, and spacing rather than colored left borders on boxes, and choose type,
-color, spacing, and tone that fit the subject.
+introductions, callouts, and navigation compact so the opening desktop screen shows the
+main finding, visual, comparison, or decision controls. Signal hierarchy with size,
+weight, and spacing rather than colored left borders on boxes, and choose type, color,
+spacing, and tone that fit the subject.
 
 ## Show the subject
 
-Show the real thing the user came to judge—an interactive prototype, a change on a concrete
-example, or the exact words. A redesign of an existing screen keeps everything that screen
-holds, at real size. A plan shows what it changes before asking anything (drawing the
-current path with additions and removals marked when a request, record, or user flow
-changes), followed by the worst failure it could cause, whether it is reversible, and how
-you will prevent it.
+Show the real thing the user came to judge: an interactive prototype, a change on a
+concrete example, or the exact words. A redesign of an existing screen keeps everything
+that screen holds, at real size. A plan shows what it changes before asking anything. When
+a request, record, or user flow changes, draw the current path with additions and removals
+marked. Then state the worst failure it could cause, whether it can be undone, and what
+you will do to prevent it.
 
-Open with one concrete case right under the title: what a person does and sees now, what
-changes in that same case, and only then the mechanism and measurements. (A page answering
-“Why does the upload fail?” opens “You drop in a 3 GB video and the bar stops at 99%”.)
-The reader does not yet know the internal names you have been working with.
+Open with one concrete case right under the title. Start with what a person does and sees
+now, show that same case after the change, and explain the mechanism and measurements
+afterward. A page answering “Why does the upload fail?” opens “You drop in a 3 GB video
+and the bar stops at 99%.” The reader does not know the internal names you have been
+working with.
 
-Pick the right form for each kind of material:
+Pick the form that fits the material:
 
-- **Quantities compared by length, position, or slope** → a chart widget (draws scales,
-  value tooltips, and commentable points; avoid hand-sized CSS bars).
+- **Quantities compared by length, position, or slope** → a chart widget, which draws
+  scales, value tooltips, and commentable points rather than hand-sized CSS bars.
 - **Exact lookup values** → a table.
-- **Networks or flows** → a diagram package, or an inline `svg.lf-drawing` when layout
-  carries the meaning (follows the page theme).
+- **Networks or flows** → a diagram package, or inline `svg.lf-drawing` when spatial
+  layout carries the meaning.
 - **File changes** → a diff package widget (`leaf package list`), using its prose diff for
-  Markdown—never a `<pre>` or hand-written `<ins>`/`<del>`. Edits to user-owned words go
-  up as suggestions (`authoring-revisions.md`, "Revisions and user-owned words").
-- **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows (headers,
-  captions, pictures) stay level when one side wraps (`leaf page reference`).
+  Markdown instead of `<pre>` or hand-written `<ins>`/`<del>`. Edits to user-owned words
+  go up as suggestions (`authoring-revisions.md`, "Revisions and user-owned words").
+- **Side-by-side comparisons** → wrap items in `.lf-compare` so matching rows stay level
+  when one side wraps (`leaf page reference`).
 
-When page controls change a verdict or calculation, update every place that states it—
-heading and opening included—and make clear which control actually sends you an answer
-(`authoring-questions.md`). Purely exploratory controls can stay local.
+When page controls change a verdict or calculation, update every place that states it,
+including the heading and opening, and make clear which control sends you an answer
+(`authoring-questions.md`). Controls for exploring the page alone can stay local.
 
 ## Show what a claim rests on
 
-Let the reader verify every claim on the spot: place the decisive case or verbatim source
-lines (in context, with conditions) beside it, and keep longer supporting material in a
-`<details>` block (or explain how to reach it when size or privacy prevents inclusion).
-Separate observations from illustrative examples, check math and units against inputs, and
-call out conflicting evidence.
+Let the reader verify every claim on the spot. Place the decisive case or verbatim source
+lines, in context and with their conditions, right beside it. Keep longer supporting
+material whole inside `<details>`, or explain how to reach it when size or privacy
+prevents inclusion. Separate observations from illustrative examples, check calculations
+and units against inputs, and call out conflicting evidence.
 
 ## Reading cost
 
-Give someone arriving now everything needed to act, including caveats that could change
-their decision, and write scannable headings that carry the takeaway. Weigh what a reader
-would have to remember across a scroll or click against the clutter of keeping it in view.
+Give someone arriving now everything needed to act, including any caveat that could change
+their mind. Write scannable headings that carry the takeaway, and weigh what a reader must
+remember across a scroll or click against the attention a detail takes when kept in view.
 
-Pages stay open for days or overnight, so never hardcode relative dates like “Today” or
-“23 days to go”. Name the calendar date and use `<lf-age datetime="…">` (see the page
-reference for formatting and static-export fallback).
+The user may open the page days after you wrote it, from among dozens of others, when they
+no longer remember what they sent you. An opening written as your next message to them,
+such as “Yes, and two more like it are fixed”, then tells them nothing. So let the title,
+the heading, and the first lines say what the page is about and what raised it, in words
+that need no earlier message, and with that where it now stands.
+
+A “Today” or “23 days to go” that you typed, or that a script drew once, is wrong by then
+too, as in a tab left open overnight. Never hardcode relative dates, even over a list for
+today. Name the calendar date and use `<lf-age datetime="…">` beside or around it (see the
+page reference for formatting and static-export fallback).
 
 Link every pull request, issue, commit, URL, and file or source line with a known
-destination in every section, decision, and reply that names it, because the reader may
-land there first and click through to verify. Links to page `#id`s preview on hover or
+destination in every section, decision, and reply that names it, since the reader may
+reach that one first and click through to verify. Links to page `#id`s preview on hover or
 focus. For a saved local file you cite, copy it with `leaf page media <page> <file>` and
-link the returned path with a text fragment (`#:~:text=` percent-encoded, or
-`#page=N:~:text=` for PDFs), noting the page or section beside the link for browsers that
-download or open at the start (for saved HTML files, pick fragment words without tags or
-entities).
+link the returned path with a percent-encoded `#:~:text=` fragment, or `#page=N:~:text=`
+for a PDF. Note the page or section beside the link for browsers that download or open at
+the start, and for saved HTML pick fragment words without tags or entities.
 
 ## Read the page reference
 
 Before writing markup, read the selected packages' instructions, scan available elements
 and unselected packages (`$available-packages`), and inspect the full entry for each
-element you use (plus any Leaf elements inside its `example`):
+element you use plus any Leaf elements inside its `example`:
 
 ```bash
 leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
@@ -78,73 +85,77 @@ leaf page reference <page> | jq -r '(to_entries[] | select(.key | startswith("$"
 leaf page reference <page> lf-options lf-option
 ```
 
-Check `.["$data"].contracts["<id>"]` for any element whose `inputs` name a data contract.
-If `$instructions` exceeds tool output limits, read one package at a time at
+Check `.["$data"].contracts["<id>"]` when an element's `inputs` name a data contract. If
+`$instructions` exceeds your tool's output limit, read one package at a time at
 `.["$instructions"]["<audience>"]["<package>"]`.
 
 ## Style the page
 
 Write a complete HTML document with explicit `<head>` and `<body>`, a `<title>` around 24
-characters (fits a browser tab), the full headline or question in `<h1>`, and
+characters so browser tabs show it whole, the same subject in full in `<h1>`, and
 `<meta name="description" content="…">` for link previews. Close custom tags explicitly.
 Leaf supplies the viewport, runtime, and selected themes. Beyond a short draft, put CSS
-and scripts in `page/` (linked as `/page/styles.css`) so later edits stay focused.
+and scripts in `page/`, linked as `/page/styles.css`, so later edits stay focused.
 
-- **Unthemed pages**: Leaf adds no default styling, so set your own typography, colors,
-  image bounds, and spacing (leave ~8px horizontal padding on table edge columns so row
-  highlights align cleanly). Set `--lf-paper`, `--lf-ink`, and `--lf-accent` on `:root` so
-  Leaf controls inherit your palette (`--lf-muted` and `--lf-rule` derive automatically;
-  `--lf-serif`, `--lf-sans`, `--lf-mono`, and `$public-styling` hold the rest). Always
-  declare `color-scheme: light dark` with `light-dark(<light>, <dark>)` colors—or pin one
-  scheme explicitly—so pages do not flash white in dark browsers.
-- **Themed pages**: Native buttons, inputs, selects, and labeled radios/checkboxes already
-  match Leaf's controls (submit buttons get an accent outline). Leave them alone unless
-  redesigning, and scope custom styles with a class (`.card .action`) or widget id
-  (`#triage button`). Bare `button`/`details`/`pre` rules stay out of Leaf widgets, but
-  bare `a`/`label`/`code`, higher-specificity selectors (`.card button`, `button:hover`),
-  or `!important` reach inside them.
-- **Layout**: Put `layout-column` on `<main>` for a reading column (using
-  `data-width="available"` on wide blocks), `layout-workspace` for independently scrolling
-  regions (`page-layout.md`), or write your own layout. Leaf's panel floats at the bottom
-  and reserves no layout space.
+- **Unthemed pages**: Leaf adds no default styling, so set typography, colors, image
+  bounds, and spacing in page CSS. Leave about 8px of horizontal padding on a table's
+  first and last columns so row highlights align with the edges. Set `--lf-paper`,
+  `--lf-ink`, and `--lf-accent` on `:root` so Leaf controls follow your palette;
+  `--lf-muted` and `--lf-rule` derive automatically, and `--lf-serif`, `--lf-sans`,
+  `--lf-mono`, and `$public-styling` cover the rest. Declare `color-scheme: light dark`
+  with `light-dark(<light>, <dark>)` colors, or pin one scheme explicitly, so pages do not
+  flash white in dark browsers.
+- **Themed pages**: Native buttons, text fields, selects, and labeled radios and
+  checkboxes already match Leaf's controls, with an accent outline on submit buttons.
+  Leave their look alone unless redesigning, and scope custom styles with a class
+  (`.card .action`) or widget id (`#triage button`). Bare `button`, `details`, and `pre`
+  rules stay out of Leaf widgets, while bare `a`, `label`, `code`, heavier selectors like
+  `.card button` or `button:hover`, and `!important` reach inside them.
+- **Layout**: Put `layout-column` on `<main>` for a reading column and
+  `data-width="available"` on blocks that need the window. Use `layout-workspace` for
+  independently scrolling regions (`page-layout.md`), or write your own layout. Leaf's
+  panel floats over the bottom of the window and reserves no space.
 
 ## Markup
 
 - Put filenames, paths, symbols, commands, and flags in `<code>` so they wrap cleanly.
-- Put source code or runnable commands in `<pre><code class="language-…">` (adds a Copy
-  button); put logs or command output in a plain `<pre>`.
-- Put math formulas in `<code class="language-math">` (inside `<pre id="…">` for display
-  formulas).
-- Put a `data` or `markdown` widget body in `<script type="text/plain">` (unescaped) or
-  `<pre>` (with `&`, `<`, `>` escaped; use `<pre>` in thread replies or if the text
-  contains `</script>`).
-- Put prose the user will send elsewhere (emails, team messages) in an editable draft on
-  the page—even if asked in a thread—so there is one canonical copy to edit and link to.
-- Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll` (plus wide `<table>`s
-  on unthemed pages; themed tables scroll automatically).
+- Put source code or runnable commands in `<pre><code class="language-…">` to get a Copy
+  button; put logs and command output in a plain `<pre>`.
+- Put math formulas in `<code class="language-math">`, inside `<pre id="…">` for a display
+  formula.
+- Put a `data` or `markdown` widget body in `<script type="text/plain">` unescaped, or in
+  `<pre>` with `&`, `<`, and `>` escaped. Use `<pre>` inside thread replies or when the
+  text contains `</script>`.
+- Put prose the user will send elsewhere, such as an email or team message, in an editable
+  draft on the page—even when asked in a thread—so there is one canonical copy to edit and
+  link to.
+- Wrap wide drawings, pictures, videos, or timelines in `.lf-scroll`. On unthemed pages,
+  wrap wide `<table>`s too; themed tables scroll automatically.
 
 ## Stable anchors
 
 Readers can select any words, but can point at a whole element only when it has an `id`.
 Give a stable `id` to every section, figure, Leaf element, and per-item entry (`<tr>`,
-`<li>`, or headed `<article>`) the reader might respond to individually (a dense lookup
-table needs only one `id` on the table). Keep `id`s stable across revisions so comments,
-scroll position, and comparisons survive edits.
+`<li>`, or headed `<article>`) that the reader might respond to individually; a dense
+lookup table needs only one `id` on the table. Keep `id`s stable across revisions so
+comments, reading position, and comparisons follow the work.
 
 ## Code reviews on a page
 
-A code review has two jobs: finding faults and presenting the change. Do both yourself
-only when you cannot launch a subagent or every check runs immediately from existing
-setup; otherwise delegate fault-finding to a fresh background subagent (without this
-session's history) in the same turn, deciding from reading the change without running
-tests first so neither review nor page stalls.
+A code review has two jobs: finding faults and showing the change. Do both yourself only
+when you cannot start a subagent or every check runs at once from existing setup.
+Otherwise delegate fault-finding to a fresh background subagent without this session's
+history in the same turn, deciding from reading the change without running tests first so
+neither review nor page stalls.
 
-Give the subagent only the user's request and the change location (nothing about Leaf),
-and ask it to report each verified fault as it finds it, then its full review at the end.
-Meanwhile build the page around the diff (most important parts first) and the author's
-stated intent, reserving empty places for the verdict and findings so they fill in without
-shifting the reader, and state clearly that no verdict is ready yet. Check, serve, hand
-over the URL in one short line, and open a review task. Add each fault as the subagent
-reports it—writing in your own voice without widening its claims or redoing the review—
-then add the final verdict, minor faults in a collapsed list, what went unchecked, and any
-user decisions. Route follow-up questions to the same subagent.
+Give the subagent only the user's request and where the change is, leaving out anything
+about Leaf. Ask it to message you each verified fault as it finds it, then send its full
+review at the end. Meanwhile put the change on the page: what its author says it does,
+presented as their claim, and the diff with the parts that matter first. You have tested
+none of it, so state that there is no verdict yet and add nothing of your own about how it
+works. Reserve places for the verdict and findings from the start so they fill in without
+moving the reader. Check, serve, hand over the URL in one short line, and open a review
+task. Add each fault as it arrives in your own voice without widening the subagent's
+claims or redoing the review. Once the whole review is in, add the verdict, minor faults
+in a collapsed list, what went unchecked, and any user decisions. Route follow-up
+questions to the same subagent.

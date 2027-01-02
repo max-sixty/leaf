@@ -292,7 +292,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
     if (first === "answer")
       yield* thread.postReply(p, { responds: asked.id }, { text: "Five.", done: true });
     else if (first === "message")
-      yield* thread.postReply(p, { parent: asked.id }, { text: "Five." });
+      yield* thread.postReply(p, { parent: opened.id }, { text: "Five." });
     else if (first === "progress")
       yield* thread.postReply(
         p,

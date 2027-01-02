@@ -321,14 +321,14 @@ export const agentFindings = {
     makeStructuredFinding(
       "owed-response",
       "warning",
-      `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
+      `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it, with \`--no-reply\` if this message already said it`,
       { thread, answer },
     ),
   doneWhileOwed: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "done-while-owed",
       "error",
-      `thread ${formatQuoted(thread)} still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: ${answer}`,
+      `thread ${formatQuoted(thread)} still owes the user an answer, which this message isn't; leave out --done and --no-reply to post beside it, or answer it with them: ${answer}`,
       { thread, answer },
       { refuses: true, keeps: KEEPS_SHOWN },
     ),
@@ -372,15 +372,21 @@ export const agentFindings = {
       { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
     ),
-  editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
+  editAnsweredWidget: (
+    at: string,
+    message: string,
+    left: "all" | "some" | "none",
+  ): StructuredFinding =>
     makeStructuredFinding(
       "edit-answered-widget",
       "warning",
       `the user has acted on ${at} in message ${formatQuoted(message)}; their answer stays recorded against its ids` +
-        (kept
-          ? ", so it shows on the markup this edit leaves there"
-          : ", and this edit removes what it chose, so the thread no longer shows that answer"),
-      { message, kept },
+        {
+          all: ", so it shows on the markup this edit leaves there",
+          some: ", and this edit removes something it chose, which the thread goes on showing by name, asking again where nothing else they chose is left",
+          none: ", and this edit removes the widget, so the thread no longer shows that answer",
+        }[left],
+      { message, kept: left === "all" },
       { at },
     ),
   editUnderSummary: (
@@ -957,6 +963,8 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly quote?: string | undefined;
     readonly element?: string | undefined;
     readonly part?: string | undefined;
+    /** Refuse a quote that stands more than once, where the caller can still say which. */
+    readonly once?: boolean | undefined;
   },
   source?: Pick<LoadedRevision, "reading" | "revision" | "artifact"> | null,
   work?: WorkState,
@@ -1035,7 +1043,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     if (checked.success !== null) findings.push(checked.success);
   }
   if (result.success.note !== null) {
-    const { element: on, found, quote } = result.success.note.values;
+    const { element: on, found, holders, quote } = result.success.note.values;
     let copies = found;
     if (on !== null) {
       const shown = active.reading.decidedPassages(decided, rewrites);
@@ -1044,6 +1052,14 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
         const drawn = yield* drawnReadings(canonical, record, registry);
         for (const { value } of drawn.values()) copies += valueCopies(value, quote);
       }
+    }
+    if (copies > 1 && target.once) {
+      const where = holders.map((id) => `#${id}`).join(", ") || (on ? `#${on}` : "");
+      return yield* unanchorable(
+        `${formatQuoted(quote)} stands ${copies} times on the page${where ? `, in ${where}` : ""}; quote more of the words around the one you mean` +
+          (holders.length > 1 ? ", name its element with --element too" : "") +
+          (where ? ", or leave out --quote and name the element alone" : ""),
+      );
     }
     if (copies !== 1) {
       findings.push(

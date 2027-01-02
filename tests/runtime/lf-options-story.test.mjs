@@ -38,8 +38,8 @@ const picks = (value, words = []) => ({
 const reading = (picked, more = {}, words = [], verb = "choose") => {
   const acted = picked.length || words.length;
   return {
-    choose: { available: true },
-    mark: { available: true },
+    choose: { available: true, detail: picks([], []) },
+    mark: { available: true, detail: picks([], []) },
     ...(acted && {
       [verb]: { available: true, action: verb, detail: picks(picked, words) },
     }),

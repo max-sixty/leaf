@@ -124,6 +124,7 @@ interface ActionEvent {
   readonly widget: string;
   readonly revision: number;
   readonly attention: boolean;
+  readonly summary?: string;
   readonly detail: ActionDetail;
 }
 
@@ -3399,6 +3400,48 @@ test(
     expect(await boxes(), "once changed").toEqual(before);
   },
 );
+
+test("an answer reads in the words the page gives its fields, wherever HTML or ARIA puts them", async ({
+  page,
+  serve,
+}) => {
+  const mark = (name: string) =>
+    `<label><input type="radio" name="${name}" value="p"> Pass</label>
+<label><input type="radio" name="${name}" value="f" checked> Fail
+  <span aria-hidden="true">A bad answer</span> <small>Doesn't hold up</small></label>`;
+  const served = await openDoc(
+    serve,
+    page,
+    "Marks",
+    `<lf-playground id="marks" label="How good is it?"><form>
+<fieldset><legend>Is it true?</legend>${mark("true")}</fieldset>
+<table><tr><th id="kind">Kind</th><td role="radiogroup" aria-labelledby="kind">${mark("kind")}</td></tr></table>
+<fieldset aria-label="Brief">${mark("brief")}<input name="else" aria-label="Or else" value="Wordy"></fieldset>
+<fieldset><legend>Two in one</legend>${mark("loose")}${mark("other")}</fieldset>
+<fieldset><legend>Faults</legend><label><input type="checkbox" name="faults" value="l" checked> Too long</label>
+<label><input type="checkbox" name="faults" value="v" checked> Vague</label></fieldset>
+<label><span>Severity</span> <select name="severity"><option value="1">Minor</option></select></label>
+<label><input type="checkbox" name="again"> Ask again</label>
+<label for="weight">Weight, <output for="weight"></output> kg
+  <input type="range" id="weight" name="weight" min="0" max="9" value="3"></label>
+<label><input type="checkbox" name="agreed" value="yes" checked> I agree</label>
+<label for="height">Height, <output for="height"></output>
+  <input type="range" id="height" name="height" aria-label="How tall" min="0" max="9" value="5"></label>
+<label for="note">Note</label><textarea id="note" name="note">Slow</textarea>
+<textarea aria-label="Empty" name="empty"></textarea>
+<button>Send</button></form></lf-playground>
+<lf-playground id="one" label="Is it ready?"><form>${mark("ready")}<button>Send it</button></form></lf-playground>`,
+  );
+  const sent = async (id: string) => {
+    await sending(page, id, () => page.locator(`#${id} button`).click());
+    return (await lastAction(served)).summary;
+  };
+  expect(await sent("marks")).toBe(
+    "Is it true? Fail · Kind: Fail · Brief: Fail · Or else: Wordy · loose: Fail · other: Fail · Faults: Too long, Vague · " +
+      "Severity: Minor · Ask again: off · Weight, 3 kg · I agree: on · How tall: 5 · Note: Slow",
+  );
+  expect(await sent("one")).toBe("Fail");
+});
 
 test("a form held back goes to the first setting without an answer and says so", async ({
   page,

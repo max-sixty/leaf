@@ -236,8 +236,8 @@ const log = (s, recorded) => {
   s.send(Message.ReadLog());
 };
 
-const press = (button, { entered = false, spoken = {} } = {}) =>
-  Message.Submitted({ button, entered, spoken });
+const press = (button, { entered = false, spoken = {}, worded = {} } = {}) =>
+  Message.Submitted({ button, entered, spoken, worded });
 
 // ---------- 1. Pure Playground state-machine stories ----------
 
@@ -386,7 +386,12 @@ test("a press sends the choices and not the scene, after what waits to be record
   story(verbs(), (s) => {
     s.send(read({ tone: "loud" }));
     s.send(read({ tone: "loud", width: "narrow" }));
-    s.send(press(0, { spoken: { summary: "A loud card." } }));
+    s.send(
+      press(0, {
+        spoken: { summary: "A loud card." },
+        worded: { title: "Title: Field note", tone: "Tone: Loud" },
+      }),
+    );
     assert.deepEqual(record(s).detail, { values: { tone: "loud", width: "narrow" } });
     assert.deepEqual(record(s), {
       verb: "choose",
@@ -396,7 +401,7 @@ test("a press sends the choices and not the scene, after what waits to be record
         says: { act: "Build it", summary: "A loud card." },
       },
       // What Questions then shows as the answer.
-      summary: "Build it · A loud card. · title: Field note, tone: loud",
+      summary: "Build it · A loud card. · Title: Field note · Tone: Loud",
     });
   }));
 

@@ -2476,6 +2476,11 @@ img[data-lf-media-zoom] {
       border-color: Canvas;
     }
   }
+  /* Such a box draws each choice as its name, so a button in it is marked as an option is,
+     whatever words it holds out of sight. */
+  :where(fieldset > button) {
+    --lf-recommended: notch;
+  }
   /* A finger's reach, under a name in the label that answers a press of its own. */
   :where(fieldset > label:has(> input[type="radio"]))::after {
     content: "";

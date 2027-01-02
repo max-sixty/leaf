@@ -4,7 +4,7 @@
  */
 import { Cause, Effect, Exit, FileSystem, Path, PlatformError } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
-import { MEDIA_DIR, MEDIA_TYPES, leafType, resourceType } from "../source/urls";
+import { MEDIA_TYPES, leafType, resourceType } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -20,7 +20,6 @@ import {
 } from "./context";
 import {
   composeDocument,
-  deliverResource,
   deliveredResource,
   deliveryAddress,
   pageDelivery,
@@ -33,18 +32,10 @@ import type { ServingResource } from "./runtime";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 import type { ServedState } from "./served-state";
 
-const mediaPolicyHeaders = (
-  logicalPath: string,
-  mime: string,
-): Readonly<Record<string, string>> =>
-  logicalPath.startsWith(`/${MEDIA_DIR}/`)
-    ? {
-        "Cache-Control": IMMUTABLE_CACHE_CONTROL,
-        ...(mime === MEDIA_TYPES[".svg"]
-          ? { "Content-Security-Policy": "sandbox" }
-          : {}),
-      }
-    : {};
+const mediaPolicyHeaders = (mime: string): Readonly<Record<string, string>> => ({
+  "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+  ...(mime === MEDIA_TYPES[".svg"] ? { "Content-Security-Policy": "sandbox" } : {}),
+});
 
 const formatContentType = (mime: string): string =>
   mime === "application/javascript" || mime.startsWith("text/")
@@ -386,7 +377,8 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
   }).pipe(catchRefused(404));
 });
 
-export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(function* (
+/** Serve a media file by its checked path: the copy a snapshot holds, or the page's own. */
+export const serveMedia = Effect.fn("assets.serveMedia")(function* (
   pathName: string,
 ): Effect.fn.Return<
   HttpServerResponse.HttpServerResponse,
@@ -397,36 +389,17 @@ export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(fun
 
   const dataResource = ctx.source.dataResources.get(pathName);
   if (dataResource !== undefined) {
-    return yield* resourceResponse(
-      dataResource,
-      mediaPolicyHeaders(pathName, dataResource.mime),
-    );
+    return yield* resourceResponse(dataResource, mediaPolicyHeaders(dataResource.mime));
   }
 
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const diskPath = pathService.join(ctx.source.pageDir, pathName.slice(1));
   const resolved = yield* canonicalPath(diskPath).pipe(
     Effect.catchIf(isAbsentError, () => Effect.undefined),
   );
   if (resolved !== undefined && isWithinDir(resolved, ctx.source.pageDir)) {
-    const info = yield* statIfExists(resolved);
-    if (info?.type === "File") {
-      const mime = resourceType(pathName);
-      const policy = mediaPolicyHeaders(pathName, mime);
-      if (
-        mime === "text/css" ||
-        (mime === "application/javascript" && pathName.startsWith("/page/"))
-      ) {
-        const delivered = deliverResource(
-          { data: yield* fs.readFile(resolved), mime },
-          pathName,
-          deliveryAddress(ctx.pageRoot, ctx.pageRoot),
-        );
-        return yield* resourceResponse(delivered, policy);
-      }
-      return yield* diskFileResponse(resolved, mime, policy);
-    }
+    const mime = resourceType(pathName);
+    return yield* diskFileResponse(resolved, mime, mediaPolicyHeaders(mime));
   }
   return yield* notFound;
 });

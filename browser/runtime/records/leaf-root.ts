@@ -161,13 +161,21 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
  *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
- *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
- *  file is still on its way, and much page code starts on one of them. So what it has
- *  said is said again once every script has started. */
+ *  draw left it. The scripts wait for the document's `DOMContentLoaded`, which Firefox can
+ *  say after that draw. By then it has also said `load`, unless a file is still on its
+ *  way, and much page code starts on one of the two. So what the document has said is said
+ *  again once every script has started, and a script hears each once. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   await whenApplicationPresented();
   if (scripts.length) {
     const releaseHold = holdRendering();
+    const [arrival] = performance.getEntriesByType(
+      "navigation",
+    ) as PerformanceNavigationTiming[];
+    if (arrival?.domContentLoadedEventStart === 0)
+      await new Promise((said) =>
+        document.addEventListener("DOMContentLoaded", said, { once: true }),
+      );
     // A document's `load` waits for its frames, and a frame whose document is open never
     // finishes, so a `load` still to come can't land among the scripts, as Firefox's does
     // while an `import()` started before it is fetching. A document without an origin,

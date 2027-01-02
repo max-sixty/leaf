@@ -1,8 +1,7 @@
 /* Every halo pulses at the same moment. A CSS animation starts as its mark is drawn, and
    each step of a pulse is a frame the browser composites, so marks that started apart
-   cost a frame each: twelve took Firefox three times what twelve together do. So each
-   halo's time is counted from the epoch instead, which the pages in frames beside this
-   one share. */
+   would each cost frames of their own. So each halo's time is counted from the epoch
+   instead, which the pages in frames beside this one share. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 
 // Its keyframes in styles/components/controls.css.

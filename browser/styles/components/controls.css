@@ -541,10 +541,6 @@ svg[data-lf-symbol="activity"],
     opacity: 0.7;
   }
 }
-/* Neither browser stops an animation in a frame out of sight (base/frame-visibility.js). */
-:root[data-lf-unshown] :is(svg[data-lf-symbol="activity"], .lf-stop-halo) {
-  animation: none;
-}
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
    a standalone margin-rail draft, or a widget's Thread button) wear it in a faint gray
    (panel/icon-press.js, `marks`; features/margin-model.js, `hasDrafts`; tokens.css,

@@ -1218,10 +1218,12 @@ summary {
     mask-position: 0% 0;
   }
 }
-/* Without a length the sheen is over as it starts. In a page out of sight
-   (base/frame-visibility.js) it would redraw the page at every refresh. */
+/* Without a length the sheen and the halo (controls.css) are over as they start. In a
+   page out of sight (base/frame-visibility.js) they would redraw the page at every
+   refresh. */
 :root[data-lf-unshown] {
   --lf-motion-sheen: 0s;
+  --lf-motion-halo: 0s;
 }
 @media (forced-colors: active) {
   @keyframes lf-sheen {

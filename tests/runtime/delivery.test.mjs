@@ -14,7 +14,7 @@ import {
   sendingAtom,
   unsentAtom,
 } from "/runtime/state/semantic-state.js";
-import { servedMessage, servedState, servedThread } from "../served.mjs";
+import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { effectTest } from "./effect-test.mjs";
 
@@ -210,7 +210,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
 });
 
 effectTest(
-  "transient network and 503 failures hold an error and retry on TestClock until accepted",
+  "a send retries until accepted, and only an answer that fails it raises an error",
   (t) =>
     Effect.gen(function* () {
       const { delivery, applied } = yield* setupDeliveryEffect(t);
@@ -223,6 +223,13 @@ effectTest(
         calls += 1;
         if (calls === 1) throw new TypeError("Failed to fetch");
         if (calls === 2) return new Response("starting container", { status: 503 });
+        // The connection fails once the answer has begun.
+        if (calls === 3)
+          return new Response(
+            new globalThis.ReadableStream({
+              start: (body) => body.error(new TypeError("network error")),
+            }),
+          );
         return accepts(handle.event.attempt);
       });
 
@@ -231,11 +238,8 @@ effectTest(
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       // Let the forked fiber issue the first POST, fail, and enter the 2000 ms retry pause.
       yield* waitForRetryPause(() => calls === 1);
-      assert.ok(
-        readAtom(errorsAtom).some(
-          (error) => error.message === "Comment not through yet — trying again…",
-        ),
-      );
+      assert.deepEqual(readAtom(errorsAtom), []);
+      assert.equal(readAtom(unsentAtom), true);
 
       // Advance TestClock through the first retry pause -> hits 503.
       yield* TestClock.adjust(2000);
@@ -246,11 +250,16 @@ effectTest(
         ),
       );
 
-      // Advance TestClock through the second retry pause -> accepted.
+      // Through the second retry pause -> the answer is cut off.
+      yield* TestClock.adjust(2000);
+      yield* waitForRetryPause(() => calls === 3);
+      assert.deepEqual(readAtom(errorsAtom), []);
+
+      // Advance TestClock through the third retry pause -> accepted.
       yield* TestClock.adjust(2000);
       yield* Fiber.join(fiber);
 
-      assert.equal(calls, 3);
+      assert.equal(calls, 4);
       assert.equal(applied.length, 1);
       const answer = yield* Effect.promise(() => handle.answer);
       assert.equal(answer?.attempt, handle.event.attempt);
@@ -430,12 +439,11 @@ effectTest("retry errors name a reaction, lost access and an undo", (t) =>
       if (path === "/api/interaction") return new Response(null, { status: 204 });
       assert.equal(path, "/api/event");
       calls += 1;
-      if (calls === 1) throw new TypeError("Failed to fetch");
+      if (calls === 1 || calls === 4) return new Response("", { status: 503 });
       if (calls === 2) return new Response("{}", { status: 401 });
       if (calls === 3) {
         return accepts(first.event.attempt);
       }
-      if (calls === 4) throw new TypeError("Failed to fetch");
       return accepts(second.event.attempt);
     });
 
@@ -457,7 +465,7 @@ effectTest("retry errors name a reaction, lost access and an undo", (t) =>
       "Lost access — open the agent’s link in a new tab",
     );
 
-    // Reaction succeeds on call 3; undo fails offline on call 4.
+    // Reaction succeeds on call 3; the server fails the undo on call 4.
     yield* TestClock.adjust(2000);
     yield* waitForRetryPause(() => calls === 4);
     assert.equal(
@@ -509,11 +517,6 @@ effectTest("a send while the server can't be reached waits without an error", (t
 effectTest("an act that draws no message waits to send from when the page knows", (t) =>
   Effect.gen(function* () {
     const { delivery } = yield* setupDeliveryEffect(t);
-    const held = servedState({ taken: ++seq, reading: `held-${seq}` });
-    held.browser.views[1].thread.threads = [
-      servedThread([servedMessage("asked", { kind: "comment" })]),
-    ];
-    applicationState.adopt(held);
     applicationState.setReach({ reach: "reached" });
     const started = yield* Queue.unbounded();
     t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -554,7 +557,7 @@ effectTest(
         if (path === "/api/interaction") return new Response(null, { status: 204 });
         assert.equal(path, "/api/event");
         calls += 1;
-        throw new TypeError("Failed to fetch");
+        return new Response("starting container", { status: 503 });
       });
 
       const handle = delivery.enqueue({ kind: "comment", text: "from poll" });
@@ -653,7 +656,7 @@ effectTest(
 
       yield* serverClient.abandonRequests;
       yield* waitForRetryPause(() => posted.length === 1);
-      assert.match(readAtom(errorsAtom)[0]?.message, /not through yet/u);
+      assert.deepEqual(readAtom(errorsAtom), []);
 
       answers = true;
       yield* TestClock.adjust(2000);

@@ -126,8 +126,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const serverClock = yield* ServerClock;
         const registry = yield* AtomRegistry.AtomRegistry;
         const read: AtomRead = (atom) => registry.get(atom);
-        const unreachable = () =>
-          registry.get(applicationState.atom).reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
         const applications = yield* FiberSet.make();
         const runBookkeeping = yield* FiberSet.runtimePromise(applications)();
@@ -190,20 +188,17 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           Effect.gen(function* () {
             const { event } = entry;
             const kind = eventKindWord(event);
-            const waits = `${capitalized(kind)} not through yet — trying again…`;
             const answered = yield* serverClient.postEvent(event).pipe(
               Effect.mapError(() => new DeliveryRetry({})),
               Effect.tapError(() =>
                 Effect.sync(() => {
-                  // A refused key ends only when the user opens the link, so say that rather
-                  // than promising a retry that cannot succeed on its own. While the server
-                  // can't be reached, the status and the gesture itself say when it goes.
+                  // A refused key ends only when the user opens the link. A connection that
+                  // failed is no error: the gesture says that it waits (`unsentAtom`), and
+                  // the status says once the page is offline.
                   retrying(
                     serverClient.keyRefused()
                       ? "Lost access — open the agent’s link in a new tab"
-                      : unreachable()
-                        ? null
-                        : waits,
+                      : null,
                   );
                 }),
               ),
@@ -223,7 +218,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 refusal: `${event.kind === "undo" ? "Undo failed" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
               };
             }
-            retrying(waits);
+            retrying(`${capitalized(kind)} not through yet — trying again…`);
             return yield* new DeliveryRetry({});
           });
 
@@ -243,8 +238,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             Effect.orDie,
           );
 
-        // That the change is not through yet stands as an error while the tries go on, and
-        // leaves when the change is through or refused. Racing the page's state
+        // That the server answers without taking the change stands as an error while the
+        // tries go on, and leaves when the change is through or refused. Racing the page's state
         // around the retry loop ends delivery as soon as a reading logs the gesture: it
         // interrupts a retry pause, or cancels a POST still in flight, whose answer that
         // reading already supersedes. `raceFirst` lets an unexpected defect fail fast.

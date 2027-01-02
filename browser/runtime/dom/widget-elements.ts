@@ -275,7 +275,9 @@ export function aimedAt(event: MouseEvent, container: Element): Element | null {
   if (pointed && endedDrag(event)) return null;
   const inner = worksInside(target, container);
   if (inner) return inner;
-  if (pointed && reachedForWords(container) && !besideWords(event)) return null;
+  // A later click of a double-click on no word it selected is the container's.
+  const beside = () => event.detail > 1 && onSelection(event) === false;
+  if (pointed && reachedForWords(container) && !beside()) return null;
   return container;
 }
 
@@ -440,14 +442,10 @@ export function overWords(range: Range, x: number, y: number) {
   );
 }
 
-// Whether this is a later click of a double-click that fell on no word it selected.
-function besideWords(event: MouseEvent) {
+// Whether a click fell on a word now selected, or null where nothing is.
+function onSelection({ clientX, clientY }: MouseEvent) {
   const sel = getSelection();
-  return (
-    event.detail > 1 &&
-    !!sel?.rangeCount &&
-    !overWords(pageRange(sel), event.clientX, event.clientY)
-  );
+  return sel?.rangeCount ? overWords(pageRange(sel), clientX, clientY) : null;
 }
 
 // The node the selection's focus end stands in, or null where no words are selected.
@@ -499,7 +497,9 @@ document.addEventListener(
       );
     if (!control || (control.matches(STARTS_NO_SELECTION) && releases.kept()?.found))
       return;
-    if (reachedForWords(control)) {
+    // A triple-click's third click selects its words' whole block, whose ends can stand
+    // outside the control.
+    if (reachedForWords(control) || (ev.detail > 2 && onSelection(ev))) {
       ev.stopPropagation();
       ev.preventDefault();
     }

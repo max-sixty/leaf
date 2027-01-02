@@ -88,6 +88,7 @@ export const AnnotationLayerKeys = pageCommand(
       does: "runs",
       touch: {
         words: shown ? "Hide annotations" : "Show annotations",
+        stays: true,
       },
     };
   },

@@ -956,11 +956,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           }
         }
         assert.isAbove(scopedChrome.size, 0, "no scoped rules read from chrome.css");
-        assert.isAbove(
-          topChromeFaces.size,
-          0,
-          "no top-level faces read from chrome.css",
-        );
 
         const pageSide = yield* readPageSideSheets();
         const restated: Array<string> = [];

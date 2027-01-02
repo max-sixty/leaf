@@ -78,9 +78,9 @@ const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(2);
 
 /**
- * How often a page's server looks for what no file event told it while nobody has the
- * page open and its session is at rest. Dozens of idle servers run on one machine, so
- * each look they make adds up.
+ * How often what runs all day looks for what no file event told it: a page's server while
+ * nobody has the page open and its session is at rest, and a session's pages follower and
+ * watch. Dozens run on one machine, so each look they make adds up.
  */
 export const IDLE_LOOK_INTERVAL: Duration.Duration = Duration.seconds(10);
 

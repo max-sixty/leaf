@@ -1,6 +1,8 @@
 Third-party licenses for snapdom
 
 ===== @zumer/snapdom 3.11.1 (MIT) =====
+Source: https://github.com/zumerlab/snapdom
+
 MIT License
 
 Copyright (c) 2025 ZumerLab

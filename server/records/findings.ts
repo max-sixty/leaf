@@ -6,12 +6,11 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
-import { Predicate, Schema } from "effect";
+import { Predicate } from "effect";
 import { shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
-  StructuredFindingSchema,
   elementAt,
   findingToJson,
   formatFindingText,
@@ -19,11 +18,7 @@ import {
   formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
-import {
-  GUARANTEES as REGISTRY_GUARANTEES,
-  admittedParts,
-  formatFindingsMessage,
-} from "../source/registry";
+import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -875,8 +870,10 @@ const CHECK_TEMPLATES = {
     ) =>
       `links that open nothing, since the page holds no such file: ${v.links
         .map(({ href, line }) => `${formatQuoted(href)} (line ${line})`)
-        .join(", ")}; put each file under page/ and link it as /page/…, link its ` +
-      "address on the web, or, for the page itself, link ./",
+        .join(
+          ", ",
+        )}; put each file under page/ and link it as /page/…, give the page one kept elsewhere ` +
+      "with `leaf file bind` and link the `link` it prints, link its address on the web, or, for the page itself, link ./",
   ),
   "unpointable-section": defineTemplate(
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
@@ -1043,14 +1040,3 @@ export const withCheckSamples = (
     text: formatFindingText(said, finding.keeps),
   };
 };
-
-export class CheckRejectedError extends Schema.TaggedError<
-  CheckRejectedError,
-  { readonly brand: unique symbol }
->()("CheckRejectedError", {
-  findings: Schema.Array(StructuredFindingSchema),
-}) {
-  override get message(): string {
-    return formatFindingsMessage(this.findings);
-  }
-}

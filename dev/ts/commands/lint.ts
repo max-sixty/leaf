@@ -78,8 +78,6 @@ const ALLOW_RENDERING_GLOBALS = new Set([
   "browser/runtime/shared/frame-pass.ts",
   // Counts pending rendering callbacks for Leaf's settled reading.
   "browser/runtime/base/rendering.ts",
-  // Prepaint runs before the module graph, so it cannot call the scheduler.
-  "browser/runtime/prepaint.ts",
 ]);
 const isBrowserTs = (rel: string): boolean =>
   isShippedAssetPath(rel) ||
@@ -176,7 +174,6 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
             ...lintCss(readFileSync(full, "utf8"), rel, {
               checkSelectorSubjectKey: true,
               onlyRules: new Set(["css-selector-subject-key"]),
-              layoutClasses: defaults.layoutClasses,
             }),
           );
         }
@@ -195,7 +192,6 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
             isPackage: false,
             checkSelectorSubjectKey: browserPageSide.has(rel),
             motionVars: defaults.shippedMotionVars,
-            layoutClasses: defaults.layoutClasses,
           }),
         );
       } else if (rel.startsWith("packages/") && parts.length >= 3) {
@@ -213,7 +209,6 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
           ...lintCss(css, rel, {
             isPackage: false,
             onlyRules: new Set(["css-responsive-query", "css-no-defined-pseudo"]),
-            layoutClasses: defaults.layoutClasses,
           }),
         );
       }
@@ -227,7 +222,6 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
         const blockFindings = lintCss(block.css, rel, {
           isPackage: false,
           onlyRules: new Set(["css-responsive-query", "css-no-defined-pseudo"]),
-          layoutClasses: defaults.layoutClasses,
         });
         for (const f of blockFindings) {
           const line =

@@ -500,10 +500,10 @@ await Effect.runPromise(
         });
         yield* FILE_BINDINGS_RECORD.write(
           pathService.join(pageDir, FILE_BINDINGS_FILE),
-          { bindings: { notes: boundTarget } },
+          { bindings: { notes: { path: boundTarget, text: true } } },
         );
         yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
-          bindings: { notes: boundTarget },
+          bindings: { notes: { path: boundTarget, text: true } },
         });
 
         const writeClaim = (id: string, acquisition: string) =>

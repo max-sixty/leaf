@@ -91,6 +91,9 @@ lf-triage :is(.rows, .open-mail, .notes, .body, .say, .in) {
   --lf-holds-height: 1;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
+  /* Firefox lets the keyboard stop on a box that scrolls. These run to the edge of the
+   * window or of their sheet, which would cut an outline drawn outside them. */
+  outline-offset: -2px;
 }
 
 /* ---- Controls ------------------------------------------------------------------------ */

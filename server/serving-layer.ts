@@ -12,13 +12,11 @@
  */
 import { Layer } from "effect";
 import { LiveLayer } from "./live-layer";
-import { PictureBrowser } from "./pages/picture";
 import { ServingRuntime } from "./serving/runtime";
 import { WakeNotifier } from "./serving/services";
 import { OptInTracerLayer } from "./serving/tracer";
 
 export const LiveServingLayer = Layer.mergeAll(
-  PictureBrowser.liveLayer,
   ServingRuntime.layer,
   WakeNotifier.liveLayer,
 ).pipe(Layer.provideMerge(LiveLayer), Layer.provideMerge(OptInTracerLayer));

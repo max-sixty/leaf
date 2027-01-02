@@ -59,8 +59,10 @@ they are in and the secondary controls named below.
 - **What the reader reads stays put through re-renders and revisions.** A field they
   type in or a control they are on stays put instead, and the words above it move. In a
   comment box or a thread's card, what the comment or thread is about (words, a widget
-  or a shape) stays put too. The browser's scroll anchoring keeps the place through a
-  re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
+  or a shape) stays put too. Through a revision, so do words they have selected, unless the
+  page is at its top, where its title stays in view. The browser's scroll anchoring keeps
+  the place through a re-render, so a draw keeps the nodes it doesn't change. Where
+  anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
   `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
   such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `restoreScrollTop`
@@ -106,8 +108,8 @@ they are in and the secondary controls named below.
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
   shown as busy, and a second press does what the control then says, such as Undo. A
-  Send that waits for the user's own picture to upload has sent nothing yet, so it does
-  show as busy.
+  double click is one press. A Send that waits for the user's own picture to upload has
+  sent nothing yet, so it does show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
   shows**, such as Turn on inspector in About this page or Compare in Versions, and the
   control then shows the new state. It closes on a press that takes the user out of it:

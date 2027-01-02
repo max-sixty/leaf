@@ -407,7 +407,7 @@
         /* The card being changed stays in view above its sliders. */
         .ws-level[aria-pressed="true"] {
           position: sticky;
-          top: var(--lf-top);
+          top: calc(var(--lf-top) + 10px);
           z-index: 1;
           background: var(--ws-canvas);
           /* Out to its outline, so the cards that pass under it stay behind both. */
@@ -495,7 +495,7 @@
                   <input type="range" min="-20" max="20" step="1" form=""
                 /></label>
                 <label class="ws-slider"
-                  ><span class="ws-slider-name">Height</span>
+                  ><span class="ws-slider-name">Vertical</span>
                   <span class="ws-slider-value"></span>
                   <input type="range" min="0" max="60" step="1" form=""
                 /></label>
@@ -543,7 +543,12 @@
               <h3 class="ws-title">Three heights</h3>
             </div>
             <div class="ws-levels" id="levels">
-              <button type="button" class="ws-level" data-level="resting">
+              <button
+                type="button"
+                id="level-resting"
+                class="ws-level"
+                data-level="resting"
+              >
                 <article class="decision-card">
                   <span class="decision-card__eyebrow">Question</span>
                   <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
@@ -554,7 +559,12 @@
                   <span class="ws-level-role">Cards on the page</span>
                 </span>
               </button>
-              <button type="button" class="ws-level" data-level="raised">
+              <button
+                type="button"
+                id="level-raised"
+                class="ws-level"
+                data-level="raised"
+              >
                 <article class="decision-card">
                   <span class="decision-card__eyebrow">Question</span>
                   <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
@@ -565,7 +575,12 @@
                   <span class="ws-level-role">Cards under the pointer</span>
                 </span>
               </button>
-              <button type="button" class="ws-level" data-level="overlay">
+              <button
+                type="button"
+                id="level-overlay"
+                class="ws-level"
+                data-level="overlay"
+              >
                 <article class="decision-card">
                   <span class="decision-card__eyebrow">Question</span>
                   <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>

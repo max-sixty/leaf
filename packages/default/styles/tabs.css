@@ -531,6 +531,12 @@ lf-tabs[data-lf-views] > lf-tab {
         padding: 0 var(--lf-tab-ring-out) var(--lf-tab-ring-out);
         --lf-top-start: 0px;
         --lf-full-height: inherit;
+        /* A tab of several blocks scrolls the whole set. */
+        &:not(
+          :has(> lf-tab > :not(script, style, template) ~ :not(script, style, template))
+        ) {
+          scrollbar-gutter: auto;
+        }
         & > .lf-tabstrip {
           flex: none;
         }

@@ -47,7 +47,7 @@ await runCommand(async () => {
   const asked = askedBy(page, action);
   if (!asked) misused(USAGE, `the page holds no request ${action}`);
   const { title, text, question, failed } = values;
-  const url = fleetServer(page);
+  const { url } = fleetServer(page);
   const { before, answer } = await putAnswer({ page, url }, asked, (before) => {
     if (before !== undefined) {
       if (title || text || question)

@@ -10,7 +10,7 @@ import {
   readThreads,
   ThreadCards,
 } from "/runtime/leaf.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { buttonView, controlAttributes } from "/runtime/lib/controls.js";
 
 const CardCommentable = UiAtom.family(
   Atom.family((id: string) =>
@@ -46,9 +46,9 @@ const TestCard = Html.component({
           renderSource(h, h.props.children ?? []),
           h.div
             .key("threads")
-            .attrs(offerAttributes("div", "lf-test-threads"))
+            .attrs(controlAttributes("div", "lf-test-threads"))
             .children(ThreadCards(h, { key: "cards", props: {} })),
-          actionPress(
+          buttonView(
             h,
             "symbol",
             "lf-test-comment",

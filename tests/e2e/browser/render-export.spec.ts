@@ -11,7 +11,7 @@ import {
 } from "../harness/actions.ts";
 import { recorded } from "./playwright-trace.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { mediaPath, QUESTION_PAGE } from "../harness/pages.ts";
+import { mediaPath } from "../harness/pages.ts";
 import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
 import {
   exampleMediaDir,
@@ -21,6 +21,7 @@ import {
 } from "../harness/session.ts";
 import {
   expectNear,
+  nextControl,
   openPage,
   PREVIEW,
   rendered,
@@ -143,27 +144,75 @@ test("interactive export with a question reaches application presentation", asyn
   await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 
-test("an interactive export paints a widget-owned text box", async ({
-  isolatedSession: session,
-  page,
-  serve,
-}) => {
-  const served = await serve(QUESTION_PAGE);
-  await openExport(page, session, served.pageDir, "addition.html", {
-    missingBrowser: true,
-  });
-  const cell = page.locator("#jobs .lf-options-write");
-  const field = cell.locator("leaf-text");
-  const send = cell.locator(".lf-compose-submit");
-  await expect(field).toHaveAttribute("placeholder", "Something else…");
-  await expect(send).toHaveAttribute("aria-disabled", "true");
-  await expect(send).toHaveAttribute("data-lf-empty", "");
-  await expect(send).toBeHidden();
-  await field.click();
-  await expect(field).toHaveAttribute("placeholder", /^Something else… ⏎/);
-  await writeField(field, "Portrait sketch");
-  await expect(send).not.toHaveAttribute("data-lf-empty", "");
-});
+test(
+  "Tab reaches every control an interactive export can't record, which says why",
+  {
+    tag: ["@firefox", "@webkit"],
+  },
+  async ({ browserName, isolatedSession: session, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Answers in a copy",
+        `<h1>Answers in a copy</h1><lf-group id="ask"><h2>Which venue?</h2><lf-options id="venue">` +
+          `<lf-option id="barn" label="The barn"><strong class="lf-recommended">The barn</strong></lf-option>` +
+          `<lf-option id="hall" label="The hall">Holds two hundred.</lf-option></lf-options></lf-group>` +
+          `<lf-draft id="note"><pre>See you at the barn.</pre></lf-draft>` +
+          `<lf-board id="jobs"><lf-column id="todo" label="To do">` +
+          `<lf-card id="chairs" label="Chairs">Chairs</lf-card></lf-column>` +
+          `<lf-column id="done" label="Done"></lf-column></lf-board>` +
+          `<lf-open-items id="open"><lf-open-item id="menu" kind="call" label="Kept the menu">` +
+          `<p>Reverse it to choose another.</p></lf-open-item></lf-open-items>` +
+          `<lf-group id="seats"><h2>How many seats?</h2><lf-playground id="room"><form>` +
+          `<label><input type="checkbox" name="own"> My own number</label>` +
+          `<label>Seats <input type="number" name="seats" disabled></label><button>Use it</button></form>` +
+          `<output name="summary">Seats.</output></lf-playground></lf-group>` +
+          `<script>document.querySelector("#room form").addEventListener("input", (event) => {` +
+          `const form = event.currentTarget; form.seats.disabled = !form.own.checked; });</script>`,
+      ),
+      { packages: ["work", "playground"] },
+    );
+    await openExport(page, session, served.pageDir, "answers.html", {
+      missingBrowser: true,
+    });
+    await expect(page.locator("#venue leaf-text")).toHaveCount(0);
+
+    // No pointer has met the page yet.
+    const button = (scope: string, name: string | RegExp) =>
+      page.locator(scope).getByRole("button", { name });
+    const told = {
+      "an option": page.locator("#barn").getByRole("checkbox"),
+      "the draft's Edit": button("#note", "Edit"),
+      "a card's grip": button("#chairs", /^Move/),
+      "the recommended answer": button("#open", /^Take:/),
+      "an item's Reverse": button("#open", "Reverse"),
+      "an item's Dismiss": button("#open", /^Dismiss/),
+      "the playground's answer": button("#room", "Use it"),
+    };
+    const said = new Set<string>();
+    for (let i = 0; i < 40 && said.size < Object.keys(told).length; i += 1) {
+      await page.keyboard.press(nextControl(browserName));
+      for (const [name, control] of Object.entries(told))
+        if (await control.evaluate((node) => node.matches(":focus"))) {
+          expect(await saysWhy(page, control), name).toBe(true);
+          await page.keyboard.press("Space");
+          said.add(name);
+        }
+    }
+    expect([...said].sort()).toEqual(Object.keys(told).sort());
+    await expect(told["an option"]).not.toBeChecked();
+    await expect(button("#open", "Reverse")).toBeVisible();
+
+    // A press on a draft's words is the page's, as it is anywhere in its prose.
+    await page.locator("#note").getByText("See you at the barn.").click();
+    await expect(page.getByText(COPY).filter({ visible: true })).toHaveCount(0);
+
+    // A setting the page's own script turns on again is the page's to answer.
+    const seats = page.locator("#room input[name=seats]");
+    await page.locator("#room input[name=own]").check();
+    await seats.fill("40");
+    await expect(seats).toHaveValue("40");
+  },
+);
 
 test("exported workspace tabs open new evidence below the pinned strip", async ({
   browser,
@@ -555,10 +604,10 @@ test("a control that only a script answers is shut and says why in a copy", asyn
   });
   const { page } = await openStatic(browser, session, served.pageDir, "copy.html");
 
+  await expect(page.locator("#venue leaf-text")).toHaveCount(0);
   const mark = page.locator("#hall > [role=checkbox]");
   const shut = [
     mark,
-    page.locator("#venue leaf-text"),
     ..."toss heads lunch one two coin name"
       .split(" ")
       .map((id) => page.locator(`#${id}`)),

@@ -523,8 +523,10 @@ const OpenItems = Html.component({
         FocusAfter.make({ target: focusNext }).pipe(Command.asNoop),
       );
     },
-    TookRec: ($, { focusNext }) =>
-      $.run(FocusAfter.make({ target: focusNext }).pipe(Command.asNoop)),
+    TookRec: ($, { focusNext }) => {
+      if ($.props.readonly || !$.props.state?.act?.available) return $.model;
+      return $.run(FocusAfter.make({ target: focusNext }).pipe(Command.asNoop));
+    },
   },
   view: (h) => {
     const { readonly, children, state, id: widgetId } = h.props;
@@ -869,7 +871,7 @@ const OpenItems = Html.component({
               .attr("commandfor", rec.optionsId)
               .attr("command", "--choose")
               .attr("value", rec.value)
-              .attr("disabled", readonly ? "" : undefined)
+              .attr("disabled", canAct ? undefined : "")
               .on("click", Message.TookRec({ focusNext }))
               .children(
                 h.span.class("lf-oi-take-prefix").children("Take:"),

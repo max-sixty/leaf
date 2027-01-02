@@ -41,6 +41,7 @@ import {
 import {
   aimedAt,
   comparisonChanges,
+  HostAvailable,
   named,
   nameOf,
   phrasing,
@@ -635,6 +636,7 @@ export const Options = Html.component({
   model: Schema.Null,
   message: OptionsMessage,
   reads: {
+    hostAvailable: HostAvailable,
     settledOpen: {
       provider: OptionsKept,
       select: (_model, props) => props,
@@ -774,7 +776,9 @@ export const Options = Html.component({
   },
   view: (h) => {
     const props = h.props;
-    const config = groupConfig(props);
+    const declared = groupConfig(props);
+    // A copy can't keep the user's words, so it offers them no field.
+    const config = { ...declared, offered: declared.offered && h.reads.hostAvailable };
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
     const { asking, changes } = h.reads.facts;

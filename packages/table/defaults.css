@@ -17,11 +17,20 @@
   initial-value: 0px;
 }
 lf-table {
-  display: block;
+  display: flow-root;
   margin: var(--lf-block-gap) 0;
   container-type: inline-size;
-  /* What the bar draws under itself ends with the table. */
-  overflow-y: clip;
+  /* Where the bar stands at the window's foot: above Leaf's panel, and above whatever of
+   * the page's own sticks there. */
+  --lf-table-under: max(var(--lf-foot-room), var(--lf-bottom));
+  /* The last row can always be scrolled clear of the bar. What follows the table stands
+   * over this room, so it shows only where the page or the box ends with the table. */
+  &:has(> table > [data-lf-sticks])::after {
+    content: "";
+    display: block;
+    block-size: var(--lf-table-under);
+    margin-block-end: calc(-1 * var(--lf-table-under));
+  }
   /* The headers stuck above the table, under which its own stands: a theme's table sets
    * `--lf-top` to nothing for what it holds. */
   --lf-table-top: var(--lf-top, 0px);
@@ -237,7 +246,7 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
 @media screen {
   .lf-table-foot[data-lf-sticks] {
     position: sticky;
-    inset-block-end: var(--lf-foot-room);
+    inset-block-end: var(--lf-table-under);
     z-index: 2;
     background: var(--lf-surface);
     box-shadow: 0 -1px 0 var(--lf-rule);
@@ -245,14 +254,22 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
       content: "";
       position: absolute;
       inset: 100% 0 auto;
-      block-size: var(--lf-foot-room);
+      block-size: max(var(--lf-table-under), 2rem);
       background: inherit;
     }
   }
-  lf-table > table:has(> [data-lf-sticks]) > tbody > tr {
-    --lf-bottom: calc(var(--lf-foot-room) + var(--lf-table-bar));
-    /* With room for the row's ring. */
-    scroll-margin-block-end: calc(var(--lf-bottom) + 4px);
+  lf-table > table:has(> [data-lf-sticks]) {
+    /* What the bar draws under itself ends with the table. */
+    clip-path: inset(-100vmax -100vmax 0);
+    & > tbody > tr {
+      --lf-bottom: calc(var(--lf-table-under) + var(--lf-table-bar));
+      /* A row and a link in it alike. In a box that scrolls, the bar stands above the
+       * box's own padding, which the 2rem here and under the bar allow for. */
+      &,
+      & * {
+        scroll-margin-block-end: calc(var(--lf-bottom) + 2rem);
+      }
+    }
   }
 }
 /* A mark for each row, parted where there is room, with the user's place on it. */
@@ -263,8 +280,6 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
   position: relative;
   flex: 1;
   min-inline-size: 0;
-  box-sizing: content-box;
-  block-size: 8px;
   cursor: pointer;
   &::before {
     content: "";
@@ -281,6 +296,8 @@ lf-table > table > tbody > tr[data-lf-table-row]:focus {
     scale: -1 1;
   }
   /* A press near the marks counts as one on them. */
+  box-sizing: content-box;
+  block-size: 8px;
   border-block: 12px solid transparent;
   background-clip: padding-box;
   &[style*="--lf-table-at"]::after {

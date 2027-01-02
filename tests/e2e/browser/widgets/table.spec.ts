@@ -507,3 +507,61 @@ for (const [device, size] of [
       expect(Math.abs(foot.y - (last.y + last.height))).toBeLessThanOrEqual(1);
     },
   );
+
+const longTable = (rows: number, cell = "") =>
+  branches(
+    ...Array.from({ length: rows }, (_, i): RowSpec => [`b${i}`, "Delete"]),
+  ).replaceAll(/<td>(\d+ commits)<\/td>/gu, `<td>$1${cell}</td>`);
+
+for (const [where, style, box] of [
+  ["the page", "body, main, lf-group, lf-table { margin: 0; padding: 0 }", ""],
+  ["a box that scrolls", "", ' data-scrollable="start"'],
+] as const)
+  test(
+    `the last row can be answered where the table ends ${where}`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const source = longTable(40)
+        .replace("</head>", `<style>${style}</style></head>`)
+        .replace("<lf-table", `<div${box}><lf-table`)
+        .replace("</lf-table>", "</lf-table></div>");
+      const served = await serve(source, { packages: ["table"] });
+      await openPage(page, served.baseUrl);
+      await tabOnto(page.locator("#b0"));
+      await page.keyboard.press("End");
+      await expect(page.locator("#b39")).toBeFocused();
+      const mark = answer(page, "b39", "Keep").locator(".lf-table-mark");
+      await expect
+        .poll(() =>
+          mark.evaluate((el) => {
+            const at = el.getBoundingClientRect();
+            return el.contains(
+              document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2),
+            );
+          }),
+        )
+        .toBe(true);
+      await sending(page, "the last row's answer", () => mark.click());
+      await stands(page, { b39: ["answered", "Keep"] });
+    },
+  );
+
+test(
+  "a link Tab reaches in a row stands clear of the bar",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browserName, page, serve }) => {
+    const source = longTable(30, ' <a href="https://example.org/">receipt</a>');
+    const served = await serve(source, { packages: ["table"] });
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openPage(page, served.baseUrl);
+    await tabOnto(page.locator("#b0"));
+    const bar = page.locator(".lf-table-bar");
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press(nextControl(browserName));
+      const link = page.locator(`#b${i} a`);
+      await expect(link).toBeFocused();
+      const { y, height } = await boxOf(link);
+      expect(y + height, `row ${i}`).toBeLessThanOrEqual((await boxOf(bar)).y);
+    }
+  },
+);

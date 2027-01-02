@@ -21,7 +21,7 @@ import {
   Layer,
   Schema,
   Semaphore,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { ServerClient, type CompletedState } from "../transport/server-client.js";

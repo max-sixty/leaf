@@ -8,7 +8,7 @@ import { useBoot } from "./boot.mjs";
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { AtomRegistry, Context, Effect, Equal, Exit, Layer, Scope } =
-  await import("/vendor/effect-ui.js");
+  await import("/vendor/effect.js");
 const { openLayer } = await import("./open-layer.mjs");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const {

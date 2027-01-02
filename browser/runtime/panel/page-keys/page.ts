@@ -29,7 +29,7 @@ import {
   Effect,
   Equal,
   Schema,
-} from "/vendor/effect-ui.js";
+} from "/vendor/effect.js";
 import { inPanel } from "../panel-nodes.js";
 import { leavePanel } from "../panel-nav.js";
 import { Margin } from "../../annotations/overlay.js";

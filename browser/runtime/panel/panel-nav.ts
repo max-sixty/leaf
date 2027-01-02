@@ -7,7 +7,7 @@
    outside the view that lands the user in it goes to the view as a `PanelAct`
    (panel-events.js). The box moves as the state these acts leave changes (box-motion.js),
    so no act here moves it. */
-import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Effect, Exit, Scope } from "/vendor/effect.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import {

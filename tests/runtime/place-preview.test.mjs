@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { useBoot } from "./boot.mjs";
-import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema, Scope } from "/vendor/effect.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import {
   linkedPlace,

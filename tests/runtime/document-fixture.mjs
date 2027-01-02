@@ -1,7 +1,7 @@
 /* Explicit write-once document fixtures bound to a dedicated Scope. Kept separate from
    `open-layer.mjs` so tests that only need `openLayer` before adding `<link rel="canonical">`
    do not import `document-root.js` (and `state/context.js`) prematurely. */
-import { Context, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Context, Effect, Exit, Scope } from "/vendor/effect.js";
 import { openDocumentLayer } from "/runtime/base/document-context.js";
 import { bindDocumentBoundary } from "/runtime/document-root.js";
 

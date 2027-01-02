@@ -31,14 +31,7 @@ import { CommentBox } from "./annotations/composing/box.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { enterDesignMode, designModeKept } from "./annotations/design-mode.js";
 import { PageModes } from "./dom/page-modes.js";
-import {
-  Atom,
-  AtomRegistry,
-  Cause,
-  Context,
-  Effect,
-  Layer,
-} from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Cause, Context, Effect, Layer } from "/vendor/effect.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { inChrome } from "./base/ui-marks.js";
 import { registered } from "./lib/effect-helpers.js";

@@ -719,14 +719,21 @@ export function createSemanticApplication({
       if (event.kind !== "undo") continue;
       undone.set(event.undoes, { unsent, closing });
     }
-    // A gesture taken back before the log had it goes with the workflow and task it opens.
-    const stands = (id: string) => !undone.get(id)?.unsent;
     // The shown revision's server view, resolved here once for every reader of this
     // document's page state. Its basis is transport identity, which the adoption
     // boundary has already matched to the log reading; left in, a read that only moved
     // the log's sequence would publish a changed effective reading.
     const served = state?.browser.views[String(document.revision)];
     const view = shownView(served);
+    // A gesture taken back before the log had it goes with the workflow and task it opens,
+    // and a decision folded into the prose with the question that says it: the page asks
+    // that again only once the agent puts the suggestion back.
+    const retaken = new Set(
+      (view?.questions ?? []).flatMap((item) =>
+        "passage" in item && undone.has(item.answer?.event?.id ?? "") ? [item.id] : [],
+      ),
+    );
+    const stands = (id: string) => !undone.get(id)?.unsent && !retaken.has(id);
     const pageProjection = view?.document.projection;
     const threadProjection = view?.thread.projection;
     const admitted = normalizedProjection([pageProjection, threadProjection]);
@@ -770,7 +777,11 @@ export function createSemanticApplication({
     );
     const widgets = foldWidgetStates(document.authored, projection);
     const servedQuestions = ready
-      ? normalizedQuestions(view?.questions, document.descriptors, projection)
+      ? normalizedQuestions(
+          view?.questions.filter(({ id }) => stands(id)),
+          document.descriptors,
+          projection,
+        )
       : [];
     const servedTasks = ready ? (view?.tasks ?? []).filter(({ id }) => stands(id)) : [];
     const servedItems = recordIndex([...servedQuestions, ...servedTasks]);

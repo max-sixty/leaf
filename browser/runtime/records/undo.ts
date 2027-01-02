@@ -29,7 +29,9 @@
    Where the agent hears of an undo though it was never told of the gesture, as once the
    widget's data or markup was written since and may hold the gesture already
    (`writtenSince` in `server/records/admission.ts`), the page may not change until the
-   agent acts, so the notice says "Undone, and told Claude" before what was taken.
+   agent acts, so the notice says "Undone, and told Claude" before what was taken. It says
+   so too of a decision on a suggestion a revision has since folded into the prose, which
+   only the agent can put back.
    While the annotations are hidden (`g H`), all of these leave out what was taken: the
    user may be showing the page to other people, and what ⌘Z takes can quote a comment.
 
@@ -265,7 +267,7 @@ import { lastChange, threadNames } from "../state/thread/model.js";
 import { standingActs, widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
-import { readWork } from "./work/place.js";
+import { readWork, workAtom } from "./work/place.js";
 import {
   giveBackWords,
   keepDiscardsWith,
@@ -355,6 +357,12 @@ type UndoPlace = { nodes: (Element | null)[] } & (
       thread?: never;
     }
 );
+
+// Whether `event` decided a suggestion that the page has since folded into its prose.
+const isFolded = (get: AtomRead, event: UndoEvent) => {
+  const asked = event.widget && get(workAtom).byId.get(`widget:${event.widget}`);
+  return Boolean(asked && "passage" in asked);
+};
 
 const widgetNode = (get: AtomRead, id: string) =>
   sourceNodeById(get, id) ?? elementByIdWith(get, id);
@@ -1267,6 +1275,7 @@ export const makeUndo = Effect.gen(function* () {
     undone = undoneSays(read, event),
   ) {
     const before = heldNow(read);
+    const folded = isFolded(read, event);
     const written = writtenIn(read, event);
     const wrote = written ? null : actionWrote(read, event);
     const boxes = (
@@ -1306,7 +1315,8 @@ export const makeUndo = Effect.gen(function* () {
     notice(undone.plain);
     return answer.then((accepted) => {
       if (accepted) {
-        if (accepted.attention && event.attention === false) notice(undone.told);
+        if (accepted.attention && (event.attention === false || folded))
+          notice(undone.told);
         const { attempt } = event;
         if (attempt) updateGestures(({ [attempt]: _taken, ...kept }) => kept);
       } else if (

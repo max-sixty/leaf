@@ -54,7 +54,7 @@ import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { openingTitle } from "../lib/element-title.js";
 import { childOf } from "../shared/element-title.js";
 import { addressableWord } from "../lib/element-label.js";
-import { SUGGESTION } from "../shared/suggestion.js";
+import { SUGGESTION, suggestionWord } from "../shared/suggestion.js";
 import { upFrom } from "../lib/composed-tree.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
@@ -75,10 +75,6 @@ export const slotIn = (children: SourceElement["children"], tag: "lf-old" | "lf-
   children.find(
     (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
   );
-const suggestionWord = (children: SourceElement["children"]) => {
-  if (!slotIn(children, "lf-new")) return "deletion";
-  return slotIn(children, "lf-old") ? "rewrite" : "insertion";
-};
 
 /** What a sentence calls an element: its label in quotes, else the word for its kind. */
 export const quotedName = (get: AtomRead, node: Nameable): Inline => {
@@ -116,7 +112,11 @@ export const kindWord = (node: Nameable | null | undefined) => {
   const role = attributeOf(node, "aria-roledescription");
   if (role) return role;
   const source = sourceOf(node);
-  if (source?.tag === SUGGESTION) return suggestionWord(source.children);
+  if (source?.tag === SUGGESTION)
+    return suggestionWord(
+      slotIn(source.children, "lf-old"),
+      slotIn(source.children, "lf-new"),
+    );
   return addressableWord(node);
 };
 

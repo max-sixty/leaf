@@ -814,6 +814,7 @@ export const ServedQuestion = named(
       thread: Schema.Null,
       message: Schema.Null,
       answer: Schema.NullOr(ServedAnswer),
+      passage: Schema.optionalKey(ServedAnchor),
     }),
     Schema.Struct({
       ...QuestionBase,
@@ -830,7 +831,7 @@ export const ServedQuestion = named(
       answer: Schema.NullOr(MessageAnswer),
     }),
   ]),
-  "A question on the user, which a widget or an agent's message asks (`questions.ts`). It says where it stands in the fields every record does (`work-status.ts`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
+  "A question on the user, which a widget or an agent's message asks (`questions.ts`). It says where it stands in the fields every record does (`work-status.ts`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide. A decided suggestion that a revision has since written into the page's prose says where it stood, by the words the decision kept (`passage`).",
 );
 export type ServedQuestion = typeof ServedQuestion.Type;
 

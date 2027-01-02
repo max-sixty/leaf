@@ -99,6 +99,13 @@ export interface EventMap {
                 [key: string]: string;
             };
             "words"?: ReadonlyArray<string>;
+            "change"?: {
+                "old": string;
+                "new": string;
+                "element": string | null;
+                "prefix": string;
+                "suffix": string;
+            };
             "sent"?: false;
             "element"?: {
                 "tag": string;
@@ -206,6 +213,13 @@ export interface EventMap {
                 [key: string]: string;
             };
             "words"?: ReadonlyArray<string>;
+            "change"?: {
+                "old": string;
+                "new": string;
+                "element": string | null;
+                "prefix": string;
+                "suffix": string;
+            };
             "sent"?: false;
             "element"?: {
                 "tag": string;
@@ -313,6 +327,13 @@ export interface EventMap {
                 [key: string]: string;
             };
             "words"?: ReadonlyArray<string>;
+            "change"?: {
+                "old": string;
+                "new": string;
+                "element": string | null;
+                "prefix": string;
+                "suffix": string;
+            };
             "sent"?: false;
             "element"?: {
                 "tag": string;

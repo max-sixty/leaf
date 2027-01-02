@@ -49,6 +49,169 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly passage?: {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | null;
         } | {
             readonly id: string;
             readonly prompt: {
@@ -467,6 +630,169 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly author: string;
                 } | null;
             } | null;
+            readonly passage?: {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | null;
         } | {
             readonly id: string;
             readonly prompt: {
@@ -884,6 +1210,169 @@ export declare const workListsAtom: Atom.Atom<{
                     readonly ts: string;
                     readonly author: string;
                 } | null;
+            } | null;
+            readonly passage?: {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element: string;
+                readonly quote?: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote: string;
+                readonly item?: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
+            } | {
+                readonly element?: string | null;
+                readonly quote?: string;
+                readonly item: string;
+                readonly from?: string;
+                readonly source?: string;
+                readonly source_revision?: string;
+                readonly value?: string;
+                readonly identity?: string;
+                readonly part?: string;
+                readonly prefix?: string;
+                readonly suffix?: string;
+                readonly detached?: true;
+                readonly name?: string;
+                readonly shown?: {
+                    readonly label?: string;
+                    readonly excerpt?: string;
+                };
             } | null;
         } | {
             readonly id: string;

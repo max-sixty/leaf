@@ -331,6 +331,10 @@ and `facts.ts` says what the words of an action are. Nothing a tab is sent carri
 
 - An `action` records the words, cut short where they are long, and the names of the
   elements it names (`excerpts`, `names`). A quiet action records that it isn't `sent`.
+  A decision of an `lf-suggestion` in the page also records the words before and after,
+  whole, and where they stood (`change`). Once a revision writes the suggestion into the
+  prose, Questions lists the decision under Done from that record, and withdrawing it
+  gives the agent both wordings to put back.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`).
 

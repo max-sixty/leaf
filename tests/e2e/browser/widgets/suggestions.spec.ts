@@ -6,7 +6,14 @@
  *  `tests/runtime/lf-suggestion-story.test.mjs`. */
 import type { Page } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import { appendComment, boxOf, panelField, undo } from "../../harness/actions.ts";
+import {
+  appendComment,
+  boxOf,
+  openQuestions,
+  panelField,
+  showDone,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -1056,3 +1063,71 @@ for (const width of [1200, 960])
       await expectLevel(["title", "ship", "fee"]);
     },
   );
+
+test(
+  "decided changes stay in Done once the agent writes them into the prose, and Undo there tells it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const draft = (...said: [string, string, string, string]) =>
+      leafPage(
+        "Notice",
+        `<h1 id="title">Notice</h1>
+<p>We ${said[0]} the hall.</p>
+<p>${said[1]}Bring a chair.</p>
+<p>Doors open at six.</p>${said[2]}
+<table><tr><td>Tea</td><td>${said[3]}</td></tr></table>
+<p style="margin-top: 1500px">See you there.</p>`,
+      );
+    const served = await serve(
+      draft(
+        '<lf-suggestion id="paint"><lf-old>are painting</lf-old><lf-new>will paint</lf-new></lf-suggestion>',
+        '<lf-suggestion id="well"><lf-old>As you may well know. </lf-old></lf-suggestion>',
+        '<lf-suggestion id="bins"><lf-old><p>Mind the bins.</p></lf-old></lf-suggestion>',
+        '<lf-suggestion id="cost"><lf-old>Free</lf-old><lf-new>One pound</lf-new></lf-suggestion>',
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    for (const [id, key] of [
+      ["paint", "1"],
+      ["well", "1"],
+      ["bins", "1"],
+      ["cost", "2"],
+    ] as const) {
+      await page.keyboard.press("q");
+      await expect(page.locator(`#${id}:focus-within`)).toHaveCount(1);
+      await sending(page, "the decision", () => page.keyboard.press(key));
+    }
+    await served.publish(2, draft("will paint", "", "", "Free"), "Your edits are in");
+    await expect(page.locator("lf-suggestion")).toHaveCount(0);
+
+    await openQuestions(page);
+    const row = (id: string) =>
+      page.locator(`.lf-fp-work-item[data-lf-key="widget:${id}"]`);
+    for (const [id, says, lands] of [
+      [
+        "paint",
+        "are painting → will paintAnswered: Accepted rewrite",
+        "We will paint the hall.",
+      ],
+      ["well", "As you may well know.Answered: Accepted deletion", "Bring a chair."],
+      ["bins", "Mind the bins.Answered: Accepted deletion", "Doors open at six."],
+      ["cost", "Free → One poundAnswered: Rejected rewrite", "Free"],
+    ] as const) {
+      await openQuestions(page);
+      await showDone(page, "Questions");
+      await expect(row(id)).toContainText(says);
+      await row(id).locator(".lf-fp-work-line").click();
+      await expect(page.locator(":focus")).toHaveText(lands);
+      await expect(page.locator(":focus")).toBeInViewport();
+    }
+
+    await openQuestions(page);
+    await showDone(page, "Questions");
+    await sending(page, "the undo", () =>
+      row("paint").getByRole("button", { name: "Undo" }).click(),
+    );
+    await expect(row("paint")).toHaveCount(0);
+    await expect(row("well")).toHaveCount(1);
+    await expect(page.locator(".lf-live")).toContainText("Undone, and told Claude");
+  },
+);

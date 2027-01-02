@@ -6,12 +6,23 @@
  */
 import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
+import {
+  SUGGESTION,
+  retiredSlot,
+  suggestionWord,
+} from "../../browser/runtime/shared/suggestion";
 import { answeredInWords, ended, on } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import { collapse, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import { type ComposedRegistry, elementDeclaration } from "../source/registry";
-import { type EventRecord, type FoldedMessage, type ServedAnchor } from "./events";
+import {
+  type EventMap,
+  type EventRecord,
+  type FoldedMessage,
+  type ServedAnchor,
+  withdrawnIds,
+} from "./events";
 import { ownWords } from "./facts";
 import {
   type PageReading,
@@ -292,7 +303,73 @@ const reduceQuestions = (params: {
   return records;
 };
 
-/** The questions the page's document asks. */
+/**
+ * The user's decisions on suggestions this page no longer holds, since a revision wrote
+ * each into its prose: the last standing on each, which says itself what it decided and
+ * where (`facts.change`).
+ */
+export const foldedDecisions = (
+  page: PageReading,
+): ReadonlyArray<EventMap["action"]> => {
+  const withdrawn = withdrawnIds(page.events);
+  const last = new Map<string, EventMap["action"]>();
+  for (const event of page.events) {
+    if (
+      event.kind === "action" &&
+      event.facts?.change !== undefined &&
+      !withdrawn.has(event.id) &&
+      !page.document.byId.has(event.widget)
+    ) {
+      last.set(event.widget, event);
+    }
+  }
+  return [...last.values()];
+};
+
+const FOLDED_WORDS_CHARS = 120;
+
+/** What a suggestion proposed, in a line: from the first word that differs, since a
+ * rewritten paragraph often opens as it did before. */
+const proposed = (old: string, put: string): string => {
+  const [was, now] = [old.split(" "), put.split(" ")];
+  const differs = now.findIndex((word, at) => word !== was[at]);
+  const from = old && put ? Math.max(0, differs) : 0;
+  return [was, now]
+    .map((words) => words.slice(from).join(" "))
+    .filter((words) => words.length > 0)
+    .map((words) => (from > 0 ? "…" : "") + excerptWords(words, FOLDED_WORDS_CHARS))
+    .join(" → ");
+};
+
+const foldedRecord = (event: EventMap["action"]): QuestionRecord => {
+  const { old, new: put, element, prefix, suffix } = event.facts!.change!;
+  const accepted = retiredSlot(event.detail["outcome"]) === "lf-old";
+  const stays = accepted ? put : old;
+  // A cut leaves no words of its own, so it stands at those beside it.
+  const beside = suffix.length > prefix.length ? suffix : prefix;
+  return {
+    id: `widget:${event.widget}`,
+    source: { kind: "widget", id: event.widget, tag: SUGGESTION },
+    thread: null,
+    message: null,
+    prompt: { text: proposed(old, put), target: null },
+    answer: {
+      value: event.detail,
+      event: eventReference(event),
+      summary: `${accepted ? "Accepted" : "Rejected"} ${suggestionWord(old, put)}`,
+    },
+    end: null,
+    passage: {
+      element,
+      quote: stays || beside || old || put,
+      ...(stays ? { prefix, suffix } : {}),
+    },
+    ...ended("done"),
+  };
+};
+
+/** The questions the page's document asks, and those a revision wrote the answer to into
+ * its prose (`foldedDecisions`). */
 export const pageQuestions = (
   page: PageReading,
   threads: ReadonlyMap<string, FoldedThread>,
@@ -312,7 +389,7 @@ export const pageQuestions = (
     placeOf: () => ({ thread: null, message: null }),
   });
   markDiscussed(records, anchorsWithAgent(threads), page.within, page.registry);
-  return records;
+  return [...records, ...foldedDecisions(page).map(foldedRecord)];
 };
 
 /** What follows a message in its thread. */

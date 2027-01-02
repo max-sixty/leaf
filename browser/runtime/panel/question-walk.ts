@@ -27,6 +27,11 @@
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
 import { onLocationChange } from "../dom/focus.js";
+import { backgroundFlash } from "../dom/motion.js";
+import type { Arrival } from "../dom/arrival-plan.js";
+import { resolveAnchor } from "../readings/anchor-resolution.js";
+import { targetPlace, targetRange } from "../readings/resolved-target.js";
+import type { Anchor } from "../../types/domain.js";
 import { createQuestionArrival } from "../features/question-view.js";
 import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -229,6 +234,25 @@ export const pageNavigationLayer = Layer.effect(
         { intent, departure },
       );
     }
+    // The words a folded suggestion left, tinted as a followed link's place is, since
+    // nothing else there says which they are.
+    async function arriveAtPassage(anchor: Anchor) {
+      const arrival = (): Arrival | null => {
+        const target = resolveAnchor(anchor);
+        const focus = targetPlace(target);
+        const where = targetRange(target) ?? focus;
+        return where && { where, focus, scroll: [{ at: where }] };
+      };
+      const intent = retainUserIntent({ available: () => Boolean(arrival()) });
+      const first = arrival();
+      if (!first) return false;
+      const departure = history.prepareNavigationStep();
+      departure.plan(first.where);
+      const arrived = await arrive(arrival, { intent, departure });
+      const place = arrived && targetPlace(resolveAnchor(anchor));
+      if (place) backgroundFlash(place);
+      return arrived;
+    }
     // An answered question is arrived at the same way, to review or revise it.
     async function arriveAt(
       stop: QuestionStop,
@@ -237,6 +261,7 @@ export const pageNavigationLayer = Layer.effect(
     ) {
       if (stop.kind === "question")
         return Boolean(await arriveAtRecord(stop.question, from));
+      if (stop.kind === "passage") return arriveAtPassage(stop.anchor);
       if (stop.kind === "subject")
         return arriveAtElement(() => stopElement(readAtom, stop));
       if (stop.message) showHeld(stop.id);

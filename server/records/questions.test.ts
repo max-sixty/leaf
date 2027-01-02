@@ -25,6 +25,7 @@ import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { answerAction, offerOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
+import { eventFacts } from "./facts";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
 import { collection } from "../../browser/runtime/shared/work-status";
@@ -422,6 +423,71 @@ describe("records/questions", () => {
       pageQuestions(invalidated, 2).all.find((q) => q.id === "widget:permit")?.state,
       "waiting",
     );
+  });
+
+  test("a decided suggestion written into the prose stays in Done by the words its decision kept", () => {
+    const page = (first: string, second: string) =>
+      leafPage(
+        "Edits",
+        `<h1 id="h">Edits</h1><p id="p">The piano ${first} by the window.</p>` +
+          `<p>Nobody had played it${second} since spring.</p>`,
+      );
+    const open = page(
+      '<lf-suggestion id="stood"><lf-old>was standing</lf-old><lf-new>stood</lf-new></lf-suggestion>',
+      '<lf-suggestion id="cut"><lf-old>, not once,</lf-old></lf-suggestion>',
+    );
+    const folded = page("stood", "");
+    const decide = (widget: string, outcome: string): Command => ({
+      kind: "action",
+      widget,
+      verb: "decide",
+      detail: { outcome },
+    });
+    const decisions = [decide("stood", "accept"), decide("cut", "accept")];
+    const done = (documents: Readonly<Record<number, string>>, last?: Command) =>
+      onlyView(foldReading(documents, last ? [...decisions, last] : decisions))
+        .questions.filter((item) => item.state === "ended")
+        .map(({ id, prompt, answer, ...item }) => [
+          id,
+          prompt.text,
+          answer?.summary,
+          "passage" in item ? item.passage : null,
+        ]);
+
+    assert.deepStrictEqual(done({ 1: open, 2: folded }), [
+      [
+        "widget:stood",
+        "was standing → stood",
+        "Accepted rewrite",
+        {
+          element: "p",
+          quote: "stood",
+          prefix: "Edits The piano",
+          suffix: "by the window. Nobody ha",
+        },
+      ],
+      [
+        "widget:cut",
+        ", not once,",
+        "Accepted deletion",
+        { element: null, quote: "Nobody had played it" },
+      ],
+    ]);
+    // One taken back leaves Done, and the page asks it again once the agent restores it.
+    const undo = { kind: "undo", undoes: "e1" };
+    assert.deepStrictEqual(
+      done({ 1: open, 2: folded }, undo).map(([id]) => id),
+      ["widget:cut"],
+    );
+    const { events, readings } = foldEvents({ 1: open, 2: folded }, [
+      ...decisions,
+      undo,
+    ]);
+    const told = eventFacts(pageWork(events, readings.get(2)!, 2), events);
+    assert.deepStrictEqual(told.get("e3")?.["change"], {
+      old: "was standing",
+      new: "stood",
+    });
   });
 
   test("questions name their exact owning message without conflating thread identity", () => {

@@ -9,6 +9,8 @@ import { Predicate } from "effect";
 import { isQuiet } from "../../browser/runtime/shared/question";
 import { namesWhole } from "../../browser/runtime/shared/thread-readings";
 import { excerptWords } from "../../browser/runtime/lib/text-format";
+import { SUGGESTION, retiredSlot } from "../../browser/runtime/shared/suggestion";
+import { quoteContext } from "../source/anchor-capture";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName } from "../source/passages";
 import type { SourceReading } from "../source/reading";
@@ -181,6 +183,53 @@ export const ownWords = (event: WidgetEvent): Array<string> => {
   return Array.isArray(raw) ? [...(raw as ReadonlyArray<string>)] : [];
 };
 
+/** What a suggestion decided on the page proposed, and where it stood. */
+const changeFacts = (
+  widget: string,
+  outcome: unknown,
+  reading: SourceReading,
+  projection: StateProjection,
+): NonNullable<NonNullable<EventMap["action"]["facts"]>["change"]> => {
+  const { decided, rewrites } = loggedWords(projection);
+  const saidAs = (outcome: string) =>
+    reading
+      .decidedPassages(new Map([...decided, [widget, outcome]]), rewrites)
+      .said(widget);
+  const passages = passagesInForce(reading, projection, widget);
+  const [start, end] = passages.spans.get(widget) ?? [0, 0];
+  // Its own edges fence its words only until a revision writes them into the prose.
+  const fences = new Set(passages.fences);
+  fences.delete(start);
+  fences.delete(end);
+  const old = saidAs("reject");
+  const put = saidAs("accept");
+  const around = (...edges: ReadonlyArray<number | undefined>) =>
+    quoteContext(
+      {
+        ...passages,
+        fences: new Set([...fences, ...edges.filter((edge) => edge !== undefined)]),
+      },
+      start,
+      end,
+    );
+  let context = around();
+  // Where the decision leaves no words, those beside it say where it was: the rest of its
+  // own block, or for a whole block the one on each side.
+  if (!(retiredSlot(outcome) === "lf-old" ? put : old)) {
+    const breaks = [...passages.breaks].toSorted((a, b) => a - b);
+    const before = breaks.filter((edge) => edge <= start).toReversed();
+    const after = breaks.filter((edge) => edge >= end);
+    const inBlock = around(before[0], after[0]);
+    context = inBlock.prefix || inBlock.suffix ? inBlock : around(before[1], after[1]);
+  }
+  return {
+    old,
+    new: put,
+    element: passages.enclosing.get(widget)?.at(-2) ?? null,
+    ...context,
+  };
+};
+
 export const widgetFacts = (
   event: WidgetEvent,
   reading: SourceReading,
@@ -232,6 +281,18 @@ export const widgetFacts = (
       }
     }
     facts = computed;
+    if (
+      tag === SUGGESTION &&
+      event.meaning.scope === "page" &&
+      retiredSlot(event.detail["outcome"]) !== undefined
+    ) {
+      facts["change"] = changeFacts(
+        event.widget,
+        event.detail["outcome"],
+        reading,
+        projection,
+      );
+    }
   }
 
   // Only the agent can put back what a save left out, so such a save is sent.
@@ -408,6 +469,9 @@ export const eventFacts = (
         if (!KEPT_FOR_LEAF.has(key)) withdrawn[key] = field;
       }
       facts["withdrawn"] = withdrawn;
+      // A revision may have taken the suggestion, and so its words, off the page.
+      const change = acted.kind === "action" ? acted.facts?.change : undefined;
+      if (change) facts["change"] = { old: change.old, new: change.new };
     }
     if (event.kind === "edit" && event.author !== "agent") {
       facts["was"] = event.base !== undefined ? byId.get(event.base)?.text : undefined;

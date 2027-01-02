@@ -106,7 +106,12 @@ export const copies = (
   return span !== undefined ? occurrences(passages, quote, span[0], span[1]) : [];
 };
 
-const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext => {
+/** The words kept beside `[lo, hi)`, as far as the fences around it. */
+export const quoteContext = (
+  passages: Passages,
+  lo: number,
+  hi: number,
+): QuoteContext => {
   let start = 0;
   let end = passages.text.length;
   for (const fence of passages.fences) {

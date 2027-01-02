@@ -17,3 +17,8 @@ export const retiredSlot = (outcome: unknown): string | undefined =>
   typeof outcome === "string" && Object.hasOwn(RETIRES, outcome)
     ? RETIRES[outcome]
     : undefined;
+
+/** The word for what a suggestion does, by whether it has words to take out (`old`) and
+ *  to put in (`put`). */
+export const suggestionWord = (old: unknown, put: unknown) =>
+  !put ? "deletion" : old ? "rewrite" : "insertion";

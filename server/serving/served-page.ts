@@ -20,6 +20,7 @@ import {
 } from "../records/activity";
 import { type EventRecord, type FoldedMessage, agentName } from "../records/events";
 import { history } from "../records/facts";
+import { foldedDecisions } from "../records/questions";
 import {
   type PageReading,
   type StateProjection,
@@ -187,6 +188,8 @@ const browserUndoCandidates = (
   const bookkeeping = kindsDeclaring("bookkeeping");
   const messageKinds = kindsDeclaring("message");
 
+  const folded = new Set(foldedDecisions(page).map(({ id }) => id));
+
   let newest: string | null = null;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
@@ -219,7 +222,7 @@ const browserUndoCandidates = (
     if (event.kind === "action") {
       if (page.projection.classified.has(event.id)) {
         if (!page.projection.inForce.has(event.id)) continue;
-      } else if (!threadProjection.classified.has(event.id)) {
+      } else if (!threadProjection.classified.has(event.id) && !folded.has(event.id)) {
         continue;
       }
       coordinate = eventCoordinate(event);

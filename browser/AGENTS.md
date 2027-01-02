@@ -109,10 +109,11 @@ they are in and the secondary controls named below.
   Send that waits for the user's own picture to upload has sent nothing yet, so it does
   show as busy.
 - **A panel, dialog or popover stays open over a press that changes a setting it
-  shows**, such as Turn on inspector in About this page, and the control then shows the
-  new state. It closes on a press that takes the user out of it: to a place or a mode on
-  the page, or to another surface. A list opened to pick one thing, such as a reaction,
-  closes on the pick.
+  shows**, such as Turn on inspector in About this page or Compare in Versions, and the
+  control then shows the new state. It closes on a press that takes the user out of it:
+  to a place on the page, to a mode that changes what a press there does, such as Draw,
+  or to another surface. A list opened to pick one thing, such as a reaction, closes on
+  the pick.
 - **A widget's Undo takes back only the act it stands beside** (the maintainer's choice),
   as a decided suggestion's does. ⌘Z and the Leaf menu take back everything else, so no
   other control, such as Reset, turns into an Undo.

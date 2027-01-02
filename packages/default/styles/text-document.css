@@ -360,9 +360,14 @@ lf-text-document iframe.lf-text-document-preview {
        keeps a box the bound's height, which keeps that line in view as lines arrive
        while the reader is at the end (bounds.js). */
     lf-text-document[data-lf-scrollable="end"] {
-      & .lf-text-document-view > lf-tabs > lf-tab:not([hidden]),
-      &:not([preview]) .lf-text-document-listing > pre {
+      & .lf-text-document-view > lf-tabs > lf-tab:not([hidden]) {
         block-size: var(--lf-scroll-height, 28rem);
+      }
+      /* A listing shows whole lines above the 8px it keeps under its last (`pre::after`,
+         above), so the line at its top isn't cut while the reader stands at the end. */
+      &:not([preview]) .lf-text-document-listing > pre {
+        block-size: calc(round(down, var(--lf-scroll-height, 28rem), 1lh) + 8px);
+        max-block-size: none;
       }
     }
   }

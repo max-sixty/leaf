@@ -658,7 +658,6 @@ test("a version with a changed script leaves the reader at the lines they were r
 });
 
 test("Compare opens at the first line that differs", async ({
-  browserName,
   isolatedSession,
   page,
   serve,
@@ -681,6 +680,5 @@ test("Compare opens at the first line that differs", async ({
   await expect(
     page.locator(".lf-file-editor-comparison .cm-inlineChangedLine"),
   ).toBeInViewport();
-  // WebKit logs nothing for a request the test aborts.
-  if (browserName !== "webkit") await consumeBrowserErrors(page, NO_ANSWER);
+  await consumeBrowserErrors(page, NO_ANSWER);
 });

@@ -27,15 +27,13 @@ import { inlineText, type Inline } from "../lib/inline.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { stepStatus, type StatusMark } from "../lib/status-mark.js";
 import { capitalized } from "../lib/text-format.js";
-import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { partOver } from "../records/thread/placement.js";
-import { elementById } from "../readings/passages.js";
 import { questionEnding } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
-import { questionPlace, workAtom, readWork } from "../records/work/place.js";
+import { workAtom, readWork } from "../records/work/place.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -77,7 +75,6 @@ import {
   placeOf,
   questionStop,
 } from "./question-stops.js";
-import { CommentBox } from "../annotations/composing/box.js";
 import { PageNavigation, Undo } from "../records/app-services.js";
 
 type PanelWorkList = WorkListOwner | "done";
@@ -121,8 +118,6 @@ export type WorkLine = Readonly<{
   walked: boolean;
   name: ReturnType<typeof threadHeadingWords>;
   standing: StatusMark;
-  /** The newest step of work in hand, by the log's `seq`, which its halo breathes at. */
-  step: number | null;
   /** What its mark says to assistive tech, or null where it wears none: Questions draws
    *  no marks, since its open lines all wait on the user and its Done lines say how each
    *  ended in words. */
@@ -147,7 +142,6 @@ export type WorkLine = Readonly<{
     text: string | null;
   }>[];
   canShow: boolean;
-  commentTarget: string | null;
   answers: Answers;
   discussThread: string | null;
 }>;
@@ -231,15 +225,6 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
       }),
 });
 
-// The newest step of the work a line's mark stands for, `lead`, where `item` is what the
-// line tells of. Only an update's task keeps its steps on a workflow.
-const stepSeq = (lead: PlanStep["lead"], item: CurrentWorkListItem) =>
-  ("start" in lead
-    ? lead.start?.seq
-    : item.kind === "task"
-      ? item.workflow?.detail_seq
-      : null) ?? null;
-
 // What a line offers for an answer: once answered, the answer, whom it went to, Undo while
 // it can be taken back, and the thread that waits on the user since; a reply to the thread
 // that asks an open question in words; or nothing.
@@ -314,7 +299,6 @@ export const createWorkLists = Effect.gen(function* () {
   const panelActs = yield* PanelActs;
   const registry = yield* AtomRegistry.AtomRegistry;
   const read: AtomRead = (atom) => registry.get(atom);
-  const { commentOn } = yield* CommentBox;
   const { goTo } = yield* PageNavigation;
   const { withdraw } = yield* Undo;
   const tab = (get: AtomRead) => get(panel.atom).workListTab;
@@ -480,14 +464,6 @@ export const createWorkLists = Effect.gen(function* () {
     });
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
     const canShow = arrivesAtWith(get, item);
-    const commentPlace =
-      get(runtimeAtoms.hostAvailable) &&
-      list === "user" &&
-      !inTasks &&
-      canShow &&
-      onPage
-        ? questionPlace(record, get(workAtom), null, get)
-        : null;
     const answers: Answers = answered
       ? {
           kind: "answered",
@@ -527,7 +503,6 @@ export const createWorkLists = Effect.gen(function* () {
       walked,
       name: nameOf(get, item),
       standing,
-      step: standing === "running" ? stepSeq(speaks.lead, tells) : null,
       word: inTasks ? wordOf(speaks, standing, agent) : null,
       count: goal
         ? `${steps.filter(({ outcome }) => outcome === "done").length} of ${steps.length}`
@@ -553,7 +528,6 @@ export const createWorkLists = Effect.gen(function* () {
           : messageReading(asked, { agent, workflows: [] }).body.plainText,
       })),
       canShow,
-      commentTarget: (commentPlace?.node ?? commentPlace?.source)?.id || null,
       answers,
       discussThread:
         answers.kind === "none" ? ((thread ?? carried[0]?.thread)?.id ?? null) : null,
@@ -724,22 +698,12 @@ export const createWorkLists = Effect.gen(function* () {
     toggleItem(key);
     PubSub.publishUnsafe(panelActs, PanelAct.ItemFolded({ key }));
   }
-  const arrive = (key: string, then: () => void) => {
+  const show = (key: string) => {
     const route = panel.top();
     void goTo(key).then((arrived) => {
-      if (arrived && panel.top() === route) then();
+      if (arrived && panel.top() === route) nav.closePanel();
     });
   };
-  // Comment, on a decision the page asks: the panel gives way to the place, where the
-  // comment box opens.
-  const comment = (key: string, target: string) =>
-    arrive(key, () => {
-      const node = elementById(target);
-      const at = node ? aimTargetAt(node) : null;
-      nav.closePanel();
-      if (at) commentOn(at);
-    });
-  const show = (key: string) => arrive(key, nav.closePanel);
   function undo(key: string) {
     const record = readWork(read).byId.get(key);
     const gesture = record ? answerGesture(record, read) : null;
@@ -754,7 +718,6 @@ export const createWorkLists = Effect.gen(function* () {
     })),
     open: openAtom,
     toggleItem,
-    comment,
     show,
     undo,
     foldItem,

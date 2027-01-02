@@ -48,8 +48,8 @@ was, including the options they could still pick. Where the change has to move s
 else, say what you moved.
 
 Show an answer as soon as the user gives it, and add what came of it when the work lands.
-Their own press on a widget shows it at once. Where they answered in words, as in chat or
-another thread, the page goes on asking, or showing the pick their words replace, until a
+Their own press on a widget shows it at once. Where they answered in chat or a thread
+instead, the page goes on asking, or showing the pick their answer replaces, until a
 revision settles the widget as its instructions describe. If work follows, save that
 revision by itself before you start, and say beside the answer that the work is still to
 come.

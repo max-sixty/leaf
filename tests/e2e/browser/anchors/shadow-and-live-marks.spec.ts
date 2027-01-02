@@ -1029,7 +1029,7 @@ test(
 
 test(
   "a drag across a shadow stage's edge quotes the words on both sides",
-  { tag: "@firefox" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(
       leafPage(

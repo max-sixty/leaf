@@ -90,9 +90,9 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
   const pips = {
     walk: "thread",
     stops: [
-      { mark: "user", unread: true, step: null },
-      { mark: "thread", unread: true, step: 7 },
-      { mark: "draft", unread: false, step: null },
+      { mark: "user", unread: true, working: false },
+      { mark: "thread", unread: true, working: true },
+      { mark: "draft", unread: false, working: false },
     ],
     at: 1,
     label: "Thread 2 of 3",
@@ -159,9 +159,9 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
 // halo says the agent is at work. Each shows whether or not the other does.
 for (const [shown, reading] of [
   [["lf-unread-dot"], { unread: true, draft: true }],
-  [["lf-unread-dot", "lf-halo"], { unread: true, step: 7 }],
-  [["lf-unread-dot", "lf-halo"], { draft: true, step: 7 }],
-  [["lf-halo"], { step: 7 }],
+  [["lf-unread-dot", "lf-halo"], { unread: true, working: true }],
+  [["lf-unread-dot", "lf-halo"], { draft: true, working: true }],
+  [["lf-halo"], { working: true }],
 ])
   test(`a control's marks: ${Object.keys(reading).join(", ")}`, () => {
     sceneTest(

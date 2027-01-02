@@ -29,13 +29,17 @@ keeps a turn going.
 - **A session's start** (`SessionStart`): after a compaction or a clear, which pages the
   session holds, what to read again before work on them and the user's `instructions`
   from `~/.config/leaf/config.toml`, if it holds any (`reloadSkill` in `hooks.ts`). Also
-  the pages a start couldn't take (`serveResumed` in `reconnect.ts`).
+  the pages a start couldn't take (`serveResumed` in `reconnect.ts`), and, in a terminal
+  opened while a run answers a comment, that the comment is being answered
+  (`ANSWERED_ELSEWHERE` in `hooks.ts`).
 
 ### Turns that Leaf starts
 
 - **A wake between turns**, from a watch or a nudge: one line for new input or for what
   the last turn left owed, each quoting the user whole (`wake.ts`). On a hookless harness
-  such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`.
+  such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`. To a
+  Claude Code conversation whose terminal was closed, it adds what to say of something
+  nobody is there to approve (`printArgs` in `harnesses/claude-code.ts`).
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).

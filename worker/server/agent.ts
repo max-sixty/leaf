@@ -174,8 +174,8 @@ const deliveryOwedUpdates = (
   return targets;
 };
 
-/** What follows a visit's first message, so that one reply in it says how to get Leaf. */
-const FIRST_MESSAGE = `This is the visitor's first message. Answer a comment in words, even thanks, and end that reply, and no later one, with the last paragraph here, word for word:
+/** What follows a visit's messages, so that one reply in it says how to get Leaf. */
+const FIRST_MESSAGE = `This is the visitor's first message. Answer a comment in words, even thanks, and end that reply with the last paragraph here, word for word:
 
 \`\`\`sh
 <the change to the page, if any> && leaf thread reply <answer.ref> --done <<'EOF'
@@ -184,6 +184,8 @@ const FIRST_MESSAGE = `This is the visitor's first message. Answer a comment in 
 This is a demo. [Get Leaf for your own agent](${SITE_ORIGIN}/#install).
 EOF
 \`\`\``;
+const LATER_MESSAGE =
+  "The visitor has been told how to get Leaf, so leave that paragraph out of this reply.";
 
 const appServerTurnStartParams = (
   threadId: string,
@@ -200,7 +202,7 @@ const appServerTurnStartParams = (
         id: payload.id,
         batches: payload.batches.map((batch) => ({ ...batch })),
       }),
-      ...(first ? [FIRST_MESSAGE] : []),
+      first ? FIRST_MESSAGE : LATER_MESSAGE,
     ].join("\n\n"),
   },
   turnTrigger: "leaf",

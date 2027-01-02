@@ -56,6 +56,7 @@ import {
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
+import { excerptWords } from "/runtime/lib/text-format.js";
 import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
 import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
@@ -95,11 +96,19 @@ const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
 // hold no words. A slot's words are those its author wrote, which name the change
 // whatever was decided: the decision in force retires a slot from what the page says,
 // not from its Source.
-const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRead) => {
+// `cap` cuts each side to that many characters.
+const changeSubject = (
+  children: readonly SourceNode[],
+  id: string,
+  get: AtomRead,
+  cap = Infinity,
+) => {
   const cut = slotIn(children, "lf-old");
   const put = slotIn(children, "lf-new");
-  const before = cut ? inlineText(named(get, cut)) : "";
-  const after = put ? inlineText(named(get, put)) : "";
+  const words = (slot: SourceElement | null | undefined) =>
+    slot ? excerptWords(inlineText(named(get, slot)), cap) : "";
+  const before = words(cut);
+  const after = words(put);
   if (before && after) return `${before} → ${after}`;
   return before || after || id;
 };
@@ -111,12 +120,6 @@ const SuggestionProps = Schema.Struct(suggestionProps);
 // has no reading.
 const outcomeOf = (state: (typeof SuggestionProps.Type)["state"]): Outcome | null =>
   state?.decide?.detail.outcome ?? null;
-
-// The slot each outcome retires, and the one it keeps.
-const SLOTS = {
-  accept: { going: ":scope > lf-old", kept: ":scope > lf-new" },
-  reject: { going: ":scope > lf-new", kept: ":scope > lf-old" },
-} as const;
 
 const FACE: Record<Outcome, Pick<EntryInput, "action" | "tone" | "rank">> = {
   accept: { action: "accept", tone: "positive", rank: "primary" },
@@ -310,7 +313,8 @@ const SuggestionMount = Mount.makeStream(
           return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
         };
 
-        const subject = () => changeSubject(current.children, current.id, readAtom);
+        const subject = (cap?: number) =>
+          changeSubject(current.children, current.id, readAtom, cap);
 
         const offered = () => offeredFor(current.outcome, current.undoable);
 
@@ -335,11 +339,15 @@ const SuggestionMount = Mount.makeStream(
           const outcome = current.outcome;
           let words: string | undefined;
           const change = () => (words ??= label());
+          // Each control's tooltip says the change's words: where several changes share a
+          // line, their controls can't all stand level with their own.
+          const title = subject(40);
           const undoEntry = (): EntryInput => ({
             key: "undo",
             action: "undo",
             label: "Undo",
             accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested ${change()}`,
+            title,
             rank: "primary",
             activation: "undo",
             command: commandOf("undo"),
@@ -351,6 +359,7 @@ const SuggestionMount = Mount.makeStream(
             ...FACE[kind],
             label: WORDS[kind],
             accessibleLabel: `${WORDS[kind]} the suggested ${change()}`,
+            title,
             disabled: !current.available,
             activation: kind,
             command: commandOf(kind),
@@ -434,15 +443,7 @@ const SuggestionMount = Mount.makeStream(
           if (!margin) {
             margin = registerContribution({
               key: `suggestion:${current.id}`,
-              // An accepted deletion (or rejected insertion) has no surviving slot and
-              // the suggestion leaves layout; Undo perches on the containing passage.
-              target: () => {
-                const outcome = current.outcome;
-                return !outcome || host.querySelector(SLOTS[outcome].kept)
-                  ? host
-                  : host.parentElement;
-              },
-              source: () => host,
+              target: host,
               read: readMargin,
               activate: press,
             });
@@ -499,7 +500,7 @@ const SuggestionMount = Mount.makeStream(
               outcome === "accept" ? "lf-old" : outcome === "reject" ? "lf-new" : null;
             const going =
               changing && outcome
-                ? host.querySelector<HTMLElement>(SLOTS[outcome].going)
+                ? host.querySelector<HTMLElement>(`:scope > ${goingTag}`)
                 : null;
             const active = focused(readAtom);
             const wasInGoing =

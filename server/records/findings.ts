@@ -6,11 +6,11 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
-import { Predicate, Schema } from "effect";
+import { Predicate } from "effect";
+import { shellJoin } from "../platform/util";
 import {
   RefusedError,
   type StructuredFinding,
-  StructuredFindingSchema,
   elementAt,
   findingToJson,
   formatFindingText,
@@ -18,11 +18,7 @@ import {
   formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
-import {
-  GUARANTEES as REGISTRY_GUARANTEES,
-  admittedParts,
-  formatFindingsMessage,
-} from "../source/registry";
+import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -389,8 +385,8 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       v["press"] === true
-        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["item"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
-        : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
+        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${shellJoin(String(v["item"]), "done")}\` or mark it running with \`leaf task status <page> ${shellJoin(String(v["item"]), "running", "--text")} "<what you are doing>"\``
+        : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${shellJoin(String(v["item"]), "running", "--text")} "<what you are doing>"\``,
   },
   "not-pending-update": {
     keeps: GUARANTEES.names,
@@ -801,7 +797,7 @@ const CHECK_TEMPLATES = {
   ),
   "source-not-activated": defineTemplate(
     (_at, v: { readonly page: string; readonly error: string }) =>
-      `the saved index.html isn't live, so the page shows its last valid save, if any: ${v.error}. \`leaf page check ${v.page}\` checks it again`,
+      `the saved index.html isn't live, so the page shows its last valid save, if any: ${v.error}. \`${shellJoin("leaf", "page", "check", v.page)}\` checks it again`,
   ),
   "unplaced-quote": defineTemplate(
     (
@@ -843,6 +839,28 @@ const CHECK_TEMPLATES = {
     (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
       `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${authoredBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
   ),
+  "formula-refused": defineTemplate(
+    (
+      _at,
+      v: {
+        readonly formulas: ReadonlyArray<{
+          readonly line: number;
+          readonly reason: string;
+        }>;
+      },
+    ) =>
+      `Temml refuses a formula, so its LaTeX shows as written: ${v.formulas
+        .map(({ line, reason }) => `<code> (line ${line}), ${reason}`)
+        .join("; ")}`,
+  ),
+  "formula-numbers": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `a number LaTeX gives by itself starts again at (1) in each formula, so a number in ${authoredBlocks(v.elements)} stands on another equation too; write each as \\tag{n}, which also shows you the number the user reads`,
+  ),
+  "formula-references": defineTemplate(
+    (_at, v: { readonly elements: ReadonlyArray<AuthoredBlock> }) =>
+      `\\ref and \\eqref draw nothing in ${authoredBlocks(v.elements)}; write the number in words, as a link to the formula's id`,
+  ),
   "dead-link": defineTemplate(
     (
       _at,
@@ -869,7 +887,7 @@ const CHECK_TEMPLATES = {
   ),
   "no-data": defineTemplate(
     (at, v: { readonly line: number; readonly source: string }) =>
-      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`leaf data set PAGE ${v.source}\` stores one`,
+      `${lineAt(at, v.line)} has no data: ${formatQuoted(v.source)} holds no value; \`${shellJoin("leaf", "data", "set", "PAGE", v.source)}\` stores one`,
   ),
   "unreadable-data": defineTemplate(
     (_at, v: { readonly source: string; readonly error: string }) =>
@@ -904,7 +922,7 @@ const CHECK_TEMPLATES = {
     ) =>
       `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
       (v.marked
-        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
+        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`${shellJoin("leaf", "page", "state", v.page)}\`, then add it back`
         : "mark it `invalidated`"),
   ),
   "stopped-actions": defineTemplate(
@@ -955,7 +973,7 @@ const CHECK_TEMPLATES = {
         : v.installed !== undefined
           ? ` (installed ${v.installed})`
           : "") +
-      `, not this one, so the user's tab may not draw what this Leaf checked; if the page needs something that Leaf lacks, \`leaf server start ${v.page}\` restarts it on this one, which reloads the page under the user`,
+      `, not this one, so the user's tab may not draw what this Leaf checked; if the page needs something that Leaf lacks, \`${shellJoin("leaf", "server", "start", v.page)}\` restarts it on this one, which reloads the page under the user`,
   ),
 } as const;
 
@@ -1020,14 +1038,3 @@ export const withCheckSamples = (
     text: formatFindingText(said, finding.keeps),
   };
 };
-
-export class CheckRejectedError extends Schema.TaggedError<
-  CheckRejectedError,
-  { readonly brand: unique symbol }
->()("CheckRejectedError", {
-  findings: Schema.Array(StructuredFindingSchema),
-}) {
-  override get message(): string {
-    return formatFindingsMessage(this.findings);
-  }
-}

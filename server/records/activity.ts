@@ -7,14 +7,19 @@
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
-import { isTask, rowList, waitsOnStep } from "../../browser/runtime/shared/work-status";
+import {
+  answeredInWords,
+  isTask,
+  rowList,
+  waitsOnStep,
+} from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
-import { getOrInsert } from "../platform/util";
+import { getOrInsert, shellJoin } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, acknowledged } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
-import { answeredInWords, discussedBy, threadTopics } from "./questions";
+import { discussedBy, threadTopics } from "./questions";
 import type {
   ActivityDetailSource,
   ServedCompactActivity,
@@ -27,7 +32,6 @@ import type {
   ServedWorkListRow,
   ServedWorkReason,
   ServedWorkflow,
-  ServedWorkflowLine,
   ServedWorkflowState,
 } from "./served-readings";
 import {
@@ -197,13 +201,14 @@ const replyCommand = (
   pageDir: string,
   mayReceive: boolean,
 ): string => {
-  if (answer.ref !== undefined) return `\`leaf thread reply ${answer.ref}\``;
+  if (answer.ref !== undefined)
+    return `\`${shellJoin("leaf", "thread", "reply", answer.ref)}\``;
   const claim = mayReceive
     ? ""
-    : ` (\`leaf page claim ${pageDir}\` first, since this session does not hold the page)`;
+    : ` (\`${shellJoin("leaf", "page", "claim", pageDir)}\` first, since this session does not hold the page)`;
   return (
     "`leaf thread reply <answer.ref>` with the `answer.ref` that " +
-    `\`leaf wait ${pageDir}\` delivers for ${answer.responds}${claim}`
+    `\`${shellJoin("leaf", "wait", pageDir)}\` delivers for ${answer.responds}${claim}`
   );
 };
 
@@ -214,7 +219,7 @@ export const answerCommand = (
 ): string =>
   answer.kind === "reply"
     ? replyCommand(answer, pageDir, mayReceive)
-    : `\`leaf task status ${pageDir} ${answer.action} done\``;
+    : `\`${shellJoin("leaf", "task", "status", pageDir, answer.action, "done")}\``;
 
 export const startHolds = (
   start: Readonly<{ readonly ts: string; readonly turn?: string | null }>,
@@ -396,7 +401,6 @@ const resolveWorkflowStatuses = (
       subject: rawSubject,
       revision: rawRevision,
       detail: rawDetail,
-      detail_seq: rawDetailSeq,
       ...rest
     } = raw;
     let state: ServedWorkflowState = "waiting";
@@ -404,10 +408,7 @@ const resolveWorkflowStatuses = (
     let takenIn = pickup === "opened";
     let handling = false;
     let ts = rest.ts;
-    let line: ServedWorkflowLine =
-      rawDetail !== null
-        ? { detail: rawDetail, detail_seq: rawDetailSeq }
-        : { detail: null, detail_seq: null };
+    let detail = rawDetail;
     let agent = rest.agent;
     let session = rest.session;
 
@@ -427,7 +428,7 @@ const resolveWorkflowStatuses = (
       }
     } else {
       if (start !== null) {
-        line = { detail: null, detail_seq: null };
+        detail = null;
         agent = null;
         session = null;
       }
@@ -463,7 +464,7 @@ const resolveWorkflowStatuses = (
 
     const common = {
       ...rest,
-      ...line,
+      detail,
       ts,
       agent,
       session,

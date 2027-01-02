@@ -102,7 +102,7 @@ const ARMED_CURSORS: Readonly<Record<string, readonly [string, string, string]>>
   "words in an item": ["auto", "pointer", "pointer"],
   "beside the column": ["auto", "auto", "auto"],
   "words in a marked item": ["auto", "pointer", "pointer"],
-  "a tab stop in a marked item": ["auto", "pointer", "pointer"],
+  "a tab stop in a marked item": ["pointer", "pointer", "pointer"],
   "a marked passage": ["pointer", "pointer", "pointer"],
   "a link in an item": ["pointer", "pointer", "pointer"],
   "an item that states its own cursor": ["help", "pointer", "pointer"],
@@ -721,7 +721,11 @@ test("the agent opens a thread on an item the page drew, and it follows the item
   );
   const leaf = (...args: string[]) => served.leafJson<Record<string, unknown>>(args);
   expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
-    findings: [{ text: expect.stringContaining("`leaf page check <page> --render`") }],
+    findings: [
+      {
+        text: expect.stringContaining(`\`leaf page check ${served.pageDir} --render\``),
+      },
+    ],
   });
   await leaf("page", "check", served.pageDir, "--render");
   expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({

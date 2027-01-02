@@ -264,7 +264,7 @@ test("a markdown document switches between rendered content and exact source", a
     ),
   );
   // JSON-encode so stdin doesn't normalize `\r\n` / `\r` under `--raw`.
-  await served.run(["data", "set", served.pageDir, "document-text", "--file", "-"], {
+  await served.run(["data", "set", served.pageDir, "document-text"], {
     input: JSON.stringify(text),
   });
   await openPage(page, served.url);

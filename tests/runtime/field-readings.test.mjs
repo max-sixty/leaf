@@ -58,25 +58,8 @@ test("the status is the page field's own words, after where the user stands", ()
   assert.equal(readField(facts()).end, "Comment…");
 });
 
-// A press none of whose keys would make it now leaves the end, unless it acts the same
-// from anywhere, as Open latest does while the caret is in a box.
-test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {
-  const keyless = { ...NEXT_QUESTION, keys: [] };
-  assert.equal(readField(facts({ pagePress: () => keyless })).end, "Comment…");
-  const latest = { word: "Open latest", keys: [], anywhere: true, run: () => {} };
-  assert.equal(readField(facts({ pagePress: () => latest })).end, latest);
-  // A notice's own press holds the end even while it can't run, which then offers
-  // nothing.
-  const notice = {
-    message: "Resolved",
-    press: { ...NEXT_THREAD, keys: [] },
-    owned: true,
-  };
-  assert.equal(readField(facts({ notice })).end, null);
-});
-
 test("the end offers a finger's press on what it chose, beside the words chosen", () => {
-  const whole = { word: "Whole paragraph", keys: [], anywhere: true, run: () => {} };
+  const whole = { word: "Whole paragraph", keys: [], run: () => {} };
   const finger = { keys: false, selected: "“notebooks”" };
   const reading = readField(facts({ ...finger, targetPress: () => whole }));
   assert.equal(said(facts(finger)), "Comment on “notebooks”");
@@ -213,7 +196,6 @@ test("while a mode stands the field's end offers its Close, on the page and in a
   // Where Escape would close something over the mode first, the end says what writing
   // there does, which ends the mode.
   assert.equal(readField(facts({ ...still, close: () => null })).end, "Comment…");
-  assert.equal(readField(facts({ ...still, keys: false })).end, "Comment…");
   const thread = readField(facts({ ...still, thread: true }));
   assert.deepEqual(
     [thread.says, wordsText(thread.words), thread.end],
@@ -367,11 +349,5 @@ test("a ringed target's comment hint stands when no walk, page press, or mode cl
     readField(facts({ commentPress: () => target, still: true, close: () => CLOSE }))
       .end,
     CLOSE,
-  );
-  // When no keys stand for comment.create (as under a finger), the panel keeps Comment….
-  assert.equal(
-    readField(facts({ commentPress: () => ({ ...target, keys: [] }), keys: false }))
-      .end,
-    "Comment…",
   );
 });

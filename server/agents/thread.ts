@@ -61,6 +61,7 @@ import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import {
+  changedMeanwhile,
   type PageWorkReading,
   agentFindings,
   answerHere,
@@ -207,7 +208,11 @@ export interface ThreadService {
     pageDir: string,
     message: string,
     text: string | undefined,
-    options?: { readonly title?: string | undefined },
+    options?: {
+      readonly title?: string | undefined;
+      /** The record whose words `text` rewrites, refused once another has replaced them. */
+      readonly base?: string | undefined;
+    },
   ) => Effect.Effect<ReadonlyArray<EventRecord>, ThreadError>;
   readonly cmdSummarize: (
     pageDir: string,
@@ -876,6 +881,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 });
               }
 
+              if (responds !== undefined) {
+                advice.push(...changedMeanwhile(txn.pageDir, work));
+              }
               const beforeEvents = [...txn.events];
               const record = yield* appendReplyLocked(txn, reading, eventFields, {
                 question: options?.question,
@@ -915,6 +923,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               const { record, threadId, beforeEvents, canonicalDir } = outcome;
               const placed = Object.hasOwn(record, "anchor") || options?.resolve;
               notes.push(
+                ...outcome.checked.broken,
                 ...(yield* revisionWarnings(canonicalDir, outcome.checked, {
                   events: beforeEvents,
                   activation: record,
@@ -1040,10 +1049,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         const text = replacement ?? (title === undefined ? "" : undefined);
         const identity = yield* harnesses.messageIdentity;
 
-        const [records, advice] = yield* withPageTransaction(pageDir, {}, (txn) =>
+        const [records, advice] = yield* withCheckedSource(pageDir, (source) =>
           Effect.gen(function* () {
+            const txn = source.tx;
             const batch: Array<Readonly<Record<string, unknown>>> = [];
-            const notes: Array<StructuredFinding> = [];
+            const notes: Array<StructuredFinding> = [...source.checked.broken];
             const { work, active } = yield* presence.readWork(txn.pageDir, txn.events);
             if (text !== undefined) {
               const { structure, threadByName } = work.durable.thread;
@@ -1095,6 +1105,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ...(identity ?? {}),
                 message,
                 text,
+                ...(options?.base !== undefined ? { base: options.base } : {}),
                 ...(active !== null && drawnMarkup(text) !== ""
                   ? { revision: active.revision }
                   : {}),

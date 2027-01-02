@@ -451,6 +451,67 @@ test("executable revision reload defers while typing and reloads on blur", async
   await expect(general).toHaveJSProperty("value", "Keep these words");
 });
 
+// The user leaves the caret in a tool's box and goes to another window, as to ask for the
+// change there. No key can reach the page meanwhile, so the new version has nothing to wait
+// for but a comment they have yet to send.
+test(
+  "a tool changed while the user is in another window is the new one as they return",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const version = (rate: number) =>
+      leafPage(
+        "Quote",
+        `<h1>Quote</h1><p><label>Hours <input id="hours" type="number" value="1"></label></p>
+<p><button id="copy" type="button">Copy email</button> <output id="copied"></output></p>
+<script type="module">
+document.querySelector("#copy").addEventListener("click", () => {
+  document.querySelector("#copied").textContent =
+    "$" + document.querySelector("#hours").value * ${rate};
+});
+</script>`,
+      );
+    await page.addInitScript(() => {
+      document.hasFocus = () => sessionStorage.getItem("test-away") === null;
+    });
+    const goAway = () =>
+      page.evaluate(() => {
+        sessionStorage.setItem("test-away", "");
+        window.dispatchEvent(new Event("blur"));
+      });
+    const comeBack = () =>
+      page.evaluate(() => {
+        sessionStorage.removeItem("test-away");
+        window.dispatchEvent(new Event("focus"));
+      });
+    const served = await serve(version(50));
+    await openPage(page, served.baseUrl);
+    const hours = page.locator("#hours");
+    await hours.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("2");
+
+    // While they are still in this window the version waits under their caret.
+    await saveSource(served, page, version(70));
+    await expectPanelSays(page, "A newer page is ready");
+    await goAway();
+    await waitForRevision(page, 2);
+    await waitUntilReady(page);
+    await comeBack();
+    await expect(hours).toBeFocused();
+    await page.keyboard.type("5");
+    await expect(hours).toHaveValue("125");
+    await page.locator("#copy").click();
+    await expect(page.locator("#copied")).toHaveText("$8750");
+
+    const comment = await pageComment(page);
+    await page.keyboard.type("Round it");
+    await goAway();
+    await saveSource(served, page, version(90));
+    await expectPanelSays(page, "A newer page is ready");
+    await expect(comment).toHaveJSProperty("value", "Round it");
+  },
+);
+
 for (const where of ["page", "reply", "passage"] as const) {
   test(
     `version ready while writing in panel waits beside Open latest (${where})`,
@@ -1138,74 +1199,76 @@ test("Open latest press whose revision failed to load stays spent and waits for 
 // The page has no stamped version, as while an agent works on it. Leaf, not the user,
 // loads the document again to take in new code: once while the user reads it, and once
 // while they are in another window.
-test("Leaf's own reload counts changes only for a user who was away", async ({
-  page,
-  serve,
-}) => {
-  const said: string[] = [];
-  await page.exposeFunction("leafSaid", (words: string) => said.push(words));
-  await page.addInitScript(() => {
-    document.hasFocus = () => sessionStorage.getItem("test-away") === null;
-    const say = (window as Window & { leafSaid?: (words: string) => void }).leafSaid!;
-    new MutationObserver(() => {
-      const words = document.querySelector(".lf-live")?.textContent?.trim();
-      if (words) say(words);
-    }).observe(document, { childList: true, characterData: true, subtree: true });
-  });
-  const counts = () => [
-    ...new Set(said.filter((words) => /changes? since/.test(words))),
-  ];
-  const goAway = () =>
-    page.evaluate(() => {
-      sessionStorage.setItem("test-away", "");
-      window.dispatchEvent(new Event("blur"));
+test(
+  "Leaf's own reload counts changes only for a user who was away",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const said: string[] = [];
+    await page.exposeFunction("leafSaid", (words: string) => said.push(words));
+    await page.addInitScript(() => {
+      document.hasFocus = () => sessionStorage.getItem("test-away") === null;
+      const say = (window as Window & { leafSaid?: (words: string) => void }).leafSaid!;
+      new MutationObserver(() => {
+        const words = document.querySelector(".lf-live")?.textContent?.trim();
+        if (words) say(words);
+      }).observe(document, { childList: true, characterData: true, subtree: true });
     });
-  const comeBack = () =>
-    page.evaluate(() => {
-      sessionStorage.removeItem("test-away");
-      window.dispatchEvent(new Event("focus"));
-    });
-  const opened = () => page.evaluate(() => performance.timeOrigin);
+    const counts = () => [
+      ...new Set(said.filter((words) => /changes? since/.test(words))),
+    ];
+    const goAway = () =>
+      page.evaluate(() => {
+        sessionStorage.setItem("test-away", "");
+        window.dispatchEvent(new Event("blur"));
+      });
+    const comeBack = () =>
+      page.evaluate(() => {
+        sessionStorage.removeItem("test-away");
+        window.dispatchEvent(new Event("focus"));
+      });
+    const opened = () => page.evaluate(() => performance.timeOrigin);
 
-  const served = await serve(LIVE_V1);
-  fs.writeFileSync(path.join(served.pageDir, "events.jsonl"), "", "utf8");
-  await reviseSource(served, executableRevision(LIVE_V1, "one"));
-  await openPage(page, served.baseUrl);
-  await page.locator("#live-reading").click();
-  const first = await opened();
-  await saveSource(served, page, executableRevision(LIVE_V2, "two"));
-  await expect(page).toHaveTitle("Live second");
-  await waitForRevision(page, 2);
-  const second = await opened();
-  expect(second).not.toBe(first);
+    const served = await serve(LIVE_V1);
+    fs.writeFileSync(path.join(served.pageDir, "events.jsonl"), "", "utf8");
+    await reviseSource(served, executableRevision(LIVE_V1, "one"));
+    await openPage(page, served.baseUrl);
+    const first = await opened();
+    // Nothing they do holds the revision back, so the page reloads before it takes the
+    // state that names the revision.
+    await saveSource(served, page, executableRevision(LIVE_V2, "two"));
+    await expect(page).toHaveTitle("Live second");
+    await waitForRevision(page, 2);
+    const second = await opened();
+    expect(second).not.toBe(first);
 
-  // Leaving posts what the user saw, after anything the reload had to say.
-  await goAway();
-  await expect
-    .poll(async () =>
-      (await served.readEvents()).filter(({ kind }) => kind === "seen").at(-1),
-    )
-    .toMatchObject({ revision: 2 });
-  // The page they left takes a revision in place before the one it reloads for, and both
-  // changes are new to them.
-  await saveSource(served, page, executableRevision(LIVE_V3, "two"));
-  await expect(page).toHaveTitle("Live third");
-  await waitForRevision(page, 3);
-  expect(await opened()).toBe(second);
-  await saveSource(
-    served,
-    page,
-    executableRevision(LIVE_V3.replace("Tail 17.", "Tail 17, rewritten."), "three"),
-  );
-  await waitForRevision(page, 4);
-  expect(await opened()).not.toBe(second);
-  expect(counts()).toEqual([]);
+    // Leaving posts what the user saw, after anything the reload had to say.
+    await goAway();
+    await expect
+      .poll(async () =>
+        (await served.readEvents()).filter(({ kind }) => kind === "seen").at(-1),
+      )
+      .toMatchObject({ revision: 2 });
+    // The page they left takes a revision in place before the one it reloads for, and both
+    // changes are new to them.
+    await saveSource(served, page, executableRevision(LIVE_V3, "two"));
+    await expect(page).toHaveTitle("Live third");
+    await waitForRevision(page, 3);
+    expect(await opened()).toBe(second);
+    await saveSource(
+      served,
+      page,
+      executableRevision(LIVE_V3.replace("Tail 17.", "Tail 17, rewritten."), "three"),
+    );
+    await waitForRevision(page, 4);
+    expect(await opened()).not.toBe(second);
+    expect(counts()).toEqual([]);
 
-  await comeBack();
-  await expect
-    .poll(counts)
-    .toEqual([expect.stringContaining("2 changes since your last visit")]);
-});
+    await comeBack();
+    await expect
+      .poll(counts)
+      .toEqual([expect.stringContaining("2 changes since your last visit")]);
+  },
+);
 
 test("a live revision preserves a reply after native tab", async ({ page, serve }) => {
   const first = leafPage(

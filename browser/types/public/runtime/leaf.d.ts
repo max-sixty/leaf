@@ -16,7 +16,6 @@ import { ActionOf, StateOf } from "./_internal/browser/types/domain.js";
 export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Invoke, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
-export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
 export { PageSearch } from "./_internal/browser/runtime/annotations/composing/page-search.js";
 export { Clock } from "./_internal/browser/runtime/state/clock.js";
 export { Kept } from "./_internal/browser/runtime/state/storage.js";

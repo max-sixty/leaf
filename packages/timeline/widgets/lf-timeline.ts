@@ -73,10 +73,12 @@ import {
   onCalendar,
   AXIS_EDGE as EDGE,
   AXIS_LABEL_GAP as LABEL_GAP,
-  AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/text-format.js";
+
+// What a mark's label adds to the width of its words: its padding and its stroke.
+const LABEL_CHROME = 12;
 
 type TimelineRun = {
   readonly label: string;

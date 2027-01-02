@@ -115,6 +115,7 @@ import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { goToWords } from "./panel/page-keys/go-to-state.js";
 import { PickerKeys } from "./annotations/composing/page-search.js";
 import { PickerHints } from "./annotations/composing/select-mode.js";
+import { PAGE_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
@@ -771,6 +772,19 @@ export const mountDocument = <Provided = never>(
 ): Effect.Effect<void, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const parsed = [...document.body.childNodes];
+    // A picture that has loaded, or failed to, has a size of its own, so it stops standing
+    // at the one its address states (base.css). The page's pictures load after the draw
+    // below.
+    const done = ({ target }: Event) => {
+      if (
+        target instanceof HTMLImageElement &&
+        target.hasAttribute(PAGE_PAINT_ATTRIBUTE.mediaWidth)
+      )
+        target.setAttribute(PAGE_PAINT_ATTRIBUTE.mediaDone, "");
+    };
+    const signal = yield* Effect.abortSignal;
+    for (const ended of ["load", "error"])
+      document.addEventListener(ended, done, { capture: true, signal });
     const props = {
       authored,
       sample: connection

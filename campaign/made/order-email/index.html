@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candle order email</title>
+<meta name="description" content="Try the order of parts, pictures, greeting and button color in the email customers get after ordering candles.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main class="layout-column">
+<h1>The email people get after ordering a candle</h1>
+<p id="intro">It starts on the version I’d send. Change any setting to see it in the email, then press “Use this email” to send me yours. I haven’t seen your current email, so the shop, customer, candles, prices and wording are stand-ins for yours.</p>
+<lf-playground id="order-email" label="Which order email should customers get?" controls="rail" data-width="available">
+<form>
+<fieldset>
+<fieldset id="first">
+<legend>What comes first</legend>
+<label id="first-note"><input type="radio" name="first" value="note"> Your note <small>A few words from you open the email</small></label>
+<label id="first-candles"><input type="radio" name="first" value="candles" checked> Their candles <small>They see what they bought straight away</small></label>
+<label id="first-delivery"><input type="radio" name="first" value="delivery"> Delivery date <small>Answers “when will it get here?”</small></label>
+</fieldset>
+<fieldset id="pictures">
+<legend>Pictures of what they bought</legend>
+<label id="pictures-yes"><input type="radio" name="pictures" value="yes" checked> Show <small>A picture beside each candle</small></label>
+<label id="pictures-no"><input type="radio" name="pictures" value="no"> Leave out <small>Names and prices only, so a shorter email</small></label>
+</fieldset>
+<fieldset id="greeting">
+<legend>Greeting</legend>
+<label id="greeting-hi"><input type="radio" name="greeting" value="hi"> Hi Maya, <small>Friendly and plain, by first name</small></label><label id="greeting-thanks"><input type="radio" name="greeting" value="thanks" checked> Thank you, Maya <small>The thanks is the headline</small></label><label id="greeting-choice"><input type="radio" name="greeting" value="choice"> Good choice, Maya <small>Playful, like a chat at the counter</small></label><label id="greeting-in"><input type="radio" name="greeting" value="in"> Your order is in <small>No name, straight to the news</small></label>
+</fieldset>
+<fieldset id="button">
+<legend>Button color</legend>
+<label id="button-ember"><input type="radio" name="button" value="ember" checked> <span class="swatch" style="background:#b0452a"></span> Ember</label><label id="button-forest"><input type="radio" name="button" value="forest"> <span class="swatch" style="background:#2f6b4a"></span> Forest</label><label id="button-plum"><input type="radio" name="button" value="plum"> <span class="swatch" style="background:#6d3557"></span> Plum</label><label id="button-honey"><input type="radio" name="button" value="honey"> <span class="swatch" style="background:#f0b64a"></span> Honey</label><label id="button-ink"><input type="radio" name="button" value="ink"> <span class="swatch" style="background:#2b2622"></span> Ink</label>
+</fieldset>
+</fieldset>
+<footer>
+<button>Use this email</button>
+<button type="reset">Reset</button>
+</footer>
+</form>
+<form>
+<fieldset>
+<fieldset id="screen">
+<legend>Read on</legend>
+<label id="screen-computer"><input type="radio" name="screen" value="computer" checked> Computer</label>
+<label id="screen-phone"><input type="radio" name="screen" value="phone"> Phone</label>
+</fieldset>
+<fieldset id="size">
+<legend>Order of</legend>
+<label id="size-three"><input type="radio" name="size" value="three" checked> Three candles</label>
+<label id="size-one"><input type="radio" name="size" value="one"> One candle</label>
+</fieldset>
+</fieldset>
+</form>
+<div id="mail-window">
+<div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>Inbox</span></div>
+<div class="head" id="mail-head">
+<p class="subject">Your Wick &amp; Fern order</p>
+<div class="from"><span class="avatar" aria-hidden="true">W</span><p><strong>Wick &amp; Fern Candles</strong><br><span>to Maya</span></p><time datetime="2027-01-02T10:24">Jan 2, 10:24 AM</time></div>
+</div>
+<div class="desk">
+<div class="email" id="email">
+<p class="brand" id="email-brand">Wick &amp; Fern</p>
+<div class="hello"><p class="greeting" id="email-greeting"><span class="g-hi">Hi Maya,</span><span class="g-thanks">Thank you, Maya</span><span class="g-choice">Good choice, Maya</span><span class="g-in">Your order is in</span></p>
+<p class="cta" id="email-button"><span>Track your order</span></p></div>
+<div class="part note" id="email-note">
+<p>We’re packing your order now, and we’ll write again the moment it leaves the shop. Trim the wick before you light it and let the first burn reach the edges of the jar.</p>
+<p>Anything not right? Reply to this email and it comes to us.</p>
+<p class="sign">Wick &amp; Fern</p>
+</div>
+<div class="part candles" id="email-candles">
+<p class="title">What you bought</p>
+<ul><li id="item-fig"><span class="pic"><svg viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" fill="#eadfe6"/><ellipse cx="48" cy="82" rx="30" ry="4" fill="#000" opacity=".12"/><path d="M48 12c5 7 7 10 7 14a7 7 0 0 1-14 0c0-4 2-7 7-14z" fill="#f4a938"/><path d="M48 21c2 3 3 5 3 7a3 3 0 0 1-6 0c0-2 1-4 3-7z" fill="#fff3cf"/><path d="M48 32v9" stroke="#3b2f28" stroke-width="2"/><rect x="24" y="36" width="48" height="46" rx="5" fill="#fff" opacity=".55"/><path d="M26 42h44v35a4 4 0 0 1-4 4H30a4 4 0 0 1-4-4z" fill="#8d6a86"/><rect x="33" y="52" width="30" height="19" rx="1" fill="#fffdf8"/><path d="M38 59h20M42 64h12" stroke="#6d3557" stroke-width="2"/></svg></span><span class="what"><strong>Fig &amp; Cedar</strong><span>8 oz jar, burns about 45 hours</span></span><span class="price">$28</span></li><li id="item-salt" class=extra><span class="pic"><svg viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" fill="#dde9ea"/><ellipse cx="48" cy="82" rx="30" ry="4" fill="#000" opacity=".12"/><path d="M48 12c5 7 7 10 7 14a7 7 0 0 1-14 0c0-4 2-7 7-14z" fill="#f4a938"/><path d="M48 21c2 3 3 5 3 7a3 3 0 0 1-6 0c0-2 1-4 3-7z" fill="#fff3cf"/><path d="M48 32v9" stroke="#3b2f28" stroke-width="2"/><rect x="24" y="36" width="48" height="46" rx="5" fill="#fff" opacity=".55"/><path d="M26 42h44v35a4 4 0 0 1-4 4H30a4 4 0 0 1-4-4z" fill="#8fb0b5"/><rect x="33" y="52" width="30" height="19" rx="1" fill="#fffdf8"/><path d="M38 59h20M42 64h12" stroke="#3d6a72" stroke-width="2"/></svg></span><span class="what"><strong>Sea Salt</strong><span>8 oz jar, burns about 45 hours</span></span><span class="price">$24</span></li><li id="item-orange" class=extra><span class="pic"><svg viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" fill="#f6e4d3"/><ellipse cx="48" cy="82" rx="30" ry="4" fill="#000" opacity=".12"/><path d="M48 12c5 7 7 10 7 14a7 7 0 0 1-14 0c0-4 2-7 7-14z" fill="#f4a938"/><path d="M48 21c2 3 3 5 3 7a3 3 0 0 1-6 0c0-2 1-4 3-7z" fill="#fff3cf"/><path d="M48 32v9" stroke="#3b2f28" stroke-width="2"/><rect x="24" y="36" width="48" height="46" rx="5" fill="#fff" opacity=".55"/><path d="M26 42h44v35a4 4 0 0 1-4 4H30a4 4 0 0 1-4-4z" fill="#d98a4e"/><rect x="33" y="52" width="30" height="19" rx="1" fill="#fffdf8"/><path d="M38 59h20M42 64h12" stroke="#a3501c" stroke-width="2"/></svg></span><span class="what"><strong>Orange &amp; Clove</strong><span>6 oz jar, burns about 35 hours</span></span><span class="price">$22</span></li></ul>
+<p class="sum"><span>Delivery</span><span>$6</span></p>
+<p class="sum total"><span>Total paid</span><span class="t-three">$80</span><span class="t-one">$34</span></p>
+</div>
+<div class="part delivery" id="email-delivery">
+<p class="title">Arriving</p>
+<p class="date">Thursday, January 7</p>
+<p>Maya Ellison, 18 Alder Street, Portland, OR 97205</p>
+</div>
+<p class="foot" id="email-foot">Order 1048, placed January 2, 2027. Paid with Visa ending 4417.</p>
+</div>
+</div>
+</div>
+</lf-playground>
+</main>
+</body>
+</html>

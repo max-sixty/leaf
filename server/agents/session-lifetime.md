@@ -108,8 +108,8 @@ holds serves the same one. So a view that lists pages by session, as Fleet does,
 once, on the session, and a finished page of a busy session reads `idle`. The panel on a
 page reads both, since its status is the agent's. While the session works, a `running`
 page also serves `doing`: the Bash call the session is making in its open turn, or made
-last, where that is newer than the agent's line, in the words the agent gave it. Only
-Claude Code records them. A call Claude Code refused opens no
+last while it makes no other, where that is newer than the agent's line, in the words
+the agent gave it. Only Claude Code records them. A call Claude Code refused opens no
 dialog the user can answer from the page. The page says it was refused (`refused`) from
 the end of that turn until the agent answers each update the turn took in or started, or
 another turn begins.

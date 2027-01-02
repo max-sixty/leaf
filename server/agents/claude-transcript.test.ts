@@ -95,6 +95,9 @@ describe("what the agent says of the call it is making", () => {
         call(13, "m2", "p", { name: "Read", input: {} }) + result(14, "p", picture);
       assert.deepStrictEqual(yield* saying(opened + looked), ["Run a"]);
       assert.deepStrictEqual(yield* saying(opened, looked), ["Run a", "Run a"]);
+      const since = call(13, "m2", "r", { name: "Read", input: {} }) + result(14, "r");
+      const printed = call(11, "m1", "a") + result(12, "a", picture);
+      assert.deepStrictEqual(yield* saying(printed + since), ["Run a"]);
       // Claude Code's own copy of a request, which says no time.
       const copy = {
         type: "api-request-blob",

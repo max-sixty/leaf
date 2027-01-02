@@ -263,12 +263,6 @@ type Reading = keyof typeof READINGS;
 type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 
 // ---------- passages ----------
-// A passage is a list of {node, start, end} segments, and everything that reads the
-// page's text speaks in them: the search for a quote, the capture of one, the landmark
-// a revision change rides on, the version comparison's block keys. One shape means one
-// answer to what the page says. A second answer can disagree with the first — what a
-// selection rendered as versus what the document holds — so there is no room for one.
-//
 // Two skip lists, because two jobs genuinely differ, and the difference is the whole
 // reason .lf-ui and data-lf-gen are two markers rather than one. Anchoring skips the
 // runtime's own words, inline scripts, and the stylesheet a rendered diagram carries
@@ -418,21 +412,9 @@ export const pageWords = (node: Node | null) => inPage(node) && !inUi(node);
 // the slot, its marker notwithstanding. The authored reading keeps what a source holds,
 // so everything an upgrade generated goes, a declared label included: no source has one.
 //
-// A text node's parent is an element, and every reading of these nodes says so: the
-// walk asks it of a shadow root's own text and of a slotted node's place, and
-// `authored` of a node it is handed. Written once per reading, it would be several
-// answers to one question, one of them quietly admitting a node without a parent —
-// which is a claim about the page nothing backs: what a widget stages into a shadow
-// root is the only text these walks reach with no element over it, and a module staging
-// a bare text node would be handing the page words no cell, no fence and no block. So
-// the assertion is one function, and refusing is what it does.
-//
-// It refuses in the words of the mistake, which is the half that was missing. Throwing
-// out of the pass the render check reads the console for is the loud direction, and the
-// throw was `Cannot read properties of null (reading 'closest')` on a page showing
-// nothing at all — naming neither the widget that staged the text nor what was wrong
-// with it. A refusal whose message is a property name reaches its author as the runtime
-// being broken, which is the one thing it isn't.
+// Every text node these readings take has an element over it, except what a module
+// stages bare into a shadow root, which would give the page words with no cell, fence or
+// block. `elementOver` refuses that in words its author can act on.
 const bareTextRefusal = (n: Text) => {
   const host = shadowHost(n.getRootNode());
   const at = host
@@ -450,23 +432,15 @@ export const elementOver = (n: Node): Element => {
   if (isText(n)) throw bareTextRefusal(n);
   throw new Error("A passage node has no element over it");
 };
-// The walk asks it of a declared root before crossing in, and the refusal is final: the
-// root is refused for good (`refuseShadowRoot`, dom/shadow.js), and from then on every walk,
-// this one included, reads its host as it reads a host whose root the registry does not
-// declare, by the host's own children, which are the words the file holds. So the page
-// refuses the text once, here, whichever reader reaches it first, and no reader meets it
-// again. Thrown out of each reader instead, it would be refused again on every repaint
-// frame, key and selection, each an uncaught error and each a report. The one refusal
-// is reported to the agent here, and before the page upgrades it is also the page's
-// startup failure, its own fault, which no server update fixes: it is declared
-// (`lf-startup-failed`, `page`), so the readable fallback shows at once, the notice
-// says the page has a problem, and the page never presents (leaf.js). A page already
-// upgraded keeps running without those words, and without the root: a mark or a
-// projection painted into it is never cleared, and an id inside it stops resolving,
-// since every sweep of declared roots (`declaredRoot`) has dropped it. A module that
-// stages the same words again in another root, as a plain custom element's does when it
-// upgrades over the body as served and again over the body Leaf's root draws, makes the
-// same mistake, which the page has already reported (the walk's `refuse`).
+// The walk asks it of a declared root before crossing in, and refuses the root for good
+// (`refuseShadowRoot`, dom/shadow.js): every later walk reads its host by its light
+// children. Refused in each reader instead, it would be reported on every repaint, key
+// and selection. Before the page upgrades, the refusal is also the page's startup failure
+// (`lf-startup-failed`, `page`), so the readable fallback shows and the page never
+// presents (leaf.js). Once upgraded, the page keeps running without the root: a mark
+// painted into it is never cleared, and an id inside it stops resolving. A module that
+// stages the same words in another root, as an element upgraded twice does, is reported
+// once (the walk's `refuse`).
 function refusesBareText(root: ShadowRoot) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;

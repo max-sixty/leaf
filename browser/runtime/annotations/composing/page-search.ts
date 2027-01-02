@@ -99,7 +99,11 @@ import {
 } from "../../readings/passages.js";
 import { leaveCommand, placeHere } from "../../records/dialog-opening.js";
 import { History } from "../../records/history.js";
-import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "../../records/walk-pips.js";
+import {
+  CLICKABLE_PIPS_AT_MOST,
+  PLAIN,
+  type StopMark,
+} from "../../records/walk-pips.js";
 import { beginWalk, walkPositionLabel } from "../../records/walk-position.js";
 import {
   EMPTY_PAGE_SEARCH,
@@ -561,9 +565,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
             found.length > CLICKABLE_PIPS_AT_MOST
               ? undefined
               : found.map((match): StopMark => ({
-                  mark: "plain",
-                  unread: false,
-                  step: null,
+                  ...PLAIN,
                   ...(matchIsRangeable(match) && { label: describe(match, reading!) }),
                 })),
         };

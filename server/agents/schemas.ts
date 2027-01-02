@@ -206,10 +206,9 @@ const HeldCallSchema = Schema.Struct({
 export type HeldCall = typeof HeldCallSchema.Type;
 
 const SessionStateSchema = Schema.Struct({
-  /** The calls dialogs ask about, oldest first as the harness shows them, each until it is
-   *  settled, by a digest of its agent, tool and input, which can hold a token. */
+  /** The last two calls dialogs asked about, and when (`askedCall` in `presence.ts`). */
   asks: tolerantOptional(
-    Schema.Array(Schema.Struct({ key: Schema.String, call: ServedCall })),
+    Schema.Array(Schema.Struct({ at: AwareDateTimeUtc, call: ServedCall })),
   ),
   /** The last call the harness refused. */
   refused: tolerantOptional(HeldCallSchema),

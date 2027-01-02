@@ -349,9 +349,14 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* hook("claude-code", "Stop", sid, { prompt_id: "t1" });
     assert.deepStrictEqual((yield* actOf(page)).step?.call, call);
 
-    yield* hook("claude-code", "CallsSettled", sid, {
-      settled: [JSON.stringify([null, "Bash", payload.tool_input])],
-    });
+    // The next dialog, a question of its own, is none of that call's. Of two calls that
+    // ask at once, nothing says which the dialog shows.
+    yield* setReg(sid, "waiting", { ago: -1 });
+    assert.isUndefined((yield* actOf(page)).step?.call);
+    yield* setReg(sid, "waiting", { ago: 5 });
+    yield* hook("claude-code", "PermissionRequest", sid, payload);
+    assert.isUndefined((yield* actOf(page)).step?.call);
+
     yield* hook("claude-code", "PermissionDenied", sid, payload);
     yield* setReg(sid, "idle");
     const reading = actOf(page).pipe(

@@ -43,7 +43,7 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
-import { StateHome, sha256Hex } from "../storage/state-home";
+import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
@@ -312,31 +312,22 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         }
 
         // A subagent's call can come after its turn has closed, and opens none.
-        if (
-          event === "PermissionRequest" ||
-          event === "PermissionDenied" ||
-          event === "CallsSettled"
-        ) {
+        if (event === "PermissionRequest" || event === "PermissionDenied") {
+          const call = callOf(payload);
           let held: (state: SessionState) => SessionState;
-          if (event === "PermissionDenied") {
+          if (event === "PermissionRequest") {
+            const at = yield* DateTime.now;
+            held = ({ asks = [], ...state }) => ({
+              ...state,
+              asks: [...asks.slice(-1), { at, call }],
+            });
+          } else {
             // A subagent's call keeps the prompt of the turn that started it.
             const turn = turnIdOf(yield* sessions.readLifecycle(sid));
             const own = turn !== null && claudeCodePrompt(turn) === payload.prompt_id;
-            const refused = { call: callOf(payload), refused_turn: own ? turn : null };
-            held = (state) => ({ ...state, refused });
-          } else if (event === "PermissionRequest") {
-            const { agent_id, tool_name, tool_input } = payload;
-            const key = sha256Hex(
-              JSON.stringify([agent_id ?? null, tool_name, tool_input]),
-            );
-            const ask = { key, call: callOf(payload) };
-            held = ({ asks = [], ...state }) => ({ ...state, asks: [...asks, ask] });
-          } else {
-            // Each key settles one call, the older of two alike.
-            const over = new Set((payload.settled ?? []).map(sha256Hex));
-            held = ({ asks = [], ...state }) => ({
+            held = (state) => ({
               ...state,
-              asks: asks.filter((ask) => !over.delete(ask.key)),
+              refused: { call, refused_turn: own ? turn : null },
             });
           }
           yield* sessions.updateState(sid, (state) =>
@@ -533,7 +524,6 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         };
         if (claude) {
           out["waiting"] = waiting;
-          if ((yield* sessions.readState(sid))?.asks?.length) out["asks"] = true;
           const totalQuestions = live.reduce((sum, [, l]) => sum + l.questions, 0);
           if (counted) {
             const title = yield* harnesses.retitle(sid, totalQuestions);

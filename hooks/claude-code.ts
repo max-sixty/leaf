@@ -36,8 +36,7 @@
  * works for everyone else and never runs for those users, so the module registers none.
  * `hooks.json` has command hooks for the ones it would need, the starts after a
  * compaction, at a resume, after `/clear` and of a session a conversation was moved to,
- * a permission dialog and a refusal. The dialog's hook is given no id for its call, so the
- * module says by the call's id when it is settled (`settle`).
+ * a permission dialog and a refusal.
  * Claude Code tells the session that `/clear` starts nothing of the one it ended
  * (measured at 2.1.358), so the module names that one in `LEAF_CLEARED`, in a process
  * that has held a page. An organization can also refuse the module whole
@@ -271,15 +270,9 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 
 // What the follower prints each time it changes (`Hooks.cmdPages`): the live pages,
 // the instructions Leaf has for the module, whether anything waits for the turn's next
-// step (`HookTransport.stepWaits`), whether Leaf holds that a dialog asks about a call, and
-// the name the session takes to show how much waits on the user, where it must change.
-type Listing = {
-  pages: Leaf[];
-  do: Instruction[];
-  waiting: boolean;
-  asks?: true;
-  title?: string;
-};
+// step (`HookTransport.stepWaits`), and the name the session takes to show how much
+// waits on the user, where its name must change.
+type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
 // (server/records/activity.ts), in Claude Code's theme. The band stands in the session's
@@ -327,7 +320,6 @@ let followAgain = false;
 // whether a `leaf` command has ended since a step's hook last ran, which may have
 // queued the agent a line or taken a page no follower lists yet.
 let waiting = false;
-let asks = false;
 let ranLeaf = false;
 
 // The file a `leaf` command on a page adds a byte to as it ends (`LEAF_RAN`,
@@ -602,46 +594,24 @@ let handing: Promise<unknown> = Promise.resolve();
  * nothing. */
 async function deliver(
   $: EngineInterface,
-  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "Interrupt" | "CallsSettled",
+  event: "UserPromptSubmit" | "PostToolBatch" | "Stop" | "Interrupt",
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
   during?: typeof turning,
-  more: { readonly turn_cut?: true; readonly settled?: readonly string[] } = {},
+  ending: { readonly turn_cut?: true } = {},
 ) {
   if (stopped(event)) return;
   const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
     hook(
       $,
       ["hook", "--harness", "claude-code", "--if-claimed"],
-      { ...payload, ...more },
+      { ...payload, ...ending },
       signal,
     ),
   );
   handing = run.catch(() => {});
   const handed = await run;
   return handed.length ? [...carried, ...handed] : undefined;
-}
-
-// The calls whose check asked, by tool_use id, and those settled since Leaf was last told,
-// each written as Leaf's permission hook writes the one it hears a dialog open for
-// (`callKey` in `server/agents/hooks.ts`), which is given no id.
-const checked = new Map<string, string>();
-const settled = new Set<string>();
-
-/** Tell Leaf which calls have run, or ended without running, while it holds that a dialog
- * asks the user about one (`Listing.asks`). */
-function tellSettled($: EngineInterface) {
-  if (!asks || settled.size === 0) return;
-  void deliver($, "CallsSettled", undefined, [], undefined, { settled: [...settled] });
-  settled.clear();
-}
-
-function settle($: EngineInterface, id: string) {
-  const call = checked.get(id);
-  if (call === undefined) return;
-  checked.delete(id);
-  settled.add(call);
-  tellSettled($);
 }
 
 // The command that opens its first argument in this machine's browser: in WSL, Windows's.
@@ -798,8 +768,6 @@ function follow($: EngineInterface, session: string) {
         if (wanted === undefined) named = undefined;
         if (!turning) rename($);
         waiting = listed.waiting;
-        asks = listed.asks ?? false;
-        tellSettled($);
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
@@ -1111,24 +1079,11 @@ export const register: Register = (on, options) => {
     },
   );
 
-  on("tool.check", async (_, e, next) => {
-    const verdict = await next(e);
-    if (e.tool_use_id !== undefined && verdict.decision === "ask") {
-      const call = JSON.stringify([e.agentId ?? null, e.tool, e.input]);
-      checked.set(e.tool_use_id, call);
-      settled.delete(call);
-    }
-    return verdict;
-  });
-  on("tool.run", ($, e, next) => {
-    settle($, e.tool_use_id);
-    return next(e);
-  });
   // Every call the main thread runs: for the prompt of a fork made meanwhile, and so
   // that the last of those running side by side brings what waits for the next step.
   on("tool.call", async ($, e, next) => {
     if (e.agentId !== undefined) {
-      const result = await next(e).finally(() => settle($, e.tool_use_id));
+      const result = await next(e);
       await noticeLeaf($);
       return result;
     }
@@ -1145,7 +1100,6 @@ export const register: Register = (on, options) => {
     } finally {
       // In one step with the look below, so that of two ending together one is last.
       running.delete(e.tool_use_id);
-      settle($, e.tool_use_id);
     }
     // A refused call takes no context.
     if (running.size || result.deny !== undefined || !(waiting || ranLeaf))

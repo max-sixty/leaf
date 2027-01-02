@@ -140,13 +140,10 @@ export async function openEye(): Promise<Eye> {
   const recent: Reading[] = [];
   const waiting = new Set<() => void>();
   const server = http.createServer(async (request, response) => {
-    if (request.method !== "POST" || request.url !== `/${job}`) {
-      response.end();
-      return;
-    }
     let said = "";
     for await (const part of request) said += String(part);
     response.end();
+    if (request.method !== "POST" || request.url !== `/${job}`) return;
     const reading = JSON.parse(said) as Reading;
     if (reading.at < (newest.get(reading.page)?.at ?? 0)) return;
     newest.set(reading.page, reading);
